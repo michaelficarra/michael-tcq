@@ -293,7 +293,7 @@ function MeetingPageInner() {
   if (error && !meeting) {
     // Error state — show error message with a link back to the home page
     body = (
-      <div className="h-dvh flex flex-col bg-stone-50 dark:bg-stone-900">
+      <div className="fixed inset-0 flex flex-col bg-stone-50 dark:bg-stone-900">
         <NavBar activeTab={activeTab} onTabChange={setActiveTab} />
         <main className="flex-1 overflow-y-auto min-h-0 p-6 max-w-xl mx-auto text-center mt-12">
           <h1 className="text-xl font-semibold text-stone-800 dark:text-stone-200 mb-2">{error}</h1>
@@ -312,7 +312,7 @@ function MeetingPageInner() {
   } else if (!meeting) {
     // Loading state — haven't received meeting data yet
     body = (
-      <div className="h-dvh flex flex-col bg-stone-50 dark:bg-stone-900">
+      <div className="fixed inset-0 flex flex-col bg-stone-50 dark:bg-stone-900">
         <NavBar activeTab={activeTab} onTabChange={setActiveTab} />
         <main className="flex-1 overflow-y-auto min-h-0 p-6">
           {!connected ? (
@@ -327,7 +327,7 @@ function MeetingPageInner() {
     body = (
       <SocketContext value={socket}>
         <div
-          className={`h-dvh flex flex-col bg-stone-50 dark:bg-stone-900 ${presentationMode ? 'presentation-mode' : ''}`}
+          className={`fixed inset-0 flex flex-col bg-stone-50 dark:bg-stone-900 ${presentationMode ? 'presentation-mode' : ''}`}
         >
           {/* Navigation and controls are hidden in presentation mode */}
           {!presentationMode && <NavBar activeTab={activeTab} onTabChange={setActiveTab} />}

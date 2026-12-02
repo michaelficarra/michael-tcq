@@ -100,7 +100,7 @@ describe('LoginPage', () => {
     const { container } = renderAt('/');
 
     const shell = container.firstElementChild!;
-    expect(shell).toHaveClass('h-dvh');
+    expect(shell).toHaveClass('fixed', 'inset-0');
     expect(shell).not.toHaveClass('min-h-screen');
 
     // `min-h-0` is what lets the flex child actually shrink below its content

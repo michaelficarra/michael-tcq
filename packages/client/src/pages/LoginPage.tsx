@@ -117,7 +117,7 @@ export function LoginPage() {
   }, []);
 
   return (
-    <div className="h-dvh bg-stone-50 dark:bg-stone-900 text-stone-900 dark:text-stone-100 flex flex-col">
+    <div className="fixed inset-0 bg-stone-50 dark:bg-stone-900 text-stone-900 dark:text-stone-100 flex flex-col">
       <header className="shrink-0 border-b border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-6 py-3">
         <Logo className="text-2xl" />
       </header>
