@@ -162,7 +162,7 @@ export function HomePage() {
   );
 
   return (
-    <div className="h-dvh flex flex-col bg-stone-50 dark:bg-stone-900 text-stone-900 dark:text-stone-100">
+    <div className="fixed inset-0 flex flex-col bg-stone-50 dark:bg-stone-900 text-stone-900 dark:text-stone-100">
       <nav
         className="scrollbar-hide shrink-0 z-50 flex items-stretch gap-3 sm:gap-6 border-b border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 sm:px-6 overflow-x-auto shadow-md"
         aria-label="Main navigation"
