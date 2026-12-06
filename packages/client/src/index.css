@@ -44,9 +44,18 @@ abbr {
   cursor: help;
 }
 
+/*
+ * `overflow: clip` rather than `hidden`: a `hidden` box is still a scroll
+ * container, so `scrollIntoView` on anything inside it would scroll #root (and
+ * the page's nav with it). `position: relative` makes #root the containing
+ * block for absolutely positioned descendants (e.g. `sr-only` inputs), which
+ * would otherwise escape its clipping and give the document itself scrollable
+ * overflow.
+ */
 #root {
+  position: relative;
   height: 100dvh;
-  overflow: hidden;
+  overflow: clip;
   background-color: var(--color-white);
 }
 

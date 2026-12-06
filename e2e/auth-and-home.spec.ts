@@ -93,7 +93,9 @@ test.describe('Full-height page scrolling', () => {
     // Previously <html> set only `overflow-x: hidden`, leaving overflow-y at
     // `visible` — which the spec then computes to `auto`, making the document
     // a scroll container and letting any spill become a second scrollbar.
-    // All three levels must now be pinned on both axes.
+    // All three levels must now be pinned on both axes. #root uses `clip`
+    // rather than `hidden` so that it isn't a scroll container at all (#61):
+    // `hidden` still permits programmatic scrolling, e.g. by `scrollIntoView`.
     const overflow = await page.evaluate(() => {
       const read = (el: Element) => {
         const s = getComputedStyle(el);
@@ -105,7 +107,12 @@ test.describe('Full-height page scrolling', () => {
         root: read(document.getElementById('root')!),
       };
     });
-    expect(overflow).toEqual({ html: 'hidden/hidden', body: 'hidden/hidden', root: 'hidden/hidden' });
+    expect(overflow).toEqual({ html: 'hidden/hidden', body: 'hidden/hidden', root: 'clip/clip' });
+
+    // #root must also be the containing block for absolutely positioned
+    // descendants; otherwise they escape its clipping and can still give the
+    // document scrollable overflow.
+    expect(await page.evaluate(() => getComputedStyle(document.getElementById('root')!).position)).toBe('relative');
 
     expect(await documentScrolls(page)).toBe(false);
   });
