@@ -15,6 +15,22 @@
  * starts the chain and the last unsubscription stops it. Modules that
  * import `useNow` but never mount it (test setups, lazy-loaded bundles)
  * therefore pay nothing.
+ *
+ * Consumers read the time stored by the latest tick, not the live clock,
+ * just as with the 15-second clock in `timeFormat.ts`.
+ * `useSyncExternalStore` requires repeated reads to agree until the store
+ * notifies its subscribers: React re-reads the snapshot after every commit
+ * and forces another synchronous render if it has changed. A live reading
+ * changes between those reads on any page slow enough for a render to span
+ * its resolution, so each forced render would force another until React
+ * aborted with "Maximum update depth exceeded". The stored time changes only
+ * when a tick notifies the listeners, and a tick can't land between a forced
+ * render and its re-check, which React runs synchronously; however slow
+ * rendering gets, a commit forces at most one extra render.
+ *
+ * The stored time is truncated to the whole second, the finest resolution
+ * any consumer displays, so a consumer that catches the clock up between
+ * ticks (see `getSnapshot`) sees the same time a tick would have stored.
  */
 
 import { useSyncExternalStore } from 'react';
@@ -22,12 +38,21 @@ import { useSyncExternalStore } from 'react';
 const listeners = new Set<() => void>();
 let scheduledId: ReturnType<typeof setTimeout> | null = null;
 
+/** The live wall-clock time, truncated to the whole second. */
+function currentSecond() {
+  return Math.floor(Date.now() / 1000) * 1000;
+}
+
+/** The time every consumer reads: the snapshot `useNow` returns. */
+let now = currentSecond();
+
 function scheduleTick() {
-  // Aim for ~1ms past the next wall-clock second so floor(elapsed/1000)
-  // is guaranteed to have advanced by the time the listeners run.
+  // Aim for ~1ms past the next wall-clock second so the truncated time is
+  // guaranteed to have advanced by the time the tick stores it.
   const delay = 1001 - (Date.now() % 1000);
   scheduledId = setTimeout(() => {
     scheduledId = null;
+    now = currentSecond();
     for (const listener of listeners) listener();
     // Keep ticking only while someone's still listening; the last
     // unsubscribe will have left `listeners` empty and we stop here.
@@ -48,13 +73,20 @@ function subscribe(listener: () => void) {
 }
 
 function getSnapshot() {
-  return Date.now();
+  // While nobody is subscribed the clock isn't ticking, so the stored time
+  // may be long out of date; catch it up so a newly mounted consumer doesn't
+  // paint a stale time. This can't restart the chain of forced renders:
+  // React subscribes a consumer before re-reading its snapshot after a
+  // commit.
+  if (listeners.size === 0) now = currentSecond();
+  return now;
 }
 
 /**
- * Subscribe to the shared 1-second clock. Returns the current
- * `Date.now()` value and re-renders the caller every second. The clock
- * runs only while at least one consumer is mounted.
+ * Subscribe to the shared 1-second clock. Returns the current time in
+ * epoch milliseconds, truncated to the whole second, and re-renders the
+ * caller every second. The clock runs only while at least one consumer is
+ * mounted.
  */
 export function useNow(): number {
   return useSyncExternalStore(subscribe, getSnapshot);

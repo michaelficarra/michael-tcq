@@ -35,6 +35,18 @@ describe('formatElapsed', () => {
 });
 
 describe('CountUpTimer', () => {
+  // The shared clock reports whole seconds, so pin "now" to one; otherwise
+  // the sub-second part of the real time would shave a second off the
+  // elapsed times below.
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+    vi.setSystemTime(new Date(2026, 4, 1, 9, 0, 0));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('renders elapsed time from a recent timestamp', () => {
     const since = new Date(Date.now() - 65_000).toISOString(); // 1 min 5 sec ago
     render(<CountUpTimer since={since} />);
