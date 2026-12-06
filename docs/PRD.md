@@ -460,7 +460,7 @@ When a chair clicks **Poll**, a setup form appears with an optional topic/questi
 | 🤔    | Undecided        |
 | 😕    | Confused         |
 
-Chairs can add, remove, and edit options before starting the poll. Each option's emoji is selected via a dedicated emoji picker with search and categories. A minimum of 2 options is required. A checkbox controls whether participants can select multiple options (default) or only one. The chair clicks **Start Poll** to begin. The dialog is dismissed without starting anything via the ✕ in its top-right corner or the Escape key.
+Chairs can add, remove, and edit options before starting the poll. Each option's emoji is selected via a dedicated emoji picker with search and categories. A newly added option starts with a random emoji that no other option in the form uses, so it is ready to submit once given a label. A minimum of 2 options is required. A checkbox controls whether participants can select multiple options (default) or only one. The chair clicks **Start Poll** to begin. The dialog is dismissed without starting anything via the ✕ in its top-right corner or the Escape key.
 
 ### Reactions
 

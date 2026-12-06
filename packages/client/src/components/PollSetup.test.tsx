@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { MeetingState, User } from '@tcq/shared';
 import { DEFAULT_POLL_OPTIONS } from '@tcq/shared';
@@ -87,6 +87,65 @@ describe('PollSetup', () => {
     const initialCount = screen.getAllByLabelText('Choose emoji').length;
     fireEvent.click(screen.getByText('+ Add Option'));
     expect(screen.getAllByLabelText('Choose emoji').length).toBe(initialCount + 1);
+  });
+
+  describe('emoji for a newly added option', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    /** The text shown on each option's emoji button, in order. */
+    function shownEmoji(): string[] {
+      return screen.getAllByLabelText('Choose emoji').map((button) => button.textContent ?? '');
+    }
+
+    it('gives the new option an emoji that is submitted with it', () => {
+      const emit = vi.fn();
+      renderSetup({ emit } as unknown as TypedSocket);
+
+      fireEvent.click(screen.getByText('+ Add Option'));
+      fireEvent.change(screen.getAllByLabelText('Option label').at(-1)!, { target: { value: 'Custom' } });
+      fireEvent.click(screen.getByText('Start Poll'));
+
+      // An option with no emoji would be dropped from the payload, and its
+      // button would show a placeholder rather than the submitted emoji.
+      const submitted = emit.mock.calls[0][1].options;
+      expect(submitted).toHaveLength(DEFAULT_POLL_OPTIONS.length + 1);
+      expect(submitted.at(-1)).toEqual({ emoji: shownEmoji().at(-1), label: 'Custom' });
+    });
+
+    it('picks the emoji at random', () => {
+      renderSetup();
+      const random = vi.spyOn(Math, 'random');
+      const removeLast = () => fireEvent.click(screen.getAllByLabelText('Remove option').at(-1)!);
+
+      // Each pick starts from the same set of options, so only the random
+      // number differs between them.
+      random.mockReturnValue(0);
+      fireEvent.click(screen.getByText('+ Add Option'));
+      const low = shownEmoji().at(-1);
+      removeLast();
+      random.mockReturnValue(0.999999);
+      fireEvent.click(screen.getByText('+ Add Option'));
+      const high = shownEmoji().at(-1);
+
+      expect(low).not.toBe(high);
+    });
+
+    it('does not repeat an emoji another option already uses', () => {
+      renderSetup();
+
+      // With the random number pinned, every pick lands on the same spot in
+      // the pool, so the options can only differ if used emoji are skipped.
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      for (let i = 0; i < 3; i++) {
+        fireEvent.click(screen.getByText('+ Add Option'));
+      }
+
+      const emoji = shownEmoji();
+      expect(emoji).toHaveLength(DEFAULT_POLL_OPTIONS.length + 3);
+      expect(new Set(emoji).size).toBe(emoji.length);
+    });
   });
 
   it('allows removing an option', () => {

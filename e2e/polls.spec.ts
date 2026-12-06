@@ -280,6 +280,33 @@ test.describe('Poll setup option editing', () => {
     await expect(first).toHaveValue('Edited label');
   });
 
+  test('a newly added option gets an emoji that no other option uses', async ({ page }) => {
+    await page.getByRole('button', { name: 'Create Poll' }).click();
+    const setup = page.getByRole('dialog', { name: 'Create poll' });
+
+    const labels = setup.getByLabel('Option label');
+    await expect(labels.first()).toBeVisible();
+    const initialCount = await labels.count();
+
+    const addOption = setup.getByRole('button', { name: /Add Option/i });
+    await addOption.click();
+    await addOption.click();
+    await expect(labels).toHaveCount(initialCount + 2);
+    await labels.nth(initialCount).fill('First custom');
+    await labels.nth(initialCount + 1).fill('Second custom');
+
+    const emoji = await setup.getByRole('button', { name: 'Choose emoji' }).allTextContents();
+    expect(new Set(emoji).size).toBe(emoji.length);
+
+    // Starting the poll drops any option without an emoji, so both custom
+    // options appearing with the emoji shown in the form proves each was
+    // given one.
+    await setup.getByRole('button', { name: 'Start Poll' }).click();
+    const active = page.getByRole('dialog', { name: 'Active poll' });
+    await expect(active.getByRole('button', { name: /^First custom:/ })).toContainText(emoji[initialCount]);
+    await expect(active.getByRole('button', { name: /^Second custom:/ })).toContainText(emoji[initialCount + 1]);
+  });
+
   test('single-select mode replaces previous selection on a new click', async ({ page }) => {
     await page.getByRole('button', { name: 'Create Poll' }).click();
     const setup = page.getByRole('dialog', { name: 'Create poll' });
