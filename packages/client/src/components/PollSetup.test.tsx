@@ -78,7 +78,7 @@ describe('PollSetup', () => {
 
     const labelInputs = screen.getAllByLabelText('Option label');
     expect(labelInputs.length).toBe(DEFAULT_POLL_OPTIONS.length);
-    expect((labelInputs[0] as HTMLInputElement).value).toBe('Strong Positive');
+    expect((labelInputs[0] as HTMLInputElement).value).toBe('Strongly support');
   });
 
   it('allows adding a new option', () => {
@@ -101,7 +101,7 @@ describe('PollSetup', () => {
   it('disables remove buttons when there are only 2 options', () => {
     renderSetup();
 
-    // Remove options one at a time until only 2 remain (default is 6)
+    // Remove options one at a time until only 2 remain
     while (screen.getAllByLabelText('Choose emoji').length > 2) {
       // Find the first enabled remove button and click it
       const btn = screen.getAllByLabelText('Remove option').find((b) => !(b as HTMLButtonElement).disabled);

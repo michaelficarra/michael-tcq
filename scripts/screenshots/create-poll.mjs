@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// create-poll.png — the poll creation modal with the default 6 option
-// rows visible. The chair opens the dialog by clicking the "Create
+// create-poll.png — the poll creation modal with every default option
+// row visible. The chair opens the dialog by clicking the "Create
 // Poll" button on the Queue tab.
 //
 // Captures the full viewport (no clip), with the dialog floating over
-// the dimmed queue. Height ~900 fits all six default option rows plus
-// the topic input and Start/Cancel buttons.
+// the dimmed queue. Height ~900 fits all the default option rows plus
+// the topic input and the Start Poll footer.
 
 import { getUrls, runScreenshot } from './lib.mjs';
 import { populate } from './seed.mjs';

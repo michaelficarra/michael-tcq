@@ -9,6 +9,7 @@
 // Height ~650 fits all seven log entries plus the ongoing topic
 // group at the top, with minimal empty space below.
 
+import { DEFAULT_POLL_OPTIONS } from '@tcq/shared';
 import { getUrls, runScreenshot } from './lib.mjs';
 import { populate } from './seed.mjs';
 
@@ -40,14 +41,7 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
   runPoll: {
     topic: 'Should iterator helpers advance to Stage 4?',
     multiSelect: false,
-    options: [
-      { emoji: '💖', label: 'Strong Positive' },
-      { emoji: '👍', label: 'Positive' },
-      { emoji: '👀', label: 'Following' },
-      { emoji: '🤔', label: 'Confused' },
-      { emoji: '😐', label: 'Indifferent' },
-      { emoji: '👎', label: 'Unconvinced' },
-    ],
+    options: DEFAULT_POLL_OPTIONS,
     reactions: [
       { as: 'bakkot', optionIndex: 0 },
       { as: 'ljharb', optionIndex: 1 },

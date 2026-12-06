@@ -448,16 +448,17 @@ A poll is a lightweight, real-time sentiment check that allows the chair to gaug
 
 ### Configuration (Chair Only)
 
-When a chair clicks **Poll**, a setup form appears with an optional topic/question field at the top, followed by a list of response options. Each option has an emoji and a label. The six default options are:
+When a chair clicks **Poll**, a setup form appears with an optional topic/question field at the top, followed by a list of response options. Each option has an emoji and a label. The default options are a deliberately broad set, meant to be trimmed down to the ones that fit the question: a support/opposition scale centred on "Indifferent", followed by non-committal responses.
 
-| Emoji | Label           |
-| ----- | --------------- |
-| ❤️    | Strong Positive |
-| 👍    | Positive        |
-| 👀    | Following       |
-| ❓    | Confused        |
-| 🤷    | Indifferent     |
-| 😕    | Unconvinced     |
+| Emoji | Label            |
+| ----- | ---------------- |
+| ❤️    | Strongly support |
+| 👍    | Support          |
+| 😐    | Indifferent      |
+| 👎    | Oppose           |
+| 🚫    | Strongly oppose  |
+| 🤔    | Undecided        |
+| 😕    | Confused         |
 
 Chairs can add, remove, and edit options before starting the poll. Each option's emoji is selected via a dedicated emoji picker with search and categories. A minimum of 2 options is required. A checkbox controls whether participants can select multiple options (default) or only one. The chair clicks **Start Poll** to begin. The dialog is dismissed without starting anything via the ✕ in its top-right corner or the Escape key.
 

@@ -61,15 +61,22 @@ export const QUEUE_ENTRY_DEFAULT_TOPICS: Record<QueueEntryType, string> = {
 };
 
 /**
- * Default poll options. Used when the chair starts a poll without
- * customising the options. The IDs are stable strings so they can
- * be referenced in tests and defaults.
+ * Options the poll setup form is pre-filled with. Whoever fills in the
+ * form can edit them before submitting, and the server assigns each
+ * option its ID when the poll starts, so these carry no IDs of their own.
+ *
+ * The set is a deliberately broad superset: removing an option that
+ * doesn't apply takes one click, whereas adding one means choosing an
+ * emoji and typing a label. It opens with a symmetric support/opposition
+ * scale centred on "Indifferent", followed by non-committal responses, so
+ * either block can be trimmed as a run.
  */
-export const DEFAULT_POLL_OPTIONS: readonly PollOption[] = [
-  { id: 'strong-positive', emoji: '❤️', label: 'Strong Positive' },
-  { id: 'positive', emoji: '👍', label: 'Positive' },
-  { id: 'following', emoji: '👀', label: 'Following' },
-  { id: 'confused', emoji: '❓', label: 'Confused' },
-  { id: 'indifferent', emoji: '🤷', label: 'Indifferent' },
-  { id: 'unconvinced', emoji: '😕', label: 'Unconvinced' },
-] as const;
+export const DEFAULT_POLL_OPTIONS: readonly Omit<PollOption, 'id'>[] = [
+  { emoji: '❤️', label: 'Strongly support' },
+  { emoji: '👍', label: 'Support' },
+  { emoji: '😐', label: 'Indifferent' },
+  { emoji: '👎', label: 'Oppose' },
+  { emoji: '🚫', label: 'Strongly oppose' },
+  { emoji: '🤔', label: 'Undecided' },
+  { emoji: '😕', label: 'Confused' },
+];
