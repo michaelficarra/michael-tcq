@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import msgpackParser from 'socket.io-msgpack-parser';
 import type { TypedSocket } from '../contexts/SocketContext.js';
@@ -33,8 +33,9 @@ const DELTA_EVENT_TYPES = [
  * Connect to the server via Socket.IO, join a meeting room, and dispatch
  * state updates into MeetingContext.
  *
- * Returns the socket instance (or null before connection) so it can be
- * provided to SocketContext for use by other components.
+ * Returns the socket instance (or null until the mount effect creates it)
+ * so it can be provided to SocketContext for use by other components. It is
+ * held in state, so the caller re-renders with it once it exists.
  *
  * The socket connects on mount and disconnects on unmount. When the server
  * emits a `state` event, the full meeting state is dispatched to the reducer.
@@ -48,7 +49,7 @@ const DELTA_EVENT_TYPES = [
 export function useSocketConnection(meetingId: string, userKey: string | null): TypedSocket | null {
   const dispatch = useMeetingDispatch();
   const { showToast } = useToast();
-  const socketRef = useRef<TypedSocket | null>(null);
+  const [socket, setSocket] = useState<TypedSocket | null>(null);
   // The version cursor lives in a ref rather than React state so the
   // socket listeners can both read it and *write* it synchronously. If
   // we mirrored `lastSeenVersion` from context via a useEffect, deltas
@@ -71,7 +72,10 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
       parser: msgpackParser,
     });
 
-    socketRef.current = socket;
+    // The socket only exists once this effect has run, so handing it to the
+    // caller has to happen here.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSocket(socket);
 
     socket.on('connect', () => {
       dispatch({ type: 'setConnected', connected: true });
@@ -170,12 +174,11 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
 
     return () => {
       socket.disconnect();
-      socketRef.current = null;
+      setSocket(null);
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('online', handleOnline);
     };
   }, [meetingId, dispatch, showToast, userKey]);
 
-  // eslint-disable-next-line react-hooks/refs -- Ref is synchronised by the effect above; reading it here is safe.
-  return socketRef.current;
+  return socket;
 }

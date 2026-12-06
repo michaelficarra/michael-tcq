@@ -226,15 +226,7 @@ test.describe('Keyboard Shortcuts', () => {
     await expect(queue.getByRole('listitem').first()).toContainText('Point of Order');
   });
 
-  // The `s` shortcut wires through `advanceNextSpeaker`, which calls
-  // `setActiveTab('queue')` synchronously. In this Playwright setup the
-  // synthetic `body.press('s')` reliably reaches the document keydown
-  // listener (other shortcuts on this same page object work), but the
-  // chained advance does not actually fire — the queue stays unchanged.
-  // The button-driven path is covered exhaustively elsewhere in
-  // `queue.spec.ts`. Leaving this test fixme-ed pending a separate dive
-  // into why this single shortcut binding behaves differently from `n`/`r`/`c`/`p`.
-  test.fixme('pressing "s" advances the next speaker (chair only)', async ({ page }) => {
+  test('pressing "s" advances the next speaker (chair only)', async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);
     await addAgendaItem(page, 'Item', 'admin');

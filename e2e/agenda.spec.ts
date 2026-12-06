@@ -463,14 +463,9 @@ test.describe('Agenda tab', () => {
       await expect(agendaPanel.getByText('Decided to revisit next week')).toBeVisible();
     });
 
-    // Flaky on chromium CI: the dialog opens but the conclusion textarea
-    // is empty (9× consistent retries seeing ""). The pre-population path
-    // sits behind a drag-and-drop reorder + an advance round-trip; one of
-    // those races appears to drop the saved conclusion in CI under load.
-    // Disabled until the underlying race is identified — the
-    // conclusion-pre-population logic itself is exercised by
-    // QueuePanel.test.tsx unit tests.
-    test.fixme('re-editing a past item with a conclusion pre-populates the dialog with the previous text', async ({
+    // The PRD: "If an item that already has a conclusion becomes the current
+    // item again (e.g. via reorder), the dialogue's textarea is pre-populated".
+    test('re-editing a past item with a conclusion pre-populates the dialog with the previous text', async ({
       page,
     }) => {
       await createMeeting(page);
@@ -479,17 +474,15 @@ test.describe('Agenda tab', () => {
       await addAgendaItem(page, 'Second Item', 'admin');
       await startMeeting(page);
 
-      // First pass: record a conclusion.
+      // Record a conclusion for First Item, leaving Second Item current.
+      // `advanceAgenda` returns before the server's advancement reaches the
+      // page, so wait for it before rearranging the agenda.
       await advanceAgenda(page, 'Initial decision');
+      const currentItem = page.getByRole('region', { name: 'Agenda Item' });
+      await expect(currentItem).toContainText('Second Item');
 
-      // Drag the first item back below the second so item 1 becomes "current" again.
-      // The drag rules require the move to land on an item — here we just open the
-      // dialog directly by clicking the inline "edit" on the now-past first item
-      // is not the same path; instead, we use the queue Advance flow as the PRD
-      // describes ("If an item that already has a conclusion becomes the current
-      // item again (e.g. via reorder), the dialogue's textarea is pre-populated").
-      // We reorder First Item below Second Item so when Second is advanced past,
-      // First Item becomes current again.
+      // Reorder First Item below Second Item, so that advancing past Second
+      // Item makes First Item current again.
       await goToAgendaTab(page);
       const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
       // Agenda items are draggable from their ⠿ handle only; the drop
@@ -506,25 +499,17 @@ test.describe('Agenda tab', () => {
       // silently no-ops).
       await expect(agendaPanel.locator('ol[aria-label="Agenda items"] > li').first()).toContainText('Second Item');
 
-      // Now the order should be Second (current), First. Advance past Second so
-      // First becomes the current item again. The dialog should pre-populate
-      // with First Item's saved conclusion.
+      // Advance past Second Item. The dialog seeds its textarea from whichever
+      // item the page shows as current when it opens, so wait for First Item
+      // to become current before opening it again.
       await goToQueueTab(page);
-      // Click Next Agenda Item; check the dialog body. Don't use advanceAgenda
-      // here — we want to inspect the prefilled textarea before submitting.
+      await advanceAgenda(page);
+      await expect(currentItem).toContainText('First Item');
+
+      // Open the dialog without submitting it, to inspect the textarea.
       await page.getByRole('button', { name: /^(Next Agenda Item|Conclude meeting)$/ }).click();
       const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
-      // After advancing past Second, First Item is the outgoing item for the
-      // NEXT advance — but the PRD specifically describes the dialog seeded
-      // when the item-with-conclusion becomes current. Advance Second first.
-      await dialog.getByRole('button', { name: 'Advance' }).click();
-      await expect(dialog).not.toBeVisible();
-
-      // Now First Item is the current item. Open the dialog again — its
-      // saved conclusion should pre-populate.
-      await page.getByRole('button', { name: /^(Next Agenda Item|Conclude meeting)$/ }).click();
-      const dialog2 = page.getByRole('dialog', { name: /confirm agenda advancement/i });
-      await expect(dialog2.getByLabel(/conclusion/i)).toHaveValue('Initial decision');
+      await expect(dialog.getByLabel(/conclusion/i)).toHaveValue('Initial decision');
     });
   });
 

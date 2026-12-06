@@ -389,24 +389,17 @@ test.describe('Navigation', () => {
     await expect(page.getByRole('heading', { name: 'Join Meeting' })).toBeVisible();
   });
 
-  test('middle-clicking a meeting tab opens that view in a new browser tab without changing the current one', async ({
+  // Tabs render as <a href="#…"> so that the browser's "open in new tab"
+  // gestures work on them. Ctrl/Cmd-click stands in for all of them — see
+  // the home-page equivalent in auth-and-home.spec.ts.
+  test('Ctrl/Cmd-clicking a meeting tab opens that view in a new browser tab without changing the current one', async ({
     page,
     context,
-    browserName,
   }) => {
-    // WebKit headless under Playwright does not simulate the native
-    // middle-click → new-tab behaviour, so the synthesised event never
-    // produces a `page` event. The behaviour itself works in real Safari;
-    // we cover it on Chromium and Firefox.
-    test.skip(browserName === 'webkit', 'WebKit headless does not open a new tab on middle-click');
-
     const meetingId = await createMeeting(page);
 
-    // Tabs render as <a href="#…">, so a real middle-click falls through to
-    // the browser and opens the destination in a new tab. Listen for the
-    // new context-level page event before performing the click.
     const newPagePromise = context.waitForEvent('page');
-    await page.getByRole('tab', { name: 'Queue' }).click({ button: 'middle' });
+    await page.getByRole('tab', { name: 'Queue' }).click({ modifiers: ['ControlOrMeta'] });
     const newPage = await newPagePromise;
     await newPage.waitForLoadState();
 

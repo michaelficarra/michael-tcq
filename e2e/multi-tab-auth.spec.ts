@@ -59,11 +59,8 @@ test.describe('Multi-tab auth sync (same browser context)', () => {
 
   // PRD § Authentication promises that "switching mock users in one browser
   // tab is reflected in all other open tabs... without losing in-progress
-  // edits (form drafts, scroll position, open meeting view)". The current
-  // implementation re-mounts the meeting page on auth change, which wipes
-  // open form state in other tabs. Marking fixme so this is tracked as a
-  // PRD/implementation gap rather than a silent regression.
-  test.fixme('switching user in tab A does not blow away an in-progress draft in tab B', async ({ context }) => {
+  // edits (form drafts, scroll position, open meeting view)".
+  test('switching user in tab A does not blow away an in-progress draft in tab B', async ({ context }) => {
     const tabA = await context.newPage();
     const tabB = await context.newPage();
 
@@ -84,7 +81,8 @@ test.describe('Multi-tab auth sync (same browser context)', () => {
     await switchUser(tabA, 'bob');
     await expect(tabA.getByRole('navigation')).toContainText('bob');
 
-    // Tab B's draft is still populated.
+    // Once tab B has picked up the switch, its draft is still populated.
+    await expect(tabB.getByRole('navigation')).toContainText('bob');
     await expect(tabB.getByLabel('Agenda Item Name')).toHaveValue('In-progress draft');
   });
 });
