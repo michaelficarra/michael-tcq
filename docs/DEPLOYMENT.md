@@ -10,50 +10,70 @@ The architecture is chosen to be as hands-off as a self-hosted setup gets:
 - **Cloud Logging** picks up container stdout/stderr via the COS-built-in fluent-bit forwarding, activated by the `google-logging-enabled=true` instance metadata flag. The structured JSON logs the server already emits show up as queryable LogEntry records — same operator experience as on Cloud Run.
 - **Cloud Monitoring** picks up VM metrics the same way via `google-monitoring-enabled=true`.
 
-Deployment is driven by `scripts/deploy.sh`. The script is self-bootstrapping: on first run it walks you through GCP setup interactively (installing `gcloud` if needed, creating the project, linking billing, provisioning Firestore, the service account, the Artifact Registry repo, the static IP, the firewall rule, and the VM, writing `.env.production`). On subsequent runs it builds the image, pushes it to Artifact Registry, copies a fresh env file to the VM via `gcloud compute scp`, and restarts the `tcq` systemd unit.
+Deployment has two parts:
 
-## Environment Files
+- **`scripts/setup.sh`** provisions everything, once, from your machine: it walks you through GCP setup interactively (installing `gcloud` if needed, creating the project, linking billing, and provisioning Firestore, the service accounts, the Artifact Registry repo, the static IP, the firewall rule, the VM, a budget alert, and the access GitHub Actions needs to deploy), stores the server's configuration in Secret Manager, and checks the GitHub settings deploys rely on. Re-running it is also how configuration changes are applied.
+- **The Deploy workflow** in GitHub Actions ships any commit on `main` to the VM, from a "Run workflow" button. It runs `scripts/deploy.sh`, which builds the image (or reuses the one already built for that commit), has the VM fetch its configuration from Secret Manager and pull the image, and restarts TCQ. The same script also works from your machine, as a fallback.
+
+## Configuration
 
 TCQ uses environment-specific `.env` files:
 
-| File               | Purpose                                 | Committed to git? |
-| ------------------ | --------------------------------------- | ----------------- |
-| `.env.development` | Local development defaults (no secrets) | Yes               |
-| `.env.production`  | Production config and secrets           | No (gitignored)   |
+| File               | Purpose                                                 | Committed to git? |
+| ------------------ | ------------------------------------------------------- | ----------------- |
+| `.env.development` | Local development defaults (no secrets)                 | Yes               |
+| `.env.production`  | Production settings and secrets, edited on your machine | No (gitignored)   |
 
-The server loads `.env.development` or `.env.production` based on `NODE_ENV`. In development (`npm run dev`), `NODE_ENV` is unset so `.env.development` is used. On the VM, the systemd unit passes `NODE_ENV=production` and the rest of the server config via `--env-file=/etc/tcq/env`, which `scripts/deploy.sh` writes (and rewrites on every deploy).
+The server loads `.env.development` or `.env.production` based on `NODE_ENV`. In development (`npm run dev`), `NODE_ENV` is unset so `.env.development` is used.
 
-`.env.production` on your local machine is written by `scripts/deploy.sh` on the recommended path below — you don't need to hand-author it unless you're following the manual path.
+In production, `.env.production` is where settings are edited, and `scripts/setup.sh` copies each setting to where it's used:
+
+| Settings                                                                                              | Where they end up                                                                   |
+| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| The server's settings and secrets (`SESSION_SECRET`, OAuth credentials, `ADMIN_USERNAMES`, and so on) | The `tcq-env` secret in Secret Manager, which the VM reads at each deploy           |
+| Where to deploy (`GCP_PROJECT_ID`, `GCP_REGION`, `GCP_ZONE`, `VM_NAME`, `CUSTOM_DOMAIN`)              | The `DEPLOY_CONFIG` variable of the repository's `production` environment on GitHub |
+| `CUSTOM_DOMAIN`                                                                                       | Also the VM's Caddyfile                                                             |
+| `BUDGET_MONTHLY_AMOUNT`                                                                               | The project's budget alert                                                          |
+
+On the VM, the systemd unit passes `NODE_ENV=production` and the rest of the server config via `--env-file=/var/lib/tcq/env`, which each deploy writes from the `tcq-env` secret. See [Changing Configuration](#changing-configuration) for how to change a setting, and [Restoring `.env.production`](#restoring-envproduction) if you lose the file.
 
 ## Prerequisites
 
 - A [Google Cloud](https://cloud.google.com/) account.
-- A domain name you can point at the VM via an A record. **Required** — Caddy uses it to obtain a TLS certificate; the deploy can't complete without one. The script asks for it up front and will let you set up DNS while it provisions; HTTPS starts working once both DNS and the VM are in place.
-- [Docker](https://docs.docker.com/get-docker/) installed locally, with the daemon running — the image is built and pushed from your machine. The deploy script checks this up front and, on macOS, offers to start Docker Desktop for you.
-- The [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) (`gcloud`) — the deploy script offers to install it if it's missing. Deploying is interactive: it needs a terminal both for its own prompts and in case your gcloud session has expired and needs re-authenticating.
-- A clean git working tree — the deploy script refuses to run with uncommitted or untracked changes, since the deployed image is always tagged `:latest` and a dirty deploy leaves no record of what actually shipped. Commit or stash before running.
+- A domain name you can point at the VM via an A record. **Required** — Caddy uses it to obtain a TLS certificate. The setup script asks for it up front and will let you set up DNS while it provisions; HTTPS starts working once both DNS and the VM are in place.
+- The repository on GitHub, and admin access to it for a few one-time settings in its web UI.
+- The [GitHub CLI](https://cli.github.com) (`gh`), signed in. The setup script only reads from GitHub, so a token with read-only access to the repository is enough.
+- The [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) (`gcloud`) — the setup script offers to install it if it's missing. Setup is interactive: it needs a terminal both for its own prompts and in case your gcloud session has expired and needs re-authenticating.
+- [Docker](https://docs.docker.com/get-docker/), only if you'll [deploy from your machine](#deploying-from-your-machine) a commit that has no image yet. Deploys from GitHub need nothing installed locally.
 
 ## First-Time Setup (Recommended)
 
-1. Run `gcloud auth login` (the deploy script will tell you to do this if you haven't).
-2. Run `./scripts/deploy.sh`.
+1. Run `gcloud auth login` and `gh auth login` (the setup script will tell you to if you haven't).
+2. Run `./scripts/setup.sh`.
+3. Follow the GitHub instructions it prints, then re-run it to check them.
+4. Point your domain's DNS at the IP address it prints.
+5. Deploy: in the repository's **Actions** tab, open **Deploy** and click **Run workflow**.
 
 The script will:
 
 - Offer to install `gcloud` via Homebrew (if available) or the official tarball, when it isn't already on your PATH.
 - Check that your gcloud credentials actually work, not merely that an account is signed in. A session that has expired or hit an organisation reauth policy still shows as active in `gcloud auth list`, so the script forces a token refresh up front and offers to run `gcloud auth login` for you when it fails. When it isn't running interactively it prints the instruction and exits instead, since a browser login can't be completed unattended.
-- Check that a Docker daemon is actually reachable before doing any provisioning, since the image build happens near the end of the deploy and a stopped daemon would otherwise surface only after every GCP resource had been created. On macOS it offers to launch Docker Desktop and waits for it; otherwise it names the endpoint the current context points at, which is the usual culprit when a non-Desktop runtime is in play.
-- Prompt for the values it needs — GCP project ID, region/zone, VM name, custom domain, admin GitHub usernames.
+- Prompt for the values it needs — the GitHub repository that will deploy, GCP project ID, region/zone, VM name, custom domain, admin GitHub usernames, and a monthly budget.
 - Let you pick a billing account from a menu of those attached to your gcloud account.
-- Create the GCP project (if new), link billing, enable the required APIs, create the Firestore database, the VM service account (with the right IAM bindings), and the Artifact Registry repository.
+- Create the GCP project (if new), link billing, enable the required APIs, create the Firestore database, the VM service account (with the right IAM bindings), and the Artifact Registry repository, with a cleanup policy that keeps storage inside the free tier.
 - Reserve a static external IP, create a firewall rule for tcp:80 and tcp:443.
 - Generate `SESSION_SECRET` and write everything collected so far to `.env.production`.
-- Build the Docker image, push it, provision the VM with cloud-init that installs both systemd units (`tcq` and `caddy`) on first boot, copy a fresh env file to the VM via `gcloud compute scp`, and restart the `tcq` unit.
-- Print the static IP so you can configure your DNS A record.
-- Once the first deploy finishes, print a pre-filled GitHub OAuth App registration URL. Click it, hit **Register application**, copy the Client ID and Client Secret back into the prompt, and the script copies the new env to the VM and restarts.
-- Then offer the same for **ORCID**, **Google**, and **Microsoft**: none has a pre-fillable form, so the script prints the registration URL (ORCID developer tools / Google Cloud credentials page / Microsoft Entra app registrations) and the exact redirect URI to register, then accepts the Client ID and Client Secret at the prompt. Skipping any provider just leaves it disabled, and the script records the choice by writing that provider's `CLIENT_ID`/`CLIENT_SECRET` to `.env.production` as empty lines — so later runs won't re-prompt for it. (Delete those empty lines to be asked again.) All prompts are skipped on later runs once a provider's keys are either populated or present-but-empty in `.env.production`.
+- Provision the VM with cloud-init that installs the systemd units (`tcq`, `caddy`, and `tcq-firewall`) on first boot, and print the static IP so you can configure your DNS A record. For a VM that already exists, it brings the VM's systemd unit and Caddyfile up to date instead.
+- Set up the `tcq-deployer` service account and the Workload Identity Federation that lets the Deploy workflow act as it (see [Security Model](#security-model)).
+- Create a budget that emails the billing account's admins when spending reaches 50% and 100% of the amount you chose, or is forecast to reach 100%. The default is a single unit of the billing account's currency: TCQ should run inside the always-free tier, so any spending at all is worth hearing about. Raise it later as the service grows.
+- Print a pre-filled GitHub OAuth App registration URL. Click it, hit **Register application**, and copy the Client ID and Client Secret back into the prompt.
+- Then offer the same for **ORCID**, **Discord**, **Google**, and **Microsoft**: none has a pre-fillable form, so the script prints the registration URL and the exact redirect URI to register, then accepts the Client ID and Client Secret at the prompt. Skipping any provider just leaves it disabled, and the script records the choice by writing that provider's `CLIENT_ID`/`CLIENT_SECRET` to `.env.production` as empty lines — so later runs won't re-prompt for it. (Delete those empty lines to be asked again.)
+- Store the server's settings in the `tcq-env` secret in Secret Manager.
+- Check the GitHub settings the Deploy workflow relies on, and print step-by-step instructions for any that are missing: the `production` environment limited to `main`, its `DEPLOY_CONFIG` variable (the script prints the exact value to paste), and a ruleset that stops `main` from being force-pushed or deleted.
 
-Every step is idempotent. Re-running the script with a fully populated `.env.production` skips every prompt and behaves as a plain build + push + redeploy.
+Every step is idempotent. Re-running the script with a fully populated `.env.production` skips every prompt and only applies what has changed.
+
+Until the first deploy, the VM's `tcq` unit fails and retries every 5 seconds, because there's no image or configuration on the VM yet. That's harmless; the first deploy starts it.
 
 ## First-Time Setup (Manual)
 
@@ -79,7 +99,7 @@ gcloud billing projects link <your-project-id> --billing-account=<account-id>
 
 ### 3. Enable required APIs
 
-_Why:_ each of these is disabled by default on new projects; using them before they're enabled returns a 403.
+_Why:_ each of these is disabled by default on new projects; using them before they're enabled returns a 403. `secretmanager` holds the server's configuration; `iam`, `iamcredentials`, and `sts` let GitHub Actions exchange its identity token for the deployer service account; `oslogin` lets that account SSH to the VM; `billingbudgets` is for the budget alert.
 
 ```sh
 gcloud services enable \
@@ -87,7 +107,13 @@ gcloud services enable \
   firestore.googleapis.com \
   artifactregistry.googleapis.com \
   logging.googleapis.com \
-  monitoring.googleapis.com
+  monitoring.googleapis.com \
+  secretmanager.googleapis.com \
+  iam.googleapis.com \
+  iamcredentials.googleapis.com \
+  sts.googleapis.com \
+  oslogin.googleapis.com \
+  billingbudgets.googleapis.com
 ```
 
 ### 4. Create a Firestore database
@@ -118,7 +144,7 @@ If you used a custom database ID in step 4, add `--database=<your-database-id>`.
 
 ### 6. Create a service account for the VM
 
-_Why:_ the VM needs an identity that can read Firestore, pull container images from Artifact Registry, and write to Cloud Logging and Monitoring without shipping a key file. The first four bindings grant those; the last grants the deploying user the right to attach this service account to the VM.
+_Why:_ the VM needs an identity that can read Firestore, pull container images from Artifact Registry, and write to Cloud Logging and Monitoring without shipping a key file. The first four bindings grant those (step 11 adds read access to the configuration secret); the last grants you the right to attach this service account to the VM.
 
 ```sh
 gcloud iam service-accounts create tcq-vm --display-name="TCQ VM"
@@ -140,11 +166,23 @@ gcloud projects add-iam-policy-binding <your-project-id> \
 
 ### 7. Create an Artifact Registry repository
 
-_Why:_ the VM pulls the TCQ image from somewhere; Artifact Registry is Google's first-party Docker registry. The second command registers a Docker credential helper so `docker push` from your local machine can authenticate.
+_Why:_ the VM pulls the TCQ image from somewhere; Artifact Registry is Google's first-party Docker registry. Every deployed commit leaves an image tagged with its SHA, which is what makes rollbacks instant, so the cleanup policy keeps the 10 newest images and the one tagged `latest` (the one running) and deletes the rest once they're 30 days old. That keeps storage inside the free tier; rolling back further than that still works, because the deploy script rebuilds an image that's no longer there.
 
 ```sh
 gcloud artifacts repositories create tcq --repository-format=docker --location=us-central1
-gcloud auth configure-docker us-central1-docker.pkg.dev
+
+cat > cleanup-policy.json <<'EOF'
+[
+  {"name": "keep-deployed", "action": {"type": "Keep"},
+   "condition": {"tagState": "tagged", "tagPrefixes": ["latest"]}},
+  {"name": "keep-recent", "action": {"type": "Keep"},
+   "mostRecentVersions": {"keepCount": 10}},
+  {"name": "delete-old", "action": {"type": "Delete"},
+   "condition": {"tagState": "any", "olderThan": "30d"}}
+]
+EOF
+gcloud artifacts repositories set-cleanup-policies tcq \
+  --location=us-central1 --policy=cleanup-policy.json --no-dry-run
 ```
 
 ### 8. Reserve a static external IP
@@ -171,13 +209,13 @@ gcloud compute firewall-rules create tcq-allow-http-https \
   --target-tags=tcq-server
 ```
 
-This VPC rule alone is **not** sufficient: Container-Optimized OS also runs a host-level firewall (`iptables` with a default-deny INPUT chain that permits only SSH, ICMP, and established connections), so the VM itself drops inbound 80/443 even after the VPC rule allows them. The cloud-init in the next step installs a `tcq-firewall` systemd unit that opens those ports at the host on every boot — see step 11 and the "Configuration Notes" below.
+This VPC rule alone is **not** sufficient: Container-Optimized OS also runs a host-level firewall (`iptables` with a default-deny INPUT chain that permits only SSH, ICMP, and established connections), so the VM itself drops inbound 80/443 even after the VPC rule allows them. The cloud-init in step 12 installs a `tcq-firewall` systemd unit that opens those ports at the host on every boot — see the "Configuration Notes" below.
 
 ### 10. Write `.env.production`
 
-_Why:_ `scripts/deploy.sh` reads every value it needs from this file. The `GITHUB_*` fields come later — they depend on the domain URL, which has to resolve before Caddy can issue a certificate.
+_Why:_ it's where every setting is edited, and the scripts read it. The OAuth fields come later — they depend on the domain URL.
 
-Create `.env.production` in the project root:
+Create `.env.production` in the project root, readable only by you (`umask 077` first):
 
 ```
 # Production environment
@@ -197,6 +235,8 @@ GCP_ZONE=us-central1-a
 GCP_SERVICE_ACCOUNT=tcq-vm@<your-project-id>.iam.gserviceaccount.com
 VM_NAME=tcq
 CUSTOM_DOMAIN=<your-domain>
+DEPLOY_GITHUB_REPO=<owner>/<repo>
+BUDGET_MONTHLY_AMOUNT=1
 ```
 
 > **Premium tier** is no longer configured via an environment variable. Admins manage the premium-user list from the **Premium Users** section of the home-page Admin tab once the service is running; the list is persisted in Firestore (`app-settings/singleton`) and survives restarts. On a fresh deploy the list starts empty — an admin must repopulate it via the Admin tab.
@@ -207,13 +247,38 @@ Generate a random session secret with:
 head -c 32 /dev/urandom | base64 | tr -d '=/+' | head -c 40
 ```
 
-### 11. Provision the VM
+### 11. Store the server's configuration in Secret Manager
 
-_Why:_ this creates the e2-micro VM running Container-Optimized OS, attaches the static IP, applies the `tcq-server` tag (so the firewall rule lets traffic through), and runs cloud-init on first boot to install three systemd units (`tcq`, `caddy`, and `tcq-firewall`) and the Caddyfile. The `tcq-firewall` unit opens 80/443 on the COS host firewall on every boot (the VPC rule from step 9 only gets traffic to the VM; without this unit the host drops it). The `google-logging-enabled` and `google-monitoring-enabled` metadata flags wire up Cloud Logging and Cloud Monitoring with no agent install.
+_Why:_ the VM fetches its environment from here at every deploy, using its own service account, so secrets never pass through GitHub or the machine running the deploy. The secret holds exactly the server's environment: `NODE_ENV=production`, `PORT=3000`, `STORE`, `SESSION_SECRET`, and whichever of `FIRESTORE_DATABASE_ID`, `ADMIN_USERNAMES`, the OAuth settings (step 19), and `OAUTH_CALLBACK_BASE_URL` you use — not the deployment settings. Only the VM's service account can read the values; the deployer service account (step 14) can see version numbers, so each deploy records which configuration it shipped, but not the values.
 
-The simplest path is to let `scripts/deploy.sh` do this — it generates the cloud-init from your `.env.production` and runs the right `gcloud compute instances create` invocation. The manual equivalent is to copy that command out of the script after a first run.
+```sh
+umask 077
+cat > runtime.env <<'EOF'
+NODE_ENV=production
+PORT=3000
+STORE=firestore
+SESSION_SECRET=<random-secret>
+ADMIN_USERNAMES=your-github-username
+EOF
 
-### 12. Configure DNS
+gcloud secrets create tcq-env --replication-policy=automatic
+gcloud secrets versions add tcq-env --data-file=runtime.env
+rm runtime.env
+
+gcloud secrets add-iam-policy-binding tcq-env \
+  --member="serviceAccount:tcq-vm@<your-project-id>.iam.gserviceaccount.com" \
+  --role=roles/secretmanager.secretAccessor
+```
+
+### 12. Provision the VM
+
+_Why:_ this creates the e2-micro VM running Container-Optimized OS, attaches the static IP, applies the `tcq-server` tag (so the firewall rule lets traffic through), and runs cloud-init on first boot to install three systemd units (`tcq`, `caddy`, and `tcq-firewall`) and the Caddyfile. The `tcq-firewall` unit opens 80/443 on the COS host firewall on every boot (the VPC rule from step 9 only gets traffic to the VM; without this unit the host drops it). The cloud-init contains no secrets: instance metadata is readable by anyone who can view the VM's settings, and by any process on it.
+
+The metadata flags matter too: `google-logging-enabled` and `google-monitoring-enabled` wire up Cloud Logging and Cloud Monitoring with no agent install; `enable-oslogin` makes SSH access an IAM decision, which is how the deployer service account gets in without a stored key; and `enable-guest-attributes` lets the VM publish its SSH host keys so `gcloud compute ssh` can check them.
+
+The simplest path is to let `scripts/setup.sh` do this — it generates the cloud-init from your `.env.production` and runs the right `gcloud compute instances create` invocation. The manual equivalent is to copy that command, and the output of its `generate_cloud_init` function, out of the script.
+
+### 13. Configure DNS
 
 _Why:_ Caddy needs DNS to resolve before it can complete the Let's Encrypt HTTP-01 challenge. The VM's `caddy` container retries until both ports are open and DNS is correct, so the order of "create VM" / "set up DNS" doesn't matter.
 
@@ -225,19 +290,107 @@ In your DNS provider, add an A record:
 
 If you also want the apex domain or a different subdomain to work, add an A record for each.
 
-### 13. First deploy (without OAuth)
+### 14. Create the deployer service account
 
-_Why:_ GitHub OAuth needs the domain URL, which doesn't really work until the certificate is issued. Deploy once to confirm the TLS/reverse-proxy plumbing before wiring up auth.
+_Why:_ this is the identity the Deploy workflow acts as. Each grant is scoped to the one resource it needs, so it can push images, SSH to this VM (with sudo, through OS Login), and see the configuration secret's version numbers — and nothing else. It can't create resources, change IAM, or read secret values.
 
 ```sh
-./scripts/deploy.sh
+gcloud iam service-accounts create tcq-deployer --display-name="TCQ deployer (GitHub Actions)"
+DEPLOYER="serviceAccount:tcq-deployer@<your-project-id>.iam.gserviceaccount.com"
+
+gcloud artifacts repositories add-iam-policy-binding tcq --location=us-central1 \
+  --member="$DEPLOYER" --role=roles/artifactregistry.writer
+gcloud compute instances add-iam-policy-binding tcq --zone=us-central1-a \
+  --member="$DEPLOYER" --role=roles/compute.osAdminLogin
+gcloud iam service-accounts add-iam-policy-binding tcq-vm@<your-project-id>.iam.gserviceaccount.com \
+  --member="$DEPLOYER" --role=roles/iam.serviceAccountUser
+gcloud projects add-iam-policy-binding <your-project-id> \
+  --member="$DEPLOYER" --role=roles/compute.viewer
+gcloud secrets add-iam-policy-binding tcq-env \
+  --member="$DEPLOYER" --role=roles/secretmanager.viewer
 ```
 
-The script warns that no OAuth provider is configured. Note that **mock auth does not run in production** — it's gated on a non-production environment so a misconfigured production deploy fails closed instead of auto-logging everyone in as an admin. The container sets `NODE_ENV=production`, so with no provider configured the login page will simply offer no way in. That's expected at this stage: visit `https://<your-domain>` to confirm Caddy has a valid cert and the TCQ login page renders. You'll be able to actually log in once you complete the OAuth steps below.
+`serviceAccountUser` on `tcq-vm` is required by OS Login for a VM that runs as a service account, and `compute.viewer` lets `gcloud compute ssh` look up the VM's address and OS Login settings.
 
-### 14. Register a GitHub OAuth App
+### 15. Set up Workload Identity Federation
 
-_Why:_ this is the one step that can't be automated — GitHub's API doesn't expose OAuth App creation.
+_Why:_ it lets the Deploy workflow act as the deployer service account without any stored key. GitHub gives each workflow job an identity token describing it; the provider below accepts a token only if all of these match, so a token from a fork, another branch, another workflow, or another trigger is refused by Google, whatever the GitHub-side settings say:
+
+- `repository_id` and `repository_owner_id`: your repository, by numeric ID, which survives renames and can't be claimed by anyone else;
+- `ref`: the job runs on `main`;
+- `event_name`: the run was started by hand (`workflow_dispatch`);
+- `environment`: the job uses the `production` environment;
+- `workflow_ref`: the job is defined by `deploy.yml` on `main`.
+
+```sh
+gh api repos/<owner>/<repo> --jq '.full_name, .id, .owner.id'   # note the IDs
+PROJECT_NUMBER="$(gcloud projects describe <your-project-id> --format='value(projectNumber)')"
+
+gcloud iam workload-identity-pools create github --location=global --display-name="GitHub Actions"
+gcloud iam workload-identity-pools providers create-oidc tcq-deploy \
+  --workload-identity-pool=github --location=global \
+  --display-name="GitHub Deploy workflow" \
+  --issuer-uri="https://token.actions.githubusercontent.com" \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id,attribute.workflow_ref=assertion.workflow_ref" \
+  --attribute-condition="assertion.repository_id == '<repo-id>' && assertion.repository_owner_id == '<owner-id>' && assertion.ref == 'refs/heads/main' && assertion.event_name == 'workflow_dispatch' && assertion.environment == 'production' && assertion.workflow_ref == '<owner>/<repo>/.github/workflows/deploy.yml@refs/heads/main'"
+
+gcloud iam service-accounts add-iam-policy-binding tcq-deployer@<your-project-id>.iam.gserviceaccount.com \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/github/attribute.repository_id/<repo-id>"
+```
+
+The provider's resource name, `projects/<project-number>/locations/global/workloadIdentityPools/github/providers/tcq-deploy`, goes into `DEPLOY_CONFIG` in step 17.
+
+### 16. Create a budget alert
+
+_Why:_ a budget emails the billing account's admins when spending passes its thresholds, which is the earliest warning of abuse — a flood of traffic, or someone running up resources in the project. TCQ should run inside the always-free tier, so start with a very small amount and raise it as the service grows. It only alerts; it never stops anything.
+
+```sh
+gcloud billing budgets create --billing-account=<account-id> \
+  --display-name="TCQ (<your-project-id>)" \
+  --budget-amount=1USD \
+  --filter-projects=projects/<your-project-id> \
+  --threshold-rule=percent=0.5 \
+  --threshold-rule=percent=1.0 \
+  --threshold-rule=percent=1.0,basis=forecasted-spend
+```
+
+Use the billing account's currency in `--budget-amount`.
+
+### 17. Configure the repository on GitHub
+
+_Why:_ the Deploy workflow needs to know where to deploy, and GitHub should refuse to run a deploy from anywhere but `main`. These are one-time settings in the repository's web UI (**Settings**):
+
+1. **Environments → New environment**, named `production`. Under **Deployment branches and tags**, choose **Selected branches and tags** and add a rule for the branch `main`.
+2. In that environment, add an **environment variable** named `DEPLOY_CONFIG` whose value is these lines:
+
+   ```
+   GCP_PROJECT_ID=<your-project-id>
+   GCP_REGION=us-central1
+   GCP_ZONE=us-central1-a
+   VM_NAME=tcq
+   CUSTOM_DOMAIN=<your-domain>
+   GCP_WORKLOAD_IDENTITY_PROVIDER=projects/<project-number>/locations/global/workloadIdentityPools/github/providers/tcq-deploy
+   GCP_DEPLOYER_SERVICE_ACCOUNT=tcq-deployer@<your-project-id>.iam.gserviceaccount.com
+   ```
+
+3. Recommended: **Rules → Rulesets → New branch ruleset**, named "Protect main", with enforcement **Active**, targeting the default branch, with **Restrict deletions** and **Block force pushes** enabled. Only commits on `main` can be deployed, and this keeps `main`'s history from being rewritten to put something else there.
+
+No secrets go into GitHub.
+
+### 18. First deploy (without OAuth)
+
+_Why:_ OAuth needs the domain URL, which doesn't really work until the certificate is issued. Deploy once to confirm the TLS/reverse-proxy plumbing before wiring up auth.
+
+In the repository's **Actions** tab, open **Deploy** and click **Run workflow**, leaving the commit blank.
+
+Note that **mock auth does not run in production** — it's gated on a non-production environment so a misconfigured production deploy fails closed instead of auto-logging everyone in as an admin. The container sets `NODE_ENV=production`, so with no provider configured the login page will simply offer no way in. That's expected at this stage: visit `https://<your-domain>` to confirm Caddy has a valid cert and the TCQ login page renders. You'll be able to actually log in once you complete the OAuth steps below.
+
+### 19. Register OAuth apps
+
+_Why:_ this is the one step that can't be automated — none of the providers has an API for creating OAuth apps. Register at least one; the others are optional.
+
+#### GitHub
 
 Open a pre-filled registration form (substitute your domain):
 
@@ -253,7 +406,7 @@ If the pre-fill link doesn't work for you, register manually at [GitHub Develope
 - **Homepage URL:** `https://<your-domain>`
 - **Authorization callback URL:** `https://<your-domain>/auth/github/callback`
 
-### 14b. (Optional) Register an ORCID public-API client
+#### ORCID (optional)
 
 _Why:_ enables "Sign in with ORCID". In your ORCID account → **Developer tools**, register a
 **public API** client (free; requires a verified email). Set the redirect URI to
@@ -261,7 +414,7 @@ _Why:_ enables "Sign in with ORCID". In your ORCID account → **Developer tools
 For testing, register a separate client on the [ORCID Sandbox](https://sandbox.orcid.org) and
 set `ORCID_BASE_URL=https://sandbox.orcid.org`.
 
-### 14c. (Optional) Register a Discord OAuth application
+#### Discord (optional)
 
 _Why:_ enables "Sign in with Discord". Open the
 [Discord Developer Portal](https://discord.com/developers/applications) → **New Application**.
@@ -269,7 +422,7 @@ In the **OAuth2** section, note the **Client ID** and copy the **Client Secret**
 **OAuth2 → Redirects** add `https://<your-domain>/auth/discord/callback` exactly. Only the
 `identify` scope is used (the email is not requested).
 
-### 14d. (Optional) Register a Google OAuth client
+#### Google (optional)
 
 _Why:_ enables "Sign in with Google". Open
 [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials)
@@ -279,7 +432,7 @@ client ID → Application type: Web application**. Under **Authorised redirect U
 Secret**. Only the OpenID Connect `openid email profile` scopes are used — no extra APIs to
 enable.
 
-### 14e. (Optional) Register a Microsoft (Entra ID) OAuth client
+#### Microsoft (optional)
 
 _Why:_ enables "Sign in with Microsoft". Open the
 [Microsoft Entra admin centre](https://entra.microsoft.com) → **Identity → Applications →
@@ -291,11 +444,11 @@ exactly, then under **Certificates & secrets** add a client secret. Note the **A
 are used. To restrict sign-in to a single tenant, set `MICROSOFT_TENANT` to your tenant id and
 pick the matching account type.
 
-### 15. Redeploy with OAuth
+### 20. Redeploy with OAuth
 
-_Why:_ the server reads provider credentials at boot, so they have to be in the env file the systemd unit passes to the container. The deploy script rewrites `/etc/tcq/env` and restarts the unit on every run.
+_Why:_ the server reads provider credentials at boot, so they have to be in the configuration each deploy installs on the VM.
 
-Add to `.env.production` (omit a provider's block, or leave both its keys empty, to keep it disabled — the deploy script writes the keys empty for any provider you decline at the prompt, and treats empty keys as "deliberately disabled, don't ask again"; delete those empty lines to be re-prompted):
+Add to `.env.production` (omit a provider's block, or leave both its keys empty, to keep it disabled — the setup script writes the keys empty for any provider you decline at the prompt, and treats empty keys as "deliberately disabled, don't ask again"; delete those empty lines to be re-prompted):
 
 ```
 # GitHub OAuth
@@ -330,80 +483,94 @@ MICROSOFT_CLIENT_SECRET=<client-secret>
 OAUTH_CALLBACK_BASE_URL=https://<your-domain>/auth
 ```
 
-Then redeploy:
+Then add the same lines (the server's settings only, as in step 11) as a new version of the `tcq-env` secret, and deploy again from the **Actions** tab. The server will now use real authentication.
+
+## Deploying
+
+### From GitHub
+
+In the repository's **Actions** tab, open **Deploy** and click **Run workflow**. The form has three fields:
+
+- **Commit** — the commit on `main` to deploy, as a full or abbreviated SHA. Leave it blank to deploy the tip of `main` as it was when the run started. Anything that isn't a commit on `main` is refused.
+- **Ignore CI** — by default, a commit is deployed only if the CI workflow has passed for it on `main`, so a deploy started right after merging waits for CI. Tick this to deploy anyway, for example to roll back while a flaky test is failing, or to deploy a commit that was pushed together with newer ones (CI runs only for the newest commit of each push). The run's name and summary record that the check was skipped.
+- **Rebuild** — rebuild the image even if one already exists for the commit (for example, to pick up a newer base image).
+
+The workflow checks out the commit it was started on (so the deploy tooling is the latest, even when the commit being deployed is older, and is exactly what an approver saw), signs in to Google Cloud as the deployer service account, and runs `scripts/deploy.sh`, which:
+
+1. Reuses the image already built for the commit, or builds one from exactly that commit's files (via `git archive`, never a working tree) and pushes it to Artifact Registry, tagged with the commit SHA.
+2. Over SSH, has the VM fetch the latest version of the `tcq-env` secret with its own service account, pull the image by digest, write `/var/lib/tcq/env`, and restart `tcq.service`. Only the settings TCQ's server reads are installed, and the log names (without showing) any that changed since the previous deploy.
+3. Waits until the new revision answers on the VM, and fails if it doesn't within 2 minutes. A failed deploy reports only the service's state and how to read its logs, never the logs themselves: the workflow's log is public, and the server logs users' requests. Anything that fails before the restart leaves the running version untouched.
+4. Points the registry's `latest` tag at the image now running.
+
+Each run's summary page records the commit, the image digest, whether it was built or reused, and the configuration version it deployed. Only one deploy runs at a time.
+
+**Rolling back** is deploying an older commit: run the workflow with that commit's SHA. Its image is usually still in the registry, so the rollback runs exactly the image that ran before, with no rebuild. The registry keeps the 10 newest images, and anything from the past 30 days; older commits are rebuilt.
+
+To see which commit is running, request `https://<your-domain>/api/version`. The Actions tab lists every deploy, named after the commit it was asked to deploy.
+
+### From your machine
+
+`scripts/deploy.sh` also runs locally, as a fallback (if GitHub Actions is unavailable, say):
 
 ```sh
-./scripts/deploy.sh
+./scripts/deploy.sh                # the tip of main
+./scripts/deploy.sh 2326fb18       # a specific commit on main
+./scripts/deploy.sh --rebuild 2326fb18
 ```
 
-The server will now use real GitHub authentication.
+It reads the deployment settings from `.env.production`, uses your gcloud credentials, and asks before deploying. It needs Docker only when it has to build an image. Unlike the workflow, it doesn't check CI and leaves no record on GitHub, so prefer the workflow.
 
-## Subsequent Deploys
+## Changing Configuration
 
-After the initial setup, deploying is a single command:
+Edit `.env.production`, run `./scripts/setup.sh`, then deploy. The setup script uploads the server's settings as a new version of the `tcq-env` secret, which the next deploy installs; and it tells you if GitHub's `DEPLOY_CONFIG` needs updating, printing the new value to paste. Before replacing a deployed configuration that differs from `.env.production`, it lists the settings that differ (by name only) and asks, so a change made directly to the secret (in the Cloud Console, say) isn't silently undone. Only the settings TCQ's server reads are stored and deployed; any other key in `.env.production` or the secret has no effect.
 
-```sh
-./scripts/deploy.sh
-```
+**Changing the domain** takes a few more steps, because the domain is also registered with DNS, Caddy, and each sign-in provider:
 
-The script reads all configuration from `.env.production`, builds the image, pushes it, copies a fresh env file to the VM, and restarts the `tcq` unit. Caddy doesn't need touching unless you change the domain — its config is in the cloud-init that ran at VM creation.
+1. Point the new domain's A record at the VM's static IP.
+2. Change `CUSTOM_DOMAIN` in `.env.production`.
+3. Run `./scripts/setup.sh`. It updates the VM's Caddyfile and restarts Caddy, which then obtains a certificate for the new domain; offers to update `OAUTH_CALLBACK_BASE_URL` to match, listing the redirect URI each configured sign-in provider needs; and prints the new `DEPLOY_CONFIG`.
+4. Update the redirect URI registered with each sign-in provider, and paste the new `DEPLOY_CONFIG` into the `production` environment on GitHub.
+5. Deploy.
 
-## Deploying from a Different Machine
+Changing `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_ZONE`, or `VM_NAME` points the scripts at a different deployment altogether; the setup script would provision a new one rather than move the existing one.
 
-The deploy script is self-contained, but a few pieces of state live outside the repo. Once an initial deploy has been done from one machine, here's what a second machine needs to take over.
+### Restoring `.env.production`
 
-### 1. Transfer `.env.production`
+Everything in `.env.production` also lives in the running deployment, so if you lose the file (or set up on a new machine), run `./scripts/setup.sh` without one. It restores the file instead of prompting: the deployment settings from GitHub's `DEPLOY_CONFIG` (if your `gh` token can read environment variables; otherwise it asks for them), the server's settings and secrets from the latest version of the `tcq-env` secret, and the budget amount from the existing budget. Above all, it never generates a new `SESSION_SECRET` while one exists in Secret Manager, since that would sign everyone out.
 
-_Why:_ it's gitignored (it contains `SESSION_SECRET` and `GITHUB_CLIENT_SECRET`), so it never reaches the new machine via `git clone`. Without it, `deploy.sh` would re-prompt for everything and generate a fresh `SESSION_SECRET` — invalidating every existing user session on the next deploy.
+The one thing that can't be restored is which sign-in providers you deliberately declined, since a declined provider leaves nothing behind; the script asks about those again.
 
-Copy it across with `scp` or any secure channel (avoid pasting into a chat client). If a secret leaks in transit, rotate it: regenerate the GitHub OAuth Client Secret in GitHub's developer settings, and let `deploy.sh` write a new `SESSION_SECRET` by deleting the line from `.env.production` before re-running.
+## Running Setup From a Different Machine
 
-### 2. Install Docker
+Deploys need no particular machine: they run on GitHub. To run `scripts/setup.sh` somewhere new (to change configuration, say):
 
-_Why:_ the script builds the image locally and pushes it to Artifact Registry; it doesn't shell out to a remote builder. The script doesn't install Docker for you.
+1. Install and sign in to `gcloud` (`gcloud auth login`) and `gh` (`gh auth login`).
+2. Clone the repository.
+3. Run `./scripts/setup.sh`. Without a `.env.production`, it [restores one](#restoring-envproduction) from the deployment. Copying the file across over a secure channel works too (avoid pasting it into a chat client).
 
-Follow [Docker's install instructions](https://docs.docker.com/get-docker/) for your platform and confirm the daemon is running (`docker info`).
+Setup needs broad rights on the project (Owner is simplest), since it manages IAM, service accounts, and the VM. To let someone [deploy from their machine](#from-your-machine) without that, grant them the same roles as the deployer service account (step 14 of the manual setup).
 
-### 3. Install and authenticate gcloud
+## Security Model
 
-_Why:_ the script offers to install gcloud (via Homebrew or the official tarball) but won't run `gcloud auth login` for you, since that opens a browser and handles poorly when driven by a non-interactive parent.
+Deploying means running code on the VM, which can read all of TCQ's data, so the deploy path is locked down in layers:
 
-```sh
-gcloud auth login
-gcloud config set project <your-project-id>
-```
+- **Who can deploy.** Running the Deploy workflow needs write access to the repository. Before granting anyone write access, add yourself as a **required reviewer** on the `production` environment (**Settings → Environments → production**), so every deploy — including a re-run of an old one — waits for your approval, and require approved pull requests in the "Protect main" ruleset, so nobody can push straight to `main`. A run executes the scripts from the commit it was started on, so what you approve is what runs. `setup.sh` warns if anyone else has write access while deploys don't need approval.
+- **What can deploy.** Google accepts an identity token only from `deploy.yml` on `main`, in a run started by hand that uses the `production` environment, from this repository (see step 15). A workflow on another branch, a fork, a pull request, or any other workflow in the repository can't obtain credentials, even if the GitHub-side settings are loosened. GitHub also refuses to start a `production` job outside `main`.
+- **What gets deployed.** Only commits on `main` can be deployed, and the "Protect main" ruleset stops `main`'s history from being rewritten. Images are built from exactly the commit's files, the VM pulls them by digest, and third-party actions in the workflow are pinned to commit SHAs. CI runs with a read-only token, so nothing it runs can push to `main` or start a deploy.
+- **What a deploy can reach.** The deployer service account can push images to the `tcq` repository, SSH to this one VM, and see the configuration secret's version numbers. It can't create resources, change IAM, or read secret values.
+- **Where secrets live.** In Secret Manager, readable only by the VM's service account (and project owners). They never reach GitHub, the Actions runner, or the workflow's logs, which are public for a public repository.
 
-### 4. Confirm your gcloud account has the right IAM roles
+The CI check before a deploy is a safety net, not a security boundary: anyone who can run the workflow can skip it, and the run records that they did.
 
-_Why:_ deploying touches several services, each with its own permission. If any are missing, the relevant step fails with a 403 partway through. Owners and editors already have all of these; for a least-privilege deployer, grant:
+**If the deploy path is ever compromised,** assume the VM and its images are too: recreate the VM (delete it and re-run `./scripts/setup.sh`), deploy with **Rebuild** ticked, since an existing image could have been replaced under its tag, and rotate the secrets — generate a new `SESSION_SECRET` (which signs everyone out) and new OAuth client secrets, update `.env.production`, run setup, and deploy. Rotating is also worth doing once if your VM predates secrets moving to Secret Manager, since they were stored in its instance metadata (and so in the project's audit logs).
 
-| Role                                                     | Why                                                                             |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `roles/compute.instanceAdmin.v1`                         | Create the VM, reserve the IP, create firewall rules, SSH to the VM via gcloud. |
-| `roles/artifactregistry.writer`                          | Push the Docker image to the `tcq` Artifact Registry repository.                |
-| `roles/iam.serviceAccountUser` on `$GCP_SERVICE_ACCOUNT` | Attach the VM service account to the instance.                                  |
+Further hardening worth considering:
 
-Grant with:
-
-```sh
-gcloud projects add-iam-policy-binding <your-project-id> \
-  --member="user:<deployer-email>" \
-  --role="roles/compute.instanceAdmin.v1"
-# ...repeat for the other two roles.
-```
-
-### 5. Clone the repo at the commit you want to ship
-
-_Why:_ the image is tagged `:latest` and `GIT_SHA` is read from `git rev-parse HEAD` at deploy time. The script also refuses to deploy from a dirty tree, so a fresh clone (or a clean checkout of an existing one) is the simplest starting state.
-
-```sh
-git clone <repo-url>
-cd <repo>
-# Drop .env.production into the project root, then:
-./scripts/deploy.sh
-```
-
-What you do **not** need on the new machine: `service-account.json` (only used by local code that talks to Firestore directly; the VM gets its credentials from its attached service account).
+- Allow SSH (port 22) only from Google's IAP range and use `gcloud compute ssh --tunnel-through-iap`.
+- Disable the default Compute Engine service account (`<project-number>-compute@developer.gserviceaccount.com`), which TCQ doesn't use and which has broad rights by default.
+- Cap the project's Compute Engine CPU quota, so stolen credentials can't run up a large bill.
+- Add a CAA record for your domain naming `letsencrypt.org`, and enable two-factor authentication with your domain registrar.
+- Pin the `caddy:2-alpine` image in `scripts/setup.sh` to a digest. Like TCQ, Caddy runs with host networking, so it can obtain the VM's service-account credentials.
 
 ## SSH Access
 
@@ -412,6 +579,8 @@ For inspecting logs, debugging, or one-off operations:
 ```sh
 gcloud compute ssh <VM_NAME> --zone=<GCP_ZONE>
 ```
+
+The VM uses OS Login, so access is decided by IAM: project owners can SSH in with sudo, and anyone else needs `roles/compute.osAdminLogin` on the instance (and `roles/iam.serviceAccountUser` on `tcq-vm`). Your username on the VM is derived from your Google account. The setup and deploy scripts register your SSH key for 30 minutes at a time; the Deploy workflow uses short-lived OS Login certificates instead.
 
 Useful commands once on the VM:
 
@@ -432,19 +601,25 @@ The same logs are also available in Cloud Logging — search for `resource.type=
 ## Configuration Notes
 
 - **Container-Optimized OS** — auto-updates the OS and Docker. The default channel (`cos-stable`) takes update reboots on a managed schedule; the systemd units are configured with `Restart=always` so both containers come back automatically. No manual patching.
-- **Caddyfile** — written by cloud-init at VM creation. Changing the Caddyfile (e.g. adding a second hostname) requires SSH-ing in and editing `/etc/caddy/Caddyfile`, then `sudo systemctl restart caddy.service`. If you change `CUSTOM_DOMAIN` in `.env.production`, the simplest reset is to delete the VM and re-run the script — cloud-init will re-render the Caddyfile from the new value.
-- **Static IP** — `${VM_NAME}-ip` is reserved as a regional external address. Keep it attached to the VM; if you delete the VM without releasing the address, GCP charges a small idle-IP fee.
+- **Caddyfile** — kept in step with `CUSTOM_DOMAIN` by `scripts/setup.sh` (see [Changing Configuration](#changing-configuration)). COS keeps changes to `/etc` in memory only, so cloud-init rewrites the Caddyfile and the systemd units from the VM's metadata at every boot, and `setup.sh` updates both together. An edit made on the VM itself is lost at the next reboot: for anything else (a second hostname, say), edit the `caddyfile` function in the script and re-run it.
+- **Static IP** — `${VM_NAME}-ip` is reserved as a regional external address. Keep it attached to the VM; if you delete the VM without releasing the address, GCP charges a small idle-IP fee. Before releasing the address for good, remove the DNS record pointing at it, so it can't end up pointing at someone else's server.
 - **Firewall** — only ports 80 and 443 are open externally (and only to VMs tagged `tcq-server`). Port 3000 is bound to `127.0.0.1` inside the VM and never reachable from the public internet; Caddy is the only thing talking to it. There are **two** firewall layers: the GCP VPC rule (`tcq-allow-http-https`) and the COS host firewall. COS defaults its host `iptables` INPUT chain to deny (only SSH, ICMP, and established connections), so the VPC rule alone leaves 80/443 dropped at the VM. The `tcq-firewall` systemd unit (installed by cloud-init) inserts the host `iptables` ACCEPT rule for 80/443 on every boot — re-applied each boot because runtime iptables changes don't survive COS auto-update reboots. If HTTPS is unreachable but `gcloud compute instances list` shows the VM running with the right IP and tag, check this unit (`sudo systemctl status tcq-firewall` and `sudo iptables -L INPUT -nv`) before suspecting DNS or Caddy.
 - **Firestore credentials** — the VM's attached service account has Firestore access via `roles/datastore.user`. No key file needed in production.
-- **`GIT_SHA`** — `scripts/deploy.sh` sets this to `git rev-parse HEAD` on every deploy and writes it to `/etc/tcq/env`. The server exposes it at `GET /api/version` (plain text, public) so monitoring tools can identify which commit is running. In development the variable is unset and the endpoint returns 204.
-- **`K_REVISION`** — `scripts/deploy.sh` sets this to `${GIT_SHA}-<deploy-timestamp>` and writes it to `/etc/tcq/env` on every deploy. Unlike `GIT_SHA`, this changes on every deploy even when the same commit is redeployed (e.g. an env-only redeploy after adding `GITHUB_CLIENT_SECRET`). The server publishes it two ways: as `revision` in the JSON response from `GET /api/version` (`Accept: application/json`), and once per socket via the `server:revision` WebSocket event on join. The meeting-page client takes the WebSocket-reported revision as its baseline, polls `/api/version` every 30 seconds, and reloads when the polled revision diverges — that's how clients automatically pick up a redeploy without manual refresh. The name `K_REVISION` is borrowed from Cloud Run (where the variable was auto-injected); on Compute Engine we generate it in the deploy script instead.
+- **Server environment** — `/var/lib/tcq/env` on the VM, written by each deploy from the `tcq-env` secret. It lives under `/var/lib` because that survives reboots on COS, unlike `/etc`.
+- **Images** — each deployed commit's image is tagged with its full SHA in Artifact Registry. `latest` names the image that's running: the VM's `tcq.service` runs its local `latest`, and the deploy script moves the registry's `latest` only after a deploy succeeds.
+- **Configuration versions** — each run of the setup script that changes the server's settings adds a version to the `tcq-env` secret, keeping the 5 newest. Each deploy installs the latest version and records its number.
+- **`GIT_SHA`** — the deploy writes the deployed commit's SHA to the server's environment. The server exposes it at `GET /api/version` (plain text, public) so monitoring tools can identify which commit is running. In development the variable is unset and the endpoint returns 204.
+- **`K_REVISION`** — the deploy sets this to `${GIT_SHA}-<deploy-timestamp>`. Unlike `GIT_SHA`, this changes on every deploy even when the same commit is redeployed (e.g. after a configuration change). The server publishes it two ways: as `revision` in the JSON response from `GET /api/version` (`Accept: application/json`), and once per socket via the `server:revision` WebSocket event on join. The meeting-page client takes the WebSocket-reported revision as its baseline, polls `/api/version` every 30 seconds, and reloads when the polled revision diverges — that's how clients automatically pick up a redeploy without manual refresh. The deploy script also waits for the new `K_REVISION` to appear before declaring a deploy successful. The name `K_REVISION` is borrowed from Cloud Run (where the variable was auto-injected); on Compute Engine the deploy script generates it.
 - **Pre-existing session documents** — Session docs written before TTL was enabled have no `expireAt` field, so the policy will not delete them. They are stale (the cookies themselves expired long ago) and can be deleted in one shot via the Firestore console, or left in place to be overwritten on next login under the same session ID.
-- **Resource sizing** — `e2-micro` provides 2 shared vCPUs and 1 GB RAM. TCQ at 50–60 concurrent users uses well under both — Socket.IO message routing and the in-memory `MeetingState` are light. If you find yourself wanting more headroom (or more meetings concurrently), `e2-small` or `e2-medium` are drop-in replacements; change `--machine-type` in `ensure_vm` and re-run. Note that anything bigger than `e2-micro` falls outside the always-free tier.
+- **Resource sizing** — `e2-micro` provides 2 shared vCPUs and 1 GB RAM. TCQ at 50–60 concurrent users uses well under both — Socket.IO message routing and the in-memory `MeetingState` are light. If you find yourself wanting more headroom (or more meetings concurrently), `e2-small` or `e2-medium` are drop-in replacements; change `--machine-type` in `ensure_vm` and recreate the VM. Note that anything bigger than `e2-micro` falls outside the always-free tier.
 - **Single instance, no autoscaling** — there's exactly one VM. Meeting state lives in process memory, so a second instance would split clients across two divergent views of the queue, agenda, and log; with only one instance there is no "other" instance for any client to be routed to. If TCQ outgrows a single VM, the migration is to a load balancer + multiple VMs in a managed instance group, which requires moving the meeting store out of memory and is no longer free-tier.
 
 ## Checking Deployment Status
 
 ```sh
+# Which commit is running
+curl https://<your-domain>/api/version
+
 # View the VM's external IP (should match your DNS A record)
 gcloud compute instances describe <VM_NAME> --zone=<GCP_ZONE> \
   --format='value(networkInterfaces[0].accessConfigs[0].natIP)'
@@ -458,21 +633,21 @@ gcloud logging read 'resource.type="gce_instance" AND severity>=INFO' --limit=50
 
 ## Local Firestore Testing
 
-To test Firestore locally (optional — the file store works for most development):
+To test Firestore locally (optional — the file store works for most development), sign in to Application Default Credentials with your own Google account, which the Firestore client picks up automatically:
 
 ```sh
-# Create a service account key
-gcloud iam service-accounts keys create service-account.json \
-  --iam-account=tcq-vm@<your-project-id>.iam.gserviceaccount.com
+gcloud auth application-default login
 ```
 
-The key file is saved as `service-account.json` (already in `.gitignore`). Add to `.env.development` or `.env`:
+Then add to `.env.development` or `.env`:
 
 ```
 STORE=firestore
-GOOGLE_APPLICATION_CREDENTIALS=./service-account.json
+GOOGLE_CLOUD_PROJECT=<your-project-id>
 FIRESTORE_DATABASE_ID=<your-database-id>
 ```
+
+Don't create a key for the `tcq-vm` service account for this: it can also read the production secrets, and a key is a long-lived credential that works from anywhere.
 
 ## Development OAuth App
 

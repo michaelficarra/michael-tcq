@@ -12,9 +12,9 @@
  * — critically — keeps the log out of every Socket.IO state broadcast.
  *
  * Used when STORE=firestore is set in the environment. Requires a
- * GCP project with Firestore enabled. In production (Cloud Run), the
- * default service account has access automatically. For local dev,
- * set GOOGLE_APPLICATION_CREDENTIALS to a service account key file.
+ * GCP project with Firestore enabled. In production, the VM's service
+ * account has access automatically. For local dev, sign in with
+ * `gcloud auth application-default login`.
  */
 
 import { Firestore } from '@google-cloud/firestore';
@@ -51,8 +51,8 @@ export class FirestoreMeetingStore implements MeetingStore {
 
   constructor(options?: ConstructorParameters<typeof Firestore>[0]) {
     // The Firestore client auto-discovers credentials from:
-    // - GOOGLE_APPLICATION_CREDENTIALS env var (local dev)
-    // - Default service account (Cloud Run)
+    // - Application Default Credentials (local dev)
+    // - The VM's service account (production)
     // Options can include databaseId for named databases.
     // ignoreUndefinedProperties: MeetingState has many optional fields
     // (current.speaker, poll, operational.lastAdvancementBy, etc.). Without
