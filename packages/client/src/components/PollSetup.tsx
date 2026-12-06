@@ -22,12 +22,13 @@
 
 import { useState, useCallback, useLayoutEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
 import { DEFAULT_POLL_OPTIONS } from '@tcq/shared';
-import EmojiPicker from '@emoji-mart/react';
-import emojiData from '@emoji-mart/data';
 import type { PollRequest, User } from '@tcq/shared';
 import { useSocket } from '../contexts/SocketContext.js';
+import { usePopover } from '../hooks/usePopover.js';
+import { EMOJI_PICKER_HEIGHT, EmojiPicker } from './EmojiPicker.js';
 import { UserBadge } from './UserBadge.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
+import { randomEmoji } from '../lib/randomEmoji.js';
 
 /** A draft option being configured before the poll starts. */
 interface DraftOption {
@@ -36,6 +37,15 @@ interface DraftOption {
   emoji: string;
   label: string;
 }
+
+/**
+ * Vertical box model shared by every control in an option row: a border,
+ * `py-1`, and a `leading-5` line. Each control is then exactly as tall as a
+ * single-line label, whatever its own font size, so the emoji button and
+ * the remove button line up with the label's first line. A label that
+ * wraps grows downwards and leaves them at the top.
+ */
+const OPTION_ROW_BOX = 'border py-1 leading-5';
 
 /** Counter for generating unique keys for draft options. */
 let nextKey = 0;
@@ -50,47 +60,6 @@ function createDefaults(): DraftOption[] {
     emoji: opt.emoji,
     label: opt.label,
   }));
-}
-
-interface EmojiEntry {
-  skins: { native: string }[];
-}
-interface EmojiData {
-  emojis: Record<string, EmojiEntry>;
-  categories: { id: string; emojis: string[] }[];
-}
-
-/** IDs matching this pattern are multi-person family/couple combinations. */
-const FAMILY_COMBO_RE =
-  /^(?:family|man-|woman-|two_(?:wo)?men_|man_and_woman_|people_holding|couplekiss|couple_with_heart|woman-(?:kiss|heart)-|man-(?:kiss|heart)-)/;
-
-/** Check whether an emoji is acceptable for random selection (no flags, no skin tone modifiers, no family combos). */
-function acceptableRandomEmoji(id: string, emoji: EmojiEntry, flagIds: Set<string>): boolean {
-  if (flagIds.has(id)) return false;
-  if (emoji.skins.length > 1) return false;
-  if (FAMILY_COMBO_RE.test(id)) return false;
-  return true;
-}
-
-/** All acceptable emoji for random selection, derived from the emoji-mart dataset. */
-const RANDOM_EMOJI_POOL: string[] = (() => {
-  const data = emojiData as EmojiData;
-  const flagIds = new Set(data.categories.find((c) => c.id === 'flags')?.emojis ?? []);
-  return Object.entries(data.emojis)
-    .filter(([id, emoji]) => acceptableRandomEmoji(id, emoji, flagIds))
-    .map(([, emoji]) => emoji.skins[0].native);
-})();
-
-/**
- * Pick a random emoji from the pool, skipping any in `inUse` so that each
- * option stays visually distinct. A repeat only becomes unavoidable once
- * every emoji in the pool is in use, at which point any of them may be
- * picked.
- */
-function randomEmoji(inUse: ReadonlySet<string>): string {
-  const unused = RANDOM_EMOJI_POOL.filter((emoji) => !inUse.has(emoji));
-  const candidates = unused.length > 0 ? unused : RANDOM_EMOJI_POOL;
-  return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
 /**
@@ -116,7 +85,9 @@ function AutoGrowTextarea({
     if (!el) return;
     el.style.height = 'auto';
     // jsdom reports 0 — leave the browser default height in that case.
-    if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight}px`;
+    // scrollHeight excludes the borders, but the height is set on a
+    // border-box element, so add them back.
+    if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
   }, [value]);
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -219,26 +190,35 @@ export function PollSetup({
 
   /** Key of the option whose emoji picker is open, or null if none. */
   const [pickerOpenFor, setPickerOpenFor] = useState<number | null>(null);
-  /** Position for the emoji picker popover (fixed positioning). */
+  /** Viewport position for the emoji picker popover. */
   const [pickerPos, setPickerPos] = useState<{ top: number; left: number } | null>(null);
+  /** The emoji button that opened the picker, for returning focus to it on Esc. */
+  const pickerTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const {
+    popoverRef: pickerPopoverRef,
+    triggerProps: pickerTriggerProps,
+    consumeTriggerClick: consumePickerTriggerClick,
+  } = usePopover(pickerOpenFor !== null, () => setPickerOpenFor(null));
 
   /** Open the picker positioned relative to the clicked button. */
   const openPicker = useCallback(
     (key: number, button: HTMLButtonElement) => {
-      if (pickerOpenFor === key) {
+      // If this click is the tail of the gesture that just light-dismissed
+      // the open picker, leave it closed rather than reopen it.
+      if (consumePickerTriggerClick() || pickerOpenFor === key) {
         setPickerOpenFor(null);
         return;
       }
       const rect = button.getBoundingClientRect();
-      const pickerHeight = 435; // emoji-mart default height
       const margin = 8;
       // Open to the right of the button, aligned to its top, shifted up if needed to fit
-      const top = Math.min(rect.top, window.innerHeight - pickerHeight - margin);
+      const top = Math.min(rect.top, window.innerHeight - EMOJI_PICKER_HEIGHT - margin);
       const left = rect.right + 4;
       setPickerPos({ top, left });
+      pickerTriggerRef.current = button;
       setPickerOpenFor(key);
     },
-    [pickerOpenFor],
+    [pickerOpenFor, consumePickerTriggerClick],
   );
 
   /** Update a single option's field. */
@@ -378,42 +358,14 @@ export function PollSetup({
             <button
               type="button"
               onClick={(e) => openPicker(opt.key, e.currentTarget)}
+              {...pickerTriggerProps}
               aria-label="Choose emoji"
-              className="border border-stone-300 dark:border-stone-600 rounded px-2 py-1 text-center text-lg w-12
+              className={`${OPTION_ROW_BOX} border-stone-300 dark:border-stone-600 rounded px-2 text-center text-lg w-12
                          dark:bg-stone-700 dark:text-stone-100 cursor-pointer
-                         hover:bg-stone-50 dark:hover:bg-stone-600 transition-colors"
+                         hover:bg-stone-50 dark:hover:bg-stone-600 transition-colors`}
             >
               {opt.emoji || '😀'}
             </button>
-            {pickerOpenFor === opt.key && pickerPos && (
-              <>
-                {/* Invisible backdrop to dismiss picker on outside click */}
-                <div className="fixed inset-0 z-40" onClick={() => setPickerOpenFor(null)} />
-                <div
-                  className="fixed z-50"
-                  style={{ top: pickerPos.top, left: pickerPos.left }}
-                  ref={(el) => {
-                    if (!el) return;
-                    // emoji-mart renders a shadow DOM; find and focus the search input
-                    requestAnimationFrame(() => {
-                      const shadow = el.querySelector('em-emoji-picker')?.shadowRoot;
-                      const input = shadow?.querySelector('input[type="search"]') as HTMLInputElement | null;
-                      input?.focus();
-                    });
-                  }}
-                >
-                  <EmojiPicker
-                    data={emojiData}
-                    onEmojiSelect={(emoji: { native: string }) => {
-                      updateOption(opt.key, 'emoji', emoji.native);
-                      setPickerOpenFor(null);
-                    }}
-                    theme="auto"
-                    previewPosition="none"
-                  />
-                </div>
-              </>
-            )}
 
             {/* Label input */}
             <AutoGrowTextarea
@@ -421,9 +373,9 @@ export function PollSetup({
               onChange={(value) => updateOption(opt.key, 'label', value)}
               placeholder="Label"
               aria-label="Option label"
-              className="border border-stone-300 dark:border-stone-600 rounded px-2 py-1 text-sm flex-1 min-w-0
+              className={`${OPTION_ROW_BOX} border-stone-300 dark:border-stone-600 rounded px-2 text-sm flex-1 min-w-0
                          dark:bg-stone-700 dark:text-stone-100
-                         focus:outline-none focus:ring-1 focus:ring-teal-500"
+                         focus:outline-none focus:ring-1 focus:ring-teal-500`}
             />
 
             {/* Remove button — disabled if we'd go below 2 */}
@@ -431,8 +383,8 @@ export function PollSetup({
               type="button"
               onClick={() => removeOption(opt.key)}
               disabled={options.length <= 2}
-              className="text-xs text-stone-600 dark:text-stone-300 enabled:hover:text-red-600 dark:enabled:hover:text-red-400 transition-colors
-                         cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+              className={`${OPTION_ROW_BOX} border-transparent text-xs text-stone-600 dark:text-stone-300 enabled:hover:text-red-600 dark:enabled:hover:text-red-400 transition-colors
+                         cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed`}
               aria-label="Remove option"
             >
               ✕
@@ -440,6 +392,37 @@ export function PollSetup({
           </div>
         ))}
       </div>
+
+      {pickerOpenFor !== null && pickerPos && (
+        // Native popover, for the top layer: the dialog's open animation
+        // gives it a transform, which would otherwise make the dialog the
+        // containing block of this fixed-position box and offset it by the
+        // dialog's own position. The platform also provides light dismiss.
+        <div
+          ref={pickerPopoverRef}
+          popover="auto"
+          className="tcq-popover fixed"
+          style={{ top: pickerPos.top, left: pickerPos.left }}
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape') return;
+            // Esc should close just the picker and return focus to the
+            // button that opened it, as Chromium and Firefox do for a
+            // popover. Safari also closes the dialog behind it, which
+            // cancelling the keydown stops, and has no focus to return
+            // because clicking a button there doesn't focus it.
+            e.preventDefault();
+            e.currentTarget.hidePopover();
+            pickerTriggerRef.current?.focus();
+          }}
+        >
+          <EmojiPicker
+            onSelect={(emoji) => {
+              updateOption(pickerOpenFor, 'emoji', emoji);
+              setPickerOpenFor(null);
+            }}
+          />
+        </div>
+      )}
 
       {/* Add option button */}
       <button
