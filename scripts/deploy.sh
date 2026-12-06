@@ -362,11 +362,29 @@ REMOTE
       "  gcloud compute ssh $VM_NAME --zone=$GCP_ZONE --project=$GCP_PROJECT_ID --command='sudo journalctl -u tcq.service -n 100 --no-pager'" \
       "or in Cloud Logging (resource.type=\"gce_instance\")."
   fi
+}
 
-  # Only now that the image is confirmed running does `latest` move to it, so
-  # the tag always names the last successful deploy.
-  gcloud artifacts docker tags add "$IMAGE_REPO@$IMAGE_DIGEST" "$IMAGE_REPO:latest" \
-    --quiet >/dev/null </dev/null
+# Point the registry's `latest` tag at the image now running. It moves only
+# after a deploy succeeds, so it always names the image in production, which
+# also keeps the registry's cleanup policy from deleting that image.
+#
+# Moving an existing tag is an update, which the deployer's writer role
+# allows. (`gcloud artifacts docker tags add` would delete and recreate the
+# tag instead, which it doesn't.) The tag only needs creating the first time.
+move_latest_tag() {
+  local args=(latest --location="$GCP_REGION" --repository="$ARTIFACT_REPO"
+              --package="$VM_NAME" --version="$IMAGE_DIGEST" --project="$GCP_PROJECT_ID")
+  local err
+  if err="$(gcloud artifacts tags update "${args[@]}" 2>&1 >/dev/null </dev/null)"; then
+    return 0
+  fi
+  if [[ "$err" == *NOT_FOUND* ]] \
+     && err="$(gcloud artifacts tags create "${args[@]}" 2>&1 >/dev/null </dev/null)"; then
+    return 0
+  fi
+  printf '%s\n' "$err" >&2
+  die "TCQ is running ${COMMIT_SHA:0:12}, but the registry's latest tag couldn't be moved to it." \
+    "Deploying the same commit again retries this step."
 }
 
 # In GitHub Actions, record what was deployed on the run's summary page.
@@ -396,6 +414,7 @@ main() {
   prepare_image
   deploy_to_vm
   write_summary
+  move_latest_tag
 
   echo ""
   echo "Deployed ${COMMIT_SHA:0:12} to https://$CUSTOM_DOMAIN"
