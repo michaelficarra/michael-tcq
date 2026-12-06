@@ -2,17 +2,17 @@ import { describe, it, expect } from 'vitest';
 import { generateMeetingId } from './meetingId.js';
 
 describe('generateMeetingId', () => {
-  it('produces a three-word lowercase hyphenated ID', () => {
+  it('produces a 4-word lowercase hyphenated ID', () => {
     const id = generateMeetingId(() => false);
     const parts = id.split('-');
-    expect(parts.length).toBe(3);
+    expect(parts.length).toBe(4);
     for (const part of parts) {
       expect(part).toMatch(/^[a-z]+$/);
     }
   });
 
   it('produces different IDs on subsequent calls', () => {
-    // With 15M+ combinations, getting duplicates in 20 tries is near-impossible
+    // With 300M combinations, getting duplicates in 20 tries is near-impossible
     const ids = new Set<string>();
     for (let i = 0; i < 20; i++) {
       ids.add(generateMeetingId(() => false));

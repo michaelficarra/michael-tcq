@@ -369,7 +369,7 @@ Every entry carries `severity`, `message`, `time`, `service`, and — when `GIT_
 
 ## Meeting ID Generation
 
-Meeting IDs are generated using the `human-id` library, which produces three lowercase words joined by hyphens (e.g. `bright-pine-lake`, `calm-wave-fox`). With over 15 million combinations, collisions are vanishingly unlikely. If a collision does occur with an active meeting, a new ID is generated.
+Meeting IDs are generated using the `human-id` library, which produces 4 lowercase words — an adjective, noun, verb, and adverb — joined by hyphens (e.g. `brave-otters-swim-quickly`, `calm-foxes-hide-quietly`). With 300 million combinations, collisions are vanishingly unlikely. If a collision does occur with an active meeting, a new ID is generated.
 
 ## Deployment
 

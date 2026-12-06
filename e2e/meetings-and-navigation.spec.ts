@@ -21,9 +21,9 @@ test.describe('Creating a Meeting', () => {
 
     await page.waitForURL(/\/meeting\//);
 
-    // Meeting ID should be word-based (e.g. "bright-pine-lake")
+    // Meeting ID should be word-based (e.g. "brave-otters-swim-quickly")
     const id = decodeURIComponent(new URL(page.url()).pathname.split('/meeting/')[1]);
-    expect(id).toMatch(/^[a-z]+-[a-z]+-[a-z]+$/);
+    expect(id).toMatch(/^[a-z]+-[a-z]+-[a-z]+-[a-z]+$/);
   });
 });
 
@@ -351,7 +351,7 @@ test.describe('Navigation', () => {
     // "Start a New Meeting" navigates to `/meeting/:id#agenda`, so the
     // first meeting-page history entry already carries the #agenda hash.
     const meetingId = await createMeeting(page);
-    // Meeting IDs are `[a-z]+-[a-z]+-[a-z]+` and encodeURIComponent is a
+    // Meeting IDs are `[a-z]+(-[a-z]+)+` and encodeURIComponent is a
     // no-op for those unreserved chars, so the path is safe to drop into
     // a regex without escaping.
     const meetingPath = `/meeting/${encodeURIComponent(meetingId)}`;

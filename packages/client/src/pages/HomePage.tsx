@@ -303,7 +303,7 @@ function JoinMeetingCard() {
           type="text"
           value={meetingId}
           onChange={(e) => setMeetingId(e.target.value)}
-          placeholder="e.g. bright-pine-lake"
+          placeholder="e.g. brave-otters-swim-quickly"
           required
           className={`w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm mb-1
                      bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100
