@@ -730,8 +730,12 @@ test.describe('Agenda tab', () => {
 
       // The completed item's realised duration is a fraction of a minute.
       // The export carries it unrounded rather than rounding it to 0 and
-      // dropping it.
+      // dropping it. The export reads the client's copy of the agenda, and
+      // `advanceAgenda` returns before the server's advancement reaches it,
+      // so first wait for the item to show its realised duration.
       await goToAgendaTab(page);
+      const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
+      await expect(agendaPanel.getByLabel('Duration: 0m')).toBeVisible();
       const downloadPromise = page.waitForEvent('download');
       await page.getByRole('button', { name: 'Export to File' }).click();
       const exportedText = await readDownloadedFile(await downloadPromise);
@@ -748,7 +752,6 @@ test.describe('Agenda tab', () => {
         mimeType: 'application/json',
         buffer: Buffer.from(exportedText),
       });
-      const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
       await expect(agendaPanel.getByText('Finished item')).toBeVisible({ timeout: 15_000 });
       await expect(agendaPanel.getByLabel('Estimate: 0m')).toBeVisible();
     });

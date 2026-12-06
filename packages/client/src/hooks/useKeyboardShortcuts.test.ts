@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { useLayoutEffect } from 'react';
 import { renderHook } from '@testing-library/react';
 import {
   useKeyboardShortcuts,
@@ -110,6 +111,30 @@ describe('useKeyboardShortcuts', () => {
 
     pressKey('?');
     expect(action).toHaveBeenCalledTimes(1);
+  });
+
+  // A key can arrive after React has committed new shortcuts to the screen but
+  // before its passive effects run. It must still reach the new shortcuts: the
+  // home page renumbers its tab keys when the Admin tab disappears, so a stale
+  // `2` would select a tab that is no longer there.
+  it('dispatches to the latest committed shortcuts before passive effects run', () => {
+    const stale = vi.fn();
+    const fresh = vi.fn();
+
+    const { rerender } = renderHook(
+      ({ shortcuts }: { shortcuts: Shortcut[] }) => {
+        useKeyboardShortcuts(shortcuts, true);
+        // Layout effects run after the DOM commit and before passive effects,
+        // so a key pressed from one lands in exactly that window.
+        useLayoutEffect(() => pressKey('2'), [shortcuts]);
+      },
+      { initialProps: { shortcuts: [{ key: '2', description: 'Stale', action: stale }] } },
+    );
+    stale.mockClear();
+
+    rerender({ shortcuts: [{ key: '2', description: 'Fresh', action: fresh }] });
+    expect(fresh).toHaveBeenCalledTimes(1);
+    expect(stale).not.toHaveBeenCalled();
   });
 });
 

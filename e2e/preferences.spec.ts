@@ -13,7 +13,7 @@ import { installMatchMediaMock, setSystemDark } from './mocks.js';
  */
 
 test.describe('Preferences modal', () => {
-  test.fixme('opens from the hamburger menu', async ({ page }) => {
+  test('opens from the hamburger menu', async ({ page }) => {
     await createMeeting(page);
     await page.getByLabel('Open menu').click();
     await page.getByRole('menuitem', { name: 'Preferences' }).click();
@@ -131,35 +131,21 @@ test.describe('Preferences modal', () => {
     await expect(page.getByRole('menuitem', { name: 'Preferences' })).not.toBeVisible();
   });
 
-  test('the shortcuts toggle mirrors the ? dialog state', async ({ page, browserName }) => {
-    // Flaky on Firefox (~2–3% even after defensive waits, rAF position
-    // measurement, and outside-click closest()). The remaining race is in
-    // React 18 StrictMode's mount-unmount-mount of newly-portaled subtrees
-    // combined with Firefox's getBoundingClientRect timing on a fresh portal.
-    // Skip on Firefox until we can either move the dropdown off the portal or
-    // land a more invasive refactor; the same behaviour is exercised on
-    // chromium and webkit.
-    test.fixme(browserName === 'firefox', 'flaky on firefox — portal + StrictMode race');
+  test('the shortcuts toggle mirrors the ? dialog state', async ({ page }) => {
     await createMeeting(page);
     // Disable via Preferences modal first.
     await page.locator('body').press(',');
     const prefs = page.getByRole('dialog', { name: 'Preferences' });
     await prefs.getByLabel('Keyboard shortcuts').uncheck();
     await expect(prefs.getByLabel('Keyboard shortcuts')).not.toBeChecked();
-    // Close via Escape.
+    // Close via Escape, and wait for the modal to finish closing before
+    // reaching for the menu behind it.
     await page.locator('body').press('Escape');
-    // Wait for the modal-close commit to finish. Firefox has been observed
-    // to flake on the menuitem click below when the dropdown opens while
-    // React is still committing the modal unmount: the outside-click
-    // pointerdown handler in HamburgerMenu can detach the menuitem before
-    // Playwright dispatches the click.
     await expect(prefs).not.toBeVisible();
 
     // The shortcuts dialog can still be opened — but `?` is now disabled.
     // Re-enable from the preferences modal via hamburger menu.
     await page.getByLabel('Open menu').click();
-    // Wait for the dropdown to be present before targeting a menuitem
-    // inside it. Same render-timing race as above.
     await expect(page.getByRole('menu')).toBeVisible();
     await page.getByRole('menuitem', { name: 'Preferences' }).click();
     await prefs.getByLabel('Keyboard shortcuts').check();

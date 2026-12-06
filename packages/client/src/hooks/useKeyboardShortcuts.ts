@@ -5,7 +5,7 @@
  * or contenteditable element, or when shortcuts are disabled.
  */
 
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 
 export interface Shortcut {
   /** The key to listen for (e.g. 'n', '?', 'a'). */
@@ -27,11 +27,16 @@ export interface Shortcut {
  * Register global keyboard shortcuts. Shortcuts are suppressed when
  * focus is inside a text input, textarea, or contenteditable element.
  *
+ * The listener is swapped in a layout effect so that it changes in the same
+ * commit as the DOM. A passive effect runs in a later task, and a key pressed
+ * in between would act on the previous render's shortcuts even though the
+ * screen already shows the new ones.
+ *
  * @param shortcuts - The list of shortcuts to register.
  * @param enabled - When false, only shortcuts with `alwaysActive` fire.
  */
 export function useKeyboardShortcuts(shortcuts: Shortcut[], enabled: boolean) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       // A native modal <dialog> (e.g. the Preferences modal) traps focus and
       // owns keyboard interaction — most importantly, Esc is a platform close

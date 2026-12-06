@@ -62,10 +62,9 @@ vi.mock('../contexts/MeetingContext.js', async () => {
   };
 });
 
-/** Render the MeetingPage at /meeting/test with the given hash. */
-function renderMeetingPage(hash = '') {
-  window.location.hash = hash;
-  return render(
+/** The MeetingPage at /meeting/test with the given hash, inside its providers. */
+function meetingPageTree(hash: string) {
+  return (
     <PreferencesProvider>
       <ToastProvider>
         <MemoryRouter initialEntries={[`/meeting/test${hash}`]}>
@@ -74,8 +73,14 @@ function renderMeetingPage(hash = '') {
           </Routes>
         </MemoryRouter>
       </ToastProvider>
-    </PreferencesProvider>,
+    </PreferencesProvider>
   );
+}
+
+/** Render the MeetingPage at /meeting/test with the given hash. */
+function renderMeetingPage(hash = '') {
+  window.location.hash = hash;
+  return render(meetingPageTree(hash));
 }
 
 // -- Tests --
@@ -197,5 +202,23 @@ describe('MeetingPage tab–hash sync', () => {
       enterPresentationMode();
       expect(screen.getByRole('tabpanel', { name: 'Help' })).toBeInTheDocument();
     });
+  });
+});
+
+describe('MeetingPage loading → loaded transition', () => {
+  // The NavBar is already interactive while the meeting is loading, so the
+  // meeting's arrival must not remount it and discard what the user opened.
+  it('keeps the hamburger menu open when the meeting finishes loading', () => {
+    mockMeetingState.meeting = null;
+    const { rerender } = renderMeetingPage();
+    expect(screen.getByText('Loading meeting…')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+
+    mockMeetingState.meeting = makeMeeting();
+    rerender(meetingPageTree(''));
+    expect(screen.getByRole('tabpanel', { name: 'Queue' })).toBeInTheDocument();
+    expect(screen.getByRole('menu')).toBeInTheDocument();
   });
 });

@@ -281,98 +281,95 @@ function MeetingPageInner() {
 
   useMeetingNotifications();
 
-  // The three branches below become `body` rather than early returns so that
-  // <KeyboardShortcuts> can sit outside them, mounted on every branch. The
-  // loading branch already renders the full NavBar, so the page looks
-  // interactive well before `meeting` arrives — keys pressed in that window
-  // must still register rather than being silently dropped. Keeping a single
-  // mount point also preserves the dialogue's open state across the
-  // loading → loaded transition.
-  let body: ReactNode;
+  // The error, loading, and loaded states differ only in what sits below the
+  // NavBar, so they branch into `content` while the page shell around it —
+  // and <KeyboardShortcuts> beside it — is rendered once. The loading state
+  // already shows the full NavBar, so the page looks interactive well before
+  // `meeting` arrives. A single mount point means that whatever the user does
+  // in that window survives the loading → loaded transition rather than being
+  // reset by a remount: keys still register, and an open hamburger menu, user
+  // switcher, or shortcuts dialogue stays open.
+  let content: ReactNode;
 
   if (error && !meeting) {
     // Error state — show error message with a link back to the home page
-    body = (
-      <div className="h-dvh flex flex-col bg-stone-50 dark:bg-stone-900">
-        <NavBar activeTab={activeTab} onTabChange={setActiveTab} />
-        <main className="flex-1 overflow-y-auto min-h-0 p-6 max-w-xl mx-auto text-center mt-12">
-          <h1 className="text-xl font-semibold text-stone-800 dark:text-stone-200 mb-2">{error}</h1>
-          <p className="text-stone-500 dark:text-stone-400 mb-4">
-            The meeting you're looking for doesn't exist or is no longer available.
-          </p>
-          <Link
-            to="/"
-            className="text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 font-medium transition-colors"
-          >
-            Back to home
-          </Link>
-        </main>
-      </div>
+    content = (
+      <main className="flex-1 overflow-y-auto min-h-0 p-6 max-w-xl mx-auto text-center mt-12">
+        <h1 className="text-xl font-semibold text-stone-800 dark:text-stone-200 mb-2">{error}</h1>
+        <p className="text-stone-500 dark:text-stone-400 mb-4">
+          The meeting you're looking for doesn't exist or is no longer available.
+        </p>
+        <Link
+          to="/"
+          className="text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 font-medium transition-colors"
+        >
+          Back to home
+        </Link>
+      </main>
     );
   } else if (!meeting) {
     // Loading state — haven't received meeting data yet
-    body = (
-      <div className="h-dvh flex flex-col bg-stone-50 dark:bg-stone-900">
-        <NavBar activeTab={activeTab} onTabChange={setActiveTab} />
-        <main className="flex-1 overflow-y-auto min-h-0 p-6">
-          {!connected ? (
-            <p className="text-stone-500 dark:text-stone-400">Connecting&hellip;</p>
-          ) : (
-            <p className="text-stone-500 dark:text-stone-400">Loading meeting&hellip;</p>
-          )}
-        </main>
-      </div>
+    content = (
+      <main className="flex-1 overflow-y-auto min-h-0 p-6">
+        {!connected ? (
+          <p className="text-stone-500 dark:text-stone-400">Connecting&hellip;</p>
+        ) : (
+          <p className="text-stone-500 dark:text-stone-400">Loading meeting&hellip;</p>
+        )}
+      </main>
     );
   } else {
-    body = (
-      <SocketContext value={socket}>
-        <div
-          className={`h-dvh flex flex-col bg-stone-50 dark:bg-stone-900 ${presentationMode ? 'presentation-mode' : ''}`}
-        >
-          {/* Navigation and controls are hidden in presentation mode */}
-          {!presentationMode && <NavBar activeTab={activeTab} onTabChange={setActiveTab} />}
+    content = (
+      <>
+        {/*
+          All four tab panels are always rendered; the inactive ones carry the
+          `hidden` attribute, which both visually hides them and excludes them
+          from the accessibility tree. Rendering them unconditionally avoids a
+          mount/unmount race on tab switch that caused `getByRole('tabpanel',
+          { name: 'Log' })` to intermittently fail to resolve in Firefox CI —
+          see the `log updates in real time as events occur` e2e test.
+        */}
+        <main className="flex-1 overflow-y-auto min-h-0">
+          <AgendaPanel hidden={activeTab !== 'agenda'} />
+          <QueuePanel
+            hidden={activeTab !== 'queue'}
+            autoEditEntryId={presentationMode ? null : autoEditEntryId}
+            onAddEntry={addQueueEntry}
+            onSavedTopic={addSavedTopic}
+            onAutoEditConsumed={handleAutoEditConsumed}
+          />
+          <LogPanel hidden={activeTab !== 'log'} />
+          <HelpPanel hidden={activeTab !== 'help'} showChairHelp={isChair} />
+        </main>
 
-          {/*
-            All four tab panels are always rendered; the inactive ones carry the
-            `hidden` attribute, which both visually hides them and excludes them
-            from the accessibility tree. Rendering them unconditionally avoids a
-            mount/unmount race on tab switch that caused `getByRole('tabpanel',
-            { name: 'Log' })` to intermittently fail to resolve in Firefox CI —
-            see the `log updates in real time as events occur` e2e test.
-          */}
-          <main className="flex-1 overflow-y-auto min-h-0">
-            <AgendaPanel hidden={activeTab !== 'agenda'} />
-            <QueuePanel
-              hidden={activeTab !== 'queue'}
-              autoEditEntryId={presentationMode ? null : autoEditEntryId}
-              onAddEntry={addQueueEntry}
-              onSavedTopic={addSavedTopic}
-              onAutoEditConsumed={handleAutoEditConsumed}
-            />
-            <LogPanel hidden={activeTab !== 'log'} />
-            <HelpPanel hidden={activeTab !== 'help'} showChairHelp={isChair} />
-          </main>
+        {/* Connection status indicator */}
+        <ConnectionStatus connected={connected} activeConnections={activeConnections} />
 
-          {/* Connection status indicator */}
-          <ConnectionStatus connected={connected} activeConnections={activeConnections} />
-
-          {/*
-            Reload banner shown when the WebSocket is bound to a Cloud Run
-            revision that's been superseded by a newer deploy. Rendered
-            here (not at app root) because the staleness check needs the
-            WebSocket's revision as its baseline — see useStaleVersionCheck.
-          */}
-          {versionStale && <StaleVersionBanner />}
-        </div>
-      </SocketContext>
+        {/*
+          Reload banner shown when the WebSocket is bound to a Cloud Run
+          revision that's been superseded by a newer deploy. Rendered
+          here (not at app root) because the staleness check needs the
+          WebSocket's revision as its baseline — see useStaleVersionCheck.
+        */}
+        {versionStale && <StaleVersionBanner />}
+      </>
     );
   }
 
+  // Presentation mode applies only once there is a meeting to present.
+  const presenting = presentationMode && meeting !== null;
+
   return (
     <>
-      {body}
+      <SocketContext value={socket}>
+        <div className={`h-dvh flex flex-col bg-stone-50 dark:bg-stone-900 ${presenting ? 'presentation-mode' : ''}`}>
+          {/* Navigation and controls are hidden in presentation mode */}
+          {!presenting && <NavBar activeTab={activeTab} onTabChange={setActiveTab} />}
+          {content}
+        </div>
+      </SocketContext>
       {/* Registers the meeting shortcuts plus the app-wide General group, and
-          renders the help dialogue. Outside `body` — see the note above. */}
+          renders the help dialogue. */}
       <KeyboardShortcuts pageShortcuts={shortcuts} isChair={isChair} />
     </>
   );
