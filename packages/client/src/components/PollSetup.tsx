@@ -16,7 +16,8 @@
  * their OS emoji picker: Cmd+Ctrl+Space on Mac, Win+. on Windows)
  * and a label. Minimum 2 options required.
  *
- * Defaults to the six standard options from the PRD.
+ * A new poll starts from the default options in the PRD
+ * (`DEFAULT_POLL_OPTIONS`).
  */
 
 import { useState, useCallback, useLayoutEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
