@@ -12,9 +12,9 @@
  * (`initial`) and submitting emits `poll:approveRequest` with the chair's
  * (possibly edited) configuration.
  *
- * Each option has an emoji (entered via text input — users can use
- * their OS emoji picker: Cmd+Ctrl+Space on Mac, Win+. on Windows)
- * and a label. Minimum 2 options required.
+ * Each option has an emoji, chosen with an emoji picker, and a label. A
+ * newly added option starts with a random emoji that no other option
+ * uses. Minimum 2 options required.
  *
  * A new poll starts from the default options in the PRD
  * (`DEFAULT_POLL_OPTIONS`).
@@ -81,8 +81,16 @@ const RANDOM_EMOJI_POOL: string[] = (() => {
     .map(([, emoji]) => emoji.skins[0].native);
 })();
 
-function randomEmoji(): string {
-  return RANDOM_EMOJI_POOL[Math.floor(Math.random() * RANDOM_EMOJI_POOL.length)];
+/**
+ * Pick a random emoji from the pool, skipping any in `inUse` so that each
+ * option stays visually distinct. A repeat only becomes unavoidable once
+ * every emoji in the pool is in use, at which point any of them may be
+ * picked.
+ */
+function randomEmoji(inUse: ReadonlySet<string>): string {
+  const unused = RANDOM_EMOJI_POOL.filter((emoji) => !inUse.has(emoji));
+  const candidates = unused.length > 0 ? unused : RANDOM_EMOJI_POOL;
+  return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
 /**
@@ -243,9 +251,12 @@ export function PollSetup({
     setOptions((prev) => prev.filter((opt) => opt.key !== key));
   }
 
-  /** Add a new option with a random emoji at the end. */
+  /** Add a new option at the end, with a random emoji that no other option uses. */
   function addOption() {
-    setOptions((prev) => [...prev, { key: nextKey++, emoji: randomEmoji(), label: '' }]);
+    setOptions((prev) => [
+      ...prev,
+      { key: nextKey++, emoji: randomEmoji(new Set(prev.map((opt) => opt.emoji))), label: '' },
+    ]);
   }
 
   /** Start (or request) the poll with the configured options. */
