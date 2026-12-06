@@ -50,7 +50,7 @@ npm run screenshots
 
 The master script spawns its own isolated server on ports 3002 / 5175 (so it doesn't collide with `npm run dev` or the e2e suite), runs every per-screenshot Playwright script in `scripts/screenshots/`, and finishes with a lossless `oxipng` pass. Use `--filter=<name>` to regenerate just the affected shots when iterating; do a full run before committing.
 
-CI runs `npm run screenshots -- --dry-run` (the `screenshots-dry-run` job in `.github/workflows/ci.yml`) on every push, so the harness catches REST / Socket protocol drift even when nobody has run the regen manually. If that job fails, fix `scripts/screenshots/seed.mjs` alongside whatever protocol change broke it.
+CI runs `npm run screenshots -- --dry-run` (the `screenshots-dry-run` job in `.github/workflows/ci.yml`) on every pull request and every push to `main`, so the harness catches REST / Socket protocol drift even when nobody has run the regen manually. If that job fails, fix `scripts/screenshots/seed.mjs` alongside whatever protocol change broke it.
 
 Trivial changes — backend-only work, dev tooling, refactors that don't touch rendered output, doc edits, or text tweaks that don't shift layout — do **not** require a screenshot refresh.
 

@@ -1,8 +1,18 @@
 name: CI
 
+# Pull requests are covered by the `pull_request` trigger alone, so `push` is
+# limited to `main` to avoid running every job twice for each PR update.
 on:
   push:
+    branches: [main]
   pull_request:
+
+# A new commit on a PR supersedes any run still in progress for it. Runs on
+# `main` each get a unique group (keyed by run ID) so that none is cancelled or
+# left pending, and every commit that lands there gets a result.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   check:
