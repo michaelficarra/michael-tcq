@@ -12,7 +12,7 @@ import { useState, useEffect, useMemo, useCallback, useRef, type ReactNode } fro
 import { useParams, Link } from 'react-router-dom';
 import { meetingNotRunningReason, userKey } from '@tcq/shared';
 import { MeetingProvider, useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
-import { SocketContext } from '../contexts/SocketContext.js';
+import { SocketContext, useSocket } from '../contexts/SocketContext.js';
 import { useAuth } from '../contexts/AuthContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { useSocketConnection } from '../hooks/useSocketConnection.js';
@@ -31,9 +31,21 @@ import { ConnectionStatus } from '../components/ConnectionStatus.js';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts.js';
 import { StaleVersionBanner } from '../components/StaleVersionBanner.js';
 
+/**
+ * Opens the meeting's Socket.IO connection and provides it to everything
+ * beneath, through SocketContext. It sits above MeetingPageInner rather than
+ * inside it so that the page's own hooks (e.g. the `s` shortcut's
+ * `useAdvanceAction`) see the connection, not just the panels it renders.
+ */
+function MeetingSocketProvider({ children }: { children: ReactNode }) {
+  const { id: meetingId } = useParams<{ id: string }>();
+  const { user } = useAuth();
+  const socket = useSocketConnection(meetingId ?? '', user ? userKey(user) : null);
+  return <SocketContext value={socket}>{children}</SocketContext>;
+}
+
 /** Inner component that uses the MeetingContext (must be inside MeetingProvider). */
 function MeetingPageInner() {
-  const { id: meetingId } = useParams<{ id: string }>();
   const [activeTab, setActiveTab] = useState<Tab>(() => {
     const hash = window.location.hash.slice(1);
     return TABS.includes(hash as Tab) ? (hash as Tab) : 'queue';
@@ -77,7 +89,7 @@ function MeetingPageInner() {
   const dispatch = useMeetingDispatch();
   const { showToast } = useToast();
   const { user } = useAuth();
-  const socket = useSocketConnection(meetingId ?? '', user ? userKey(user) : null);
+  const socket = useSocket();
   // Watches for a Cloud Run revision change vs the revision this WebSocket
   // bound to; flips true so we can surface the reload banner.
   const versionStale = useStaleVersionCheck(serverRevision);
@@ -361,13 +373,11 @@ function MeetingPageInner() {
 
   return (
     <>
-      <SocketContext value={socket}>
-        <div className={`h-dvh flex flex-col bg-stone-50 dark:bg-stone-900 ${presenting ? 'presentation-mode' : ''}`}>
-          {/* Navigation and controls are hidden in presentation mode */}
-          {!presenting && <NavBar activeTab={activeTab} onTabChange={setActiveTab} />}
-          {content}
-        </div>
-      </SocketContext>
+      <div className={`h-dvh flex flex-col bg-stone-50 dark:bg-stone-900 ${presenting ? 'presentation-mode' : ''}`}>
+        {/* Navigation and controls are hidden in presentation mode */}
+        {!presenting && <NavBar activeTab={activeTab} onTabChange={setActiveTab} />}
+        {content}
+      </div>
       {/* Registers the meeting shortcuts plus the app-wide General group, and
           renders the help dialogue. */}
       <KeyboardShortcuts pageShortcuts={shortcuts} isChair={isChair} />
@@ -375,11 +385,13 @@ function MeetingPageInner() {
   );
 }
 
-/** Wrapper that provides MeetingContext. */
+/** Wrapper that provides MeetingContext and the meeting's socket. */
 export function MeetingPage() {
   return (
     <MeetingProvider>
-      <MeetingPageInner />
+      <MeetingSocketProvider>
+        <MeetingPageInner />
+      </MeetingSocketProvider>
     </MeetingProvider>
   );
 }

@@ -174,45 +174,32 @@ test.describe('Notifications — events', () => {
       .toBeTruthy();
   });
 
-  // Multi-context notification assertions: bob's second context has trouble
-  // joining the meeting reliably within this test setup — admin's `Connected
-  // — 1 active connection` indicator stays at 1 instead of incrementing.
-  // Pending follow-up: install the notification mock at the BrowserContext
-  // boundary before any navigation and verify cross-context join.
-  test.fixme('"Poll started" notification fires for participants but not the chair who started it', async ({
+  test('"Poll started" notification fires for participants but not the chair who started it', async ({
     page,
     browser,
   }) => {
     await installNotificationMock(page, 'granted');
-    await createMeeting(page);
+    const meetingId = await createMeeting(page);
     await goToAgendaTab(page);
     await addAgendaItem(page, 'Item', 'admin');
     await startMeeting(page);
-    const meetingId = page.url().split('/meeting/')[1];
 
     // Admin enables notifications too — to verify they're NOT notified.
     await page.locator('body').press(',');
     await page.getByRole('dialog', { name: 'Preferences' }).getByLabel('Notifications', { exact: true }).check();
     await page.locator('body').press('Escape');
 
-    // Bob's context with the notification mock pre-installed at the
-    // context level so it applies on the very first navigation.
-    const bobContext = await browser.newContext();
-    await installNotificationMock(bobContext, 'granted');
-    const bobPage = await bobContext.newPage();
+    // Bob joins from his own context, with the notification mock installed
+    // before its first navigation.
+    const { context: bobContext, page: bobPage } = await openSecondContext(browser, meetingId, {
+      asUser: 'bob',
+      init: (context) => installNotificationMock(context, 'granted'),
+    });
     try {
-      // Switch user before joining the meeting (mirrors openSecondContext).
-      await bobPage.goto('/');
-      await expect(bobPage.getByRole('heading', { name: 'Join Meeting' })).toBeVisible();
-      const nav = bobPage.getByRole('navigation');
-      const userMenu = nav.getByRole('combobox');
-      if (!(await userMenu.isVisible())) {
-        await nav.getByRole('button').filter({ hasText: /\w/ }).last().click();
-      }
-      await userMenu.fill('bob');
-      await userMenu.press('Enter');
-      await expect(userMenu).not.toBeVisible();
-      await bobPage.goto(`/meeting/${encodeURIComponent(meetingId)}`);
+      // Notifications fire on changes to the meeting, so Bob must have it
+      // loaded before the poll starts: a poll already present in the state he
+      // loads is not a change.
+      await expect(bobPage.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
 
       // Bob enables notifications.
       await bobPage.locator('body').press(',');
@@ -251,16 +238,12 @@ test.describe('Notifications — events', () => {
     await expect(prefs.getByLabel('When the current agenda item exceeds its time estimate')).not.toBeChecked();
   });
 
-  test.fixme('point-of-order notification fires when enabled and another user raises one', async ({
-    page,
-    browser,
-  }) => {
+  test('point-of-order notification fires when enabled and another user raises one', async ({ page, browser }) => {
     await installNotificationMock(page, 'granted');
-    await createMeeting(page);
+    const meetingId = await createMeeting(page);
     await goToAgendaTab(page);
     await addAgendaItem(page, 'Item', 'admin');
     await startMeeting(page);
-    const meetingId = page.url().split('/meeting/')[1];
 
     // Admin enables notifications and turns on the POO sub-toggle.
     await page.locator('body').press(',');

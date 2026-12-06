@@ -4,7 +4,9 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { MeetingState, User } from '@tcq/shared';
 import { MeetingPage } from './MeetingPage.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
+import type { TypedSocket } from '../contexts/SocketContext.js';
 import { ToastProvider } from '../contexts/ToastContext.js';
+import { createMockSocket } from '../test/mockSocket.js';
 
 // -- Mocks --
 
@@ -27,8 +29,11 @@ vi.mock('../contexts/AuthContext.js', () => ({
   }),
 }));
 
+// The socket the page connects with. Null (never connected) unless a test
+// installs a mock to observe what the page emits.
+let mockSocket: TypedSocket | null = null;
 vi.mock('../hooks/useSocketConnection.js', () => ({
-  useSocketConnection: () => null,
+  useSocketConnection: () => mockSocket,
 }));
 
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
@@ -202,6 +207,26 @@ describe('MeetingPage tab–hash sync', () => {
       enterPresentationMode();
       expect(screen.getByRole('tabpanel', { name: 'Help' })).toBeInTheDocument();
     });
+  });
+});
+
+describe('MeetingPage shortcuts that talk to the server', () => {
+  afterEach(() => {
+    mockSocket = null;
+  });
+
+  // `s` advances through a hook called by the meeting page itself rather
+  // than by one of the panels beneath it, so the page's own hooks need the
+  // connection too.
+  it('pressing "s" asks the server to advance to the next speaker', () => {
+    const harness = createMockSocket();
+    mockSocket = harness.socket;
+    renderMeetingPage();
+
+    act(() => {
+      fireEvent.keyDown(document, { key: 's' });
+    });
+    expect(harness.emitted.map((e) => e.event)).toContain('queue:next');
   });
 });
 

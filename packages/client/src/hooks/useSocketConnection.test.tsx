@@ -328,4 +328,17 @@ describe('useSocketConnection — connection lifecycle', () => {
     // `connected` reducer flag was flipped.
     expect(h.disconnected).toBe(false);
   });
+
+  it('H.11: returns the socket it creates to a caller that reads nothing else', () => {
+    // A caller that only provides the socket (and so re-renders for no
+    // other reason) must still be handed it once the mount effect creates it.
+    const { result } = renderHook(() => useSocketConnection('test-meeting', 1), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <ToastProvider>
+          <MeetingProvider>{children}</MeetingProvider>
+        </ToastProvider>
+      ),
+    });
+    expect(result.current).toBe(harnesses[0].socket);
+  });
 });

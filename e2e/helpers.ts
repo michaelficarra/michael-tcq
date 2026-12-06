@@ -23,8 +23,11 @@ export async function createMeeting(page: Page): Promise<string> {
   await page.waitForURL(/\/meeting\//);
   const url = new URL(page.url());
   const id = url.pathname.split('/meeting/')[1];
-  // Meeting creation redirects to the Agenda tab — wait for it to become active.
+  // Meeting creation redirects to the Agenda tab — wait for it to become
+  // active. The nav is already shown while the meeting is still loading, so
+  // also wait for the Agenda panel, which only renders once it has loaded.
   await expect(page.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toBeVisible();
   return decodeURIComponent(id);
 }
 
@@ -193,14 +196,16 @@ export function queueSection(page: Page, headingText: string) {
  *
  * The dev user-switcher requires landing on a page first, so when
  * `asUser` is supplied we visit the home page, switch user, then
- * navigate to the meeting.
+ * navigate to the meeting. `init` runs on the new context before any
+ * navigation, e.g. to install a context-level mock.
  */
 export async function openSecondContext(
   browser: Browser,
   meetingId: string,
-  options?: { asUser?: string },
+  options?: { asUser?: string; init?: (context: BrowserContext) => Promise<void> },
 ): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext();
+  await options?.init?.(context);
   const page = await context.newPage();
   if (options?.asUser !== undefined) {
     await waitForHomePage(page);

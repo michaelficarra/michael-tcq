@@ -236,25 +236,19 @@ test.describe('Home Page', () => {
     expect(helpX).toBeGreaterThan(joinX);
   });
 
-  test('middle-clicking a tab opens that view in a new browser tab without changing the current one', async ({
+  // Tabs are rendered as <a href="#…"> so that the browser's "open in new
+  // tab" gestures work on them; the React onClick handler only intercepts a
+  // plain left-click. This uses Ctrl/Cmd-click, which every engine Playwright
+  // drives opens in a new tab. Middle-click needs nothing more from the app
+  // than the link itself, and headless WebKit follows it in the same tab.
+  test('Ctrl/Cmd-clicking a tab opens that view in a new browser tab without changing the current one', async ({
     page,
     context,
-    browserName,
   }) => {
-    // WebKit headless under Playwright does not simulate the native
-    // middle-click → new-tab behaviour, so the synthesised event never
-    // produces a `page` event. The behaviour itself works in real Safari;
-    // we cover it on Chromium and Firefox.
-    test.skip(browserName === 'webkit', 'WebKit headless does not open a new tab on middle-click');
-
     await waitForHomePage(page);
 
-    // Middle-click is the browser-native "open in new tab" gesture. Tabs are
-    // rendered as <a href="#…"> so the click falls through to the browser
-    // (the React onClick handler only intercepts plain left-click). Listen
-    // for the new page on the context, then perform the middle-click.
     const newPagePromise = context.waitForEvent('page');
-    await page.getByRole('tab', { name: 'Help' }).click({ button: 'middle' });
+    await page.getByRole('tab', { name: 'Help' }).click({ modifiers: ['ControlOrMeta'] });
     const newPage = await newPagePromise;
     await newPage.waitForLoadState();
 
