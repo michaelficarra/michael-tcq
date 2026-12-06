@@ -282,6 +282,10 @@ type DeltaEventPayload<E extends DeltaEventName> = Parameters<ServerToClientEven
  * room. Handles the per-meeting version bump and short-circuits if the
  * meeting has been removed in the time between the handler starting
  * and reaching the emit.
+ *
+ * Every delta reports a change someone made to the meeting, so this is
+ * also where those changes are recorded as activity for the retention
+ * sweep (`MeetingManager.recordActivity`).
  */
 function emitDelta<E extends DeltaEventName>(
   io: Server<ClientToServerEvents, ServerToClientEvents>,
@@ -292,6 +296,7 @@ function emitDelta<E extends DeltaEventName>(
 ): void {
   const version = meetingManager.bumpVersion(meetingId);
   if (version === null) return;
+  meetingManager.recordActivity(meetingId);
   // Socket.IO's typed `emit` resolves to a per-event signature derived
   // from `ServerToClientEvents[E]`, and TypeScript can't reconcile the
   // 15-arm discriminated union here. The public `payload` type above
@@ -1477,6 +1482,9 @@ export function registerSocketHandlers(
       );
       if (!request) return;
 
+      // Poll-request events are unversioned, so they bypass `emitDelta`
+      // and record their activity directly.
+      meetingManager.recordActivity(joinedMeetingId);
       const meeting = meetingManager.get(joinedMeetingId);
       if (!meeting) return;
       // Chairs and the requester only. Carry the requester's User record so
@@ -1556,6 +1564,7 @@ export function registerSocketHandlers(
       }
 
       if (!meetingManager.removePollRequest(joinedMeetingId, request.id)) return;
+      meetingManager.recordActivity(joinedMeetingId);
       const meeting = meetingManager.get(joinedMeetingId);
       if (!meeting) return;
       emitToPollRequestAudience(io, meeting, request, 'poll:requestRemoved', { id: request.id });
@@ -1800,9 +1809,10 @@ function incrementClientCount(
   const next = current + 1;
   meetingClientCounts.set(meetingId, next);
 
-  // Update the persisted last-connection timestamp so the expiry sweep
-  // knows when the meeting was last active, and bump the persisted
-  // max-concurrent high-water mark if this connection sets a new record.
+  // Update the persisted last-connection timestamp shown on the admin
+  // dashboard (connections don't count as activity for retention), and
+  // bump the persisted max-concurrent high-water mark if this connection
+  // sets a new record.
   // maxConcurrent isn't currently surfaced in the UI but continues to
   // accumulate so it's available if we decide to expose it again later.
   const meeting = meetingManager.get(meetingId);
@@ -1829,8 +1839,7 @@ function decrementClientCount(
   if (next === 0) {
     meetingClientCounts.delete(meetingId);
     // The room is now empty — stamp the last-connection timestamp so the
-    // admin dashboard can display when activity ended and the expiry sweep
-    // restarts its 90-day window from this moment.
+    // admin dashboard can display when the last client left.
     const meeting = meetingManager.get(meetingId);
     if (meeting) {
       meeting.operational.lastConnectionTime = new Date().toISOString();

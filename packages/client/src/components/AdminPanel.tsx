@@ -1,7 +1,7 @@
 /**
  * Admin panel — shown on the home page below the join/create cards
  * for users with admin privileges. Lists all active meetings with
- * connection statistics and a delete button for each.
+ * connection and activity statistics and a delete button for each.
  */
 
 import { useState, useEffect, useCallback, type ReactNode } from 'react';
@@ -15,6 +15,7 @@ interface MeetingInfo {
   participantUsernames: string[];
   currentConnections: number;
   lastConnection: string;
+  lastActivity: string;
   /** ISO timestamp of the soft-delete, or null when the meeting is live. */
   deletedAt: string | null;
 }
@@ -112,6 +113,7 @@ export function AdminPanel({ refreshTick }: { refreshTick: number }) {
                 <th className="px-4 py-2 font-medium text-stone-600 dark:text-stone-400">Meeting ID</th>
                 <th className="px-4 py-2 font-medium text-stone-600 dark:text-stone-400">Created</th>
                 <th className="px-4 py-2 font-medium text-stone-600 dark:text-stone-400">Last Connection</th>
+                <th className="px-4 py-2 font-medium text-stone-600 dark:text-stone-400">Last Activity</th>
                 <th className="px-4 py-2 font-medium text-stone-600 dark:text-stone-400">Participants</th>
                 <th className="px-4 py-2 font-medium text-stone-600 dark:text-stone-400"></th>
               </tr>
@@ -148,6 +150,9 @@ export function AdminPanel({ refreshTick }: { refreshTick: number }) {
                     </td>
                     <td className={`px-4 py-2 text-stone-600 dark:text-stone-400 ${struck}`}>
                       {formatLastConnection(m)}
+                    </td>
+                    <td className={`px-4 py-2 text-stone-600 dark:text-stone-400 ${struck}`}>
+                      <RelativeTime timestamp={m.lastActivity} />
                     </td>
                     <td
                       className={`px-4 py-2 text-stone-600 dark:text-stone-400 cursor-help ${struck}`}

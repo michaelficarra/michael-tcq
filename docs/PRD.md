@@ -102,7 +102,7 @@ The **Join Meeting** tab shows two cards side by side:
 - **Join Meeting** — a text input for the meeting ID and a "Join" button. Validates that the meeting exists before navigating to it.
 - **New Meeting** — a "Start a New Meeting" button that creates a meeting with the current user as the sole chair and redirects to it (see **Creating a Meeting**).
 
-Below the two cards, a **My Meetings** panel lists every meeting the current user is associated with — as a chair, an agenda-item presenter, a queue speaker, or anyone who has joined via socket. Each row shows the meeting ID (linked to that meeting) and the meeting's last activity: `now (N active)` (where N is the current count of connected sockets) while at least one client is connected, otherwise a relative duration since the last connection (e.g. "5 min ago"), or `never` for meetings nobody has ever joined. In-progress meetings are listed first, then idle meetings most-recently-active first. The panel is hidden for users with no associated meetings, and refreshes every 10 seconds while the home page is open.
+Below the two cards, a **My Meetings** panel lists every meeting the current user is associated with — as a chair, an agenda-item presenter, a queue speaker, or anyone who has joined via socket. Each row shows the meeting ID (linked to that meeting) and the meeting's last activity: a relative duration since anyone last interacted with the meeting (e.g. "5 min ago"; see **Persistence** for what counts as an interaction), followed by `(N active)` while at least one client is connected, where N is the current count of connected sockets. Meetings are listed most-recently-active first. The panel is hidden for users with no associated meetings, and refreshes every 10 seconds while the home page is open.
 
 The **Help** tab is available on the home page as well as inside a meeting (see **Navigation**).
 
@@ -547,7 +547,7 @@ Admins access an admin-only **Admin** tab on the home page (between the **Join M
 
 ### Active Meetings List
 
-The Admin tab shows a list of all active meetings, showing each meeting's ID (linked to that meeting), creation time, distinct participant count, and last connection time. The creation and last-connection times render as relative durations (e.g. "3 hr ago") that update live, with the full ISO timestamp shown on hover. While at least one client is currently connected, the last-connection cell instead reads `now (N)`, where N is the current active-connection count (inclusive of every connected socket, admin or otherwise) — the same live-activity format the **My Meetings** panel uses, minus the "active" label.
+The Admin tab shows a list of all active meetings, showing each meeting's ID (linked to that meeting), creation time, last connection time, last activity time, and distinct participant count. The last activity time is when anyone last interacted with the meeting, which is what the 90-day retention runs from (see **Persistence**). The times render as relative durations (e.g. "3 hr ago") that update live, with the full ISO timestamp shown on hover. While at least one client is currently connected, the last-connection cell instead reads `now (N)`, where N is the current active-connection count (inclusive of every connected socket, admin or otherwise).
 
 The distinct participant count reflects how many unique users have joined the meeting via a socket connection — it is incremented on first join and is not affected by reconnections, additional tabs, or being added to an agenda item without connecting. Admins who join a meeting also count as participants.
 
@@ -682,6 +682,6 @@ If the deployed server version changes while a participant is in a meeting — f
 
 ## Persistence
 
-Meeting state is persisted and survives server restarts. Meetings are automatically deleted 90 days after the last time any client was connected to them.
+Meeting state is persisted and survives server restarts. Meetings are automatically deleted 90 days after anyone last interacted with them. Creating a meeting counts as an interaction, as does every change to it: adding, editing, removing, or reordering agenda items, sessions, and queue entries; editing the chairs or the agenda prologue and epilogue; opening or closing the queue; advancing the speaker or the agenda; starting, stopping, or reacting to a poll; requesting a poll or withdrawing or dismissing a request; and importing an agenda. Opening, viewing, or leaving a meeting does not count, so a meeting that people only look at is still deleted 90 days after its last change.
 
 The meeting log is permanent and cannot be edited or deleted during the meeting's lifetime. It is available to all connected participants and updated in real time.

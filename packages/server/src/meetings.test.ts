@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import type { AgendaEntry, AgendaItem } from '@tcq/shared';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import type { AgendaEntry, AgendaItem, MeetingState } from '@tcq/shared';
 import { isAgendaItem, MS_PER_MINUTE, userKey } from '@tcq/shared';
 import { MeetingManager, ensureUser } from './meetings.js';
 import { githubUser } from './auth/githubUser.js';
@@ -212,7 +212,12 @@ describe('MeetingManager', () => {
       agenda: [],
       queue: { entries: {}, orderedIds: [], closed: false },
       current: { topicSpeakers: [] },
-      operational: { lastConnectionTime: new Date().toISOString(), maxConcurrent: 0, version: 0 },
+      operational: {
+        lastConnectionTime: new Date().toISOString(),
+        lastActivityTime: new Date().toISOString(),
+        maxConcurrent: 0,
+        version: 0,
+      },
     });
 
     // Create a new manager and restore from the store
@@ -240,7 +245,12 @@ describe('MeetingManager', () => {
       agenda: [],
       queue: { entries: {}, orderedIds: [], closed: false },
       current: { topicSpeakers: [] }, // no startedAt
-      operational: { lastConnectionTime: new Date().toISOString(), maxConcurrent: 0, version: 1 },
+      operational: {
+        lastConnectionTime: new Date().toISOString(),
+        lastActivityTime: new Date().toISOString(),
+        maxConcurrent: 0,
+        version: 1,
+      },
     });
     await store.appendLog('legacy-meeting', {
       id: 'log-1',
@@ -269,7 +279,12 @@ describe('MeetingManager', () => {
       agenda: [],
       queue: { entries: {}, orderedIds: [], closed: false },
       current: { topicSpeakers: [] },
-      operational: { lastConnectionTime: new Date().toISOString(), maxConcurrent: 0, version: 0 },
+      operational: {
+        lastConnectionTime: new Date().toISOString(),
+        lastActivityTime: new Date().toISOString(),
+        maxConcurrent: 0,
+        version: 0,
+      },
     });
 
     const mgr = new MeetingManager(store);
@@ -298,7 +313,12 @@ describe('MeetingManager', () => {
       agenda: legacyAgenda,
       queue: { entries: {}, orderedIds: [], closed: false },
       current: { topicSpeakers: [] },
-      operational: { lastConnectionTime: new Date().toISOString(), maxConcurrent: 0, version: 0 },
+      operational: {
+        lastConnectionTime: new Date().toISOString(),
+        lastActivityTime: new Date().toISOString(),
+        maxConcurrent: 0,
+        version: 0,
+      },
     });
 
     const mgr = new MeetingManager(store);
@@ -317,6 +337,116 @@ describe('MeetingManager', () => {
     expect(agenda[2]).toEqual({ kind: 'session', id: 'session', name: 'Session', capacity: 60 });
     // Marked dirty so the next sync writes the upgraded shape back.
     expect(mgr.getPersistenceHealth().dirtyCount).toBe(1);
+  });
+
+  // -- Activity and expiry --
+
+  describe('activity and expiry', () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS).toISOString();
+
+    /**
+     * A persisted meeting document. `operational` may omit
+     * `lastActivityTime` to model a meeting saved before the field existed.
+     */
+    function storedMeeting(
+      id: string,
+      createdAt: string,
+      operational: Partial<MeetingState['operational']>,
+    ): MeetingState {
+      const key = userKey(testUser);
+      return {
+        id,
+        createdAt,
+        participantIds: [],
+        users: { [key]: testUser },
+        chairIds: [key],
+        agenda: [],
+        queue: { entries: {}, orderedIds: [], closed: false },
+        current: { topicSpeakers: [] },
+        operational: { lastConnectionTime: '', maxConcurrent: 0, version: 0, ...operational },
+      } as MeetingState;
+    }
+
+    /** Persist `meeting` to a fresh store and restore a new manager from it. */
+    async function restoreWith(meeting: MeetingState): Promise<{ mgr: MeetingManager; store: InMemoryStore }> {
+      const store = new InMemoryStore();
+      await store.save(meeting);
+      const mgr = new MeetingManager(store);
+      await mgr.restore();
+      return { mgr, store };
+    }
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('create stamps lastActivityTime with the creation time', () => {
+      const meeting = manager.create([testUser]);
+      expect(meeting.operational.lastActivityTime).toBe(meeting.createdAt);
+    });
+
+    it('recordActivity stamps the current time and marks the meeting dirty', async () => {
+      vi.useFakeTimers({ now: new Date('2026-03-01T00:00:00.000Z') });
+      const meeting = manager.create([testUser]);
+      await manager.sync();
+
+      vi.setSystemTime(new Date('2026-03-02T00:00:00.000Z'));
+      manager.recordActivity(meeting.id);
+
+      expect(meeting.operational.lastActivityTime).toBe('2026-03-02T00:00:00.000Z');
+      expect(manager.getPersistenceHealth().dirtyCount).toBe(1);
+    });
+
+    it('restore removes a meeting with no activity in 90 days, however recently anyone connected', async () => {
+      const { mgr, store } = await restoreWith(
+        storedMeeting('stale', daysAgo(200), { lastActivityTime: daysAgo(91), lastConnectionTime: daysAgo(1) }),
+      );
+      expect(mgr.has('stale')).toBe(false);
+      expect(await store.load('stale')).toBeNull();
+    });
+
+    it('restore keeps a meeting with recent activity, however long since anyone connected', async () => {
+      const { mgr } = await restoreWith(
+        storedMeeting('active', daysAgo(200), { lastActivityTime: daysAgo(1), lastConnectionTime: daysAgo(100) }),
+      );
+      expect(mgr.has('active')).toBe(true);
+    });
+
+    it('restore backfills lastActivityTime from lastConnectionTime for meetings saved before it existed', async () => {
+      const connected = daysAgo(10);
+      const { mgr } = await restoreWith(storedMeeting('legacy', daysAgo(200), { lastConnectionTime: connected }));
+      expect(mgr.get('legacy')!.operational.lastActivityTime).toBe(connected);
+    });
+
+    it('restore backfills lastActivityTime from createdAt when nobody ever connected', async () => {
+      const createdAt = daysAgo(10);
+      const { mgr } = await restoreWith(storedMeeting('legacy', createdAt, { lastConnectionTime: '' }));
+      expect(mgr.get('legacy')!.operational.lastActivityTime).toBe(createdAt);
+    });
+
+    it('restore removes a meeting saved before lastActivityTime existed whose last connection is over 90 days old', async () => {
+      const { mgr } = await restoreWith(storedMeeting('legacy', daysAgo(200), { lastConnectionTime: daysAgo(91) }));
+      expect(mgr.has('legacy')).toBe(false);
+    });
+
+    it('the expiry sweep removes a meeting with no activity in 90 days, however recently anyone connected', async () => {
+      vi.useFakeTimers();
+      const stale = manager.create([testUser]);
+      stale.operational.lastActivityTime = daysAgo(91);
+      stale.operational.lastConnectionTime = new Date().toISOString();
+      const fresh = manager.create([testUser]);
+
+      const stop = manager.startExpirySweep(1000);
+      try {
+        await vi.advanceTimersByTimeAsync(1000);
+      } finally {
+        stop();
+      }
+
+      expect(manager.has(stale.id)).toBe(false);
+      expect(manager.has(fresh.id)).toBe(true);
+    });
   });
 
   // -- Agenda mutations --

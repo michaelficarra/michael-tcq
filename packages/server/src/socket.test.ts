@@ -17,7 +17,7 @@ import { isAgendaItem, MS_PER_MINUTE, userKey } from '@tcq/shared';
 import { MeetingManager } from './meetings.js';
 import { githubUser } from './auth/githubUser.js';
 import { googleUser } from './auth/googleUser.js';
-import { registerSocketHandlers } from './socket.js';
+import { getActiveConnectionCount, registerSocketHandlers } from './socket.js';
 import { toSessionUser } from './session.js';
 import { InMemoryStore } from './test/inMemoryStore.js';
 import { createClientSurrogate } from './test/clientSurrogate.js';
@@ -367,6 +367,67 @@ describe('Socket.IO integration', () => {
       const client1Update = waitForEvent<number>(client1, 'activeConnections');
       client2.disconnect();
       expect(await client1Update).toBe(1);
+    });
+  });
+
+  describe('activity tracking', () => {
+    // Preset on a meeting so a test can tell whether an action moved its
+    // `lastActivityTime` (the retention clock).
+    const PAST = '2026-01-01T00:00:00.000Z';
+    const chairUser = githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' });
+
+    it('does not count joining or leaving a meeting as activity', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER]);
+      meeting.operational.lastActivityTime = PAST;
+      meeting.operational.lastConnectionTime = PAST;
+
+      const client = await joinMeeting(meeting.id);
+      expect(meeting.operational.lastConnectionTime).not.toBe(PAST);
+
+      client.disconnect();
+      await vi.waitFor(() => expect(getActiveConnectionCount(meeting.id)).toBe(0));
+      expect(meeting.operational.lastActivityTime).toBe(PAST);
+    });
+
+    it('counts an accepted change to the meeting as activity', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER]);
+      const client = await joinMeeting(meeting.id);
+      meeting.operational.lastActivityTime = PAST;
+
+      const before = Date.now();
+      const p = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('queue:setClosed', { closed: false });
+      await p;
+      expect(Date.parse(meeting.operational.lastActivityTime)).toBeGreaterThanOrEqual(before);
+    });
+
+    it('does not count a rejected change as activity', async () => {
+      const meeting = ctx.meetingManager.create([chairUser]);
+      const client = await joinMeeting(meeting.id);
+      meeting.operational.lastActivityTime = PAST;
+
+      const errorPromise = waitForEvent<string>(client, 'error');
+      client.emit('agenda:add', { name: 'Not allowed', presenters: [] });
+      expect(await errorPromise).toMatch(/only chairs/i);
+      expect(meeting.operational.lastActivityTime).toBe(PAST);
+    });
+
+    it('counts filing and withdrawing a poll request as activity', async () => {
+      const meeting = ctx.meetingManager.create([chairUser]);
+      const client = await joinMeeting(meeting.id);
+      meeting.operational.lastActivityTime = PAST;
+
+      const before = Date.now();
+      const requested = waitForEvent<{ request: { id: string } }>(client, 'poll:requested');
+      client.emit('poll:request', { options: samplePollOptions });
+      const { request } = await requested;
+      expect(Date.parse(meeting.operational.lastActivityTime)).toBeGreaterThanOrEqual(before);
+
+      meeting.operational.lastActivityTime = PAST;
+      const removed = waitForEvent<{ id: string }>(client, 'poll:requestRemoved');
+      client.emit('poll:dismissRequest', { id: request.id });
+      await removed;
+      expect(Date.parse(meeting.operational.lastActivityTime)).toBeGreaterThanOrEqual(before);
     });
   });
 
@@ -3534,18 +3595,19 @@ describe('Socket.IO integration', () => {
     const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
 
     /**
-     * Strip the one field that's intentionally divergent. The server's
+     * Strip the fields that are intentionally divergent. The server's
      * `emitDelta` clears `operational.lastAdvancementBy` after emitting
      * each `speaker:advanced` / `agenda:advanced` (it's a one-shot
      * attribution signal), but the client surrogate keeps it on local
      * state until the next advance overwrites it. This is acceptable
      * production behaviour — the client uses the field for transient
      * cooldown UI — but it's not part of the equivalence we're
-     * asserting.
+     * asserting. `emitDelta` also stamps `operational.lastActivityTime`,
+     * retention bookkeeping that deltas don't carry.
      */
     function normalise(state: import('@tcq/shared').MeetingState | null) {
       if (!state) return state;
-      const { lastAdvancementBy: _ignored, ...operationalRest } = state.operational;
+      const { lastAdvancementBy: _ignored, lastActivityTime: _a, ...operationalRest } = state.operational;
       return { ...state, operational: operationalRest };
     }
 
@@ -3850,15 +3912,16 @@ describe('Socket.IO integration', () => {
      * Strip operational fields that legitimately diverge between
      * server and clients: `lastAdvancementBy` is a one-shot signal
      * cleared on the server after each advance, and
-     * `lastConnectionTime` / `maxConcurrent` are admin-dashboard
-     * bookkeeping the server updates on connect/disconnect without
-     * propagating via deltas.
+     * `lastConnectionTime` / `lastActivityTime` / `maxConcurrent` are
+     * retention and admin-dashboard bookkeeping the server updates
+     * without propagating via deltas.
      */
     function normalise(state: import('@tcq/shared').MeetingState | null | undefined) {
       if (!state) return state;
       const {
         lastAdvancementBy: _ignored,
         lastConnectionTime: _t,
+        lastActivityTime: _a,
         maxConcurrent: _m,
         ...operationalRest
       } = state.operational;
@@ -3993,6 +4056,7 @@ describe('Socket.IO integration', () => {
       const {
         lastAdvancementBy: _ignored,
         lastConnectionTime: _t,
+        lastActivityTime: _a,
         maxConcurrent: _m,
         ...operationalRest
       } = state.operational;
@@ -4343,6 +4407,7 @@ describe('Socket.IO integration', () => {
       const {
         lastAdvancementBy: _ignored,
         lastConnectionTime: _t,
+        lastActivityTime: _a,
         maxConcurrent: _m,
         ...operationalRest
       } = state.operational;
@@ -4508,6 +4573,7 @@ describe('Socket.IO integration', () => {
       const {
         lastAdvancementBy: _ignored,
         lastConnectionTime: _t,
+        lastActivityTime: _a,
         maxConcurrent: _m,
         ...operationalRest
       } = state.operational;

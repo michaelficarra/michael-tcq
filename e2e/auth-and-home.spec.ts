@@ -287,6 +287,35 @@ test.describe('My Meetings panel', () => {
     await page.waitForURL(`**/meeting/${encodeURIComponent(id)}`);
     expect(page.url()).toContain(`/meeting/${encodeURIComponent(id)}`);
   });
+
+  test('shows only the last activity for a meeting nobody has open', async ({ page }) => {
+    await waitForHomePage(page);
+    // Created over REST, so nobody ever joins it.
+    const res = await page.request.post('/api/meetings', { data: { chairs: [{ handle: 'admin' }] } });
+    expect(res.ok()).toBe(true);
+    const { id } = await res.json();
+
+    await waitForHomePage(page);
+    const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: id }) });
+    await expect(row.locator('time')).toBeVisible();
+    await expect(row).not.toContainText('active');
+  });
+
+  test('shows the live connection count after the last activity while a meeting is open', async ({ page, browser }) => {
+    const id = await createMeeting(page);
+    const second = await openSecondContext(browser, id);
+    try {
+      await expect(second.page.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
+
+      // Leaving the meeting leaves the second context as its only connection.
+      await waitForHomePage(page);
+      const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: id }) });
+      await expect(row.locator('time')).toBeVisible();
+      await expect(row).toContainText('(1 active)');
+    } finally {
+      await second.context.close();
+    }
+  });
 });
 
 test.describe('Admin Tab', () => {
@@ -307,6 +336,19 @@ test.describe('Admin Tab', () => {
     await expect(page.getByRole('heading', { name: 'Active Meetings' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Diagnostics' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Join Meeting' })).not.toBeVisible();
+  });
+
+  test("Active Meetings lists each meeting's last activity alongside its last connection", async ({ page }) => {
+    const id = await createMeeting(page);
+    await waitForHomePage(page);
+    await page.getByRole('tab', { name: 'Admin' }).click();
+
+    await expect(page.getByRole('columnheader', { name: 'Last Connection' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Last Activity' })).toBeVisible();
+    // Creating the meeting counts as activity, so its Last Activity cell
+    // (the 4th column) shows a time.
+    const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: id }) });
+    await expect(row.getByRole('cell').nth(3).locator('time')).toBeVisible();
   });
 
   test('Admin tab is hidden for non-admin users', async ({ page }) => {

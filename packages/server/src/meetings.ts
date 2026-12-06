@@ -87,7 +87,7 @@ function upgradeAgendaDurations(meeting: MeetingState): boolean {
  * is written to periodically (see `startPeriodicSync`) and on
  * significant events.
  */
-/** How long (in ms) a meeting is retained after its most recent connection. */
+/** How long (in ms) a meeting is retained after its most recent interaction. */
 const MEETING_EXPIRY_MS = 90 * 24 * 60 * 60 * 1000; // 90 days
 
 /**
@@ -164,6 +164,13 @@ export class MeetingManager {
       const wasLegacy = isLegacyMeeting(rawMeeting);
       const keyRemap = wasLegacy ? buildKeyRemap(rawMeeting.users) : null;
       const meeting = wasLegacy ? upgradeMeeting(rawMeeting) : rawMeeting;
+      // Backfill `operational.lastActivityTime` for meetings persisted
+      // before the field existed, from the connection time that used to
+      // drive expiry, so their retention deadline carries over unchanged.
+      // Done before the expiry check, which reads it.
+      if (!meeting.operational.lastActivityTime) {
+        meeting.operational.lastActivityTime = meeting.operational.lastConnectionTime || meeting.createdAt;
+      }
       if (this.isExpired(meeting, now)) {
         expired++;
         await this.store.remove(meeting.id);
@@ -246,10 +253,13 @@ export class MeetingManager {
       },
       operational: {
         // Empty-string sentinel means "no one has ever connected"; the
-        // `/api/my-meetings` handler renders this as "never" on the home
-        // page. The field gets stamped with a real ISO timestamp the first
-        // time a socket connects.
+        // admin meetings list renders this as "never". The field gets
+        // stamped with a real ISO timestamp the first time a socket
+        // connects.
         lastConnectionTime: '',
+        // Creating the meeting is its first interaction, so the retention
+        // clock starts now.
+        lastActivityTime: now,
         maxConcurrent: 0,
         // Versioning starts at 0; the first state-mutation broadcast bumps
         // to 1 before emitting. Clients use this counter to detect missed
@@ -314,7 +324,7 @@ export class MeetingManager {
    * Soft-delete a meeting: stamps `deletedAt` and persists the change
    * straight away. The meeting stays in memory and in the store so
    * admins can still see it and restore it; the normal 90-day expiry
-   * sweep keyed on `operational.lastConnectionTime` eventually
+   * sweep keyed on `operational.lastActivityTime` eventually
    * hard-deletes it via `remove`.
    *
    * Returns true on success; false when the meeting doesn't exist or
@@ -410,6 +420,22 @@ export class MeetingManager {
     const index = log.findIndex((entry) => entry.id === sinceId);
     if (index === -1) return log.slice();
     return log.slice(index + 1);
+  }
+
+  /**
+   * Record that someone has just interacted with a meeting, restarting its
+   * 90-day retention clock (`operational.lastActivityTime`). An interaction
+   * is any change the server accepts: every versioned delta (via
+   * `emitDelta`), filing, withdrawing, or dismissing a poll request, and
+   * importing an agenda. Connecting to, viewing, or leaving a meeting deliberately
+   * doesn't count, so a meeting nobody uses expires even if people still
+   * open it.
+   */
+  recordActivity(id: string): void {
+    const meeting = this.meetings.get(id);
+    if (!meeting) return;
+    meeting.operational.lastActivityTime = new Date().toISOString();
+    this.markDirty(id);
   }
 
   /** Mark a meeting as having unsaved changes. */
@@ -1311,7 +1337,7 @@ export class MeetingManager {
   }
 
   /**
-   * Start a periodic sweep that removes expired meetings (no connection
+   * Start a periodic sweep that removes expired meetings (no interaction
    * in the last 90 days). Runs once per hour. Returns a cleanup function
    * that stops the interval.
    */
@@ -1331,7 +1357,7 @@ export class MeetingManager {
     return () => clearInterval(timer);
   }
 
-  /** Remove all meetings whose last connection is older than 90 days. */
+  /** Remove all meetings whose last interaction is older than 90 days. */
   private async removeExpiredMeetings(): Promise<{ scanned: number; expired: number }> {
     const now = Date.now();
     const expiredIds: string[] = [];
@@ -1345,15 +1371,11 @@ export class MeetingManager {
     }
 
     for (const id of expiredIds) {
-      const meeting = this.meetings.get(id)!;
-      const lastConnectionTime = meeting.operational.lastConnectionTime;
-      // Fall back to createdAt for never-connected meetings so ageDays is
-      // meaningful (and not NaN) when expiry fires on a meeting nobody ever joined.
-      const reference = lastConnectionTime || meeting.createdAt;
-      const ageDays = Math.floor((now - new Date(reference).getTime()) / (24 * 60 * 60 * 1000));
+      const lastActivityTime = this.meetings.get(id)!.operational.lastActivityTime;
+      const ageDays = Math.floor((now - new Date(lastActivityTime).getTime()) / (24 * 60 * 60 * 1000));
       notice('meeting_expired', {
         meetingId: id,
-        lastConnectionTime,
+        lastActivityTime,
         ageDays,
       });
       await this.remove(id);
@@ -1363,12 +1385,11 @@ export class MeetingManager {
   }
 
   /**
-   * Check whether a meeting has expired. A meeting expires 90 days after
-   * its most recent connection — or, for meetings nobody has ever connected
-   * to, 90 days after creation (so abandoned meetings don't sit forever).
+   * Check whether a meeting has expired: 90 days have passed since its most
+   * recent interaction (see `recordActivity`). Creation counts as one, so a
+   * meeting nobody ever touches expires 90 days after it was created.
    */
   private isExpired(meeting: MeetingState, now: number): boolean {
-    const reference = meeting.operational.lastConnectionTime || meeting.createdAt;
-    return now - new Date(reference).getTime() > MEETING_EXPIRY_MS;
+    return now - new Date(meeting.operational.lastActivityTime).getTime() > MEETING_EXPIRY_MS;
   }
 }

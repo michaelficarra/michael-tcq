@@ -30,6 +30,7 @@ export function makeMeeting(overrides?: Partial<MeetingState>, defaults: MakeMee
     current: current ?? { topicSpeakers: [] },
     operational: {
       lastConnectionTime: '2026-01-01T00:00:00.000Z',
+      lastActivityTime: '2026-01-01T00:00:00.000Z',
       maxConcurrent: 0,
       version: 0,
       ...operational,
