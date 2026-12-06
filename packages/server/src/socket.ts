@@ -567,7 +567,8 @@ export function registerSocketHandlers(
       // handler ordering everywhere else.
       const presenters = resolved instanceof Promise ? await resolved : resolved;
 
-      // The schema already constrains duration to a positive integer; undefined = no estimate.
+      // The schema already constrains duration to a positive whole number of
+      // minutes; undefined = no estimate.
       const entry = meetingManager.addAgendaItem(joinedMeetingId, name, presenters, parsed.duration);
       if (!entry) return;
 
@@ -637,7 +638,7 @@ export function registerSocketHandlers(
       const parsed = parsePayload(AgendaEditPayloadSchema, payload, socket);
       if (!parsed) return;
 
-      const updates: { name?: string; presenters?: User[]; duration?: number | null } = {};
+      const updates: { name?: string; presenters?: User[]; durationMinutes?: number | null } = {};
 
       if (parsed.name !== undefined) updates.name = parsed.name;
 
@@ -649,7 +650,7 @@ export function registerSocketHandlers(
 
       if (parsed.duration !== undefined) {
         // null clears the duration; 0 or negative also clears it
-        updates.duration = parsed.duration === null || parsed.duration <= 0 ? null : parsed.duration;
+        updates.durationMinutes = parsed.duration === null || parsed.duration <= 0 ? null : parsed.duration;
       }
 
       const edited = meetingManager.editAgendaItem(joinedMeetingId, parsed.id, updates);
@@ -1445,10 +1446,12 @@ export function registerSocketHandlers(
 
         const durationMs = new Date(now).getTime() - new Date(outgoingStartTime).getTime();
 
-        // Replace the outgoing item's duration with the actual elapsed time,
-        // rounded up to the nearest minute. An item's estimated duration
-        // becomes its realised duration on completion.
-        outgoingItem.duration = Math.ceil(durationMs / 60000);
+        // Replace the outgoing item's estimate with the exact elapsed time.
+        // It is deliberately left unrounded: clients sum completed items'
+        // durations into session totals, and rounding each one would
+        // accumulate into a phantom overflow. Rounding happens only for
+        // display.
+        outgoingItem.durationMs = durationMs;
 
         // Persist the chair's conclusion onto the outgoing item, if provided.
         // Trim and treat empty as "no conclusion" so revisits start from a
@@ -1467,7 +1470,7 @@ export function registerSocketHandlers(
 
         // Capture the outgoing item's mutated fields for the delta.
         agendaUpdates[outgoingItem.id] = {
-          duration: outgoingItem.duration,
+          durationMs: outgoingItem.durationMs,
           conclusion: outgoingItem.conclusion,
         };
 

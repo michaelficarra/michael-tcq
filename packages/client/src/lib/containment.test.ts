@@ -1,11 +1,23 @@
 import { describe, it, expect } from 'vitest';
 import type { AgendaEntry } from '@tcq/shared';
-import { asUserKey } from '@tcq/shared';
+import { asUserKey, MS_PER_MINUTE } from '@tcq/shared';
 import { computeContainment, computePastSessions } from './containment.js';
 
-/** Concise agenda-entry builders for test fixtures. */
-function item(id: string, duration?: number): AgendaEntry {
-  return { kind: 'item', id, name: id, presenterIds: [asUserKey('github:presenter')], duration };
+/** Whole minutes as the milliseconds containment reports. */
+function min(minutes: number): number {
+  return minutes * MS_PER_MINUTE;
+}
+
+/**
+ * Concise agenda-entry builders for test fixtures. `item` takes whole minutes
+ * (an entered estimate); `itemMs` takes exact milliseconds (a realised
+ * duration written back on completion).
+ */
+function item(id: string, minutes?: number): AgendaEntry {
+  return itemMs(id, minutes === undefined ? undefined : min(minutes));
+}
+function itemMs(id: string, durationMs?: number): AgendaEntry {
+  return { kind: 'item', id, name: id, presenterIds: [asUserKey('github:presenter')], durationMs };
 }
 function session(id: string, capacity: number): AgendaEntry {
   return { kind: 'session', id, name: id, capacity };
@@ -33,8 +45,8 @@ describe('computeContainment', () => {
     expect(containedBy.get('a')).toBe('s');
     expect(containedBy.get('b')).toBe('s');
     expect(overflowBy.size).toBe(0);
-    expect(used.get('s')).toBe(25);
-    expect(runTotal.get('s')).toBe(25);
+    expect(used.get('s')).toBe(min(25));
+    expect(runTotal.get('s')).toBe(min(25));
   });
 
   it('reports a session with no items as used=0 and runTotal=0', () => {
@@ -48,8 +60,8 @@ describe('computeContainment', () => {
     const { containedBy, used, runTotal } = computeContainment(entries);
     expect(containedBy.get('a')).toBe('s');
     expect(containedBy.get('b')).toBe('s');
-    expect(used.get('s')).toBe(30);
-    expect(runTotal.get('s')).toBe(30);
+    expect(used.get('s')).toBe(min(30));
+    expect(runTotal.get('s')).toBe(min(30));
   });
 
   it('excludes items past the capacity line but still counts them in runTotal', () => {
@@ -63,9 +75,9 @@ describe('computeContainment', () => {
     expect(overflowBy.get('c')).toBe('s');
     // First overflowing item, contained prefix uses 30/30; the full
     // duration of 'c' is the protruding remainder.
-    expect(overflowAmount.get('c')).toBe(10);
-    expect(used.get('s')).toBe(30);
-    expect(runTotal.get('s')).toBe(40);
+    expect(overflowAmount.get('c')).toBe(min(10));
+    expect(used.get('s')).toBe(min(30));
+    expect(runTotal.get('s')).toBe(min(40));
   });
 
   it('treats items with no duration as 0m and keeps them contained', () => {
@@ -73,8 +85,8 @@ describe('computeContainment', () => {
     const { containedBy, used, runTotal } = computeContainment(entries);
     expect(containedBy.get('a')).toBe('s');
     expect(containedBy.get('b')).toBe('s');
-    expect(used.get('s')).toBe(10);
-    expect(runTotal.get('s')).toBe(10);
+    expect(used.get('s')).toBe(min(10));
+    expect(runTotal.get('s')).toBe(min(10));
   });
 
   it('stops a session run at the next session header', () => {
@@ -83,8 +95,8 @@ describe('computeContainment', () => {
     // 'a' belongs to s1, 'b' belongs to s2 — neither crosses the boundary.
     expect(containedBy.get('a')).toBe('s1');
     expect(containedBy.get('b')).toBe('s2');
-    expect(used.get('s1')).toBe(10);
-    expect(used.get('s2')).toBe(20);
+    expect(used.get('s1')).toBe(min(10));
+    expect(used.get('s2')).toBe(min(20));
   });
 
   it('closes the contained prefix at the first overflowing item (does not skip ahead to a smaller one)', () => {
@@ -98,7 +110,7 @@ describe('computeContainment', () => {
     expect(overflowBy.get('a')).toBe('s');
     expect(overflowBy.get('b')).toBe('s');
     expect(used.get('s')).toBe(0);
-    expect(runTotal.get('s')).toBe(45);
+    expect(runTotal.get('s')).toBe(min(45));
   });
 
   it('closes the prefix mid-run: later items past an overflow are not contained', () => {
@@ -115,10 +127,10 @@ describe('computeContainment', () => {
     // 'b' straddles the line: 10 fit, 40 contributes (10 + 40 − 30) = 20m.
     // 'c' sits entirely past the closed prefix: its whole 5m is overflow.
     // Sum (20 + 5 = 25) matches runTotal − capacity (55 − 30 = 25).
-    expect(overflowAmount.get('b')).toBe(20);
-    expect(overflowAmount.get('c')).toBe(5);
-    expect(used.get('s')).toBe(10);
-    expect(runTotal.get('s')).toBe(55);
+    expect(overflowAmount.get('b')).toBe(min(20));
+    expect(overflowAmount.get('c')).toBe(min(5));
+    expect(used.get('s')).toBe(min(10));
+    expect(runTotal.get('s')).toBe(min(55));
   });
 
   it('does not record overflow for items outside any session run', () => {
@@ -146,8 +158,47 @@ describe('computeContainment', () => {
     const { containedBy, used, runTotal } = computeContainment(entries);
     expect(containedBy.get('a')).toBe('s');
     expect(containedBy.has('b')).toBe(false);
-    expect(used.get('s')).toBe(15);
-    expect(runTotal.get('s')).toBe(25);
+    expect(used.get('s')).toBe(min(15));
+    expect(runTotal.get('s')).toBe(min(25));
+  });
+
+  it('sums exact realised durations rather than whole minutes (issue #70)', () => {
+    // Six completed items that each took 10m 5s (60m 30s in total), then a
+    // 29m estimate, in a 90m session. In wall-clock terms the run ends 30s
+    // before the session does. Rounding each completed item up to 11m
+    // would have reported a 95m run and a 5m overflow.
+    const tenMinutesFiveSeconds = min(10) + 5_000;
+    const past = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => itemMs(id, tenMinutesFiveSeconds));
+    const entries: AgendaEntry[] = [session('s', 90), ...past, item('g', 29)];
+    const { containedBy, overflowBy, used, runTotal } = computeContainment(entries);
+    expect(overflowBy.size).toBe(0);
+    expect(containedBy.get('g')).toBe('s');
+    expect(used.get('s')).toBe(min(89) + 30_000);
+    expect(runTotal.get('s')).toBe(min(89) + 30_000);
+  });
+
+  it('keeps an item contained when it overshoots capacity by less than 30s', () => {
+    // 20m 29.999s in a 20m session: the overflow would display as 0m, so
+    // the item still counts as fitting.
+    const entries: AgendaEntry[] = [session('s', 20), itemMs('a', min(10) + 29_999), item('b', 10)];
+    const { containedBy, overflowBy, used } = computeContainment(entries);
+    expect(containedBy.get('a')).toBe('s');
+    expect(containedBy.get('b')).toBe('s');
+    expect(overflowBy.size).toBe(0);
+    expect(used.get('s')).toBe(min(20) + 29_999);
+  });
+
+  it('overflows once an item overshoots capacity by 30s or more', () => {
+    // 20m 30s in a 20m session: the overflow displays as 1m, so 'b' starts
+    // the overflow tail and contributes only its protruding 30s.
+    const entries: AgendaEntry[] = [session('s', 20), itemMs('a', min(10) + 30_000), item('b', 10)];
+    const { containedBy, overflowBy, overflowAmount, used, runTotal } = computeContainment(entries);
+    expect(containedBy.get('a')).toBe('s');
+    expect(containedBy.has('b')).toBe(false);
+    expect(overflowBy.get('b')).toBe('s');
+    expect(overflowAmount.get('b')).toBe(30_000);
+    expect(used.get('s')).toBe(min(10) + 30_000);
+    expect(runTotal.get('s')).toBe(min(20) + 30_000);
   });
 });
 

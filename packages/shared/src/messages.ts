@@ -146,9 +146,9 @@ export type SpeakerAdvancedDelta = DeltaEnvelope & {
 /**
  * Payload for `agenda:advanced`. Bundles every field the agenda-advance
  * handler mutates: a fresh `current`, a reset `queue`, and any
- * `agendaUpdates` (the outgoing item gets its realised duration and
- * conclusion written back). `log:dirty` fires alongside this for the
- * accompanying log-entry appends.
+ * `agendaUpdates` (the outgoing item gets its exact realised `durationMs`
+ * and its conclusion written back). `log:dirty` fires alongside this for
+ * the accompanying log-entry appends.
  */
 export type AgendaAdvancedDelta = DeltaEnvelope & {
   current: CurrentContext;
@@ -284,7 +284,10 @@ export type UserSelection = z.infer<typeof UserSelectionSchema>;
 export const AgendaAddPayloadSchema = z.object({
   name: markdownString('Agenda item name'),
   presenters: z.array(UserSelectionSchema),
-  /** Estimated duration in minutes; omit or 0 for no estimate. */
+  /**
+   * Estimated duration in whole minutes; omit for no estimate. The server
+   * stores it as `AgendaItem.durationMs`.
+   */
   duration: z.number().int().positive().optional(),
 });
 export type AgendaAddPayload = z.infer<typeof AgendaAddPayloadSchema>;
@@ -308,8 +311,11 @@ export type AgendaReorderPayload = z.infer<typeof AgendaReorderPayloadSchema>;
 
 /**
  * Payload for editing an existing agenda item (chair only). All fields are
- * optional; omitted fields leave that attribute unchanged. `duration: null`
- * explicitly clears a previously-set duration.
+ * optional; omitted fields leave that attribute unchanged. `duration` is in
+ * whole minutes (stored as `AgendaItem.durationMs`); `null`, 0, or a
+ * negative value explicitly clears a previously-set duration. Clients omit
+ * `duration` when the chair didn't change it, so a completed item's exact
+ * realised duration isn't replaced by its rounded display value.
  */
 export const AgendaEditPayloadSchema = z.object({
   id: z.string(),

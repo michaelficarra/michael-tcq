@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { MeetingState, AgendaItem, Session, QueueEntry, CurrentTopic, CurrentSpeaker } from '@tcq/shared';
-import { userKey } from '@tcq/shared';
+import { MS_PER_MINUTE, userKey } from '@tcq/shared';
 import { githubUser } from './auth/githubUser.js';
 import { denormalisePayload, attributionFields } from './socketLogger.js';
 
@@ -13,7 +13,7 @@ function makeMeeting(): MeetingState {
     id: 'item-1',
     name: 'Item one',
     presenterIds: [userKey(alice)],
-    duration: 10,
+    durationMs: 10 * MS_PER_MINUTE,
   };
   const session: Session = {
     kind: 'session',
@@ -64,7 +64,7 @@ describe('denormalisePayload', () => {
     const meeting = makeMeeting();
     const out = denormalisePayload('agenda:reorder', { id: 'item-1', afterId: 'session-1' }, meeting);
     expect(out).toEqual({
-      id: { kind: 'item', id: 'item-1', name: 'Item one', presenterIds: ['github:1'], duration: 10 },
+      id: { kind: 'item', id: 'item-1', name: 'Item one', presenterIds: ['github:1'], durationMs: 10 * MS_PER_MINUTE },
       afterId: { kind: 'session', id: 'session-1', name: 'Morning session', capacity: 60 },
     });
   });

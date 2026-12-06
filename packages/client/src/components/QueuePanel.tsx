@@ -37,6 +37,7 @@ import {
   isAgendaItem,
   meetingNotRunningReason,
   normaliseGithubUsername,
+  roundToMinutes,
   userKey,
 } from '@tcq/shared';
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
@@ -494,20 +495,20 @@ export function QueuePanel({
               {currentAgendaItem.presenterIds.map((pid) => (
                 <UserBadge key={pid} user={meeting.users[pid]} size={18} />
               ))}
-              {currentAgendaItem.duration != null && currentAgendaItem.duration > 0 && (
+              {currentAgendaItem.durationMs != null && currentAgendaItem.durationMs > 0 && (
                 <span
                   className="ml-2"
                   title="Estimate"
-                  aria-label={`Estimate: ${formatShortDuration(currentAgendaItem.duration)}`}
+                  aria-label={`Estimate: ${formatShortDuration(roundToMinutes(currentAgendaItem.durationMs))}`}
                 >
-                  {formatShortDuration(currentAgendaItem.duration)}
+                  {formatShortDuration(roundToMinutes(currentAgendaItem.durationMs))}
                 </span>
               )}
               {agendaItemStartTime && (
                 <CountUpTimer
                   since={agendaItemStartTime}
                   className="ml-2 text-xs text-stone-600 dark:text-stone-300 tabular-nums"
-                  overAfterMinutes={currentAgendaItem.duration}
+                  overAfterMs={currentAgendaItem.durationMs}
                 />
               )}
             </div>

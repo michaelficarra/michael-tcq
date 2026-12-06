@@ -9,6 +9,7 @@ import type {
   QueueEntry,
   User,
 } from '@tcq/shared';
+import { MS_PER_MINUTE } from '@tcq/shared';
 import { QueuePanel } from './QueuePanel.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
@@ -129,7 +130,7 @@ describe('QueuePanel', () => {
           id: 'item-1',
           name: 'Discussion of proposal',
           presenterIds: ['github:alice'],
-          duration: 20,
+          durationMs: 20 * MS_PER_MINUTE,
         },
       ],
       current: currentOf({ agendaItemId: 'item-1' }),

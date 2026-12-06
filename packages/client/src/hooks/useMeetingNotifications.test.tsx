@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { MeetingState, User } from '@tcq/shared';
+import { MS_PER_MINUTE } from '@tcq/shared';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider, type NotificationPrefs } from '../contexts/PreferencesContext.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
@@ -387,7 +388,15 @@ describe('useMeetingNotifications', () => {
       seedPreferences({ enabled: true, prefs: { onAgendaItemOverrun: true } });
       const now = new Date('2026-04-19T10:00:00Z').getTime();
       vi.setSystemTime(now);
-      const agenda = [{ kind: 'item' as const, id: 'a', name: 'Opening', presenterIds: ['github:alice'], duration: 5 }]; // 5-minute estimate
+      const agenda = [
+        {
+          kind: 'item' as const,
+          id: 'a',
+          name: 'Opening',
+          presenterIds: ['github:alice'],
+          durationMs: 5 * MS_PER_MINUTE,
+        },
+      ]; // 5-minute estimate
       const meeting = makeMeeting({
         agenda,
         current: {
@@ -414,13 +423,55 @@ describe('useMeetingNotifications', () => {
     }
   });
 
+  it('fires "Time limit reached" at an exact sub-minute deadline and names the rounded estimate', () => {
+    vi.useFakeTimers();
+    try {
+      seedPreferences({ enabled: true, prefs: { onAgendaItemOverrun: true } });
+      const now = new Date('2026-04-19T10:00:00Z').getTime();
+      vi.setSystemTime(now);
+      // A previously completed item (exact realised duration 4m 40s) that
+      // the chair has reordered back to become current again.
+      const durationMs = 4 * MS_PER_MINUTE + 40_000;
+      const agenda = [{ kind: 'item' as const, id: 'a', name: 'Opening', presenterIds: ['github:alice'], durationMs }];
+      const meeting = makeMeeting({
+        agenda,
+        current: {
+          topicSpeakers: [],
+          agendaItemId: 'a',
+          agendaItemStartTime: new Date(now).toISOString(),
+        },
+      });
+
+      render(<Scene meeting={meeting} />);
+
+      vi.advanceTimersByTime(durationMs - 1);
+      expect(notificationCtor).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(1);
+      expect(notificationCtor).toHaveBeenCalledWith(
+        'Time limit reached',
+        expect.objectContaining({ body: '"Opening" has passed its 5-minute estimate.' }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('does not fire "Time limit reached" retroactively when the item was already overrun at load', () => {
     vi.useFakeTimers();
     try {
       seedPreferences({ enabled: true, prefs: { onAgendaItemOverrun: true } });
       const now = new Date('2026-04-19T10:30:00Z').getTime();
       vi.setSystemTime(now);
-      const agenda = [{ kind: 'item' as const, id: 'a', name: 'Opening', presenterIds: ['github:alice'], duration: 5 }];
+      const agenda = [
+        {
+          kind: 'item' as const,
+          id: 'a',
+          name: 'Opening',
+          presenterIds: ['github:alice'],
+          durationMs: 5 * MS_PER_MINUTE,
+        },
+      ];
       // Start time was 30 minutes ago — deadline is 25 minutes in the past.
       const meeting = makeMeeting({
         agenda,
@@ -449,7 +500,15 @@ describe('useMeetingNotifications', () => {
       seedPreferences({ enabled: true }); // default: onAgendaItemOverrun false
       const now = new Date('2026-04-19T10:00:00Z').getTime();
       vi.setSystemTime(now);
-      const agenda = [{ kind: 'item' as const, id: 'a', name: 'Opening', presenterIds: ['github:alice'], duration: 5 }];
+      const agenda = [
+        {
+          kind: 'item' as const,
+          id: 'a',
+          name: 'Opening',
+          presenterIds: ['github:alice'],
+          durationMs: 5 * MS_PER_MINUTE,
+        },
+      ];
       const meeting = makeMeeting({
         agenda,
         current: {

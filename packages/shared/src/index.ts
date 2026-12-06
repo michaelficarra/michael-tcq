@@ -125,6 +125,9 @@ export {
   meetingNotRunningReason,
   formatDuration,
   formatShortDuration,
+  MS_PER_MINUTE,
+  roundToMinutes,
+  exceedsCapacity,
   normaliseGithubUsername,
 } from './helpers.js';
 export type { DurationStyle, DurationParts, UserRefIndex } from './helpers.js';

@@ -10,8 +10,8 @@ interface CountUpTimerProps {
   /** ISO timestamp to count up from. */
   since: string;
   className?: string;
-  /** Optional duration limit in minutes. When exceeded, the timer switches to bold red. */
-  overAfterMinutes?: number;
+  /** Optional duration limit in milliseconds. When exceeded, the timer switches to bold red. */
+  overAfterMs?: number;
 }
 
 /** Format elapsed milliseconds as M:SS or H:MM:SS. */
@@ -28,12 +28,12 @@ export function formatElapsed(ms: number): string {
   return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-export function CountUpTimer({ since, className, overAfterMinutes }: CountUpTimerProps) {
+export function CountUpTimer({ since, className, overAfterMs }: CountUpTimerProps) {
   const now = useNow();
 
   const elapsed = now - new Date(since).getTime();
-  const isOver = overAfterMinutes != null && elapsed > overAfterMinutes * 60_000;
-  const hasEstimate = overAfterMinutes != null && overAfterMinutes > 0;
+  const isOver = overAfterMs != null && elapsed > overAfterMs;
+  const hasEstimate = overAfterMs != null && overAfterMs > 0;
 
   const defaultClass = 'text-xs text-stone-600 dark:text-stone-300 tabular-nums';
   const overClass = 'text-xs font-bold text-red-700 dark:text-red-400 tabular-nums';
@@ -44,7 +44,7 @@ export function CountUpTimer({ since, className, overAfterMinutes }: CountUpTime
   // the estimate was exceeded, with the full deadline timestamp on hover.
   let annotation = null;
   if (hasEstimate) {
-    const deadlineMs = new Date(since).getTime() + overAfterMinutes * 60_000;
+    const deadlineMs = new Date(since).getTime() + overAfterMs;
     const deadlineIso = new Date(deadlineMs).toISOString();
     if (isOver) {
       annotation = (

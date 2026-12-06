@@ -9,6 +9,7 @@ import {
   goToLogTab,
   advanceAgenda,
   dragAndDrop,
+  readDownloadedFile,
 } from './helpers.js';
 
 test.describe('Agenda tab', () => {
@@ -715,6 +716,41 @@ test.describe('Agenda tab', () => {
         { type: 'topic', name: 'Welcome', duration: 5 },
         { type: 'session', name: 'Afternoon', capacity: 120 },
       ]);
+    });
+
+    test("a completed item's exact duration survives export and re-import", async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addAgendaItem(page, 'Finished item', 'admin', 99);
+      await addAgendaItem(page, 'Current item', 'admin');
+      await startMeeting(page);
+      // Let a handful of ms elapse so the realised duration is positive.
+      await page.waitForTimeout(50);
+      await advanceAgenda(page);
+
+      // The completed item's realised duration is a fraction of a minute.
+      // The export carries it unrounded rather than rounding it to 0 and
+      // dropping it.
+      await goToAgendaTab(page);
+      const downloadPromise = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Export to File' }).click();
+      const exportedText = await readDownloadedFile(await downloadPromise);
+      const finished = JSON.parse(exportedText).find((entry: { name: string }) => entry.name === 'Finished item');
+      expect(finished.duration).toBeGreaterThan(0);
+      expect(finished.duration).toBeLessThan(1);
+
+      // Re-importing into a fresh meeting keeps the duration, shown to the
+      // nearest minute.
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await page.getByLabel('Agenda file').setInputFiles({
+        name: 'agenda.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(exportedText),
+      });
+      const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
+      await expect(agendaPanel.getByText('Finished item')).toBeVisible({ timeout: 15_000 });
+      await expect(agendaPanel.getByLabel('Estimate: 0m')).toBeVisible();
     });
   });
 

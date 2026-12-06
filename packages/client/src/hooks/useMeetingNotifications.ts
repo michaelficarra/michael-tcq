@@ -15,7 +15,7 @@ import { userKey, extractPlainText } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { showNotification } from '../lib/notifications.js';
-import { isAgendaItem } from '@tcq/shared';
+import { isAgendaItem, roundToMinutes } from '@tcq/shared';
 import type { AgendaItem } from '@tcq/shared';
 
 /**
@@ -167,7 +167,7 @@ export function useMeetingNotifications(): void {
   const currentAgendaItem = currentAgendaId
     ? meeting?.agenda.find((e): e is AgendaItem => isAgendaItem(e) && e.id === currentAgendaId)
     : undefined;
-  const currentEstimate = currentAgendaItem?.duration;
+  const currentEstimateMs = currentAgendaItem?.durationMs;
   const currentItemName = currentAgendaItem?.name;
   const currentItemStartTime = meeting?.current.agendaItemStartTime;
 
@@ -175,25 +175,28 @@ export function useMeetingNotifications(): void {
     if (!notificationsEnabled) return;
     if (!notificationPrefs.onAgendaItemOverrun) return;
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-    if (!currentEstimate || !currentItemStartTime || !currentItemName) return;
+    if (!currentEstimateMs || !currentItemStartTime || !currentItemName) return;
 
     const startMs = Date.parse(currentItemStartTime);
     if (Number.isNaN(startMs)) return;
-    const deadlineMs = startMs + currentEstimate * 60_000;
+    const deadlineMs = startMs + currentEstimateMs;
     const delay = deadlineMs - Date.now();
     // Don't fire retroactively: if the item was already overrun when the page
     // loaded (or when the timer becomes enabled), skip — the user likely knows.
     if (delay <= 0) return;
 
     const timeoutId = window.setTimeout(() => {
-      notify('Time limit reached', `"${currentItemName}" has passed its ${currentEstimate}-minute estimate.`);
+      notify(
+        'Time limit reached',
+        `"${currentItemName}" has passed its ${roundToMinutes(currentEstimateMs)}-minute estimate.`,
+      );
     }, delay);
 
     return () => window.clearTimeout(timeoutId);
   }, [
     currentItemName,
     currentItemStartTime,
-    currentEstimate,
+    currentEstimateMs,
     notificationsEnabled,
     notificationPrefs.onAgendaItemOverrun,
   ]);

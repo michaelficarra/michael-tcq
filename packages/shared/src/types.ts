@@ -93,11 +93,15 @@ export interface AgendaItem {
    */
   presenterIds: UserKey[];
   /**
-   * Duration in minutes. For current/future items this is the chair's
-   * estimate; for past (completed) items it is the actual elapsed time,
-   * rounded up, written back on completion.
+   * Duration in milliseconds. For current/future items this is the chair's
+   * estimate, entered in whole minutes; for past (completed) items it is the
+   * exact elapsed time, written back on completion. A value that isn't a
+   * whole number of minutes always comes from a completion, either directly
+   * or carried through an agenda export and re-import. Clients round to the
+   * nearest minute for display (see `roundToMinutes`) but sum the exact
+   * values, so per-item rounding never accumulates into session totals.
    */
-  duration?: number;
+  durationMs?: number;
   /**
    * Free-form chair-authored conclusion for this agenda item. Set or
    * edited via the next-agenda-item confirmation dialog at the moment the

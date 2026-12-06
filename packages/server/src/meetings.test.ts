@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { AgendaEntry, AgendaItem } from '@tcq/shared';
-import { isAgendaItem, userKey } from '@tcq/shared';
+import { isAgendaItem, MS_PER_MINUTE, userKey } from '@tcq/shared';
 import { MeetingManager, ensureUser } from './meetings.js';
 import { githubUser } from './auth/githubUser.js';
 import { InMemoryStore } from './test/inMemoryStore.js';
@@ -278,6 +278,47 @@ describe('MeetingManager', () => {
     expect(mgr.get('never-started')?.current.startedAt).toBeUndefined();
   });
 
+  it('restore converts legacy whole-minute item durations to milliseconds', async () => {
+    const store = new InMemoryStore();
+    const testUserKey = userKey(testUser);
+
+    // Persist a meeting from before agenda items stored `durationMs`: its
+    // items carry the legacy `duration` field, in whole minutes.
+    const legacyAgenda = [
+      { kind: 'item', id: 'estimated', name: 'Estimated', presenterIds: [], duration: 15 },
+      { kind: 'item', id: 'unestimated', name: 'Unestimated', presenterIds: [] },
+      { kind: 'session', id: 'session', name: 'Session', capacity: 60 },
+    ] as unknown as AgendaEntry[];
+    await store.save({
+      id: 'legacy-durations',
+      createdAt: new Date().toISOString(),
+      participantIds: [],
+      users: { [testUserKey]: testUser },
+      chairIds: [testUserKey],
+      agenda: legacyAgenda,
+      queue: { entries: {}, orderedIds: [], closed: false },
+      current: { topicSpeakers: [] },
+      operational: { lastConnectionTime: new Date().toISOString(), maxConcurrent: 0, version: 0 },
+    });
+
+    const mgr = new MeetingManager(store);
+    await mgr.restore();
+
+    const agenda = mgr.get('legacy-durations')!.agenda;
+    expect(agenda[0]).toEqual({
+      kind: 'item',
+      id: 'estimated',
+      name: 'Estimated',
+      presenterIds: [],
+      durationMs: 15 * MS_PER_MINUTE,
+    });
+    expect(asItem(agenda[1]).durationMs).toBeUndefined();
+    expect(agenda[1]).not.toHaveProperty('duration');
+    expect(agenda[2]).toEqual({ kind: 'session', id: 'session', name: 'Session', capacity: 60 });
+    // Marked dirty so the next sync writes the upgraded shape back.
+    expect(mgr.getPersistenceHealth().dirtyCount).toBe(1);
+  });
+
   // -- Agenda mutations --
 
   describe('addAgendaItem', () => {
@@ -288,7 +329,7 @@ describe('MeetingManager', () => {
       expect(item).not.toBeNull();
       expect(item!.name).toBe('Item One');
       expect(meeting.users[item!.presenterIds[0]]).toEqual(testUser);
-      expect(item!.duration).toBe(20);
+      expect(item!.durationMs).toBe(20 * MS_PER_MINUTE);
       expect(meeting.agenda).toHaveLength(1);
       expect(meeting.agenda[0].id).toBe(item!.id);
     });
@@ -317,7 +358,7 @@ describe('MeetingManager', () => {
     it('allows omitting duration', () => {
       const meeting = manager.create([testUser]);
       const item = manager.addAgendaItem(meeting.id, 'No duration', [testUser]);
-      expect(item!.duration).toBeUndefined();
+      expect(item!.durationMs).toBeUndefined();
     });
 
     it('stores multiple presenters in order', () => {
@@ -430,16 +471,16 @@ describe('MeetingManager', () => {
       const meeting = manager.create([testUser]);
       const item = manager.addAgendaItem(meeting.id, 'Item', [testUser], 10)!;
 
-      manager.editAgendaItem(meeting.id, item.id, { duration: 30 });
-      expect(asItem(meeting.agenda[0]).duration).toBe(30);
+      manager.editAgendaItem(meeting.id, item.id, { durationMinutes: 30 });
+      expect(asItem(meeting.agenda[0]).durationMs).toBe(30 * MS_PER_MINUTE);
     });
 
     it('clears the duration when set to null', () => {
       const meeting = manager.create([testUser]);
       const item = manager.addAgendaItem(meeting.id, 'Item', [testUser], 10)!;
 
-      manager.editAgendaItem(meeting.id, item.id, { duration: null });
-      expect(asItem(meeting.agenda[0]).duration).toBeUndefined();
+      manager.editAgendaItem(meeting.id, item.id, { durationMinutes: null });
+      expect(asItem(meeting.agenda[0]).durationMs).toBeUndefined();
     });
 
     it('leaves unchanged fields alone', () => {
@@ -449,7 +490,7 @@ describe('MeetingManager', () => {
       manager.editAgendaItem(meeting.id, item.id, { name: 'Changed' });
       expect(meeting.agenda[0].name).toBe('Changed');
       expect(meeting.users[asItem(meeting.agenda[0]).presenterIds[0]]).toEqual(testUser);
-      expect(asItem(meeting.agenda[0]).duration).toBe(15);
+      expect(asItem(meeting.agenda[0]).durationMs).toBe(15 * MS_PER_MINUTE);
     });
 
     it('reflects edits to the current agenda item via the agenda array', () => {

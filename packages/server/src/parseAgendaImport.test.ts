@@ -41,6 +41,23 @@ describe('parseAgendaDocument', () => {
     expect(result.ok).toBe(false);
   });
 
+  it('accepts a fractional topic duration, as exported for a completed item', () => {
+    const result = parseAgendaDocument([{ type: 'topic', name: 'Done', duration: 640_001 / 60_000 }]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.entries).toEqual([{ kind: 'item', name: 'Done', presenters: [], duration: 640_001 / 60_000 }]);
+  });
+
+  it('rejects a topic duration that is zero or negative', () => {
+    expect(parseAgendaDocument([{ type: 'topic', name: 'Zero', duration: 0 }]).ok).toBe(false);
+    expect(parseAgendaDocument([{ type: 'topic', name: 'Negative', duration: -5 }]).ok).toBe(false);
+  });
+
+  it('rejects a fractional session capacity', () => {
+    const result = parseAgendaDocument([{ type: 'session', name: 'Morning', capacity: 60.5 }]);
+    expect(result.ok).toBe(false);
+  });
+
   it('rejects the legacy object wrapper (top-level array only)', () => {
     const result = parseAgendaDocument({ entries: [{ type: 'topic', name: 'Standalone' }] });
     expect(result.ok).toBe(false);

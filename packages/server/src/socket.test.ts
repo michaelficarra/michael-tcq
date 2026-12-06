@@ -13,7 +13,7 @@ import type {
   ServerToClientEvents,
   User,
 } from '@tcq/shared';
-import { isAgendaItem, userKey } from '@tcq/shared';
+import { isAgendaItem, MS_PER_MINUTE, userKey } from '@tcq/shared';
 import { MeetingManager } from './meetings.js';
 import { githubUser } from './auth/githubUser.js';
 import { googleUser } from './auth/googleUser.js';
@@ -388,7 +388,7 @@ describe('Socket.IO integration', () => {
       const first = asItem(state.agenda[0]);
       expect(first.name).toBe('First item');
       expect(state.users[first.presenterIds[0]].handle).toBe('testuser');
-      expect(first.duration).toBe(15);
+      expect(first.durationMs).toBe(15 * MS_PER_MINUTE);
     });
 
     it('broadcasts to all clients in the meeting', async () => {
@@ -653,6 +653,20 @@ describe('Socket.IO integration', () => {
       const state = await statePromise;
 
       expect(state.agenda[0].name).toBe('New name');
+    });
+
+    it('stores an edited duration given in whole minutes as milliseconds', async () => {
+      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
+      const meeting = ctx.meetingManager.create([owner]);
+      const item = ctx.meetingManager.addAgendaItem(meeting.id, 'Item', [owner], 10)!;
+
+      const client = await joinMeeting(meeting.id);
+
+      const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('agenda:edit', { id: item.id, duration: 25 });
+      const state = await statePromise;
+
+      expect(asItem(state.agenda[0]).durationMs).toBe(25 * MS_PER_MINUTE);
     });
 
     it('rejects edit from non-chair', async () => {
@@ -2281,7 +2295,7 @@ describe('Socket.IO integration', () => {
       expect(updated.agenda.find((i) => i.id === updated.current.agendaItemId)?.name).toBe('First');
     });
 
-    it("replaces the completed item's duration with the elapsed time rounded up to the nearest minute", async () => {
+    it("replaces the completed item's duration with the exact elapsed time", async () => {
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
       const meeting = ctx.meetingManager.create([owner]);
       // Seed an obviously-wrong duration so we can verify it was overwritten,
@@ -2297,8 +2311,8 @@ describe('Socket.IO integration', () => {
       const state1 = await statePromise;
       const firstId = state1.current.agendaItemId!;
 
-      // Let a handful of ms elapse so the rounding-up behaviour is exercised
-      // with a positive duration rather than a same-millisecond collision.
+      // Let a handful of ms elapse so the realised duration is positive
+      // rather than a same-millisecond collision.
       await new Promise((r) => setTimeout(r, 20));
 
       // Advance to Second — this completes First.
@@ -2307,16 +2321,17 @@ describe('Socket.IO integration', () => {
       const state2 = await statePromise;
 
       const first = asItem(state2.agenda.find((i) => i.id === firstId));
-      // Pin to the log's duration to prove the exact Math.ceil(ms / 60000) relationship.
+      // Pin to the log's duration: the item stores the same unrounded
+      // milliseconds, so sums over completed items stay exact.
       const log = ctx.meetingManager.getLog(meeting.id);
       const finished = log.find(
         (e): e is Extract<typeof e, { type: 'agenda-item-finished' }> =>
           e.type === 'agenda-item-finished' && e.itemName === 'First',
       )!;
       expect(finished.duration).toBeGreaterThan(0);
-      expect(first.duration).toBe(Math.ceil(finished.duration / 60000));
-      // And specifically: the old 999 value was clobbered.
-      expect(first.duration).toBeLessThan(999);
+      expect(first.durationMs).toBe(finished.duration);
+      // And specifically: the old 999-minute estimate was clobbered.
+      expect(first.durationMs).toBeLessThan(MS_PER_MINUTE);
     });
 
     it("sets a duration on completion even if the item didn't have one", async () => {
@@ -2332,7 +2347,7 @@ describe('Socket.IO integration', () => {
       client.emit('meeting:nextAgendaItem', { currentAgendaItemId: meeting.current.agendaItemId ?? null }, () => {});
       const state1 = await statePromise;
       const firstId = state1.current.agendaItemId!;
-      expect(asItem(state1.agenda.find((i) => i.id === firstId)).duration).toBeUndefined();
+      expect(asItem(state1.agenda.find((i) => i.id === firstId)).durationMs).toBeUndefined();
 
       // Same reason as above — ensure a positive elapsed duration.
       await new Promise((r) => setTimeout(r, 20));
@@ -2342,8 +2357,7 @@ describe('Socket.IO integration', () => {
       const state2 = await statePromise;
 
       const first = asItem(state2.agenda.find((i) => i.id === firstId));
-      expect(first.duration).toBeGreaterThanOrEqual(1);
-      expect(Number.isInteger(first.duration)).toBe(true);
+      expect(first.durationMs).toBeGreaterThan(0);
     });
   });
 

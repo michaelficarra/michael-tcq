@@ -182,7 +182,8 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
           </p>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
             When an agenda item is completed, its estimate is automatically replaced with the actual duration it took,
-            rounded up to the nearest minute, so the agenda reflects real time spent as the meeting progresses.
+            so the agenda reflects real time spent as the meeting progresses. Durations are shown to the nearest minute,
+            but session totals add up the exact times, so rounding never makes a session look fuller than it is.
           </p>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
             You can <strong>import an agenda</strong> from a URL to a markdown document (e.g. a TC39 meeting agenda on
