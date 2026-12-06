@@ -42,7 +42,7 @@ import {
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
 import type { AgendaItem, Session, UserSelection } from '@tcq/shared';
-import { formatShortDuration, isAgendaItem, isSession, userKey } from '@tcq/shared';
+import { exceedsCapacity, formatShortDuration, isAgendaItem, isSession, roundToMinutes, userKey } from '@tcq/shared';
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useToast } from '../contexts/ToastContext.js';
@@ -566,7 +566,7 @@ interface SortableAgendaItemProps {
    */
   isIndented: boolean;
   /**
-   * How much this item contributes to its session's overflow, in minutes.
+   * How much this item contributes to its session's overflow, in milliseconds.
    * Zero when the item fits within capacity. For the first item that
    * straddles the capacity line this is only the protruding remainder;
    * for items further down the overflow tail it equals the full duration.
@@ -611,6 +611,10 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
   const [editName, setEditName] = useState('');
   const [editPresenters, setEditPresenters] = useState<SelectedUser[]>([]);
   const [editDuration, setEditDuration] = useState('');
+  // The duration field's value when the form opened. Saving with the field
+  // still at this value leaves the duration out of the edit, so a completed
+  // item's exact realised duration isn't replaced by its rounded display.
+  const [initialEditDuration, setInitialEditDuration] = useState('');
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: item.id,
@@ -653,7 +657,9 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
         return u ? { user: u } : { handle: k };
       }),
     );
-    setEditDuration(item.duration != null && item.duration > 0 ? String(item.duration) : '');
+    const durationField = item.durationMs != null && item.durationMs > 0 ? String(roundToMinutes(item.durationMs)) : '';
+    setEditDuration(durationField);
+    setInitialEditDuration(durationField);
     setEditing(true);
   }
 
@@ -669,7 +675,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
       id: item.id,
       name: trimmedName,
       presenters: editPresenters.map(toUserSelection),
-      duration: durationMinutes > 0 ? durationMinutes : null,
+      ...(editDuration !== initialEditDuration ? { duration: durationMinutes > 0 ? durationMinutes : null } : {}),
     });
     setEditing(false);
   }
@@ -795,15 +801,16 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
         ))}
 
         {/* Duration — labelled as the actual "duration" for past items
-            (completed: value has been rewritten to the real elapsed time)
-            and as an "estimate" for current and future items. */}
-        {item.duration != null && item.duration > 0 && (
+            (completed: value has been rewritten to the exact elapsed time)
+            and as an "estimate" for current and future items. Shown to the
+            nearest minute. */}
+        {item.durationMs != null && item.durationMs > 0 && (
           <span
             className="ml-2 text-sm text-stone-600 dark:text-stone-300 align-middle"
             title={isPast ? 'Duration' : 'Estimate'}
-            aria-label={`${isPast ? 'Duration' : 'Estimate'}: ${formatShortDuration(item.duration)}`}
+            aria-label={`${isPast ? 'Duration' : 'Estimate'}: ${formatShortDuration(roundToMinutes(item.durationMs))}`}
           >
-            {formatShortDuration(item.duration)}
+            {formatShortDuration(roundToMinutes(item.durationMs))}
           </span>
         )}
 
@@ -815,9 +822,9 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
         {isFirstOverflow && overflowAmount > 0 && (
           <span
             className="ml-2 text-sm font-medium text-red-700 dark:text-red-400 align-middle tabular-nums select-none"
-            aria-label={`Overflows by ${formatShortDuration(overflowAmount)}`}
+            aria-label={`Overflows by ${formatShortDuration(roundToMinutes(overflowAmount))}`}
           >
-            (overflows {formatShortDuration(overflowAmount)})
+            (overflows {formatShortDuration(roundToMinutes(overflowAmount))})
           </span>
         )}
 
@@ -869,12 +876,12 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
 interface SortableSessionProps {
   session: Session;
   isChair: boolean;
-  /** Sum of durations of the contained (fitting) items following this session. */
+  /** Sum of durations of the contained (fitting) items following this session, in milliseconds. */
   used: number;
   /**
    * Sum of durations across the full contiguous run that follows this
-   * session, including items past capacity. When this exceeds capacity we
-   * show "overflow" instead of "remaining".
+   * session, including items past capacity, in milliseconds. When this
+   * exceeds capacity we show "overflow" instead of "remaining".
    */
   runTotal: number;
   onDelete: (id: string) => void;
@@ -917,9 +924,14 @@ const SortableSession = memo(function SortableSession({
     setEditing(false);
   }
 
-  const overflowing = runTotal > session.capacity;
-  const remaining = session.capacity - used;
-  const overflowAmount = runTotal - session.capacity;
+  // The exact millisecond sums are rounded to whole minutes only here, for
+  // display. Deriving `remaining` from the rounded `used` keeps the header
+  // self-consistent (used + remaining = capacity); it can't go negative,
+  // because the contained prefix never rounds to more than the capacity.
+  const usedMinutes = roundToMinutes(used);
+  const overflowing = exceedsCapacity(runTotal, session.capacity);
+  const remaining = session.capacity - usedMinutes;
+  const overflowAmount = roundToMinutes(runTotal) - session.capacity;
 
   const baseClasses =
     'flex flex-wrap items-center gap-3 border-y border-stone-300 dark:border-stone-600 px-2 py-1.5 bg-stone-100 dark:bg-stone-800';
@@ -994,7 +1006,8 @@ const SortableSession = memo(function SortableSession({
           </span>
         </span>
         <span>
-          used <span className="font-medium text-stone-700 dark:text-stone-300">{formatShortDuration(used)}</span>
+          used{' '}
+          <span className="font-medium text-stone-700 dark:text-stone-300">{formatShortDuration(usedMinutes)}</span>
         </span>
         {overflowing ? (
           <span className="text-red-700 dark:text-red-400">

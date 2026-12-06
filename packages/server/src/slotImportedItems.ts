@@ -1,5 +1,5 @@
 import type { AgendaEntry, DirectorySuggestion } from '@tcq/shared';
-import { isAgendaItem, isSession } from '@tcq/shared';
+import { exceedsCapacity, isAgendaItem, isSession } from '@tcq/shared';
 import { mapImportedPresenters } from './importAgendaEntries.js';
 import type { ParsedAgendaItem } from './parseAgenda.js';
 import type { MeetingManager } from './meetings.js';
@@ -7,37 +7,35 @@ import type { MeetingManager } from './meetings.js';
 /** Mutable placement state for one session header's contiguous run. */
 export interface SessionSlotState {
   sessionId: string;
-  /** Minutes of capacity left in this session's run. */
-  remaining: number;
+  /** The session's capacity, in whole minutes. */
+  capacity: number;
+  /** Exact milliseconds taken up by the items in this session's run so far. */
+  usedMs: number;
   /** Agenda entry id after which the next slotted item should be inserted. */
   insertAfterId: string;
 }
 
 /**
  * Derive per-session placement state from the current agenda order. Each
- * session's `remaining` is its capacity minus the run total of items that
- * follow it up to the next session header (or end). Items without a duration
- * count as 0 minutes, matching containment.
+ * session's `usedMs` is the exact run total of the items that follow it up to
+ * the next session header (or end). Items without a duration count as 0,
+ * matching containment.
  */
 export function buildSessionSlotStates(agenda: AgendaEntry[]): SessionSlotState[] {
   const slots: SessionSlotState[] = [];
   let current: SessionSlotState | null = null;
-  let runTotal = 0;
-  let capacity = 0;
 
   for (const entry of agenda) {
     if (isSession(entry)) {
-      capacity = entry.capacity;
       current = {
         sessionId: entry.id,
-        remaining: capacity,
+        capacity: entry.capacity,
+        usedMs: 0,
         insertAfterId: entry.id,
       };
       slots.push(current);
-      runTotal = 0;
     } else if (isAgendaItem(entry) && current) {
-      runTotal += entry.duration ?? 0;
-      current.remaining = capacity - runTotal;
+      current.usedMs += entry.durationMs ?? 0;
       current.insertAfterId = entry.id;
     }
   }
@@ -45,13 +43,15 @@ export function buildSessionSlotStates(agenda: AgendaEntry[]): SessionSlotState[
   return slots;
 }
 
-/** First session in agenda order with enough remaining capacity, if any. */
-export function findSessionSlotForDuration(
-  slots: SessionSlotState[],
-  durationMinutes: number,
-): SessionSlotState | null {
+/**
+ * First session in agenda order that an item of `durationMs` fits into
+ * without overflowing, if any. Uses the same overflow rule as the client's
+ * containment display (`exceedsCapacity`), so a slotted item is also shown
+ * as fitting in its session.
+ */
+export function findSessionSlotForDuration(slots: SessionSlotState[], durationMs: number): SessionSlotState | null {
   for (const slot of slots) {
-    if (slot.remaining >= durationMinutes) return slot;
+    if (!exceedsCapacity(slot.usedMs + durationMs, slot.capacity)) return slot;
   }
   return null;
 }
@@ -92,12 +92,12 @@ export function applyUrlImport(
     const created = meetingManager.addAgendaItem(meetingId, item.name, presenters, item.duration);
     if (!created) continue;
 
-    const duration = item.duration ?? 0;
-    const slot = findSessionSlotForDuration(slots, duration);
+    const durationMs = created.durationMs ?? 0;
+    const slot = findSessionSlotForDuration(slots, durationMs);
     if (slot) {
       meetingManager.reorderAgendaItem(meetingId, created.id, slot.insertAfterId);
       slot.insertAfterId = created.id;
-      slot.remaining -= duration;
+      slot.usedMs += durationMs;
     } else if (tailAfterId !== null) {
       meetingManager.reorderAgendaItem(meetingId, created.id, tailAfterId);
     }

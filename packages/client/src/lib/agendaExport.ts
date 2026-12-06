@@ -1,5 +1,5 @@
 import type { AgendaEntry, User, UserKey } from '@tcq/shared';
-import { isSession } from '@tcq/shared';
+import { isSession, MS_PER_MINUTE } from '@tcq/shared';
 
 /**
  * One entry in an exported agenda document. Mirrors the flat format the
@@ -22,6 +22,11 @@ function presenterName(users: Record<UserKey, User>, id: UserKey): string {
  * topic fields (`presenters`, `duration`) are omitted when empty so the output
  * stays minimal and re-imports cleanly; sessions always carry their `capacity`.
  *
+ * The format's `duration` is in minutes. A completed item's exact realised
+ * duration is exported unrounded, as fractional minutes, so that re-importing
+ * the file reproduces the same session totals rather than drifting by up to
+ * 30s per item.
+ *
  * Presenter names come from `meeting.users`: free-text (placeholder) presenters
  * export verbatim via their `name`; resolved directory users export their
  * display name (the same value the import directory matched on).
@@ -37,7 +42,7 @@ export function serializeAgenda(agenda: AgendaEntry[], users: Record<UserKey, Us
       type: 'topic',
       name: entry.name,
       ...(presenters.length > 0 ? { presenters } : {}),
-      ...(entry.duration != null ? { duration: entry.duration } : {}),
+      ...(entry.durationMs != null && entry.durationMs > 0 ? { duration: entry.durationMs / MS_PER_MINUTE } : {}),
     };
   });
 }

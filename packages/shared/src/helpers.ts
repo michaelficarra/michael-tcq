@@ -254,3 +254,31 @@ export function formatShortDuration(minutes: number): string {
   const parts = h === 0 ? { minutes: m } : m === 0 ? { hours: h } : { hours: h, minutes: m };
   return formatDuration(parts, 'narrow');
 }
+
+/**
+ * Milliseconds per minute. Agenda-item durations are stored in milliseconds
+ * (`AgendaItem.durationMs`) but entered by chairs and displayed in whole
+ * minutes, as are session capacities.
+ */
+export const MS_PER_MINUTE = 60_000;
+
+/**
+ * Round a millisecond duration to the nearest whole minute, for display.
+ * Only ever round at the point of display: sums of agenda durations must be
+ * taken over the exact millisecond values.
+ */
+export function roundToMinutes(ms: number): number {
+  return Math.round(ms / MS_PER_MINUTE);
+}
+
+/**
+ * Whether a run of agenda items totalling `totalMs` overflows a session of
+ * `capacityMinutes`. Judged at display precision: an overshoot that rounds to
+ * 0m (anything under 30s) does not count, so the agenda never reports an
+ * "overflow 0m". This is the single definition of session overflow, shared
+ * by the client's containment display and the server's import slotting so
+ * that an item slotted into a session is also shown as fitting there.
+ */
+export function exceedsCapacity(totalMs: number, capacityMinutes: number): boolean {
+  return roundToMinutes(totalMs) > capacityMinutes;
+}

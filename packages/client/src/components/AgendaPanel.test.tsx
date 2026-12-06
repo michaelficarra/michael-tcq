@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import type { MeetingState, User } from '@tcq/shared';
+import { MS_PER_MINUTE } from '@tcq/shared';
 import { AgendaPanel } from './AgendaPanel.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
@@ -53,7 +54,7 @@ describe('AgendaPanel', () => {
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
       agenda: [
-        { kind: 'item', id: '1', name: 'First item', presenterIds: ['github:alice'], duration: 20 },
+        { kind: 'item', id: '1', name: 'First item', presenterIds: ['github:alice'], durationMs: 20 * MS_PER_MINUTE },
         { kind: 'item', id: '2', name: 'Second item', presenterIds: ['github:alice'] },
       ],
     });
@@ -727,8 +728,146 @@ describe('AgendaPanel', () => {
         id: '1',
         name: 'Topic',
         presenters: [{ handle: 'alice' }, { handle: 'bob' }, { handle: 'charlie' }],
-        duration: null,
       });
+    });
+
+    /** Render a chair's view of a completed item that took 10m 40s, with a later current item. */
+    function renderPastItemForEditing() {
+      const emit = vi.fn();
+      const mockSocket = { emit } as unknown as TypedSocket;
+      mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };
+      const meeting = makeMeeting({
+        users: { 'github:alice': chairUser },
+        chairIds: ['github:alice'],
+        agenda: [
+          {
+            kind: 'item',
+            id: '1',
+            name: 'Done',
+            presenterIds: ['github:alice'],
+            durationMs: 10 * MS_PER_MINUTE + 40_000,
+          },
+          { kind: 'item', id: '2', name: 'Now', presenterIds: ['github:alice'] },
+        ],
+        current: { agendaItemId: '2', topicSpeakers: [] },
+      });
+      renderAgenda(meeting, chairUser, mockSocket);
+      fireEvent.click(screen.getByRole('button', { name: /^edit done$/i }));
+      return emit;
+    }
+
+    it('keeps an exact realised duration when only the name is edited', () => {
+      const emit = renderPastItemForEditing();
+
+      // The field shows the rounded minutes…
+      expect(screen.getByLabelText('Duration in minutes')).toHaveValue(11);
+      fireEvent.change(screen.getByLabelText('Agenda item name'), { target: { value: 'Done (renamed)' } });
+      fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+
+      // …but saving without touching it leaves the exact value alone.
+      expect(emit).toHaveBeenCalledTimes(1);
+      const [event, payload] = emit.mock.calls[0];
+      expect(event).toBe('agenda:edit');
+      expect(payload).toMatchObject({ id: '1', name: 'Done (renamed)' });
+      expect(payload).not.toHaveProperty('duration');
+    });
+
+    it('sends the new whole minutes when the duration is edited', () => {
+      const emit = renderPastItemForEditing();
+
+      fireEvent.change(screen.getByLabelText('Duration in minutes'), { target: { value: '12' } });
+      fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+
+      expect(emit).toHaveBeenCalledWith('agenda:edit', expect.objectContaining({ id: '1', duration: 12 }));
+    });
+
+    it('sends null when the duration field is cleared', () => {
+      const emit = renderPastItemForEditing();
+
+      fireEvent.change(screen.getByLabelText('Duration in minutes'), { target: { value: '' } });
+      fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+
+      expect(emit).toHaveBeenCalledWith('agenda:edit', expect.objectContaining({ id: '1', duration: null }));
+    });
+  });
+
+  describe('exact durations', () => {
+    it('displays a realised duration rounded to the nearest minute', () => {
+      const meeting = makeMeeting({
+        users: { 'github:alice': chairUser },
+        agenda: [
+          {
+            kind: 'item',
+            id: 'a',
+            name: 'Under',
+            presenterIds: ['github:alice'],
+            durationMs: 4 * MS_PER_MINUTE + 29_999,
+          },
+          {
+            kind: 'item',
+            id: 'b',
+            name: 'Over',
+            presenterIds: ['github:alice'],
+            durationMs: 6 * MS_PER_MINUTE + 30_000,
+          },
+          { kind: 'item', id: 'c', name: 'Now', presenterIds: ['github:alice'] },
+        ],
+        current: { agendaItemId: 'c', topicSpeakers: [] },
+      });
+      renderAgenda(meeting);
+
+      expect(screen.getByLabelText('Duration: 4m')).toHaveTextContent('4m');
+      expect(screen.getByLabelText('Duration: 7m')).toHaveTextContent('7m');
+    });
+
+    it('does not report a session overflowing by less than 30s (issue #70)', () => {
+      // Three completed items of 10m 25s each: 31m 15s in a 31m session,
+      // with the current (unestimated) item still inside the run so the
+      // in-list overflow indicators would show if the run overflowed.
+      // Rounding each item up to 11m would have reported a 2m overflow.
+      const tenMinutesTwentyFive = 10 * MS_PER_MINUTE + 25_000;
+      const meeting = makeMeeting({
+        users: { 'github:alice': chairUser },
+        agenda: [
+          { kind: 'session', id: 's1', name: 'Block', capacity: 31 },
+          { kind: 'item', id: 'a', name: 'First', presenterIds: ['github:alice'], durationMs: tenMinutesTwentyFive },
+          { kind: 'item', id: 'b', name: 'Second', presenterIds: ['github:alice'], durationMs: tenMinutesTwentyFive },
+          { kind: 'item', id: 'c', name: 'Third', presenterIds: ['github:alice'], durationMs: tenMinutesTwentyFive },
+          { kind: 'item', id: 'd', name: 'Now', presenterIds: ['github:alice'] },
+        ],
+        current: { agendaItemId: 'd', topicSpeakers: [] },
+      });
+      const { container } = renderAgenda(meeting);
+
+      expect(screen.queryByText(/overflow/i)).not.toBeInTheDocument();
+      expect(container.querySelector('[aria-label="Overflow"]')).toBeNull();
+      const header = screen.getByText('Block').closest('li');
+      expect(header).toHaveTextContent('used 31m');
+      expect(header).toHaveTextContent('remaining 0m');
+    });
+
+    it('computes overflow from the exact sum of realised durations', () => {
+      // Three completed items of 10m 40s each (32m exactly) in a 30m
+      // session, with the current item still inside the run. Rounding each
+      // item up to 11m would have reported used 22m and overflow 3m.
+      const tenMinutesForty = 10 * MS_PER_MINUTE + 40_000;
+      const meeting = makeMeeting({
+        users: { 'github:alice': chairUser },
+        agenda: [
+          { kind: 'session', id: 's1', name: 'Block', capacity: 30 },
+          { kind: 'item', id: 'a', name: 'First', presenterIds: ['github:alice'], durationMs: tenMinutesForty },
+          { kind: 'item', id: 'b', name: 'Second', presenterIds: ['github:alice'], durationMs: tenMinutesForty },
+          { kind: 'item', id: 'c', name: 'Third', presenterIds: ['github:alice'], durationMs: tenMinutesForty },
+          { kind: 'item', id: 'd', name: 'Now', presenterIds: ['github:alice'] },
+        ],
+        current: { agendaItemId: 'd', topicSpeakers: [] },
+      });
+      renderAgenda(meeting);
+
+      const header = screen.getByText('Block').closest('li');
+      expect(header).toHaveTextContent('used 21m');
+      expect(header).toHaveTextContent('overflow 2m');
+      expect(screen.getByLabelText('Overflows by 2m')).toBeInTheDocument();
     });
   });
 
@@ -779,8 +918,8 @@ describe('AgendaPanel', () => {
         users: { 'github:alice': chairUser },
         agenda: [
           { kind: 'session', id: 's1', name: 'Morning', capacity: 90 },
-          { kind: 'item', id: 'a', name: 'First', presenterIds: ['github:alice'], duration: 15 },
-          { kind: 'item', id: 'b', name: 'Second', presenterIds: ['github:alice'], duration: 30 },
+          { kind: 'item', id: 'a', name: 'First', presenterIds: ['github:alice'], durationMs: 15 * MS_PER_MINUTE },
+          { kind: 'item', id: 'b', name: 'Second', presenterIds: ['github:alice'], durationMs: 30 * MS_PER_MINUTE },
         ],
       });
       renderAgenda(meeting);
@@ -800,9 +939,9 @@ describe('AgendaPanel', () => {
         users: { 'github:alice': chairUser },
         agenda: [
           { kind: 'session', id: 's1', name: 'Tight', capacity: 30 },
-          { kind: 'item', id: 'a', name: 'First', presenterIds: ['github:alice'], duration: 15 },
-          { kind: 'item', id: 'b', name: 'Second', presenterIds: ['github:alice'], duration: 15 },
-          { kind: 'item', id: 'c', name: 'Third', presenterIds: ['github:alice'], duration: 10 },
+          { kind: 'item', id: 'a', name: 'First', presenterIds: ['github:alice'], durationMs: 15 * MS_PER_MINUTE },
+          { kind: 'item', id: 'b', name: 'Second', presenterIds: ['github:alice'], durationMs: 15 * MS_PER_MINUTE },
+          { kind: 'item', id: 'c', name: 'Third', presenterIds: ['github:alice'], durationMs: 10 * MS_PER_MINUTE },
         ],
       });
       renderAgenda(meeting);
@@ -822,9 +961,9 @@ describe('AgendaPanel', () => {
         users: { 'github:alice': chairUser },
         agenda: [
           { kind: 'session', id: 's1', name: 'Tight', capacity: 30 },
-          { kind: 'item', id: 'a', name: 'First', presenterIds: ['github:alice'], duration: 15 },
-          { kind: 'item', id: 'b', name: 'Second', presenterIds: ['github:alice'], duration: 15 },
-          { kind: 'item', id: 'c', name: 'Third', presenterIds: ['github:alice'], duration: 10 },
+          { kind: 'item', id: 'a', name: 'First', presenterIds: ['github:alice'], durationMs: 15 * MS_PER_MINUTE },
+          { kind: 'item', id: 'b', name: 'Second', presenterIds: ['github:alice'], durationMs: 15 * MS_PER_MINUTE },
+          { kind: 'item', id: 'c', name: 'Third', presenterIds: ['github:alice'], durationMs: 10 * MS_PER_MINUTE },
         ],
       });
       const { container } = renderAgenda(meeting);
@@ -848,8 +987,8 @@ describe('AgendaPanel', () => {
         users: { 'github:alice': chairUser },
         agenda: [
           { kind: 'session', id: 's1', name: 'Roomy', capacity: 60 },
-          { kind: 'item', id: 'a', name: 'First', presenterIds: ['github:alice'], duration: 15 },
-          { kind: 'item', id: 'b', name: 'Second', presenterIds: ['github:alice'], duration: 15 },
+          { kind: 'item', id: 'a', name: 'First', presenterIds: ['github:alice'], durationMs: 15 * MS_PER_MINUTE },
+          { kind: 'item', id: 'b', name: 'Second', presenterIds: ['github:alice'], durationMs: 15 * MS_PER_MINUTE },
         ],
       });
       const { container } = renderAgenda(meeting);
@@ -862,9 +1001,9 @@ describe('AgendaPanel', () => {
         users: { 'github:alice': chairUser },
         agenda: [
           { kind: 'session', id: 's1', name: 'Tight', capacity: 30 },
-          { kind: 'item', id: 'a', name: 'First', presenterIds: ['github:alice'], duration: 15 },
-          { kind: 'item', id: 'b', name: 'Second', presenterIds: ['github:alice'], duration: 15 },
-          { kind: 'item', id: 'c', name: 'Third', presenterIds: ['github:alice'], duration: 10 },
+          { kind: 'item', id: 'a', name: 'First', presenterIds: ['github:alice'], durationMs: 15 * MS_PER_MINUTE },
+          { kind: 'item', id: 'b', name: 'Second', presenterIds: ['github:alice'], durationMs: 15 * MS_PER_MINUTE },
+          { kind: 'item', id: 'c', name: 'Third', presenterIds: ['github:alice'], durationMs: 10 * MS_PER_MINUTE },
         ],
         // Concluded: chair advanced past the last item, so every session is past.
         current: { topicSpeakers: [], startedAt: '2026-04-01T10:00:00.000Z' },
@@ -883,11 +1022,11 @@ describe('AgendaPanel', () => {
         users: { 'github:alice': chairUser },
         agenda: [
           { kind: 'session', id: 's1', name: 'Tight', capacity: 30 },
-          { kind: 'item', id: 'a', name: 'First', presenterIds: ['github:alice'], duration: 15 },
-          { kind: 'item', id: 'b', name: 'Second', presenterIds: ['github:alice'], duration: 15 },
-          { kind: 'item', id: 'c', name: 'Third', presenterIds: ['github:alice'], duration: 10 },
+          { kind: 'item', id: 'a', name: 'First', presenterIds: ['github:alice'], durationMs: 15 * MS_PER_MINUTE },
+          { kind: 'item', id: 'b', name: 'Second', presenterIds: ['github:alice'], durationMs: 15 * MS_PER_MINUTE },
+          { kind: 'item', id: 'c', name: 'Third', presenterIds: ['github:alice'], durationMs: 10 * MS_PER_MINUTE },
           { kind: 'session', id: 's2', name: 'Later', capacity: 60 },
-          { kind: 'item', id: 'd', name: 'Fourth', presenterIds: ['github:alice'], duration: 5 },
+          { kind: 'item', id: 'd', name: 'Fourth', presenterIds: ['github:alice'], durationMs: 5 * MS_PER_MINUTE },
         ],
         // Current item sits in the later session's run, so 'Tight' is fully past.
         current: { agendaItemId: 'd', topicSpeakers: [] },
@@ -904,9 +1043,9 @@ describe('AgendaPanel', () => {
         users: { 'github:alice': chairUser },
         agenda: [
           { kind: 'session', id: 's1', name: 'Tight', capacity: 30 },
-          { kind: 'item', id: 'a', name: 'First', presenterIds: ['github:alice'], duration: 15 },
-          { kind: 'item', id: 'b', name: 'Second', presenterIds: ['github:alice'], duration: 15 },
-          { kind: 'item', id: 'c', name: 'Third', presenterIds: ['github:alice'], duration: 10 },
+          { kind: 'item', id: 'a', name: 'First', presenterIds: ['github:alice'], durationMs: 15 * MS_PER_MINUTE },
+          { kind: 'item', id: 'b', name: 'Second', presenterIds: ['github:alice'], durationMs: 15 * MS_PER_MINUTE },
+          { kind: 'item', id: 'c', name: 'Third', presenterIds: ['github:alice'], durationMs: 10 * MS_PER_MINUTE },
         ],
         // Current item is inside the run, so the session is current, not past.
         current: { agendaItemId: 'b', topicSpeakers: [] },
@@ -1083,7 +1222,7 @@ describe('AgendaPanel', () => {
         chairIds: ['github:alice'],
         agenda: [
           { kind: 'session', id: 's1', name: 'Morning', capacity: 60 },
-          { kind: 'item', id: 'a', name: 'Welcome', presenterIds: ['github:alice'], duration: 5 },
+          { kind: 'item', id: 'a', name: 'Welcome', presenterIds: ['github:alice'], durationMs: 5 * MS_PER_MINUTE },
         ],
       });
 

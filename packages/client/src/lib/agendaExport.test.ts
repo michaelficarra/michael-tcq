@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { User } from '@tcq/shared';
-import { placeholderUser, userKey } from '@tcq/shared';
+import { MS_PER_MINUTE, placeholderUser, userKey } from '@tcq/shared';
 import { makeMeeting } from '../test/makeMeeting.js';
 import { serializeAgenda } from './agendaExport.js';
 
@@ -22,7 +22,7 @@ describe('serializeAgenda', () => {
       agenda: [
         { kind: 'session', id: 's1', name: 'Morning', capacity: 60 },
         { kind: 'session', id: 's2', name: 'Afternoon', capacity: 120 },
-        { kind: 'item', id: 'a', name: 'Welcome', presenterIds: [userKey(alice)], duration: 5 },
+        { kind: 'item', id: 'a', name: 'Welcome', presenterIds: [userKey(alice)], durationMs: 5 * MS_PER_MINUTE },
         { kind: 'item', id: 'b', name: 'Two presenters', presenterIds: [userKey(alice), userKey(bob)] },
         { kind: 'item', id: 'c', name: 'No presenter', presenterIds: [] },
       ],
@@ -44,5 +44,28 @@ describe('serializeAgenda', () => {
     });
 
     expect(serializeAgenda(meeting.agenda, meeting.users)).toEqual([{ type: 'topic', name: 'Orphan' }]);
+  });
+
+  it('exports an exact realised duration as unrounded fractional minutes', () => {
+    const durationMs = 10 * MS_PER_MINUTE + 40_001;
+    const meeting = makeMeeting({
+      agenda: [{ kind: 'item', id: 'a', name: 'Done', presenterIds: [], durationMs }],
+    });
+
+    const [exported] = serializeAgenda(meeting.agenda, meeting.users);
+    expect(exported).toEqual({ type: 'topic', name: 'Done', duration: durationMs / MS_PER_MINUTE });
+    // Converting back to milliseconds, as the import does, recovers the
+    // exact value.
+    expect(exported.type === 'topic' && Math.round(exported.duration! * MS_PER_MINUTE)).toBe(durationMs);
+  });
+
+  it('exports a realised duration of under 30s rather than omitting it', () => {
+    const meeting = makeMeeting({
+      agenda: [{ kind: 'item', id: 'a', name: 'Skipped', presenterIds: [], durationMs: 20_000 }],
+    });
+
+    expect(serializeAgenda(meeting.agenda, meeting.users)).toEqual([
+      { type: 'topic', name: 'Skipped', duration: 20_000 / MS_PER_MINUTE },
+    ]);
   });
 });

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { MeetingState, User } from '@tcq/shared';
+import { MS_PER_MINUTE } from '@tcq/shared';
 import { QueuePanel } from './QueuePanel.js';
 import { AgendaPanel } from './AgendaPanel.js';
 import { PollReactions } from './PollReactions.js';
@@ -314,7 +315,9 @@ describe('Presentation mode', () => {
     it('keeps agenda item content visible', () => {
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser, 'github:bob': otherUser },
-        agenda: [{ kind: 'item', id: '1', name: 'Visible Item', presenterIds: ['github:bob'], duration: 15 }],
+        agenda: [
+          { kind: 'item', id: '1', name: 'Visible Item', presenterIds: ['github:bob'], durationMs: 15 * MS_PER_MINUTE },
+        ],
       });
       renderInPresentationMode(wrapWithProviders(<AgendaPanel />, meeting));
 

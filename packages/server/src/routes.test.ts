@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import express from 'express';
 import session from 'express-session';
-import type { User } from '@tcq/shared';
-import { asUserKey, userKey } from '@tcq/shared';
+import type { AgendaItem, User } from '@tcq/shared';
+import { asUserKey, MS_PER_MINUTE, userKey } from '@tcq/shared';
 import { MeetingManager } from './meetings.js';
 import { githubUser } from './auth/githubUser.js';
 import { googleUser } from './auth/googleUser.js';
@@ -678,7 +678,7 @@ describe('Meeting REST routes', () => {
       const meeting = await getMeeting(meetingId);
       expect(meeting.agenda).toHaveLength(1);
       expect(meeting.agenda[0].presenterIds).toEqual([]);
-      expect(meeting.agenda[0].duration).toBe(15);
+      expect(meeting.agenda[0].durationMs).toBe(15 * MS_PER_MINUTE);
     });
 
     it('resolves comma-separated presenters per-name (mixed resolved + placeholder)', async () => {
@@ -900,7 +900,23 @@ describe('Meeting REST routes', () => {
       expect(meeting.agenda).toHaveLength(2);
       expect(meeting.agenda[0].name).toBe('Existing item');
       expect(meeting.agenda[1].name).toBe('Imported');
-      expect(meeting.agenda[1].duration).toBe(10);
+      expect(meeting.agenda[1].durationMs).toBe(10 * MS_PER_MINUTE);
+    });
+
+    it('recovers the exact milliseconds of exported fractional-minute durations', async () => {
+      const meetingId = createMeetingWith();
+      // Realised durations as the export writes them: milliseconds divided
+      // into minutes, unrounded, then serialised as JSON numbers.
+      const realisedMs = [1, 29_999, 640_001, 10 * 60 * MS_PER_MINUTE + 7];
+
+      const res = await importAgendaFile(
+        meetingId,
+        JSON.stringify(realisedMs.map((ms, i) => ({ type: 'topic', name: `Item ${i}`, duration: ms / MS_PER_MINUTE }))),
+      );
+      expect(res.status).toBe(200);
+
+      const meeting = await getMeeting(meetingId);
+      expect(meeting.agenda.map((entry: AgendaItem) => entry.durationMs)).toEqual(realisedMs);
     });
 
     it('resolves a unique tier-2 (DEV_USERS) presenter name to the real user', async () => {

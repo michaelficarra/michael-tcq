@@ -12,6 +12,7 @@ import type {
   UserKey,
 } from '@tcq/shared';
 import {
+  MS_PER_MINUTE,
   QUEUE_ENTRY_PRIORITY,
   isAgendaItem,
   userKey,
@@ -49,6 +50,32 @@ function dedupeKeys(keys: UserKey[]): UserKey[] {
     out.push(k);
   }
   return out;
+}
+
+/**
+ * An agenda item as persisted before `durationMs` existed: its duration was
+ * a `duration` field in whole minutes (for completed items, the elapsed time
+ * rounded up).
+ */
+type LegacyAgendaItem = AgendaItem & { duration?: number };
+
+/**
+ * Convert, in place, any agenda items still carrying the legacy whole-minute
+ * `duration` field to `durationMs`. Completed items keep their already
+ * rounded-up value, since the exact elapsed time was never stored. Returns
+ * whether anything changed, so the caller can mark the meeting dirty and
+ * have the next sync write the upgraded shape back.
+ */
+function upgradeAgendaDurations(meeting: MeetingState): boolean {
+  let changed = false;
+  for (const entry of meeting.agenda) {
+    if (!isAgendaItem(entry) || !('duration' in entry)) continue;
+    const item = entry as LegacyAgendaItem;
+    if (typeof item.duration === 'number') item.durationMs = item.duration * MS_PER_MINUTE;
+    delete item.duration;
+    changed = true;
+  }
+  return changed;
 }
 
 /**
@@ -150,6 +177,9 @@ export class MeetingManager {
         if (typeof meeting.operational.version !== 'number') {
           meeting.operational.version = 0;
         }
+        // Convert agenda items persisted with whole-minute `duration`s
+        // (before items stored `durationMs`), writing the result back.
+        if (upgradeAgendaDurations(meeting)) this.markDirty(meeting.id);
         // Log entries are upgraded in memory only (append-only, read through
         // memory), reusing the meeting's key remap. We avoid expanding the
         // store with a log-rewrite path; re-running on each boot is cheap.
@@ -427,8 +457,14 @@ export class MeetingManager {
    * `current.agendaItemId` is undefined). Callers can detect
    * auto-activation by comparing `meeting.current.agendaItemId` against
    * the returned item id.
+   *
+   * `durationMinutes` is the item's estimate in minutes, stored as
+   * `durationMs`. It is a whole number for anything a chair enters; only a
+   * file import passes a fraction, carrying a previously completed item's
+   * exact duration from an export. Rounding to the nearest millisecond
+   * recovers that exported value exactly.
    */
-  addAgendaItem(meetingId: string, name: string, presenters: User[], duration?: number): AgendaItem | null {
+  addAgendaItem(meetingId: string, name: string, presenters: User[], durationMinutes?: number): AgendaItem | null {
     const meeting = this.meetings.get(meetingId);
     if (!meeting) return null;
 
@@ -439,7 +475,7 @@ export class MeetingManager {
       id: randomUUID(),
       name,
       presenterIds,
-      duration,
+      durationMs: durationMinutes === undefined ? undefined : Math.round(durationMinutes * MS_PER_MINUTE),
     };
 
     meeting.agenda.push(item);
@@ -459,14 +495,15 @@ export class MeetingManager {
 
   /**
    * Edit an existing agenda item. Only the provided fields are updated;
-   * omitted fields are left unchanged. Pass `duration: null` to clear
+   * omitted fields are left unchanged. `durationMinutes` is in whole
+   * minutes, as for `addAgendaItem`; pass `durationMinutes: null` to clear
    * the duration. Pass `presenters: []` to clear the presenter list.
    * Returns true if the item was found and updated.
    */
   editAgendaItem(
     meetingId: string,
     itemId: string,
-    updates: { name?: string; presenters?: User[]; duration?: number | null },
+    updates: { name?: string; presenters?: User[]; durationMinutes?: number | null },
   ): boolean {
     const meeting = this.meetings.get(meetingId);
     if (!meeting) return false;
@@ -480,10 +517,10 @@ export class MeetingManager {
       item.presenterIds = dedupeKeys(updates.presenters.map((p) => ensureUser(meeting, p)));
     }
     if (updates.name !== undefined) item.name = updates.name;
-    if (updates.duration === null) {
-      item.duration = undefined;
-    } else if (updates.duration !== undefined) {
-      item.duration = updates.duration;
+    if (updates.durationMinutes === null) {
+      item.durationMs = undefined;
+    } else if (updates.durationMinutes !== undefined) {
+      item.durationMs = updates.durationMinutes * MS_PER_MINUTE;
     }
 
     this.markDirty(meetingId);

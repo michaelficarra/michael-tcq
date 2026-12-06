@@ -1,7 +1,15 @@
 import { z } from 'zod';
 
-/** Positive integer duration/capacity in minutes. */
-const durationMinutes = z.number().int().positive();
+/** Session capacity: a positive whole number of minutes. */
+const capacityMinutes = z.number().int().positive();
+
+/**
+ * Topic duration: a positive number of minutes. Hand-written documents use
+ * whole minutes, but fractions are accepted because the export writes a
+ * completed item's exact realised duration unrounded, so that re-importing it
+ * reproduces the same session totals.
+ */
+const durationMinutes = z.number().positive();
 
 // The import document mirrors the flat agenda data model: a top-level array of
 // entries, each discriminated by `type` as either a session header or a topic.
@@ -13,7 +21,7 @@ const importSessionSchema = z
   .object({
     type: z.literal('session'),
     name: z.string().trim().min(1, 'Session name is required'),
-    capacity: durationMinutes,
+    capacity: capacityMinutes,
   })
   .strict();
 

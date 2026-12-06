@@ -2,7 +2,7 @@
  * Derive session containment metadata from the agenda.
  *
  * Walk the agenda in order. On each `Session` entry, start a new contiguous
- * run: each following `AgendaItem` (treated as 0 minutes when duration is
+ * run: each following `AgendaItem` (treated as 0 when its duration is
  * undefined) is added to `runTotal`. Items are marked as contained only as
  * long as the running `used` stays within capacity — the contained set is a
  * strict contiguous **prefix** of the run. As soon as one item would push the
@@ -14,13 +14,20 @@
  *
  * A run ends at the next session header or the end of the agenda.
  *
+ * All sums are taken over the items' exact `durationMs` values and reported
+ * in milliseconds; the UI rounds them to whole minutes only for display.
+ * "Over capacity" is judged at that display precision (`exceedsCapacity`):
+ * an overshoot of under 30s would display as a 0m overflow, so it doesn't
+ * count, and a contained prefix's `used` may therefore exceed the capacity
+ * by up to that much.
+ *
  * Pure display derivation: the server doesn't know about containment.
  * Recomputes from scratch each call. AgendaPanel memoises the result on
  * `meeting.agenda` so unrelated state changes don't trigger the walk.
  */
 
 import type { AgendaEntry } from '@tcq/shared';
-import { isAgendaItem, isSession } from '@tcq/shared';
+import { exceedsCapacity, isAgendaItem, isSession, MS_PER_MINUTE } from '@tcq/shared';
 
 export interface Containment {
   /** For each agenda item that's contained, which session contains it. */
@@ -32,7 +39,7 @@ export interface Containment {
    */
   overflowBy: Map<string, string>;
   /**
-   * Per-item overflow contribution in minutes. For the first item that
+   * Per-item overflow contribution in milliseconds. For the first item that
    * crosses the capacity line, this is only the *protruding* portion
    * (`used + duration − capacity`); for items further down the run, the
    * prefix is already closed so the full duration counts. Summing the
@@ -40,11 +47,12 @@ export interface Containment {
    * map lets the UI annotate individual items without recomputing.
    */
   overflowAmount: Map<string, number>;
-  /** For each session, the sum of durations of its contained items. */
+  /** For each session, the sum of durations of its contained items, in milliseconds. */
   used: Map<string, number>;
   /**
    * For each session, the sum of durations across the full contiguous run
-   * (including items past the capacity line). Used to detect overflow.
+   * (including items past the capacity line), in milliseconds. Used to
+   * detect overflow.
    */
   runTotal: Map<string, number>;
 }
@@ -58,6 +66,7 @@ export function computeContainment(entries: AgendaEntry[]): Containment {
 
   // The session whose run we're currently collecting, if any.
   let activeSessionId: string | null = null;
+  // Whole minutes, as sessions store it.
   let activeCapacity = 0;
   let activeUsed = 0;
   let activeRunTotal = 0;
@@ -80,8 +89,8 @@ export function computeContainment(entries: AgendaEntry[]): Containment {
 
     if (!isAgendaItem(entry) || activeSessionId === null) continue;
 
-    const minutes = entry.duration ?? 0;
-    activeRunTotal += minutes;
+    const durationMs = entry.durationMs ?? 0;
+    activeRunTotal += durationMs;
     runTotal.set(activeSessionId, activeRunTotal);
 
     if (prefixClosed) {
@@ -89,12 +98,12 @@ export function computeContainment(entries: AgendaEntry[]): Containment {
       // overflow (regardless of individual size) — its whole duration
       // counts toward the session's overflow total.
       overflowBy.set(entry.id, activeSessionId);
-      overflowAmount.set(entry.id, minutes);
+      overflowAmount.set(entry.id, durationMs);
       continue;
     }
 
-    if (activeUsed + minutes <= activeCapacity) {
-      activeUsed += minutes;
+    if (!exceedsCapacity(activeUsed + durationMs, activeCapacity)) {
+      activeUsed += durationMs;
       used.set(activeSessionId, activeUsed);
       containedBy.set(entry.id, activeSessionId);
     } else {
@@ -104,7 +113,7 @@ export function computeContainment(entries: AgendaEntry[]): Containment {
       // duration above.
       prefixClosed = true;
       overflowBy.set(entry.id, activeSessionId);
-      overflowAmount.set(entry.id, activeUsed + minutes - activeCapacity);
+      overflowAmount.set(entry.id, activeUsed + durationMs - activeCapacity * MS_PER_MINUTE);
     }
   }
 

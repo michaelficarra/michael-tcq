@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { AgendaEntry } from '@tcq/shared';
+import { MS_PER_MINUTE } from '@tcq/shared';
 import { MeetingManager } from './meetings.js';
 import { githubUser } from './auth/githubUser.js';
 import { InMemoryStore } from './test/inMemoryStore.js';
@@ -11,15 +12,22 @@ function session(id: string, capacity: number): AgendaEntry {
   return { kind: 'session', id, name: id, capacity };
 }
 
-function item(id: string, duration?: number): AgendaEntry {
-  return { kind: 'item', id, name: id, presenterIds: [], duration };
+/** An agenda item with an exact duration in milliseconds, as stored. */
+function itemMs(id: string, durationMs?: number): AgendaEntry {
+  return { kind: 'item', id, name: id, presenterIds: [], durationMs };
+}
+
+/** An agenda item with a whole-minute estimate. */
+function item(id: string, minutes?: number): AgendaEntry {
+  return itemMs(id, minutes === undefined ? undefined : minutes * MS_PER_MINUTE);
 }
 
 describe('buildSessionSlotStates', () => {
-  it('tracks remaining capacity after existing items in a session run', () => {
+  it('tracks the time used by existing items in a session run', () => {
     const slots = buildSessionSlotStates([session('s1', 60), item('a', 40)]);
     expect(slots).toHaveLength(1);
-    expect(slots[0].remaining).toBe(20);
+    expect(slots[0].capacity).toBe(60);
+    expect(slots[0].usedMs).toBe(40 * MS_PER_MINUTE);
     expect(slots[0].insertAfterId).toBe('a');
   });
 });
@@ -27,8 +35,21 @@ describe('buildSessionSlotStates', () => {
 describe('findSessionSlotForDuration', () => {
   it('returns the first session with enough remaining capacity', () => {
     const slots = buildSessionSlotStates([session('s1', 30), item('a', 25), session('s2', 60)]);
-    expect(findSessionSlotForDuration(slots, 20)?.sessionId).toBe('s2');
-    expect(findSessionSlotForDuration(slots, 5)?.sessionId).toBe('s1');
+    expect(findSessionSlotForDuration(slots, 20 * MS_PER_MINUTE)?.sessionId).toBe('s2');
+    expect(findSessionSlotForDuration(slots, 5 * MS_PER_MINUTE)?.sessionId).toBe('s1');
+  });
+
+  it('measures remaining room against exact realised durations', () => {
+    // A completed item that took 20m 10s leaves room for a 10m item in a 30m
+    // session: the 30m 10s total displays as 30m, so it does not overflow.
+    // Rounding the completed item up to 21m would have denied the slot.
+    const slots = buildSessionSlotStates([session('s1', 30), itemMs('a', 20 * MS_PER_MINUTE + 10_000)]);
+    expect(findSessionSlotForDuration(slots, 10 * MS_PER_MINUTE)?.sessionId).toBe('s1');
+  });
+
+  it('rejects a session the item would overflow by 30s or more', () => {
+    const slots = buildSessionSlotStates([session('s1', 30), itemMs('a', 20 * MS_PER_MINUTE + 30_000)]);
+    expect(findSessionSlotForDuration(slots, 10 * MS_PER_MINUTE)).toBeNull();
   });
 });
 

@@ -121,8 +121,9 @@ test.describe('Meeting Flow', () => {
     await advanceAgenda(page);
 
     await goToAgendaTab(page);
-    // Real elapsed time is milliseconds → Math.ceil rounds up to 1 minute.
-    await expect(agendaPanel.getByText('1m', { exact: true })).toBeVisible();
+    // Real elapsed time is milliseconds, which displays rounded to the
+    // nearest minute.
+    await expect(agendaPanel.getByLabel('Duration: 0m')).toBeVisible();
     await expect(agendaPanel.getByText('1h 39m', { exact: true })).not.toBeVisible();
   });
 
