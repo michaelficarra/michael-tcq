@@ -29,15 +29,15 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Agenda prologue and epilogue** — chairs can attach free-form, sanitised-markdown sections above and below the agenda list for welcome notes, links, action items, or post-meeting reminders.
 - **Agenda file format (JSON)** — used by both **Import from File** and **Export to File** on the Agenda tab. The document is a flat, top-level JSON array of entries that mirrors the flat agenda data model. Each entry is a `session` (with a `capacity` in minutes) or a `topic` (with optional `presenters` names and a `duration` in minutes); every entry needs a `name`. There are no field aliases and no nesting — unknown fields are rejected.
 
-   ```json
-   [
-     { "type": "session", "name": "Tuesday morning", "capacity": 90 },
-     { "type": "topic", "name": "Welcome", "presenters": ["Chair"], "duration": 5 },
-     { "type": "topic", "name": "Secretary's report", "presenters": ["Samina Husain"], "duration": 15 },
-     { "type": "topic", "name": "Temporal update", "presenters": ["Philip Chimento"], "duration": 30 },
-     { "type": "session", "name": "Afternoon", "capacity": 120 }
-   ]
-   ```
+  ```json
+  [
+    { "type": "session", "name": "Tuesday morning", "capacity": 90 },
+    { "type": "topic", "name": "Welcome", "presenters": ["Chair"], "duration": 5 },
+    { "type": "topic", "name": "Secretary's report", "presenters": ["Samina Husain"], "duration": 15 },
+    { "type": "topic", "name": "Temporal update", "presenters": ["Philip Chimento"], "duration": 30 },
+    { "type": "session", "name": "Afternoon", "capacity": 120 }
+  ]
+  ```
 
 ### Polls and meeting log
 
