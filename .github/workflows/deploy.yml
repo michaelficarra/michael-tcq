@@ -1,0 +1,163 @@
+name: Deploy
+
+# Production deploys are started by hand: Actions → Deploy → Run workflow.
+# Any commit on main can be deployed, which is also how rollbacks work. The
+# job runs scripts/deploy.sh; see docs/DEPLOYMENT.md for the full picture.
+#
+# Security model, in brief. This job is the only thing that can deploy, and
+# it holds no secrets:
+#   - Google accepts this job's identity token only if it comes from this
+#     file, on main, in a run started by hand that uses the `production`
+#     environment (the Workload Identity Federation condition installed by
+#     scripts/setup.sh). Changing any of that here can't widen it.
+#   - The deployer service account it becomes can push images, SSH to the one
+#     VM, and see (but not read) the configuration secret's version numbers.
+#     The VM fetches the secret values itself.
+#   - The scripts it runs come from the commit the run was started on (the
+#     same commit as this file), not whatever main holds by the time the job
+#     starts, so a run waiting for approval can't change under the approver.
+#   - Inputs reach shell code only through environment variables, never by
+#     ${{ }} interpolation into a script.
+#   - Third-party actions are pinned to commit SHAs.
+#   - No caches are used, so nothing another workflow wrote can leak in.
+run-name: >-
+  Deploy ${{ inputs.commit || 'tip of main' }}${{ inputs.ignore_ci && ' (CI check skipped)' || '' }}${{ inputs.rebuild && ' (rebuild)' || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit on main to deploy (full or abbreviated SHA). Leave blank for the commit the run starts on, the tip of main.
+        type: string
+        required: false
+      ignore_ci:
+        description: Deploy even if CI hasn't passed for this commit
+        type: boolean
+        default: false
+      rebuild:
+        description: Build a fresh image even if one exists for this commit
+        type: boolean
+        default: false
+
+permissions: {}
+
+# One deploy at a time. A deploy that's already running is never cancelled.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to production
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Mint the OIDC token exchanged for the deployer service account.
+      id-token: write
+      # Look up CI runs for the commit.
+      actions: read
+    environment:
+      name: production
+      url: ${{ steps.config.outputs.url }}
+    steps:
+      # The deploy tooling comes from the commit the run was started on, even
+      # when the commit being deployed is older; deploy.sh builds the app from
+      # that commit alone. The full history is needed to find older commits.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve commit
+        id: commit
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          if [ -n "$COMMIT" ] && ! [[ "$COMMIT" =~ ^[0-9a-f]{7,40}$ ]]; then
+            echo "::error::The commit must be a SHA (7 to 40 lowercase hex digits)."
+            exit 1
+          fi
+          # GITHUB_SHA is the tip of main when the run was started.
+          if ! sha="$(git rev-parse --verify --quiet "${COMMIT:-$GITHUB_SHA}^{commit}")"; then
+            echo "::error::No such commit (or the abbreviation is ambiguous)."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then
+            echo "::error::$sha is not on main (as of $GITHUB_SHA, where this run started). Only commits on main can be deployed."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      # A safety check rather than a security boundary: anyone who can run
+      # this workflow can tick "ignore CI", and the run's name says so. Only
+      # runs for pushes to main count; a pull request's run used that pull
+      # request's own copy of ci.yml.
+      - name: Check CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.commit.outputs.sha }}
+          IGNORE_CI: ${{ inputs.ignore_ci }}
+        run: |
+          if [ "$IGNORE_CI" = true ]; then
+            printf '### Checks\n\n- CI: **not checked** (ignore CI was ticked)\n\n' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          runs="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$SHA" \
+                    --event push --branch main --json status,conclusion,url --limit 20)"
+          passed="$(jq -r 'map(select(.conclusion == "success")) | first | .url // empty' <<<"$runs")"
+          if [ -n "$passed" ]; then
+            printf '### Checks\n\n- CI: [passed](%s)\n\n' "$passed" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          latest="$(jq -r 'first | if . == null then "no CI run" else "\(.status) \(.conclusion // "") \(.url)" end' <<<"$runs")"
+          echo "::error::CI hasn't passed on main for $SHA (latest: $latest). Wait for it, or tick \"ignore CI\" to deploy anyway. (CI runs only for the newest commit of each push to main.)"
+          exit 1
+
+      - name: Load deploy config
+        id: config
+        env:
+          DEPLOY_CONFIG: ${{ vars.DEPLOY_CONFIG }}
+          CONFIG_FILE: ${{ runner.temp }}/deploy-config.env
+        run: |
+          if [ -z "$DEPLOY_CONFIG" ]; then
+            echo "::error::The production environment has no DEPLOY_CONFIG variable. Run ./scripts/setup.sh and follow its instructions."
+            exit 1
+          fi
+          printf '%s\n' "$DEPLOY_CONFIG" | tr -d '\r' > "$CONFIG_FILE"
+          value() { sed -n "s/^$1=//p" "$CONFIG_FILE" | tail -n 1; }
+          missing=""
+          for key in GCP_PROJECT_ID GCP_REGION GCP_ZONE VM_NAME CUSTOM_DOMAIN \
+                     GCP_WORKLOAD_IDENTITY_PROVIDER GCP_DEPLOYER_SERVICE_ACCOUNT; do
+            [ -n "$(value "$key")" ] || missing="$missing $key"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::DEPLOY_CONFIG is missing:$missing. Run ./scripts/setup.sh for the current value."
+            exit 1
+          fi
+          {
+            echo "workload_identity_provider=$(value GCP_WORKLOAD_IDENTITY_PROVIDER)"
+            echo "service_account=$(value GCP_DEPLOYER_SERVICE_ACCOUNT)"
+            echo "url=https://$(value CUSTOM_DOMAIN)"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ steps.config.outputs.workload_identity_provider }}
+          service_account: ${{ steps.config.outputs.service_account }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Deploy
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+          REBUILD: ${{ inputs.rebuild }}
+          DEPLOY_CONFIG_FILE: ${{ runner.temp }}/deploy-config.env
+        run: |
+          if [ "$REBUILD" = true ]; then
+            ./scripts/deploy.sh --rebuild "$SHA"
+          else
+            ./scripts/deploy.sh "$SHA"
+          fi

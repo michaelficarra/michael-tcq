@@ -85,8 +85,9 @@ let sessionStore: session.Store | undefined;
 
 if (STORE_TYPE === 'firestore') {
   // Firestore for both meeting state and sessions.
-  // Credentials are auto-discovered from GOOGLE_APPLICATION_CREDENTIALS
-  // (local dev) or the default service account (Cloud Run).
+  // Credentials are auto-discovered: the VM's service account in production,
+  // Application Default Credentials (`gcloud auth application-default login`)
+  // in local development.
   const { Firestore } = await import('@google-cloud/firestore');
   // firestore-store uses the connect-style factory: require('firestore-store')(session)
   const firestoreStoreModule = await import('firestore-store');

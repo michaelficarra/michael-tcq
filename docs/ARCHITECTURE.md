@@ -79,7 +79,9 @@ tcq/
 │           └── requireAuth.ts   # Auth middleware for API routes
 ├── scripts/
 │   ├── seed-meeting.mjs         # Populate a meeting with sample data
-│   └── deploy.sh                # Build, push, and deploy to a Compute Engine VM
+│   ├── setup.sh                 # Provision GCP and apply configuration changes
+│   ├── deploy.sh                # Deploy a commit on main to the Compute Engine VM
+│   └── lib/common.sh            # Helpers shared by setup.sh and deploy.sh
 └── docs/                        # PRD, Architecture, Contributing, Deployment
 ```
 
@@ -379,7 +381,7 @@ TCQ runs on a single `e2-micro` VM in Google Compute Engine, with [Container-Opt
 
 The runtime layout on the VM is two Docker containers managed by systemd:
 
-- **`tcq.service`** — the application itself. The systemd unit pulls the latest image from Artifact Registry and runs the container with `--network=host`, `--env-file=/etc/tcq/env`, and `Restart=always` so a crash is recovered automatically.
+- **`tcq.service`** — the application itself. The systemd unit runs the image the last deploy pulled from Artifact Registry, with `--network=host`, `--env-file=/var/lib/tcq/env`, and `Restart=always` so a crash is recovered automatically.
 - **`caddy.service`** — [Caddy 2](https://caddyserver.com/) as a reverse proxy in front of TCQ. Caddy obtains a Let's Encrypt certificate for the configured domain on first start and renews it on its own. Same `Restart=always` policy. Listens on `:80` and `:443`; `:80` is used for HTTP-01 validation and to redirect everything to HTTPS.
 
 A static external IP is reserved for the VM so its address stays stable across stop/start cycles (DNS A record points at it). Firewall rules open only `tcp:80` and `tcp:443`; the application's port (`3000`) is bound to `127.0.0.1` inside the VM and never reachable externally.
@@ -388,7 +390,9 @@ A static external IP is reserved for the VM so its address stays stable across s
 
 **Logging:** COS-managed VMs forward container stdout/stderr to Cloud Logging when the instance has `google-logging-enabled=true` set in metadata. The structured JSON `LogEntry` records the server already emits (via `packages/server/src/logger.ts`) show up as queryable Cloud Logging entries with no agent install. Same for Cloud Monitoring metrics via `google-monitoring-enabled=true`.
 
-**Deployment:** `scripts/deploy.sh` builds the Docker image locally, pushes it to Artifact Registry, copies a fresh env file to the VM via `gcloud compute scp`, and `ssh`'s in to pull the image and restart `tcq.service`. The VM is provisioned via cloud-init on first run, which writes both systemd units and the Caddyfile; subsequent deploys leave the VM's configuration alone and only update the running image and env.
+**Deployment:** `scripts/setup.sh` provisions the project and the VM, whose cloud-init writes the systemd units and the Caddyfile, and stores the server's environment (session secret, OAuth credentials) in Secret Manager. Deploys are started from a GitHub Actions workflow (`.github/workflows/deploy.yml`), which can ship any commit on `main` — rolling back is deploying an older one. The workflow runs `scripts/deploy.sh`, which builds the image from exactly that commit (or reuses the one already built for it), pushes it to Artifact Registry tagged with the commit SHA, and SSHes in to have the VM fetch its environment from Secret Manager, pull the image by digest, and restart `tcq.service`.
+
+The workflow holds no secrets and no stored credentials. It authenticates to GCP through Workload Identity Federation, as a deployer service account whose rights are scoped to the image repository and this one VM, and Google accepts its identity token only from that workflow file, on `main`, in a run started by hand. The VM reads the environment with its own service account, so secrets never pass through GitHub. See [DEPLOYMENT.md](DEPLOYMENT.md#security-model) for the full security model.
 
 **Why this shape over Cloud Run:**
 
