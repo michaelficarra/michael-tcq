@@ -757,6 +757,16 @@ test.describe('Agenda tab', () => {
       // mapping is sensitive to how quickly each advance round-trip
       // completes and varies between local and CI.
       await expect(currentRow).toBeInViewport();
+
+      // Regression (#61): `scrollIntoView` scrolls every scrollable
+      // ancestor, not just <main>. If anything in the agenda escapes #root's
+      // clipping and gives the document scrollable overflow, centring the row
+      // also scrolls the document and pushes the nav above the viewport.
+      const nav = page.getByRole('navigation', { name: 'Main navigation' });
+      const navBox = await nav.boundingBox();
+      expect(navBox).not.toBeNull();
+      expect(navBox!.y).toBe(0);
+      expect(await page.evaluate(() => document.documentElement.scrollTop)).toBe(0);
     });
   });
 });
