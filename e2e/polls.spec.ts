@@ -334,6 +334,147 @@ test.describe('Poll setup option editing', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Emoji picker — placement, dismissal, theme, and every Emoji version
+// ---------------------------------------------------------------------------
+
+/**
+ * One emoji introduced in each Emoji version, as Emojibase numbers them,
+ * with the name the picker labels it by. From Emoji 11.0 on, each Emoji
+ * version came with the Unicode version of the same number. Before that,
+ * 0.6 and 0.7 are the emoji that Unicode 6.0 and 7.0 encoded ahead of the
+ * first Emoji version, and Emoji 1.0 to 5.0 spanned Unicode 8.0 to 10.0.
+ * Emoji 2.0, 4.0, 12.1, 13.1, and 15.1 encoded no new characters, only new
+ * sequences or existing symbols newly given emoji status, so their entries
+ * are of that kind.
+ */
+const EMOJI_BY_VERSION = [
+  { version: 0.6, emoji: '😃', name: 'grinning face with big eyes' },
+  { version: 0.7, emoji: '🕳️', name: 'hole' },
+  { version: 1, emoji: '🙃', name: 'upside-down face' },
+  { version: 2, emoji: '🗨️', name: 'left speech bubble' },
+  { version: 3, emoji: '🤣', name: 'rolling on the floor laughing' },
+  { version: 4, emoji: '⚕️', name: 'medical symbol' },
+  { version: 5, emoji: '🤩', name: 'star-struck' },
+  { version: 11, emoji: '🥳', name: 'partying face' },
+  { version: 12, emoji: '🥱', name: 'yawning face' },
+  { version: 12.1, emoji: '🧑‍🦰', name: 'person: red hair' },
+  { version: 13, emoji: '🥸', name: 'disguised face' },
+  { version: 13.1, emoji: '😶‍🌫️', name: 'face in clouds' },
+  { version: 14, emoji: '🫠', name: 'melting face' },
+  { version: 15, emoji: '🫨', name: 'shaking face' },
+  { version: 15.1, emoji: '🐦‍🔥', name: 'phoenix' },
+  { version: 16, emoji: '🫩', name: 'face with bags under eyes' },
+  { version: 17, emoji: '🫪', name: 'distorted face' },
+  { version: 18, emoji: '🫫', name: 'cracking face' },
+];
+
+test.describe('Emoji picker', () => {
+  test.beforeEach(async ({ page }) => {
+    await setupStartedMeeting(page);
+  });
+
+  test('opening the picker focuses its search field', async ({ page }) => {
+    await page.getByRole('button', { name: 'Create Poll' }).click();
+    const setup = page.getByRole('dialog', { name: 'Create poll' });
+    await setup.getByRole('button', { name: 'Choose emoji' }).first().click();
+
+    await expect(setup.locator('emoji-picker').getByRole('combobox', { name: 'Search' })).toBeFocused();
+  });
+
+  test('the picker opens beside its emoji button without scrolling the form', async ({ page }) => {
+    await page.getByRole('button', { name: 'Create Poll' }).click();
+    const setup = page.getByRole('dialog', { name: 'Create poll' });
+    const emojiButton = setup.getByRole('button', { name: 'Choose emoji' }).first();
+    await emojiButton.click();
+    const picker = setup.locator('emoji-picker');
+    await expect(picker).toBeVisible();
+
+    const buttonBox = (await emojiButton.boundingBox())!;
+    const pickerBox = (await picker.boundingBox())!;
+    expect(pickerBox.x).toBeCloseTo(buttonBox.x + buttonBox.width + 4, 0);
+    expect(pickerBox.y).toBeCloseTo(buttonBox.y, 0);
+
+    // A picker laid out inside the dialog's box rather than over it would
+    // stretch the dialog's scrollable area.
+    const overflow = await setup.evaluate((dialog) => ({
+      x: dialog.scrollWidth - dialog.clientWidth,
+      y: dialog.scrollHeight - dialog.clientHeight,
+    }));
+    expect(overflow).toEqual({ x: 0, y: 0 });
+  });
+
+  test('Escape closes the picker, leaving the form open and its emoji button focused', async ({ page }) => {
+    await page.getByRole('button', { name: 'Create Poll' }).click();
+    const setup = page.getByRole('dialog', { name: 'Create poll' });
+    const emojiButton = setup.getByRole('button', { name: 'Choose emoji' }).first();
+    await emojiButton.click();
+    const search = setup.locator('emoji-picker').getByRole('combobox', { name: 'Search' });
+    await expect(search).toBeFocused();
+
+    await page.keyboard.press('Escape');
+
+    await expect(setup.locator('emoji-picker')).toHaveCount(0);
+    await expect(setup).toBeVisible();
+    await expect(emojiButton).toBeFocused();
+  });
+
+  test('clicking elsewhere in the form closes the picker', async ({ page }) => {
+    await page.getByRole('button', { name: 'Create Poll' }).click();
+    const setup = page.getByRole('dialog', { name: 'Create poll' });
+    await setup.getByRole('button', { name: 'Choose emoji' }).first().click();
+    await expect(setup.locator('emoji-picker')).toBeVisible();
+
+    await setup.getByRole('heading', { name: 'Create Poll' }).click();
+
+    await expect(setup.locator('emoji-picker')).toHaveCount(0);
+    await expect(setup).toBeVisible();
+  });
+
+  for (const { theme, os } of [
+    { theme: 'Dark', os: 'light' },
+    { theme: 'Light', os: 'dark' },
+  ] as const) {
+    test(`the picker follows the ${theme} theme over a ${os} OS colour scheme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: os });
+      await page.getByLabel('Open menu').click();
+      await page.getByRole('menuitem', { name: 'Preferences' }).click();
+      const prefs = page.getByRole('dialog', { name: 'Preferences' });
+      await prefs.getByLabel('Theme').selectOption({ label: theme });
+      await page.keyboard.press('Escape');
+      await expect(prefs).toBeHidden();
+
+      await page.getByRole('button', { name: 'Create Poll' }).click();
+      const setup = page.getByRole('dialog', { name: 'Create poll' });
+      await setup.getByRole('button', { name: 'Choose emoji' }).first().click();
+
+      await expect(setup.locator('emoji-picker')).toHaveCSS('color-scheme', theme.toLowerCase());
+    });
+  }
+
+  for (const { version, emoji, name } of EMOJI_BY_VERSION) {
+    test(`an emoji introduced in Emoji ${version.toFixed(1)} can be selected`, async ({ page }) => {
+      await page.getByRole('button', { name: 'Create Poll' }).click();
+      const setup = page.getByRole('dialog', { name: 'Create poll' });
+      const emojiButton = setup.getByRole('button', { name: 'Choose emoji' }).first();
+      await emojiButton.click();
+
+      // The picker hides any emoji that the browser's fonts can't draw, and
+      // test machines' fonts lag the newest Emoji versions. Declaring the
+      // version under test as supported turns that detection off, so the
+      // picker behaves as it would in a browser that renders the emoji.
+      const picker = setup.locator('emoji-picker');
+      await picker.evaluate((el, supported) => el.setAttribute('emoji-version', String(supported)), version);
+
+      await picker.getByRole('combobox', { name: 'Search' }).fill(name);
+      await picker.getByRole('option', { name: `${emoji}, ${name}` }).click();
+
+      await expect(picker).toHaveCount(0);
+      await expect(emojiButton).toHaveText(emoji);
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
 // Reactions — hover tooltip exposes reactor names
 // ---------------------------------------------------------------------------
 

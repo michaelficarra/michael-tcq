@@ -943,7 +943,8 @@ export function QueuePanel({
       </dialog>
 
       {/* Poll setup modal — "Create poll" for chairs, "Request poll" for
-          participants (lazy-loaded to keep emoji-mart out of the main bundle) */}
+          participants (lazy-loaded to keep the emoji picker and its data out of
+          the main bundle) */}
       <dialog
         ref={pollSetupDialogRef}
         aria-label={pollSetupMode === 'request' ? 'Request poll' : 'Create poll'}
