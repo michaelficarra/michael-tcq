@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 
 import type {
@@ -85,6 +85,10 @@ function renderQueue(meeting: MeetingState, user: User | null = null, socket: Ty
     </TestMeetingProvider>,
   );
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('QueuePanel', () => {
   // -- Agenda item section --
@@ -518,6 +522,9 @@ describe('QueuePanel', () => {
   // -- Count-up timers --
 
   it('shows a timer for the current agenda item', () => {
+    // The shared clock reports whole seconds, so pin "now" to one.
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 4, 1, 9, 0, 0));
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
       agenda: [{ kind: 'item', id: '1', name: 'Item', presenterIds: ['github:alice'] }],
@@ -531,6 +538,9 @@ describe('QueuePanel', () => {
   });
 
   it('shows a timer for the current speaker', () => {
+    // The shared clock reports whole seconds, so pin "now" to one.
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 4, 1, 9, 0, 0));
     const entry: QueueEntry = { id: 's1', type: 'topic', topic: 'Test', userId: 'github:alice' };
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },

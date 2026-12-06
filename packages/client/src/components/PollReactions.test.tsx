@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { ActivePoll, MeetingState, User, PollOption } from '@tcq/shared';
 import { PollReactions } from './PollReactions.js';
@@ -55,6 +55,10 @@ function renderPoll(meeting: MeetingState, user: User | null = alice, socket: Ty
     </TestMeetingProvider>,
   );
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('PollReactions', () => {
   it('renders nothing when no poll is active', () => {
@@ -150,6 +154,9 @@ describe('PollReactions', () => {
   });
 
   it('displays a count-up timer based on poll.startTime', () => {
+    // The shared clock reports whole seconds, so pin "now" to one.
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 4, 1, 9, 0, 0));
     const meeting = makeMeeting({
       poll: makePoll({ startTime: new Date(Date.now() - 125_000).toISOString() }),
     });
