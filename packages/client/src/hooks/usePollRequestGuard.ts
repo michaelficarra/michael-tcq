@@ -9,7 +9,8 @@
  * - **Cooldown** (COOLDOWN_MS): when the visible pending-request list
  *   changes by someone *else's* hand — a request added, revised (a new id
  *   from the same requester), or removed by a chair or an agenda advance —
- *   `coolingDown` is true for a beat. The Poll Requests section sits above
+ *   `coolingDown` is true for a beat, starting in the same commit that
+ *   renders the change. The Poll Requests section sits above
  *   the speaker and queue controls, so any change to it shifts Next
  *   Speaker and every queue entry's Edit/Delete down or up the page. The
  *   caller disables those controls (and the poll-request actions
@@ -21,7 +22,7 @@
  *   and requests cleared by an agenda advance we triggered.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { userKey } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 
@@ -54,7 +55,6 @@ export function usePollRequestGuard(): PollRequestGuard {
   const [debounceActive, setDebounceActive] = useState(false);
   const lastFireRef = useRef(0);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const pendingTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
 
   // Ids whose removal we initiated (dismiss/approve). Their disappearance
   // is expected and must not pause us.
@@ -65,7 +65,7 @@ export function usePollRequestGuard(): PollRequestGuard {
   const prevRef = useRef<Map<string, string> | undefined>(undefined);
   const prevAgendaItemRef = useRef<string | undefined>(undefined);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const prev = prevRef.current;
     const prevAgendaItem = prevAgendaItemRef.current;
     const next = new Map((pollRequests ?? []).map((r) => [r.id, r.requesterId] as const));
@@ -89,25 +89,23 @@ export function usePollRequestGuard(): PollRequestGuard {
     }
     if (!foreignChange) return;
 
-    // Defer the setState out of the effect body. Not cancelled on re-run:
-    // a burst of deltas must not drop a legitimately triggered cooldown.
+    // This is a layout effect so that the cooldown starts before anything
+    // else can run: React renders a layout effect's state update
+    // synchronously, in the same task as the commit that showed the change,
+    // so the browser never paints the shifted layout unlocked and no click
+    // can be dispatched to it in between. Deferring this update (to a timer
+    // or a passive effect) would reopen that window.
     const deadline = Date.now() + COOLDOWN_MS;
-    const timer = setTimeout(() => {
-      pendingTimersRef.current.delete(timer);
-      setCooldownUntil((cur) => Math.max(cur, deadline));
-    }, 0);
-    pendingTimersRef.current.add(timer);
+    setCooldownUntil((cur) => Math.max(cur, deadline));
   }, [pollRequests, me, agendaItemId, lastAdvancementBy]);
 
   // Single timer that ends the cooldown; keyed on the deadline so an
   // extended window reschedules and unrelated renders leave it alone.
   useEffect(() => {
     if (cooldownUntil === 0) return;
-    const pending = pendingTimersRef.current;
     const deadline = cooldownUntil;
     const timer = setTimeout(
       () => {
-        pending.delete(timer);
         // Only clear the window this timer was armed for. If a later
         // change extended the deadline in the same batch, a stale timer
         // must not drop it.
@@ -115,21 +113,10 @@ export function usePollRequestGuard(): PollRequestGuard {
       },
       Math.max(cooldownUntil - Date.now(), 0),
     );
-    pending.add(timer);
-    return () => {
-      clearTimeout(timer);
-      pending.delete(timer);
-    };
+    return () => clearTimeout(timer);
   }, [cooldownUntil]);
 
-  useEffect(() => {
-    const pending = pendingTimersRef.current;
-    return () => {
-      clearTimeout(debounceTimerRef.current);
-      for (const t of pending) clearTimeout(t);
-      pending.clear();
-    };
-  }, []);
+  useEffect(() => () => clearTimeout(debounceTimerRef.current), []);
 
   const guard = useCallback(
     (id: string, fn: () => void) => {

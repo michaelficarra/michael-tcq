@@ -46,10 +46,6 @@ function setup(initial: MeetingState) {
   const setMeeting = (next: MeetingState) => {
     box.meeting = next;
     hook.rerender();
-    // Let the effect's deferred setState land.
-    act(() => {
-      vi.advanceTimersByTime(0);
-    });
   };
   return { ...hook, setMeeting };
 }

@@ -408,9 +408,19 @@ test.describe('Poll requests', () => {
   /**
    * Wait out the Queue tab's interaction lock. A request arriving (or
    * changing) locks the whole tab for a brief cooldown, and clicks during
-   * it are swallowed by design.
+   * it are swallowed by design. Nothing is `disabled` meanwhile, so
+   * Playwright's actionability checks pass and a swallowed click fails
+   * silently.
+   *
+   * `arrived` must be something that exists only once the change has
+   * reached `page`, such as the new request's summary. Before the change
+   * arrives the tab is unlocked, so checking any earlier passes at once and
+   * the next click lands just as the lock engages. The lock is set in the
+   * same commit that renders the change, so once `arrived` is visible the
+   * lock is either on or already over.
    */
-  async function waitForUnlock(page: import('@playwright/test').Page) {
+  async function waitForUnlock(page: import('@playwright/test').Page, arrived: import('@playwright/test').Locator) {
+    await expect(arrived).toBeVisible();
     await expect(page.getByRole('tabpanel', { name: 'Queue' })).not.toHaveAttribute('data-interaction-locked', {
       timeout: 5000,
     });
@@ -476,7 +486,7 @@ test.describe('Poll requests', () => {
       await expect(chairList.getByText(/bob/i).first()).toBeVisible();
       // No blind inline approve — approval happens after reviewing.
       await expect(chairList.getByRole('button', { name: 'Approve' })).toHaveCount(0);
-      await waitForUnlock(page);
+      await waitForUnlock(page, chairList.getByText('Temp check: ship it?'));
       await chairList.getByRole('button', { name: /Temp check: ship it\?/ }).click();
 
       const review = page.getByRole('dialog', { name: 'Review poll request' });
@@ -526,7 +536,7 @@ test.describe('Poll requests', () => {
 
       const chairList = page.getByRole('region', { name: 'Poll Requests' });
       await expect(chairList.getByText('Please dismiss me')).toBeVisible();
-      await waitForUnlock(page);
+      await waitForUnlock(page, chairList.getByText('Please dismiss me'));
       await chairList.getByRole('button', { name: 'Dismiss', exact: true }).click();
 
       await expect(page.getByRole('region', { name: 'Poll Requests' })).toHaveCount(0);
@@ -568,11 +578,9 @@ test.describe('Poll requests', () => {
       await requestPollAs(second.page, 'First draft');
 
       // Chair opens the review dialog on the first draft.
-      await waitForUnlock(page);
-      await page
-        .getByRole('region', { name: 'Poll Requests' })
-        .getByRole('button', { name: /First draft/ })
-        .click();
+      const summary = page.getByRole('region', { name: 'Poll Requests' }).getByRole('button', { name: /First draft/ });
+      await waitForUnlock(page, summary);
+      await summary.click();
       const review = page.getByRole('dialog', { name: 'Review poll request' });
       await expect(review.getByLabel('Poll topic')).toHaveValue('First draft');
 
@@ -658,11 +666,9 @@ test.describe('Poll requests', () => {
       await goToQueueTab(second.page);
       await requestPollAs(second.page, 'First draft');
 
-      await waitForUnlock(page);
-      await page
-        .getByRole('region', { name: 'Poll Requests' })
-        .getByRole('button', { name: /First draft/ })
-        .click();
+      const summary = page.getByRole('region', { name: 'Poll Requests' }).getByRole('button', { name: /First draft/ });
+      await waitForUnlock(page, summary);
+      await summary.click();
       const review = page.getByRole('dialog', { name: 'Review poll request' });
       await review.getByLabel('Poll topic').fill('Chair wording');
 
@@ -693,10 +699,13 @@ test.describe('Poll requests', () => {
     try {
       await goToQueueTab(second.page);
       await requestPollAs(second.page, 'Queued behind a running poll');
+      const summary = page
+        .getByRole('region', { name: 'Poll Requests' })
+        .getByRole('button', { name: /Queued behind a running poll/ });
 
       // Chair starts their own poll directly. The (non-dismissable) poll
       // modal sits on top, so the request can't be reviewed meanwhile.
-      await waitForUnlock(page);
+      await waitForUnlock(page, summary);
       await page.getByRole('button', { name: 'Create Poll' }).click();
       await page.getByRole('dialog', { name: 'Create poll' }).getByRole('button', { name: 'Start Poll' }).click();
       const active = page.getByRole('dialog', { name: 'Active poll' });
@@ -705,11 +714,8 @@ test.describe('Poll requests', () => {
       await expect(active).not.toBeVisible();
 
       // Still listed; review and approve now works.
-      const summary = page
-        .getByRole('region', { name: 'Poll Requests' })
-        .getByRole('button', { name: /Queued behind a running poll/ });
       await expect(summary).toBeVisible();
-      await waitForUnlock(page);
+      await waitForUnlock(page, summary);
       await summary.click();
       const review = page.getByRole('dialog', { name: 'Review poll request' });
       await review.getByRole('button', { name: 'Approve & Start Poll' }).click();

@@ -1290,9 +1290,6 @@ describe('QueuePanel', () => {
             </PreferencesProvider>
           </TestMeetingProvider>,
         );
-        act(() => {
-          vi.advanceTimersByTime(0);
-        });
         const dismisses = screen.getAllByRole('button', { name: 'Dismiss' });
         for (const b of dismisses) {
           expect(b).toBeDisabled();
@@ -1375,11 +1372,11 @@ describe('QueuePanel', () => {
         const panel = screen.getByRole('tabpanel', { name: 'Queue' });
         expect(panel).not.toHaveAttribute('data-interaction-locked');
 
-        // A participant's request arrives: the section appears above the queue.
+        // A participant's request arrives: the section appears above the
+        // queue, and the panel is locked in the same render — no timer has
+        // run, so there is no moment where the shifted layout is clickable.
         rerender(scene([requestFrom('r1', 'github:carol', 'Temp check')]));
-        act(() => {
-          vi.advanceTimersByTime(0);
-        });
+        expect(screen.getByText('Temp check')).toBeInTheDocument();
         expect(panel).toHaveAttribute('data-interaction-locked');
 
         // One lock for everything on the tab.
