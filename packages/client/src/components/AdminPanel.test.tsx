@@ -31,6 +31,7 @@ const sampleMeetings = [
     participantUsernames: pineParticipants,
     currentConnections: 7,
     lastConnection: 'now',
+    lastActivity: '2026-04-22T10:00:00.000Z',
     deletedAt: null,
   },
   {
@@ -39,6 +40,7 @@ const sampleMeetings = [
     participantUsernames: foxParticipants,
     currentConnections: 0,
     lastConnection: '2026-04-13T12:00:00.000Z',
+    lastActivity: '2026-04-13T11:00:00.000Z',
     deletedAt: null,
   },
 ];
@@ -104,6 +106,22 @@ describe('AdminPanel', () => {
       // the expected strings rather than hard-coding them.
       expect(screen.getByTitle(formatFullTimestamp('2026-04-22T09:00:00.000Z'))).toBeInTheDocument();
       expect(screen.getByTitle(formatFullTimestamp('2026-04-13T08:00:00.000Z'))).toBeInTheDocument();
+    });
+  });
+
+  it('renders a Last Activity column with a locale-formatted timestamp as tooltip', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve(sampleMeetings),
+    });
+
+    renderPanel();
+
+    await waitFor(() => {
+      expect(screen.getByRole('columnheader', { name: 'Last Activity' })).toBeInTheDocument();
+      // Shown even while clients are connected, when Last Connection reads "now".
+      expect(screen.getByTitle(formatFullTimestamp('2026-04-22T10:00:00.000Z'))).toBeInTheDocument();
+      expect(screen.getByTitle(formatFullTimestamp('2026-04-13T11:00:00.000Z'))).toBeInTheDocument();
     });
   });
 

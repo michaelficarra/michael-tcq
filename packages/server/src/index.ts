@@ -320,7 +320,7 @@ async function start() {
   // Start periodic sync (writes dirty meetings to the store every 30 seconds)
   meetingManager.startPeriodicSync();
 
-  // Start periodic expiry sweep (removes meetings with no connections in 90 days)
+  // Start periodic expiry sweep (removes meetings with no interaction in 90 days)
   meetingManager.startExpirySweep();
 
   // Surface EADDRINUSE with a banner before exiting — concurrently

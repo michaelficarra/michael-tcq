@@ -101,6 +101,18 @@ describe('Admin endpoints', () => {
       expect(body[0]).toHaveProperty('lastConnection');
     });
 
+    it('reports the last activity independently of the last connection', async () => {
+      const meeting = manager.create([githubUser({ id: 1, login: 'testuser', name: 'Test', organisation: '' })]);
+      meeting.operational.lastActivityTime = '2026-01-02T03:04:05.000Z';
+      meeting.operational.lastConnectionTime = '2026-03-04T05:06:07.000Z';
+
+      const res = await fetch(`${baseUrl}/api/admin/meetings`);
+      const body = await res.json();
+
+      expect(body[0].lastActivity).toBe('2026-01-02T03:04:05.000Z');
+      expect(body[0].lastConnection).toBe('2026-03-04T05:06:07.000Z');
+    });
+
     it('records createdAt at meeting creation time', async () => {
       const before = new Date().toISOString();
       manager.create([githubUser({ id: 1, login: 'testuser', name: 'Test', organisation: '' })]);

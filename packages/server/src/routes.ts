@@ -165,10 +165,9 @@ export function createMeetingRoutes(
   // via socket). The participantIds branch is a near-subset of the users
   // branch in normal flows, but checking both is cheap and protects against
   // any code path that adds a participant without populating the users map.
-  // `lastActivity` mirrors the shape used by the admin meetings list: the
-  // literal string `'now'` when at least one socket is currently connected
-  // to the meeting, otherwise the ISO timestamp recorded the last time a
-  // socket was open (empty string if no one has ever connected).
+  // `lastActivity` is the ISO timestamp of the meeting's most recent
+  // interaction (`operational.lastActivityTime`), and `currentConnections`
+  // the number of sockets connected right now.
   router.get('/my-meetings', (req, res) => {
     const user = req.session.user;
     if (!user) {
@@ -177,33 +176,25 @@ export function createMeetingRoutes(
     }
 
     const key = userKey(user);
-    const matches: { id: string; lastActivity: string; currentConnections: number; sortTime: string }[] = [];
+    const matches: { id: string; lastActivity: string; currentConnections: number }[] = [];
     for (const meeting of meetingManager.listAll()) {
       // Hide soft-deleted meetings — once an admin deletes a meeting it
       // should disappear from every non-admin surface, including the
       // home-page rediscovery list.
       if (meeting.deletedAt !== undefined) continue;
       if (key in meeting.users || meeting.participantIds.includes(key)) {
-        const live = getActiveConnectionCount(meeting.id);
-        const lastConnectionTime = meeting.operational.lastConnectionTime ?? '';
         matches.push({
           id: meeting.id,
-          lastActivity: live > 0 ? 'now' : lastConnectionTime,
-          currentConnections: live,
-          sortTime: lastConnectionTime,
+          lastActivity: meeting.operational.lastActivityTime,
+          currentConnections: getActiveConnectionCount(meeting.id),
         });
       }
     }
 
-    // In-progress meetings float to the top; among the rest, the most
-    // recently active meeting wins. A meeting that nobody has ever
-    // connected to (empty `sortTime`) sorts last.
-    matches.sort((a, b) => {
-      if (b.currentConnections !== a.currentConnections) return b.currentConnections - a.currentConnections;
-      return b.sortTime.localeCompare(a.sortTime);
-    });
+    // Most recently active first. ISO timestamps sort lexicographically.
+    matches.sort((a, b) => b.lastActivity.localeCompare(a.lastActivity));
 
-    res.json(matches.map(({ id, lastActivity, currentConnections }) => ({ id, lastActivity, currentConnections })));
+    res.json(matches);
   });
 
   // --- Get a meeting's log ---
@@ -366,6 +357,9 @@ export function createMeetingRoutes(
     const resolved = await resolveImportedPresenters(user, meeting, flatItems);
 
     applyUrlImport(meetingManager, meetingId, items, resolved, bodyParse.data.slotIntoSessions === true);
+    // `emitFullState` also serves broadcasts that aren't interactions, so it
+    // doesn't record activity itself the way `emitDelta` does.
+    meetingManager.recordActivity(meetingId);
 
     // Broadcast the updated state to all connected clients
     // Bulk import — a single full-state emit is cheaper than firing an
@@ -414,6 +408,7 @@ export function createMeetingRoutes(
     // applyImportedAgendaEntries (importAgendaEntries.ts).
     const resolved = await resolveImportedPresenters(user, meeting, parsed.data.entries);
     const counts = applyImportedAgendaEntries(meetingManager, meetingId, parsed.data.entries, resolved);
+    meetingManager.recordActivity(meetingId);
 
     // Bulk import — a single full-state emit is cheaper than firing an
     // `agenda:added` delta per imported entry.
@@ -427,7 +422,7 @@ export function createMeetingRoutes(
 
   // --- Admin endpoints ---
 
-  // List all active meetings with connection statistics.
+  // List all active meetings with connection and activity statistics.
   router.get('/admin/meetings', (req, res) => {
     const user = req.session.user;
     if (!user || !user.isAdmin) {
@@ -441,16 +436,19 @@ export function createMeetingRoutes(
       participantUsernames: string[];
       currentConnections: number;
       lastConnection: string;
+      /** ISO timestamp of the most recent interaction (the retention clock). */
+      lastActivity: string;
       /** ISO timestamp when soft-deleted, or null when live. */
       deletedAt: string | null;
     }[] = [];
 
-    // participantIds and lastConnectionTime live on the persisted meeting
-    // state so they survive server restarts; currentConnections is live
-    // socket-room state maintained in memory. Participant keys are resolved
-    // to handles here so the client can render them without access to
-    // the full meeting users map. Soft-deleted meetings are included so
-    // the admin panel can render them (struck-through) and offer Restore.
+    // participantIds, lastConnectionTime, and lastActivityTime live on the
+    // persisted meeting state so they survive server restarts;
+    // currentConnections is live socket-room state maintained in memory.
+    // Participant keys are resolved to handles here so the client can
+    // render them without access to the full meeting users map.
+    // Soft-deleted meetings are included so the admin panel can render
+    // them (struck-through) and offer Restore.
     for (const meeting of meetingManager.listAll()) {
       const current = getActiveConnectionCount(meeting.id);
       meetings.push({
@@ -465,6 +463,7 @@ export function createMeetingRoutes(
         }),
         currentConnections: current,
         lastConnection: current > 0 ? 'now' : meeting.operational.lastConnectionTime,
+        lastActivity: meeting.operational.lastActivityTime,
         deletedAt: meeting.deletedAt ?? null,
       });
     }

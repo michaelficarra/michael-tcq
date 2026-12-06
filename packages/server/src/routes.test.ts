@@ -235,9 +235,8 @@ describe('Meeting REST routes', () => {
       const res = await fetch(`${baseUrl}/api/my-meetings`);
       expect(res.status).toBe(200);
       const body = await res.json();
-      // No one has connected yet, so lastActivity is the empty-string sentinel
-      // (which the client renders as "never").
-      expect(body).toEqual([{ id: meeting.id, lastActivity: '', currentConnections: 0 }]);
+      // Creating the meeting is its first activity.
+      expect(body).toEqual([{ id: meeting.id, lastActivity: meeting.createdAt, currentConnections: 0 }]);
     });
 
     it('returns meetings where the caller appears only in meeting.users (e.g. as a presenter)', async () => {
@@ -249,7 +248,7 @@ describe('Meeting REST routes', () => {
 
       const res = await fetch(`${baseUrl}/api/my-meetings`);
       const body = await res.json();
-      expect(body).toEqual([{ id: meeting.id, lastActivity: '', currentConnections: 0 }]);
+      expect(body).toEqual([{ id: meeting.id, lastActivity: meeting.createdAt, currentConnections: 0 }]);
     });
 
     it('returns meetings where the caller appears only in participantIds', async () => {
@@ -262,7 +261,7 @@ describe('Meeting REST routes', () => {
 
       const res = await fetch(`${baseUrl}/api/my-meetings`);
       const body = await res.json();
-      expect(body).toEqual([{ id: meeting.id, lastActivity: '', currentConnections: 0 }]);
+      expect(body).toEqual([{ id: meeting.id, lastActivity: meeting.createdAt, currentConnections: 0 }]);
     });
 
     it('excludes meetings where the caller is unrelated', async () => {
@@ -274,18 +273,20 @@ describe('Meeting REST routes', () => {
       expect(body).toEqual([]);
     });
 
-    it('reports lastActivity as "now" with the live count when at least one socket is connected', async () => {
+    it('reports the last activity alongside the live count while sockets are connected', async () => {
       const meeting = manager.create([TEST_USER]);
+      meeting.operational.lastActivityTime = '2026-01-02T03:04:05.000Z';
       vi.spyOn(socket, 'getActiveConnectionCount').mockImplementation((id) => (id === meeting.id ? 3 : 0));
 
       const res = await fetch(`${baseUrl}/api/my-meetings`);
       const body = await res.json();
-      expect(body).toEqual([{ id: meeting.id, lastActivity: 'now', currentConnections: 3 }]);
+      expect(body).toEqual([{ id: meeting.id, lastActivity: '2026-01-02T03:04:05.000Z', currentConnections: 3 }]);
     });
 
-    it('reports lastActivity as the persisted last-connection ISO timestamp when idle', async () => {
+    it('reports the last activity rather than the last connection', async () => {
       const meeting = manager.create([TEST_USER]);
-      meeting.operational.lastConnectionTime = '2026-01-02T03:04:05.000Z';
+      meeting.operational.lastActivityTime = '2026-01-02T03:04:05.000Z';
+      meeting.operational.lastConnectionTime = '2026-03-04T05:06:07.000Z';
 
       const res = await fetch(`${baseUrl}/api/my-meetings`);
       const body = await res.json();
@@ -304,17 +305,21 @@ describe('Meeting REST routes', () => {
       expect(body.map((m: { id: string }) => m.id)).toEqual([live.id]);
     });
 
-    it('sorts in-progress meetings ahead of idle ones, idle ones by recency', async () => {
+    it('sorts by last activity, most recent first, regardless of live connections', async () => {
       const stale = manager.create([TEST_USER]);
-      stale.operational.lastConnectionTime = '2026-01-01T00:00:00.000Z';
+      stale.operational.lastActivityTime = '2026-01-01T00:00:00.000Z';
       const recent = manager.create([TEST_USER]);
-      recent.operational.lastConnectionTime = '2026-02-01T00:00:00.000Z';
-      const active = manager.create([TEST_USER]);
-      vi.spyOn(socket, 'getActiveConnectionCount').mockImplementation((id) => (id === active.id ? 2 : 0));
+      recent.operational.lastActivityTime = '2026-03-01T00:00:00.000Z';
+      // Connected, and connected more recently than anyone else, but with
+      // activity older than `recent`'s.
+      const connected = manager.create([TEST_USER]);
+      connected.operational.lastActivityTime = '2026-02-01T00:00:00.000Z';
+      connected.operational.lastConnectionTime = '2026-04-01T00:00:00.000Z';
+      vi.spyOn(socket, 'getActiveConnectionCount').mockImplementation((id) => (id === connected.id ? 2 : 0));
 
       const res = await fetch(`${baseUrl}/api/my-meetings`);
       const body = await res.json();
-      expect(body.map((m: { id: string }) => m.id)).toEqual([active.id, recent.id, stale.id]);
+      expect(body.map((m: { id: string }) => m.id)).toEqual([recent.id, connected.id, stale.id]);
     });
   });
 
@@ -499,6 +504,23 @@ describe('Meeting REST routes', () => {
 
       const res = await importAgenda(id, '| Topic |\n|---|\n| Hello |');
       expect(res.status).toBe(404);
+    });
+
+    it('counts an import as activity on the meeting', async () => {
+      const id = createMeetingWith();
+      manager.get(id)!.operational.lastActivityTime = '2026-01-01T00:00:00.000Z';
+      const before = Date.now();
+
+      const md = [
+        '## Agenda Items',
+        '',
+        '| Topic | Presenter | Duration |',
+        '| ----- | --------- | -------- |',
+        '| Hello | Daniel Ehrenberg | 5 |',
+      ].join('\n');
+      const res = await importAgenda(id, md);
+      expect(res.status).toBe(200);
+      expect(Date.parse(manager.get(id)!.operational.lastActivityTime)).toBeGreaterThanOrEqual(before);
     });
 
     it('resolves a unique tier-2 (DEV_USERS) name to the real user', async () => {
@@ -808,6 +830,16 @@ describe('Meeting REST routes', () => {
       const key = item.presenterIds[0];
       return meeting.users[key];
     }
+
+    it('counts an import as activity on the meeting', async () => {
+      const meetingId = createMeetingWith();
+      manager.get(meetingId)!.operational.lastActivityTime = '2026-01-01T00:00:00.000Z';
+      const before = Date.now();
+
+      const res = await importAgendaFile(meetingId, JSON.stringify([{ type: 'topic', name: 'Welcome' }]));
+      expect(res.status).toBe(200);
+      expect(Date.parse(manager.get(meetingId)!.operational.lastActivityTime)).toBeGreaterThanOrEqual(before);
+    });
 
     it('imports sessions and topics in document order', async () => {
       const meetingId = createMeetingWith();

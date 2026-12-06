@@ -416,11 +416,19 @@ export interface OperationalState {
   lastAdvancementBy?: UserKey;
   /**
    * ISO timestamp of the most recent connection event — set both when a
-   * client connects and when the last client disconnects. Used for the
-   * 90-day expiry sweep and surfaced on the admin dashboard as the
-   * "last connection" timestamp while no one is currently connected.
+   * client connects and when the last client disconnects. Surfaced on the
+   * admin dashboard as the "last connection" timestamp while no one is
+   * currently connected. Empty when no one has ever connected.
    */
   lastConnectionTime: string;
+  /**
+   * ISO timestamp of the most recent interaction with the meeting: its
+   * creation, or any change someone made to it (see
+   * `MeetingManager.recordActivity`). Merely connecting doesn't count.
+   * Drives the 90-day expiry sweep, and is surfaced as "last activity" on
+   * the home page's My Meetings list and the admin dashboard.
+   */
+  lastActivityTime: string;
   /**
    * Highest concurrent socket-connection count ever observed for this
    * meeting. Persisted so it survives restarts. Not currently surfaced in
@@ -449,7 +457,7 @@ export interface MeetingState {
    * and socket access with a "not found" response — but they remain
    * visible to admins (rendered with a strikethrough on the Active
    * Meetings list) and can be restored. The normal 90-day retention
-   * sweep keyed on `operational.lastConnectionTime` is the eventual
+   * sweep keyed on `operational.lastActivityTime` is the eventual
    * reaper that hard-deletes them from the persistent store.
    */
   deletedAt?: string;

@@ -118,7 +118,13 @@ function legacyMeeting(): MeetingState {
       },
     ],
 
-    operational: { lastAdvancementBy: k('alice'), lastConnectionTime: '', maxConcurrent: 1, version: 3 },
+    operational: {
+      lastAdvancementBy: k('alice'),
+      lastConnectionTime: '',
+      lastActivityTime: '2026-01-01T00:00:00Z',
+      maxConcurrent: 1,
+      version: 3,
+    },
   };
 }
 

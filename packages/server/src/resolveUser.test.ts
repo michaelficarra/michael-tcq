@@ -27,7 +27,7 @@ function emptyMeeting(): MeetingState {
     agenda: [],
     queue: { entries: {}, orderedIds: [], closed: false },
     current: { topicSpeakers: [] },
-    operational: { lastConnectionTime: '', maxConcurrent: 0, version: 0 },
+    operational: { lastConnectionTime: '', lastActivityTime: new Date().toISOString(), maxConcurrent: 0, version: 0 },
   };
 }
 
