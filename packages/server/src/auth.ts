@@ -24,6 +24,10 @@ import { warning, error as logError, serialiseError } from './logger.js';
 import { enabledProviders, getProvider } from './auth/registry.js';
 import { isMockAuthEnabled } from './mockAuth.js';
 import { recordUser } from './knownUsers.js';
+import { RateLimiter, RATE_LIMITS, allowRequest } from './rateLimit.js';
+
+/** The longest `returnTo` path honoured; longer ones fall back to "/". */
+const MAX_RETURN_TO_LENGTH = 300;
 
 /**
  * Build the OAuth callback URL for a provider: `${base}/${providerId}/callback`,
@@ -42,9 +46,11 @@ function callbackUrl(providerId: string): string {
  * interpret as protocol-relative cross-origin URLs). Anything else returns
  * null so the caller falls back to "/" — this is the open-redirect guard
  * on the `returnTo` query parameter accepted by GET /auth/:providerId.
+ * Paths longer than `MAX_RETURN_TO_LENGTH` are refused too, since the
+ * value is stored in the session.
  */
 function sanitiseReturnTo(raw: unknown): string | null {
-  if (typeof raw !== 'string' || raw.length === 0) return null;
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > MAX_RETURN_TO_LENGTH) return null;
   if (raw[0] !== '/') return null;
   if (raw[1] === '/' || raw[1] === '\\') return null;
   return raw;
@@ -76,6 +82,10 @@ export const authProvidersHandler: RequestHandler = (_req, res) => {
 
 export function createAuthRoutes(): Router {
   const router = Router();
+
+  // Starting a login writes a session for a visitor who isn't signed in,
+  // so it's limited per client address rather than per user.
+  const loginStartLimiter = new RateLimiter({ name: 'oauth_start', ...RATE_LIMITS.oauthStart });
 
   // --- GET /auth/:providerId/callback ---
   // The provider redirects back here with an authorisation code. Exchange
@@ -194,6 +204,20 @@ export function createAuthRoutes(): Router {
     const provider = getProvider(req.params.providerId);
     if (!provider) {
       res.status(404).send('Unknown authentication provider');
+      return;
+    }
+
+    // A plain-text refusal, since this is a top-level navigation the
+    // browser shows as a page.
+    if (
+      !allowRequest(
+        res,
+        loginStartLimiter,
+        req.ip ?? 'unknown',
+        (retryIn) => `Too many login attempts. Try again in ${retryIn}.`,
+        { plainText: true, logFields: { ip: req.ip, provider: provider.id } },
+      )
+    ) {
       return;
     }
 

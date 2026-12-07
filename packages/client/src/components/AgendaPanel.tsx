@@ -42,7 +42,21 @@ import {
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
 import type { AgendaItem, Session, UserSelection } from '@tcq/shared';
-import { exceedsCapacity, formatShortDuration, isAgendaItem, isSession, roundToMinutes, userKey } from '@tcq/shared';
+import {
+  exceedsCapacity,
+  formatShortDuration,
+  isAgendaItem,
+  isSession,
+  roundToMinutes,
+  userKey,
+  MAX_AGENDA_FILE_BYTES,
+  MAX_AGENDA_ITEM_NAME_LENGTH,
+  MAX_CHAIRS,
+  MAX_IMPORT_URL_LENGTH,
+  MAX_PRESENTERS_PER_ITEM,
+  MAX_PROLOGUE_EPILOGUE_LENGTH,
+  MAX_SESSION_NAME_LENGTH,
+} from '@tcq/shared';
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useToast } from '../contexts/ToastContext.js';
@@ -226,6 +240,15 @@ export function AgendaPanel({ hidden = false }: { hidden?: boolean } = {}) {
   async function handleFileImport(file: File) {
     if (!meeting || importing) return;
     setImportError(null);
+    // Checked here too (the server refuses it anyway) to save uploading a
+    // file that can't be imported. The server measures the trimmed text,
+    // so this can only be stricter by the file's leading and trailing
+    // whitespace.
+    if (file.size > MAX_AGENDA_FILE_BYTES) {
+      setImportError(`Agenda file is too large (limit: ${MAX_AGENDA_FILE_BYTES / 1024} KB)`);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
     setImporting(true);
     try {
       const source = await file.text();
@@ -385,6 +408,7 @@ export function AgendaPanel({ hidden = false }: { hidden?: boolean } = {}) {
             pattern="https://(github\.com/tc39/agendas/blob/main|raw\.githubusercontent\.com/tc39/agendas/refs/heads/main)/\d{4}/\d{2}\.md"
             title="URL must point to a TC39 agenda markdown file, e.g. https://github.com/tc39/agendas/blob/main/2026/03.md"
             required
+            maxLength={MAX_IMPORT_URL_LENGTH}
             autoFocus
             aria-label="Agenda markdown URL"
             className={`border border-stone-300 dark:border-stone-600 rounded px-2 py-1 text-sm flex-1 min-w-[200px]
@@ -719,6 +743,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
             value={editName}
             onChange={(e) => setEditName(e.target.value)}
             required
+            maxLength={MAX_AGENDA_ITEM_NAME_LENGTH}
             autoFocus
             aria-label="Agenda item name"
             className={`border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-sm flex-1 min-w-[120px]
@@ -730,6 +755,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
               mode="multi"
               values={editPresenters}
               onChange={setEditPresenters}
+              maxValues={MAX_PRESENTERS_PER_ITEM}
               meetingId={meeting?.id}
               ariaLabel="Presenters"
               placeholder="presenters"
@@ -945,6 +971,7 @@ const SortableSession = memo(function SortableSession({
             value={editName}
             onChange={(e) => setEditName(e.target.value)}
             required
+            maxLength={MAX_SESSION_NAME_LENGTH}
             autoFocus
             aria-label="Session name"
             className={`border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-sm flex-1 min-w-[120px]
@@ -1117,6 +1144,7 @@ function ChairsSection() {
   const isChair = useIsChair();
   const socket = useSocket();
   const canEditChairs = isChair || isAdmin;
+  const chairsFull = (meeting?.chairIds.length ?? 0) >= MAX_CHAIRS;
   const [adding, setAdding] = useState(false);
   const [removeConfirm, setRemoveConfirm] = useState<string | null>(null);
 
@@ -1197,6 +1225,8 @@ function ChairsSection() {
         {canEditChairs && !adding && (
           <button
             onClick={() => setAdding(true)}
+            disabled={chairsFull}
+            title={chairsFull ? `A meeting can have at most ${MAX_CHAIRS} chairs` : undefined}
             className="text-teal-500 dark:text-teal-400 hover:text-teal-700 dark:hover:text-teal-300 transition-colors
                        cursor-pointer presentation-hidden"
             aria-label="Add chair"
@@ -1448,6 +1478,7 @@ function EditableMarkdownSection({
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={handleKeyDown}
+            maxLength={MAX_PROLOGUE_EPILOGUE_LENGTH}
             autoFocus
             aria-label={ariaLabel}
             className="border border-stone-300 dark:border-stone-600 rounded px-2 py-1 text-sm w-full min-h-[6rem]

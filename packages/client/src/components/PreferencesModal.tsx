@@ -35,7 +35,7 @@ import {
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
 import type { QueueEntryType } from '@tcq/shared';
-import { QUEUE_ENTRY_TYPES, QUEUE_ENTRY_LABELS, QUEUE_ENTRY_EMOJI } from '@tcq/shared';
+import { QUEUE_ENTRY_TYPES, QUEUE_ENTRY_LABELS, QUEUE_ENTRY_EMOJI, MAX_QUEUE_TOPIC_LENGTH } from '@tcq/shared';
 import { usePreferences, type NotificationPrefs } from '../contexts/PreferencesContext.js';
 import { THEMES, type Theme } from '../lib/theme.js';
 import { notificationsSupported } from '../lib/notifications.js';
@@ -376,6 +376,7 @@ function SortableSavedTopicRow({
         onKeyDown={handleKeyDown}
         aria-label="Saved topic text"
         placeholder="Saved topic text"
+        maxLength={MAX_QUEUE_TOPIC_LENGTH}
         className="flex-1 min-w-0 border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-sm
                    bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200
                    focus:outline-none focus:ring-1 focus:ring-teal-500"

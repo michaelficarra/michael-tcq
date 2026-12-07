@@ -14,6 +14,7 @@ import { createServer } from 'node:http';
 import { Server as SocketIOServer } from 'socket.io';
 import msgpackParser from 'socket.io-msgpack-parser';
 import type { ClientToServerEvents, ServerToClientEvents } from '@tcq/shared';
+import { MAX_SOCKET_MESSAGE_BYTES } from '@tcq/shared';
 import './session.js'; // session type augmentation
 import { MeetingManager } from './meetings.js';
 import { FileMeetingStore } from './fileStore.js';
@@ -69,6 +70,11 @@ const io = new SocketIOServer<ClientToServerEvents, ServerToClientEvents>(httpSe
   // before compression kicks in. The client must be configured with
   // the same parser — see `packages/client/src/hooks/useSocketConnection.ts`.
   parser: msgpackParser,
+  // Refuse (by disconnecting) any single message larger than this. The
+  // largest message the schemas accept — a full chair list or poll — fits
+  // well within it; the 1 MB default would let one message take a meeting
+  // past Firestore's document limit in one go.
+  maxHttpBufferSize: MAX_SOCKET_MESSAGE_BYTES,
 });
 
 const PORT = process.env.PORT ?? 3000;

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import express from 'express';
 import type { AddressInfo } from 'node:net';
 import { errorHandler } from './errorHandler.js';
+import { getErrorCount, resetErrorBuffer } from './errorBuffer.js';
 
 function captureStdout() {
   const lines: string[] = [];
@@ -40,7 +41,11 @@ describe('errorHandler middleware', () => {
     app.get('/async-throw', async () => {
       throw new Error('async failure');
     });
+    app.post('/json', express.json({ limit: '1kb' }), (_req, res) => {
+      res.json({ ok: true });
+    });
     app.use(errorHandler);
+    resetErrorBuffer();
     ({ baseUrl, close } = await listen(app));
   });
 
@@ -71,5 +76,24 @@ describe('errorHandler middleware', () => {
 
     const entry = capture.entries().find((e) => e.message === 'http_request_error');
     expect(entry.error.message).toBe('async failure');
+  });
+
+  it.each([
+    ['an oversized body', JSON.stringify('x'.repeat(2048)), 413, 'Request is too large'],
+    ['a malformed body', '{"unterminated', 400, 'Invalid request'],
+  ])('passes the client error for %s through, logged as a warning', async (_what, body, status, error) => {
+    const res = await fetch(`${baseUrl}/json`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    });
+    expect(res.status).toBe(status);
+    expect(await res.json()).toEqual({ error });
+
+    const entry = capture.entries().find((e) => e.message === 'http_request_error');
+    expect(entry.severity).toBe('WARNING');
+    expect(entry.httpRequest.status).toBe(status);
+    // A client's mistake isn't a server error, so the admin error buffer stays empty.
+    expect(getErrorCount()).toBe(0);
   });
 });

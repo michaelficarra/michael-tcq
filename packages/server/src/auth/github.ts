@@ -18,6 +18,7 @@ import {
   resolvePresenterFromDirectory,
   warmDirectoryForUser,
 } from '../githubDirectory.js';
+import { PROVIDER_TIMEOUT_MS } from './provider.js';
 
 const GITHUB_CLIENT_ID = process.env.GITHUB_CLIENT_ID ?? '';
 const GITHUB_CLIENT_SECRET = process.env.GITHUB_CLIENT_SECRET ?? '';
@@ -39,6 +40,7 @@ async function fetchGitHubUserById(id: string): Promise<User | null> {
 
 async function fetchGitHubUserFrom(url: string): Promise<User | null> {
   const res = await fetch(url, {
+    signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
     headers: {
       Accept: 'application/vnd.github+json',
       // Client credentials raise the rate limit from 60/hr to 5000/hr.
@@ -76,6 +78,7 @@ export const githubProvider: AuthenticationProvider = {
   async exchangeCode(code, redirectUri): Promise<OAuthProfile | null> {
     // Step 1: exchange the authorisation code for an access token.
     const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -94,6 +97,7 @@ export const githubProvider: AuthenticationProvider = {
 
     // Step 2: fetch the user's profile.
     const userRes = await fetch('https://api.github.com/user', {
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/vnd.github+json' },
     });
     if (!userRes.ok) {

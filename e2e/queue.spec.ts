@@ -386,6 +386,19 @@ test.describe('Copy and Restore Queue', () => {
     await expect(queue.getByRole('listitem').nth(0)).toContainText('Restored question');
     await expect(queue.getByRole('listitem').nth(1)).toContainText('Restored topic');
   });
+
+  test('restoring entries on behalf of their authors closes the paste once accepted', async ({ page }) => {
+    await page.getByRole('button', { name: 'Restore Queue' }).click();
+
+    await page.getByLabel(/Paste queue items/).fill('New Topic: Theirs (littledan)\nNew Topic: Mine');
+    await page.getByRole('button', { name: 'Add to Queue' }).click();
+
+    const queue = page.getByRole('list', { name: 'Queued speakers' });
+    await expect(queue.getByRole('listitem')).toHaveCount(2);
+    await expect(queue.getByRole('listitem').nth(0)).toContainText('Theirs');
+    await expect(queue.getByRole('listitem').nth(0)).toContainText('Daniel Ehrenberg');
+    await expect(page.getByLabel(/Paste queue items/)).not.toBeVisible();
+  });
 });
 
 // ---------------------------------------------------------------------------

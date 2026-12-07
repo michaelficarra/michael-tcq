@@ -79,3 +79,16 @@ Keep these up to date alongside code changes:
 ## Testing
 
 Every feature should come with tests. Features that impact the PRD should also have end-to-end Playwright tests in `e2e/`. See [`docs/TESTING.md`](docs/TESTING.md) for a breakdown of the suites — what each covers, why it exists, and which files belong to it.
+
+## Abuse Limits
+
+Anyone can sign in and create a meeting, which makes them its chair, so restricting a feature to chairs doesn't stop abuse. Every feature must bound what one user can make the server do or store. When adding or changing a feature:
+
+- **Client input.** Give every string and array that a new or changed schema in `packages/shared/src/messages.ts` accepts a maximum from `packages/shared/src/limits.ts`, and add a boundary case for it to `packages/server/src/limits.test.ts`. Use the same constant in the client, as a `maxLength` or as a button disabled at the cap with a `title` saying why. The largest payload a schema accepts must fit in `MAX_SOCKET_MESSAGE_BYTES`. Agenda imports bypass the schemas, so a new imported field also needs a check in `importLimitError`.
+- **Socket events.** The limits middleware in `packages/server/src/socket.ts` rate-limits every event. Add an event that adds content to a meeting to `CONTENT_ADDING_EVENTS`, so the meeting size budget applies to it, and an event whose ack errors the client shows itself to `ACK_REPORTED_EVENTS`.
+- **Meeting state.** Anything that grows a meeting needs a per-meeting cap in `MeetingManager.capacityError`, checked before the mutation, and must keep the meeting document within Firestore's 1 MiB and 40,000-index-entry limits. Bulk additions are accepted or refused whole.
+- **REST endpoints.** An endpoint that creates persistent state, fetches a URL, or spends provider quota needs a per-user `RateLimiter` (`packages/server/src/rateLimit.ts`), checked after authorisation and validation and just before the expensive work.
+- **Outbound requests.** Fetch a user-supplied URL only through `fetchPublicText`. Give every provider call `AbortSignal.timeout(PROVIDER_TIMEOUT_MS)`, and resolve names to users through `resolveUser.ts`, so that lookups spend the lookup budget.
+- **Server-side caches** keyed by anything a user controls need a size or age bound.
+
+Choose each value using the margins in the **Abuse Limits** section of `docs/ARCHITECTURE.md`, test every new limit, and list user-visible limits in the PRD's **Limits** section.

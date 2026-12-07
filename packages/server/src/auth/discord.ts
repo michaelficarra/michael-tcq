@@ -20,6 +20,7 @@ import type { MeetingState, User, DirectorySuggestion } from '@tcq/shared';
 import type { AuthenticationProvider, OAuthProfile } from './provider.js';
 import { DISCORD_PROVIDER_ID, isDiscordConfigured, discordUser } from './discordUser.js';
 import { warning, serialiseError } from '../logger.js';
+import { PROVIDER_TIMEOUT_MS } from './provider.js';
 
 const DISCORD_CLIENT_ID = process.env.DISCORD_CLIENT_ID ?? '';
 const DISCORD_CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET ?? '';
@@ -82,6 +83,7 @@ export const discordProvider: AuthenticationProvider = {
     let tokenRes: Response;
     try {
       tokenRes = await fetch(DISCORD_TOKEN_URL, {
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
         method: 'POST',
         headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
         body: body.toString(),
@@ -104,6 +106,7 @@ export const discordProvider: AuthenticationProvider = {
     let userRes: Response;
     try {
       userRes = await fetch(DISCORD_USER_URL, {
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
         headers: { Authorization: `Bearer ${tokenData.access_token}`, Accept: 'application/json' },
       });
     } catch (err) {

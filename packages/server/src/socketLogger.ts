@@ -7,6 +7,9 @@
  * an operator reading `agenda:reorder` sees the full item being moved
  * without having to cross-reference a separate state dump.
  *
+ * `truncateForLog` bounds what a single logged payload can contribute to
+ * the log, however large the client made it.
+ *
  * `attributionFields` produces the nested `user` sub-struct used by
  * every log entry that names an acting user, so attribution stays
  * grouped rather than sprinkled across the top level.
@@ -81,15 +84,20 @@ export function denormalisePayload(event: string, payload: unknown, meeting: Mee
     if (typeof p.afterId === 'string') p.afterId = meeting.queue.entries[p.afterId] ?? p.afterId;
   }
 
-  // queue:add — asUsername is a presenter username; currentTopicSpeakerId
-  // references the CurrentTopic the client saw at emit time.
-  if (event === 'queue:add') {
-    if ('asUsername' in p) p.asUsername = lookupUser(meeting, p.asUsername) ?? p.asUsername;
-    if ('currentTopicSpeakerId' in p && p.currentTopicSpeakerId) {
-      if (meeting.current.topic?.speakerId === p.currentTopicSpeakerId) {
-        p.currentTopicSpeakerId = meeting.current.topic;
-      }
+  // queue:add — currentTopicSpeakerId references the CurrentTopic the
+  // client saw at emit time.
+  if (event === 'queue:add' && 'currentTopicSpeakerId' in p && p.currentTopicSpeakerId) {
+    if (meeting.current.topic?.speakerId === p.currentTopicSpeakerId) {
+      p.currentTopicSpeakerId = meeting.current.topic;
     }
+  }
+
+  // queue:restore — each entry's asUsername names its author.
+  if (event === 'queue:restore' && Array.isArray(p.entries)) {
+    p.entries = p.entries.map((entry: unknown) => {
+      if (!entry || typeof entry !== 'object' || !('asUsername' in entry)) return entry;
+      return { ...entry, asUsername: lookupUser(meeting, entry.asUsername) ?? entry.asUsername };
+    });
   }
 
   // queue:next — currentSpeakerEntryId is the speaker id the client last
@@ -130,6 +138,41 @@ export function denormalisePayload(event: string, payload: unknown, meeting: Mee
   }
 
   return p;
+}
+
+/** The most characters of a string `truncateForLog` keeps. */
+const MAX_LOGGED_STRING_LENGTH = 500;
+
+/** The most elements of an array `truncateForLog` keeps. */
+const MAX_LOGGED_ARRAY_LENGTH = 50;
+
+/** How many levels of nesting `truncateForLog` descends before giving up. */
+const MAX_LOGGED_DEPTH = 10;
+
+/**
+ * A copy of `value` small enough to log: strings longer than
+ * `MAX_LOGGED_STRING_LENGTH` characters and arrays longer than
+ * `MAX_LOGGED_ARRAY_LENGTH` elements are cut short, with a marker saying
+ * how much was dropped, and anything nested deeper than `MAX_LOGGED_DEPTH`
+ * is replaced with a marker. Applied to every logged event payload, since
+ * the log line is written before the payload is validated.
+ */
+export function truncateForLog(value: unknown, depth = 0): unknown {
+  if (typeof value === 'string') {
+    if (value.length <= MAX_LOGGED_STRING_LENGTH) return value;
+    const dropped = value.length - MAX_LOGGED_STRING_LENGTH;
+    return `${value.slice(0, MAX_LOGGED_STRING_LENGTH)}… [${dropped} more characters]`;
+  }
+  if (!value || typeof value !== 'object') return value;
+  if (depth >= MAX_LOGGED_DEPTH) return '[nested too deeply]';
+  if (Array.isArray(value)) {
+    const kept = value.slice(0, MAX_LOGGED_ARRAY_LENGTH).map((v) => truncateForLog(v, depth + 1));
+    if (value.length > MAX_LOGGED_ARRAY_LENGTH) {
+      kept.push(`… [${value.length - MAX_LOGGED_ARRAY_LENGTH} more elements]`);
+    }
+    return kept;
+  }
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, truncateForLog(v, depth + 1)]));
 }
 
 /**

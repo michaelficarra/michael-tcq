@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import type { User } from '@tcq/shared';
+import { MAX_USER_HANDLE_LENGTH } from '@tcq/shared';
 import { UserCombobox, type SelectedUser } from './UserCombobox.js';
 
 /** Build a directory `User` for a GitHub-style account. */
@@ -324,5 +325,51 @@ describe('UserCombobox (multi)', () => {
 
     expect(screen.queryByText('bob')).not.toBeInTheDocument();
     expect(screen.getByText('alice')).toBeInTheDocument();
+  });
+});
+
+describe('UserCombobox limits', () => {
+  let originalFetch: typeof fetch;
+
+  beforeEach(() => {
+    originalFetch = globalThis.fetch;
+    globalThis.fetch = stubSuggestions([]) as unknown as typeof fetch;
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it('caps the typed text in both modes', () => {
+    render(
+      <>
+        <UserCombobox mode="single" onCommit={vi.fn()} ariaLabel="One" />
+        <UserCombobox mode="multi" values={[]} onChange={vi.fn()} ariaLabel="Many" />
+      </>,
+    );
+    expect(screen.getByLabelText('One')).toHaveAttribute('maxLength', String(MAX_USER_HANDLE_LENGTH));
+    expect(screen.getByLabelText('Many')).toHaveAttribute('maxLength', String(MAX_USER_HANDLE_LENGTH));
+  });
+
+  it('accepts no more than maxValues selections, but still allows removing them', () => {
+    function Harness() {
+      const [values, setValues] = useState<SelectedUser[]>([{ handle: 'alice' }]);
+      return <UserCombobox mode="multi" values={values} onChange={setValues} ariaLabel="Tokens" maxValues={2} />;
+    }
+    render(<Harness />);
+    const input = screen.getByRole('combobox');
+
+    fireEvent.change(input, { target: { value: 'bob' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(input).toHaveAttribute('readOnly');
+    expect(input).toHaveAttribute('placeholder', 'At most 2');
+
+    fireEvent.change(input, { target: { value: 'carol' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(screen.queryByText('carol')).not.toBeInTheDocument();
+
+    fireEvent.keyDown(input, { key: 'Backspace' });
+    expect(screen.queryByText('bob')).not.toBeInTheDocument();
+    expect(input).not.toHaveAttribute('readOnly');
   });
 });

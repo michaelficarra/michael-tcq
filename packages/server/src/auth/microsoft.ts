@@ -27,6 +27,7 @@ import { MICROSOFT_PROVIDER_ID, isMicrosoftConfigured, microsoftUser } from './m
 import { decodeIdTokenPayload } from './idToken.js';
 import { gravatarUrl } from './gravatar.js';
 import { warning, serialiseError } from '../logger.js';
+import { PROVIDER_TIMEOUT_MS } from './provider.js';
 
 const MICROSOFT_CLIENT_ID = process.env.MICROSOFT_CLIENT_ID ?? '';
 const MICROSOFT_CLIENT_SECRET = process.env.MICROSOFT_CLIENT_SECRET ?? '';
@@ -122,6 +123,7 @@ export const microsoftProvider: AuthenticationProvider = {
     let res: Response;
     try {
       res = await fetch(`${endpointBase()}/token`, {
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
         method: 'POST',
         headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
         body: body.toString(),

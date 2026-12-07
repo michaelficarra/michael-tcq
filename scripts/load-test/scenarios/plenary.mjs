@@ -15,6 +15,7 @@
 // machinery — duplicated rather than factored to keep each half
 // readable on its own.
 
+import { MAX_QUEUE_ENTRIES } from '@tcq/shared';
 import { PROBE_PREFIX } from '../virtualClient.mjs';
 
 const MIN = 60_000;
@@ -138,6 +139,9 @@ export function startParticipantBehavior(p, opts, metrics) {
   const { recurring, stop } = makeTimerScope(metrics, 'plenary-participant');
 
   recurring(async () => {
+    // Hold off while the queue is full, as a person would, rather than
+    // have the server refuse the add.
+    if ((p.getState()?.queue?.orderedIds?.length ?? 0) >= MAX_QUEUE_ENTRIES) return;
     p.emit('queue:add', { type: 'topic', topic: pickRandom(TOPIC_POOL) });
   }, cfg.queueAddIntervalMs);
 

@@ -38,6 +38,8 @@ Admins are designated via server configuration, by either a GitHub username or a
 - Edit the chair list for any meeting, even if they are not a chair themselves.
 - Remove themselves from the chair list, including when they are the last chair (allowing an empty chair list).
 
+Admins are also exempt from the per-user rate limits (see **Limits**), though not from the per-meeting ones.
+
 Admin status is independent of the premium tier: a user can be either, both, or neither.
 
 ### Premium-tier users
@@ -203,6 +205,8 @@ URL import optionally offers a **Slot into sessions with available capacity** ch
 
 The server fetches URL documents, parses numbered list items and markdown tables to extract item names, presenters, and estimated durations (TC39 agendas still label this column "timebox"; the parser maps it to the `duration` field).
 
+The server only fetches public HTTP or HTTPS addresses on the standard ports. An address that is, or resolves to, a loopback, private-network, link-local, or other non-public address is refused, as is a redirect to one. Documents larger than 1 MB, or that take longer than 10 seconds to fetch, are refused too.
+
 #### Markdown parsing rules
 
 - A presenter column or parenthetical may list multiple names separated by `,`, `&`, or whitespace-bounded `and` (or any mix), each becoming a distinct presenter; bare markdown links inside the parenthetical (slides/notes metadata) are ignored.
@@ -213,7 +217,7 @@ The server fetches URL documents, parses numbered list items and markdown tables
 
 #### File import (JSON schema)
 
-File import accepts a JSON document that is a **top-level array** of entries — flat, mirroring the flat agenda data model (no object wrapper, no nesting). Each entry is discriminated by `type`: a session (`type: "session"`) or a topic (`type: "topic"`), and every entry requires a `name`. A session requires a `capacity` (positive integer minutes). A topic may optionally include `presenters` (an array of names) and a `duration` (a positive number of minutes; fractions are accepted so that a completed item's exact duration from an export re-imports unchanged). There are no field aliases — unknown fields (including `timebox`, singular `presenter`, or a nested `topics` array) are rejected.
+File import accepts a JSON document that is a **top-level array** of entries — flat, mirroring the flat agenda data model (no object wrapper, no nesting). Each entry is discriminated by `type`: a session (`type: "session"`) or a topic (`type: "topic"`), and every entry requires a `name`. A session requires a `capacity` (positive integer minutes). A topic may optionally include `presenters` (an array of names) and a `duration` (a positive number of minutes; fractions are accepted so that a completed item's exact duration from an export re-imports unchanged). There are no field aliases — unknown fields (including `timebox`, singular `presenter`, or a nested `topics` array) are rejected. A file larger than 64 KB is refused before it is uploaded.
 
 #### Presenter resolution
 
@@ -249,7 +253,7 @@ For an **ORCID**-authenticated searcher the same dropdown instead searches the O
 - The highlighted suggestion uses the same orange palette as the current-agenda-item highlight on the Agenda tab, so the "selected" affordance is consistent across the app and reads correctly in both light and dark modes.
 - The dropdown is positioned to escape any clipping ancestor and stays inside the viewport. It prefers placement directly below the input, flips above when there's not enough room below, shifts horizontally to avoid overflowing the right edge, and caps its own height (with internal scrolling) when even the flipped placement won't fit.
 
-In the multi-select chip variant (agenda presenters), each committed token is rendered as a pill containing the user's avatar and login, with an inline button to remove it; pressing Backspace into an empty input removes the most recently added chip.
+In the multi-select chip variant (agenda presenters), each committed token is rendered as a pill containing the user's avatar and login, with an inline button to remove it; pressing Backspace into an empty input removes the most recently added chip. Once an item has 15 presenters, the input stops accepting text and says so in its placeholder until a chip is removed. Similarly, the chair-add button is disabled once the meeting has 60 chairs.
 
 In local development with mock auth, the dropdown is backed by a hardcoded seed list of TC39 public members (no network access), so the feature works offline.
 
@@ -420,6 +424,8 @@ Activating **Copy Queue** shows a brief confirmation (a small "Copied" tooltip) 
 
 Chairs can also restore a queue by pasting entries in this format. When a line includes a trailing `(reference)`, the entry is added on behalf of that user, preserving the original author. The reference is whatever Copy emitted: a GitHub handle for GitHub users, or a provider-qualified `provider:accountId` (e.g. `google:1234…`) for users without a handle (Google, Microsoft, ORCID). It is resolved against known meeting participants (chairs, existing queue entries, agenda presenters) and the server's known-users cache; an unresolvable reference creates a placeholder user. Non-chairs cannot add entries on behalf of other users.
 
+A restore is sent to the server as one action, which is accepted or refused as a whole, and all participants see the restored entries appear at once. If the pasted queue has more entries than the queue has room for (see **Limits**), only the first entries that fit are restored, and a toast says how many were left out. A paste too large to send at once is refused with a toast asking the chair to restore it in smaller parts. The paste stays open until the server accepts the restore, so a refused restore can be corrected and retried.
+
 Restore is only offered while an agenda item is current: before the meeting starts and after it has concluded the **Restore Queue** button is hidden and restore adds are rejected (see **Queue → Point of Order Only When No Agenda Item Is Current**). Copy remains available whenever there are entries to copy.
 
 ### Current Speaker
@@ -460,7 +466,7 @@ When a chair clicks **Poll**, a setup form appears with an optional topic/questi
 | 🤔    | Undecided        |
 | 😕    | Confused         |
 
-Chairs can add, remove, and edit options before starting the poll. Each option's emoji is selected via a dedicated emoji picker with search, categories, and skin tones, which opens beside the option's emoji button and follows the app's light or dark theme. The picker covers every emoji up to Emoji 18.0, the emoji of Unicode 18.0, but hides any that the browser can't render. Choosing an emoji closes the picker, as does clicking elsewhere in the form or pressing Escape, which leaves the form open. A newly added option starts with a random emoji that no other option in the form uses, so it is ready to submit once given a label. Random picks leave out flags, emoji that take a skin tone, families, and emoji that could offend or read as a statement about a group when attached to an option: religious symbols and places of worship, gender and identity symbols, national emblems, sexual innuendo, insults and crude humour, weapons and death, and alcohol, tobacco, and gambling. The picker still offers all of these. A minimum of 2 options is required. A checkbox controls whether participants can select multiple options (default) or only one. The chair clicks **Start Poll** to begin. The dialog is dismissed without starting anything via the ✕ in its top-right corner or the Escape key.
+Chairs can add, remove, and edit options before starting the poll. Each option's emoji is selected via a dedicated emoji picker with search, categories, and skin tones, which opens beside the option's emoji button and follows the app's light or dark theme. The picker covers every emoji up to Emoji 18.0, the emoji of Unicode 18.0, but hides any that the browser can't render. Choosing an emoji closes the picker, as does clicking elsewhere in the form or pressing Escape, which leaves the form open. A newly added option starts with a random emoji that no other option in the form uses, so it is ready to submit once given a label. Random picks leave out flags, emoji that take a skin tone, families, and emoji that could offend or read as a statement about a group when attached to an option: religious symbols and places of worship, gender and identity symbols, national emblems, sexual innuendo, insults and crude humour, weapons and death, and alcohol, tobacco, and gambling. The picker still offers all of these. A minimum of 2 options is required, and a maximum of 50: once a poll has 50, **+ Add Option** is disabled. A checkbox controls whether participants can select multiple options (default) or only one. The chair clicks **Start Poll** to begin. The dialog is dismissed without starting anything via the ✕ in its top-right corner or the Escape key.
 
 ### Reactions
 
@@ -685,3 +691,54 @@ If the deployed server version changes while a participant is in a meeting — f
 Meeting state is persisted and survives server restarts. Meetings are automatically deleted 90 days after anyone last interacted with them. Creating a meeting counts as an interaction, as does every change to it: adding, editing, removing, or reordering agenda items, sessions, and queue entries; editing the chairs or the agenda prologue and epilogue; opening or closing the queue; advancing the speaker or the agenda; starting, stopping, or reacting to a poll; requesting a poll or withdrawing or dismissing a request; and importing an agenda. Opening, viewing, or leaving a meeting does not count, so a meeting that people only look at is still deleted 90 days after its last change.
 
 The meeting log is permanent and cannot be edited or deleted during the meeting's lifetime. It is available to all connected participants and updated in real time.
+
+## Limits
+
+TCQ is a free service on a single small server, so it bounds what any one person or meeting can consume. Every limit sits well above what a real meeting needs.
+
+### Rate Limits
+
+Each signed-in user may perform these actions at most so often, counted over a rolling window. Admins are exempt from all of them.
+
+| Action                                                         | Limit              | When exceeded                                                    |
+| -------------------------------------------------------------- | ------------------ | ---------------------------------------------------------------- |
+| Creating a meeting                                             | 5 per 24 hours     | A toast saying how long until another can be created             |
+| Importing an agenda (URL and file imports share one allowance) | 15 per 24 hours    | The import's inline error, saying how long until the next import |
+| Username autocomplete searches                                 | 50 per minute      | No suggestions appear until the minute has passed                |
+| Actions in a meeting (adding, editing, reacting, and so on)    | 40 per 10 seconds  | The action is dropped; one toast per burst says how long to wait |
+| Looking people up by username or account                       | 250 per hour       | The name is recorded as typed, as for someone without an account |
+| Starting a sign-in, per network address                        | 100 per 15 minutes | A plain-text page saying how long to wait                        |
+
+A user may also have at most 20 connections to the server open at once, across all their tabs, windows, and devices; a further connection shows an error asking them to close some. Admins are exempt.
+
+### Sizes
+
+Text fields stop accepting input at these lengths, in characters, and the server refuses anything longer:
+
+| Field                               | Limit  |
+| ----------------------------------- | ------ |
+| Agenda item name                    | 2,500  |
+| Session name                        | 300    |
+| Queue topic, including saved topics | 1,500  |
+| Poll topic                          | 750    |
+| Poll option label                   | 200    |
+| Agenda item conclusion              | 7,500  |
+| Prologue and epilogue (each)        | 10,000 |
+| Username or free-text name          | 200    |
+| Agenda import URL                   | 500    |
+
+An agenda item may have at most 15 presenters, and a poll at most 50 options. An agenda file may be at most 64 KB; a larger one is refused before it is uploaded. An agenda import that breaks any of these limits is refused whole, naming the first entry at fault.
+
+### Per-Meeting Limits
+
+These apply to everyone, admins included:
+
+- **Chairs:** at most 60. Once a meeting has 60, the add-chair button is disabled.
+- **Agenda:** at most 600 entries, items and sessions together. An import that would take the agenda past this is refused whole.
+- **Queue:** at most 400 entries. A participant who isn't a chair may have at most 30 entries in the queue at once, Points of Order included.
+- **People:** at most 2,000 people recorded in a meeting by naming them as chairs or presenters, or by restoring queue entries on their behalf. Joining a meeting is never refused.
+- **Log:** at most 15,000 entries. Later events are not logged.
+- **Remaining queue:** the queue recorded in the log when the agenda advances lists at most 100 entries, followed by a line saying how many more there were.
+- **Size:** once a meeting holds about 800 KB of content, actions that add content — adding or editing agenda items, sessions, queue entries, polls, the prologue or epilogue, and recording a conclusion — are refused with a toast asking the chair to delete content to make room. Deleting, reordering, advancing (without a conclusion), and reacting to polls keep working, so the meeting can always continue and be cleaned up.
+
+A refused action shows its reason as a toast, or, for agenda imports, as the import's inline error.

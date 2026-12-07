@@ -15,6 +15,7 @@
  */
 
 import { warning, info, serialiseError } from './logger.js';
+import { PROVIDER_TIMEOUT_MS } from './auth/provider.js';
 
 // -- Endpoints -----------------------------------------------------------
 
@@ -67,6 +68,7 @@ async function fetchReadPublicToken(): Promise<string | null> {
   let res: Response;
   try {
     res = await fetchImpl(`${orcidBase()}/oauth/token`, {
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
       body: body.toString(),
@@ -112,6 +114,7 @@ async function pubGet<T>(path: string): Promise<T | null> {
     let res: Response;
     try {
       res = await fetchImpl(`${orcidPubBase()}${path}`, {
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
         headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
       });
     } catch (err) {

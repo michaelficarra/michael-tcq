@@ -80,9 +80,10 @@ Each run writes to `scripts/load-test/runs/<iso-timestamp>/`:
 ### `plenary` — realistic plenary mix
 
 - One designated chair drives the meeting flow.
-- Each participant adds a queue entry every 60–180 s.
-- Chair advances the speaker every 2–4 minutes, the agenda every
-  20–40 minutes.
+- Each participant adds a queue entry every 10–30 s, holding off while
+  the queue is at the server's limit.
+- Chair advances the speaker every 15–45 s, the agenda every 90–180 s,
+  adding an agenda item whenever it reaches the last one.
 - Twice per agenda item, the chair starts a poll; every participant
   reacts within ~5 s, then the chair stops it.
 - Each participant disconnects + reconnects every 10–20 minutes to
@@ -90,8 +91,14 @@ Each run writes to `scripts/load-test/runs/<iso-timestamp>/`:
 
 ### `stress` — adversarial mix
 
-- Continuous queue churn (add → edit → remove on a 1–3 s loop per
-  participant).
+- Continuous queue churn (add → edit → remove on a 1.5–3 s loop per
+  participant), holding off while the queue is at the server's limit.
+  Together with the reactions below, each participant stays inside the
+  server's per-user limit of 40 events in 10 s.
+- Agenda advancement every 20–60 s, adding an agenda item whenever the
+  chair reaches the last one. A stress run longer than about 6 hours
+  reaches the server's limit of 600 agenda entries, after which the
+  chair can no longer add items and advancement stops at the end.
 - Continuous agenda reorders by the chair.
 - A sustained poll with every participant flipping reactions every
   1–3 s.

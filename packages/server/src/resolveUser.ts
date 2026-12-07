@@ -16,6 +16,12 @@
  * don't need a provider API call, preserving the per-handler event ordering
  * that the socket handlers rely on when no network round-trip is needed (see
  * the note on the agenda-add handler). Only genuinely-remote lookups await.
+ *
+ * Provider lookups run on the app's shared API quota, so each user gets an
+ * hourly budget of them (admins excepted), lookups that found nobody are
+ * remembered for a while, and a batch looks each distinct selection up only
+ * once. A lookup that is refused, remembered as failed, or fails outright
+ * resolves as though the provider found nobody.
  */
 
 import type { MeetingState, User, UserKey, UserSelection } from '@tcq/shared';
@@ -26,6 +32,93 @@ import { providerById } from './auth/registry.js';
 import { findUserByHandle } from './auth/githubUser.js';
 import { mockUserFromLogin, mockUserFromId } from './mockUser.js';
 import { getKnownUser, getKnownUserByHandle } from './knownUsers.js';
+import { RateLimiter, RATE_LIMITS } from './rateLimit.js';
+import { warning, serialiseError } from './logger.js';
+import { attributionFields } from './socketLogger.js';
+
+/** How long a lookup that found nobody is remembered. */
+const FAILED_LOOKUP_TTL_MS = 60 * 60 * 1000;
+
+/** The most failed lookups remembered; the oldest are forgotten first. */
+const MAX_FAILED_LOOKUPS = 10_000;
+
+/** Each user's budget of provider lookups. */
+const newLookupLimiter = () => new RateLimiter({ name: 'provider_lookups', ...RATE_LIMITS.providerLookups });
+let lookupLimiter = newLookupLimiter();
+
+/**
+ * Lookups that recently found nobody, keyed by `lookupKey`, with when each
+ * may be tried again. Kept in insertion order, so the first entry is always
+ * the oldest.
+ */
+const failedLookups = new Map<string, number>();
+
+/** Reset the lookup budget and the memory of failed lookups. Tests only. */
+export function resetResolveUserForTesting(): void {
+  lookupLimiter = newLookupLimiter();
+  failedLookups.clear();
+}
+
+/**
+ * Identifies the provider lookup a selection needs: a handle is looked up
+ * through the searcher's provider, an account through its own. Handles are
+ * matched case-insensitively.
+ */
+function lookupKey(session: SessionUser, sel: UserSelection): string {
+  return 'handle' in sel
+    ? `handle:${session.provider}:${sel.handle.toLowerCase()}`
+    : `account:${sel.provider}:${sel.accountId}`;
+}
+
+/** Whether a lookup recently found nobody. */
+function recentlyFailed(key: string): boolean {
+  const retryAt = failedLookups.get(key);
+  if (retryAt === undefined) return false;
+  if (Date.now() < retryAt) return true;
+  failedLookups.delete(key);
+  return false;
+}
+
+/** Remember that a lookup found nobody. */
+function rememberFailure(key: string): void {
+  failedLookups.delete(key);
+  failedLookups.set(key, Date.now() + FAILED_LOOKUP_TTL_MS);
+  if (failedLookups.size > MAX_FAILED_LOOKUPS) {
+    failedLookups.delete(failedLookups.keys().next().value!);
+  }
+}
+
+/**
+ * Run a provider lookup on behalf of `session`, or resolve null without
+ * running it when it recently found nobody or the user's lookup budget is
+ * spent. A lookup that throws (a timeout, a network failure) also resolves
+ * null, but isn't remembered, since it may well succeed next time.
+ */
+async function guardedLookup(
+  session: SessionUser,
+  key: string,
+  lookup: () => Promise<User | null> | undefined,
+): Promise<User | null> {
+  if (recentlyFailed(key)) return null;
+  if (!session.isAdmin) {
+    const budget = lookupLimiter.consume(userKey(session));
+    if (!budget.allowed) {
+      if (budget.firstRejection) {
+        warning('rate_limited', { limiter: lookupLimiter.name, ...attributionFields(session) });
+      }
+      return null;
+    }
+  }
+  let user: User | null;
+  try {
+    user = (await lookup()) ?? null;
+  } catch (err) {
+    warning('provider_lookup_failed', { lookup: key, error: serialiseError(err) });
+    return null;
+  }
+  if (!user) rememberFailure(key);
+  return user;
+}
 
 /**
  * Whether a selection refers to the acting user themselves — used by the
@@ -94,15 +187,18 @@ async function resolveSelection(
 ): Promise<User | null> {
   const sync = resolveSelectionSync(session, meeting, sel);
   if (sync) return sync;
+  const key = lookupKey(session, sel);
   if ('handle' in sel) {
     // Free-text path: resolve against the searcher's provider; an unresolved
     // handle becomes a placeholder so the typed name still renders.
-    const resolved = await providerById(session.provider)?.resolveByHandle?.(sel.handle);
+    const resolved = await guardedLookup(session, key, () =>
+      providerById(session.provider)?.resolveByHandle?.(sel.handle),
+    );
     return resolved ?? placeholderUser(sel.handle);
   }
   // Picked-account path: re-resolve the identity to an authoritative profile.
   // Null (account gone, or provider has no id lookup) is surfaced to callers.
-  return (await providerById(sel.provider)?.resolveByAccountId?.(sel.accountId)) ?? null;
+  return guardedLookup(session, key, () => providerById(sel.provider)?.resolveByAccountId?.(sel.accountId));
 }
 
 /**
@@ -118,7 +214,18 @@ export function resolveSelections(
 ): User[] | Promise<User[]> {
   const sync = selections.map((sel) => resolveSelectionSync(session, meeting, sel));
   if (sync.every((u): u is User => u !== null)) return sync;
-  return Promise.all(selections.map((sel) => resolveSelection(session, meeting, sel))).then((users) =>
+  // Selections needing the same lookup share one.
+  const pending = new Map<string, Promise<User | null>>();
+  const resolveOnce = (sel: UserSelection) => {
+    const key = lookupKey(session, sel);
+    let promise = pending.get(key);
+    if (!promise) {
+      promise = resolveSelection(session, meeting, sel);
+      pending.set(key, promise);
+    }
+    return promise;
+  };
+  return Promise.all(selections.map((sel, i) => sync[i] ?? resolveOnce(sel))).then((users) =>
     users.filter((u): u is User => u !== null),
   );
 }
@@ -134,7 +241,7 @@ export async function resolveOneSelection(
 
 /**
  * Resolve a typed handle (the free-text path) to a User, used where the wire
- * still carries a bare handle rather than a selection (queue `asUsername`).
+ * still carries a bare handle rather than a selection (a restored queue entry's `asUsername`).
  * Never null — an unresolved handle becomes a placeholder.
  */
 export async function resolveHandle(

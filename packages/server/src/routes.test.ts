@@ -2,8 +2,18 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import express from 'express';
 import session from 'express-session';
 import type { AgendaItem, User } from '@tcq/shared';
-import { asUserKey, MS_PER_MINUTE, userKey } from '@tcq/shared';
-import { MeetingManager } from './meetings.js';
+import {
+  asUserKey,
+  MS_PER_MINUTE,
+  userKey,
+  MAX_AGENDA_ENTRIES,
+  MAX_AGENDA_ITEM_NAME_LENGTH,
+  MAX_PRESENTERS_PER_ITEM,
+  MAX_USER_HANDLE_LENGTH,
+} from '@tcq/shared';
+import { MeetingManager, MEETING_SIZE_BUDGET_BYTES } from './meetings.js';
+import { RATE_LIMITS } from './rateLimit.js';
+import { setPublicFetchForTesting, PublicFetchError } from './publicFetch.js';
 import { githubUser } from './auth/githubUser.js';
 import { googleUser } from './auth/googleUser.js';
 import { mockUserFromLogin } from './mockUser.js';
@@ -427,33 +437,19 @@ describe('Meeting REST routes', () => {
      * Test environment runs without GITHUB_CLIENT_ID set, so the directory
      * resolver takes the mock-auth branch: tier 1 = the meeting's `users`
      * map, tier 2 = the static DEV_USERS seed list. We exercise both tiers
-     * here without any network mocking — except for intercepting the route's
-     * own outbound `fetch` of the markdown URL, which we do with a wrapper
-     * around `globalThis.fetch` so the inner test-server request keeps
-     * working unchanged.
+     * here without any network mocking — except for the route's own fetch
+     * of the markdown URL, which the public-fetch seam answers with
+     * `fixtureBody`.
      */
     const fixtureUrl = 'https://test-fixture.invalid/agenda.md';
     let fixtureBody = '';
-    const realFetch = globalThis.fetch;
 
     beforeEach(() => {
       fixtureBody = '';
-      globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
-        const url = typeof input === 'string' ? input : (input as URL | Request).toString();
-        if (url === fixtureUrl) {
-          return Promise.resolve(
-            new Response(fixtureBody, {
-              status: 200,
-              headers: { 'Content-Type': 'text/markdown' },
-            }),
-          );
-        }
-        return realFetch(input as never, init);
-      }) as typeof fetch;
-    });
-
-    afterEach(() => {
-      globalThis.fetch = realFetch;
+      return setPublicFetchForTesting(async (url) => {
+        if (url !== fixtureUrl) throw new PublicFetchError('network', 'the server could not be reached');
+        return fixtureBody;
+      });
     });
 
     /**
@@ -801,6 +797,95 @@ describe('Meeting REST routes', () => {
     });
   });
 
+  describe('POST /api/meetings/:id/import-agenda (fetch failures and limits)', () => {
+    let fetchResult: () => Promise<string>;
+
+    beforeEach(() => {
+      fetchResult = async () => '';
+      return setPublicFetchForTesting(() => fetchResult());
+    });
+
+    /** A markdown agenda listing `topics`, each presented by Alice for 10 minutes. */
+    function agendaTable(topics: string[]): string {
+      return [
+        '## Agenda Items',
+        '',
+        '| Topic | Presenter | Duration |',
+        '| ----- | --------- | -------- |',
+        ...topics.map((topic) => `| ${topic} | Alice | 10 |`),
+      ].join('\n');
+    }
+
+    async function importUrl(meetingId: string, url = 'https://example.com/agenda.md') {
+      return fetch(`${baseUrl}/api/meetings/${meetingId}/import-agenda`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      });
+    }
+
+    it.each([
+      ['disallowed', 400, 'Only public HTTP or HTTPS addresses on the standard ports can be imported'],
+      ['too-large', 413, 'Document is too large (limit: 1 MB)'],
+      ['timeout', 502, 'Failed to fetch URL: the request timed out'],
+      ['bad-status', 502, 'Failed to fetch URL: the server responded with status 500'],
+    ] as const)('reports a %s failure as %d', async (reason, status, error) => {
+      const messages: Record<string, string> = {
+        disallowed: 'Only public HTTP or HTTPS addresses on the standard ports can be imported',
+        'too-large': 'the document is too large',
+        timeout: 'the request timed out',
+        'bad-status': 'the server responded with status 500',
+      };
+      fetchResult = async () => {
+        throw new PublicFetchError(reason, messages[reason]);
+      };
+      const meeting = manager.create([TEST_USER]);
+
+      const res = await importUrl(meeting.id);
+
+      expect(res.status).toBe(status);
+      expect(await res.json()).toEqual({ error });
+    });
+
+    it('names an item whose title is too long', async () => {
+      fetchResult = async () => agendaTable(['Fine', `${'n'.repeat(MAX_AGENDA_ITEM_NAME_LENGTH + 1)}`]);
+      const meeting = manager.create([TEST_USER]);
+
+      const res = await importUrl(meeting.id);
+
+      expect(res.status).toBe(422);
+      expect((await res.json()).error).toBe(
+        `Entry 2 (“${'n'.repeat(40)}…”) has a name longer than ${MAX_AGENDA_ITEM_NAME_LENGTH.toLocaleString('en-US')} characters`,
+      );
+      expect(manager.get(meeting.id)!.agenda).toHaveLength(0);
+    });
+
+    it('refuses an import that would overfill the agenda', async () => {
+      const meeting = manager.create([TEST_USER]);
+      for (let i = 0; i < MAX_AGENDA_ENTRIES - 1; i++) manager.addSession(meeting.id, `S${i}`, 10);
+      fetchResult = async () => agendaTable(['One', 'Two']);
+
+      const res = await importUrl(meeting.id);
+
+      expect(res.status).toBe(422);
+      expect(await res.json()).toEqual({ error: `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries` });
+      expect(manager.get(meeting.id)!.agenda).toHaveLength(MAX_AGENDA_ENTRIES - 1);
+    });
+
+    it('refuses an import that would take the meeting past its size budget', async () => {
+      const meeting = manager.create([TEST_USER]);
+      manager.setEpilogue(meeting.id, 'x'.repeat(MEETING_SIZE_BUDGET_BYTES - 2_000));
+      const longName = 'n'.repeat(MAX_AGENDA_ITEM_NAME_LENGTH);
+      fetchResult = async () => agendaTable([longName]);
+
+      const res = await importUrl(meeting.id);
+
+      expect(res.status).toBe(413);
+      expect((await res.json()).error).toMatch(/size limit/);
+      expect(manager.get(meeting.id)!.agenda).toHaveLength(0);
+    });
+  });
+
   describe('POST /api/meetings/:id/import-agenda-file', () => {
     function createMeetingWith(extraUsers: User[] = []): string {
       const meeting = manager.create([TEST_USER, ...extraUsers]);
@@ -991,6 +1076,154 @@ describe('Meeting REST routes', () => {
       expect(meeting.agenda[0].capacity).toBe(90);
       expect(meeting.agenda[2].capacity).toBe(120);
     });
+
+    it('rejects a file larger than the agenda file limit', async () => {
+      const meetingId = createMeetingWith();
+      const res = await importAgendaFile(meetingId, 'x'.repeat(64 * 1024 + 1));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'Agenda file is too large (limit: 64 KB)' });
+    });
+
+    it('names an item with too many presenters', async () => {
+      const meetingId = createMeetingWith();
+      const presenters = Array.from({ length: MAX_PRESENTERS_PER_ITEM + 1 }, (_, i) => `Person ${i}`);
+      const res = await importAgendaFile(
+        meetingId,
+        JSON.stringify([
+          { type: 'session', name: 'Morning', capacity: 60 },
+          { type: 'topic', name: 'Crowded', presenters },
+        ]),
+      );
+      expect(res.status).toBe(422);
+      expect(await res.json()).toEqual({
+        error: `Entry 2 (“Crowded”) has more than ${MAX_PRESENTERS_PER_ITEM} presenters`,
+      });
+    });
+
+    it('names an item with a presenter name that is too long', async () => {
+      const meetingId = createMeetingWith();
+      const res = await importAgendaFile(
+        meetingId,
+        JSON.stringify([{ type: 'topic', name: 'Wordy', presenters: ['p'.repeat(MAX_USER_HANDLE_LENGTH + 1)] }]),
+      );
+      expect(res.status).toBe(422);
+      expect(await res.json()).toEqual({
+        error: `Entry 1 (“Wordy”) has a presenter name longer than ${MAX_USER_HANDLE_LENGTH} characters`,
+      });
+    });
+
+    it('refuses an import that would overfill the agenda, adding none of it', async () => {
+      const meetingId = createMeetingWith();
+      for (let i = 0; i < MAX_AGENDA_ENTRIES - 1; i++) manager.addSession(meetingId, `S${i}`, 10);
+      const res = await importAgendaFile(
+        meetingId,
+        JSON.stringify([
+          { type: 'topic', name: 'Fits' },
+          { type: 'topic', name: 'Does not' },
+        ]),
+      );
+      expect(res.status).toBe(422);
+      expect(await res.json()).toEqual({ error: `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries` });
+      expect(manager.get(meetingId)!.agenda).toHaveLength(MAX_AGENDA_ENTRIES - 1);
+    });
+
+    it('refuses an import into a meeting over its size budget', async () => {
+      const meetingId = createMeetingWith();
+      manager.setEpilogue(meetingId, 'x'.repeat(MEETING_SIZE_BUDGET_BYTES));
+      const res = await importAgendaFile(meetingId, JSON.stringify([{ type: 'topic', name: 'Hello' }]));
+      expect(res.status).toBe(413);
+      expect((await res.json()).error).toMatch(/size limit/);
+    });
+  });
+
+  describe('rate limits', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    });
+
+    function createMeeting() {
+      return fetch(`${baseUrl}/api/meetings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chairs: [{ handle: 'testuser' }] }),
+      });
+    }
+
+    function importFile(meetingId: string) {
+      return fetch(`${baseUrl}/api/meetings/${meetingId}/import-agenda-file`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source: JSON.stringify([{ type: 'topic', name: 'Hello' }]) }),
+      });
+    }
+
+    it('limits how many meetings a user can create, recovering as the window passes', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const { limit } = RATE_LIMITS.meetingCreation;
+      for (let i = 0; i < limit; i++) expect((await createMeeting()).status).toBe(201);
+
+      const refused = await createMeeting();
+      expect(refused.status).toBe(429);
+      expect(refused.headers.get('Retry-After')).toBe(String(24 * 60 * 60));
+      expect(await refused.json()).toEqual({
+        error: `You can create at most ${limit} meetings a day. Try again in 24 hours.`,
+      });
+      expect(manager.listAll()).toHaveLength(limit);
+
+      vi.setSystemTime(Date.now() + RATE_LIMITS.meetingCreation.windowMs);
+      expect((await createMeeting()).status).toBe(201);
+    });
+
+    it('does not limit admins', async () => {
+      vi.stubEnv('ADMIN_USERNAMES', 'testuser');
+      for (let i = 0; i <= RATE_LIMITS.meetingCreation.limit; i++) expect((await createMeeting()).status).toBe(201);
+    });
+
+    it('shares one budget between URL and file imports, checked before fetching', async () => {
+      const fetched: string[] = [];
+      const restore = setPublicFetchForTesting(async (url) => {
+        fetched.push(url);
+        return '## Agenda Items\n\n| Topic | Presenter | Duration |\n| --- | --- | --- |\n| Hello | Alice | 10 |';
+      });
+      try {
+        const meeting = manager.create([TEST_USER]);
+        const { limit } = RATE_LIMITS.agendaImport;
+        for (let i = 0; i < limit; i++) expect((await importFile(meeting.id)).status).toBe(200);
+
+        const refused = await fetch(`${baseUrl}/api/meetings/${meeting.id}/import-agenda`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: 'https://example.com/agenda.md' }),
+        });
+        expect(refused.status).toBe(429);
+        expect((await refused.json()).error).toMatch(/^You can import at most 15 agendas a day\. Try again in /);
+        expect(fetched).toEqual([]);
+        expect((await importFile(meeting.id)).status).toBe(429);
+      } finally {
+        restore();
+      }
+    });
+
+    it('does not spend the import budget on a request it refuses anyway', async () => {
+      const meeting = manager.create([TEST_USER]);
+      const invalid = () =>
+        fetch(`${baseUrl}/api/meetings/${meeting.id}/import-agenda-file`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ source: 'not json' }),
+        });
+      for (let i = 0; i <= RATE_LIMITS.agendaImport.limit; i++) expect((await invalid()).status).toBe(400);
+      expect((await importFile(meeting.id)).status).toBe(200);
+    });
+
+    it('limits autocomplete searches', async () => {
+      const search = () => fetch(`${baseUrl}/api/users/autocomplete?q=mi`);
+      for (let i = 0; i < RATE_LIMITS.autocomplete.limit; i++) expect((await search()).status).toBe(200);
+      const refused = await search();
+      expect(refused.status).toBe(429);
+      expect((await refused.json()).error).toMatch(/^Too many searches\. Try again in (\d+ seconds?|1 minute)\.$/);
+    });
   });
 
   describe('GET /api/users/autocomplete', () => {
@@ -1019,6 +1252,11 @@ describe('Meeting REST routes', () => {
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.suggestions.length).toBeLessThanOrEqual(25);
+    });
+
+    it('rejects an over-long query', async () => {
+      const res = await fetch(`${baseUrl}/api/users/autocomplete?q=${'a'.repeat(MAX_USER_HANDLE_LENGTH + 1)}`);
+      expect(res.status).toBe(400);
     });
 
     it('still returns results when meetingId points to a missing meeting', async () => {
@@ -1052,12 +1290,12 @@ describe('Meeting REST routes — import in OAuth mode', () => {
   let baseUrl: string;
   let close: () => void;
   let restoreFetch: () => void = () => {};
+  let restorePublicFetch: () => void = () => {};
   let fixtureBody = '';
   // Track GitHub-directory traffic so a test can assert the warm
   // happened in the right order.
   let directoryCalls: string[] = [];
   const originalClientId = process.env.GITHUB_CLIENT_ID;
-  const realFetch = globalThis.fetch;
 
   beforeEach(async () => {
     process.env.GITHUB_CLIENT_ID = 'test-client-id';
@@ -1115,18 +1353,12 @@ describe('Meeting REST routes — import in OAuth mode', () => {
       throw new Error(`unexpected directory fetch: ${url}`);
     });
 
-    // Wrap the global `fetch` so the import route's outbound markdown
-    // fetch resolves to our fixture body without touching the network,
-    // while the inner test-server request keeps working.
-    globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
-      const url = typeof input === 'string' ? input : (input as URL | Request).toString();
-      if (url === fixtureUrl) {
-        return Promise.resolve(
-          new Response(fixtureBody, { status: 200, headers: { 'Content-Type': 'text/markdown' } }),
-        );
-      }
-      return realFetch(input as never, init);
-    }) as typeof fetch;
+    // The import route's outbound markdown fetch resolves to our fixture
+    // body without touching the network.
+    restorePublicFetch = setPublicFetchForTesting(async (url) => {
+      if (url !== fixtureUrl) throw new PublicFetchError('network', 'the server could not be reached');
+      return fixtureBody;
+    });
 
     manager = new MeetingManager(new InMemoryStore());
     const app = express();
@@ -1150,7 +1382,7 @@ describe('Meeting REST routes — import in OAuth mode', () => {
 
   afterEach(() => {
     restoreFetch();
-    globalThis.fetch = realFetch;
+    restorePublicFetch();
     if (originalClientId === undefined) delete process.env.GITHUB_CLIENT_ID;
     else process.env.GITHUB_CLIENT_ID = originalClientId;
   });

@@ -4,6 +4,7 @@ import session from 'express-session';
 import { createAuthRoutes } from './auth.js';
 import { mockAuth } from './mockAuth.js';
 import './session.js';
+import { RATE_LIMITS } from './rateLimit.js';
 
 /** Create a test app with session + auth routes. */
 function createTestApp() {
@@ -74,6 +75,50 @@ describe('Auth routes', () => {
       const res = await fetch(`${baseUrl}/auth/github?returnTo=%2F%5Cevil.com`, { redirect: 'manual' });
       expect(res.status).toBe(302);
       expect(res.headers.get('location')).toBe('/');
+    });
+
+    it('ignores an over-long returnTo', async () => {
+      const res = await fetch(`${baseUrl}/auth/github?returnTo=%2F${'a'.repeat(300)}`, { redirect: 'manual' });
+      expect(res.status).toBe(302);
+      expect(res.headers.get('location')).toBe('/');
+    });
+
+    it('never rate-limits the mock-auth branch', async () => {
+      for (let i = 0; i <= RATE_LIMITS.oauthStart.limit; i++) {
+        const res = await fetch(`${baseUrl}/auth/github`, { redirect: 'manual' });
+        expect(res.status).toBe(302);
+      }
+    });
+  });
+
+  describe('OAuth start rate limit', () => {
+    const original = process.env.GITHUB_CLIENT_ID;
+    beforeEach(() => {
+      process.env.GITHUB_CLIENT_ID = 'test-client-id';
+    });
+    afterEach(() => {
+      if (original === undefined) delete process.env.GITHUB_CLIENT_ID;
+      else process.env.GITHUB_CLIENT_ID = original;
+    });
+
+    it('limits how often one address can start a login, answering in plain text', async () => {
+      const { limit } = RATE_LIMITS.oauthStart;
+      for (let i = 0; i < limit; i++) {
+        expect((await fetch(`${baseUrl}/auth/github`, { redirect: 'manual' })).status).toBe(302);
+      }
+
+      const refused = await fetch(`${baseUrl}/auth/github`, { redirect: 'manual' });
+      expect(refused.status).toBe(429);
+      expect(refused.headers.get('content-type')).toMatch(/^text\/plain/);
+      expect(refused.headers.get('retry-after')).toBe(String(15 * 60));
+      expect(await refused.text()).toBe('Too many login attempts. Try again in 15 minutes.');
+    });
+
+    it('does not count requests for an unknown provider', async () => {
+      for (let i = 0; i <= RATE_LIMITS.oauthStart.limit; i++) {
+        expect((await fetch(`${baseUrl}/auth/nonesuch`, { redirect: 'manual' })).status).toBe(404);
+      }
+      expect((await fetch(`${baseUrl}/auth/github`, { redirect: 'manual' })).status).toBe(302);
     });
   });
 

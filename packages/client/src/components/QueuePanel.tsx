@@ -28,7 +28,7 @@ import {
 } from '@dnd-kit/sortable';
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
-import type { AgendaItem, PollRequest, QueueEntry, QueueEntryType } from '@tcq/shared';
+import type { AgendaItem, PollRequest, QueueEntry, QueueEntryType, QueueRestorePayload } from '@tcq/shared';
 
 import {
   QUEUE_ENTRY_TYPES,
@@ -40,9 +40,15 @@ import {
   normaliseGithubUsername,
   roundToMinutes,
   userKey,
+  utf8ByteLength,
+  MAX_CONCLUSION_LENGTH,
+  MAX_QUEUE_ENTRIES,
+  MAX_QUEUE_TOPIC_LENGTH,
+  MAX_SOCKET_MESSAGE_BYTES,
 } from '@tcq/shared';
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
+import { useToast } from '../contexts/ToastContext.js';
 import { useAdvanceAction } from '../hooks/useAdvanceAction.js';
 import { useNativeDialog } from '../hooks/useNativeDialog.js';
 import { usePollRequestGuard, POLL_REQUEST_COOLDOWN_REASON } from '../hooks/usePollRequestGuard.js';
@@ -365,6 +371,9 @@ export function QueuePanel({
   // Whether the restore queue textarea is open
   const [showRestore, setShowRestore] = useState(false);
   const [restoreText, setRestoreText] = useState('');
+  // Set while a restore awaits the server's answer.
+  const [restoring, setRestoring] = useState(false);
+  const { showToast } = useToast();
 
   // Restore Queue is chair-only and unavailable while no agenda item is
   // current. Deriving this (rather than clearing `showRestore`) means a panel
@@ -405,48 +414,55 @@ export function QueuePanel({
   }
 
   /**
-   * Parse the restore text and bulk-add entries to the queue.
-   * Each line should be "Type: topic" or "Type: topic (username)".
-   * When a username is present, the entry is added on behalf of that
-   * user (chair-only feature via the asUsername field).
+   * Restore the pasted queue in one `queue:restore`, which the server
+   * accepts or refuses as a whole. Only as many entries as the queue has
+   * room for are sent, and the paste stays open until the server accepts
+   * it, so a refused restore can be corrected and retried.
    */
   function handleRestoreQueue() {
-    if (!socket || !restoreText.trim()) return;
+    if (!socket || !meeting || !restoreText.trim() || restoring) return;
     // Defensive: the affordance is hidden in these states, but a concurrent
     // conclusion could land between render and click.
     if (notRunningReason) return;
 
-    const lines = restoreText.trim().split('\n');
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
-
-      // Parse "Type: topic" or "Type: topic (username)"
-      const colonIndex = trimmed.indexOf(':');
-      if (colonIndex === -1) continue;
-
-      const typeLabel = trimmed.slice(0, colonIndex).trim();
-      let rest = trimmed.slice(colonIndex + 1).trim();
-
-      // Extract trailing "(username)" if present. Copy writes either a bare
-      // GitHub handle or a `provider:accountId` key (for handle-less users);
-      // pass a key through verbatim, and only GitHub-normalise a bare handle.
-      let asUsername: string | undefined;
-      const parenMatch = rest.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
-      if (parenMatch) {
-        rest = parenMatch[1].trim();
-        const ref = parenMatch[2].trim();
-        asUsername = ref.includes(':') ? ref : normaliseGithubUsername(ref);
-      }
-
-      const type = parseEntryType(typeLabel);
-      if (!type || !rest) continue;
-
-      socket.emit('queue:add', { type, topic: rest, asUsername });
+    const parsed = parseRestoreText(restoreText);
+    if (parsed.length === 0) {
+      setRestoreText('');
+      setShowRestore(false);
+      return;
+    }
+    const room = Math.max(0, MAX_QUEUE_ENTRIES - meeting.queue.orderedIds.length);
+    if (room === 0) {
+      showToast({ message: `The queue is full (at most ${MAX_QUEUE_ENTRIES} entries).` });
+      return;
+    }
+    const payload: QueueRestorePayload = { entries: parsed.slice(0, room) };
+    // JSON overstates the size of the MessagePack the socket sends, so
+    // anything that passes this fits in one message.
+    if (utf8ByteLength(JSON.stringify(payload)) > MAX_SOCKET_MESSAGE_BYTES) {
+      showToast({ message: 'There is too much to restore at once. Restore the queue in smaller parts.' });
+      return;
+    }
+    const dropped = parsed.length - payload.entries.length;
+    if (dropped > 0) {
+      showToast({
+        variant: 'warning',
+        message:
+          `The queue only has room for ${room} more ${room === 1 ? 'entry' : 'entries'}, ` +
+          `so the last ${dropped === 1 ? 'one was' : `${dropped} were`} not restored.`,
+      });
     }
 
-    setRestoreText('');
-    setShowRestore(false);
+    setRestoring(true);
+    socket.emit('queue:restore', payload, (response) => {
+      setRestoring(false);
+      if (response.ok) {
+        setRestoreText('');
+        setShowRestore(false);
+      } else {
+        showToast({ message: response.error ?? 'The queue could not be restored.' });
+      }
+    });
   }
 
   /**
@@ -804,7 +820,7 @@ export function QueuePanel({
             />
             <button
               onClick={handleRestoreQueue}
-              disabled={!restoreText.trim()}
+              disabled={!restoreText.trim() || restoring}
               className="bg-teal-700 text-white px-4 py-1.5 rounded text-sm font-medium
                          enabled:hover:bg-teal-800 transition-colors cursor-pointer
                          disabled:opacity-50 disabled:cursor-not-allowed
@@ -900,6 +916,7 @@ export function QueuePanel({
               autoFocus
               value={conclusionDraft}
               onChange={(e) => setConclusionDraft(e.target.value)}
+              maxLength={MAX_CONCLUSION_LENGTH}
               onKeyDown={(e) => {
                 // Ctrl/Cmd+Enter submits the dialog — the chair can advance
                 // without leaving the keyboard. A bare Enter keeps inserting
@@ -1284,6 +1301,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
               // the default-for-type topic). Pencil-edits on already-saved
               // entries still require non-empty.
               required={!isPending}
+              maxLength={MAX_QUEUE_TOPIC_LENGTH}
               aria-label="Topic description"
               // Focus and select all text on mount so the user can
               // immediately start typing. (For pending entries the input
@@ -1419,6 +1437,37 @@ function parseEntryType(label: string): QueueEntryType | null {
     default:
       return null;
   }
+}
+
+/**
+ * Parse pasted Restore Queue text into entries. Each line is "Type: topic"
+ * or "Type: topic (author)"; any other line (including the "…and N more"
+ * that ends a long remaining-queue snapshot in the Log) is skipped. Copy
+ * writes the author as either a bare GitHub handle or a `provider:accountId`
+ * key (for handle-less users): a key is passed through verbatim, and only a
+ * bare handle is GitHub-normalised. An entry without an author is the
+ * restoring chair's own.
+ */
+function parseRestoreText(text: string): QueueRestorePayload['entries'] {
+  const entries: QueueRestorePayload['entries'] = [];
+  for (const line of text.split('\n')) {
+    const trimmed = line.trim();
+    const colonIndex = trimmed.indexOf(':');
+    if (colonIndex === -1) continue;
+
+    const type = parseEntryType(trimmed.slice(0, colonIndex).trim());
+    let topic = trimmed.slice(colonIndex + 1).trim();
+    let asUsername: string | undefined;
+    const parenMatch = topic.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+    if (parenMatch) {
+      topic = parenMatch[1].trim();
+      const ref = parenMatch[2].trim();
+      asUsername = ref.includes(':') ? ref : normaliseGithubUsername(ref);
+    }
+    if (!type || !topic) continue;
+    entries.push(asUsername === undefined ? { type, topic } : { type, topic, asUsername });
+  }
+  return entries;
 }
 
 /** Map a queue entry type to a Tailwind text colour class. */

@@ -1,5 +1,11 @@
 import type { DirectorySuggestion, MeetingState, User } from '@tcq/shared';
-import { placeholderUser } from '@tcq/shared';
+import {
+  placeholderUser,
+  MAX_AGENDA_ITEM_NAME_LENGTH,
+  MAX_PRESENTERS_PER_ITEM,
+  MAX_SESSION_NAME_LENGTH,
+  MAX_USER_HANDLE_LENGTH,
+} from '@tcq/shared';
 import { providerById } from './auth/registry.js';
 import type { MeetingManager } from './meetings.js';
 import type { ParsedAgendaImportEntry } from './parseAgendaImport.js';
@@ -15,6 +21,61 @@ export function mapImportedPresenters(names: string[], resolvedPresenters: Map<s
     const hit = resolvedPresenters.get(name.trim().toLowerCase());
     return hit ? hit.user : placeholderUser(name);
   });
+}
+
+/** How many characters of an entry's name `importLimitError` quotes. */
+const NAME_PREVIEW_LENGTH = 40;
+
+/**
+ * Why a parsed import breaks one of the limits the socket schemas apply to
+ * agenda items and sessions added by hand, naming the first offending
+ * entry by its position in the document, or null if none does. Imports
+ * bypass those schemas, so both import routes check this before adding
+ * anything.
+ */
+export function importLimitError(entries: ParsedAgendaImportEntry[]): string | null {
+  for (const [index, entry] of entries.entries()) {
+    const preview =
+      entry.name.length > NAME_PREVIEW_LENGTH ? `${entry.name.slice(0, NAME_PREVIEW_LENGTH)}…` : entry.name;
+    const which = `Entry ${index + 1} (“${preview}”)`;
+    const maxName = entry.kind === 'session' ? MAX_SESSION_NAME_LENGTH : MAX_AGENDA_ITEM_NAME_LENGTH;
+    if (entry.name.length > maxName) {
+      return `${which} has a name longer than ${maxName.toLocaleString('en-US')} characters`;
+    }
+    if (entry.kind !== 'item') continue;
+    if (entry.presenters.length > MAX_PRESENTERS_PER_ITEM) {
+      return `${which} has more than ${MAX_PRESENTERS_PER_ITEM} presenters`;
+    }
+    if (entry.presenters.some((name) => name.length > MAX_USER_HANDLE_LENGTH)) {
+      return `${which} has a presenter name longer than ${MAX_USER_HANDLE_LENGTH} characters`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Roughly how many bytes `entries` will add to a meeting's serialised
+ * state: their own JSON plus an allowance per entry for the ids, keys, and
+ * user records the agenda adds around them. Used against the meeting's
+ * size budget, which leaves room for estimates like this to fall short.
+ */
+export function estimateImportBytes(entries: ParsedAgendaImportEntry[]): number {
+  const PER_ENTRY_OVERHEAD_BYTES = 200;
+  return Buffer.byteLength(JSON.stringify(entries)) + entries.length * PER_ENTRY_OVERHEAD_BYTES;
+}
+
+/**
+ * The users an import will record in the meeting, for its capacity check:
+ * the presenters each item will be given once `resolvedPresenters` is
+ * applied.
+ */
+export function importedUsers(
+  entries: ParsedAgendaImportEntry[],
+  resolvedPresenters: Map<string, DirectorySuggestion>,
+): User[] {
+  return entries.flatMap((entry) =>
+    entry.kind === 'item' ? mapImportedPresenters(entry.presenters, resolvedPresenters) : [],
+  );
 }
 
 /**

@@ -12,6 +12,7 @@ import { useSocket } from '../contexts/SocketContext.js';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { UserCombobox, toUserSelection, type SelectedUser } from './UserCombobox.js';
 import { inputValidation } from '../lib/inputStyles.js';
+import { MAX_AGENDA_ITEM_NAME_LENGTH, MAX_PRESENTERS_PER_ITEM } from '@tcq/shared';
 
 interface AgendaFormProps {
   onCancel: () => void;
@@ -68,6 +69,7 @@ export function AgendaForm({ onCancel, onSubmit }: AgendaFormProps) {
             value={name}
             onChange={(e) => setName(e.target.value)}
             required
+            maxLength={MAX_AGENDA_ITEM_NAME_LENGTH}
             className={`w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-1.5 text-sm
                        dark:bg-stone-700 dark:text-stone-100
                        focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 ${inputValidation}`}
@@ -81,6 +83,7 @@ export function AgendaForm({ onCancel, onSubmit }: AgendaFormProps) {
             mode="multi"
             values={presenters}
             onChange={setPresenters}
+            maxValues={MAX_PRESENTERS_PER_ITEM}
             meetingId={meeting?.id}
             ariaLabel="Presenters"
             placeholder="username"

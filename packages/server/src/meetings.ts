@@ -15,6 +15,9 @@ import type {
 import {
   MS_PER_MINUTE,
   QUEUE_ENTRY_PRIORITY,
+  MAX_AGENDA_ENTRIES,
+  MAX_QUEUE_ENTRIES,
+  MAX_QUEUE_ENTRIES_PER_USER,
   isAgendaItem,
   userKey,
   isLegacyMeeting,
@@ -24,7 +27,7 @@ import {
 } from '@tcq/shared';
 import type { MeetingStore } from './store.js';
 import { generateMeetingId } from './meetingId.js';
-import { info, notice, error as logError, serialiseError } from './logger.js';
+import { info, notice, warning, error as logError, serialiseError } from './logger.js';
 import { recordUser } from './knownUsers.js';
 
 /**
@@ -91,6 +94,47 @@ function upgradeAgendaDurations(meeting: MeetingState): boolean {
 const MEETING_EXPIRY_MS = 90 * 24 * 60 * 60 * 1000; // 90 days
 
 /**
+ * The most user records a meeting's `users` map may hold before chair
+ * actions that would record someone new — adding chairs or presenters, or
+ * restoring queue entries on others' behalf — are refused. Joining is never
+ * refused. Each record's fields are indexed by Firestore, so this also keeps
+ * the meeting document well inside Firestore's 40,000 index entries.
+ */
+export const MAX_MEETING_USERS = 2_000;
+
+/** The most log entries a meeting keeps; later entries are dropped. */
+export const MAX_LOG_ENTRIES = 15_000;
+
+/**
+ * The serialised size beyond which a meeting refuses to grow (see
+ * `isOverSizeBudget`). Firestore rejects documents over 1 MiB, and a single
+ * inbound message (at most `MAX_SOCKET_MESSAGE_BYTES`) can take a meeting
+ * past the budget before the next check, so the budget leaves room for one.
+ * UTF-8 JSON overstates Firestore's own size measure, so this errs on the
+ * safe side.
+ */
+export const MEETING_SIZE_BUDGET_BYTES = 800 * 1024;
+
+/**
+ * A proposed addition to a meeting, for `MeetingManager.capacityError`.
+ * Every field is optional; only the limits relevant to the fields given
+ * are checked.
+ */
+export interface CapacityChange {
+  /** Agenda entries (items or sessions) about to be added. */
+  agendaEntries?: number;
+  /** Queue entries about to be added. */
+  queueEntries?: number;
+  /**
+   * The non-chair adding `queueEntries` for themselves, whose own entries
+   * are also capped. Omitted for chairs, who add on others' behalf.
+   */
+  queueOwner?: UserKey;
+  /** Users about to be recorded in the meeting's `users` map. */
+  users?: User[];
+}
+
+/**
  * `Omit` distributed over a discriminated union. Plain `Omit<LogEntry, 'id'>`
  * collapses to the shared keys only (just `timestamp`) because TS computes
  * `keyof T` against the union, losing per-variant fields. The conditional
@@ -122,6 +166,9 @@ export class MeetingManager {
 
   /** Tracks which meetings have unsaved changes. */
   private dirty = new Set<string>();
+
+  /** Meetings whose log has reached `MAX_LOG_ENTRIES` and been reported. */
+  private fullLogsReported = new Set<string>();
 
   /**
    * Most recent periodic-sync wall-clock time (ISO) where the sweep
@@ -317,6 +364,7 @@ export class MeetingManager {
     this.meetings.delete(id);
     this.logs.delete(id);
     this.dirty.delete(id);
+    this.fullLogsReported.delete(id);
     await this.store.remove(id);
   }
 
@@ -378,15 +426,26 @@ export class MeetingManager {
    * next process restart. Persistence errors are logged but don't fail
    * the in-memory append: a brief Firestore outage shouldn't break the
    * user-facing flow, mirroring how `sync` swallows write failures.
+   *
+   * Once a meeting's log holds `MAX_LOG_ENTRIES`, further entries are
+   * dropped (returning null, as for a missing meeting) and a warning is
+   * logged once.
    */
   async appendLog(meetingId: string, entry: LogEntryInput): Promise<LogEntry | null> {
     if (!this.meetings.has(meetingId)) return null;
-    const stored = { ...entry, id: randomUUID() } as LogEntry;
     let log = this.logs.get(meetingId);
     if (!log) {
       log = [];
       this.logs.set(meetingId, log);
     }
+    if (log.length >= MAX_LOG_ENTRIES) {
+      if (!this.fullLogsReported.has(meetingId)) {
+        this.fullLogsReported.add(meetingId);
+        warning('meeting_log_full', { meetingId, limit: MAX_LOG_ENTRIES });
+      }
+      return null;
+    }
+    const stored = { ...entry, id: randomUUID() } as LogEntry;
     log.push(stored);
     try {
       await this.store.appendLog(meetingId, stored);
@@ -443,6 +502,68 @@ export class MeetingManager {
     this.dirty.add(id);
   }
 
+  // -- Limits --
+
+  /**
+   * Why `change` would take a meeting past one of its count limits, as a
+   * user-facing message, or null if it wouldn't (or the meeting doesn't
+   * exist). Callers check this before mutating, alongside their authority
+   * checks: socket handlers for single additions, and the import and
+   * restore paths for bulk ones, which are accepted or refused whole.
+   */
+  capacityError(meetingId: string, change: CapacityChange): string | null {
+    const meeting = this.meetings.get(meetingId);
+    if (!meeting) return null;
+
+    const { agendaEntries = 0, queueEntries = 0 } = change;
+    if (agendaEntries > 0 && meeting.agenda.length + agendaEntries > MAX_AGENDA_ENTRIES) {
+      return `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries`;
+    }
+    if (queueEntries > 0) {
+      if (meeting.queue.orderedIds.length + queueEntries > MAX_QUEUE_ENTRIES) {
+        return `The queue can have at most ${MAX_QUEUE_ENTRIES} entries`;
+      }
+      if (change.queueOwner !== undefined) {
+        let own = 0;
+        for (const id of meeting.queue.orderedIds) {
+          if (meeting.queue.entries[id]?.userId === change.queueOwner) own++;
+        }
+        if (own + queueEntries > MAX_QUEUE_ENTRIES_PER_USER) {
+          return `You can have at most ${MAX_QUEUE_ENTRIES_PER_USER} entries in the queue`;
+        }
+      }
+    }
+    if (change.users && change.users.length > 0) {
+      const newcomers = new Set(change.users.map(userKey).filter((key) => !(key in meeting.users)));
+      if (Object.keys(meeting.users).length + newcomers.size > MAX_MEETING_USERS) {
+        return `A meeting can involve at most ${MAX_MEETING_USERS.toLocaleString('en-US')} people`;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * The meeting's size as UTF-8 JSON, which approximates (and slightly
+   * overstates) the size of its stored Firestore document. 0 for an
+   * unknown meeting.
+   */
+  serializedSize(meetingId: string): number {
+    const meeting = this.meetings.get(meetingId);
+    return meeting ? Buffer.byteLength(JSON.stringify(meeting)) : 0;
+  }
+
+  /**
+   * Whether a meeting has outgrown `MEETING_SIZE_BUDGET_BYTES`, or would
+   * once `additionalBytes` more were added. Actions that add content check
+   * this first and are refused while it holds; deletions and advances are
+   * not, so an oversized meeting can always be cleaned up. Computed on
+   * demand rather than cached: only content-adding actions, which are
+   * rate-limited, pay for it, and there is no cache to go stale.
+   */
+  isOverSizeBudget(meetingId: string, additionalBytes = 0): boolean {
+    return this.serializedSize(meetingId) + additionalBytes > MEETING_SIZE_BUDGET_BYTES;
+  }
+
   /**
    * Check whether a user is a chair for a given meeting.
    * Returns false if the meeting doesn't exist.
@@ -464,7 +585,7 @@ export class MeetingManager {
     const meeting = this.meetings.get(meetingId);
     if (!meeting) return false;
 
-    meeting.chairIds = chairs.map((c) => ensureUser(meeting, c));
+    meeting.chairIds = dedupeKeys(chairs.map((c) => ensureUser(meeting, c)));
     this.markDirty(meetingId);
     return true;
   }
@@ -1247,37 +1368,53 @@ export class MeetingManager {
   }
 
   /**
-   * Write all dirty meetings to the persistent store.
-   * Called periodically and after significant events.
+   * Write all dirty meetings to the persistent store. Called periodically.
    *
-   * Returns the number of meetings written, so callers (the periodic
-   * timer) can skip emitting a log entry when there was nothing to do.
+   * Each meeting's save succeeds or fails on its own: a meeting that can't
+   * be written (say, one Firestore rejects) stays dirty and is retried on
+   * the next sync, without holding back the others. Returns how many
+   * meetings were written, so the periodic timer can skip its log line when
+   * there was nothing to do, and which ones failed.
    */
-  async sync(): Promise<number> {
-    const promises: Promise<void>[] = [];
+  async sync(): Promise<{ saved: number; failures: { meetingId: string; error: unknown }[] }> {
+    // Clear the dirty marks before the saves start, so that a mutation
+    // landing while a save is in flight marks its meeting dirty again
+    // rather than being lost when the save completes.
+    const ids = [...this.dirty];
+    this.dirty.clear();
 
-    for (const id of this.dirty) {
-      const meeting = this.meetings.get(id);
-      if (meeting) {
-        promises.push(this.store.save(meeting));
-      }
+    const saves: { meetingId: string; promise: Promise<void> }[] = [];
+    for (const meetingId of ids) {
+      const meeting = this.meetings.get(meetingId);
+      if (meeting) saves.push({ meetingId, promise: this.store.save(meeting) });
     }
 
-    await Promise.all(promises);
-    const count = promises.length;
-    this.dirty.clear();
-    return count;
+    const results = await Promise.allSettled(saves.map((save) => save.promise));
+    const failures: { meetingId: string; error: unknown }[] = [];
+    results.forEach((result, i) => {
+      if (result.status === 'fulfilled') return;
+      const { meetingId } = saves[i];
+      this.dirty.add(meetingId);
+      failures.push({ meetingId, error: result.reason });
+    });
+    return { saved: saves.length - failures.length, failures };
   }
 
   /**
    * Persist a single meeting immediately (for high-value mutations
-   * like agenda advancement or speaker changes).
+   * like agenda advancement or speaker changes). On failure the meeting
+   * stays dirty for the next periodic sync, and the error is rethrown.
    */
   async syncOne(id: string): Promise<void> {
     const meeting = this.meetings.get(id);
-    if (meeting) {
+    if (!meeting) return;
+    // As in `sync`: clear the mark first so concurrent changes re-mark it.
+    this.dirty.delete(id);
+    try {
       await this.store.save(meeting);
-      this.dirty.delete(id);
+    } catch (err) {
+      this.dirty.add(id);
+      throw err;
     }
   }
 
@@ -1289,16 +1426,21 @@ export class MeetingManager {
     const timer = setInterval(() => {
       const start = process.hrtime.bigint();
       this.sync()
-        .then((count) => {
+        .then(({ saved, failures }) => {
           // A no-op sweep (nothing dirty) is not a "success" worth
           // surfacing: it doesn't prove the store is reachable, and it
           // would mask an outage by repeatedly bumping the timestamp on
           // an idle server. Same gate suppresses the log line — otherwise
           // we'd emit a no-op every 30 s.
-          if (count > 0) {
+          if (saved > 0) {
             this.lastSyncSucceededAt = new Date().toISOString();
             const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
-            info('periodic_sync_completed', { count, durationMs });
+            info('periodic_sync_completed', { count: saved, durationMs });
+          }
+          for (const { meetingId, error } of failures) {
+            this.lastSyncFailedAt = new Date().toISOString();
+            this.lastSyncError = error instanceof Error ? error.message : String(error);
+            logError('periodic_sync_failed', { meetingId, error: serialiseError(error) });
           }
         })
         .catch((err) => {

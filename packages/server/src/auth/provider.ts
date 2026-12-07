@@ -19,6 +19,13 @@ import type { User, DirectorySuggestion } from '@tcq/shared';
 import type { MeetingState } from '@tcq/shared';
 import type { SessionUser } from '../session.js';
 
+/**
+ * How long any single request to a provider's API may take. Every provider
+ * call passes `AbortSignal.timeout(PROVIDER_TIMEOUT_MS)`, so a slow or
+ * hung provider can't hold a login, lookup, or directory refresh open.
+ */
+export const PROVIDER_TIMEOUT_MS = 10_000;
+
 /** Result of a successful OAuth callback: the resolved user plus, optionally,
  *  a server-held access token for later calls on the user's behalf. */
 export interface OAuthProfile {

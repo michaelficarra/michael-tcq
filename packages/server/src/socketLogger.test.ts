@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { MeetingState, AgendaItem, Session, QueueEntry, CurrentTopic, CurrentSpeaker } from '@tcq/shared';
 import { MS_PER_MINUTE, userKey } from '@tcq/shared';
 import { githubUser } from './auth/githubUser.js';
-import { denormalisePayload, attributionFields } from './socketLogger.js';
+import { denormalisePayload, attributionFields, truncateForLog } from './socketLogger.js';
 
 function makeMeeting(): MeetingState {
   const alice = githubUser({ id: 1, login: 'alice' });
@@ -118,6 +118,26 @@ describe('denormalisePayload', () => {
     });
   });
 
+  it('replaces each queue:restore author ref with the known user', () => {
+    const meeting = makeMeeting();
+    const out = denormalisePayload(
+      'queue:restore',
+      {
+        entries: [
+          { type: 'topic', topic: 'Known', asUsername: 'alice' },
+          { type: 'topic', topic: 'Unknown', asUsername: 'stranger' },
+          { type: 'topic', topic: 'Own' },
+        ],
+      },
+      meeting,
+    ) as { entries: unknown[] };
+    expect(out.entries).toEqual([
+      { type: 'topic', topic: 'Known', asUsername: githubUser({ id: 1, login: 'alice' }) },
+      { type: 'topic', topic: 'Unknown', asUsername: 'stranger' },
+      { type: 'topic', topic: 'Own' },
+    ]);
+  });
+
   it('replaces meeting:nextAgendaItem currentAgendaItemId with the agenda item', () => {
     const meeting = makeMeeting();
     const out = denormalisePayload('meeting:nextAgendaItem', { currentAgendaItemId: 'item-1' }, meeting) as {
@@ -141,6 +161,42 @@ describe('denormalisePayload', () => {
     const meeting = makeMeeting();
     const out = denormalisePayload('join', 'meeting-x', meeting);
     expect(out).toBe('meeting-x');
+  });
+});
+
+describe('truncateForLog', () => {
+  it('leaves small values unchanged', () => {
+    const value = { name: 'Item', presenters: [{ handle: 'alice' }], durationMs: 5, done: false, note: null };
+    expect(truncateForLog(value)).toEqual(value);
+  });
+
+  it('shortens long strings, saying how much was cut', () => {
+    expect(truncateForLog('x'.repeat(1_200))).toBe(`${'x'.repeat(500)}… [700 more characters]`);
+  });
+
+  it('shortens long arrays, saying how many elements were cut', () => {
+    const out = truncateForLog(Array.from({ length: 80 }, (_, i) => i)) as unknown[];
+    expect(out).toHaveLength(51);
+    expect(out[49]).toBe(49);
+    expect(out[50]).toBe('… [30 more elements]');
+  });
+
+  it('applies at every depth', () => {
+    const out = truncateForLog({ entries: [{ topic: 'y'.repeat(600) }] });
+    expect(out).toEqual({ entries: [{ topic: `${'y'.repeat(500)}… [100 more characters]` }] });
+  });
+
+  it('stops descending into deeply nested values', () => {
+    let nested: unknown = 'bottom';
+    for (let i = 0; i < 100_000; i++) nested = [nested];
+    let out = truncateForLog(nested);
+    let depth = 0;
+    while (Array.isArray(out)) {
+      out = out[0];
+      depth++;
+    }
+    expect(depth).toBeLessThan(20);
+    expect(out).toBe('[nested too deeply]');
   });
 });
 
