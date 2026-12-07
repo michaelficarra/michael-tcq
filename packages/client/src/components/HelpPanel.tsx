@@ -6,6 +6,8 @@
  * to chair a meeting); the meeting page passes the result of `useIsChair()`.
  */
 
+import { EomPill } from './EomPill.js';
+
 export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: boolean; hidden?: boolean }) {
   // When hidden (not the active tab), render only the empty tabpanel shell —
   // the stable DOM root is enough to avoid tab-switch mount/unmount races
@@ -87,6 +89,11 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
           highlighted with a red border and background to reflect their urgency. A chair may close the queue at any time
           to stop accepting new entries — when this happens, the entry type buttons will be disabled. You will be able
           to add entries again once the chair reopens the queue or advances to the next agenda item.
+        </p>
+        <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
+          If you want something on the record but don't need to speak, end your topic with <strong>EOM</strong> (end of
+          message), as in "+1 for Stage 1 (EOM)". TCQ replaces the marker with an <EomPill /> label so the chair knows
+          to read your topic out and move on. Edit the entry and delete "(EOM)" if you change your mind.
         </p>
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
           While no agenda item is being discussed — before the meeting starts, and once it has concluded —{' '}

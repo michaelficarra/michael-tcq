@@ -9,10 +9,11 @@
 
 import { useMemo } from 'react';
 import type { LogEntry, MeetingState, TopicSpeaker, User } from '@tcq/shared';
-import { QUEUE_ENTRY_LABELS, formatDuration as formatDurationParts } from '@tcq/shared';
+import { QUEUE_ENTRY_LABELS, formatDuration as formatDurationParts, withEomMarker } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useMeetingLog } from '../hooks/useMeetingLog.js';
 import { UserBadge } from './UserBadge.js';
+import { EomPill } from './EomPill.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { RelativeTime as SharedRelativeTime } from '../lib/RelativeTime.js';
 import { downloadFile } from '../lib/download.js';
@@ -72,6 +73,7 @@ function SpeakerRow({ speaker, users }: { speaker: TopicSpeaker; users: Record<s
     <div className="flex items-start gap-2 py-1 pl-4 border-l-2 border-stone-200 dark:border-stone-700">
       <span className="text-xs text-stone-600 dark:text-stone-300 shrink-0">{label}:</span>
       <span className="text-sm text-stone-600 dark:text-stone-300">
+        {speaker.eom && <EomPill className="mr-1.5" />}
         <InlineMarkdown>{speaker.topic}</InlineMarkdown>
       </span>
       {speaker.duration !== undefined && (
@@ -193,6 +195,7 @@ function TopicDiscussedEntry({
         <div className="flex items-center gap-2 flex-wrap">
           <RelativeTime timestamp={entry.timestamp} />
           <span className="text-sm text-stone-600 dark:text-stone-300">
+            {speaker.eom && <EomPill className="mr-1.5" />}
             <InlineMarkdown>{entry.topicName}</InlineMarkdown>
           </span>
           <span className="text-xs text-stone-600 dark:text-stone-300">{formatDuration(entry.duration)}</span>
@@ -215,6 +218,7 @@ function TopicDiscussedEntry({
       <div className="flex items-center gap-2 flex-wrap">
         <RelativeTime timestamp={entry.timestamp} />
         <span className="text-sm text-stone-600 dark:text-stone-300">
+          {firstSpeaker.eom && <EomPill className="mr-1.5" />}
           <InlineMarkdown>{entry.topicName}</InlineMarkdown>
         </span>
         <span className="text-xs text-stone-600 dark:text-stone-300">{formatDuration(entry.duration)}</span>
@@ -307,6 +311,7 @@ function CurrentTopicGroup({ speakers, users }: { speakers: TopicSpeaker[]; user
         <div className="flex items-center gap-2 flex-wrap">
           <RelativeTime timestamp={speaker.startTime} />
           <span className="text-sm text-stone-600 dark:text-stone-300">
+            {speaker.eom && <EomPill className="mr-1.5" />}
             <InlineMarkdown>{speaker.topic}</InlineMarkdown>
           </span>
           <span className="text-xs text-teal-500 font-medium">ongoing</span>
@@ -328,6 +333,7 @@ function CurrentTopicGroup({ speakers, users }: { speakers: TopicSpeaker[]; user
       <div className="flex items-center gap-2 flex-wrap">
         <RelativeTime timestamp={speakers[0].startTime} />
         <span className="text-sm text-stone-600 dark:text-stone-300">
+          {speakers[0].eom && <EomPill className="mr-1.5" />}
           <InlineMarkdown>{speakers[0].topic}</InlineMarkdown>
         </span>
         <span className="text-xs text-teal-500 font-medium">ongoing</span>
@@ -388,11 +394,13 @@ function serialiseSpeakers(speakers: TopicSpeaker[], users: Record<string, User>
   const first = speakers[0];
   const durationStr = first.duration !== undefined ? ` (${formatDuration(first.duration)})` : ' (ongoing)';
   lines.push(
-    `- **${QUEUE_ENTRY_LABELS[first.type]}:** ${first.topic}${durationStr} — ${userName(users, first.userId)}`,
+    `- **${QUEUE_ENTRY_LABELS[first.type]}:** ${withEomMarker(first.topic, first.eom)}${durationStr} — ${userName(users, first.userId)}`,
   );
   for (const s of speakers.slice(1)) {
     const dur = s.duration !== undefined ? ` (${formatDuration(s.duration)})` : ' (ongoing)';
-    lines.push(`  - **${QUEUE_ENTRY_LABELS[s.type]}:** ${s.topic}${dur} — ${userName(users, s.userId)}`);
+    lines.push(
+      `  - **${QUEUE_ENTRY_LABELS[s.type]}:** ${withEomMarker(s.topic, s.eom)}${dur} — ${userName(users, s.userId)}`,
+    );
   }
   return lines.join('\n');
 }

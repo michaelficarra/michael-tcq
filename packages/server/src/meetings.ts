@@ -24,6 +24,7 @@ import {
   upgradeMeeting,
   upgradeLog,
   buildKeyRemap,
+  splitEomMarker,
 } from '@tcq/shared';
 import type { MeetingStore } from './store.js';
 import { generateMeetingId } from './meetingId.js';
@@ -973,6 +974,10 @@ export class MeetingManager {
    * correct position based on type priority (point-of-order > question >
    * reply > topic). Within the same type, entries are ordered FIFO.
    *
+   * An EOM marker in `topic` is stripped and recorded as the entry's `eom`
+   * flag instead. Every way of adding an entry (a typed topic, a saved
+   * topic, Restore Queue) comes through here, so they all agree on it.
+   *
    * Returns the created entry, or null if the meeting doesn't exist.
    */
   addQueueEntry(
@@ -985,16 +990,17 @@ export class MeetingManager {
     const meeting = this.meetings.get(meetingId);
     if (!meeting) return null;
 
-    // `pending` is only stamped when true so non-pending entries (the
-    // overwhelming majority — chair restore, advance-prepend, all tests)
-    // serialise without the field. Existing entries persisted before this
-    // change therefore round-trip unchanged.
+    // `pending` and `eom` are only stamped when true so most entries
+    // serialise without them, and entries persisted before either field
+    // existed round-trip unchanged.
+    const { topic: strippedTopic, eom } = splitEomMarker(topic);
     const entry: QueueEntry = {
       id: randomUUID(),
       type,
-      topic,
+      topic: strippedTopic,
       userId: ensureUser(meeting, user),
       ...(pending ? { pending: true } : {}),
+      ...(eom ? { eom: true } : {}),
     };
 
     meeting.queue.entries[entry.id] = entry;
@@ -1020,10 +1026,12 @@ export class MeetingManager {
 
   /**
    * Edit an existing queue entry. Only the provided fields are updated;
-   * omitted fields are left unchanged. If the entry was in the
-   * "pending initial-edit" state, that flag is cleared too — editing a
-   * pending entry's topic constitutes finalising the composition.
-   * Returns true if the entry was found and updated.
+   * omitted fields are left unchanged. A new topic re-derives the entry's
+   * `eom` flag from its markers, as `addQueueEntry` does, so removing the
+   * marker clears the flag; a type-only edit leaves the flag alone. If the
+   * entry was in the "pending initial-edit" state, that flag is cleared too
+   * — editing a pending entry's topic constitutes finalising the
+   * composition. Returns true if the entry was found and updated.
    */
   editQueueEntry(meetingId: string, entryId: string, updates: { topic?: string; type?: QueueEntryType }): boolean {
     const meeting = this.meetings.get(meetingId);
@@ -1032,7 +1040,12 @@ export class MeetingManager {
     const entry = meeting.queue.entries[entryId];
     if (!entry) return false;
 
-    if (updates.topic !== undefined) entry.topic = updates.topic;
+    if (updates.topic !== undefined) {
+      const { topic, eom } = splitEomMarker(updates.topic);
+      entry.topic = topic;
+      if (eom) entry.eom = true;
+      else delete entry.eom;
+    }
     if (updates.type !== undefined) entry.type = updates.type;
     if (entry.pending) delete entry.pending;
 
@@ -1105,10 +1118,12 @@ export class MeetingManager {
     delete meeting.queue.entries[entryId];
 
     const now = new Date().toISOString();
+    const eom = entry.eom ? { eom: true } : {};
     const speaker: CurrentSpeaker = {
       id: entryId,
       type: entry.type,
       topic: entry.topic,
+      ...eom,
       userId: entry.userId,
       source: 'queue',
       startTime: now,
@@ -1122,6 +1137,7 @@ export class MeetingManager {
         speakerId: speaker.id,
         userId: entry.userId,
         topic: entry.topic,
+        ...eom,
         startTime: now,
       };
     }

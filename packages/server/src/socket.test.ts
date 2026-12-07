@@ -897,6 +897,22 @@ describe('Socket.IO integration', () => {
       expect(state.users[entry.userId].handle).toBe('testuser');
     });
 
+    it('strips an EOM marker from the topic and flags the entry', async () => {
+      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
+      const meeting = createRunningMeeting([owner]);
+      const client = await joinMeeting(meeting.id);
+
+      const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
+      // The schema escapes the unrecognised tag to `\<eom>` before the
+      // manager sees it, so this covers the sanitised form.
+      client.emit('queue:add', { type: 'topic', topic: '+1 <eom>' });
+      const state = await statePromise;
+
+      const entry = state.queue.entries[state.queue.orderedIds[0]];
+      expect(entry.topic).toBe('+1');
+      expect(entry.eom).toBe(true);
+    });
+
     it("refuses an entry on someone else's behalf, which is what queue:restore is for", async () => {
       const chair = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
       const meeting = createRunningMeeting([chair]);
@@ -1098,6 +1114,22 @@ describe('Socket.IO integration', () => {
         ['Mine', 'testuser'],
       ]);
       expect(ctx.meetingManager.get(meeting.id)!.queue.entries).not.toHaveProperty('pending');
+    });
+
+    it('flags restored entries whose topics end in an EOM marker', async () => {
+      const meeting = createRunningMeeting([CHAIR]);
+      const client = await joinMeeting(meeting.id);
+
+      await restoreQueue(client, [
+        { type: 'topic', topic: 'Support (EOM)', asUsername: 'alice' },
+        { type: 'topic', topic: 'Needs discussion', asUsername: 'bob' },
+      ]);
+
+      const restored = ctx.meetingManager.get(meeting.id)!.queue;
+      const [eomEntry, plainEntry] = restored.orderedIds.map((id) => restored.entries[id]);
+      expect(eomEntry).toMatchObject({ topic: 'Support', eom: true });
+      expect(plainEntry.topic).toBe('Needs discussion');
+      expect(plainEntry).not.toHaveProperty('eom');
     });
 
     it('broadcasts the restored queue as one full-state update rather than a delta per entry', async () => {
@@ -2967,6 +2999,28 @@ describe('Socket.IO integration', () => {
       expect(state.current.topicSpeakers[0].topic).toBe('My topic');
     });
 
+    it("records an EOM entry's flag on its speaker turn", async () => {
+      const meeting = ctx.meetingManager.create([owner]);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Item', [owner]);
+
+      const client = await joinMeeting(meeting.id);
+
+      let statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('meeting:nextAgendaItem', { currentAgendaItemId: meeting.current.agendaItemId ?? null }, () => {});
+      await statePromise;
+
+      statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('queue:add', { type: 'topic', topic: '+1 for Stage 1 (EOM)' });
+      let state = await statePromise;
+
+      statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('queue:next', { currentSpeakerEntryId: state.current.speaker?.id ?? null }, () => {});
+      state = await statePromise;
+
+      expect(state.current.topicSpeakers).toHaveLength(1);
+      expect(state.current.topicSpeakers[0]).toMatchObject({ topic: '+1 for Stage 1', eom: true });
+    });
+
     it('nests replies under the current topic group', async () => {
       const meeting = ctx.meetingManager.create([owner]);
       ctx.meetingManager.addAgendaItem(meeting.id, 'Item', [owner]);
@@ -3093,6 +3147,31 @@ describe('Socket.IO integration', () => {
         expect(finished.remainingQueue).toContain('Leftover topic');
         expect(finished.remainingQueue).toContain('testuser');
       }
+    });
+
+    it('writes the EOM marker back into remainingQueue', async () => {
+      const meeting = ctx.meetingManager.create([owner]);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'First', [owner]);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Second', [owner]);
+
+      const client = await joinMeeting(meeting.id);
+
+      let statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('meeting:nextAgendaItem', { currentAgendaItemId: meeting.current.agendaItemId ?? null }, () => {});
+      await statePromise;
+
+      statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('queue:add', { type: 'topic', topic: '<end> Leftover support </end>' });
+      const state = await statePromise;
+
+      statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('meeting:nextAgendaItem', { currentAgendaItemId: state.current.agendaItemId ?? null }, () => {});
+      await statePromise;
+
+      const finished = ctx.meetingManager.getLog(meeting.id).find((e) => e.type === 'agenda-item-finished');
+      expect(finished?.type === 'agenda-item-finished' && finished.remainingQueue).toBe(
+        'New Topic: Leftover support (EOM) (testuser)',
+      );
     });
 
     it('serialises a handle-less author in remainingQueue as the full provider key', async () => {
@@ -3980,13 +4059,13 @@ describe('Socket.IO integration', () => {
 
       // --- queue:added (second, for reorder later) ---
       await runStep('queue:added (2)', driver, surrogate, meeting.id, () => {
-        driver.emit('queue:add', { type: 'topic', topic: 'Another topic' });
+        driver.emit('queue:add', { type: 'topic', topic: 'Another topic <EOM>' });
       });
       queueIds.push(ctx.meetingManager.get(meeting.id)!.queue.orderedIds.at(-1)!);
 
       // --- queue:edited ---
       await runStep('queue:edited', driver, surrogate, meeting.id, () => {
-        driver.emit('queue:edit', { id: queueIds[0], topic: 'My topic (edited)' });
+        driver.emit('queue:edit', { id: queueIds[0], topic: 'My topic (edited) (EOM)' });
       });
 
       // --- queue:reordered ---

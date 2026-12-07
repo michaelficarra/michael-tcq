@@ -35,6 +35,7 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
     { as: 'hax', topic: 'Coordination with the HTML spec for integration points' },
     { as: 'rkirsling', topic: 'Benchmark data from our engine prototype shows a 15% regression' },
     { as: 'domenic', topic: 'I would like to see test262 tests before we advance' },
+    { as: 'ljharb', topic: '+1 for Stage 2.7 <EOM>' },
     {
       as: 'shvaikalesh',
       topic: 'Should the static method live on the constructor or a namespace?',
@@ -44,7 +45,7 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
 });
 
 try {
-  await runScreenshot('queue-participant', { viewport: { width: 800, height: 640 } }, async ({ page, switchUser }) => {
+  await runScreenshot('queue-participant', { viewport: { width: 800, height: 700 } }, async ({ page, switchUser }) => {
     await page.goto(`${clientUrl}/`);
     await switchUser('domenic');
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#queue`);

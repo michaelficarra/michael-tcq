@@ -309,6 +309,47 @@ test.describe('Queue Editing', () => {
 });
 
 // ---------------------------------------------------------------------------
+// EOM Entries
+// ---------------------------------------------------------------------------
+
+test.describe('EOM Entries', () => {
+  // Installed before setupStartedMeeting navigates; see "Copy Queue confirmation".
+  test.beforeEach(async ({ page }) => {
+    await installClipboardMock(page);
+    await setupStartedMeeting(page);
+  });
+
+  test('an EOM marker is shown as a pill, and editing it away makes the entry ordinary', async ({ page }) => {
+    await addQueueEntry(page, 'New Topic', '+1 <EOM>');
+
+    const item = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').first();
+    await expect(item.getByTitle(/end of message/i)).toBeVisible();
+    await expect(item.getByText('+1', { exact: true })).toBeVisible();
+    await expect(item).not.toContainText('<EOM>');
+
+    // The editor shows the marker as text; deleting it clears EOM.
+    await item.getByText('Edit', { exact: true }).click();
+    const input = page.getByLabel('Topic description');
+    await expect(input).toHaveValue('+1 (EOM)');
+    await input.fill('+1');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+    await expect(input).not.toBeVisible();
+    await expect(item.getByTitle(/end of message/i)).toHaveCount(0);
+  });
+
+  test('Copy Queue writes the EOM marker back into the text', async ({ page }) => {
+    await addQueueEntry(page, 'New Topic', '<end> +1 support </end>');
+    await expect(queueSection(page, 'Speaker Queue').getByTitle(/end of message/i)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Copy Queue' }).click();
+    await expect(page.getByText('Copied')).toBeVisible();
+
+    expect((await getClipboard(page)).at(-1)!).toMatch(/^New Topic: \+1 support \(EOM\) \(.+\)$/m);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Queue Type Cycling
 // ---------------------------------------------------------------------------
 

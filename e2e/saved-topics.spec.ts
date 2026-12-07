@@ -14,7 +14,15 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { createMeeting, goToAgendaTab, goToQueueTab, addAgendaItem, startMeeting, switchUser } from './helpers.js';
+import {
+  createMeeting,
+  goToAgendaTab,
+  goToQueueTab,
+  addAgendaItem,
+  startMeeting,
+  switchUser,
+  queueSection,
+} from './helpers.js';
 
 async function setupStartedMeeting(page: import('@playwright/test').Page) {
   await createMeeting(page);
@@ -37,16 +45,19 @@ test.describe('Saved topics', () => {
 
     const menu = page.getByRole('menu', { name: 'Saved topics' });
     await expect(menu).toBeVisible();
-    // The seeded default is the only entry on first use.
-    const support = menu.getByRole('menuitem', { name: '👍 I support this. (EOM)' });
+    // The seeded default is the only entry on first use, its "(EOM)" marker
+    // shown as an EOM pill.
+    const support = menu.getByRole('menuitem', { name: 'EOM 👍 I support this.' });
     await expect(support).toBeVisible();
 
     await support.click();
 
-    // The entry shows up in the queue verbatim, with NO editor open. The
-    // input that would normally appear in the pending state must not be
+    // The entry shows up in the queue as an EOM entry, with NO editor open.
+    // The input that would normally appear in the pending state must not be
     // present — that's the whole point of skipping the pending state.
-    await expect(page.getByText('👍 I support this. (EOM)')).toBeVisible();
+    const queue = queueSection(page, 'Speaker Queue');
+    await expect(queue.getByText('👍 I support this.', { exact: true })).toBeVisible();
+    await expect(queue.getByTitle(/end of message/i)).toBeVisible();
     await expect(page.getByLabel('Topic description')).toHaveCount(0);
   });
 
@@ -83,7 +94,7 @@ test.describe('Saved topics', () => {
 
     await page.getByRole('button', { name: 'Saved topics' }).click();
     const menu = page.getByRole('menu', { name: 'Saved topics' });
-    await expect(menu.getByRole('menuitem', { name: '👍 LGTM. (EOM)' })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'EOM 👍 LGTM.' })).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: 'Strongly agree.' })).toBeVisible();
 
     // Close dropdown, reopen the editor, and delete the first row (LGTM).
@@ -99,7 +110,7 @@ test.describe('Saved topics', () => {
     await page.getByRole('button', { name: 'Saved topics' }).click();
     const menu2 = page.getByRole('menu', { name: 'Saved topics' });
     await expect(menu2.getByRole('menuitem', { name: 'Strongly agree.' })).toBeVisible();
-    await expect(menu2.getByRole('menuitem', { name: '👍 LGTM. (EOM)' })).toHaveCount(0);
+    await expect(menu2.getByRole('menuitem', { name: 'EOM 👍 LGTM.' })).toHaveCount(0);
   });
 
   test('a Reply-priority saved topic is disabled until a topic is active, then enqueues', async ({ page }) => {
@@ -119,7 +130,7 @@ test.describe('Saved topics', () => {
     // With no active topic, the reply-priority entry is disabled.
     await page.getByRole('button', { name: 'Saved topics' }).click();
     const menu = page.getByRole('menu', { name: 'Saved topics' });
-    const item = menu.getByRole('menuitem', { name: '👍 I support this. (EOM)' });
+    const item = menu.getByRole('menuitem', { name: 'EOM 👍 I support this.' });
     await expect(item).toBeDisabled();
     await expect(item).toHaveAttribute('title', 'No active topic to reply to');
     await page.keyboard.press('Escape');
@@ -140,12 +151,12 @@ test.describe('Saved topics', () => {
     await page.getByRole('button', { name: 'Saved topics' }).click();
     const item2 = page
       .getByRole('menu', { name: 'Saved topics' })
-      .getByRole('menuitem', { name: '👍 I support this. (EOM)' });
+      .getByRole('menuitem', { name: 'EOM 👍 I support this.' });
     await expect(item2).toBeEnabled();
     await item2.click();
 
     // It lands as a finished entry (no editor) and shows in the queue.
-    await expect(page.getByText('👍 I support this. (EOM)')).toBeVisible();
+    await expect(queueSection(page, 'Speaker Queue').getByText('👍 I support this.', { exact: true })).toBeVisible();
     await expect(page.getByLabel('Topic description')).toHaveCount(0);
   });
 
@@ -173,7 +184,7 @@ test.describe('Saved topics', () => {
 
     await page.getByRole('button', { name: 'Saved topics' }).click();
     const menu = page.getByRole('menu', { name: 'Saved topics' });
-    await expect(menu.getByRole('menuitem', { name: '👍 I support this. (EOM)' })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'EOM 👍 I support this.' })).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: 'Alice-only response' })).toHaveCount(0);
   });
 });
