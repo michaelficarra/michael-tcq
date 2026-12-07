@@ -1,0 +1,114 @@
+/**
+ * Size and count limits on user-supplied content, shared by the server
+ * (which enforces them in the Zod schemas in `messages.ts` and in the
+ * agenda import parsers) and the client (which applies them as `maxLength`
+ * attributes and disabled controls, so a well-behaved user never sends
+ * something the server would reject).
+ *
+ * Each limit is set well above the largest value seen in real use: input
+ * sizes at about 5× and per-meeting counts at about 10×. They exist to
+ * bound what a single user can make the server store, broadcast, or
+ * persist, not to constrain ordinary meetings. Lengths are counted in
+ * UTF-16 code units (`String.prototype.length`), which is what both Zod's
+ * `.max()` and the HTML `maxLength` attribute measure.
+ */
+
+/** Agenda item names. Real TC39 agenda items reach about 470 characters. */
+export const MAX_AGENDA_ITEM_NAME_LENGTH = 2_500;
+
+/** Session header names. */
+export const MAX_SESSION_NAME_LENGTH = 300;
+
+/** Queue entry topics. */
+export const MAX_QUEUE_TOPIC_LENGTH = 1_500;
+
+/** Poll topics. */
+export const MAX_POLL_TOPIC_LENGTH = 750;
+
+/** Agenda item conclusions recorded when advancing past an item. */
+export const MAX_CONCLUSION_LENGTH = 7_500;
+
+/** The agenda prologue and epilogue, each. */
+export const MAX_PROLOGUE_EPILOGUE_LENGTH = 10_000;
+
+/** Poll option labels. */
+export const MAX_POLL_OPTION_LABEL_LENGTH = 200;
+
+/**
+ * Poll option emoji. A single emoji can still run to over a dozen code
+ * units (flag tag sequences, ZWJ families), so this is generous.
+ */
+export const MAX_POLL_OPTION_EMOJI_LENGTH = 64;
+
+/**
+ * Free-text user references: a typed presenter or chair handle, a chair's
+ * on-behalf-of `asUsername`, and the username autocomplete query.
+ */
+export const MAX_USER_HANDLE_LENGTH = 200;
+
+/** The URL given to "Import Agenda from URL". */
+export const MAX_IMPORT_URL_LENGTH = 500;
+
+/**
+ * An agenda JSON file for "Import from File", in UTF-8 bytes (what
+ * `File.size` reports). Sized so the file still fits inside the server's
+ * 100 KB JSON request body limit once embedded as a JSON string.
+ */
+export const MAX_AGENDA_FILE_BYTES = 64 * 1024;
+
+/** Presenters on one agenda item. */
+export const MAX_PRESENTERS_PER_ITEM = 15;
+
+/** Options in one poll. */
+export const MAX_POLL_OPTIONS = 50;
+
+/** Chairs of one meeting. */
+export const MAX_CHAIRS = 60;
+
+/** Agenda entries (items and session headers together) in one meeting. */
+export const MAX_AGENDA_ENTRIES = 600;
+
+/** Entries in one meeting's queue. */
+export const MAX_QUEUE_ENTRIES = 400;
+
+/**
+ * Entries a non-chair can have in one meeting's queue at once. Chairs are
+ * exempt because they add entries on others' behalf (e.g. Restore Queue).
+ */
+export const MAX_QUEUE_ENTRIES_PER_USER = 30;
+
+/**
+ * The largest Socket.IO message the server accepts, in bytes. Every
+ * payload the limits above allow fits within it, except a large Restore
+ * Queue, which the client checks against this before sending.
+ */
+export const MAX_SOCKET_MESSAGE_BYTES = 64 * 1024;
+
+/**
+ * Length of `value` in UTF-8 bytes, computed without `TextEncoder` so this
+ * module needs no DOM or Node typings.
+ */
+export function utf8ByteLength(value: string): number {
+  let bytes = 0;
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code < 0x80) {
+      bytes += 1;
+    } else if (code < 0x800) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < value.length) {
+      const next = value.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        // A surrogate pair encodes one astral code point in 4 bytes.
+        bytes += 4;
+        i++;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      // Other BMP code points, and lone surrogates (encoded as U+FFFD).
+      bytes += 3;
+    }
+  }
+  return bytes;
+}

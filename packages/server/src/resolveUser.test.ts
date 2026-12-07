@@ -1,9 +1,26 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { MeetingState, User, UserSelection } from '@tcq/shared';
 import { userKey } from '@tcq/shared';
-import { resolveSelections } from './resolveUser.js';
+import { resolveSelections, resolveUserRef, resetResolveUserForTesting } from './resolveUser.js';
 import { recordUser, resetKnownUsersForTesting } from './knownUsers.js';
 import type { SessionUser } from './session.js';
+import { githubUser } from './auth/githubUser.js';
+import { RATE_LIMITS } from './rateLimit.js';
+
+/**
+ * A stand-in GitHub provider whose lookups the tests control, so the
+ * resolver's network path runs without a network. Mock auth is turned off
+ * so that path is reached at all.
+ */
+const lookups = vi.hoisted(() => ({
+  byHandle: vi.fn<(handle: string) => Promise<unknown>>(),
+  byAccountId: vi.fn<(accountId: string) => Promise<unknown>>(),
+}));
+vi.mock('./mockAuth.js', () => ({ isMockAuthEnabled: () => false }));
+vi.mock('./auth/registry.js', () => ({
+  providerById: (id: string) =>
+    id === 'github' ? { resolveByHandle: lookups.byHandle, resolveByAccountId: lookups.byAccountId } : undefined,
+}));
 
 const searcher: SessionUser = {
   provider: 'github',
@@ -72,5 +89,92 @@ describe('resolveSelections — known-users fallback', () => {
     const result = resolveSelections(searcher, emptyMeeting(), [{ handle: 'alice' }]);
     expect(Array.isArray(result)).toBe(true);
     expect((result as User[])[0]).toEqual(alice);
+  });
+});
+
+describe('resolveSelections — provider lookups', () => {
+  /** What the stand-in provider knows: handle (lower-cased) → user. */
+  const directory = new Map<string, User>([['zed', githubUser({ id: 26, login: 'Zed', name: 'Zed Zebra' })]]);
+
+  beforeEach(() => {
+    resetKnownUsersForTesting();
+    resetResolveUserForTesting();
+    lookups.byHandle.mockReset().mockImplementation(async (handle) => directory.get(handle.toLowerCase()) ?? null);
+    lookups.byAccountId.mockReset().mockResolvedValue(null);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Resolve handles in an empty meeting, as `searcher` unless told otherwise. */
+  async function resolveHandles(handles: string[], session: SessionUser = searcher) {
+    return resolveSelections(
+      session,
+      emptyMeeting(),
+      handles.map((handle) => ({ handle })),
+    );
+  }
+
+  it('looks each distinct handle up once per batch', async () => {
+    const users = await resolveHandles(['Zed', 'zed', 'ZED']);
+
+    expect(lookups.byHandle).toHaveBeenCalledTimes(1);
+    expect(users.map((u) => u.name)).toEqual(['Zed Zebra', 'Zed Zebra', 'Zed Zebra']);
+  });
+
+  it('remembers a failed lookup for an hour, falling back to a placeholder meanwhile', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+
+    const [first] = await resolveHandles(['ghost']);
+    const [second] = await resolveHandles(['Ghost']);
+
+    expect(first.provider).toBe('placeholder');
+    expect(second.provider).toBe('placeholder');
+    expect(lookups.byHandle).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(Date.now() + 60 * 60 * 1000);
+    await resolveHandles(['ghost']);
+    expect(lookups.byHandle).toHaveBeenCalledTimes(2);
+  });
+
+  it('remembers an account that cannot be found', async () => {
+    await resolveUserRef(searcher, emptyMeeting(), 'github:404');
+    const user = await resolveUserRef(searcher, emptyMeeting(), 'github:404');
+
+    expect(user.provider).toBe('placeholder');
+    expect(lookups.byAccountId).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to a placeholder, without remembering it, when a lookup fails outright', async () => {
+    lookups.byHandle.mockRejectedValueOnce(new Error('The operation was aborted due to timeout'));
+
+    const [user] = await resolveHandles(['zed']);
+    expect(user.provider).toBe('placeholder');
+
+    const [retried] = await resolveHandles(['zed']);
+    expect(retried.name).toBe('Zed Zebra');
+  });
+
+  it("stops looking up once a user's hourly budget is spent, falling back to placeholders", async () => {
+    const { limit } = RATE_LIMITS.providerLookups;
+    await resolveHandles(Array.from({ length: limit }, (_, i) => `person${i}`));
+    expect(lookups.byHandle).toHaveBeenCalledTimes(limit);
+
+    const [user] = await resolveHandles(['zed']);
+    expect(user.provider).toBe('placeholder');
+    expect(user.name).toBe('zed');
+    expect(lookups.byHandle).toHaveBeenCalledTimes(limit);
+
+    // The budget is per user, and admins have none.
+    const other: SessionUser = { ...searcher, accountId: '2', handle: 'other' };
+    expect((await resolveHandles(['zed'], other))[0].name).toBe('Zed Zebra');
+    const admin: SessionUser = { ...searcher, isAdmin: true };
+    resetResolveUserForTesting();
+    await resolveHandles(
+      Array.from({ length: limit + 1 }, (_, i) => `admin-${i}`),
+      admin,
+    );
+    expect(lookups.byHandle).toHaveBeenCalledTimes(2 * limit + 2);
   });
 });

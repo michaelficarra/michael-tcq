@@ -6,18 +6,28 @@ import { Server as SocketIOServer } from 'socket.io';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import msgpackParser from 'socket.io-msgpack-parser';
 import type {
+  AdvanceResponse,
   AgendaEntry,
   AgendaItem,
   ClientToServerEvents,
   MeetingState,
+  QueueEntryType,
   ServerToClientEvents,
   User,
 } from '@tcq/shared';
-import { isAgendaItem, MS_PER_MINUTE, userKey } from '@tcq/shared';
-import { MeetingManager } from './meetings.js';
+import {
+  isAgendaItem,
+  MS_PER_MINUTE,
+  userKey,
+  MAX_AGENDA_ENTRIES,
+  MAX_QUEUE_ENTRIES,
+  MAX_QUEUE_ENTRIES_PER_USER,
+} from '@tcq/shared';
+import { MeetingManager, ensureUser, MAX_MEETING_USERS, MEETING_SIZE_BUDGET_BYTES } from './meetings.js';
+import { RATE_LIMITS } from './rateLimit.js';
 import { githubUser } from './auth/githubUser.js';
 import { googleUser } from './auth/googleUser.js';
-import { getActiveConnectionCount, registerSocketHandlers } from './socket.js';
+import { getActiveConnectionCount, registerSocketHandlers, MAX_SOCKETS_PER_USER } from './socket.js';
 import { toSessionUser } from './session.js';
 import { InMemoryStore } from './test/inMemoryStore.js';
 import { createClientSurrogate } from './test/clientSurrogate.js';
@@ -887,6 +897,22 @@ describe('Socket.IO integration', () => {
       expect(state.users[entry.userId].handle).toBe('testuser');
     });
 
+    it("refuses an entry on someone else's behalf, which is what queue:restore is for", async () => {
+      const chair = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
+      const meeting = createRunningMeeting([chair]);
+      const client = await joinMeeting(meeting.id);
+
+      const errorPromise = waitForEvent<string>(client, 'error');
+      const ack = await new Promise<AdvanceResponse>((resolve) =>
+        // Cast past the payload type, which has no room for `asUsername`.
+        client.emit('queue:add', { type: 'topic', topic: 'Theirs', asUsername: 'someone' } as never, resolve),
+      );
+
+      expect(ack.ok).toBe(false);
+      expect(await errorPromise).toMatch(/restore queue/i);
+      expect(meeting.queue.orderedIds).toHaveLength(0);
+    });
+
     it('inserts entries in priority order', async () => {
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
       const meeting = createRunningMeeting([owner]);
@@ -1020,77 +1046,117 @@ describe('Socket.IO integration', () => {
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(0);
     });
 
-    it('bypasses the precondition when the chair adds a reply via asUsername', async () => {
+    it('restores a reply without the precondition (Restore Queue is a deliberate chair action)', async () => {
       const { client, meetingId } = await setupWithCurrentTopic();
 
-      // No currentTopicSpeakerId; the asUsername path is a chair-driven
-      // admin operation (e.g. Restore Queue) and skips the race guard.
-      const statePromise = waitForChange(client, ctx.meetingManager, meetingId);
-      client.emit('queue:add', { type: 'reply', topic: 'Restored reply', asUsername: 'someone' });
-      const newState = await statePromise;
+      const ack = await restoreQueue(client, [{ type: 'reply', topic: 'Restored reply', asUsername: 'someone' }]);
 
-      expect(newState.queue.orderedIds).toHaveLength(1);
-      const entry = newState.queue.entries[newState.queue.orderedIds[0]];
+      expect(ack).toEqual({ ok: true });
+      const queue = ctx.meetingManager.get(meetingId)!.queue;
+      expect(queue.orderedIds).toHaveLength(1);
+      const entry = queue.entries[queue.orderedIds[0]];
       expect(entry.type).toBe('reply');
       expect(entry.topic).toBe('Restored reply');
-      expect(ctx.meetingManager.get(meetingId)!.queue.orderedIds).toHaveLength(1);
     });
   });
 
-  describe('queue:add with asUsername', () => {
-    it('allows a chair to add an entry as another user', async () => {
-      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
-      const meeting = createRunningMeeting([owner]);
+  /** Emit a `queue:restore` and resolve with its ack. */
+  function restoreQueue(
+    client: TypedClientSocket,
+    entries: { type: QueueEntryType; topic: string; asUsername?: string }[],
+  ): Promise<AdvanceResponse> {
+    return new Promise((resolve) => client.emit('queue:restore', { entries }, resolve));
+  }
 
+  describe('queue:restore', () => {
+    const CHAIR = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
+
+    /** The queue as `[topic, author handle]` pairs, in order. */
+    function queueSummary(meetingId: string) {
+      const meeting = ctx.meetingManager.get(meetingId)!;
+      return meeting.queue.orderedIds.map((id) => {
+        const entry = meeting.queue.entries[id];
+        return [entry.topic, meeting.users[entry.userId].handle];
+      });
+    }
+
+    it('adds every entry on behalf of its author, in order, and acks', async () => {
+      const meeting = createRunningMeeting([CHAIR]);
       const client = await joinMeeting(meeting.id);
 
-      const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:add', { type: 'topic', topic: 'Their topic', asUsername: 'alice' });
-      const state = await statePromise;
+      const ack = await restoreQueue(client, [
+        { type: 'topic', topic: 'First', asUsername: 'alice' },
+        { type: 'topic', topic: 'Second', asUsername: 'bob' },
+        { type: 'topic', topic: 'Mine' },
+      ]);
 
-      expect(state.queue.orderedIds).toHaveLength(1);
-      const entry = state.queue.entries[state.queue.orderedIds[0]];
-      expect(state.users[entry.userId].handle).toBe('alice');
-      expect(entry.topic).toBe('Their topic');
+      expect(ack).toEqual({ ok: true });
+      expect(queueSummary(meeting.id)).toEqual([
+        ['First', 'alice'],
+        ['Second', 'bob'],
+        // An entry with no author is the restoring chair's own.
+        ['Mine', 'testuser'],
+      ]);
+      expect(ctx.meetingManager.get(meeting.id)!.queue.entries).not.toHaveProperty('pending');
     });
 
-    it('resolves known users from the meeting when using asUsername', async () => {
-      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
-      const meeting = createRunningMeeting([owner]);
-      // Add an agenda item owned by a known user with a full profile
+    it('broadcasts the restored queue as one full-state update rather than a delta per entry', async () => {
+      const meeting = createRunningMeeting([CHAIR]);
+      const client = await joinMeeting(meeting.id);
+      const observer = await joinMeeting(meeting.id);
+      const received: string[] = [];
+      observer.onAny((event: string) => received.push(event));
+
+      await restoreQueue(client, [
+        { type: 'topic', topic: 'One', asUsername: 'alice' },
+        { type: 'topic', topic: 'Two', asUsername: 'bob' },
+      ]);
+      await new Promise((r) => setTimeout(r, 50));
+
+      expect(received.filter((e) => e === 'state')).toHaveLength(1);
+      expect(received).not.toContain('queue:added');
+    });
+
+    it('counts a restore as activity', async () => {
+      const meeting = createRunningMeeting([CHAIR]);
+      const client = await joinMeeting(meeting.id);
+      meeting.operational.lastActivityTime = '2026-01-01T00:00:00.000Z';
+
+      const before = Date.now();
+      await restoreQueue(client, [{ type: 'topic', topic: 'Restored', asUsername: 'alice' }]);
+
+      expect(Date.parse(meeting.operational.lastActivityTime)).toBeGreaterThanOrEqual(before);
+    });
+
+    it('resolves known users from the meeting', async () => {
+      const meeting = createRunningMeeting([CHAIR]);
       ctx.meetingManager.addAgendaItem(meeting.id, 'Item', [
         githubUser({ id: 3, login: 'knownuser', name: 'Known User', organisation: 'ACME' }),
       ]);
-
       const client = await joinMeeting(meeting.id);
 
-      const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:add', { type: 'topic', topic: 'Test', asUsername: 'knownuser' });
-      const state = await statePromise;
+      await restoreQueue(client, [{ type: 'topic', topic: 'Test', asUsername: 'knownuser' }]);
 
-      // Should use the full profile, not a placeholder
+      // The full profile, not a placeholder.
+      const state = ctx.meetingManager.get(meeting.id)!;
       const entry = state.queue.entries[state.queue.orderedIds[0]];
       expect(state.users[entry.userId].name).toBe('Known User');
       expect(state.users[entry.userId].organisation).toBe('ACME');
     });
 
-    it('resolves a provider-qualified key (handle-less user) via asUsername', async () => {
+    it('resolves a provider-qualified key (handle-less user)', async () => {
       // Regression: Copy serialises a handle-less author (Google/Microsoft/
       // ORCID) as their `provider:accountId` key, since they have no handle.
       // Restore must resolve that key back to the real account, not degrade to
       // a machine-key placeholder via the handle path.
-      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
-      const meeting = createRunningMeeting([owner]);
-      // A Google user (no handle) present in the meeting as an agenda presenter.
+      const meeting = createRunningMeeting([CHAIR]);
       const googleAuthor = googleUser({ sub: '110169484476', name: 'Ada Lovelace', email: 'ada@example.com' });
       ctx.meetingManager.addAgendaItem(meeting.id, 'Item', [googleAuthor]);
-
       const client = await joinMeeting(meeting.id);
 
-      const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:add', { type: 'topic', topic: 'Restored', asUsername: 'google:110169484476' });
-      const state = await statePromise;
+      await restoreQueue(client, [{ type: 'topic', topic: 'Restored', asUsername: 'google:110169484476' }]);
 
+      const state = ctx.meetingManager.get(meeting.id)!;
       const entry = state.queue.entries[state.queue.orderedIds[0]];
       // Resolved to the real Google identity (keyed by sub), not a placeholder.
       expect(entry.userId).toBe('google:110169484476');
@@ -1098,38 +1164,55 @@ describe('Socket.IO integration', () => {
       expect(state.users[entry.userId].name).toBe('Ada Lovelace');
     });
 
-    it('creates a placeholder user for unknown asUsername', async () => {
-      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
-      const meeting = createRunningMeeting([owner]);
-
+    it('creates a placeholder user for an unknown author', async () => {
+      const meeting = createRunningMeeting([CHAIR]);
       const client = await joinMeeting(meeting.id);
 
-      const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:add', { type: 'topic', topic: 'Test', asUsername: 'unknownperson' });
-      const state = await statePromise;
+      await restoreQueue(client, [{ type: 'topic', topic: 'Test', asUsername: 'unknownperson' }]);
 
+      const state = ctx.meetingManager.get(meeting.id)!;
       const entry = state.queue.entries[state.queue.orderedIds[0]];
       expect(state.users[entry.userId].handle).toBe('unknownperson');
       expect(state.users[entry.userId].name).toBe('unknownperson');
     });
 
-    it('rejects asUsername from non-chair', async () => {
-      // Meeting where chair is someone else
+    it('rejects a restore from a non-chair', async () => {
       const meeting = createRunningMeeting([
         githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' }),
       ]);
-      // Open the queue so the test reaches the asUsername check
       ctx.meetingManager.setQueueClosed(meeting.id, false);
-
       const client = await joinMeeting(meeting.id);
 
-      const errorPromise = waitForEvent<string>(client, 'error');
-      client.emit('queue:add', { type: 'topic', topic: 'Hacked', asUsername: 'victim' });
-      const error = await errorPromise;
+      const ack = await restoreQueue(client, [{ type: 'topic', topic: 'Hacked', asUsername: 'victim' }]);
 
-      expect(error).toMatch(/only chairs/i);
-      // No entry should have been added
+      expect(ack.ok).toBe(false);
+      expect(ack.error).toMatch(/only chairs/i);
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(0);
+    });
+
+    it('rejects a restore that would overfill the queue, adding none of it', async () => {
+      const meeting = createRunningMeeting([CHAIR]);
+      for (let i = 0; i < MAX_QUEUE_ENTRIES - 1; i++) {
+        ctx.meetingManager.addQueueEntry(meeting.id, 'topic', `Existing ${i}`, CHAIR);
+      }
+      const client = await joinMeeting(meeting.id);
+
+      const ack = await restoreQueue(client, [
+        { type: 'topic', topic: 'Fits', asUsername: 'alice' },
+        { type: 'topic', topic: 'Does not fit', asUsername: 'bob' },
+      ]);
+
+      expect(ack).toEqual({ ok: false, error: `The queue can have at most ${MAX_QUEUE_ENTRIES} entries` });
+      expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(MAX_QUEUE_ENTRIES - 1);
+    });
+
+    it('rejects an empty or invalid restore with the validation message', async () => {
+      const meeting = createRunningMeeting([CHAIR]);
+      const client = await joinMeeting(meeting.id);
+
+      const ack = await restoreQueue(client, []);
+
+      expect(ack).toEqual({ ok: false, error: 'There is nothing to restore' });
     });
   });
 
@@ -1162,23 +1245,6 @@ describe('Socket.IO integration', () => {
       expect(entry.type).toBe('question');
       expect(entry.topic).toBe('Clarifying question');
       expect(entry.pending).toBe(true);
-    });
-
-    it('ignores `pending` on the chair asUsername (bulk-restore) path', async () => {
-      // Bulk restore is an admin operation that re-adds already-finished
-      // entries — it must never produce a pending row that would render as
-      // bouncing dots for every participant.
-      const chair = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
-      const meeting = createRunningMeeting([chair]);
-      const client = await joinMeeting(meeting.id);
-
-      const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:add', { type: 'topic', topic: 'Restored', pending: true, asUsername: 'someone' });
-      const state = await statePromise;
-
-      const entry = state.queue.entries[state.queue.orderedIds[0]];
-      expect(entry.topic).toBe('Restored');
-      expect(entry.pending).toBeUndefined();
     });
 
     it('rejects a non-pending add that omits the topic', async () => {
@@ -3045,10 +3111,9 @@ describe('Socket.IO integration', () => {
       client.emit('meeting:nextAgendaItem', { currentAgendaItemId: meeting.current.agendaItemId ?? null }, () => {});
       await statePromise;
 
-      // Chair adds a queue entry on behalf of the handle-less Google author.
-      statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:add', { type: 'topic', topic: 'Ada topic', asUsername: 'google:110169484476' });
-      const state = await statePromise;
+      // Chair restores a queue entry on behalf of the handle-less Google author.
+      await restoreQueue(client, [{ type: 'topic', topic: 'Ada topic', asUsername: 'google:110169484476' }]);
+      const state = ctx.meetingManager.get(meeting.id)!;
 
       // Advance, leaving the queue non-empty so it gets serialised.
       statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
@@ -3314,8 +3379,8 @@ describe('Socket.IO integration', () => {
   // -- Point of Order only while no agenda item is current ----------------
   // New Topic / Clarifying Question / Reply presuppose something to discuss,
   // so they're rejected both before the meeting starts and after it has
-  // concluded. Unlike the closed-queue rule this binds chairs too, and it
-  // has no `asUsername` (Restore Queue) escape hatch. See issue #54.
+  // concluded. Unlike the closed-queue rule this binds chairs too, and
+  // Restore Queue is no escape hatch. See issue #54.
   describe('queue:add with no current agenda item', () => {
     const OWNER = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
     const OTHER_CHAIR = githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' });
@@ -3395,19 +3460,19 @@ describe('Socket.IO integration', () => {
       expect(state.queue.entries[state.queue.orderedIds[0]].type).toBe('point-of-order');
     });
 
-    it('rejects the chair Restore Queue path (asUsername) entirely, Points of Order included', async () => {
+    it('rejects Restore Queue entirely, Points of Order included', async () => {
       // testuser (the joining user) is the chair here, so the only thing
-      // standing between these adds and the queue is the no-agenda-item rule.
-      // Restore is disabled wholesale in this state, so unlike a first-person
-      // add, even a Point of Order is refused.
+      // standing between the restore and the queue is the no-agenda-item
+      // rule. Restore is disabled wholesale in this state, so unlike a
+      // first-person add, even a Point of Order is refused.
       const meeting = ctx.meetingManager.create([OWNER]);
 
       const client = await joinMeeting(meeting.id);
 
       for (const type of ['topic', 'point-of-order'] as const) {
-        const errorPromise = waitForEvent<string>(client, 'error');
-        client.emit('queue:add', { type, topic: 'Restored entry', asUsername: 'someoneelse' });
-        expect(await errorPromise).toMatch(/meeting has not started/i);
+        const ack = await restoreQueue(client, [{ type, topic: 'Restored entry', asUsername: 'someoneelse' }]);
+        expect(ack.ok).toBe(false);
+        expect(ack.error).toMatch(/meeting has not started/i);
       }
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(0);
     });
@@ -3438,6 +3503,210 @@ describe('Socket.IO integration', () => {
   //      the client converges to the server's state.
   // The surrogate tests below force a drop on the wire and then make
   // assertions about both halves.
+  // -- Abuse limits: rate, connections, per-meeting caps, size budget --
+  describe('limits', () => {
+    const OTHER_CHAIR = githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' });
+    const EVENT_LIMIT = RATE_LIMITS.socketEvents.limit;
+
+    /** Emit a `queue:add` and resolve with its ack. */
+    function addToQueue(client: TypedClientSocket, topic: string): Promise<AdvanceResponse> {
+      return new Promise((resolve) => client.emit('queue:add', { type: 'topic', topic }, resolve));
+    }
+
+    /** Connect a client and wait for the connection to open. */
+    async function connected(): Promise<TypedClientSocket> {
+      const client = makeClient();
+      await new Promise<void>((r) => client.on('connect', r));
+      return client;
+    }
+
+    it('drops events beyond the per-user rate limit, notifying once and answering acks', async () => {
+      const meeting = createRunningMeeting([OTHER_CHAIR]);
+      ctx.meetingManager.setQueueClosed(meeting.id, false);
+      // `join` is the first event counted.
+      const client = await joinMeeting(meeting.id);
+      const errors: string[] = [];
+      client.on('error', (message) => errors.push(message));
+
+      // Use up the rest of the budget with harmless resyncs, then go over.
+      for (let i = 1; i < EVENT_LIMIT; i++) client.emit('state:resync');
+      client.emit('state:resync');
+      client.emit('state:resync');
+      const ack = await addToQueue(client, 'One too many');
+
+      expect(ack.ok).toBe(false);
+      expect(ack.error).toMatch(/^You're making changes too quickly\. Try again in \d+ seconds?\.$/);
+      // Only the first rejection of the run raises an error toast.
+      expect(errors).toEqual([expect.stringMatching(/too quickly/)]);
+      expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(0);
+    });
+
+    it('does not rate-limit admins', async () => {
+      vi.stubEnv('ADMIN_USERNAMES', 'testuser');
+      try {
+        const meeting = createRunningMeeting([TEST_USER]);
+        const client = await joinMeeting(meeting.id);
+        for (let i = 0; i < EVENT_LIMIT + 5; i++) client.emit('state:resync');
+        expect(await addToQueue(client, 'Still fine')).toEqual({ ok: true });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it(`refuses a user more than ${MAX_SOCKETS_PER_USER} simultaneous connections`, async () => {
+      const open = await Promise.all(Array.from({ length: MAX_SOCKETS_PER_USER }, connected));
+
+      const extra = makeClient();
+      const error = await waitForEvent<string>(extra, 'error');
+      expect(error).toMatch(/too many TCQ tabs or windows/i);
+      await vi.waitFor(() => expect(extra.connected).toBe(false));
+
+      // Closing one connection frees a slot.
+      open[0].disconnect();
+      await new Promise((r) => setTimeout(r, 50));
+      const again = await connected();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(again.connected).toBe(true);
+    });
+
+    it('refuses content-adding actions once a meeting is over its size budget, but still allows deletions', async () => {
+      const meeting = createRunningMeeting([TEST_USER]);
+      const deletable = ctx.meetingManager.addAgendaItem(meeting.id, 'Deletable', [])!;
+      ctx.meetingManager.setEpilogue(meeting.id, 'x'.repeat(MEETING_SIZE_BUDGET_BYTES));
+      const client = await joinMeeting(meeting.id);
+
+      const errorPromise = waitForEvent<string>(client, 'error');
+      client.emit('agenda:add', { name: 'One more', presenters: [] });
+      expect(await errorPromise).toMatch(/reached its size limit/);
+
+      // An ack-bearing event gets the refusal through its ack as well.
+      const toast = waitForEvent<string>(client, 'error');
+      expect(await addToQueue(client, 'Also refused')).toMatchObject({ ok: false, error: /size limit/ });
+      expect(await toast).toMatch(/size limit/);
+
+      const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('agenda:delete', { id: deletable.id });
+      const state = await statePromise;
+      expect(state.agenda.map((e) => e.id)).not.toContain(deletable.id);
+    });
+
+    it('refuses a conclusion once over budget, but lets the chair advance without one', async () => {
+      const meeting = createRunningMeeting([TEST_USER]);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Next', []);
+      ctx.meetingManager.setEpilogue(meeting.id, 'x'.repeat(MEETING_SIZE_BUDGET_BYTES));
+      const client = await joinMeeting(meeting.id);
+      const advance = (conclusion?: string) =>
+        new Promise<AdvanceResponse>((resolve) =>
+          client.emit(
+            'meeting:nextAgendaItem',
+            { currentAgendaItemId: ctx.meetingManager.get(meeting.id)!.current.agendaItemId ?? null, conclusion },
+            resolve,
+          ),
+        );
+
+      expect(await advance('We decided things')).toMatchObject({ ok: false, error: /size limit/ });
+      expect(await advance()).toEqual({ ok: true });
+    });
+
+    it('refuses agenda items and sessions past the agenda limit', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER]);
+      for (let i = 0; i < MAX_AGENDA_ENTRIES; i++) ctx.meetingManager.addSession(meeting.id, `S${i}`, 10);
+      const client = await joinMeeting(meeting.id);
+      const message = `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries`;
+
+      let errorPromise = waitForEvent<string>(client, 'error');
+      client.emit('agenda:add', { name: 'Item', presenters: [] });
+      expect(await errorPromise).toBe(message);
+
+      errorPromise = waitForEvent<string>(client, 'error');
+      client.emit('session:add', { name: 'Session', capacity: 10 });
+      expect(await errorPromise).toBe(message);
+
+      expect(ctx.meetingManager.get(meeting.id)!.agenda).toHaveLength(MAX_AGENDA_ENTRIES);
+    });
+
+    it("refuses a non-chair's entry once they hold the most allowed", async () => {
+      const meeting = createRunningMeeting([OTHER_CHAIR]);
+      ctx.meetingManager.setQueueClosed(meeting.id, false);
+      for (let i = 0; i < MAX_QUEUE_ENTRIES_PER_USER; i++) {
+        ctx.meetingManager.addQueueEntry(meeting.id, 'topic', `Mine ${i}`, TEST_USER);
+      }
+      const client = await joinMeeting(meeting.id);
+
+      expect(await addToQueue(client, 'One more')).toEqual({
+        ok: false,
+        error: `You can have at most ${MAX_QUEUE_ENTRIES_PER_USER} entries in the queue`,
+      });
+    });
+
+    it("does not cap a chair's own entries short of the queue limit", async () => {
+      const meeting = createRunningMeeting([TEST_USER]);
+      for (let i = 0; i < MAX_QUEUE_ENTRIES_PER_USER; i++) {
+        ctx.meetingManager.addQueueEntry(meeting.id, 'topic', `Mine ${i}`, TEST_USER);
+      }
+      const client = await joinMeeting(meeting.id);
+
+      expect(await addToQueue(client, 'One more')).toEqual({ ok: true });
+    });
+
+    it('refuses any entry once the queue is full', async () => {
+      const meeting = createRunningMeeting([TEST_USER]);
+      for (let i = 0; i < MAX_QUEUE_ENTRIES; i++) {
+        ctx.meetingManager.addQueueEntry(meeting.id, 'topic', `T${i}`, githubUser({ id: 2000 + i, login: `q${i}` }));
+      }
+      const client = await joinMeeting(meeting.id);
+
+      expect(await addToQueue(client, 'One more')).toEqual({
+        ok: false,
+        error: `The queue can have at most ${MAX_QUEUE_ENTRIES} entries`,
+      });
+    });
+
+    it('refuses to record new people past the users limit, but accepts people already in the meeting', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER]);
+      const state = ctx.meetingManager.get(meeting.id)!;
+      for (let i = Object.keys(state.users).length; i < MAX_MEETING_USERS; i++) {
+        ensureUser(state, githubUser({ id: 3000 + i, login: `known${i}` }));
+      }
+      const client = await joinMeeting(meeting.id);
+
+      const errorPromise = waitForEvent<string>(client, 'error');
+      client.emit('agenda:add', { name: 'New presenter', presenters: [{ handle: 'stranger' }] });
+      expect(await errorPromise).toBe(
+        `A meeting can involve at most ${MAX_MEETING_USERS.toLocaleString('en-US')} people`,
+      );
+
+      const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('agenda:add', { name: 'Known presenter', presenters: [{ handle: 'known5' }] });
+      const after = await statePromise;
+      expect(after.agenda.map((e) => e.name)).toEqual(['Known presenter']);
+    });
+
+    it('caps the remaining-queue snapshot in the log at 100 entries', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER]);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'First', []);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Second', []);
+      ctx.meetingManager.nextAgendaItem(meeting.id);
+      for (let i = 0; i < 105; i++) ctx.meetingManager.addQueueEntry(meeting.id, 'topic', `Topic ${i}`, TEST_USER);
+      const client = await joinMeeting(meeting.id);
+
+      const ack = await new Promise<AdvanceResponse>((resolve) =>
+        client.emit(
+          'meeting:nextAgendaItem',
+          { currentAgendaItemId: ctx.meetingManager.get(meeting.id)!.current.agendaItemId ?? null },
+          resolve,
+        ),
+      );
+      expect(ack).toEqual({ ok: true });
+
+      const finished = ctx.meetingManager.getLog(meeting.id).find((e) => e.type === 'agenda-item-finished');
+      const lines = finished?.type === 'agenda-item-finished' ? (finished.remainingQueue?.split('\n') ?? []) : [];
+      expect(lines).toHaveLength(101);
+      expect(lines[99]).toBe('New Topic: Topic 99 (testuser)');
+      expect(lines[100]).toBe('…and 5 more');
+    });
+  });
+
   describe('delta gap detection and resync', () => {
     const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
 

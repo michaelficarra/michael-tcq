@@ -1,7 +1,12 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { MeetingState, User } from '@tcq/shared';
-import { DEFAULT_POLL_OPTIONS } from '@tcq/shared';
+import {
+  DEFAULT_POLL_OPTIONS,
+  MAX_POLL_OPTIONS,
+  MAX_POLL_OPTION_LABEL_LENGTH,
+  MAX_POLL_TOPIC_LENGTH,
+} from '@tcq/shared';
 import { PollSetup } from './PollSetup.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
@@ -513,5 +518,25 @@ describe('PollSetup', () => {
         expect.objectContaining({ topic: 'Revised', multiSelect: false }),
       );
     });
+  });
+});
+
+describe('PollSetup limits', () => {
+  it('caps the topic and option labels', () => {
+    renderSetup();
+    expect(screen.getByLabelText('Poll topic')).toHaveAttribute('maxLength', String(MAX_POLL_TOPIC_LENGTH));
+    for (const label of screen.getAllByLabelText('Option label')) {
+      expect(label).toHaveAttribute('maxLength', String(MAX_POLL_OPTION_LABEL_LENGTH));
+    }
+  });
+
+  it(`stops adding options at ${MAX_POLL_OPTIONS}`, () => {
+    renderSetup();
+    const add = screen.getByText('+ Add Option');
+    for (let i = DEFAULT_POLL_OPTIONS.length; i < MAX_POLL_OPTIONS; i++) fireEvent.click(add);
+
+    expect(screen.getAllByLabelText('Option label')).toHaveLength(MAX_POLL_OPTIONS);
+    expect(add).toBeDisabled();
+    expect(add).toHaveAttribute('title', `A poll can have at most ${MAX_POLL_OPTIONS} options`);
   });
 });

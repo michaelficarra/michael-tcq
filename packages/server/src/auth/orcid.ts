@@ -23,6 +23,7 @@ import {
 } from './orcidUser.js';
 import { orcidBase, fetchOrcidPublic, orcidExpandedSearch, primeOrcidToken } from '../orcidApi.js';
 import { warning, serialiseError } from '../logger.js';
+import { PROVIDER_TIMEOUT_MS } from './provider.js';
 
 const ORCID_CLIENT_ID = process.env.ORCID_CLIENT_ID ?? '';
 const ORCID_CLIENT_SECRET = process.env.ORCID_CLIENT_SECRET ?? '';
@@ -89,6 +90,7 @@ export const orcidProvider: AuthenticationProvider = {
     let res: Response;
     try {
       res = await fetch(`${orcidBase()}/oauth/token`, {
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
         method: 'POST',
         headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
         body: body.toString(),

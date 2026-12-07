@@ -1,7 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import type { MeetingState, User } from '@tcq/shared';
-import { MS_PER_MINUTE } from '@tcq/shared';
+import {
+  MS_PER_MINUTE,
+  MAX_AGENDA_FILE_BYTES,
+  MAX_AGENDA_ITEM_NAME_LENGTH,
+  MAX_CHAIRS,
+  MAX_IMPORT_URL_LENGTH,
+  MAX_PROLOGUE_EPILOGUE_LENGTH,
+  MAX_SESSION_NAME_LENGTH,
+  MAX_USER_HANDLE_LENGTH,
+} from '@tcq/shared';
 import { AgendaPanel } from './AgendaPanel.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
@@ -1611,5 +1620,85 @@ describe('AgendaPanel', () => {
       expect(screen.queryByText(/another chair has updated the prologue/i)).not.toBeInTheDocument();
       expect(screen.getByRole('textbox', { name: /agenda prologue/i })).toBeInTheDocument();
     });
+  });
+});
+
+describe('AgendaPanel limits', () => {
+  const chairMeeting = (overrides: Partial<MeetingState> = {}) =>
+    makeMeeting({ id: 'meet-123', users: { 'github:alice': chairUser }, chairIds: ['github:alice'], ...overrides });
+  const socket = () => ({ emit: vi.fn() }) as unknown as TypedSocket;
+
+  it('caps the new agenda item and session names', () => {
+    renderAgenda(chairMeeting(), chairUser, socket());
+    fireEvent.click(screen.getByText('New Agenda Item'));
+    expect(screen.getByLabelText('Agenda Item Name')).toHaveAttribute('maxLength', String(MAX_AGENDA_ITEM_NAME_LENGTH));
+    expect(screen.getByLabelText('Presenters')).toHaveAttribute('maxLength', String(MAX_USER_HANDLE_LENGTH));
+  });
+
+  it('caps the new session name', () => {
+    renderAgenda(chairMeeting(), chairUser, socket());
+    fireEvent.click(screen.getByText('New Session'));
+    expect(screen.getByLabelText('Session Name')).toHaveAttribute('maxLength', String(MAX_SESSION_NAME_LENGTH));
+  });
+
+  it('caps names when editing items and sessions in place', () => {
+    renderAgenda(
+      chairMeeting({
+        agenda: [
+          { kind: 'session', id: 's1', name: 'Morning', capacity: 60 },
+          { kind: 'item', id: '1', name: 'Item', presenterIds: ['github:alice'] },
+        ],
+      }),
+      chairUser,
+      socket(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Item' }));
+    expect(screen.getByLabelText('Agenda item name')).toHaveAttribute('maxLength', String(MAX_AGENDA_ITEM_NAME_LENGTH));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit session Morning' }));
+    expect(screen.getByLabelText('Session name')).toHaveAttribute('maxLength', String(MAX_SESSION_NAME_LENGTH));
+  });
+
+  it('caps the prologue', () => {
+    renderAgenda(chairMeeting(), chairUser, socket());
+    fireEvent.click(screen.getByRole('button', { name: /add an agenda prologue/i }));
+    expect(screen.getByRole('textbox', { name: /agenda prologue/i })).toHaveAttribute(
+      'maxLength',
+      String(MAX_PROLOGUE_EPILOGUE_LENGTH),
+    );
+  });
+
+  it('caps the import URL', () => {
+    renderAgenda(chairMeeting(), chairUser, socket());
+    fireEvent.click(screen.getByRole('button', { name: 'Import Agenda from URL' }));
+    expect(screen.getByLabelText('Agenda markdown URL')).toHaveAttribute('maxLength', String(MAX_IMPORT_URL_LENGTH));
+  });
+
+  it('refuses an oversized agenda file without uploading it', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      renderAgenda(chairMeeting(), chairUser, socket());
+      const file = new File(['x'.repeat(MAX_AGENDA_FILE_BYTES + 1)], 'agenda.json', { type: 'application/json' });
+      await act(async () => {
+        fireEvent.change(screen.getByLabelText('Agenda file'), { target: { files: [file] } });
+      });
+      expect(await screen.findByRole('alert')).toHaveTextContent('Agenda file is too large (limit: 64 KB)');
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it(`stops offering to add chairs at ${MAX_CHAIRS}`, () => {
+    const users: MeetingState['users'] = { 'github:alice': chairUser };
+    const chairIds: MeetingState['chairIds'] = ['github:alice'];
+    for (let i = 1; i < MAX_CHAIRS; i++) {
+      users[`github:c${i}`] = { ...chairUser, accountId: `c${i}`, handle: `c${i}`, name: `C${i}` };
+      chairIds.push(`github:c${i}`);
+    }
+    renderAgenda(chairMeeting({ users, chairIds }), chairUser, socket());
+    const add = screen.getByRole('button', { name: 'Add chair' });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAttribute('title', `A meeting can have at most ${MAX_CHAIRS} chairs`);
   });
 });

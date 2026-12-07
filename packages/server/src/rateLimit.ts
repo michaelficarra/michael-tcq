@@ -1,0 +1,204 @@
+/**
+ * Rate limiting for actions whose cost to the server is out of proportion to
+ * the effort of requesting them: creating meetings, importing agendas (an
+ * outbound fetch), username lookups, Socket.IO events, and starting an OAuth
+ * login (an unauthenticated session write).
+ *
+ * State is held in process memory, so it is shared correctly only because
+ * TCQ runs as a single server process, and it resets on restart. That is
+ * acceptable for limits whose purpose is to stop one client consuming a
+ * disproportionate share of the server rather than to meter usage exactly.
+ */
+
+import type { Response } from 'express';
+import { userKey } from '@tcq/shared';
+import type { SessionUser } from './session.js';
+import { warning } from './logger.js';
+import { attributionFields } from './socketLogger.js';
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/**
+ * Every rate limit, in one place. Each is set at 2–3× the most a legitimate
+ * user plausibly needs. All are keyed per user except `oauthStart`, which
+ * runs before anyone is signed in and is keyed per client IP.
+ */
+export const RATE_LIMITS = {
+  /** Meetings a user can create. */
+  meetingCreation: { limit: 5, windowMs: DAY },
+  /** Agenda imports, URL and file together. */
+  agendaImport: { limit: 15, windowMs: DAY },
+  /** Username autocomplete requests. */
+  autocomplete: { limit: 50, windowMs: MINUTE },
+  /** Inbound Socket.IO events of any kind. */
+  socketEvents: { limit: 40, windowMs: 10 * SECOND },
+  /** User lookups that spend the app's shared GitHub/ORCID credentials. */
+  providerLookups: { limit: 250, windowMs: HOUR },
+  /** Starts of an OAuth login, per client IP. */
+  oauthStart: { limit: 100, windowMs: 15 * MINUTE },
+} as const satisfies Record<string, { limit: number; windowMs: number }>;
+
+/** The outcome of `RateLimiter.consume`. */
+export type RateLimitResult =
+  | { allowed: true }
+  | {
+      allowed: false;
+      /** How long until the oldest hit leaves the window and frees a slot. */
+      retryAfterMs: number;
+      /**
+       * True for the first rejection since this key's last allowed request.
+       * Callers use it to log or notify once per run of rejections rather
+       * than once per rejected request.
+       */
+      firstRejection: boolean;
+    };
+
+/** Per-key state: the times of the hits still inside the window, oldest first. */
+interface KeyState {
+  hits: number[];
+  rejected: boolean;
+}
+
+/**
+ * A sliding-window log limiter: a key may make at most `limit` requests in
+ * any `windowMs` period. Exact, unlike fixed-window counters, so "5 per day"
+ * means no more than 5 in any 24 hours. Memory per key is bounded by
+ * `limit`, and keys with no hits left in the window are swept out at most
+ * once per window during `consume`, so no timer needs managing.
+ */
+export class RateLimiter {
+  readonly name: string;
+  readonly limit: number;
+  readonly windowMs: number;
+  private readonly now: () => number;
+  private readonly keys = new Map<string, KeyState>();
+  private lastSweep: number;
+
+  constructor(options: { name: string; limit: number; windowMs: number; now?: () => number }) {
+    this.name = options.name;
+    this.limit = options.limit;
+    this.windowMs = options.windowMs;
+    // Late-bound so that fake timers installed after construction still
+    // control the clock.
+    this.now = options.now ?? (() => Date.now());
+    this.lastSweep = this.now();
+  }
+
+  /** Number of keys currently tracked. */
+  get size(): number {
+    return this.keys.size;
+  }
+
+  /**
+   * Record a request for `key` if it is within the limit. A rejected request
+   * is not recorded, so retrying while limited never extends the wait.
+   */
+  consume(key: string): RateLimitResult {
+    const now = this.now();
+    const cutoff = now - this.windowMs;
+    this.sweep(now, cutoff);
+
+    let state = this.keys.get(key);
+    if (state) {
+      dropExpired(state.hits, cutoff);
+    } else {
+      state = { hits: [], rejected: false };
+      this.keys.set(key, state);
+    }
+
+    if (state.hits.length >= this.limit) {
+      const firstRejection = !state.rejected;
+      state.rejected = true;
+      // With a limit of 0 there is no hit to wait out; report a full window.
+      const oldest = state.hits[0] ?? now;
+      return { allowed: false, retryAfterMs: oldest + this.windowMs - now, firstRejection };
+    }
+
+    state.hits.push(now);
+    state.rejected = false;
+    return { allowed: true };
+  }
+
+  /** Forget keys with no hits left in the window, at most once per window. */
+  private sweep(now: number, cutoff: number): void {
+    if (now - this.lastSweep < this.windowMs) return;
+    this.lastSweep = now;
+    for (const [key, state] of this.keys) {
+      dropExpired(state.hits, cutoff);
+      if (state.hits.length === 0) this.keys.delete(key);
+    }
+  }
+}
+
+/** Remove hits at or before `cutoff` from the front of an ascending list. */
+function dropExpired(hits: number[], cutoff: number): void {
+  let expired = 0;
+  while (expired < hits.length && hits[expired] <= cutoff) expired++;
+  if (expired > 0) hits.splice(0, expired);
+}
+
+/**
+ * Describe a wait for a user-facing message, rounded up to the largest
+ * whole unit: "30 seconds", "12 minutes", "4 hours".
+ */
+export function formatRetryAfter(ms: number): string {
+  const seconds = Math.max(1, Math.ceil(ms / SECOND));
+  if (seconds < 60) return plural(seconds, 'second');
+  const minutes = Math.ceil(ms / MINUTE);
+  if (minutes < 60) return plural(minutes, 'minute');
+  return plural(Math.ceil(ms / HOUR), 'hour');
+}
+
+function plural(n: number, unit: string): string {
+  return `${n} ${unit}${n === 1 ? '' : 's'}`;
+}
+
+/**
+ * Consume one request for `key` from `limiter`. Within the limit, returns
+ * true and leaves the response alone. Otherwise sends `429 Too Many
+ * Requests` with a `Retry-After` header and `message(wait)` as the body
+ * (`{ error }` JSON, or plain text with `plainText`), and returns false so
+ * the handler can return early. The first rejection of a run is logged.
+ */
+export function allowRequest(
+  res: Response,
+  limiter: RateLimiter,
+  key: string,
+  message: (retryIn: string) => string,
+  options: { plainText?: boolean; logFields?: Record<string, unknown> } = {},
+): boolean {
+  const result = limiter.consume(key);
+  if (result.allowed) return true;
+
+  if (result.firstRejection) {
+    warning('rate_limited', { limiter: limiter.name, retryAfterMs: result.retryAfterMs, ...options.logFields });
+  }
+  const text = message(formatRetryAfter(result.retryAfterMs));
+  res.set('Retry-After', String(Math.ceil(result.retryAfterMs / SECOND)));
+  res.status(429);
+  if (options.plainText) {
+    res.type('text/plain').send(text);
+  } else {
+    res.json({ error: text });
+  }
+  return false;
+}
+
+/**
+ * `allowRequest` keyed on the signed-in user. Admins are exempt from every
+ * rate limit: they are trusted operators, and the default user of the
+ * development and test environments (`admin`) is one, so local work and the
+ * e2e and screenshot harnesses aren't limited.
+ */
+export function allowUserRequest(
+  res: Response,
+  limiter: RateLimiter,
+  user: SessionUser,
+  message: (retryIn: string) => string,
+): boolean {
+  if (user.isAdmin) return true;
+  return allowRequest(res, limiter, userKey(user), message, { logFields: attributionFields(user) });
+}

@@ -36,6 +36,12 @@ const LOG_SUBCOLLECTION = 'log';
  */
 const SEQ_FIELD = '_seq';
 
+/**
+ * The most writes committed in one batch: Firestore's long-standing
+ * per-batch limit, which also keeps each commit request small.
+ */
+const MAX_BATCH_WRITES = 500;
+
 export class FirestoreMeetingStore implements MeetingStore {
   private db: Firestore;
 
@@ -84,16 +90,23 @@ export class FirestoreMeetingStore implements MeetingStore {
    * Remove a meeting and all of its log entries from the persistent
    * store. The log subcollection is deleted entry-by-entry — Firestore
    * does not cascade subcollection deletes when a parent doc is removed.
+   *
+   * A log can hold thousands of entries, so the deletes are committed in
+   * batches of `MAX_BATCH_WRITES`, with the meeting document last: a
+   * removal interrupted partway leaves the meeting in place, so the next
+   * expiry sweep tries again.
    */
   async remove(meetingId: string): Promise<void> {
     const docRef = this.db.collection(MEETINGS_COLLECTION).doc(meetingId);
     const logSnapshot = await docRef.collection(LOG_SUBCOLLECTION).get();
-    const batch = this.db.batch();
-    for (const logDoc of logSnapshot.docs) {
-      batch.delete(logDoc.ref);
+    const refs = [...logSnapshot.docs.map((logDoc) => logDoc.ref), docRef];
+    for (let start = 0; start < refs.length; start += MAX_BATCH_WRITES) {
+      const batch = this.db.batch();
+      for (const ref of refs.slice(start, start + MAX_BATCH_WRITES)) {
+        batch.delete(ref);
+      }
+      await batch.commit();
     }
-    batch.delete(docRef);
-    await batch.commit();
     this.logSeqs.delete(meetingId);
   }
 

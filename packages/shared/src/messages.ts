@@ -33,6 +33,24 @@ import type {
   UserKey,
 } from './types.js';
 import { QueueEntryTypeSchema } from './types.js';
+import {
+  MAX_AGENDA_FILE_BYTES,
+  MAX_AGENDA_ITEM_NAME_LENGTH,
+  MAX_CHAIRS,
+  MAX_CONCLUSION_LENGTH,
+  MAX_IMPORT_URL_LENGTH,
+  MAX_POLL_OPTION_EMOJI_LENGTH,
+  MAX_POLL_OPTION_LABEL_LENGTH,
+  MAX_POLL_OPTIONS,
+  MAX_POLL_TOPIC_LENGTH,
+  MAX_PRESENTERS_PER_ITEM,
+  MAX_PROLOGUE_EPILOGUE_LENGTH,
+  MAX_QUEUE_ENTRIES,
+  MAX_QUEUE_TOPIC_LENGTH,
+  MAX_SESSION_NAME_LENGTH,
+  MAX_USER_HANDLE_LENGTH,
+  utf8ByteLength,
+} from './limits.js';
 
 /**
  * Common envelope for every typed state-mutation delta. The `version`
@@ -195,8 +213,19 @@ export type PollStoppedDelta = DeltaEnvelope;
 /** Payload for `poll:reacted` — full updated reactions array. */
 export type PollReactedDelta = DeltaEnvelope & { reactions: Reaction[] };
 
-/** Non-empty trimmed string with a human-readable "required" message. */
-const requiredTrimmed = (field: string) => z.string().trim().min(1, `${field} is required`);
+/** The message for a string field longer than its limit (see `limits.ts`). */
+const tooLongMessage = (field: string, max: number) =>
+  `${field} must be at most ${max.toLocaleString('en-US')} characters`;
+
+/** The message for an array with more elements than its limit. */
+const tooManyMessage = (things: string, max: number) => `At most ${max.toLocaleString('en-US')} ${things} are allowed`;
+
+/**
+ * Non-empty trimmed string with a human-readable "required" message,
+ * capped at `max` characters.
+ */
+const requiredTrimmed = (field: string, max: number, tooLong = tooLongMessage(field, max)) =>
+  z.string().trim().min(1, `${field} is required`).max(max, tooLong);
 
 /**
  * Non-empty trimmed string that must also parse as inline markdown using
@@ -211,11 +240,12 @@ const requiredTrimmed = (field: string) => z.string().trim().min(1, `${field} is
  * reason — e.g. *"Headings are not supported"* — for the issues it
  * does catch (block constructs in inline context).
  */
-const markdownString = (field: string, requiredMsg = `${field} is required`) =>
+const markdownString = (field: string, max: number, requiredMsg = `${field} is required`) =>
   z
     .string()
     .trim()
     .min(1, requiredMsg)
+    .max(max, tooLongMessage(field, max))
     .transform((val) => sanitiseInlineMarkdown(val))
     .superRefine((val, ctx) => {
       const r = validateInlineMarkdown(val);
@@ -227,11 +257,12 @@ const markdownString = (field: string, requiredMsg = `${field} is required`) =>
  * is provided it must be non-empty AND valid markdown; when omitted the
  * existing value is left unchanged.
  */
-const optionalMarkdownString = (field: string) =>
+const optionalMarkdownString = (field: string, max: number) =>
   z
     .string()
     .trim()
     .min(1, `${field} cannot be empty`)
+    .max(max, tooLongMessage(field, max))
     .transform((val) => sanitiseInlineMarkdown(val))
     .superRefine((val, ctx) => {
       const r = validateInlineMarkdown(val);
@@ -246,10 +277,11 @@ const optionalMarkdownString = (field: string) =>
  * the whole transform chain so the property type stays optional in
  * inferred `z.object` shapes.
  */
-const clearableMarkdownString = (field: string) =>
+const clearableMarkdownString = (field: string, max: number) =>
   z
     .string()
     .trim()
+    .max(max, tooLongMessage(field, max))
     .transform((val) => (val.length === 0 ? val : sanitiseInlineMarkdown(val)))
     .superRefine((val, ctx) => {
       if (val.length === 0) return;
@@ -266,10 +298,11 @@ const clearableMarkdownString = (field: string) =>
  * skipped when empty; `.optional()` wraps the chain so the property
  * type stays optional.
  */
-const clearableBlockMarkdownString = (field: string) =>
+const clearableBlockMarkdownString = (field: string, max: number) =>
   z
     .string()
     .trim()
+    .max(max, tooLongMessage(field, max))
     .transform((val) => (val.length === 0 ? val : sanitiseBlockMarkdown(val)))
     .superRefine((val, ctx) => {
       if (val.length === 0) return;
@@ -282,10 +315,15 @@ const clearableBlockMarkdownString = (field: string) =>
  * GitHub-username field: accepts an optional leading `@` and surrounding
  * whitespace, normalises to the bare username, then enforces non-empty.
  * The error `msg` surfaces in the UI when the field is empty after
- * normalisation (e.g. the user sent only whitespace or a bare `@`).
+ * normalisation (e.g. the user sent only whitespace or a bare `@`). The
+ * field also carries free-text names, so it is capped at the free-text
+ * handle limit rather than GitHub's own 39 characters.
  */
 const githubUsername = (msg = 'Username is required') =>
-  z.string().transform(normaliseGithubUsername).pipe(z.string().min(1, msg));
+  z
+    .string()
+    .transform(normaliseGithubUsername)
+    .pipe(z.string().min(1, msg).max(MAX_USER_HANDLE_LENGTH, tooLongMessage('A username', MAX_USER_HANDLE_LENGTH)));
 
 /**
  * A user reference committed from a user selector (chair/presenter inputs).
@@ -307,12 +345,18 @@ export const UserSelectionSchema = z.union([
 ]);
 export type UserSelection = z.infer<typeof UserSelectionSchema>;
 
+/** Over-limit message for an agenda item's presenter list. */
+const presentersTooMany = tooManyMessage('presenters per agenda item', MAX_PRESENTERS_PER_ITEM);
+
+/** Over-limit message for a chair list. */
+const chairsTooMany = tooManyMessage('chairs', MAX_CHAIRS);
+
 // -- Payloads for client-to-server events --
 
 /** Payload for adding a new agenda item. */
 export const AgendaAddPayloadSchema = z.object({
-  name: markdownString('Agenda item name'),
-  presenters: z.array(UserSelectionSchema),
+  name: markdownString('Agenda item name', MAX_AGENDA_ITEM_NAME_LENGTH),
+  presenters: z.array(UserSelectionSchema).max(MAX_PRESENTERS_PER_ITEM, presentersTooMany),
   /**
    * Estimated duration in whole minutes; omit for no estimate. The server
    * stores it as `AgendaItem.durationMs`.
@@ -348,9 +392,9 @@ export type AgendaReorderPayload = z.infer<typeof AgendaReorderPayloadSchema>;
  */
 export const AgendaEditPayloadSchema = z.object({
   id: z.string(),
-  name: optionalMarkdownString('Agenda item name'),
+  name: optionalMarkdownString('Agenda item name', MAX_AGENDA_ITEM_NAME_LENGTH),
   // Omitted = unchanged; an empty array explicitly clears the presenter list.
-  presenters: z.array(UserSelectionSchema).optional(),
+  presenters: z.array(UserSelectionSchema).max(MAX_PRESENTERS_PER_ITEM, presentersTooMany).optional(),
   duration: z.number().int().nullable().optional(),
 });
 export type AgendaEditPayload = z.infer<typeof AgendaEditPayloadSchema>;
@@ -361,13 +405,13 @@ export type AgendaEditPayload = z.infer<typeof AgendaEditPayloadSchema>;
  * to "no prologue" and broadcasts the cleared state to all clients.
  */
 export const AgendaSetProloguePayloadSchema = z.object({
-  prologue: clearableBlockMarkdownString('Prologue'),
+  prologue: clearableBlockMarkdownString('Prologue', MAX_PROLOGUE_EPILOGUE_LENGTH),
 });
 export type AgendaSetProloguePayload = z.infer<typeof AgendaSetProloguePayloadSchema>;
 
 /** Payload for setting (or clearing) the agenda epilogue (chair only). */
 export const AgendaSetEpiloguePayloadSchema = z.object({
-  epilogue: clearableBlockMarkdownString('Epilogue'),
+  epilogue: clearableBlockMarkdownString('Epilogue', MAX_PROLOGUE_EPILOGUE_LENGTH),
 });
 export type AgendaSetEpiloguePayload = z.infer<typeof AgendaSetEpiloguePayloadSchema>;
 
@@ -377,7 +421,7 @@ export type AgendaSetEpiloguePayload = z.infer<typeof AgendaSetEpiloguePayloadSc
  * via `agenda:reorder` afterwards.
  */
 export const SessionAddPayloadSchema = z.object({
-  name: markdownString('Session name'),
+  name: markdownString('Session name', MAX_SESSION_NAME_LENGTH),
   /** Capacity in minutes — positive integer. */
   capacity: z.number().int().positive(),
 });
@@ -389,7 +433,7 @@ export type SessionAddPayload = z.infer<typeof SessionAddPayloadSchema>;
  */
 export const SessionEditPayloadSchema = z.object({
   id: z.string(),
-  name: optionalMarkdownString('Session name'),
+  name: optionalMarkdownString('Session name', MAX_SESSION_NAME_LENGTH),
   capacity: z.number().int().positive().optional(),
 });
 export type SessionEditPayload = z.infer<typeof SessionEditPayloadSchema>;
@@ -403,40 +447,29 @@ export type SessionDeletePayload = z.infer<typeof SessionDeletePayloadSchema>;
 /** Payload for editing an existing queue entry. */
 export const QueueEditPayloadSchema = z.object({
   id: z.string(),
-  topic: optionalMarkdownString('Topic'),
+  topic: optionalMarkdownString('Topic', MAX_QUEUE_TOPIC_LENGTH),
   type: QueueEntryTypeSchema.optional(),
 });
 export type QueueEditPayload = z.infer<typeof QueueEditPayloadSchema>;
 
-/** Payload for adding a queue entry. */
+/**
+ * Payload for adding the current user to the queue. Adding entries on
+ * someone else's behalf goes through `queue:restore` instead.
+ */
 export const QueueAddPayloadSchema = z.object({
   type: QueueEntryTypeSchema,
   /**
    * The entry's topic. Optional: when omitted, the server uses the default
    * topic for the type (see `QUEUE_ENTRY_DEFAULT_TOPICS`). The interactive
-   * add path leaves this off because the author hasn't typed anything yet;
-   * the chair `asUsername` restore path passes it explicitly.
+   * add path leaves this off because the author hasn't typed anything yet.
    */
-  topic: optionalMarkdownString('Topic'),
+  topic: optionalMarkdownString('Topic', MAX_QUEUE_TOPIC_LENGTH),
   /**
    * When true, the entry is added in the "pending initial edit" state — its
    * topic is shown to all participants as a typing-indicator (bouncing dots)
-   * until the author finalises via `queue:finalize`. Only honoured for the
-   * interactive add path; ignored when `asUsername` is set (bulk restore
-   * always produces finished entries).
+   * until the author finalises it with a `queue:edit`.
    */
   pending: z.boolean().optional(),
-  /**
-   * Optional: who to add the entry as — chair only, used by "Restore Queue".
-   * Either a bare GitHub handle / free-text name, or a provider-qualified
-   * `provider:accountId` key (what Copy writes for handle-less Google/
-   * Microsoft/ORCID users); the server (`resolveUserRef`) branches on the
-   * colon and falls back to a placeholder for an unknown ref. When omitted,
-   * the entry is added as the current session user. The validator only
-   * strips an `@`/whitespace and requires non-emptiness — deliberately not
-   * the GitHub charset, so keys and free-text names both pass.
-   */
-  asUsername: githubUsername().optional(),
   /**
    * Precondition for `type: 'reply'` — the `speakerId` of the CurrentTopic
    * the client saw when the user initiated the reply. The server rejects the
@@ -446,8 +479,46 @@ export const QueueAddPayloadSchema = z.object({
    * types.
    */
   currentTopicSpeakerId: z.string().nullable().optional(),
+  /**
+   * Refused whenever present. Restore Queue once sent `queue:add` with an
+   * `asUsername` for each entry, so an entry for someone else is refused
+   * with a message, rather than having the field stripped and the entry
+   * filed under the sender.
+   */
+  asUsername: z.never({ message: 'Entries for someone else can only be added with Restore Queue' }).optional(),
 });
 export type QueueAddPayload = z.infer<typeof QueueAddPayloadSchema>;
+
+/** One line of a Restore Queue paste. */
+const QueueRestoreEntrySchema = z.object({
+  type: QueueEntryTypeSchema,
+  topic: markdownString('Topic', MAX_QUEUE_TOPIC_LENGTH),
+  /**
+   * Who the entry is for. Either a bare GitHub handle / free-text name, or
+   * a provider-qualified `provider:accountId` key (what Copy Queue writes
+   * for handle-less Google/Microsoft/ORCID users); the server
+   * (`resolveUserRef`) branches on the colon and falls back to a
+   * placeholder for an unknown ref. When omitted, the entry is the
+   * restoring chair's own. The validator only strips an `@`/whitespace and
+   * requires non-emptiness — deliberately not the GitHub charset, so keys
+   * and free-text names both pass.
+   */
+  asUsername: githubUsername().optional(),
+});
+
+/**
+ * Payload for "Restore Queue" (chair only): re-add a previously copied
+ * queue, entry by entry, on behalf of the original authors. Sent as one
+ * message so a restore is a single action rather than a burst of
+ * `queue:add`s, and so the server can accept or reject it as a whole.
+ */
+export const QueueRestorePayloadSchema = z.object({
+  entries: z
+    .array(QueueRestoreEntrySchema)
+    .min(1, 'There is nothing to restore')
+    .max(MAX_QUEUE_ENTRIES, tooManyMessage('queue entries', MAX_QUEUE_ENTRIES)),
+});
+export type QueueRestorePayload = z.infer<typeof QueueRestorePayloadSchema>;
 
 /** Payload for removing a queue entry. */
 export const QueueRemovePayloadSchema = z.object({
@@ -478,16 +549,25 @@ export type QueueReorderPayload = z.infer<typeof QueueReorderPayloadSchema>;
  * options are required.
  */
 export const PollStartPayloadSchema = z.object({
-  topic: clearableMarkdownString('Poll topic'),
+  topic: clearableMarkdownString('Poll topic', MAX_POLL_TOPIC_LENGTH),
   multiSelect: z.boolean().optional(),
   options: z
     .array(
       z.object({
-        emoji: requiredTrimmed('Each option must have an emoji and a label'),
-        label: requiredTrimmed('Each option must have an emoji and a label'),
+        emoji: requiredTrimmed(
+          'Each option must have an emoji and a label',
+          MAX_POLL_OPTION_EMOJI_LENGTH,
+          tooLongMessage('A poll option emoji', MAX_POLL_OPTION_EMOJI_LENGTH),
+        ),
+        label: requiredTrimmed(
+          'Each option must have an emoji and a label',
+          MAX_POLL_OPTION_LABEL_LENGTH,
+          tooLongMessage('A poll option label', MAX_POLL_OPTION_LABEL_LENGTH),
+        ),
       }),
     )
-    .min(2, 'At least 2 poll options are required'),
+    .min(2, 'At least 2 poll options are required')
+    .max(MAX_POLL_OPTIONS, tooManyMessage('poll options', MAX_POLL_OPTIONS)),
 });
 export type PollStartPayload = z.infer<typeof PollStartPayloadSchema>;
 
@@ -532,7 +612,7 @@ export type PollReactPayload = z.infer<typeof PollReactPayloadSchema>;
  * least one chair must remain (except when an admin performs the update).
  */
 export const ChairsUpdatePayloadSchema = z.object({
-  chairs: z.array(UserSelectionSchema),
+  chairs: z.array(UserSelectionSchema).max(MAX_CHAIRS, chairsTooMany),
 });
 export type ChairsUpdatePayload = z.infer<typeof ChairsUpdatePayloadSchema>;
 
@@ -559,7 +639,7 @@ export const NextAgendaItemPayloadSchema = z.object({
    * conclusion. Omitted when the meeting is being started (no outgoing
    * item) — the server ignores it in that case.
    */
-  conclusion: clearableMarkdownString('Conclusion'),
+  conclusion: clearableMarkdownString('Conclusion', MAX_CONCLUSION_LENGTH),
 });
 export type NextAgendaItemPayload = z.infer<typeof NextAgendaItemPayloadSchema>;
 
@@ -578,7 +658,7 @@ export interface AdvanceResponse {
 
 /** POST /api/meetings — create a new meeting. */
 export const CreateMeetingBodySchema = z.object({
-  chairs: z.array(UserSelectionSchema).min(1, 'At least one chair is required'),
+  chairs: z.array(UserSelectionSchema).min(1, 'At least one chair is required').max(MAX_CHAIRS, chairsTooMany),
 });
 export type CreateMeetingBody = z.infer<typeof CreateMeetingBodySchema>;
 
@@ -590,7 +670,7 @@ export type SwitchUserBody = z.infer<typeof SwitchUserBodySchema>;
 
 /** POST /api/meetings/:id/import-agenda — import an agenda from a URL. */
 export const ImportAgendaBodySchema = z.object({
-  url: requiredTrimmed('URL'),
+  url: requiredTrimmed('URL', MAX_IMPORT_URL_LENGTH),
   /** When true, place imported items into existing sessions that still have capacity. */
   slotIntoSessions: z.boolean().optional(),
 });
@@ -602,7 +682,9 @@ export const ImportAgendaFileBodySchema = z.object({
     .string()
     .trim()
     .min(1, 'Agenda file source is required')
-    .max(1024 * 1024, 'Document is too large (limit: 1 MB)'),
+    .refine((source) => utf8ByteLength(source) <= MAX_AGENDA_FILE_BYTES, {
+      message: `Agenda file is too large (limit: ${MAX_AGENDA_FILE_BYTES / 1024} KB)`,
+    }),
 });
 export type ImportAgendaFileBody = z.infer<typeof ImportAgendaFileBodySchema>;
 
@@ -835,6 +917,13 @@ export interface ClientToServerEvents {
    * has moved on — callers pass an ack to detect this.
    */
   'queue:add': (payload: QueueAddPayload, ack?: (response: AdvanceResponse) => void) => void;
+
+  /**
+   * Chair only: re-add a copied queue on behalf of its original authors
+   * ("Restore Queue"). Accepted or rejected as a whole; the ack reports
+   * which.
+   */
+  'queue:restore': (payload: QueueRestorePayload, ack?: (response: AdvanceResponse) => void) => void;
 
   /**
    * Remove an entry from the speaker queue. A user can remove their own

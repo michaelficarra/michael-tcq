@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import type { Server } from 'socket.io';
 import type { PremiumUsersResponse, ClientToServerEvents, ServerToClientEvents } from '@tcq/shared';
 import {
@@ -8,6 +8,7 @@ import {
   PremiumUserBodySchema,
   SwitchUserBodySchema,
   userKey,
+  MAX_USER_HANDLE_LENGTH,
 } from '@tcq/shared';
 import type { MeetingManager } from './meetings.js';
 import { isMockAuthEnabled } from './mockAuth.js';
@@ -19,13 +20,54 @@ import { mockUserFromLogin } from './mockUser.js';
 import { getActiveConnectionCount, emitFullState, broadcastPremiumChange } from './socket.js';
 import { parseAgendaMarkdown } from './parseAgenda.js';
 import { loadAgendaJson } from './parseAgendaImport.js';
-import { applyImportedAgendaEntries, resolveImportedPresenters } from './importAgendaEntries.js';
+import {
+  applyImportedAgendaEntries,
+  estimateImportBytes,
+  importedUsers,
+  importLimitError,
+  resolveImportedPresenters,
+} from './importAgendaEntries.js';
+import type { ParsedAgendaImportEntry } from './parseAgendaImport.js';
 import { applyUrlImport } from './slotImportedItems.js';
-import { toSessionUser, toClientUser } from './session.js';
+import { toSessionUser, toClientUser, type SessionUser } from './session.js';
 import { getRecentErrors, getErrorCount } from './errorBuffer.js';
 import { getHttpCounters } from './httpCounters.js';
 import { getSocketCounters } from './socketCounters.js';
 import type { AppSettingsManager } from './appSettingsManager.js';
+import { RateLimiter, RATE_LIMITS, allowUserRequest } from './rateLimit.js';
+import { fetchPublicText, PublicFetchError, type PublicFetchFailure } from './publicFetch.js';
+
+/** The largest agenda document fetched for a URL import. */
+const MAX_IMPORT_DOCUMENT_BYTES = 1024 * 1024;
+
+/** How long a URL import's fetch may take, redirects included. */
+const IMPORT_FETCH_TIMEOUT_MS = 10_000;
+
+/** The HTTP status reported for each way a URL import's fetch can fail. */
+const IMPORT_FETCH_FAILURE_STATUS: Record<PublicFetchFailure, number> = {
+  disallowed: 400,
+  'too-large': 413,
+  timeout: 502,
+  'too-many-redirects': 502,
+  'bad-status': 502,
+  network: 502,
+};
+
+/** Why an import was refused for a meeting at, or about to pass, its size budget. */
+const IMPORT_TOO_BIG_MESSAGE =
+  'This import would take the meeting past its size limit. Delete agenda items or other content to make room.';
+
+/** The error a URL import reports for a failed fetch. */
+function importFetchErrorMessage(err: PublicFetchError): string {
+  switch (err.reason) {
+    case 'disallowed':
+      return err.message;
+    case 'too-large':
+      return `Document is too large (limit: ${MAX_IMPORT_DOCUMENT_BYTES / 1024 / 1024} MB)`;
+    default:
+      return `Failed to fetch URL: ${err.message}`;
+  }
+}
 
 /**
  * REST routes for meeting management.
@@ -42,6 +84,40 @@ export function createMeetingRoutes(
   appSettings: AppSettingsManager,
 ): Router {
   const router = Router();
+
+  // Per-user rate limits (see rateLimit.ts). URL and file imports share
+  // one budget: both are a way of loading a whole agenda.
+  const meetingCreationLimiter = new RateLimiter({ name: 'meeting_creation', ...RATE_LIMITS.meetingCreation });
+  const agendaImportLimiter = new RateLimiter({ name: 'agenda_import', ...RATE_LIMITS.agendaImport });
+  const autocompleteLimiter = new RateLimiter({ name: 'autocomplete', ...RATE_LIMITS.autocomplete });
+
+  /** Spend one of the user's agenda imports, answering 429 if none are left. */
+  const allowImport = (res: Response, user: SessionUser) =>
+    allowUserRequest(
+      res,
+      agendaImportLimiter,
+      user,
+      (retryIn) => `You can import at most ${RATE_LIMITS.agendaImport.limit} agendas a day. Try again in ${retryIn}.`,
+    );
+
+  /**
+   * Check a parsed import against the agenda's limits before anything is
+   * resolved or added, answering 422 or 413 and returning false if it
+   * breaks one.
+   */
+  const importFits = (res: Response, meetingId: string, entries: ParsedAgendaImportEntry[]): boolean => {
+    const error =
+      importLimitError(entries) ?? meetingManager.capacityError(meetingId, { agendaEntries: entries.length });
+    if (error) {
+      res.status(422).json({ error });
+      return false;
+    }
+    if (meetingManager.isOverSizeBudget(meetingId, estimateImportBytes(entries))) {
+      res.status(413).json({ error: IMPORT_TOO_BIG_MESSAGE });
+      return false;
+    }
+    return true;
+  };
 
   // Return the currently authenticated user from the session.
   // Includes a `mockAuth` flag so the client knows whether to show
@@ -101,6 +177,13 @@ export function createMeetingRoutes(
     }
 
     const q = typeof req.query.q === 'string' ? req.query.q : '';
+    if (q.length > MAX_USER_HANDLE_LENGTH) {
+      res.status(400).json({ error: `Search text must be at most ${MAX_USER_HANDLE_LENGTH} characters` });
+      return;
+    }
+    if (!allowUserRequest(res, autocompleteLimiter, user, (retryIn) => `Too many searches. Try again in ${retryIn}.`)) {
+      return;
+    }
     const meetingIdRaw = typeof req.query.meetingId === 'string' ? req.query.meetingId : undefined;
     const limitRaw = typeof req.query.limit === 'string' ? parseInt(req.query.limit, 10) : NaN;
     // Clamp to a sane window — protects the upstream GitHub call from a
@@ -130,6 +213,18 @@ export function createMeetingRoutes(
     const parsed = CreateMeetingBodySchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' });
+      return;
+    }
+
+    const { limit } = RATE_LIMITS.meetingCreation;
+    if (
+      !allowUserRequest(
+        res,
+        meetingCreationLimiter,
+        user,
+        (retryIn) => `You can create at most ${limit} meetings a day. Try again in ${retryIn}.`,
+      )
+    ) {
       return;
     }
 
@@ -296,46 +391,22 @@ export function createMeetingRoutes(
       return;
     }
 
-    // Fetch the markdown (with timeout and size limit)
-    const MAX_BODY_SIZE = 1024 * 1024; // 1 MB
+    if (meetingManager.isOverSizeBudget(meetingId)) {
+      res.status(413).json({ error: IMPORT_TOO_BIG_MESSAGE });
+      return;
+    }
+    if (!allowImport(res, user)) return;
+
+    // Fetch the markdown, from public addresses only (see publicFetch.ts).
     let markdown: string;
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-      if (!response.ok) {
-        res.status(502).json({ error: `Failed to fetch URL: ${response.status} ${response.statusText}` });
-        return;
-      }
-
-      // Check Content-Length header if available
-      const contentLength = response.headers.get('content-length');
-      if (contentLength && parseInt(contentLength, 10) > MAX_BODY_SIZE) {
-        res.status(413).json({ error: 'Document is too large (limit: 1 MB)' });
-        return;
-      }
-
-      // Read body incrementally with a size cap
-      const reader = response.body?.getReader();
-      if (!reader) {
-        res.status(502).json({ error: 'Failed to read response body' });
-        return;
-      }
-      const chunks: Uint8Array[] = [];
-      let totalSize = 0;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        totalSize += value.byteLength;
-        if (totalSize > MAX_BODY_SIZE) {
-          reader.cancel();
-          res.status(413).json({ error: 'Document is too large (limit: 1 MB)' });
-          return;
-        }
-        chunks.push(value);
-      }
-      markdown = new TextDecoder().decode(Buffer.concat(chunks));
+      markdown = await fetchPublicText(url, {
+        maxBytes: MAX_IMPORT_DOCUMENT_BYTES,
+        timeoutMs: IMPORT_FETCH_TIMEOUT_MS,
+      });
     } catch (err) {
-      const message = (err as Error).name === 'TimeoutError' ? 'Request timed out' : (err as Error).message;
-      res.status(502).json({ error: `Failed to fetch URL: ${message}` });
+      if (!(err instanceof PublicFetchError)) throw err;
+      res.status(IMPORT_FETCH_FAILURE_STATUS[err.reason]).json({ error: importFetchErrorMessage(err) });
       return;
     }
 
@@ -354,7 +425,13 @@ export function createMeetingRoutes(
       presenters: item.presenters,
       duration: item.duration,
     }));
+    if (!importFits(res, meetingId, flatItems)) return;
     const resolved = await resolveImportedPresenters(user, meeting, flatItems);
+    const tooManyPeople = meetingManager.capacityError(meetingId, { users: importedUsers(flatItems, resolved) });
+    if (tooManyPeople) {
+      res.status(422).json({ error: tooManyPeople });
+      return;
+    }
 
     applyUrlImport(meetingManager, meetingId, items, resolved, bodyParse.data.slotIntoSessions === true);
     // `emitFullState` also serves broadcasts that aren't interactions, so it
@@ -404,10 +481,19 @@ export function createMeetingRoutes(
       return;
     }
 
+    const { entries } = parsed.data;
+    if (!importFits(res, meetingId, entries)) return;
+    if (!allowImport(res, user)) return;
+
     // Presenter resolution and append: resolveImportedPresenters /
     // applyImportedAgendaEntries (importAgendaEntries.ts).
-    const resolved = await resolveImportedPresenters(user, meeting, parsed.data.entries);
-    const counts = applyImportedAgendaEntries(meetingManager, meetingId, parsed.data.entries, resolved);
+    const resolved = await resolveImportedPresenters(user, meeting, entries);
+    const tooManyPeople = meetingManager.capacityError(meetingId, { users: importedUsers(entries, resolved) });
+    if (tooManyPeople) {
+      res.status(422).json({ error: tooManyPeople });
+      return;
+    }
+    const counts = applyImportedAgendaEntries(meetingManager, meetingId, entries, resolved);
     meetingManager.recordActivity(meetingId);
 
     // Bulk import — a single full-state emit is cheaper than firing an

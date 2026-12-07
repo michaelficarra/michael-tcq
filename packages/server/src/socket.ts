@@ -1,6 +1,7 @@
 import type { Server, Socket } from 'socket.io';
 import type { ZodType } from 'zod';
 import type {
+  AdvanceResponse,
   AgendaItem,
   ClientToServerEvents,
   LogEntry,
@@ -34,6 +35,7 @@ import {
   PollRequestPayloadSchema,
   PollStartPayloadSchema,
   QueueAddPayloadSchema,
+  QueueRestorePayloadSchema,
   QueueEditPayloadSchema,
   QueueRemovePayloadSchema,
   QueueReorderPayloadSchema,
@@ -46,8 +48,94 @@ import { ensureUser } from './meetings.js';
 import { resolveSelections, resolveUserRef, selectionIsSelf } from './resolveUser.js';
 import type { AppSettingsManager } from './appSettingsManager.js';
 import { info, warning, error as logError, serialiseError, formatLatency } from './logger.js';
-import { denormalisePayload, attributionFields } from './socketLogger.js';
+import { denormalisePayload, attributionFields, truncateForLog } from './socketLogger.js';
 import { recordStateResync } from './socketCounters.js';
+import { RateLimiter, RATE_LIMITS, formatRetryAfter } from './rateLimit.js';
+
+/**
+ * The most Socket.IO connections one user may hold open at once, across all
+ * their tabs, windows, and devices. Admins are exempt.
+ */
+export const MAX_SOCKETS_PER_USER = 20;
+
+/**
+ * The most queue entries an `agenda-item-finished` log entry lists in its
+ * `remainingQueue`; the rest are summarised in one closing line. Keeps each
+ * log document small whatever the size of the queue.
+ */
+const REMAINING_QUEUE_SNAPSHOT_LIMIT = 100;
+
+/** Why a content-adding action was refused for a meeting over its size budget. */
+const MEETING_FULL_MESSAGE =
+  'This meeting has reached its size limit. Delete agenda items, queue entries, or other content to make room.';
+
+/**
+ * Events that add content to a meeting, and so are refused once it is over
+ * its size budget (see `MeetingManager.isOverSizeBudget`). Everything else —
+ * deletions, reorders, advances, reactions, joining — stays allowed, so an
+ * oversized meeting can still be run and cleaned up.
+ */
+const CONTENT_ADDING_EVENTS: ReadonlySet<string> = new Set<keyof ClientToServerEvents>([
+  'agenda:add',
+  'agenda:edit',
+  'agenda:setPrologue',
+  'agenda:setEpilogue',
+  'session:add',
+  'session:edit',
+  'queue:add',
+  'queue:edit',
+  'queue:restore',
+  'poll:start',
+  'poll:request',
+  'poll:approveRequest',
+]);
+
+/**
+ * Events whose client shows the error in a refusing ack itself. A refused
+ * event outside this set also gets an `error` event, which the client shows
+ * as a toast, as its handler would have sent.
+ */
+const ACK_REPORTED_EVENTS: ReadonlySet<string> = new Set<keyof ClientToServerEvents>(['queue:restore']);
+
+/**
+ * Whether an inbound event adds content to the meeting. Advancing the
+ * agenda only does when it records a conclusion.
+ */
+function addsContent(event: string, payload: unknown): boolean {
+  if (event === 'meeting:nextAgendaItem') {
+    const conclusion = (payload as { conclusion?: unknown } | null | undefined)?.conclusion;
+    return typeof conclusion === 'string' && conclusion.trim().length > 0;
+  }
+  return CONTENT_ADDING_EVENTS.has(event);
+}
+
+/**
+ * The queue as text for an `agenda-item-finished` log entry, one
+ * "Type: topic (author)" line per entry, or undefined when the queue is
+ * empty. The author ref matches what the client's "Copy Queue" emits
+ * (`QueuePanel.queueAsText`) so the text round-trips through "Restore
+ * Queue": a handle when the user has one, otherwise the full
+ * `provider:accountId` key (`e.userId` is exactly that key). Falling back to
+ * the bare `accountId` would drop the provider and resolve as an unknown
+ * handle on restore.
+ *
+ * At most `REMAINING_QUEUE_SNAPSHOT_LIMIT` entries are listed. A final
+ * "…and N more" line counts the rest; having no type label, it is skipped
+ * by Restore Queue.
+ */
+function remainingQueueText(meeting: MeetingState): string | undefined {
+  const ids = meeting.queue.orderedIds;
+  if (ids.length === 0) return undefined;
+  const lines = ids.slice(0, REMAINING_QUEUE_SNAPSHOT_LIMIT).map((id) => {
+    const e = meeting.queue.entries[id];
+    const u = meeting.users[e.userId];
+    return `${QUEUE_ENTRY_LABELS[e.type]}: ${e.topic} (${u?.handle ?? e.userId})`;
+  });
+  if (ids.length > REMAINING_QUEUE_SNAPSHOT_LIMIT) {
+    lines.push(`…and ${ids.length - REMAINING_QUEUE_SNAPSHOT_LIMIT} more`);
+  }
+  return lines.join('\n');
+}
 
 /**
  * Validate a wire payload against its Zod schema. On failure, emit an
@@ -424,6 +512,11 @@ export function registerSocketHandlers(
   meetingManager: MeetingManager,
   appSettings: AppSettingsManager,
 ): void {
+  // Both are keyed per user and shared by all of a user's sockets, so
+  // opening more tabs doesn't buy a bigger budget.
+  const eventLimiter = new RateLimiter({ name: 'socket_events', ...RATE_LIMITS.socketEvents });
+  const connectionsPerUser = new Map<UserKey, number>();
+
   io.on('connection', (socket: TypedSocket) => {
     // The user was attached to the session by the mock auth (or real OAuth later).
     // Socket.IO shares the Express session via middleware configured in index.ts.
@@ -434,18 +527,77 @@ export function registerSocketHandlers(
       return;
     }
 
+    // Cap the connections one user holds open. Admins are neither capped
+    // nor counted. The count is released in the `disconnect` handler.
+    const connectionKey = user.isAdmin ? null : userKey(user);
+    if (connectionKey !== null) {
+      const open = connectionsPerUser.get(connectionKey) ?? 0;
+      if (open >= MAX_SOCKETS_PER_USER) {
+        warning('socket_connection_limit', { socketId: socket.id, ...attributionFields(user) });
+        socket.emit(
+          'error',
+          `You have too many TCQ tabs or windows open (at most ${MAX_SOCKETS_PER_USER}). Close some, then reload this page.`,
+        );
+        socket.disconnect(true);
+        return;
+      }
+      connectionsPerUser.set(connectionKey, open + 1);
+    }
+
     info('socket_connected', {
       socketId: socket.id,
       ...attributionFields(user),
     });
 
+    // Track which meeting this socket has joined (at most one).
+    let joinedMeetingId: string | null = null;
+
+    // Limits middleware: drops an event that's over the user's rate limit,
+    // or that would add content to a meeting over its size budget. Runs
+    // before the logger below, so a flood of dropped events isn't logged.
+    // A dropped event with an ack is answered through it (every ack is an
+    // `AdvanceResponse`), and the client is sent an `error` toast unless it
+    // reports the ack's error itself — for the rate limit, only on the
+    // first rejection of a run.
+    socket.use((packet, next) => {
+      const [event, ...args] = packet as [string, ...unknown[]];
+      const last = args.at(-1);
+      const ack = typeof last === 'function' ? (last as (response: AdvanceResponse) => void) : undefined;
+      const refuse = (message: string, notify: boolean) => {
+        if (ack) ack({ ok: false, error: message });
+        if (notify && !(ack && ACK_REPORTED_EVENTS.has(event))) socket.emit('error', message);
+      };
+
+      if (!user.isAdmin) {
+        const result = eventLimiter.consume(userKey(user));
+        if (!result.allowed) {
+          if (result.firstRejection) {
+            warning('rate_limited', { limiter: eventLimiter.name, event, ...attributionFields(user) });
+          }
+          refuse(
+            `You're making changes too quickly. Try again in ${formatRetryAfter(result.retryAfterMs)}.`,
+            result.firstRejection,
+          );
+          return;
+        }
+      }
+
+      if (joinedMeetingId && addsContent(event, args[0]) && meetingManager.isOverSizeBudget(joinedMeetingId)) {
+        refuse(MEETING_FULL_MESSAGE, true);
+        return;
+      }
+
+      next();
+    });
+
     // Per-event logger — fires once per inbound packet before dispatch.
-    // Logs the event name, the full payload arguments (minus any ack
+    // Logs the event name, the payload arguments (minus any ack
     // callbacks, which aren't serialisable), and a convenience top-level
     // `meetingId`. Entity IDs inside the payload are denormalised — we
     // look each one up in the meeting state and substitute the entity
     // itself, so a line like `agenda:reorder` shows the full agenda item
-    // being moved rather than an opaque UUID.
+    // being moved rather than an opaque UUID. The payload hasn't been
+    // validated yet, so what's logged is cut down to size first.
     socket.use((packet, next) => {
       const [event, ...args] = packet as [string, ...unknown[]];
       // Drop functions (ack callbacks) from the serialised payload.
@@ -462,7 +614,7 @@ export function registerSocketHandlers(
       const meeting =
         (joinedMeetingId ? meetingManager.get(joinedMeetingId) : undefined) ??
         (meetingId ? meetingManager.get(meetingId) : undefined);
-      const loggedArgs = rawArgs.map((a) => denormalisePayload(event, a, meeting));
+      const loggedArgs = rawArgs.map((a) => truncateForLog(denormalisePayload(event, a, meeting)));
       const start = process.hrtime.bigint();
       next();
       // `next()` is synchronous for middleware — handler dispatch happens
@@ -474,7 +626,7 @@ export function registerSocketHandlers(
         event,
         socketId: socket.id,
         ...attributionFields(user),
-        ...(meetingId ? { meetingId } : {}),
+        ...(meetingId ? { meetingId: truncateForLog(meetingId) } : {}),
         // Single-arg events (like `join: meetingId`) flatten to one value;
         // multi-arg events keep the array form so positional relationships
         // are preserved.
@@ -482,9 +634,6 @@ export function registerSocketHandlers(
         middlewareLatency: latency,
       });
     });
-
-    // Track which meeting this socket has joined (at most one).
-    let joinedMeetingId: string | null = null;
 
     // Queue entries this socket added via the interactive (pending) path
     // and which haven't been finalised yet. On disconnect we finalise any
@@ -611,6 +760,11 @@ export function registerSocketHandlers(
         socket.emit('error', 'At least one valid chair is required');
         return;
       }
+      const tooManyPeople = meetingManager.capacityError(joinedMeetingId, { users: chairs });
+      if (tooManyPeople) {
+        socket.emit('error', tooManyPeople);
+        return;
+      }
 
       const chairsBefore = new Set(meeting?.chairIds ?? []);
       meetingManager.updateChairs(joinedMeetingId, chairs);
@@ -649,12 +803,23 @@ export function registerSocketHandlers(
       if (!parsed) return;
       const { name, presenters: presenterSelections } = parsed;
 
+      const agendaFull = meetingManager.capacityError(joinedMeetingId, { agendaEntries: 1 });
+      if (agendaFull) {
+        socket.emit('error', agendaFull);
+        return;
+      }
+
       const meeting = meetingManager.get(joinedMeetingId);
       const resolved = resolveSelections(user, meeting, presenterSelections);
       // Sync-when-possible: the await is only paid when at least one
       // presenter required a provider lookup, preserving the synchronous
       // handler ordering everywhere else.
       const presenters = resolved instanceof Promise ? await resolved : resolved;
+      const tooManyPeople = meetingManager.capacityError(joinedMeetingId, { users: presenters });
+      if (tooManyPeople) {
+        socket.emit('error', tooManyPeople);
+        return;
+      }
 
       // The schema already constrains duration to a positive whole number of
       // minutes; undefined = no estimate.
@@ -735,6 +900,11 @@ export function registerSocketHandlers(
         const meeting = meetingManager.get(joinedMeetingId);
         const resolved = resolveSelections(user, meeting, parsed.presenters);
         updates.presenters = resolved instanceof Promise ? await resolved : resolved;
+        const tooManyPeople = meetingManager.capacityError(joinedMeetingId, { users: updates.presenters });
+        if (tooManyPeople) {
+          socket.emit('error', tooManyPeople);
+          return;
+        }
       }
 
       if (parsed.duration !== undefined) {
@@ -865,6 +1035,12 @@ export function registerSocketHandlers(
       const parsed = parsePayload(SessionAddPayloadSchema, payload, socket);
       if (!parsed) return;
 
+      const agendaFull = meetingManager.capacityError(joinedMeetingId, { agendaEntries: 1 });
+      if (agendaFull) {
+        socket.emit('error', agendaFull);
+        return;
+      }
+
       const session = meetingManager.addSession(joinedMeetingId, parsed.name, parsed.capacity);
       if (!session) return;
       // Sessions are agenda entries — they share the `agenda:added` channel.
@@ -928,8 +1104,7 @@ export function registerSocketHandlers(
 
     // --- queue:add ---
     // Any authenticated user can add themselves to the speaker queue.
-    // Chairs can optionally specify `asUsername` to add an entry on
-    // behalf of another user (used by the "Restore Queue" feature).
+    // Chairs add entries on others' behalf with `queue:restore` instead.
     //
     // For `type: 'reply'`, the client sends the speakerId of the CurrentTopic
     // it saw as a precondition. This guards the race where the chair advances
@@ -955,17 +1130,10 @@ export function registerSocketHandlers(
       // topic, question, or reply about. Point of Order is exempt.
       //
       // This gate sits above every other check on purpose. It has NO chair
-      // exemption (unlike the queue-closed gate below) and NO `asUsername`
-      // exemption (unlike the reply precondition further down): the reason is
+      // exemption (unlike the queue-closed gate below): the reason is
       // semantic rather than a permission.
-      //
-      // The Point of Order exemption does not extend to `asUsername`, because
-      // Restore Queue is disabled wholesale in these states — restoring a
-      // queue only makes sense against the item it was captured from, and a
-      // Point of Order raised on someone else's behalf is not a live
-      // procedural interruption. The UI hides the affordance; this backs it.
       const notRunning = addMeeting && meetingNotRunningReason(addMeeting.current);
-      if (notRunning && (parsed.type !== 'point-of-order' || parsed.asUsername)) {
+      if (notRunning && parsed.type !== 'point-of-order') {
         socket.emit('error', notRunning);
         respond({ ok: false, error: notRunning });
         return;
@@ -989,10 +1157,8 @@ export function registerSocketHandlers(
       // the client didn't send the precondition — treat that as a mismatch
       // for replies so stale clients can't silently bypass the guard. There
       // must also actually be a current topic — a reply with no topic to
-      // reply to is nonsensical regardless of what the client claimed. The
-      // asUsername path (chair-driven bulk restore) bypasses this — it's a
-      // deliberate admin operation, not a UI race.
-      if (parsed.type === 'reply' && !parsed.asUsername) {
+      // reply to is nonsensical regardless of what the client claimed.
+      if (parsed.type === 'reply') {
         const currentSpeakerId = addMeeting?.current.topic?.speakerId ?? null;
         const claimedSpeakerId = parsed.currentTopicSpeakerId ?? null;
         const noActiveTopic = currentSpeakerId === null;
@@ -1010,43 +1176,34 @@ export function registerSocketHandlers(
         }
       }
 
-      // Determine who the entry is for: the current user, or a specified
-      // user if the chair provided asUsername. Typed as User (not SessionUser)
-      // so the placeholder / looked-up branches don't need an isAdmin flag.
-      let entryUser: User = user;
-      if (parsed.asUsername) {
-        if (!meetingManager.isChair(joinedMeetingId, user)) {
-          socket.emit('error', 'Only chairs can add entries on behalf of others');
-          respond({ ok: false, error: 'Only chairs can add entries on behalf of others' });
-          return;
-        }
-        // `asUsername` is either a bare GitHub handle / free-text name or a
-        // `provider:accountId` key (what Copy writes for handle-less users).
-        // `resolveUserRef` branches on the colon so a Google/Microsoft/ORCID
-        // author round-trips to their real identity rather than a placeholder.
-        const meeting = meetingManager.get(joinedMeetingId);
-        entryUser = await resolveUserRef(user, meeting, parsed.asUsername);
+      // Chairs aren't held to the per-person cap: they manage the queue for
+      // everyone, and their own entries are rare.
+      const queueFull = meetingManager.capacityError(joinedMeetingId, {
+        queueEntries: 1,
+        queueOwner: meetingManager.isChair(joinedMeetingId, user) ? undefined : userKey(user),
+      });
+      if (queueFull) {
+        socket.emit('error', queueFull);
+        respond({ ok: false, error: queueFull });
+        return;
       }
 
       // Decide whether this is a "pending initial-edit" add or a finished
-      // add. The asUsername (chair restore) path never creates pending
-      // entries — those represent already-saved entries being re-added, not
-      // a user composing a topic in real time. For the interactive path we
-      // honour the client's `pending` flag; when set, we also stamp the
-      // default-for-type topic so the entry has a sensible value to fall
+      // add. We honour the client's `pending` flag; when set, we also stamp
+      // the default-for-type topic so the entry has a sensible value to fall
       // back to if the author cancels (Escape/empty Save).
-      const isPendingAdd = parsed.pending === true && !parsed.asUsername;
+      const isPendingAdd = parsed.pending === true;
       const topic = parsed.topic ?? (isPendingAdd ? QUEUE_ENTRY_DEFAULT_TOPICS[parsed.type] : '');
       if (!topic) {
         // Non-pending adds without a topic are invalid (the schema lets it
-        // through because pending omits it, but a chair-restore must supply
-        // one). Surface a clear error rather than persisting an empty topic.
+        // through because pending omits it). Surface a clear error rather
+        // than persisting an empty topic.
         socket.emit('error', 'Topic is required');
         respond({ ok: false, error: 'Topic is required' });
         return;
       }
 
-      const entry = meetingManager.addQueueEntry(joinedMeetingId, parsed.type, topic, entryUser, isPendingAdd);
+      const entry = meetingManager.addQueueEntry(joinedMeetingId, parsed.type, topic, user, isPendingAdd);
       if (!entry) {
         socket.emit('error', 'Failed to add queue entry');
         respond({ ok: false, error: 'Failed to add queue entry' });
@@ -1056,7 +1213,15 @@ export function registerSocketHandlers(
       // Track for disconnect-finalise. Only the socket that created the
       // pending entry tracks it; if the user has another tab open with the
       // editor, that other tab is unaffected by this socket's disconnect.
-      if (isPendingAdd) pendingEntryIds.add(entry.id);
+      // Entries that have since left the queue some other way (removed,
+      // cleared by an advance) are forgotten first, so the set only ever
+      // holds live pending entries however many this socket creates.
+      if (isPendingAdd) {
+        for (const id of pendingEntryIds) {
+          if (!meetingManager.getQueueEntry(joinedMeetingId, id)?.pending) pendingEntryIds.delete(id);
+        }
+        pendingEntryIds.add(entry.id);
+      }
 
       const meeting = meetingManager.get(joinedMeetingId);
       if (!meeting) return;
@@ -1064,9 +1229,88 @@ export function registerSocketHandlers(
       emitDelta(io, meetingManager, joinedMeetingId, 'queue:added', {
         entry,
         position,
-        users: usersRecordFor([entryUser], appSettings),
+        users: usersRecordFor([user], appSettings),
       });
       respond({ ok: true });
+    });
+
+    // --- queue:restore ---
+    // A chair re-adds a copied queue ("Restore Queue") on behalf of its
+    // original authors, in one message. The restore is accepted or refused
+    // as a whole and the outcome reported through the ack, which the client
+    // surfaces itself (so no `error` event is emitted when there's an ack).
+    //
+    // Unlike `queue:add`, a restore skips the reply precondition (restoring
+    // is a deliberate chair action, not a UI race) and isn't held to the
+    // per-person cap (the entries are other people's). It is refused while
+    // no agenda item is current, Points of Order included: restoring a
+    // queue only makes sense against the item it was captured from.
+    socket.on('queue:restore', async (payload, ack?) => {
+      const refuse = (message: string) => {
+        if (typeof ack === 'function') ack({ ok: false, error: message });
+        else socket.emit('error', message);
+      };
+
+      if (!joinedMeetingId) return;
+      const meetingId = joinedMeetingId;
+      if (!meetingManager.isChair(meetingId, user)) {
+        refuse('Only chairs can restore the queue');
+        return;
+      }
+
+      const parsed = QueueRestorePayloadSchema.safeParse(payload);
+      if (!parsed.success) {
+        refuse(parsed.error.issues[0]?.message ?? 'Invalid payload');
+        return;
+      }
+      const { entries } = parsed.data;
+
+      const meeting = meetingManager.get(meetingId);
+      if (!meeting) return;
+      const notRunning = meetingNotRunningReason(meeting.current);
+      if (notRunning) {
+        refuse(notRunning);
+        return;
+      }
+
+      // Check there's room before spending lookups on the authors…
+      const queueFull = meetingManager.capacityError(meetingId, { queueEntries: entries.length });
+      if (queueFull) {
+        refuse(queueFull);
+        return;
+      }
+
+      // Resolve each distinct author once. `asUsername` is either a bare
+      // GitHub handle / free-text name or a `provider:accountId` key (what
+      // Copy writes for handle-less users); `resolveUserRef` branches on the
+      // colon so a Google/Microsoft/ORCID author round-trips to their real
+      // identity rather than a placeholder. An entry without one is the
+      // restoring chair's own.
+      const refs = [...new Set(entries.flatMap((e) => (e.asUsername === undefined ? [] : [e.asUsername])))];
+      const authors = new Map<string, User>(
+        await Promise.all(refs.map(async (ref) => [ref, await resolveUserRef(user, meeting, ref)] as const)),
+      );
+      const entryUsers = entries.map((e) => (e.asUsername === undefined ? user : authors.get(e.asUsername)!));
+
+      // …and again once they're resolved, as the meeting may have changed
+      // during the lookups.
+      if (!meetingManager.has(meetingId)) return;
+      const overCapacity =
+        meetingNotRunningReason(meeting.current) ??
+        meetingManager.capacityError(meetingId, { queueEntries: entries.length, users: entryUsers });
+      if (overCapacity) {
+        refuse(overCapacity);
+        return;
+      }
+
+      entries.forEach((e, i) => meetingManager.addQueueEntry(meetingId, e.type, e.topic, entryUsers[i]));
+
+      // One full-state broadcast rather than a `queue:added` delta per
+      // entry, as for a bulk agenda import. Like an import, it bypasses
+      // `emitDelta`, so it records its activity itself.
+      meetingManager.recordActivity(meetingId);
+      emitFullState(io, meetingManager, meetingId, appSettings);
+      if (typeof ack === 'function') ack({ ok: true });
     });
 
     // --- queue:edit ---
@@ -1625,22 +1869,7 @@ export function registerSocketHandlers(
         // Collect participants from all topic groups during this item
         const participantIds = collectParticipantIds(meetingManager, meeting, outgoingStartTime);
 
-        // Serialise the remaining queue if non-empty. The author ref must match
-        // what the client's "Copy Queue" emits (`QueuePanel.queueAsText`)
-        // so this text round-trips through "Restore Queue": a handle when the
-        // user has one, otherwise the full `provider:accountId` key (`e.userId`
-        // is exactly that key). Falling back to the bare `accountId` would drop
-        // the provider and resolve as an unknown handle on restore.
-        const remainingQueue =
-          meeting.queue.orderedIds.length > 0
-            ? meeting.queue.orderedIds
-                .map((id) => {
-                  const e = meeting.queue.entries[id];
-                  const u = meeting.users[e.userId];
-                  return `${QUEUE_ENTRY_LABELS[e.type]}: ${e.topic} (${u?.handle ?? e.userId})`;
-                })
-                .join('\n')
-            : undefined;
+        const remainingQueue = remainingQueueText(meeting);
 
         const durationMs = new Date(now).getTime() - new Date(outgoingStartTime).getTime();
 
@@ -1783,6 +2012,12 @@ export function registerSocketHandlers(
 
       if (joinedMeetingId) {
         decrementClientCount(io, joinedMeetingId, meetingManager);
+      }
+
+      if (connectionKey !== null) {
+        const remaining = (connectionsPerUser.get(connectionKey) ?? 1) - 1;
+        if (remaining > 0) connectionsPerUser.set(connectionKey, remaining);
+        else connectionsPerUser.delete(connectionKey);
       }
     });
   });

@@ -10,7 +10,13 @@ import type {
   QueueEntry,
   User,
 } from '@tcq/shared';
-import { MS_PER_MINUTE } from '@tcq/shared';
+import {
+  MS_PER_MINUTE,
+  MAX_CONCLUSION_LENGTH,
+  MAX_QUEUE_ENTRIES,
+  MAX_QUEUE_TOPIC_LENGTH,
+  MAX_SOCKET_MESSAGE_BYTES,
+} from '@tcq/shared';
 import { QueuePanel } from './QueuePanel.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
@@ -1425,5 +1431,112 @@ describe('QueuePanel', () => {
       expect(chair.container.querySelector('dialog[aria-label="Create poll"]')).not.toBeNull();
       expect(chair.container.querySelector('dialog[aria-label="Request poll"]')).toBeNull();
     });
+  });
+});
+
+describe('QueuePanel limits', () => {
+  const running = currentOf({ startedAt: TEST_TIME, agendaItemId: 'item-1' });
+
+  /** A chair's view of a running meeting whose queue already holds `queued` entries. */
+  function chairMeeting(queued = 0) {
+    const entries: Record<string, QueueEntry> = {};
+    const ids: string[] = [];
+    for (let i = 0; i < queued; i++) {
+      entries[`q${i}`] = { id: `q${i}`, type: 'topic', topic: `Topic ${i}`, userId: 'github:bob' };
+      ids.push(`q${i}`);
+    }
+    return makeMeeting({
+      users: { 'github:alice': chairUser, 'github:bob': otherUser },
+      chairIds: ['github:alice'],
+      agenda: [
+        { kind: 'item', id: 'item-1', name: 'First', presenterIds: ['github:alice'] },
+        { kind: 'item', id: 'item-2', name: 'Second', presenterIds: ['github:alice'] },
+      ],
+      queue: queueOf(entries, ids),
+      current: running,
+    });
+  }
+
+  /** Open Restore Queue, paste `text`, and submit it. */
+  function restore(text: string) {
+    fireEvent.click(screen.getByRole('button', { name: 'Restore Queue' }));
+    fireEvent.change(screen.getByLabelText(/Paste queue items/), { target: { value: text } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to Queue' }));
+  }
+
+  it('restores the whole paste in one queue:restore, closing once the server accepts it', () => {
+    const emit = vi.fn();
+    renderQueue(chairMeeting(), chairUser, { emit } as unknown as TypedSocket);
+
+    restore('New Topic: First (Bob)\nNot a queue line\nReply: Second (google:123)\nPoint of Order: Mine');
+
+    expect(emit).toHaveBeenCalledTimes(1);
+    const [event, payload, ack] = emit.mock.calls[0];
+    expect(event).toBe('queue:restore');
+    expect(payload).toEqual({
+      entries: [
+        { type: 'topic', topic: 'First', asUsername: 'Bob' },
+        { type: 'reply', topic: 'Second', asUsername: 'google:123' },
+        { type: 'point-of-order', topic: 'Mine' },
+      ],
+    });
+    expect(screen.getByLabelText(/Paste queue items/)).toBeInTheDocument();
+
+    act(() => ack({ ok: true }));
+    expect(screen.queryByLabelText(/Paste queue items/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the paste and shows why when the server refuses it', () => {
+    const emit = vi.fn();
+    renderQueue(chairMeeting(), chairUser, { emit } as unknown as TypedSocket);
+
+    restore('New Topic: First (bob)');
+    act(() => emit.mock.calls[0][2]({ ok: false, error: 'This meeting has reached its size limit.' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('This meeting has reached its size limit.');
+    expect(screen.getByLabelText(/Paste queue items/)).toHaveValue('New Topic: First (bob)');
+  });
+
+  it('restores only as many entries as the queue has room for, saying so', () => {
+    const emit = vi.fn();
+    renderQueue(chairMeeting(MAX_QUEUE_ENTRIES - 2), chairUser, { emit } as unknown as TypedSocket);
+
+    restore('New Topic: One\nNew Topic: Two\nNew Topic: Three\nNew Topic: Four');
+
+    expect(emit.mock.calls[0][1].entries.map((e: { topic: string }) => e.topic)).toEqual(['One', 'Two']);
+    expect(
+      screen.getByText('The queue only has room for 2 more entries, so the last 2 were not restored.'),
+    ).toBeInTheDocument();
+  });
+
+  it('refuses a paste too large to send in one message', () => {
+    const emit = vi.fn();
+    renderQueue(chairMeeting(), chairUser, { emit } as unknown as TypedSocket);
+
+    const line = `New Topic: ${'x'.repeat(MAX_QUEUE_TOPIC_LENGTH - 10)}`;
+    restore(Array.from({ length: Math.ceil(MAX_SOCKET_MESSAGE_BYTES / line.length) + 1 }, () => line).join('\n'));
+
+    expect(emit).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('There is too much to restore at once');
+  });
+
+  it('caps the topic when editing an entry and the conclusion when advancing', () => {
+    const meeting = makeMeeting({
+      users: { 'github:alice': chairUser },
+      chairIds: ['github:alice'],
+      agenda: [
+        { kind: 'item', id: 'item-1', name: 'First', presenterIds: ['github:alice'] },
+        { kind: 'item', id: 'item-2', name: 'Second', presenterIds: ['github:alice'] },
+      ],
+      queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'Mine', userId: 'github:alice' } }, ['q1']),
+      current: running,
+    });
+    renderQueue(meeting, chairUser, { emit: vi.fn() } as unknown as TypedSocket);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit entry: Mine' }));
+    expect(screen.getByLabelText('Topic description')).toHaveAttribute('maxLength', String(MAX_QUEUE_TOPIC_LENGTH));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next Agenda Item' }));
+    expect(screen.getByLabelText(/Conclusion/)).toHaveAttribute('maxLength', String(MAX_CONCLUSION_LENGTH));
   });
 });

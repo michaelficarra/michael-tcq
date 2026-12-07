@@ -24,6 +24,7 @@ import type { AuthenticationProvider, OAuthProfile } from './provider.js';
 import { GOOGLE_PROVIDER_ID, isGoogleConfigured, googleUser } from './googleUser.js';
 import { decodeIdTokenPayload } from './idToken.js';
 import { warning, serialiseError } from '../logger.js';
+import { PROVIDER_TIMEOUT_MS } from './provider.js';
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID ?? '';
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET ?? '';
@@ -113,6 +114,7 @@ export const googleProvider: AuthenticationProvider = {
     let res: Response;
     try {
       res = await fetch(GOOGLE_TOKEN_URL, {
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
         method: 'POST',
         headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
         body: body.toString(),

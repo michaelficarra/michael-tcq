@@ -43,6 +43,7 @@ import { DEV_USERS, asUserKey } from '@tcq/shared';
 import type { SessionUser } from './session.js';
 import { isGitHubConfigured, GITHUB_PROVIDER_ID } from './auth/githubUser.js';
 import { warning, info, serialiseError } from './logger.js';
+import { PROVIDER_TIMEOUT_MS } from './auth/provider.js';
 
 /** Map an internal (GitHub-shaped) DirectoryUser to the provider-neutral
  *  suggestion returned to callers. The numeric id becomes the accountId. */
@@ -154,6 +155,7 @@ async function githubFetchAs(session: SessionUser, url: string): Promise<Respons
   let res: Response;
   try {
     res = await fetchImpl(url, {
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       headers: {
         Authorization: `Bearer ${session.accessToken}`,
         Accept: 'application/vnd.github+json',
@@ -190,6 +192,7 @@ async function githubGraphqlAs<T>(
   let res: Response;
   try {
     res = await fetchImpl('https://api.github.com/graphql', {
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       method: 'POST',
       headers: {
         Authorization: `Bearer ${session.accessToken}`,
@@ -223,6 +226,19 @@ async function githubGraphqlAs<T>(
 
 function isFresh(fetchedAt: number): boolean {
   return Date.now() - fetchedAt < CACHE_TTL_MS;
+}
+
+/**
+ * Drop cache entries that have gone unrefreshed for twice the TTL — orgs
+ * and users nobody has searched as or for in that time — so the caches
+ * don't grow with every account that ever signed in. Run whenever a
+ * refresh actually fetches, which is at most once per key per TTL.
+ */
+function evictStale(cache: Map<string, { fetchedAt: number }>): void {
+  const cutoff = Date.now() - 2 * CACHE_TTL_MS;
+  for (const [key, entry] of cache) {
+    if (entry.fetchedAt < cutoff) cache.delete(key);
+  }
 }
 
 /**
@@ -322,6 +338,7 @@ async function refreshOrgMembers(session: SessionUser, org: string): Promise<voi
 
   const inflight = inflightOrgRefresh.get(org);
   if (inflight) return inflight;
+  evictStale(orgMembers);
 
   const refresh: Promise<void> = (async () => {
     // Step 1: enumerate the org's public members.
@@ -395,6 +412,7 @@ async function refreshUserOrgs(session: SessionUser): Promise<void> {
 
   const inflight = inflightUserOrgsRefresh.get(session.accountId);
   if (inflight) return inflight;
+  evictStale(userOrgs);
 
   const refresh = (async () => {
     // Single page is fine — the limit on user/orgs is rarely above one page.

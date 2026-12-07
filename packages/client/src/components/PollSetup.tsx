@@ -21,7 +21,12 @@
  */
 
 import { useState, useCallback, useLayoutEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
-import { DEFAULT_POLL_OPTIONS } from '@tcq/shared';
+import {
+  DEFAULT_POLL_OPTIONS,
+  MAX_POLL_OPTIONS,
+  MAX_POLL_OPTION_LABEL_LENGTH,
+  MAX_POLL_TOPIC_LENGTH,
+} from '@tcq/shared';
 import type { PollRequest, User } from '@tcq/shared';
 import { useSocket } from '../contexts/SocketContext.js';
 import { usePopover } from '../hooks/usePopover.js';
@@ -233,10 +238,11 @@ export function PollSetup({
 
   /** Add a new option at the end, with a random emoji that no other option uses. */
   function addOption() {
-    setOptions((prev) => [
-      ...prev,
-      { key: nextKey++, emoji: randomEmoji(new Set(prev.map((opt) => opt.emoji))), label: '' },
-    ]);
+    setOptions((prev) =>
+      prev.length >= MAX_POLL_OPTIONS
+        ? prev
+        : [...prev, { key: nextKey++, emoji: randomEmoji(new Set(prev.map((opt) => opt.emoji))), label: '' }],
+    );
   }
 
   /** Start (or request) the poll with the configured options. */
@@ -339,6 +345,7 @@ export function PollSetup({
         onChange={setTopic}
         placeholder="Poll topic (optional)"
         aria-label="Poll topic"
+        maxLength={MAX_POLL_TOPIC_LENGTH}
         className="block w-full border border-stone-300 dark:border-stone-600 rounded px-2 py-1 text-sm mb-3
                    dark:bg-stone-700 dark:text-stone-100
                    focus:outline-none focus:ring-1 focus:ring-teal-500"
@@ -373,6 +380,7 @@ export function PollSetup({
               onChange={(value) => updateOption(opt.key, 'label', value)}
               placeholder="Label"
               aria-label="Option label"
+              maxLength={MAX_POLL_OPTION_LABEL_LENGTH}
               className={`${OPTION_ROW_BOX} border-stone-300 dark:border-stone-600 rounded px-2 text-sm flex-1 min-w-0
                          dark:bg-stone-700 dark:text-stone-100
                          focus:outline-none focus:ring-1 focus:ring-teal-500`}
@@ -428,7 +436,10 @@ export function PollSetup({
       <button
         type="button"
         onClick={addOption}
-        className="text-sm text-blue-600 hover:text-blue-800 transition-colors cursor-pointer mb-3"
+        disabled={options.length >= MAX_POLL_OPTIONS}
+        title={options.length >= MAX_POLL_OPTIONS ? `A poll can have at most ${MAX_POLL_OPTIONS} options` : undefined}
+        className="text-sm text-blue-600 enabled:hover:text-blue-800 transition-colors cursor-pointer mb-3
+                   disabled:opacity-50 disabled:cursor-not-allowed"
       >
         + Add Option
       </button>

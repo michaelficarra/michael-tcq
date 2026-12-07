@@ -36,7 +36,7 @@ import {
   type FocusEvent,
   type KeyboardEvent,
 } from 'react';
-import { normaliseGithubUsername, userKey } from '@tcq/shared';
+import { normaliseGithubUsername, userKey, MAX_USER_HANDLE_LENGTH } from '@tcq/shared';
 import type { DirectorySuggestion, User, UserSelection } from '@tcq/shared';
 import { FALLBACK_AVATAR } from './UserBadge.js';
 import { CircleXIcon } from './icons.js';
@@ -162,6 +162,11 @@ interface MultiProps extends CommonProps {
   values: SelectedUser[];
   /** Called when the selection list changes (added or removed). */
   onChange: (next: SelectedUser[]) => void;
+  /**
+   * The most selections allowed. Once reached, the input stops accepting
+   * text (selections can still be removed) and says why.
+   */
+  maxValues?: number;
 }
 
 export type UserComboboxProps = SingleProps | MultiProps;
@@ -322,6 +327,7 @@ function SingleCombobox(props: SingleProps) {
         onBlur={handleBlur}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
+        maxLength={MAX_USER_HANDLE_LENGTH}
         aria-label={ariaLabel}
         aria-autocomplete="list"
         aria-controls={listboxId}
@@ -352,7 +358,8 @@ function SingleCombobox(props: SingleProps) {
 // -- Multi-select (chip) variant ----------------------------------------
 
 function MultiCombobox(props: MultiProps) {
-  const { meetingId, placeholder, inputClassName, ariaLabel, autoFocus, disabled, values, onChange } = props;
+  const { meetingId, placeholder, inputClassName, ariaLabel, autoFocus, disabled, values, onChange, maxValues } = props;
+  const full = maxValues !== undefined && values.length >= maxValues;
 
   const [draft, setDraft] = useState('');
   const [open, setOpen] = useState(false);
@@ -388,6 +395,7 @@ function MultiCombobox(props: MultiProps) {
   /** Append a selection unless an equal one is already present. */
   function add(sel: SelectedUser) {
     const key = selectionKey(sel);
+    if (full) return;
     if (values.some((v) => selectionKey(v) === key)) {
       // Already in the list — clear the draft but don't add a duplicate.
       setDraft('');
@@ -501,6 +509,7 @@ function MultiCombobox(props: MultiProps) {
           type="text"
           value={draft}
           onChange={(e) => {
+            if (full) return;
             setDraft(e.target.value);
             setOpen(true);
             setHighlighted(-1);
@@ -515,7 +524,10 @@ function MultiCombobox(props: MultiProps) {
             setTimeout(() => setOpen(false), 120);
           }}
           onKeyDown={handleKeyDown}
-          placeholder={values.length === 0 ? placeholder : ''}
+          placeholder={full ? `At most ${maxValues}` : values.length === 0 ? placeholder : ''}
+          title={full ? `At most ${maxValues} can be added` : undefined}
+          readOnly={full}
+          maxLength={MAX_USER_HANDLE_LENGTH}
           aria-label={ariaLabel}
           aria-autocomplete="list"
           aria-controls={listboxId}

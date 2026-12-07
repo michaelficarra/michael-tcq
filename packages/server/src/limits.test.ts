@@ -1,0 +1,204 @@
+import { describe, it, expect } from 'vitest';
+import type { ZodType } from 'zod';
+import {
+  AgendaAddPayloadSchema,
+  AgendaEditPayloadSchema,
+  AgendaSetEpiloguePayloadSchema,
+  AgendaSetProloguePayloadSchema,
+  ChairsUpdatePayloadSchema,
+  CreateMeetingBodySchema,
+  ImportAgendaBodySchema,
+  ImportAgendaFileBodySchema,
+  NextAgendaItemPayloadSchema,
+  PollApproveRequestPayloadSchema,
+  PollRequestPayloadSchema,
+  PollStartPayloadSchema,
+  QueueAddPayloadSchema,
+  QueueEditPayloadSchema,
+  QueueRestorePayloadSchema,
+  SessionAddPayloadSchema,
+  SessionEditPayloadSchema,
+  UserSelectionSchema,
+  MAX_AGENDA_FILE_BYTES,
+  MAX_AGENDA_ITEM_NAME_LENGTH,
+  MAX_CHAIRS,
+  MAX_CONCLUSION_LENGTH,
+  MAX_IMPORT_URL_LENGTH,
+  MAX_POLL_OPTION_EMOJI_LENGTH,
+  MAX_POLL_OPTION_LABEL_LENGTH,
+  MAX_POLL_OPTIONS,
+  MAX_POLL_TOPIC_LENGTH,
+  MAX_PRESENTERS_PER_ITEM,
+  MAX_PROLOGUE_EPILOGUE_LENGTH,
+  MAX_QUEUE_ENTRIES,
+  MAX_QUEUE_TOPIC_LENGTH,
+  MAX_SESSION_NAME_LENGTH,
+  MAX_USER_HANDLE_LENGTH,
+  utf8ByteLength,
+} from '@tcq/shared';
+
+/**
+ * Tests for the size and count limits on client-supplied payloads
+ * (`packages/shared/src/limits.ts`, applied in `messages.ts`). Each case
+ * checks the boundary: exactly at the limit passes, one over fails with a
+ * message naming the limit.
+ */
+
+/** Build a payload whose field at the boundary is `length` characters. */
+type Build = (value: string) => unknown;
+
+/** Assert `build` accepts a value of exactly `max` characters and rejects `max + 1`. */
+function expectStringLimit(schema: ZodType, build: Build, max: number) {
+  expect(schema.safeParse(build('a'.repeat(max))).success).toBe(true);
+  const over = schema.safeParse(build('a'.repeat(max + 1)));
+  expect(over.success).toBe(false);
+  expect(over.error?.issues[0]?.message).toContain(max.toLocaleString('en-US'));
+}
+
+/** Assert `build` accepts an array of exactly `max` elements and rejects `max + 1`. */
+function expectArrayLimit<T>(schema: ZodType, build: (items: T[]) => unknown, item: (i: number) => T, max: number) {
+  const items = (n: number) => Array.from({ length: n }, (_, i) => item(i));
+  expect(schema.safeParse(build(items(max))).success).toBe(true);
+  const over = schema.safeParse(build(items(max + 1)));
+  expect(over.success).toBe(false);
+  expect(over.error?.issues[0]?.message).toContain(max.toLocaleString('en-US'));
+}
+
+const handle = (i: number) => ({ handle: `user${i}` });
+const option = (i: number) => ({ emoji: '👍', label: `Option ${i}` });
+
+describe('text length limits', () => {
+  it('caps agenda item names on add and edit', () => {
+    expectStringLimit(AgendaAddPayloadSchema, (name) => ({ name, presenters: [] }), MAX_AGENDA_ITEM_NAME_LENGTH);
+    expectStringLimit(AgendaEditPayloadSchema, (name) => ({ id: 'a', name }), MAX_AGENDA_ITEM_NAME_LENGTH);
+  });
+
+  it('caps session names on add and edit', () => {
+    expectStringLimit(SessionAddPayloadSchema, (name) => ({ name, capacity: 60 }), MAX_SESSION_NAME_LENGTH);
+    expectStringLimit(SessionEditPayloadSchema, (name) => ({ id: 's', name }), MAX_SESSION_NAME_LENGTH);
+  });
+
+  it('caps queue topics on add, edit, and restore', () => {
+    expectStringLimit(QueueAddPayloadSchema, (topic) => ({ type: 'topic', topic }), MAX_QUEUE_TOPIC_LENGTH);
+    expectStringLimit(QueueEditPayloadSchema, (topic) => ({ id: 'q', topic }), MAX_QUEUE_TOPIC_LENGTH);
+    expectStringLimit(
+      QueueRestorePayloadSchema,
+      (topic) => ({ entries: [{ type: 'topic', topic }] }),
+      MAX_QUEUE_TOPIC_LENGTH,
+    );
+  });
+
+  it('caps the poll topic, option labels, and option emoji', () => {
+    const poll = (overrides: object) => ({ options: [option(0), option(1)], ...overrides });
+    expectStringLimit(PollStartPayloadSchema, (topic) => poll({ topic }), MAX_POLL_TOPIC_LENGTH);
+    expectStringLimit(
+      PollStartPayloadSchema,
+      (label) => poll({ options: [{ emoji: '👍', label }, option(1)] }),
+      MAX_POLL_OPTION_LABEL_LENGTH,
+    );
+    expectStringLimit(
+      PollStartPayloadSchema,
+      (emoji) => poll({ options: [{ emoji, label: 'Yes' }, option(1)] }),
+      MAX_POLL_OPTION_EMOJI_LENGTH,
+    );
+  });
+
+  it('caps the conclusion', () => {
+    expectStringLimit(
+      NextAgendaItemPayloadSchema,
+      (conclusion) => ({ currentAgendaItemId: 'a', conclusion }),
+      MAX_CONCLUSION_LENGTH,
+    );
+  });
+
+  it('caps the prologue and epilogue', () => {
+    expectStringLimit(AgendaSetProloguePayloadSchema, (prologue) => ({ prologue }), MAX_PROLOGUE_EPILOGUE_LENGTH);
+    expectStringLimit(AgendaSetEpiloguePayloadSchema, (epilogue) => ({ epilogue }), MAX_PROLOGUE_EPILOGUE_LENGTH);
+  });
+
+  it('caps free-text handles in selections and restore entries', () => {
+    expectStringLimit(UserSelectionSchema, (h) => ({ handle: h }), MAX_USER_HANDLE_LENGTH);
+    expectStringLimit(
+      QueueRestorePayloadSchema,
+      (asUsername) => ({ entries: [{ type: 'topic', topic: 'Topic', asUsername }] }),
+      MAX_USER_HANDLE_LENGTH,
+    );
+  });
+
+  it('caps the import URL', () => {
+    expectStringLimit(ImportAgendaBodySchema, (url) => ({ url }), MAX_IMPORT_URL_LENGTH);
+  });
+
+  it('measures the agenda file in UTF-8 bytes, not characters', () => {
+    const ok = 'a'.repeat(MAX_AGENDA_FILE_BYTES);
+    expect(ImportAgendaFileBodySchema.safeParse({ source: ok }).success).toBe(true);
+    // Each "é" is one character but two UTF-8 bytes, so half the byte limit
+    // in characters plus one tips it over.
+    const wide = 'é'.repeat(MAX_AGENDA_FILE_BYTES / 2 + 1);
+    const over = ImportAgendaFileBodySchema.safeParse({ source: wide });
+    expect(over.success).toBe(false);
+    expect(over.error?.issues[0]?.message).toBe('Agenda file is too large (limit: 64 KB)');
+  });
+});
+
+describe('array count limits', () => {
+  it('caps presenters per agenda item on add and edit', () => {
+    expectArrayLimit(
+      AgendaAddPayloadSchema,
+      (presenters) => ({ name: 'Item', presenters }),
+      handle,
+      MAX_PRESENTERS_PER_ITEM,
+    );
+    expectArrayLimit(
+      AgendaEditPayloadSchema,
+      (presenters) => ({ id: 'a', presenters }),
+      handle,
+      MAX_PRESENTERS_PER_ITEM,
+    );
+  });
+
+  it('caps chairs on update and meeting creation', () => {
+    expectArrayLimit(ChairsUpdatePayloadSchema, (chairs) => ({ chairs }), handle, MAX_CHAIRS);
+    expectArrayLimit(CreateMeetingBodySchema, (chairs) => ({ chairs }), handle, MAX_CHAIRS);
+  });
+
+  it('caps poll options on start, request, and approval', () => {
+    expectArrayLimit(PollStartPayloadSchema, (options) => ({ options }), option, MAX_POLL_OPTIONS);
+    expectArrayLimit(PollRequestPayloadSchema, (options) => ({ options }), option, MAX_POLL_OPTIONS);
+    expectArrayLimit(PollApproveRequestPayloadSchema, (options) => ({ id: 'r', options }), option, MAX_POLL_OPTIONS);
+  });
+
+  it('caps restore entries at the queue limit and requires at least one', () => {
+    expectArrayLimit(
+      QueueRestorePayloadSchema,
+      (entries) => ({ entries }),
+      (i: number) => ({ type: 'topic', topic: `Topic ${i}` }),
+      MAX_QUEUE_ENTRIES,
+    );
+    expect(QueueRestorePayloadSchema.safeParse({ entries: [] }).success).toBe(false);
+  });
+});
+
+describe('queue:add', () => {
+  it('refuses an asUsername; adding on behalf of others is queue:restore', () => {
+    const parsed = QueueAddPayloadSchema.safeParse({ type: 'topic', topic: 'Mine', asUsername: 'someone' });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.message).toMatch(/restore queue/i);
+  });
+});
+
+describe('utf8ByteLength', () => {
+  it.each([
+    ['', 0],
+    ['abc', 3],
+    ['é', 2],
+    ['€', 3],
+    ['😀', 4],
+    ['a😀é', 7],
+    // A lone surrogate is encoded as U+FFFD (3 bytes).
+    ['\ud83d', 3],
+  ])('%j is %i bytes', (value, bytes) => {
+    expect(utf8ByteLength(value)).toBe(bytes);
+    expect(utf8ByteLength(value)).toBe(Buffer.byteLength(value, 'utf8'));
+  });
+});

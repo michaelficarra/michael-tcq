@@ -10,12 +10,16 @@
 //     Per-client: continuous queue churn (add → edit → remove) with a
 //     globally-unique nonce per emit, continuous poll react flipping.
 
+import { MAX_QUEUE_ENTRIES } from '@tcq/shared';
 import { PROBE_PREFIX } from '../virtualClient.mjs';
 
 const SEC = 1000;
 
 const DEFAULTS = {
-  queueChurnIntervalMs: [1000, 3000],
+  // Each churn is 3 events (add, edit, remove) and each reaction 1, so at
+  // these rates a participant sends at most 30 events in 10 s, inside the
+  // server's per-user limit of 40.
+  queueChurnIntervalMs: [1500, 3000],
   agendaReorderIntervalMs: [2000, 5000],
   // Aggressive chair advancement — exercises queue:next and
   // meeting:nextAgendaItem under load. The fixture has 30 agenda
@@ -146,6 +150,9 @@ export function startParticipantBehavior(p, opts, metrics) {
   // workers (Date.now() + 30 bits of randomness — collision-free in
   // practice).
   recurring(async () => {
+    // Hold off while the queue is full rather than have the server refuse
+    // the add.
+    if ((p.getState()?.queue?.orderedIds?.length ?? 0) >= MAX_QUEUE_ENTRIES) return;
     const nonce = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e9).toString(36)}`;
     const topic = `${pickRandom(TOPIC_POOL)} #${nonce}`;
     p.emit('queue:add', { type: 'topic', topic });

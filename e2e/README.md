@@ -33,6 +33,7 @@ Each test file corresponds to a section of the PRD:
 | `polls.spec.ts`                     | Polls                                                                        |
 | `log.spec.ts`                       | Log                                                                          |
 | `keyboard-shortcuts-and-ui.spec.ts` | Keyboard Shortcuts, Error Handling, Real-Time Updates, User Identity Display |
+| `limits.spec.ts`                    | Limits                                                                       |
 
 `helpers.ts` contains shared utilities (creating meetings, adding agenda items, etc.).
 

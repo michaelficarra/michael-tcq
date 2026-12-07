@@ -1,7 +1,20 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { AgendaEntry, AgendaItem, MeetingState } from '@tcq/shared';
-import { isAgendaItem, MS_PER_MINUTE, userKey } from '@tcq/shared';
-import { MeetingManager, ensureUser } from './meetings.js';
+import {
+  isAgendaItem,
+  MS_PER_MINUTE,
+  userKey,
+  MAX_AGENDA_ENTRIES,
+  MAX_QUEUE_ENTRIES,
+  MAX_QUEUE_ENTRIES_PER_USER,
+} from '@tcq/shared';
+import {
+  MeetingManager,
+  ensureUser,
+  MAX_LOG_ENTRIES,
+  MAX_MEETING_USERS,
+  MEETING_SIZE_BUDGET_BYTES,
+} from './meetings.js';
 import { githubUser } from './auth/githubUser.js';
 import { InMemoryStore } from './test/inMemoryStore.js';
 
@@ -1718,6 +1731,170 @@ describe('MeetingManager', () => {
     it('returns false for a non-existent meeting', () => {
       expect(manager.setPrologue('no-such-meeting', 'x')).toBe(false);
       expect(manager.setEpilogue('no-such-meeting', 'x')).toBe(false);
+    });
+  });
+});
+
+describe('MeetingManager limits', () => {
+  let manager: MeetingManager;
+  let meetingId: string;
+
+  beforeEach(() => {
+    manager = new MeetingManager(new InMemoryStore());
+    meetingId = manager.create([testUser]).id;
+  });
+
+  describe('capacityError', () => {
+    it('allows agenda additions up to the agenda limit', () => {
+      for (let i = 0; i < MAX_AGENDA_ENTRIES - 1; i++) manager.addSession(meetingId, `S${i}`, 10);
+      expect(manager.capacityError(meetingId, { agendaEntries: 1 })).toBeNull();
+      expect(manager.capacityError(meetingId, { agendaEntries: 2 })).toBe(
+        `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries`,
+      );
+    });
+
+    it('caps the queue as a whole', () => {
+      for (let i = 0; i < MAX_QUEUE_ENTRIES; i++) {
+        manager.addQueueEntry(meetingId, 'topic', `T${i}`, githubUser({ id: 1000 + i, login: `u${i}` }));
+      }
+      expect(manager.capacityError(meetingId, { queueEntries: 1 })).toBe(
+        `The queue can have at most ${MAX_QUEUE_ENTRIES} entries`,
+      );
+    });
+
+    it("caps one person's own entries when a queue owner is given", () => {
+      for (let i = 0; i < MAX_QUEUE_ENTRIES_PER_USER; i++)
+        manager.addQueueEntry(meetingId, 'topic', `T${i}`, otherUser);
+      expect(manager.capacityError(meetingId, { queueEntries: 1 })).toBeNull();
+      expect(manager.capacityError(meetingId, { queueEntries: 1, queueOwner: userKey(testUser) })).toBeNull();
+      expect(manager.capacityError(meetingId, { queueEntries: 1, queueOwner: userKey(otherUser) })).toBe(
+        `You can have at most ${MAX_QUEUE_ENTRIES_PER_USER} entries in the queue`,
+      );
+    });
+
+    it('counts only people new to the meeting against the users limit', () => {
+      const meeting = manager.get(meetingId)!;
+      for (let i = Object.keys(meeting.users).length; i < MAX_MEETING_USERS; i++) {
+        ensureUser(meeting, githubUser({ id: 5000 + i, login: `p${i}` }));
+      }
+      // Someone already recorded doesn't add to the count…
+      expect(manager.capacityError(meetingId, { users: [testUser] })).toBeNull();
+      // …but anyone new does.
+      expect(manager.capacityError(meetingId, { users: [testUser, githubUser({ id: 9, login: 'newcomer' })] })).toBe(
+        `A meeting can involve at most ${MAX_MEETING_USERS.toLocaleString('en-US')} people`,
+      );
+    });
+  });
+
+  describe('size budget', () => {
+    it('reports the UTF-8 JSON size of the meeting', () => {
+      const meeting = manager.get(meetingId)!;
+      expect(manager.serializedSize(meetingId)).toBe(Buffer.byteLength(JSON.stringify(meeting)));
+    });
+
+    it('is over budget only once the meeting outgrows the budget', () => {
+      expect(manager.isOverSizeBudget(meetingId)).toBe(false);
+      manager.setPrologue(meetingId, 'x'.repeat(MEETING_SIZE_BUDGET_BYTES));
+      expect(manager.isOverSizeBudget(meetingId)).toBe(true);
+      // Clearing the content brings it back under, so cleanup always works.
+      manager.setPrologue(meetingId, undefined);
+      expect(manager.isOverSizeBudget(meetingId)).toBe(false);
+    });
+  });
+
+  describe('updateChairs', () => {
+    it('de-duplicates repeated chairs', () => {
+      manager.updateChairs(meetingId, [testUser, otherUser, testUser, otherUser]);
+      expect(manager.get(meetingId)!.chairIds).toEqual([userKey(testUser), userKey(otherUser)]);
+    });
+  });
+
+  describe('appendLog', () => {
+    it('drops entries past the log limit', async () => {
+      const entry = {
+        type: 'meeting-started' as const,
+        timestamp: new Date().toISOString(),
+        chairId: userKey(testUser),
+      };
+      for (let i = 0; i < MAX_LOG_ENTRIES; i++) await manager.appendLog(meetingId, entry);
+      expect(manager.getLog(meetingId)).toHaveLength(MAX_LOG_ENTRIES);
+      expect(await manager.appendLog(meetingId, entry)).toBeNull();
+      expect(manager.getLog(meetingId)).toHaveLength(MAX_LOG_ENTRIES);
+    });
+  });
+
+  describe('sync', () => {
+    /** A store whose `save` fails for one meeting id only. */
+    class SelectivelyFailingStore extends InMemoryStore {
+      constructor(private readonly failingId: () => string) {
+        super();
+      }
+      async save(meeting: MeetingState): Promise<void> {
+        if (meeting.id === this.failingId()) throw new Error('document too large');
+        return super.save(meeting);
+      }
+    }
+
+    it("saves every other meeting when one meeting's save fails, and retries only that one", async () => {
+      let badId = '';
+      const store = new SelectivelyFailingStore(() => badId);
+      const mgr = new MeetingManager(store);
+      const good = mgr.create([testUser]);
+      const bad = mgr.create([otherUser]);
+      badId = bad.id;
+
+      const result = await mgr.sync();
+      expect(result.saved).toBe(1);
+      expect(result.failures.map((f) => f.meetingId)).toEqual([bad.id]);
+      expect(await store.load(good.id)).not.toBeNull();
+      // Only the failing meeting is still waiting to be written.
+      expect(mgr.getPersistenceHealth().dirtyCount).toBe(1);
+
+      badId = '';
+      expect((await mgr.sync()).saved).toBe(1);
+      expect(mgr.getPersistenceHealth().dirtyCount).toBe(0);
+    });
+
+    it('keeps a meeting dirty when it changes while its save is in flight', async () => {
+      let release!: () => void;
+      class SlowStore extends InMemoryStore {
+        async save(meeting: MeetingState): Promise<void> {
+          await new Promise<void>((r) => (release = r));
+          return super.save(meeting);
+        }
+      }
+      const mgr = new MeetingManager(new SlowStore());
+      const meeting = mgr.create([testUser]);
+      const syncing = mgr.sync();
+      // A mutation lands after the save has started but before it finishes.
+      mgr.setPrologue(meeting.id, 'Changed mid-save');
+      release();
+      await syncing;
+      expect(mgr.getPersistenceHealth().dirtyCount).toBe(1);
+    });
+
+    it('keeps a meeting dirty when syncOne fails', async () => {
+      let failingId = '';
+      const mgr = new MeetingManager(new SelectivelyFailingStore(() => failingId));
+      const meeting = mgr.create([testUser]);
+      failingId = meeting.id;
+      await expect(mgr.syncOne(meeting.id)).rejects.toThrow('document too large');
+      expect(mgr.getPersistenceHealth().dirtyCount).toBe(1);
+    });
+
+    it('records a partial failure in the persistence health', async () => {
+      let failingId = '';
+      const mgr = new MeetingManager(new SelectivelyFailingStore(() => failingId));
+      mgr.create([testUser]);
+      failingId = mgr.create([otherUser]).id;
+      const stop = mgr.startPeriodicSync(20);
+      await new Promise((r) => setTimeout(r, 80));
+      stop();
+      const health = mgr.getPersistenceHealth();
+      expect(health.lastSyncSucceededAt).not.toBeNull();
+      expect(health.lastSyncFailedAt).not.toBeNull();
+      expect(health.lastSyncError).toBe('document too large');
+      expect(health.dirtyCount).toBe(1);
     });
   });
 });
