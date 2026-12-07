@@ -974,9 +974,14 @@ function cleanBlockNodes(nodes: ReadonlyArray<RootContent | BlockContent | Phras
  * formatting and links. Drop-in replacement for the regex-based
  * `stripMarkdown` previously in `parseAgenda.ts` — used for extracting
  * plain-text presenter / duration tokens during agenda import.
+ *
+ * `mapText`, if given, rewrites each run of prose text before it is joined.
+ * Code and link text are left as written, matching the client's renderers,
+ * which rewrite only prose (the client uses this to localise date-times).
  */
-export function extractPlainText(input: string): string {
+export function extractPlainText(input: string, mapText?: (text: string) => string): string {
   const tree = parser.parse(input) as Root;
+  if (mapText) mapProseText(tree, mapText);
   // Walk top-level children and join with a single space — `mdastToString`
   // applied to the root concatenates paragraphs without any separator,
   // which mashes "foo\n\nbar" into "foobar".
@@ -985,6 +990,18 @@ export function extractPlainText(input: string): string {
     .join(' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * Rewrite every prose `text` node under `node` in place. Code nodes carry
+ * their text in `value` rather than in `text` children, so they're skipped
+ * without a check; links are skipped explicitly.
+ */
+function mapProseText(node: Root | RootContent, mapText: (text: string) => string): void {
+  if (node.type === 'text') node.value = mapText(node.value);
+  else if ('children' in node && node.type !== 'link' && node.type !== 'linkReference') {
+    for (const child of node.children) mapProseText(child, mapText);
+  }
 }
 
 // -- Public: AST access for the renderer --------------------------------

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { MeetingState, User, LogEntry, TopicSpeaker } from '@tcq/shared';
 import { LogPanel } from './LogPanel.js';
+import { formatLocalDateTime } from '../lib/timeFormat.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
 
@@ -305,6 +306,28 @@ describe('LogPanel', () => {
       },
     ]);
     expect(screen.getByText(/Should we advance\?/)).toBeTruthy();
+  });
+
+  it('renders a poll-ran topic as markdown and its date-times in local time', () => {
+    const { container } = renderLog(makeMeeting(), [
+      {
+        type: 'poll-ran',
+        timestamp: new Date().toISOString(),
+        startChairId: 'github:alice',
+        endChairId: 'github:alice',
+        topic: '**Break** until 2026-12-08T15:00Z?',
+        duration: 60 * 1000,
+        totalVoters: 3,
+        results: [{ emoji: '👍', label: 'Back at 2026-12-08T16:00Z', count: 3 }],
+      },
+    ]);
+    expect(screen.getByText('Break').tagName).toBe('STRONG');
+    expect(container.querySelector('time[datetime="2026-12-08T15:00:00.000Z"]')?.textContent).toBe(
+      formatLocalDateTime(Date.UTC(2026, 11, 8, 15), { hasSeconds: false }),
+    );
+    expect(container.querySelector('time[datetime="2026-12-08T16:00:00.000Z"]')?.textContent).toBe(
+      formatLocalDateTime(Date.UTC(2026, 11, 8, 16), { hasSeconds: false }),
+    );
   });
 
   it('renders the current topic group as ongoing', () => {

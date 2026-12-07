@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatDeadline } from './timeFormat.js';
+import { formatDeadline, formatLocalDateTime } from './timeFormat.js';
 
 // All timestamps below are constructed via `new Date(y, m, d, h, m)` which
 // interprets its arguments in the viewer's local time zone — that's the
@@ -39,5 +39,38 @@ describe('formatDeadline', () => {
     const deadline = new Date(2026, 4, 1, 9, 0, 0);
     const out = formatDeadline(deadline.toISOString(), now.getTime());
     expect(out).not.toMatch(/tomorrow|\bon\b/);
+  });
+});
+
+describe('formatLocalDateTime', () => {
+  // 2026-12-08T15:00Z is 00:00 the next day in Tokyo.
+  const instant = Date.UTC(2026, 11, 8, 15, 0, 0);
+  const pinned = { locale: 'en-GB', timeZone: 'Asia/Tokyo', now: Date.UTC(2026, 11, 1) };
+
+  it('formats the date and time in the given locale and time zone, without naming the zone', () => {
+    const expected = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Tokyo',
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(instant);
+    expect(formatLocalDateTime(instant, { hasSeconds: false, ...pinned })).toBe(expected);
+    expect(expected).toMatch(/^Wed.*9 Dec.*00:00$/);
+  });
+
+  it('shows seconds only when the source gave them', () => {
+    const withSeconds = Date.UTC(2026, 11, 8, 15, 0, 30);
+    expect(formatLocalDateTime(withSeconds, { hasSeconds: false, ...pinned })).not.toMatch(/00:00:30/);
+    expect(formatLocalDateTime(withSeconds, { hasSeconds: true, ...pinned })).toMatch(/00:00:30/);
+  });
+
+  it('shows the year only when it differs from the current local year', () => {
+    expect(formatLocalDateTime(instant, { hasSeconds: false, ...pinned })).not.toMatch(/2026/);
+    expect(formatLocalDateTime(instant, { hasSeconds: false, ...pinned, now: Date.UTC(2027, 5, 1) })).toMatch(/2026/);
+    // 2026-12-31T15:00Z is already 2027 in Tokyo, so the year is shown
+    // even though the instant is in 2026 in UTC.
+    expect(formatLocalDateTime(Date.UTC(2026, 11, 31, 15), { hasSeconds: false, ...pinned })).toMatch(/2027/);
   });
 });

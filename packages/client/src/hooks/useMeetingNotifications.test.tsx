@@ -7,6 +7,7 @@ import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider, type NotificationPrefs } from '../contexts/PreferencesContext.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
 import { useMeetingNotifications } from './useMeetingNotifications.js';
+import { formatLocalDateTime } from '../lib/timeFormat.js';
 
 const alice: User = {
   provider: 'github',
@@ -148,6 +149,27 @@ describe('useMeetingNotifications', () => {
     // Mutually exclusive with "Meeting started" — that title shouldn't fire.
     const startedCalls = notificationCtor.mock.calls.filter(([title]) => title === 'Meeting started');
     expect(startedCalls).toHaveLength(0);
+  });
+
+  it('shows date-times in the body in local time', () => {
+    seedPreferences({ enabled: true });
+    // The write boundary escapes `[` and `_`, so this is how an item named
+    // "Break until 2026-12-08T10:00[America/New_York]" is stored.
+    const agenda = [
+      { kind: 'item' as const, id: 'a', name: 'Opening', presenterIds: ['github:alice'] },
+      { kind: 'item' as const, id: 'b', name: 'Break until 2026-12-08T10:00\\[America/New\\_York]', presenterIds: [] },
+    ];
+    const prev = makeMeeting({ agenda, current: { topicSpeakers: [], agendaItemId: 'a' } });
+    const { rerender } = render(<Scene meeting={prev} />);
+    rerender(<Scene meeting={makeMeeting({ agenda, current: { topicSpeakers: [], agendaItemId: 'b' } })} />);
+
+    // Plain text collapses whitespace, including the narrow no-break space
+    // some locales put before AM or PM.
+    const local = formatLocalDateTime(Date.UTC(2026, 11, 8, 15), { hasSeconds: false }).replace(/\s+/g, ' ');
+    expect(notificationCtor).toHaveBeenCalledWith(
+      'Agenda advanced',
+      expect.objectContaining({ body: `Now discussing: Break until ${local}` }),
+    );
   });
 
   it('fires "Meeting started" (not "Agenda advanced") on the first agenda item transition', () => {

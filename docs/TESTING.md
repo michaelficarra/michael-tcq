@@ -31,10 +31,11 @@ The shared markdown subsystem (validator, lenient stripper, plain-text extractor
 
 Tests in this suite render React trees in jsdom via React Testing Library. They cover components, hooks, contexts, formatting helpers, and keyboard-shortcut wiring — everything user-facing on the client side that isn't a page-level interaction.
 
-Two things are worth calling out because they aren't visible from the file layout:
+Three things are worth calling out because they aren't visible from the file layout:
 
 - **Component tests use `TestMeetingProvider`** rather than mounting a real socket. They render with a fixed `MeetingState` fixture and assert on what's drawn. That's the right shape for almost every UI test — components don't need a network to be tested.
 - **The production socket hook has its own tests.** `useSocketConnection.test.tsx` drives the hook against a small `mockSocket` (an EventEmitter-backed Socket.IO stand-in) so React-specific behaviour the surrogate cannot simulate is verified directly: synchronous cursor reseed in the same JS turn as the bootstrap `state` event, listener cleanup on unmount, `userGhid`-driven socket rebuild, window `offline`/`online` integration. The surrogate and the production hook are separate implementations of the same algorithm — bug-for-bug parity is not enforced anywhere except by these tests.
+- **Zoned date-times are resolved both ways.** Browsers with `Temporal` resolve date-times in user text natively and the rest use a hand-written `Date` fallback, so `zonedDateTime.test.ts` runs the corpus in `packages/client/src/test/fixtures/zoned-date-times/corpus.json` through each and expects the same answers. Node 24 has `Temporal` only behind `--harmony-temporal`, which the client's `vitest.config.ts` passes, and a guard test fails if `Temporal` goes missing. Add a case to the corpus for any form or edge case the two might treat differently.
 
 ## End-to-end browser
 

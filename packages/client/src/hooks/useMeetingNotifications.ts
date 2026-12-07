@@ -19,10 +19,11 @@
 
 import { useEffect, useRef } from 'react';
 import type { MeetingState } from '@tcq/shared';
-import { userKey, extractPlainText } from '@tcq/shared';
+import { userKey } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { showNotification } from '../lib/notifications.js';
+import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { isAgendaItem, roundToMinutes } from '@tcq/shared';
 import type { AgendaItem } from '@tcq/shared';
 
@@ -42,11 +43,12 @@ import type { AgendaItem } from '@tcq/shared';
  * user-authored markdown, but the Web Notifications API shows `body` verbatim
  * with no markup support, so raw `[label](url)` syntax would leak through.
  * Running it through the markdown parser pulls out just the readable text
- * (links become their label).
+ * (links become their label), and zoned date-times are shown in the
+ * viewer's time zone, as they are on the page.
  */
 function notify(meetingId: string, event: string, title: string, body: string): void {
   showNotification(title, {
-    body: extractPlainText(body),
+    body: plainDisplayText(body),
     tag: `${meetingId}:${event}`,
     data: { url: `/meeting/${encodeURIComponent(meetingId)}` },
   });

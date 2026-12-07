@@ -123,7 +123,7 @@ For modal captures, set `scenarioTakesShot: true`, compute the dialog's clip rec
 
 - `getUrls()` — reads `TCQ_SERVER_URL` / `TCQ_CLIENT_URL`, falling back to the dev-server defaults.
 - `switchUser(page, username)` — drives the dev user-switcher UI to change the mock-auth identity. Same as `e2e/helpers.ts`'s `switchUser`.
-- `runScreenshot(name, options, scenario)` — launches Chromium, applies the viewport, runs the scenario, takes the screenshot. Options: `viewport`, `theme` (`'dark'` writes the localStorage key before the first navigation), `scenarioTakesShot`, `clip`.
+- `runScreenshot(name, options, scenario)` — launches Chromium, applies the viewport, runs the scenario, takes the screenshot. Options: `viewport`, `theme` (`'dark'` writes the localStorage key before the first navigation), `locale` and `timezoneId` (forwarded to the browser context, so times in a shot don't depend on the machine), `scenarioTakesShot`, `clip`.
 - `clipFor(locator, padding)` — returns a clip rectangle covering the locator's bounding box plus `padding` on each side.
 
 ## Keep in sync

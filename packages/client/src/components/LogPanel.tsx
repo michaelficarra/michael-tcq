@@ -15,6 +15,7 @@ import { useMeetingLog } from '../hooks/useMeetingLog.js';
 import { UserBadge } from './UserBadge.js';
 import { EomPill } from './EomPill.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
+import { LocalisedText } from './LocalisedText.js';
 import { RelativeTime as SharedRelativeTime } from '../lib/RelativeTime.js';
 import { downloadFile } from '../lib/download.js';
 
@@ -246,7 +247,13 @@ function PollRanEntry({ entry, users }: { entry: LogEntry & { type: 'poll-ran' }
       <div>
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-sm text-stone-800 dark:text-stone-200">
-            {entry.topic ? <>Ran a poll: {entry.topic}</> : 'Ran a poll'}
+            {entry.topic ? (
+              <>
+                Ran a poll: <InlineMarkdown>{entry.topic}</InlineMarkdown>
+              </>
+            ) : (
+              'Ran a poll'
+            )}
           </span>
           <span className="text-xs text-stone-600 dark:text-stone-300">{formatDuration(entry.duration)}</span>
           <span className="text-xs text-stone-500 dark:text-stone-400">
@@ -287,7 +294,7 @@ function PollRanEntry({ entry, users }: { entry: LogEntry & { type: 'poll-ran' }
         <div className="mt-1.5 space-y-0.5">
           {entry.results.map((r) => (
             <div key={r.label} className="text-sm text-stone-600 dark:text-stone-300">
-              {r.emoji} {r.label}: {r.count}
+              {r.emoji} <LocalisedText>{r.label}</LocalisedText>: {r.count}
             </div>
           ))}
         </div>

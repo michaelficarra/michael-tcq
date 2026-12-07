@@ -3,6 +3,7 @@ import {
   createMeeting,
   goToAgendaTab,
   addAgendaItem,
+  addQueueEntry,
   switchUser,
   startMeeting,
   goToQueueTab,
@@ -322,6 +323,40 @@ test.describe('Agenda tab', () => {
       // 90 minutes — should display compact hour+minute format
       await addAgendaItem(page, 'Long item', undefined, 90);
       await expect(page.getByText('1h 30m', { exact: true })).toBeVisible();
+    });
+  });
+
+  test.describe('Local date-times', () => {
+    // A viewer in Tokyo, where 10:00 in New York on 8 December (15:00 UTC)
+    // is midnight the next day. Chromium and Firefox resolve date-times with
+    // native Temporal; WebKit has none, so it exercises the Date fallback.
+    // Exact formatting varies between engines, so only the date and time
+    // are checked.
+    test.use({ timezoneId: 'Asia/Tokyo', locale: 'en-GB' });
+
+    test("shows a session's time in the viewer's time zone, with the source as its tooltip", async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await page.getByRole('button', { name: 'New Session' }).click();
+      await page.getByLabel('Session Name').fill('Day 1 2026-12-08T10:00[America/New_York]');
+      await page.getByLabel('Capacity').fill('90');
+      await page.getByRole('button', { name: 'Create' }).click();
+
+      const time = page.getByRole('tabpanel', { name: 'Agenda' }).locator('time[datetime="2026-12-08T15:00:00.000Z"]');
+      await expect(time).toHaveText(/9 Dec.*00:00/);
+      await expect(time).toHaveAttribute('title', '2026-12-08T10:00[America/New_York]');
+    });
+
+    test('shows a queue topic time in local time but leaves code as typed', async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addAgendaItem(page, 'Opening');
+      await startMeeting(page);
+      await addQueueEntry(page, 'New Topic', 'Back at 2026-12-08T15:00Z, not `2026-12-08T15:00Z`');
+
+      const entry = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+      await expect(entry.locator('time')).toHaveText(/9 Dec.*00:00/);
+      await expect(entry.locator('code')).toHaveText('2026-12-08T15:00Z');
     });
   });
 

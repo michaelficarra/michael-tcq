@@ -59,6 +59,8 @@ export async function switchUser(page, username) {
  *  - viewport:           default { width: 800, height: 800 }
  *  - theme:              'dark' to set the dark-mode localStorage key
  *                        before first navigation (no animation race)
+ *  - locale, timezoneId: forwarded to the browser context, for shots that
+ *                        show times in the viewer's locale and time zone
  *  - scenarioTakesShot:  true if the scenario calls page.screenshot itself
  *  - clip:               forwarded to page.screenshot (not used when
  *                        scenarioTakesShot is true)
@@ -85,6 +87,8 @@ export async function runScreenshot(name, options, scenario) {
     // <dialog> fade/scale) settle instantly — otherwise a shot can land
     // mid-animation, capturing a half-faded dialog with no backdrop.
     reducedMotion: 'reduce',
+    locale: options.locale,
+    timezoneId: options.timezoneId,
   });
   try {
     if (options.theme) {

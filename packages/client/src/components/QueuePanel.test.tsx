@@ -18,6 +18,7 @@ import {
   MAX_SOCKET_MESSAGE_BYTES,
 } from '@tcq/shared';
 import { QueuePanel } from './QueuePanel.js';
+import { formatLocalDateTime } from '../lib/timeFormat.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
@@ -1538,6 +1539,41 @@ describe('QueuePanel limits', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Next Agenda Item' }));
     expect(screen.getByLabelText(/Conclusion/)).toHaveAttribute('maxLength', String(MAX_CONCLUSION_LENGTH));
+  });
+});
+
+describe('QueuePanel zoned date-times', () => {
+  const running = currentOf({ startedAt: TEST_TIME, agendaItemId: 'item-1' });
+
+  it('shows date-times in topics in local time and labels entry controls with the plain topic', () => {
+    const local = formatLocalDateTime(Date.UTC(2026, 11, 8, 15), { hasSeconds: false });
+    const meeting = makeMeeting({
+      users: { 'github:alice': chairUser },
+      chairIds: ['github:alice'],
+      agenda: [{ kind: 'item', id: 'item-1', name: 'First', presenterIds: ['github:alice'] }],
+      // A second entry gives the first somewhere to move, so it has a drag handle.
+      queue: queueOf(
+        {
+          q1: { id: 'q1', type: 'topic', topic: '**Back** at 2026-12-08T15:00Z', userId: 'github:alice' },
+          q2: { id: 'q2', type: 'topic', topic: 'Other', userId: 'github:alice' },
+        },
+        ['q1', 'q2'],
+      ),
+      current: running,
+    });
+    const { container } = renderQueue(meeting, chairUser, { emit: vi.fn() } as unknown as TypedSocket);
+
+    expect(container.querySelector('time[datetime="2026-12-08T15:00:00.000Z"]')?.textContent).toBe(local);
+    // Plain text collapses whitespace, including the narrow no-break space
+    // some locales put before AM or PM.
+    const plainLocal = local.replace(/\s+/g, ' ');
+    expect(screen.getByRole('button', { name: `Edit entry: Back at ${plainLocal}` })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Delete entry: Back at ${plainLocal}` })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Drag to reorder: Back at ${plainLocal}` })).toBeInTheDocument();
+
+    // The editor still holds the source as typed.
+    fireEvent.click(screen.getByRole('button', { name: `Edit entry: Back at ${plainLocal}` }));
+    expect(screen.getByLabelText('Topic description')).toHaveValue('**Back** at 2026-12-08T15:00Z');
   });
 });
 

@@ -517,4 +517,11 @@ describe('extractPlainText', () => {
   it('collapses whitespace', () => {
     expect(extractPlainText('foo   bar\n\nbaz')).toBe('foo bar baz');
   });
+
+  it('maps prose text, but not code or link text, through mapText', () => {
+    const upper = (text: string) => text.toUpperCase();
+    expect(extractPlainText('**bold** and `code` and [link](url) and <https://example.com>', upper)).toBe(
+      'BOLD AND code AND link AND https://example.com',
+    );
+  });
 });

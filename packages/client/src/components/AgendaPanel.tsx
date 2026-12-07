@@ -64,6 +64,7 @@ import { computeContainment, computePastSessions } from '../lib/containment.js';
 import { inputValidation } from '../lib/inputStyles.js';
 import { serializeAgenda } from '../lib/agendaExport.js';
 import { downloadFile } from '../lib/download.js';
+import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { AgendaForm } from './AgendaForm.js';
 import { SessionForm } from './SessionForm.js';
 import { useNow } from '../lib/secondClock.js';
@@ -654,6 +655,9 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
     transition,
   };
 
+  // For labels that repeat the name. Memoised because it parses markdown.
+  const plainName = useMemo(() => plainDisplayText(item.name), [item.name]);
+
   // Shared drag handle used in both display and editing modes. Mirrors the
   // queue's ⠿ handle (QueuePanel's SortableQueueEntry), but with a fixed
   // ns-resize cursor — agenda items have no per-direction restriction logic.
@@ -878,7 +882,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
           <button
             onClick={startEditing}
             className="text-xs text-stone-600 dark:text-stone-300 hover:text-teal-600 dark:hover:text-teal-400 transition-colors cursor-pointer"
-            aria-label={`Edit ${item.name}`}
+            aria-label={`Edit ${plainName}`}
           >
             edit
           </button>
@@ -886,7 +890,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
             <button
               onClick={() => onDelete(item.id)}
               className="text-xs text-stone-600 dark:text-stone-300 hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer"
-              aria-label={`Delete ${item.name}`}
+              aria-label={`Delete ${plainName}`}
             >
               delete
             </button>
@@ -934,6 +938,10 @@ const SortableSession = memo(function SortableSession({
     transform: CSS.Transform.toString(transform),
     transition,
   };
+
+  // For the tooltip and labels that repeat the name. Memoised because it
+  // parses markdown.
+  const plainName = useMemo(() => plainDisplayText(session.name), [session.name]);
 
   function startEditing() {
     setEditName(session.name);
@@ -1015,14 +1023,14 @@ const SortableSession = memo(function SortableSession({
       className={`${baseClasses} ${isDragging ? 'opacity-50' : ''} ${
         isChair ? 'cursor-grab active:cursor-grabbing' : ''
       }`}
-      aria-label={isChair ? `Drag to reorder session ${session.name}` : undefined}
+      aria-label={isChair ? `Drag to reorder session ${plainName}` : undefined}
       {...(isChair ? { ...attributes, ...listeners } : {})}
     >
       <span
         className="text-base font-bold uppercase tracking-wide text-stone-700 dark:text-stone-200 flex-1 min-w-0 truncate"
-        title={session.name}
+        title={plainName}
       >
-        {session.name}
+        <InlineMarkdown>{session.name}</InlineMarkdown>
       </span>
 
       <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-stone-600 dark:text-stone-400 tabular-nums">
@@ -1053,14 +1061,14 @@ const SortableSession = memo(function SortableSession({
           <button
             onClick={startEditing}
             className="text-xs text-stone-600 dark:text-stone-300 hover:text-teal-600 dark:hover:text-teal-400 transition-colors cursor-pointer"
-            aria-label={`Edit session ${session.name}`}
+            aria-label={`Edit session ${plainName}`}
           >
             edit
           </button>
           <button
             onClick={() => onDelete(session.id)}
             className="text-xs text-stone-600 dark:text-stone-300 hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer"
-            aria-label={`Delete session ${session.name}`}
+            aria-label={`Delete session ${plainName}`}
           >
             delete
           </button>

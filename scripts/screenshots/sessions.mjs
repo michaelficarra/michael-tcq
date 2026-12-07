@@ -14,6 +14,10 @@
 // `agenda` array above; -1 places the session at position 0.
 // Height ~660 fits the chair list, two sessions, and their items
 // (including the overflow tail) snugly.
+//
+// The session names carry zoned date-times, which the Agenda shows in the
+// viewer's time zone. The locale and zone are pinned (a London viewer of a
+// meeting in New York) so the shot doesn't vary with the machine's settings.
 
 import { getUrls, runScreenshot } from './lib.mjs';
 import { populate } from './seed.mjs';
@@ -36,20 +40,21 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
   // Session 1 covers items 0..2 (50 mins, fits within 90).
   // Session 2 covers items 3..6 (195 mins, exceeds 120 — overflow tail of 75m).
   sessions: [
-    { name: 'Day 1 — Morning Session', capacity: 90, afterIndex: -1 },
-    { name: 'Day 1 — Afternoon Session', capacity: 120, afterIndex: 2 },
+    { name: 'Day 1 — Morning, from 2026-12-08T10:00[America/New_York]', capacity: 90, afterIndex: -1 },
+    { name: 'Day 1 — Afternoon, from 2026-12-08T13:00[America/New_York]', capacity: 120, afterIndex: 2 },
   ],
 });
 
 try {
-  await runScreenshot('sessions', { viewport: { width: 800, height: 660 } }, async ({ page, switchUser }) => {
+  const options = { viewport: { width: 800, height: 660 }, locale: 'en-GB', timezoneId: 'Europe/London' };
+  await runScreenshot('sessions', options, async ({ page, switchUser }) => {
     await page.goto(`${clientUrl}/`);
     await switchUser('domenic');
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#agenda`);
     await page.getByRole('tabpanel', { name: 'Agenda' }).waitFor();
     // Wait for the second session header — its presence confirms the
     // reorder steps have all been applied and the panel has rendered.
-    await page.getByText('Day 1 — Afternoon Session').waitFor();
+    await page.getByText('Day 1 — Afternoon, from').waitFor();
   });
 } finally {
   await chairSocket.close();
