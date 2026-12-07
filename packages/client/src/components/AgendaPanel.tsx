@@ -65,6 +65,7 @@ import { inputValidation } from '../lib/inputStyles.js';
 import { serializeAgenda } from '../lib/agendaExport.js';
 import { downloadFile } from '../lib/download.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
+import { displayLocale } from '../lib/timeFormat.js';
 import { AgendaForm } from './AgendaForm.js';
 import { SessionForm } from './SessionForm.js';
 import { useNow } from '../lib/secondClock.js';
@@ -1098,7 +1099,7 @@ function CurrentItemElapsed({ startedAt }: CurrentItemElapsedProps) {
   return (
     <span
       className="ml-2 text-sm text-stone-700 dark:text-stone-200 align-middle tabular-nums"
-      title={`Started ${new Date(startedAt).toLocaleString()}`}
+      title={`Started ${new Date(startedAt).toLocaleString(displayLocale())}`}
       aria-label={`Elapsed: ${formatElapsed(elapsedMs)}`}
     >
       (elapsed {formatElapsed(elapsedMs)})

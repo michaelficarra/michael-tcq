@@ -79,7 +79,7 @@ describe('findZonedDateTimes', () => {
 });
 
 describe('localiseDateTimes', () => {
-  const options = { locale: 'en-GB', timeZone: 'Asia/Tokyo', now: Date.UTC(2026, 11, 1) };
+  const options = { userLocale: 'en-GB', timeZone: 'Asia/Tokyo', now: Date.UTC(2026, 11, 1) };
 
   it('replaces each recognised date-time with its local form', () => {
     const local = formatLocalDateTime(Date.UTC(2026, 11, 8, 15), { hasSeconds: false, ...options });

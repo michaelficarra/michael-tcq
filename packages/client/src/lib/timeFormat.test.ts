@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatDeadline, formatLocalDateTime } from './timeFormat.js';
+import { displayLocale, formatDeadline, formatLocalDateTime } from './timeFormat.js';
 
 // All timestamps below are constructed via `new Date(y, m, d, h, m)` which
 // interprets its arguments in the viewer's local time zone — that's the
@@ -45,7 +45,7 @@ describe('formatDeadline', () => {
 describe('formatLocalDateTime', () => {
   // 2026-12-08T15:00Z is 00:00 the next day in Tokyo.
   const instant = Date.UTC(2026, 11, 8, 15, 0, 0);
-  const pinned = { locale: 'en-GB', timeZone: 'Asia/Tokyo', now: Date.UTC(2026, 11, 1) };
+  const pinned = { userLocale: 'en-GB', timeZone: 'Asia/Tokyo', now: Date.UTC(2026, 11, 1) };
 
   it('formats the date and time in the given locale and time zone, without naming the zone', () => {
     const expected = new Intl.DateTimeFormat('en-GB', {
@@ -60,6 +60,12 @@ describe('formatLocalDateTime', () => {
     expect(expected).toMatch(/^Wed.*9 Dec.*00:00$/);
   });
 
+  it('uses English names whatever language the viewer prefers', () => {
+    expect(formatLocalDateTime(instant, { hasSeconds: false, ...pinned, userLocale: 'fr-FR' })).toMatch(
+      /^Wed\b.*\b9 Dec\b.*\b00:00$/,
+    );
+  });
+
   it('shows seconds only when the source gave them', () => {
     const withSeconds = Date.UTC(2026, 11, 8, 15, 0, 30);
     expect(formatLocalDateTime(withSeconds, { hasSeconds: false, ...pinned })).not.toMatch(/00:00:30/);
@@ -72,5 +78,44 @@ describe('formatLocalDateTime', () => {
     // 2026-12-31T15:00Z is already 2027 in Tokyo, so the year is shown
     // even though the instant is in 2026 in UTC.
     expect(formatLocalDateTime(Date.UTC(2026, 11, 31, 15), { hasSeconds: false, ...pinned })).toMatch(/2027/);
+  });
+});
+
+describe('displayLocale', () => {
+  // 2026-12-08T15:00Z, formatted in Tokyo (00:00 on Wednesday 9 December)
+  // for a viewer whose browser prefers `userLocale`. The checks are on the
+  // shape of the result rather than the locale tag, since which English
+  // regional variants exist depends on the engine's locale data.
+  const format = (locale: string) =>
+    new Intl.DateTimeFormat(locale, {
+      timeZone: 'Asia/Tokyo',
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(Date.UTC(2026, 11, 8, 15));
+  const sample = (userLocale: string) => format(displayLocale(userLocale));
+
+  it('leaves English locales with their own conventions', () => {
+    expect(sample('en-US')).toBe(format('en-US'));
+    expect(sample('en-GB')).toBe(format('en-GB'));
+    expect(sample('en-US')).toMatch(/\bDec 9\b.*\b12:00\sAM$/);
+  });
+
+  it("uses English names with the viewer's order of day and month and their clock", () => {
+    expect(sample('fr-FR')).toMatch(/^Wed\b.*\b9 Dec\b.*\b00:00$/);
+    expect(sample('ja-JP')).toMatch(/^Wed,? .*00:00$/);
+  });
+
+  it('infers the region from a language with none', () => {
+    expect(sample('de')).toMatch(/^Wed\b.*\b9 Dec\b.*\b00:00$/);
+  });
+
+  it('uses international English for a region with no English variant, keeping the clock', () => {
+    // Brazil writes the day first and uses a 24-hour clock; South Korea
+    // uses a 12-hour one.
+    expect(sample('pt-BR')).toMatch(/^Wed\b.*\b9 Dec\b.*\b00:00$/);
+    expect(sample('ko-KR')).toMatch(/^Wed,? .*12:00\s?am$/i);
   });
 });

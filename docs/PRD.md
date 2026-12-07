@@ -149,6 +149,10 @@ The active tab is reflected in the URL as a hash fragment (`#queue`, `#agenda`, 
 
 The application's dialogs (preferences, the keyboard-shortcuts reference, the agenda-advance confirmation, poll setup, and admin delete-confirmation) are modal: while one is open keyboard focus is trapped inside it, and it can be dismissed by pressing Esc, clicking outside it, the platform back gesture, or its own close/cancel control, with focus returning to whatever opened it. The sole exception is the active-poll modal (see **Polls**), which is intentionally non-dismissable.
 
+## Dates and Times
+
+Every date and time TCQ shows is in the viewer's own time zone. Day and month names are in English, like the rest of the interface, but the order of day and month and the choice of a 12- or 24-hour clock follow the viewer's own locale. A viewer whose browser prefers French sees "Wed, 9 Dec, 00:00" rather than "mer. 9 déc., 00:00", and a viewer in the United States sees "Wed, Dec 9, 12:00 AM". Where English has no regional variant for the viewer's region, international English conventions (day before month) are used, still with the viewer's own clock.
+
 ## Markdown & Links
 
 ### Inline markdown
@@ -163,7 +167,7 @@ GitHub issue and PR links get a display-time prettification: when the source is 
 
 ### Local date-times
 
-A date and time written with its time zone or UTC offset in any user-authored text is shown in each viewer's own time zone and locale, so remote participants never need to convert meeting times by hand. A chair can name a session `Day 1 2026-12-08T10:00[America/New_York]`, and a viewer in Tokyo sees `Day 1 Wed 9 Dec, 00:00`, formatted as their locale would write it. The converted time is underlined with a dotted line, and hovering over it shows the text as it was typed.
+A date and time written with its time zone or UTC offset in any user-authored text is shown in each viewer's own time zone and locale, so remote participants never need to convert meeting times by hand. A chair can name a session `Day 1 2026-12-08T10:00[America/New_York]`, and a viewer in Tokyo sees `Day 1 Wed 9 Dec, 00:00` (see **Dates and Times**). The converted time is underlined with a dotted line, and hovering over it shows the text as it was typed.
 
 The recognised form is an ISO 8601 / RFC 9557 date-time: a date `YYYY-MM-DD`, then `T` (or a space), then a time `HH:MM` with optional seconds and fractional seconds, then a zone. The zone is a UTC offset (`Z`, `-05:00`, `+05:30`), a time zone in square brackets (`[America/New_York]`, `[+05:30]`), or an offset followed by a bracketed time zone (`-05:00[America/New_York]`). Examples: `2026-12-08T15:00Z`, `2026-12-08T10:00-05:00`, `2026-12-08T10:00[America/New_York]`. The converted form includes seconds only when the original did, and the year only when it differs from the current year.
 
@@ -475,7 +479,7 @@ When a speaker introduces a new topic, that topic becomes the "current topic" an
 The Queue tab displays live count-up timers on three elements:
 
 - **Current agenda item** — time since the agenda item started (this is the same value shown as the `(elapsed …)` readout on the current agenda row; see **Agenda → Sessions**). If the item has an estimate, the timer turns bold red when the estimate is exceeded, and is annotated with the projected end time:
-  - Before the estimate is reached, the annotation reads "expected to end by HH:MM" using the viewer's local time and locale (12- or 24-hour format follows the locale). When the projected end time falls on the next local day, "tomorrow" is appended; for two or more days out, an explicit weekday and date are appended (e.g. "expected to end by 09:00 on Wed, 4 May").
+  - Before the estimate is reached, the annotation reads "expected to end by HH:MM" in the viewer's time zone and regional format (see **Dates and Times**). When the projected end time falls on the next local day, "tomorrow" is appended; for two or more days out, an explicit weekday and date are appended (e.g. "expected to end by 09:00 on Wed, 4 May").
   - Once the estimate is exceeded, the annotation switches to "exceeded estimate <relative time> ago" (e.g. "4 min ago", "1d ago"), and hovering it shows the full timestamp at which the estimate was exceeded.
 - **Current topic** — time since the current topic was introduced.
 - **Current speaker** — time since the current speaker began speaking.
@@ -575,7 +579,7 @@ The "Agenda item finished" entry's duration covers the full time from when the i
 
 ### Log Display
 
-The Log tab shows log entries in reverse chronological order (most recent first). Each entry displays a relative time (e.g. "5 minutes ago") that updates live, with the full timestamp shown on hover in the viewer's locale and time zone. Entries are visually grouped by agenda item. Item names and topics render inline markdown.
+The Log tab shows log entries in reverse chronological order (most recent first). Each entry displays a relative time (e.g. "5 minutes ago") that updates live, with the full timestamp shown on hover (see **Dates and Times**). Entries are visually grouped by agenda item. Item names and topics render inline markdown.
 
 ### Export
 

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import {
   createMeeting,
   goToAgendaTab,
@@ -334,17 +334,31 @@ test.describe('Agenda tab', () => {
     // are checked.
     test.use({ timezoneId: 'Asia/Tokyo', locale: 'en-GB' });
 
-    test("shows a session's time in the viewer's time zone, with the source as its tooltip", async ({ page }) => {
+    /** Add a session starting at 10:00 in New York, returning its converted time. */
+    async function addSessionAt10InNewYork(page: Page) {
       await createMeeting(page);
       await goToAgendaTab(page);
       await page.getByRole('button', { name: 'New Session' }).click();
       await page.getByLabel('Session Name').fill('Day 1 2026-12-08T10:00[America/New_York]');
       await page.getByLabel('Capacity').fill('90');
       await page.getByRole('button', { name: 'Create' }).click();
+      return page.getByRole('tabpanel', { name: 'Agenda' }).locator('time[datetime="2026-12-08T15:00:00.000Z"]');
+    }
 
-      const time = page.getByRole('tabpanel', { name: 'Agenda' }).locator('time[datetime="2026-12-08T15:00:00.000Z"]');
+    test("shows a session's time in the viewer's time zone, with the source as its tooltip", async ({ page }) => {
+      const time = await addSessionAt10InNewYork(page);
       await expect(time).toHaveText(/9 Dec.*00:00/);
       await expect(time).toHaveAttribute('title', '2026-12-08T10:00[America/New_York]');
+    });
+
+    test.describe('for a viewer whose browser prefers French', () => {
+      test.use({ locale: 'fr-FR' });
+
+      test('names the day and month in English, in French order and with a 24-hour clock', async ({ page }) => {
+        const time = await addSessionAt10InNewYork(page);
+        // Engines punctuate differently (WebKit writes "Wed 9 Dec at 00:00").
+        await expect(time).toHaveText(/^Wed\b.*\b9 Dec\b.*\b00:00$/);
+      });
     });
 
     test('shows a queue topic time in local time but leaves code as typed', async ({ page }) => {
