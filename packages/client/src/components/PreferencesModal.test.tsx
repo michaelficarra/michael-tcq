@@ -2,6 +2,14 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { PreferencesModal } from './PreferencesModal.js';
 import { PreferencesProvider, usePreferences } from '../contexts/PreferencesContext.js';
+import { registerNotificationWorker } from '../lib/notifications.js';
+
+// Record service-worker registration rather than attempt it; how registration
+// itself behaves is covered by `lib/notifications.test.ts`.
+vi.mock('../lib/notifications.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/notifications.js')>()),
+  registerNotificationWorker: vi.fn(),
+}));
 
 /** Replace the setup.ts matchMedia stub so the OS reports a dark theme.
  *  Undone by the `vi.unstubAllGlobals()` in afterEach. */
@@ -38,6 +46,7 @@ function renderWithModal() {
 beforeEach(() => {
   localStorage.clear();
   document.documentElement.classList.remove('dark');
+  vi.mocked(registerNotificationWorker).mockClear();
 });
 
 afterEach(() => {
@@ -232,6 +241,24 @@ describe('PreferencesModal — notifications section', () => {
     const subToggle = screen.getByRole('checkbox', { name: 'When your queue entry is next' });
     expect(subToggle).not.toBeDisabled();
     expect(screen.getByRole('checkbox', { name: 'When a point of order is raised' })).not.toBeDisabled();
+  });
+
+  it('registers the notification service worker once Notifications is enabled', async () => {
+    stubNotification('default', 'granted');
+    renderWithModal();
+    fireEvent.click(screen.getByText('open'));
+    expect(registerNotificationWorker).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Notifications$/ }));
+
+    await waitFor(() => expect(registerNotificationWorker).toHaveBeenCalled());
+  });
+
+  it('registers the notification service worker on load when Notifications was already on', () => {
+    stubNotification('granted');
+    localStorage.setItem('tcq-notifications-enabled', 'true');
+    renderWithModal();
+    expect(registerNotificationWorker).toHaveBeenCalled();
   });
 
   it('enabling Notifications when permission is denied leaves the toggle off', async () => {

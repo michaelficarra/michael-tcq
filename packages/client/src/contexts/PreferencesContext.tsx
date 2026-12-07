@@ -9,7 +9,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { getShortcutsEnabled, setShortcutsEnabled as persistShortcutsEnabled } from '../hooks/useKeyboardShortcuts.js';
-import { requestNotificationPermission } from '../lib/notifications.js';
+import { registerNotificationWorker, requestNotificationPermission } from '../lib/notifications.js';
 import { applyTheme, getTheme, persistTheme, tracksSystem, watchSystemDark, type Theme } from '../lib/theme.js';
 
 export type { Theme };
@@ -173,6 +173,13 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     setNotificationPrefsState(prefs);
     persistNotificationPrefs(prefs);
   }, []);
+
+  // Notifications are shown through a service worker, so register it whenever
+  // they're on: on load if they already were, or once permission is granted.
+  // People who never turn notifications on never get a worker installed.
+  useEffect(() => {
+    if (notificationsEnabled) registerNotificationWorker();
+  }, [notificationsEnabled]);
 
   // When the theme is derived from the OS setting ('system' or its inverse),
   // react to OS colour-scheme changes live.
