@@ -21,8 +21,9 @@
 
 import { useRef, useState } from 'react';
 import type { QueueEntryType, MeetingState } from '@tcq/shared';
-import { QUEUE_ENTRY_EMOJI, meetingNotRunningReason } from '@tcq/shared';
+import { QUEUE_ENTRY_EMOJI, meetingNotRunningReason, splitEomMarker } from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
+import { EomPill } from './EomPill.js';
 import { ChevronDownIcon } from './icons.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { usePopover } from '../hooks/usePopover.js';
@@ -246,6 +247,8 @@ function SavedTopicButton({ onSelect, typeBlock }: SavedTopicButtonProps) {
               // explain why, so the runtime guard in the parent is only ever
               // hit on a network-delay race.
               const { disabled: itemDisabled, reason } = typeBlock(r.type);
+              // Posted as-is: the server recognises the marker and strips it.
+              const { topic: text, eom } = splitEomMarker(r.text);
               return (
                 <button
                   key={r.id}
@@ -267,8 +270,15 @@ function SavedTopicButton({ onSelect, typeBlock }: SavedTopicButtonProps) {
                   <span aria-hidden="true" className="shrink-0">
                     {QUEUE_ENTRY_EMOJI[r.type]}
                   </span>
+                  {/* The space is invisible between flex items but keeps the
+                      item's accessible name "EOM 👍 …" rather than "EOM👍 …". */}
+                  {eom && (
+                    <>
+                      <EomPill />{' '}
+                    </>
+                  )}
                   <span className="min-w-0 flex-1 text-left whitespace-nowrap overflow-hidden text-ellipsis">
-                    {r.text}
+                    {text}
                   </span>
                 </button>
               );

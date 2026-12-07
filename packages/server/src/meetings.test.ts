@@ -970,6 +970,32 @@ describe('MeetingManager', () => {
     it('returns null for non-existent meeting', () => {
       expect(manager.addQueueEntry('no-such-meeting', 'topic', 'X', testUser)).toBeNull();
     });
+
+    // Topics reach the manager already sanitised, so a typed `<EOM>` arrives
+    // escaped as `\<EOM>`.
+    it('strips a trailing EOM marker and flags the entry', () => {
+      const meeting = manager.create([testUser]);
+      const entry = manager.addQueueEntry(meeting.id, 'topic', '+1 for Stage 1 \\<EOM>', otherUser)!;
+
+      expect(entry.topic).toBe('+1 for Stage 1');
+      expect(entry.eom).toBe(true);
+    });
+
+    it('strips an <end> wrapper and flags the entry', () => {
+      const meeting = manager.create([testUser]);
+      const entry = manager.addQueueEntry(meeting.id, 'topic', '\\<end> +1 support \\</end>', otherUser)!;
+
+      expect(entry.topic).toBe('+1 support');
+      expect(entry.eom).toBe(true);
+    });
+
+    it('omits the EOM flag from unmarked entries', () => {
+      const meeting = manager.create([testUser]);
+      const entry = manager.addQueueEntry(meeting.id, 'topic', 'Is EOM a good convention?', otherUser)!;
+
+      expect(entry.topic).toBe('Is EOM a good convention?');
+      expect(entry).not.toHaveProperty('eom');
+    });
   });
 
   describe('editQueueEntry', () => {
@@ -997,6 +1023,32 @@ describe('MeetingManager', () => {
       manager.editQueueEntry(meeting.id, entry.id, { type: 'question' });
       expect(meeting.queue.entries[meeting.queue.orderedIds[0]].topic).toBe('Keep me');
       expect(meeting.queue.entries[meeting.queue.orderedIds[0]].type).toBe('question');
+    });
+
+    it('flags the entry when the new topic ends in an EOM marker', () => {
+      const meeting = manager.create([testUser]);
+      const entry = manager.addQueueEntry(meeting.id, 'topic', 'Support', testUser)!;
+
+      manager.editQueueEntry(meeting.id, entry.id, { topic: 'Support (EOM)' });
+      expect(entry.topic).toBe('Support');
+      expect(entry.eom).toBe(true);
+    });
+
+    it('clears the EOM flag when the new topic has no marker', () => {
+      const meeting = manager.create([testUser]);
+      const entry = manager.addQueueEntry(meeting.id, 'topic', 'Support (EOM)', testUser)!;
+
+      manager.editQueueEntry(meeting.id, entry.id, { topic: 'Support, and I want to explain why' });
+      expect(entry.topic).toBe('Support, and I want to explain why');
+      expect(entry).not.toHaveProperty('eom');
+    });
+
+    it('keeps the EOM flag when only the type changes', () => {
+      const meeting = manager.create([testUser]);
+      const entry = manager.addQueueEntry(meeting.id, 'topic', 'Support (EOM)', testUser)!;
+
+      manager.editQueueEntry(meeting.id, entry.id, { type: 'question' });
+      expect(entry.eom).toBe(true);
     });
 
     it('returns false for non-existent entry', () => {
@@ -1076,6 +1128,26 @@ describe('MeetingManager', () => {
       manager.nextSpeaker(meeting.id);
 
       expect(meeting.current.topic?.topic).toBe('New discussion');
+    });
+
+    it('carries the EOM flag to the current speaker and topic', () => {
+      const meeting = manager.create([testUser]);
+      manager.addQueueEntry(meeting.id, 'topic', '+1 for Stage 1 (EOM)', testUser);
+
+      const speaker = manager.nextSpeaker(meeting.id);
+
+      expect(speaker).toMatchObject({ topic: '+1 for Stage 1', eom: true });
+      expect(meeting.current.topic).toMatchObject({ topic: '+1 for Stage 1', eom: true });
+    });
+
+    it('omits the EOM flag from the current speaker and topic of an unmarked entry', () => {
+      const meeting = manager.create([testUser]);
+      manager.addQueueEntry(meeting.id, 'topic', 'New discussion', testUser);
+
+      manager.nextSpeaker(meeting.id);
+
+      expect(meeting.current.speaker).not.toHaveProperty('eom');
+      expect(meeting.current.topic).not.toHaveProperty('eom');
     });
 
     it('does not change currentTopic for non-topic types', () => {

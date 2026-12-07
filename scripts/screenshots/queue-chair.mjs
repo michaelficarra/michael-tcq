@@ -33,6 +33,7 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
   queue: [
     { as: 'bakkot', topic: 'Memory overhead of deeply chained lazy iterators' },
     { as: 'ljharb', topic: 'Web compatibility risk with the proposed method names' },
+    { as: 'eemeli', topic: '👍 I support this. (EOM)' },
     {
       as: 'michaelficarra',
       topic: 'Spec text uses « » notation inconsistently here',

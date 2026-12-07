@@ -349,6 +349,10 @@ const agendaPool = [
 // --- Pool of plausible queue items (all new topics) -----------------------
 
 const queuePool = [
+  // On the record without speaking (EOM entries; the server strips the marker)
+  '👍 I support this. (EOM)',
+  '+1 for Stage 2.7 <EOM>',
+
   // Performance and implementation
   'Performance implications of lazy evaluation in the spec',
   'Memory overhead of deeply chained lazy iterators',

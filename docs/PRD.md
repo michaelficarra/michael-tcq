@@ -360,13 +360,32 @@ If the author's connection drops before they save (e.g. they close the tab), the
 
 The bouncing-dots animation respects the viewer's reduced-motion preference: when reduced motion is requested, the dots are shown as static, faintly visible markers instead of animating.
 
+### EOM Entries
+
+Participants often want something on the record without speaking, such as a "+1" or a brief statement of support. By convention they end such a topic with **EOM** ("end of message"), and the chair reads the topic out and moves on. An entry of any type whose topic is marked this way is an **EOM entry**.
+
+A topic is marked by one or more EOM markers at its start or end:
+
+- **At the end:** the word `EOM` in any letter case, on its own (`+1 EOM`, `+1 EOM.`), in brackets (`(EOM)`, `[EOM]`, `〖EOM〗`, `【EOM】`), as a tag (`<EOM>`, `</EOM>`, `<EOM />`), or after a slash or hyphen (`/EOM`, `-EOM`). No space is needed before it (`+1<eom>`).
+- **At the start:** `EOM` in brackets or as a tag (`<eom> +1`), so a topic wrapped in `<eom> … </eom>` is marked.
+- **The `<end>` tag:** `<end>` or `</end>` at either end, so a topic wrapped in `<end> … </end>` is marked. The word "end" on its own is ordinary text.
+- **"End of message" in brackets:** the phrase in any letter case, with spaces or hyphens between its words, in any of the brackets above, at either end (`+1 (end of message)`). Unbracketed, the phrase is ordinary text.
+
+`EOM` must be a whole word, so "geom" is not a marker. A marker in the middle of a topic does not count (for example "…if we run out of time, consider this <EOM>"), and a topic made up only of markers is not an EOM entry.
+
+When an entry is added or its topic is edited, the server strips the markers from the topic and records the entry as EOM. This applies however the entry arrives: typed into the inline editor, posted from a saved topic, or restored by a chair. Every edit to an entry's topic decides afresh whether it is EOM. Changing only an entry's type, by type cycling or reordering, leaves it as it was.
+
+Wherever an EOM entry's topic appears — in the queue, as the current speaker or current topic, and in the Log tab — an **EOM** label is shown just before the topic text in place of the stripped marker, with a tooltip spelling it out ("End of message"). When an EOM entry is edited, the inline editor shows its topic followed by " (EOM)" as ordinary text, so deleting that text and saving makes it an ordinary entry again.
+
+Wherever an EOM entry is written out as text — **Copy Queue**, an agenda item's remaining-queue snapshot in the Log, and the Log's Markdown export — its topic ends with " (EOM)". Restore Queue recognises that marker, so a copied EOM entry is restored as an EOM entry.
+
 ### Saved Topics
 
-Beside the entry-type buttons sits a "Saved topics" button — a recycle emoji (♻️) with a downward-pointing triangle indicating it opens a dropdown. The dropdown lists the user's saved queue topics (each prefixed with the emoji of its configured priority and truncated with ellipsis to fit, with the full text on hover) followed by an **Edit saved topics…** entry. Clicking a saved topic immediately adds an entry to the queue with the chosen text as its topic, at the saved topic's **configured priority** (one of New Topic, Reply, Clarifying Question, or Point of Order), skipping the composing state entirely — the entry appears as a finished entry on every viewer's screen the moment the server processes it, with no typing indicator and no inline editor on the author's side.
+Beside the entry-type buttons sits a "Saved topics" button — a recycle emoji (♻️) with a downward-pointing triangle indicating it opens a dropdown. The dropdown lists the user's saved queue topics (each prefixed with the emoji of its configured priority and truncated with ellipsis to fit, with the full text on hover; a saved topic with an EOM marker shows the **EOM** label in place of the marker, see **EOM Entries**) followed by an **Edit saved topics…** entry. Clicking a saved topic immediately adds an entry to the queue with the chosen text as its topic, at the saved topic's **configured priority** (one of New Topic, Reply, Clarifying Question, or Point of Order), skipping the composing state entirely — the entry appears as a finished entry on every viewer's screen the moment the server processes it, with no typing indicator and no inline editor on the author's side.
 
 Each saved topic only makes sense when its priority is currently addable, so the dropdown disables any entry whose priority is not valid right now: a **Reply** entry is disabled when no topic is active, every entry except **Point of Order** is disabled for everyone while no agenda item is current, and every entry except **Point of Order** is disabled for non-chairs while the queue is closed (Point of Order, a procedural interruption, is always permitted). A disabled entry shows the reason on hover and cannot be selected. The **Saved topics** button itself is always openable — in any meeting state — so that Point of Order entries and the **Edit saved topics…** link stay reachable. In the rare case a saved topic's priority becomes invalid between opening the dropdown and clicking it (for example, the chair advances past the active topic), the selection is rejected: an error is shown and nothing is added to the queue.
 
-Each user has their own list of saved topics, persisted to the browser's local storage keyed by their account (provider and identifier), so two accounts sharing a browser do not see each other's list. A user with no stored list (the first time they open the dropdown) is automatically seeded with a single default entry: "👍 I support this. (EOM)". A user who has explicitly emptied their list is not re-seeded; the dropdown shows only the **Edit saved topics…** entry.
+Each user has their own list of saved topics, persisted to the browser's local storage keyed by their account (provider and identifier), so two accounts sharing a browser do not see each other's list. A user with no stored list (the first time they open the dropdown) is automatically seeded with a single default entry: "👍 I support this. (EOM)", which posts as an EOM entry. A user who has explicitly emptied their list is not re-seeded; the dropdown shows only the **Edit saved topics…** entry.
 
 The editing interface is a section of the Preferences modal titled **Saved topics**. It lists each saved entry as a row containing a drag handle, an inline text input, a priority selector, and a delete button (✕). The priority selector is a compact dropdown showing the chosen priority's emoji (the human-readable label is available as its accessible name and on hover); changing it sets which queue-entry type that saved topic posts as. New saved topics default to **New Topic** priority. Edits to the text commit on blur or Enter; pressing Escape inside an input reverts that row without closing the modal. Entries can be reordered by dragging. The **Add saved topic** button below the list inserts a new empty row and focuses its input; if the user blurs the input without typing anything, the empty row is removed. There is a hard cap of five saved topics per user — the **Add** button is disabled once the cap is reached. Empty edits do not persist; a row whose text is cleared and then blurred reverts to its previous value.
 
@@ -376,6 +395,7 @@ Each queue entry shows:
 
 - Position number (centre-aligned)
 - Type badge (e.g. "New Topic", "Reply", "Clarifying Question", "Point of Order")
+- An **EOM** label, for EOM entries (see **EOM Entries**)
 - Topic description
 - Speaker name, organisation, and avatar
 
@@ -420,9 +440,11 @@ New Topic: My discussion point (alice)
 Clarifying Question: How does this work? (bob)
 ```
 
+An EOM entry's topic ends with "(EOM)", as in `New Topic: +1 for Stage 1 (EOM) (carol)` (see **EOM Entries**).
+
 Activating **Copy Queue** shows a brief confirmation (a small "Copied" tooltip) just above the button, which disappears on its own after a moment; if the clipboard write is denied, the confirmation instead reads "Copy failed". The same confirmation behaviour applies to every copy-to-clipboard button (see **Polls → Copy Results**).
 
-Chairs can also restore a queue by pasting entries in this format. When a line includes a trailing `(reference)`, the entry is added on behalf of that user, preserving the original author. The reference is whatever Copy emitted: a GitHub handle for GitHub users, or a provider-qualified `provider:accountId` (e.g. `google:1234…`) for users without a handle (Google, Microsoft, ORCID). It is resolved against known meeting participants (chairs, existing queue entries, agenda presenters) and the server's known-users cache; an unresolvable reference creates a placeholder user. Non-chairs cannot add entries on behalf of other users.
+Chairs can also restore a queue by pasting entries in this format. When a line includes a trailing `(reference)`, the entry is added on behalf of that user, preserving the original author. The reference is whatever Copy emitted: a GitHub handle for GitHub users, or a provider-qualified `provider:accountId` (e.g. `google:1234…`) for users without a handle (Google, Microsoft, ORCID). It is resolved against known meeting participants (chairs, existing queue entries, agenda presenters) and the server's known-users cache; an unresolvable reference creates a placeholder user. A trailing `(EOM)` or `(end of message)` is an EOM marker, not a reference, so `New Topic: +1 (EOM)` restores as the chair's own EOM entry. Non-chairs cannot add entries on behalf of other users.
 
 A restore is sent to the server as one action, which is accepted or refused as a whole, and all participants see the restored entries appear at once. If the pasted queue has more entries than the queue has room for (see **Limits**), only the first entries that fit are restored, and a toast says how many were left out. A paste too large to send at once is refused with a toast asking the chair to restore it in smaller parts. The paste stays open until the server accepts the restore, so a refused restore can be corrected and retried.
 
@@ -545,7 +567,7 @@ The Log tab shows log entries in reverse chronological order (most recent first)
 
 ### Export
 
-The **Export** button downloads a Markdown file (named `{meeting-id}-{epoch-seconds}.md`) containing the full meeting log in chronological order (oldest events first). Agenda items are rendered as headings, speaker topics as nested lists with entry types in bold, and poll results as lists. All timestamps are UTC. The file ends with a **Participants** summary table listing every user who has joined the meeting via a socket connection, sorted by total speaking time (descending); attendees who joined but never spoke are included with a duration of `0s`. The button is hidden when the log is empty and in presentation mode.
+The **Export** button downloads a Markdown file (named `{meeting-id}-{epoch-seconds}.md`) containing the full meeting log in chronological order (oldest events first). Agenda items are rendered as headings, speaker topics as nested lists with entry types in bold (an EOM speaker's topic ending with "(EOM)"), and poll results as lists. All timestamps are UTC. The file ends with a **Participants** summary table listing every user who has joined the meeting via a socket connection, sorted by total speaking time (descending); attendees who joined but never spoke are included with a duration of `0s`. The button is hidden when the log is empty and in presentation mode.
 
 ## Admin Tools
 

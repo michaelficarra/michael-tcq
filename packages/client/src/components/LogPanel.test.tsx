@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { MeetingState, User, LogEntry, TopicSpeaker } from '@tcq/shared';
 import { LogPanel } from './LogPanel.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
@@ -14,6 +14,10 @@ vi.mock('../hooks/useMeetingLog.js', () => ({
   useMeetingLog: vi.fn(() => ({ entries: [], loading: false })),
 }));
 import { useMeetingLog } from '../hooks/useMeetingLog.js';
+
+// Capture the Markdown export instead of downloading it.
+vi.mock('../lib/download.js', () => ({ downloadFile: vi.fn() }));
+import { downloadFile } from '../lib/download.js';
 
 const mockUseMeetingLog = vi.mocked(useMeetingLog);
 
@@ -397,5 +401,82 @@ describe('LogPanel', () => {
       },
     ]);
     expect(screen.getByText('1 voter')).toBeTruthy();
+  });
+});
+
+describe('LogPanel EOM speakers', () => {
+  const start = '2026-01-01T00:00:00.000Z';
+  const eomSpeaker: TopicSpeaker = {
+    userId: 'github:bob',
+    type: 'topic',
+    topic: '+1 for Stage 1',
+    eom: true,
+    startTime: start,
+    duration: 2000,
+  };
+  const eomReply: TopicSpeaker = {
+    userId: 'github:carol',
+    type: 'reply',
+    topic: 'Agreed',
+    eom: true,
+    startTime: start,
+    duration: 1000,
+  };
+  const plainSpeaker: TopicSpeaker = {
+    userId: 'github:alice',
+    type: 'topic',
+    topic: 'Main point',
+    startTime: start,
+    duration: 60_000,
+  };
+
+  /** A topic-discussed log entry for `speakers`, named after the first. */
+  function topicDiscussed(speakers: TopicSpeaker[]): LogFixture {
+    return {
+      type: 'topic-discussed',
+      timestamp: start,
+      chairId: 'github:alice',
+      topicName: speakers[0].topic,
+      speakers,
+      duration: 60_000,
+    };
+  }
+
+  /** Whether `a` comes before `b` in document order. */
+  function precedes(a: Element, b: Element): boolean {
+    return (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  }
+
+  it('shows an EOM pill before the topic of a compact EOM entry', () => {
+    renderLog(makeMeeting(), [topicDiscussed([eomSpeaker])]);
+
+    const pill = screen.getByTitle(/end of message/i);
+    expect(precedes(pill, screen.getByText('+1 for Stage 1'))).toBe(true);
+  });
+
+  it('shows an EOM pill on a nested EOM reply only', () => {
+    renderLog(makeMeeting(), [topicDiscussed([plainSpeaker, eomReply])]);
+
+    const pills = screen.getAllByTitle(/end of message/i);
+    expect(pills).toHaveLength(1);
+    expect(precedes(pills[0], screen.getByText('Agreed'))).toBe(true);
+    expect(precedes(screen.getByText('Main point'), pills[0])).toBe(true);
+  });
+
+  it('shows an EOM pill on the ongoing topic group', () => {
+    const { duration: _ongoing, ...ongoing } = eomSpeaker;
+    renderLog(makeMeeting({ current: { topicSpeakers: [ongoing] } }));
+
+    expect(screen.getByTitle(/end of message/i)).toBeTruthy();
+  });
+
+  it('writes the standard marker into the Markdown export', () => {
+    renderLog(makeMeeting(), [topicDiscussed([eomSpeaker, eomReply])]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+
+    const markdown = vi.mocked(downloadFile).mock.calls.at(-1)![0];
+    expect(markdown).toMatch(/^- \*\*New Topic:\*\* \+1 for Stage 1 \(EOM\) \([^)]+\) — @bob$/m);
+    expect(markdown).toMatch(/^ {2}- \*\*Reply:\*\* Agreed \(EOM\) \([^)]+\) — @carol$/m);
   });
 });

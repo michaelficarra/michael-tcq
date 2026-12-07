@@ -42,6 +42,7 @@ import {
   QueueSetClosedPayloadSchema,
   QUEUE_ENTRY_DEFAULT_TOPICS,
   meetingNotRunningReason,
+  withEomMarker,
 } from '@tcq/shared';
 import type { MeetingManager } from './meetings.js';
 import { ensureUser } from './meetings.js';
@@ -112,12 +113,13 @@ function addsContent(event: string, payload: unknown): boolean {
 /**
  * The queue as text for an `agenda-item-finished` log entry, one
  * "Type: topic (author)" line per entry, or undefined when the queue is
- * empty. The author ref matches what the client's "Copy Queue" emits
- * (`QueuePanel.queueAsText`) so the text round-trips through "Restore
- * Queue": a handle when the user has one, otherwise the full
- * `provider:accountId` key (`e.userId` is exactly that key). Falling back to
- * the bare `accountId` would drop the provider and resolve as an unknown
- * handle on restore.
+ * empty. An EOM entry's topic ends in the standard "(EOM)" marker, which
+ * Restore Queue turns back into the flag. The author ref matches what the
+ * client's "Copy Queue" emits (`QueuePanel.queueAsText`) so the text
+ * round-trips through "Restore Queue": a handle when the user has one,
+ * otherwise the full `provider:accountId` key (`e.userId` is exactly that
+ * key). Falling back to the bare `accountId` would drop the provider and
+ * resolve as an unknown handle on restore.
  *
  * At most `REMAINING_QUEUE_SNAPSHOT_LIMIT` entries are listed. A final
  * "…and N more" line counts the rest; having no type label, it is skipped
@@ -129,7 +131,7 @@ function remainingQueueText(meeting: MeetingState): string | undefined {
   const lines = ids.slice(0, REMAINING_QUEUE_SNAPSHOT_LIMIT).map((id) => {
     const e = meeting.queue.entries[id];
     const u = meeting.users[e.userId];
-    return `${QUEUE_ENTRY_LABELS[e.type]}: ${e.topic} (${u?.handle ?? e.userId})`;
+    return `${QUEUE_ENTRY_LABELS[e.type]}: ${withEomMarker(e.topic, e.eom)} (${u?.handle ?? e.userId})`;
   });
   if (ids.length > REMAINING_QUEUE_SNAPSHOT_LIMIT) {
     lines.push(`…and ${ids.length - REMAINING_QUEUE_SNAPSHOT_LIMIT} more`);
@@ -1564,6 +1566,7 @@ export function registerSocketHandlers(
           userId: newSpeaker.userId,
           type: newSpeaker.type,
           topic: newSpeaker.topic,
+          ...(newSpeaker.eom ? { eom: true } : {}),
           startTime: now,
         });
         meetingManager.markDirty(joinedMeetingId);

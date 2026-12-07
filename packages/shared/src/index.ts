@@ -174,6 +174,7 @@ export {
   upgradeLog,
 } from './migrate.js';
 export type { LegacyUser } from './migrate.js';
+export { splitEomMarker, isEomMarker, withEomMarker } from './eom.js';
 export { applyDelta, applyPollRequested, applyPollRequestRemoved } from './applyDelta.js';
 export type { MeetingDeltaAction } from './applyDelta.js';
 export { DEV_USERS } from './devUsers.js';

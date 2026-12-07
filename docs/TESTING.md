@@ -23,7 +23,9 @@ Most files live directly in `packages/server/src/`, one per source file under te
 
 Real-world TC39 agenda fixtures live verbatim under `packages/server/src/test/fixtures/agendas/<year>-<month>.md` (kept byte-identical to upstream via `.prettierignore`); their parser snapshots sit next to them as `<year>-<month>.parsed.json` and are produced by the fixture-based block in `parseAgenda.test.ts`. Update by re-running `curl ... -o ...` for the fixture and `vitest -u` for the snapshot — review the diff manually before committing, since the parser's re-serialisation can produce CommonMark-canonical escape forms that look different but render identically.
 
-The shared markdown subsystem (validator, lenient stripper, plain-text extractor) is exercised by `packages/server/src/markdown.test.ts` — the shared package itself has no test runner, so its unit tests live in the server workspace where vitest is already configured.
+A corpus of queue topics marked EOM, one per way of writing the marker, lives in `packages/server/src/test/fixtures/eom/corpus.json` alongside near-misses that must not count. Its cases are real topics from meeting logs, plus synthetic ones (noted as such) for forms and edge cases the logs lack; `eom.test.ts` checks every case both as typed and in the escaped form the server stores. When someone finds a new way of writing EOM in a meeting log, add a case for it there.
+
+The shared markdown subsystem (validator, lenient stripper, plain-text extractor) and the shared EOM parser are exercised by `packages/server/src/markdown.test.ts` and `packages/server/src/eom.test.ts` — the shared package itself has no test runner, so its unit tests live in the server workspace where vitest is already configured.
 
 ## Client component/unit
 

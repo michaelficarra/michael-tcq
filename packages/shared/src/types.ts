@@ -150,13 +150,22 @@ export interface QueueEntry {
    * True while the author is in the initial editing state — i.e. they have
    * just added the entry and have not yet saved or cancelled. While true,
    * clients render a typing-indicator (bouncing dots) in place of `topic`.
-   * Cleared by `queue:finalize`, on author socket disconnect, and on
-   * `queue:edit`/`queue:remove` paths that act on the same entry.
+   * Cleared by any `queue:edit` of the entry; the entry itself is removed by
+   * `queue:remove` or when its author's socket disconnects.
    *
    * Optional so meetings persisted before this field was introduced
    * rehydrate as non-pending without migration.
    */
   pending?: boolean;
+  /**
+   * True when the author doesn't need to speak: the chair reads the topic
+   * out and moves on. Never set by clients directly — the server infers it
+   * from an EOM marker the author typed into the topic (see
+   * `splitEomMarker`), strips the marker from `topic`, and re-derives the
+   * flag whenever the topic is edited. Set only when true, so meetings
+   * persisted before this field existed need no migration.
+   */
+  eom?: boolean;
 }
 
 /**
@@ -187,6 +196,8 @@ export interface TopicSpeaker {
   userId: UserKey;
   type: QueueEntryType;
   topic: string;
+  /** Copied from the queue entry's `eom`; set only when true. */
+  eom?: boolean;
   /** ISO timestamp when this speaker started. */
   startTime: string;
   /** Duration in ms, set when the next speaker is advanced. Absent for the current speaker. */
@@ -332,6 +343,8 @@ export interface CurrentSpeaker {
   type: QueueEntryType;
   /** The topic / message for this speaker turn. */
   topic: string;
+  /** Copied from the queue entry's `eom`; set only when true. Never set on agenda-sourced turns. */
+  eom?: boolean;
   /** Origin of this speaker turn. */
   source: 'agenda' | 'queue';
   /** ISO timestamp when this speaker took the floor. */
@@ -357,6 +370,8 @@ export interface CurrentTopic {
   userId: UserKey;
   /** The topic name. */
   topic: string;
+  /** Copied from the introducing queue entry's `eom`; set only when true. */
+  eom?: boolean;
   /** ISO timestamp when this topic was introduced. */
   startTime: string;
 }

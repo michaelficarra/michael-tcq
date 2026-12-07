@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import type { MeetingState, User } from '@tcq/shared';
 import { SpeakerControls } from './SpeakerControls.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
@@ -217,10 +217,21 @@ describe('SpeakerControls — saved topics dropdown', () => {
 
     const menu = screen.getByRole('menu', { name: 'Saved topics' });
     expect(menu).toBeInTheDocument();
-    // The default seed should be present.
-    expect(screen.getByRole('menuitem', { name: '👍 I support this. (EOM)' })).toBeInTheDocument();
+    // The default seed should be present, its marker shown as a pill.
+    expect(screen.getByRole('menuitem', { name: 'EOM 👍 I support this.' })).toBeInTheDocument();
     // The "Edit…" entry always appears.
     expect(screen.getByRole('menuitem', { name: /Edit saved topics/ })).toBeInTheDocument();
+  });
+
+  it('shows an EOM saved topic as a pill followed by the text without its marker', async () => {
+    stubMe();
+    await renderControlsWithAuth(makeMeeting());
+    fireEvent.click(screen.getByRole('button', { name: 'Saved topics' }));
+
+    const item = screen.getByRole('menuitem', { name: 'EOM 👍 I support this.' });
+    const pill = within(item).getByTitle(/end of message/i);
+    const text = within(item).getByText('👍 I support this.');
+    expect(pill.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('calls onSavedTopic with the selected text and closes the menu', async () => {
@@ -228,9 +239,10 @@ describe('SpeakerControls — saved topics dropdown', () => {
     const { onSavedTopic } = await renderControlsWithAuth(makeMeeting());
     fireEvent.click(screen.getByRole('button', { name: 'Saved topics' }));
 
-    fireEvent.click(screen.getByRole('menuitem', { name: '👍 I support this. (EOM)' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'EOM 👍 I support this.' }));
 
-    // The seeded default carries the New Topic priority.
+    // The seeded default carries the New Topic priority, and is posted with
+    // its marker for the server to recognise.
     expect(onSavedTopic).toHaveBeenCalledWith('👍 I support this. (EOM)', 'topic');
     // Selecting closes the dropdown.
     expect(screen.queryByRole('menu', { name: 'Saved topics' })).not.toBeInTheDocument();

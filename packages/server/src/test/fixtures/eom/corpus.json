@@ -1,0 +1,178 @@
+[
+  { "note": "trailing <EOM>", "input": "+1 <EOM>", "topic": "+1", "eom": true },
+  { "note": "trailing bare EOM", "input": "+1 EOM", "topic": "+1", "eom": true },
+  { "note": "trailing (EOM)", "input": "+1 (EOM)", "topic": "+1", "eom": true },
+  { "note": "default saved topic", "input": "👍 I support this. (EOM)", "topic": "👍 I support this.", "eom": true },
+  { "note": "trailing /eom", "input": "+1 /eom", "topic": "+1", "eom": true },
+  { "note": "trailing lowercase <eom>", "input": "+1 <eom>", "topic": "+1", "eom": true },
+  { "note": "trailing lowercase (eom)", "input": "Support (eom)", "topic": "Support", "eom": true },
+  { "note": "trailing /EOM", "input": "+1 for stage 1 /EOM", "topic": "+1 for stage 1", "eom": true },
+  { "note": "trailing bare lowercase eom", "input": "+1 eom", "topic": "+1", "eom": true },
+  { "note": "<EOM> with no space before it", "input": "agree<EOM>", "topic": "agree", "eom": true },
+  { "note": "<eom> with no space before it", "input": "+1<eom>", "topic": "+1", "eom": true },
+  { "note": "/eom with no space before it", "input": "+1/eom", "topic": "+1", "eom": true },
+  {
+    "note": "trailing closing tag </eom>",
+    "input": "Please add slide link to agenda </eom>",
+    "topic": "Please add slide link to agenda",
+    "eom": true
+  },
+  { "note": "trailing closing tag </EOM>", "input": "+1 </EOM>", "topic": "+1", "eom": true },
+  {
+    "note": "trailing self-closing <EOM />",
+    "input": "+1 for stage 1 <EOM />",
+    "topic": "+1 for stage 1",
+    "eom": true
+  },
+  { "note": "trailing [EOM]", "input": "+1 stage 1 [EOM]", "topic": "+1 stage 1", "eom": true },
+  {
+    "note": "[EOM] after an exclamation mark",
+    "input": "imo there should be! [EOM]",
+    "topic": "imo there should be!",
+    "eom": true
+  },
+  {
+    "note": "CJK black lenticular brackets",
+    "input": "+1 for Stage 2 【EOM】",
+    "topic": "+1 for Stage 2",
+    "eom": true
+  },
+  { "note": "CJK white lenticular brackets", "input": "Stage 2 〖EOM〗", "topic": "Stage 2", "eom": true },
+  { "note": "trailing -EOM", "input": "+1 for fma to 2.7 -EOM", "topic": "+1 for fma to 2.7", "eom": true },
+  {
+    "note": "full stop after EOM",
+    "input": "Everyone thinks this demo is super cool. EOM.",
+    "topic": "Everyone thinks this demo is super cool.",
+    "eom": true
+  },
+  {
+    "note": "title-case Eom after a question",
+    "input": "so should it not have cause either? Eom",
+    "topic": "so should it not have cause either?",
+    "eom": true
+  },
+  {
+    "note": "mixed-case EoM after an all-caps word",
+    "input": "`undefined` would be better IMO. EoM",
+    "topic": "`undefined` would be better IMO.",
+    "eom": true
+  },
+  {
+    "note": "all-caps body",
+    "input": "WE ARE NOT DONE WITH TAIL CALL OPTIMIZATION <EOM>",
+    "topic": "WE ARE NOT DONE WITH TAIL CALL OPTIMIZATION",
+    "eom": true
+  },
+  {
+    "note": "body starting with an acronym",
+    "input": "TDZ has runtime cost too (EOM)",
+    "topic": "TDZ has runtime cost too",
+    "eom": true
+  },
+  {
+    "note": "trailing </end>",
+    "input": "please consider updating your browser </end>",
+    "topic": "please consider updating your browser",
+    "eom": true
+  },
+  { "note": "trailing </end> after two spaces", "input": "+1 support  </end>", "topic": "+1 support", "eom": true },
+  {
+    "note": "question with trailing </end>",
+    "input": "262 editors signed off?   </end>",
+    "topic": "262 editors signed off?",
+    "eom": true
+  },
+  { "note": "padded <end> wrapper", "input": "<end>  +1 support  </end>", "topic": "+1 support", "eom": true },
+  {
+    "note": "<end> wrapper around markdown-significant text",
+    "input": "<end> Math.* abbreviations are far more common than acronyms </end>",
+    "topic": "Math.* abbreviations are far more common than acronyms",
+    "eom": true
+  },
+  {
+    "note": "<end> wrapper with no space before the closing tag",
+    "input": "<end> +1 Support. I wish ESM had worked this way from the start</end>",
+    "topic": "+1 Support. I wish ESM had worked this way from the start",
+    "eom": true
+  },
+  {
+    "note": "<end> wrapper keeps interior spacing",
+    "input": "<end>  did you update your browser?  you promised. </end>",
+    "topic": "did you update your browser?  you promised.",
+    "eom": true
+  },
+  { "note": "leading <end> only", "input": "<end> +1 to those comments", "topic": "+1 to those comments", "eom": true },
+  { "note": "leading <eom> only", "input": "<eom> Support PR12", "topic": "Support PR12", "eom": true },
+  {
+    "note": "<eom> wrapper around inline code",
+    "input": "<eom> Is `private` compatible with TS parsing? </eom>",
+    "topic": "Is `private` compatible with TS parsing?",
+    "eom": true
+  },
+  {
+    "note": "unpadded <eom> wrapper",
+    "input": "<eom>Also +1 on the name Composite</eom>",
+    "topic": "Also +1 on the name Composite",
+    "eom": true
+  },
+  {
+    "note": "self-closing <EOM /> straight after an unrecognised tag pair, which stays",
+    "input": "<NNTS>Strong support.</NNTS><EOM />",
+    "topic": "<NNTS>Strong support.</NNTS>",
+    "eom": true
+  },
+  { "note": "synthetic: trailing (end of message)", "input": "+1 (end of message)", "topic": "+1", "eom": true },
+  {
+    "note": "synthetic: title-case [End of Message]",
+    "input": "Support [End of Message]",
+    "topic": "Support",
+    "eom": true
+  },
+  {
+    "note": "synthetic: hyphenated (end-of-message)",
+    "input": "+1 for Stage 2 (end-of-message)",
+    "topic": "+1 for Stage 2",
+    "eom": true
+  },
+  {
+    "note": "synthetic: leading (end of message)",
+    "input": "(end of message) Support",
+    "topic": "Support",
+    "eom": true
+  },
+  {
+    "note": "conditional marker inside a bracketed aside",
+    "input": "This *could* be normative. [I need to leave at :45, if we get to this after that time consider it as <EOM>]",
+    "eom": false
+  },
+  { "note": "trailing initials and the word 'end'", "input": "When will this meeting end? MM", "eom": false },
+  {
+    "note": "leading parenthetical starting with 'end'",
+    "input": "(end of the queue) effects on export defer",
+    "eom": false
+  },
+  { "note": "trailing parenthesised initials", "input": "feasibility of a response (MF)", "eom": false },
+  { "note": "trailing all-caps initials", "input": "+1 to RGN", "eom": false },
+  { "note": "trailing parenthesised digit", "input": "I don't not believe the entire language is LR(1)", "eom": false },
+  {
+    "note": "trailing parenthesised word",
+    "input": "stage 2 reviewers v stage 2.7 reviewers ?  (sorry)",
+    "eom": false
+  },
+  { "note": "angle-bracket autolink", "input": "big fan, merge with <https://proposals.fyi>?", "eom": false },
+  { "note": "trailing all-caps word", "input": "Google Summer of Code deadlines are 18:00 UTC", "eom": false },
+  { "note": "synthetic: marker alone", "input": "EOM", "eom": false },
+  { "note": "synthetic: bracketed marker alone", "input": "(EOM)", "eom": false },
+  { "note": "synthetic: empty wrapper", "input": "<eom></eom>", "eom": false },
+  { "note": "synthetic: <end> alone", "input": "<end>", "eom": false },
+  { "note": "synthetic: marker mid-sentence", "input": "Is EOM a good convention?", "eom": false },
+  { "note": "synthetic: word ending in 'eom'", "input": "check the geom", "eom": false },
+  { "note": "synthetic: bare 'end' at the end", "input": "the end", "eom": false },
+  { "note": "synthetic: tag whose name starts with 'end'", "input": "<endpoint> is slow", "eom": false },
+  {
+    "note": "synthetic: unbracketed 'end of message' is ordinary text",
+    "input": "Parsers should stop at the end of message",
+    "eom": false
+  },
+  { "note": "synthetic: bracketed phrase alone", "input": "(end of message)", "eom": false }
+]

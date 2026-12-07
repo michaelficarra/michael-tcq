@@ -45,6 +45,8 @@ import {
   MAX_QUEUE_ENTRIES,
   MAX_QUEUE_TOPIC_LENGTH,
   MAX_SOCKET_MESSAGE_BYTES,
+  isEomMarker,
+  withEomMarker,
 } from '@tcq/shared';
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
@@ -52,6 +54,7 @@ import { useToast } from '../contexts/ToastContext.js';
 import { useAdvanceAction } from '../hooks/useAdvanceAction.js';
 import { useNativeDialog } from '../hooks/useNativeDialog.js';
 import { usePollRequestGuard, POLL_REQUEST_COOLDOWN_REASON } from '../hooks/usePollRequestGuard.js';
+import { EomPill } from './EomPill.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { SpeakerControls } from './SpeakerControls.js';
 import { UserBadge } from './UserBadge.js';
@@ -403,13 +406,17 @@ export function QueuePanel({
 
   /**
    * The queue as human-readable text — one line per entry,
-   * "Type: topic (username)". Fed to {@link CopyButton}, which owns the
-   * clipboard write and the "Copied" confirmation.
+   * "Type: topic (username)", with an EOM entry's topic ending in "(EOM)"
+   * so Restore Queue keeps it EOM. Fed to {@link CopyButton}, which owns
+   * the clipboard write and the "Copied" confirmation.
    */
   function queueAsText(): string {
     if (!meeting) return '';
     return queuedSpeakers
-      .map((e) => `${entryTypeLabel(e.type)}: ${e.topic} (${meeting.users[e.userId]?.handle ?? e.userId})`)
+      .map(
+        (e) =>
+          `${entryTypeLabel(e.type)}: ${withEomMarker(e.topic, e.eom)} (${meeting.users[e.userId]?.handle ?? e.userId})`,
+      )
       .join('\n');
   }
 
@@ -692,6 +699,7 @@ export function QueuePanel({
           </h2>
           <div className="pl-3">
             <p className="text-stone-800 dark:text-stone-200">
+              {currentTopic.eom && <EomPill className="mr-1.5" />}
               <InlineMarkdown>{currentTopic.topic}</InlineMarkdown>
             </p>
             <div className="flex items-center gap-2 text-sm text-stone-500 dark:text-stone-400">
@@ -732,6 +740,7 @@ export function QueuePanel({
         {currentSpeaker ? (
           <div className="pl-3">
             <p className="text-stone-800 dark:text-stone-200">
+              {currentSpeaker.eom && <EomPill className="mr-1.5" />}
               <InlineMarkdown>{currentSpeaker.topic}</InlineMarkdown>
             </p>
             <div className="flex items-center gap-2 text-sm text-stone-500 dark:text-stone-400">
@@ -1108,8 +1117,9 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   // The entry is "pending" when the server has it in the initial-editing
   // state — the author just added it and hasn't finalised. All viewers see
   // a typing-indicator (bouncing dots) instead of the topic; the owner
-  // additionally sees the inline editor. The pending flag clears via
-  // `queue:finalize` (Save/Cancel/Escape) or on the author's disconnect.
+  // additionally sees the inline editor. Save finalises the entry with a
+  // `queue:edit`; Cancel and Escape remove it, as does the author's
+  // disconnect.
   const isPending = entry.pending === true;
 
   // Open the editor automatically when:
@@ -1123,9 +1133,12 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   const [editing, setEditing] = useState(shouldOpenInitially);
   // Both pending entries (server stamps the default-for-type as the
   // topic) and pencil-edits on already-saved entries pre-fill with the
-  // current `entry.topic`. The input is pre-selected on mount so the
-  // author can either type over the default or submit it as-is.
-  const [editTopic, setEditTopic] = useState(shouldOpenInitially ? entry.topic : '');
+  // current topic. The input is pre-selected on mount so the author can
+  // either type over the default or submit it as-is. An EOM entry's topic
+  // is shown with its "(EOM)" marker as ordinary text: the server derives
+  // the flag from the submitted text, so deleting the marker clears it.
+  const editableTopic = withEomMarker(entry.topic, entry.eom);
+  const [editTopic, setEditTopic] = useState(shouldOpenInitially ? editableTopic : '');
 
   // When `initialEditing` or `isPending` flips on while we're not yet in
   // edit mode (e.g. the `queue:added` delta just arrived for the author's
@@ -1134,7 +1147,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   useEffect(() => {
     if (shouldOpenInitially && !editing) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setEditTopic(entry.topic);
+      setEditTopic(editableTopic);
       setEditing(true);
     }
     if (initialEditing) {
@@ -1220,7 +1233,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
 
   /** Open the inline edit form, pre-populated with current topic. */
   function startEditing() {
-    setEditTopic(entry.topic);
+    setEditTopic(editableTopic);
     setEditing(true);
   }
 
@@ -1379,7 +1392,10 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
               <span />
             </span>
           ) : (
-            <InlineMarkdown className="ml-1 text-stone-800 dark:text-stone-200">{entry.topic}</InlineMarkdown>
+            <>
+              {entry.eom && <EomPill className="ml-1.5" />}
+              <InlineMarkdown className="ml-1 text-stone-800 dark:text-stone-200">{entry.topic}</InlineMarkdown>
+            </>
           )}
 
           {/* Speaker info */}
@@ -1446,7 +1462,9 @@ function parseEntryType(label: string): QueueEntryType | null {
  * writes the author as either a bare GitHub handle or a `provider:accountId`
  * key (for handle-less users): a key is passed through verbatim, and only a
  * bare handle is GitHub-normalised. An entry without an author is the
- * restoring chair's own.
+ * restoring chair's own. A final "(EOM)" or "(end of message)" is the
+ * topic's EOM marker rather than an author, and stays in the topic for the
+ * server to turn into the entry's flag.
  */
 function parseRestoreText(text: string): QueueRestorePayload['entries'] {
   const entries: QueueRestorePayload['entries'] = [];
@@ -1459,7 +1477,7 @@ function parseRestoreText(text: string): QueueRestorePayload['entries'] {
     let topic = trimmed.slice(colonIndex + 1).trim();
     let asUsername: string | undefined;
     const parenMatch = topic.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
-    if (parenMatch) {
+    if (parenMatch && !isEomMarker(`(${parenMatch[2]})`)) {
       topic = parenMatch[1].trim();
       const ref = parenMatch[2].trim();
       asUsername = ref.includes(':') ? ref : normaliseGithubUsername(ref);

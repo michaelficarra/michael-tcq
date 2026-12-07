@@ -1540,3 +1540,102 @@ describe('QueuePanel limits', () => {
     expect(screen.getByLabelText(/Conclusion/)).toHaveAttribute('maxLength', String(MAX_CONCLUSION_LENGTH));
   });
 });
+
+describe('QueuePanel EOM entries', () => {
+  const running = currentOf({ startedAt: TEST_TIME, agendaItemId: 'item-1' });
+  const eomEntry: QueueEntry = { id: 'q1', type: 'topic', topic: '+1 for Stage 1', eom: true, userId: 'github:bob' };
+  const plainEntry: QueueEntry = { id: 'q2', type: 'topic', topic: 'Needs discussion', userId: 'github:bob' };
+
+  /** A chair's view of a running meeting with the given queue and current context. */
+  function chairMeeting(entries: QueueEntry[], current: Partial<CurrentContext> = {}) {
+    return makeMeeting({
+      users: { 'github:alice': chairUser, 'github:bob': otherUser },
+      chairIds: ['github:alice'],
+      agenda: [{ kind: 'item', id: 'item-1', name: 'First', presenterIds: ['github:alice'] }],
+      queue: queueOf(
+        Object.fromEntries(entries.map((e) => [e.id, e])),
+        entries.map((e) => e.id),
+      ),
+      current: { ...running, ...current },
+    });
+  }
+
+  /** Whether `a` comes before `b` in document order. */
+  function precedes(a: Element, b: Element): boolean {
+    return (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  }
+
+  it('shows an EOM pill before the topic of an EOM entry only', () => {
+    renderQueue(chairMeeting([eomEntry, plainEntry]), chairUser);
+
+    const pills = screen.getAllByTitle(/end of message/i);
+    expect(pills).toHaveLength(1);
+    expect(pills[0]).toHaveTextContent('EOM');
+    expect(precedes(pills[0], screen.getByText('+1 for Stage 1'))).toBe(true);
+  });
+
+  it('shows the EOM pill for an EOM current speaker', () => {
+    renderQueue(chairMeeting([], { speaker: { ...speakerOf(eomEntry), eom: true } }), chairUser);
+
+    expect(screen.getByRole('region', { name: 'Speaking' })).toContainElement(screen.getByTitle(/end of message/i));
+  });
+
+  it('shows the EOM pill for an EOM current topic while someone else is speaking', () => {
+    const reply: QueueEntry = { id: 'r1', type: 'reply', topic: 'A reply', userId: 'github:alice' };
+    renderQueue(chairMeeting([], { topic: { ...topicOf(eomEntry), eom: true }, speaker: speakerOf(reply) }), chairUser);
+
+    expect(screen.getByRole('region', { name: 'Topic' })).toContainElement(screen.getByTitle(/end of message/i));
+  });
+
+  it('pre-fills the editor with the standard marker, so removing it clears EOM', () => {
+    const emit = vi.fn();
+    const own = { ...eomEntry, userId: 'github:alice' as QueueEntry['userId'] };
+    renderQueue(chairMeeting([own]), chairUser, { emit } as unknown as TypedSocket);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit entry: +1 for Stage 1' }));
+    const input = screen.getByLabelText('Topic description');
+    expect(input).toHaveValue('+1 for Stage 1 (EOM)');
+
+    fireEvent.change(input, { target: { value: '+1 for Stage 1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(emit).toHaveBeenCalledWith('queue:edit', { id: 'q1', topic: '+1 for Stage 1' });
+  });
+
+  it('writes the standard marker into Copy Queue text', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    renderQueue(chairMeeting([eomEntry, plainEntry]), chairUser);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Copy Queue' }));
+    });
+
+    expect(writeText).toHaveBeenCalledWith('New Topic: +1 for Stage 1 (EOM) (bob)\nNew Topic: Needs discussion (bob)');
+  });
+
+  it('does not mistake a trailing EOM marker for the author when restoring', () => {
+    const emit = vi.fn();
+    renderQueue(chairMeeting([]), chairUser, { emit } as unknown as TypedSocket);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Restore Queue' }));
+    fireEvent.change(screen.getByLabelText(/Paste queue items/), {
+      target: {
+        value: [
+          'New Topic: +1 for Stage 1 (EOM) (bob)',
+          'New Topic: I support this. (EOM)',
+          'New Topic: Agreed (end of message)',
+        ].join('\n'),
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to Queue' }));
+
+    // The marker stays in the topic for the server to turn into the flag.
+    expect(emit.mock.calls[0][1]).toEqual({
+      entries: [
+        { type: 'topic', topic: '+1 for Stage 1 (EOM)', asUsername: 'bob' },
+        { type: 'topic', topic: 'I support this. (EOM)' },
+        { type: 'topic', topic: 'Agreed (end of message)' },
+      ],
+    });
+  });
+});
