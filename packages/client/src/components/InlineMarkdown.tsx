@@ -10,7 +10,8 @@
  *   2. Parses the cleaned input into a hast tree (markdown → mdast →
  *      hast, with raw inline HTML resolved into proper element nodes).
  *   3. Walks the resulting tree and emits React elements directly —
- *      no `dangerouslySetInnerHTML`.
+ *      no `dangerouslySetInnerHTML`. Text outside code and links shows
+ *      zoned date-times in the viewer's time zone (`<LocalisedText>`).
  *
  * Rendering decisions (link colours, code-span chips) live here in
  * Tailwind classes — only this component cares about the visual style.
@@ -25,6 +26,7 @@ import {
   ALLOWED_URL_SCHEMES,
 } from '@tcq/shared';
 import type { Element, Root as HastRoot, RootContent as HastRootContent } from 'hast';
+import { LocalisedText } from './LocalisedText.js';
 
 interface InlineMarkdownProps {
   /** The markdown text to render. */
@@ -87,12 +89,14 @@ function rawGithubShortlinkText(href: string, children: ReadonlyArray<HastRootCo
 
 // -- hast → React -------------------------------------------------------
 
-function renderChildren(children: ReadonlyArray<HastRootContent>): ReactNode[] {
-  return children.map((child, i) => <Fragment key={i}>{renderNode(child)}</Fragment>);
+// `literal` marks text inside code or a link, which is shown exactly as
+// typed: rewriting a date-time there would change code or a URL.
+function renderChildren(children: ReadonlyArray<HastRootContent>, literal = false): ReactNode[] {
+  return children.map((child, i) => <Fragment key={i}>{renderNode(child, literal)}</Fragment>);
 }
 
-function renderNode(node: HastRootContent): ReactNode {
-  if (node.type === 'text') return node.value;
+function renderNode(node: HastRootContent, literal: boolean): ReactNode {
+  if (node.type === 'text') return literal ? node.value : <LocalisedText>{node.value}</LocalisedText>;
   if (node.type !== 'element') return null;
   const el = node as Element;
   const tag = el.tagName.toLowerCase();
@@ -100,12 +104,12 @@ function renderNode(node: HastRootContent): ReactNode {
   // remark-rehype emits `<p>` wrappers around inline content. Flatten
   // them so the rendered span doesn't contain a real <p> (which would
   // break inline layout).
-  if (tag === 'p') return <>{renderChildren(el.children)}</>;
+  if (tag === 'p') return <>{renderChildren(el.children, literal)}</>;
 
   if (!(ALLOWED_HTML_TAGS as readonly string[]).includes(tag)) {
     // Disallowed tag — render its inner text only. Stripping happened
     // up the pipeline; this is a defensive fallback.
-    return <>{renderChildren(el.children)}</>;
+    return <>{renderChildren(el.children, literal)}</>;
   }
 
   // Filter properties to the allow-listed set, validating href on `<a>`.
@@ -119,19 +123,19 @@ function renderNode(node: HastRootContent): ReactNode {
   }
 
   if (tag === 'a') {
-    if (!props.href) return <>{renderChildren(el.children)}</>;
+    if (!props.href) return <>{renderChildren(el.children, literal)}</>;
     // Raw GitHub issue / PR autolinks display as `org/repo#1234` rather
     // than the verbose URL. Links whose author chose explicit text
     // (`[some PR](url)`, `[#123](url)`) keep that text.
     const shortlink = rawGithubShortlinkText(props.href, el.children);
     return (
       <a href={props.href} title={props.title} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
-        {shortlink ?? renderChildren(el.children)}
+        {shortlink ?? renderChildren(el.children, true)}
       </a>
     );
   }
   if (tag === 'code') {
-    return <code className={CODE_CLASS}>{renderChildren(el.children)}</code>;
+    return <code className={CODE_CLASS}>{renderChildren(el.children, true)}</code>;
   }
   // `<br>` is a void element — render it without children and without
   // touching `props` (we don't allow any attributes on it anyway).
@@ -140,7 +144,7 @@ function renderNode(node: HastRootContent): ReactNode {
   // Pass `props` through so `<abbr title="…">` keeps its expansion;
   // disallowed attrs were already filtered out above.
   const Tag = tag as 'b' | 'strong' | 'i' | 'em' | 'u' | 's' | 'del' | 'ins' | 'sub' | 'sup' | 'dfn' | 'abbr';
-  return <Tag {...props}>{renderChildren(el.children)}</Tag>;
+  return <Tag {...props}>{renderChildren(el.children, literal)}</Tag>;
 }
 
 // -- Public component ---------------------------------------------------

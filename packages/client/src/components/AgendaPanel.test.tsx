@@ -12,6 +12,7 @@ import {
   MAX_USER_HANDLE_LENGTH,
 } from '@tcq/shared';
 import { AgendaPanel } from './AgendaPanel.js';
+import { formatLocalDateTime } from '../lib/timeFormat.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
@@ -880,6 +881,20 @@ describe('AgendaPanel', () => {
     });
   });
 
+  it('labels agenda item controls with the plain, localised item name', () => {
+    // Plain text collapses whitespace, including the narrow no-break space
+    // some locales put before AM or PM.
+    const local = formatLocalDateTime(Date.UTC(2026, 11, 8, 15), { hasSeconds: false }).replace(/\s+/g, ' ');
+    const meeting = makeMeeting({
+      users: { 'github:alice': chairUser },
+      chairIds: ['github:alice'],
+      agenda: [{ kind: 'item', id: 'a', name: '**Break** until 2026-12-08T15:00Z', presenterIds: [] }],
+    });
+    renderAgenda(meeting, chairUser);
+    expect(screen.getByRole('button', { name: `Edit Break until ${local}` })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Delete Break until ${local}` })).toBeInTheDocument();
+  });
+
   describe('sessions', () => {
     it('shows the "New Session" button for chairs alongside "New Agenda Item"', () => {
       const meeting = makeMeeting({ users: { 'github:alice': chairUser }, chairIds: ['github:alice'] });
@@ -941,6 +956,31 @@ describe('AgendaPanel', () => {
       // Two "45m" elements: one for used, one for remaining.
       expect(screen.getAllByText('45m').length).toBeGreaterThanOrEqual(2);
       expect(screen.getByText(/remaining/i)).toBeInTheDocument();
+    });
+
+    it('renders a session name as markdown, with date-times in local time', () => {
+      // The write boundary escapes `[` and `_`, so this is how a session
+      // named "**Day 1** 2026-12-08T10:00[America/New_York]" is stored.
+      const name = '**Day 1** 2026-12-08T10:00\\[America/New\\_York]';
+      const local = formatLocalDateTime(Date.UTC(2026, 11, 8, 15), { hasSeconds: false });
+      const meeting = makeMeeting({
+        users: { 'github:alice': chairUser },
+        chairIds: ['github:alice'],
+        agenda: [{ kind: 'session', id: 's1', name, capacity: 90 }],
+      });
+      const { container } = renderAgenda(meeting, chairUser);
+
+      expect(screen.getByText('Day 1').tagName).toBe('STRONG');
+      const time = container.querySelector('time[datetime="2026-12-08T15:00:00.000Z"]');
+      expect(time?.textContent).toBe(local);
+      expect(time?.getAttribute('title')).toBe('2026-12-08T10:00[America/New_York]');
+      // The header truncates, so its tooltip repeats the name as plain text.
+      // Plain text collapses whitespace, including the narrow no-break space
+      // some locales put before AM or PM.
+      const plainLocal = local.replace(/\s+/g, ' ');
+      expect(time?.closest('[title^="Day 1"]')).toHaveAttribute('title', `Day 1 ${plainLocal}`);
+      expect(screen.getByRole('button', { name: `Edit session Day 1 ${plainLocal}` })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: `Delete session Day 1 ${plainLocal}` })).toBeInTheDocument();
     });
 
     it('flips to "overflow" label when the run exceeds capacity', () => {

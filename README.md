@@ -52,6 +52,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 ### Content and display
 
 - **Inline markdown** — agenda item names and queue entry topics support a limited subset of inline markdown: bold, italic, strikethrough, code, and links. Rendered in the UI wherever items are displayed.
+- **Local date-times** — a date and time written with its time zone anywhere in user-authored text (e.g. a session named `Day 1 2026-12-08T10:00[America/New_York]`) is shown in each viewer's own time zone and regional format, with the original on hover.
 - **Avatars** — user avatars are shown alongside names throughout the application.
 - **Username autocomplete** — every user input (agenda presenters, chair list, dev user-switcher) shows a fuzzy-match dropdown backed by the searcher's own provider directory. For GitHub it prioritises users already in the meeting, then public members of the searcher's own GitHub organisations, then a fallback global GitHub user search using the searcher's OAuth credentials. For ORCID it searches meeting users plus the global ORCID registry by name and affiliation, and resolves a pasted ORCID iD directly. For Google and Microsoft it matches against that provider's users already in the meeting (neither exposes a public directory).
 

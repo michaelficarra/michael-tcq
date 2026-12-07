@@ -111,19 +111,22 @@ export async function addAgendaItem(page: Page, name: string, presenters?: strin
     await page.getByLabel('Estimate', { exact: true }).fill(String(estimate));
   }
 
-  const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
-
-  await page.getByRole('button', { name: 'Create' }).click();
-
-  // Wait for the new item to appear in the list. The per-item "Edit {name}"
-  // button is a chair-only element (addAgendaItem is chair-only) whose
-  // accessible name is unique to this row, so it sidesteps two ambiguity
-  // pitfalls of a `li`-based check:
+  // Wait for the new item to appear in the list by counting the chair-only
+  // per-row "Edit …" buttons (addAgendaItem is chair-only), which sidesteps
+  // two ambiguity pitfalls of a `li`-based check:
   //   - The auto-inserted `<li aria-label="Overflow">` subheader appears
   //     once a session's run exceeds capacity, throwing off `li` counts.
   //   - `hasText: name` matches substrings (e.g. `'A'` matches `'Agenda'`
   //     in surrounding chrome), so a count of 1 isn't guaranteed.
-  await expect(agendaPanel.getByRole('button', { name: `Edit ${name}`, exact: true })).toBeVisible();
+  // The button's name can't be matched directly: it repeats the item name
+  // as plain text, with markdown stripped and date-times localised.
+  const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
+  const editButtons = agendaPanel.getByRole('button', { name: /^Edit / });
+  const before = await editButtons.count();
+
+  await page.getByRole('button', { name: 'Create' }).click();
+
+  await expect(editButtons).toHaveCount(before + 1);
 }
 
 /** Start the meeting (clicks Start Meeting on the Queue tab). */

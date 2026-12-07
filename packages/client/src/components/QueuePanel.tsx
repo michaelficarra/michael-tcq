@@ -64,6 +64,7 @@ import { CountUpTimer } from './CountUpTimer.js';
 import { CopyButton } from './CopyButton.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { inputValidation } from '../lib/inputStyles.js';
+import { localiseDateTimes, plainDisplayText } from '../lib/zonedDateTime.js';
 
 /**
  * Elements whose activation the Queue tab's interaction lock swallows.
@@ -1193,6 +1194,9 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
     transition,
   };
 
+  // For labels that repeat the topic. Memoised because it parses markdown.
+  const plainTopic = useMemo(() => plainDisplayText(entry.topic), [entry.topic]);
+
   // Shared drag handle used in both display and editing modes. Cursor
   // direction reflects the legal moves for this entry's current position;
   // when no move is legal, the handle is omitted.
@@ -1201,7 +1205,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
       className={`text-stone-300 dark:text-stone-600 hover:text-stone-500 dark:hover:text-stone-400 ${
         canMoveUp && canMoveDown ? 'cursor-ns-resize' : canMoveUp ? 'cursor-n-resize' : 'cursor-s-resize'
       } select-none text-sm leading-none presentation-hidden`}
-      aria-label={`Drag to reorder: ${entry.topic}`}
+      aria-label={`Drag to reorder: ${plainTopic}`}
       {...attributes}
       {...listeners}
     >
@@ -1412,7 +1416,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
                 onClick={startEditing}
                 className="text-xs text-stone-600 dark:text-stone-300 hover:text-teal-600 dark:hover:text-teal-400
                            transition-colors cursor-pointer"
-                aria-label={`Edit entry: ${entry.topic}`}
+                aria-label={`Edit entry: ${plainTopic}`}
               >
                 Edit
               </button>
@@ -1422,7 +1426,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
                 onClick={() => onDelete(entry.id)}
                 className="text-xs text-stone-600 dark:text-stone-300 hover:text-red-600 dark:hover:text-red-400
                            transition-colors cursor-pointer"
-                aria-label={`Delete entry: ${entry.topic}`}
+                aria-label={`Delete entry: ${plainTopic}`}
               >
                 Delete
               </button>
@@ -1558,7 +1562,7 @@ function PollRequestRow({
         </span>
         <span
           className="shrink-0 text-stone-500 dark:text-stone-400 tracking-wide"
-          aria-label={`${request.options.length} options: ${request.options.map((o) => o.label).join(', ')}`}
+          aria-label={`${request.options.length} options: ${request.options.map((o) => localiseDateTimes(o.label)).join(', ')}`}
         >
           {request.options.map((o) => o.emoji).join(' ')}
         </span>

@@ -115,7 +115,15 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
           <code className="bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 px-1 rounded text-[0.9em]">
             [links](url)
           </code>
-          .
+          . Wherever TCQ shows text that people have written, a date and time written with its time zone, such as{' '}
+          <code className="bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 px-1 rounded text-[0.9em]">
+            2026-12-08T10:00[America/New_York]
+          </code>{' '}
+          or{' '}
+          <code className="bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 px-1 rounded text-[0.9em]">
+            2026-12-08T15:00Z
+          </code>
+          , appears in each reader's own time zone.
         </p>
 
         <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Polls</h4>

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { InlineMarkdown } from './InlineMarkdown.js';
+import { formatLocalDateTime } from '../lib/timeFormat.js';
 
 describe('InlineMarkdown', () => {
   it('renders plain text as-is', () => {
@@ -137,6 +138,54 @@ describe('InlineMarkdown', () => {
   it('accepts a className prop', () => {
     const { container } = render(<InlineMarkdown className="text-red-500">plain</InlineMarkdown>);
     expect(container.firstElementChild).toHaveClass('text-red-500');
+  });
+
+  describe('zoned date-times', () => {
+    // 2026-12-08T10:00 in New York, formatted for whoever runs the tests.
+    const local = formatLocalDateTime(Date.UTC(2026, 11, 8, 15), { hasSeconds: false });
+
+    it('shows a zoned date-time in local time, with the source in a tooltip', () => {
+      const { container } = render(<InlineMarkdown>{'Day 1 2026-12-08T10:00-05:00 start'}</InlineMarkdown>);
+      const time = container.querySelector('time');
+      expect(time?.getAttribute('datetime')).toBe('2026-12-08T15:00:00.000Z');
+      expect(time?.getAttribute('title')).toBe('2026-12-08T10:00-05:00');
+      expect(time?.textContent).toBe(local);
+      expect(container.textContent).toBe(`Day 1 ${local} start`);
+    });
+
+    it('recognises a named time zone in its stored, escaped form', () => {
+      // The write boundary escapes `[` and `_`, so this is how
+      // `2026-12-08T10:00[America/New_York]` is stored.
+      const { container } = render(<InlineMarkdown>{'2026-12-08T10:00\\[America/New\\_York]'}</InlineMarkdown>);
+      const time = container.querySelector('time');
+      expect(time?.getAttribute('title')).toBe('2026-12-08T10:00[America/New_York]');
+      expect(time?.textContent).toBe(local);
+    });
+
+    it('localises inside other formatting', () => {
+      const { container } = render(<InlineMarkdown>{'**from 2026-12-08T15:00Z**'}</InlineMarkdown>);
+      expect(container.querySelector('strong time')?.textContent).toBe(local);
+    });
+
+    it('leaves code spans as typed', () => {
+      const { container } = render(<InlineMarkdown>{'`2026-12-08T15:00Z`'}</InlineMarkdown>);
+      expect(container.querySelector('time')).toBeNull();
+      expect(container.querySelector('code')?.textContent).toBe('2026-12-08T15:00Z');
+    });
+
+    it('leaves link text as typed', () => {
+      const { container } = render(
+        <InlineMarkdown>{'[2026-12-08T15:00Z](https://example.com/?at=2026-12-08T15:00Z)'}</InlineMarkdown>,
+      );
+      expect(container.querySelector('time')).toBeNull();
+      expect(container.querySelector('a')?.textContent).toBe('2026-12-08T15:00Z');
+    });
+
+    it('leaves an unrecognised date-time as typed', () => {
+      const { container } = render(<InlineMarkdown>{'2026-02-30T10:00Z and 2026-12-08T10:00'}</InlineMarkdown>);
+      expect(container.querySelector('time')).toBeNull();
+      expect(container.textContent).toBe('2026-02-30T10:00Z and 2026-12-08T10:00');
+    });
   });
 
   describe('GitHub issue/PR shortlinks', () => {

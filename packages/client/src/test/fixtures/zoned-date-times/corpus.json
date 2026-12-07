@@ -1,0 +1,205 @@
+[
+  {
+    "note": "UTC designator",
+    "input": "Starts 2026-12-08T15:00Z",
+    "matches": [{ "source": "2026-12-08T15:00Z", "instant": "2026-12-08T15:00:00.000Z" }]
+  },
+  {
+    "note": "lowercase UTC designator",
+    "input": "2026-12-08T15:00z",
+    "matches": [{ "source": "2026-12-08T15:00z", "instant": "2026-12-08T15:00:00.000Z" }]
+  },
+  {
+    "note": "negative offset",
+    "input": "2026-12-08T10:00-05:00",
+    "matches": [{ "source": "2026-12-08T10:00-05:00", "instant": "2026-12-08T15:00:00.000Z" }]
+  },
+  {
+    "note": "positive half-hour offset",
+    "input": "2026-12-08T10:00+05:30",
+    "matches": [{ "source": "2026-12-08T10:00+05:30", "instant": "2026-12-08T04:30:00.000Z" }]
+  },
+  {
+    "note": "zero offset",
+    "input": "2026-12-08T10:00+00:00",
+    "matches": [{ "source": "2026-12-08T10:00+00:00", "instant": "2026-12-08T10:00:00.000Z" }]
+  },
+  {
+    "note": "named time zone without an offset, as in TC39 agendas",
+    "input": "Day 1 2026-12-08T10:00[America/New_York]",
+    "matches": [{ "source": "2026-12-08T10:00[America/New_York]", "instant": "2026-12-08T15:00:00.000Z" }]
+  },
+  {
+    "note": "offset agreeing with its named time zone",
+    "input": "2026-12-08T10:00-05:00[America/New_York]",
+    "matches": [{ "source": "2026-12-08T10:00-05:00[America/New_York]", "instant": "2026-12-08T15:00:00.000Z" }]
+  },
+  {
+    "note": "UTC designator with a named time zone is that exact instant",
+    "input": "2026-12-08T15:00Z[America/New_York]",
+    "matches": [{ "source": "2026-12-08T15:00Z[America/New_York]", "instant": "2026-12-08T15:00:00.000Z" }]
+  },
+  {
+    "note": "numeric offset as the time zone",
+    "input": "2026-12-08T10:00[+05:30]",
+    "matches": [{ "source": "2026-12-08T10:00[+05:30]", "instant": "2026-12-08T04:30:00.000Z" }]
+  },
+  {
+    "note": "UTC as a named time zone",
+    "input": "2026-12-08T10:00[UTC]",
+    "matches": [{ "source": "2026-12-08T10:00[UTC]", "instant": "2026-12-08T10:00:00.000Z" }]
+  },
+  {
+    "note": "time zone name in a different case",
+    "input": "2026-12-08T10:00[america/new_york]",
+    "matches": [{ "source": "2026-12-08T10:00[america/new_york]", "instant": "2026-12-08T15:00:00.000Z" }]
+  },
+  {
+    "note": "time zone name with underscores",
+    "input": "2026-12-08T10:00[America/Port_of_Spain]",
+    "matches": [{ "source": "2026-12-08T10:00[America/Port_of_Spain]", "instant": "2026-12-08T14:00:00.000Z" }]
+  },
+  {
+    "note": "Etc time zone, whose sign is inverted",
+    "input": "2026-12-08T10:00[Etc/GMT+5]",
+    "matches": [{ "source": "2026-12-08T10:00[Etc/GMT+5]", "instant": "2026-12-08T15:00:00.000Z" }]
+  },
+  {
+    "note": "southern-hemisphere summer time, crossing midnight",
+    "input": "2026-12-08T10:00[Australia/Sydney]",
+    "matches": [{ "source": "2026-12-08T10:00[Australia/Sydney]", "instant": "2026-12-07T23:00:00.000Z" }]
+  },
+  {
+    "note": "northern-hemisphere summer time",
+    "input": "2026-07-08T10:00[Europe/Amsterdam]",
+    "matches": [{ "source": "2026-07-08T10:00[Europe/Amsterdam]", "instant": "2026-07-08T08:00:00.000Z" }]
+  },
+  {
+    "note": "time zone with a half-hour daylight-saving shift",
+    "input": "2026-12-08T10:00[Australia/Lord_Howe]",
+    "matches": [{ "source": "2026-12-08T10:00[Australia/Lord_Howe]", "instant": "2026-12-07T23:00:00.000Z" }]
+  },
+  {
+    "note": "a time skipped by the spring-forward change moves later",
+    "input": "2026-03-08T02:30[America/New_York]",
+    "matches": [{ "source": "2026-03-08T02:30[America/New_York]", "instant": "2026-03-08T07:30:00.000Z" }]
+  },
+  {
+    "note": "a time repeated by the fall-back change takes the earlier instant",
+    "input": "2026-11-01T01:30[America/New_York]",
+    "matches": [{ "source": "2026-11-01T01:30[America/New_York]", "instant": "2026-11-01T05:30:00.000Z" }]
+  },
+  {
+    "note": "an offset picks the later of a repeated time",
+    "input": "2026-11-01T01:30-05:00[America/New_York]",
+    "matches": [{ "source": "2026-11-01T01:30-05:00[America/New_York]", "instant": "2026-11-01T06:30:00.000Z" }]
+  },
+  {
+    "note": "space separator",
+    "input": "2026-12-08 10:00Z",
+    "matches": [{ "source": "2026-12-08 10:00Z", "instant": "2026-12-08T10:00:00.000Z" }]
+  },
+  {
+    "note": "lowercase separator",
+    "input": "2026-12-08t10:00Z",
+    "matches": [{ "source": "2026-12-08t10:00Z", "instant": "2026-12-08T10:00:00.000Z" }]
+  },
+  {
+    "note": "seconds",
+    "input": "2026-12-08T10:00:30Z",
+    "matches": [{ "source": "2026-12-08T10:00:30Z", "instant": "2026-12-08T10:00:30.000Z" }]
+  },
+  {
+    "note": "fractional seconds",
+    "input": "2026-12-08T10:00:30.5Z",
+    "matches": [{ "source": "2026-12-08T10:00:30.5Z", "instant": "2026-12-08T10:00:30.500Z" }]
+  },
+  {
+    "note": "fractional seconds after a comma",
+    "input": "2026-12-08T10:00:30,25Z",
+    "matches": [{ "source": "2026-12-08T10:00:30,25Z", "instant": "2026-12-08T10:00:30.250Z" }]
+  },
+  {
+    "note": "nanoseconds truncate to milliseconds",
+    "input": "2026-12-08T10:00:30.123456789Z",
+    "matches": [{ "source": "2026-12-08T10:00:30.123456789Z", "instant": "2026-12-08T10:00:30.123Z" }]
+  },
+  {
+    "note": "a leap second clamps to 59",
+    "input": "2026-12-31T23:59:60Z",
+    "matches": [{ "source": "2026-12-31T23:59:60Z", "instant": "2026-12-31T23:59:59.000Z" }]
+  },
+  {
+    "note": "a leap day",
+    "input": "2028-02-29T10:00Z",
+    "matches": [{ "source": "2028-02-29T10:00Z", "instant": "2028-02-29T10:00:00.000Z" }]
+  },
+  {
+    "note": "a year below 100 is not read as 19xx",
+    "input": "0050-01-01T10:00Z",
+    "matches": [{ "source": "0050-01-01T10:00Z", "instant": "0050-01-01T10:00:00.000Z" }]
+  },
+  {
+    "note": "29 February in year 0, a leap year unlike 1900",
+    "input": "0000-02-29T10:00Z",
+    "matches": [{ "source": "0000-02-29T10:00Z", "instant": "0000-02-29T10:00:00.000Z" }]
+  },
+  {
+    "note": "two date-times forming a range",
+    "input": "Day 1 2026-12-08T10:00[America/New_York] – 2026-12-08T12:00[America/New_York]",
+    "matches": [
+      { "source": "2026-12-08T10:00[America/New_York]", "instant": "2026-12-08T15:00:00.000Z" },
+      { "source": "2026-12-08T12:00[America/New_York]", "instant": "2026-12-08T17:00:00.000Z" }
+    ]
+  },
+  {
+    "note": "between brackets and before a full stop",
+    "input": "Starts (2026-12-08T15:00Z). Ends 2026-12-08T17:00Z.",
+    "matches": [
+      { "source": "2026-12-08T15:00Z", "instant": "2026-12-08T15:00:00.000Z" },
+      { "source": "2026-12-08T17:00Z", "instant": "2026-12-08T17:00:00.000Z" }
+    ]
+  },
+  {
+    "note": "a valid date-time beside an invalid one",
+    "input": "2026-02-30T10:00Z or 2026-03-01T10:00Z",
+    "matches": [{ "source": "2026-03-01T10:00Z", "instant": "2026-03-01T10:00:00.000Z" }]
+  },
+  { "note": "no time zone or offset", "input": "2026-12-08T10:00", "matches": [] },
+  { "note": "date alone", "input": "2026-12-08", "matches": [] },
+  { "note": "time alone", "input": "10:00Z", "matches": [] },
+  { "note": "hour alone", "input": "2026-12-08T10Z", "matches": [] },
+  { "note": "basic format", "input": "20261208T100000Z", "matches": [] },
+  { "note": "offset without a colon", "input": "2026-12-08T10:00-0500", "matches": [] },
+  { "note": "fraction without seconds", "input": "2026-12-08T10:00.5Z", "matches": [] },
+  { "note": "nonexistent date", "input": "2026-02-30T10:00Z", "matches": [] },
+  { "note": "29 February outside a leap year", "input": "2026-02-29T10:00Z", "matches": [] },
+  { "note": "month 13", "input": "2026-13-08T10:00Z", "matches": [] },
+  { "note": "hour 24", "input": "2026-12-08T24:00Z", "matches": [] },
+  { "note": "minute 60", "input": "2026-12-08T10:60Z", "matches": [] },
+  { "note": "offset of 24 hours", "input": "2026-12-08T10:00+24:00", "matches": [] },
+  { "note": "unknown time zone", "input": "2026-12-08T10:00[Mars/Olympus_Mons]", "matches": [] },
+  {
+    "note": "UTC designator with an unknown time zone",
+    "input": "2026-12-08T15:00Z[Mars/Olympus_Mons]",
+    "matches": []
+  },
+  {
+    "note": "UTC designator with an offset time zone of 24 hours",
+    "input": "2026-12-08T15:00Z[+24:00]",
+    "matches": []
+  },
+  {
+    "note": "offset contradicting its named time zone",
+    "input": "2026-12-08T10:00-08:00[America/New_York]",
+    "matches": []
+  },
+  { "note": "space before the time zone", "input": "2026-12-08T10:00 [America/New_York]", "matches": [] },
+  { "note": "calendar annotation instead of a time zone", "input": "2026-12-08T10:00[u-ca=hebrew]", "matches": [] },
+  { "note": "calendar annotation after the offset", "input": "2026-12-08T10:00Z[u-ca=hebrew]", "matches": [] },
+  { "note": "letter before", "input": "x2026-12-08T10:00Z", "matches": [] },
+  { "note": "digit before", "input": "12026-12-08T10:00Z", "matches": [] },
+  { "note": "expanded year", "input": "+002026-12-08T10:00Z", "matches": [] },
+  { "note": "letter after", "input": "2026-12-08T10:00Zulu", "matches": [] },
+  { "note": "digit after the offset", "input": "2026-12-08T10:00-05:001", "matches": [] }
+]

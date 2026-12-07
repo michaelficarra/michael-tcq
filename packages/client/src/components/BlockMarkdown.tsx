@@ -15,7 +15,8 @@
  *   2. Parse the cleaned input into a hast tree (markdown → mdast →
  *      hast, with raw HTML resolved into proper element nodes).
  *   3. Walk the tree and emit React elements directly — no
- *      `dangerouslySetInnerHTML`.
+ *      `dangerouslySetInnerHTML`. Text outside code and links shows
+ *      zoned date-times in the viewer's time zone (`<LocalisedText>`).
  *
  * Rendering decisions (heading sizing, blockquote accent, code-block
  * background, table borders) live here as Tailwind classes. The inline
@@ -32,6 +33,7 @@ import {
   ALLOWED_URL_SCHEMES,
 } from '@tcq/shared';
 import type { Element, Root as HastRoot, RootContent as HastRootContent } from 'hast';
+import { LocalisedText } from './LocalisedText.js';
 
 interface BlockMarkdownProps {
   /** The markdown text to render. */
@@ -90,12 +92,14 @@ function isAllowedUrl(url: string): boolean {
 
 // -- hast → React -------------------------------------------------------
 
-function renderChildren(children: ReadonlyArray<HastRootContent>): ReactNode[] {
-  return children.map((child, i) => <Fragment key={i}>{renderNode(child)}</Fragment>);
+// `literal` marks text inside code or a link, which is shown exactly as
+// typed: rewriting a date-time there would change code or a URL.
+function renderChildren(children: ReadonlyArray<HastRootContent>, literal = false): ReactNode[] {
+  return children.map((child, i) => <Fragment key={i}>{renderNode(child, literal)}</Fragment>);
 }
 
-function renderNode(node: HastRootContent): ReactNode {
-  if (node.type === 'text') return node.value;
+function renderNode(node: HastRootContent, literal: boolean): ReactNode {
+  if (node.type === 'text') return literal ? node.value : <LocalisedText>{node.value}</LocalisedText>;
   if (node.type !== 'element') return null;
   const el = node as Element;
   const tag = el.tagName.toLowerCase();
@@ -103,7 +107,7 @@ function renderNode(node: HastRootContent): ReactNode {
   if (!(ALLOWED_BLOCK_HTML_TAGS as readonly string[]).includes(tag)) {
     // Disallowed tag — render its inner text only. Stripping happened
     // up the pipeline; this is a defensive fallback.
-    return <>{renderChildren(el.children)}</>;
+    return <>{renderChildren(el.children, literal)}</>;
   }
 
   // Filter properties to the allow-listed set, validating href on `<a>`.
@@ -118,7 +122,7 @@ function renderNode(node: HastRootContent): ReactNode {
   // Block tags ---------------------------------------------------------
   switch (tag) {
     case 'p':
-      return <p className={PARAGRAPH_CLASS}>{renderChildren(el.children)}</p>;
+      return <p className={PARAGRAPH_CLASS}>{renderChildren(el.children, literal)}</p>;
     case 'h1':
     case 'h2':
     case 'h3':
@@ -126,42 +130,42 @@ function renderNode(node: HastRootContent): ReactNode {
     case 'h5':
     case 'h6': {
       const Heading = tag as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
-      return <Heading className={HEADING_CLASSES[tag]}>{renderChildren(el.children)}</Heading>;
+      return <Heading className={HEADING_CLASSES[tag]}>{renderChildren(el.children, literal)}</Heading>;
     }
     case 'ul':
-      return <ul className={UL_CLASS}>{renderChildren(el.children)}</ul>;
+      return <ul className={UL_CLASS}>{renderChildren(el.children, literal)}</ul>;
     case 'ol': {
       const startAttr = typeof props.start === 'string' ? parseInt(props.start, 10) : undefined;
       return (
         <ol className={OL_CLASS} start={Number.isFinite(startAttr) ? startAttr : undefined}>
-          {renderChildren(el.children)}
+          {renderChildren(el.children, literal)}
         </ol>
       );
     }
     case 'li':
-      return <li>{renderChildren(el.children)}</li>;
+      return <li>{renderChildren(el.children, literal)}</li>;
     case 'hr':
       return <hr className={HR_CLASS} />;
     case 'blockquote':
-      return <blockquote className={BLOCKQUOTE_CLASS}>{renderChildren(el.children)}</blockquote>;
+      return <blockquote className={BLOCKQUOTE_CLASS}>{renderChildren(el.children, literal)}</blockquote>;
     case 'pre':
       // remark-rehype wraps fenced code in `<pre><code>`. The inner
       // `<code>` is rendered via the inline case below, but inside a
       // <pre> we want the block code styling on the wrapping <pre>.
-      return <pre className={PRE_CLASS}>{renderChildren(el.children)}</pre>;
+      return <pre className={PRE_CLASS}>{renderChildren(el.children, true)}</pre>;
     case 'table':
-      return <table className={TABLE_CLASS}>{renderChildren(el.children)}</table>;
+      return <table className={TABLE_CLASS}>{renderChildren(el.children, literal)}</table>;
     case 'thead':
-      return <thead>{renderChildren(el.children)}</thead>;
+      return <thead>{renderChildren(el.children, literal)}</thead>;
     case 'tbody':
-      return <tbody>{renderChildren(el.children)}</tbody>;
+      return <tbody>{renderChildren(el.children, literal)}</tbody>;
     case 'tr':
-      return <tr>{renderChildren(el.children)}</tr>;
+      return <tr>{renderChildren(el.children, literal)}</tr>;
     case 'th': {
       const align = typeof props.align === 'string' ? (props.align as 'left' | 'center' | 'right') : undefined;
       return (
         <th className={TH_CLASS} style={align ? { textAlign: align } : undefined}>
-          {renderChildren(el.children)}
+          {renderChildren(el.children, literal)}
         </th>
       );
     }
@@ -169,7 +173,7 @@ function renderNode(node: HastRootContent): ReactNode {
       const align = typeof props.align === 'string' ? (props.align as 'left' | 'center' | 'right') : undefined;
       return (
         <td className={TD_CLASS} style={align ? { textAlign: align } : undefined}>
-          {renderChildren(el.children)}
+          {renderChildren(el.children, literal)}
         </td>
       );
     }
@@ -177,22 +181,22 @@ function renderNode(node: HastRootContent): ReactNode {
       const open = props.open === true || props.open === '' || props.open === 'open';
       return (
         <details className={DETAILS_CLASS} open={open}>
-          {renderChildren(el.children)}
+          {renderChildren(el.children, literal)}
         </details>
       );
     }
     case 'summary':
-      return <summary className={SUMMARY_CLASS}>{renderChildren(el.children)}</summary>;
+      return <summary className={SUMMARY_CLASS}>{renderChildren(el.children, literal)}</summary>;
   }
 
   // Inline tags --------------------------------------------------------
   if (tag === 'a') {
     const href = typeof props.href === 'string' ? props.href : undefined;
     const title = typeof props.title === 'string' ? props.title : undefined;
-    if (!href) return <>{renderChildren(el.children)}</>;
+    if (!href) return <>{renderChildren(el.children, literal)}</>;
     return (
       <a href={href} title={title} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
-        {renderChildren(el.children)}
+        {renderChildren(el.children, true)}
       </a>
     );
   }
@@ -202,9 +206,9 @@ function renderNode(node: HastRootContent): ReactNode {
     // look; outside a <pre>, apply the inline chip styling.
     const insidePre = false; // walked top-down without context; styling chip is fine in both contexts
     return insidePre ? (
-      <code>{renderChildren(el.children)}</code>
+      <code>{renderChildren(el.children, true)}</code>
     ) : (
-      <code className={CODE_CLASS}>{renderChildren(el.children)}</code>
+      <code className={CODE_CLASS}>{renderChildren(el.children, true)}</code>
     );
   }
   if (tag === 'br') return <br />;
@@ -212,7 +216,7 @@ function renderNode(node: HastRootContent): ReactNode {
   const Tag = tag as 'b' | 'strong' | 'i' | 'em' | 'u' | 's' | 'del' | 'ins' | 'sub' | 'sup' | 'dfn' | 'abbr';
   const passProps: Record<string, string | boolean> = {};
   if (typeof props.title === 'string') passProps.title = props.title;
-  return <Tag {...passProps}>{renderChildren(el.children)}</Tag>;
+  return <Tag {...passProps}>{renderChildren(el.children, literal)}</Tag>;
 }
 
 // -- Public component ---------------------------------------------------

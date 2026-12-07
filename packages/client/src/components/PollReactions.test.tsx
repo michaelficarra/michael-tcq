@@ -2,6 +2,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { ActivePoll, MeetingState, User, PollOption } from '@tcq/shared';
 import { PollReactions } from './PollReactions.js';
+import { formatLocalDateTime } from '../lib/timeFormat.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
@@ -144,6 +145,29 @@ describe('PollReactions', () => {
     });
     renderPoll(meeting);
     expect(screen.getByText('Should we advance this proposal?')).toBeInTheDocument();
+  });
+
+  it('renders the poll topic as markdown, with date-times in local time', () => {
+    // The write boundary escapes `[` and `_`, so this is how a topic naming
+    // a time zone is stored.
+    const meeting = makeMeeting({
+      poll: makePoll({ topic: '**Break** until 2026-12-08T10:00\\[America/New\\_York]?' }),
+    });
+    const { container } = renderPoll(meeting);
+    expect(screen.getByText('Break').tagName).toBe('STRONG');
+    const time = container.querySelector('time[datetime="2026-12-08T15:00:00.000Z"]');
+    expect(time?.textContent).toBe(formatLocalDateTime(Date.UTC(2026, 11, 8, 15), { hasSeconds: false }));
+    expect(time?.getAttribute('title')).toBe('2026-12-08T10:00[America/New_York]');
+  });
+
+  it('shows date-times in option labels in local time', () => {
+    const local = formatLocalDateTime(Date.UTC(2026, 11, 8, 15), { hasSeconds: false });
+    const meeting = makeMeeting({
+      poll: makePoll({ options: [{ id: 'opt-1', emoji: '🕙', label: 'Back at 2026-12-08T15:00Z' }] }),
+    });
+    const { container } = renderPoll(meeting);
+    expect(container.querySelector('time[datetime="2026-12-08T15:00:00.000Z"]')?.textContent).toBe(local);
+    expect(screen.getByRole('button', { name: `Back at ${local}: 0` })).toHaveAttribute('title', `Back at ${local}`);
   });
 
   it('does not display a topic line when no topic is set', () => {

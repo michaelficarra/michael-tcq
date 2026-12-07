@@ -4,7 +4,7 @@
  */
 
 import { useNow } from '../lib/secondClock.js';
-import { formatDeadline, formatFullTimestamp, relativeTime } from '../lib/timeFormat.js';
+import { displayLocale, formatDeadline, formatFullTimestamp, relativeTime } from '../lib/timeFormat.js';
 
 interface CountUpTimerProps {
   /** ISO timestamp to count up from. */
@@ -65,7 +65,7 @@ export function CountUpTimer({ since, className, overAfterMs }: CountUpTimerProp
     <span>
       <span
         className={isOver ? overClass : (className ?? defaultClass)}
-        title={`Since ${new Date(since).toLocaleString()}`}
+        title={`Since ${new Date(since).toLocaleString(displayLocale())}`}
       >
         {formatElapsed(elapsed)}
       </span>

@@ -14,6 +14,9 @@ import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { CountUpTimer } from './CountUpTimer.js';
 import { CopyButton } from './CopyButton.js';
+import { InlineMarkdown } from './InlineMarkdown.js';
+import { LocalisedText } from './LocalisedText.js';
+import { localiseDateTimes } from '../lib/zonedDateTime.js';
 
 export function PollReactions() {
   const { meeting, user } = useMeetingState();
@@ -51,7 +54,11 @@ export function PollReactions() {
     <div>
       {/* Poll topic and timer */}
       <div className="flex items-center gap-3 mb-4">
-        {poll.topic && <p className="text-stone-800 dark:text-stone-200 font-medium">{poll.topic}</p>}
+        {poll.topic && (
+          <p className="text-stone-800 dark:text-stone-200 font-medium">
+            <InlineMarkdown>{poll.topic}</InlineMarkdown>
+          </p>
+        )}
         <span className="ml-auto">
           <CountUpTimer since={poll.startTime} />
         </span>
@@ -69,13 +76,14 @@ export function PollReactions() {
 
           // Build the tooltip showing who reacted
           const names = reactionsForOption.map((r) => meeting.users[r.userId]?.name ?? r.userId).join(', ');
+          const label = localiseDateTimes(option.label);
 
           return (
             <button
               key={option.id}
               onClick={() => handleReact(option.id)}
-              title={names || option.label}
-              aria-label={`${option.label}: ${count}`}
+              title={names || label}
+              aria-label={`${label}: ${count}`}
               aria-pressed={!!isSelected}
               className={`flex flex-col items-center px-3 py-2 rounded-lg border
                          transition-colors cursor-pointer min-w-[5rem]
@@ -87,7 +95,7 @@ export function PollReactions() {
             >
               {/* Label above the emoji */}
               <span className="text-[10px] font-medium text-stone-500 dark:text-stone-400 mb-0.5 leading-tight">
-                {option.label}
+                <LocalisedText>{option.label}</LocalisedText>
               </span>
               {/* Emoji and count */}
               <span className="text-lg leading-none">{option.emoji}</span>
