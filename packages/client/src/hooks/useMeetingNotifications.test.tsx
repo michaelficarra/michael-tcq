@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import type { MeetingState, User } from '@tcq/shared';
+import type { CurrentSpeaker, MeetingState, User } from '@tcq/shared';
 import { MS_PER_MINUTE } from '@tcq/shared';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider, type NotificationPrefs } from '../contexts/PreferencesContext.js';
@@ -31,6 +31,26 @@ function makeMeeting(overrides: Partial<MeetingState> = {}): MeetingState {
     users: { 'github:alice': alice, 'github:bob': bob },
     chairIds: ['github:alice'],
   });
+}
+
+/** Where a click on a notification about the test meeting should lead. */
+const MEETING_DATA = { url: '/meeting/m' };
+
+/** `meeting` as it stands after the delta with the given `version`. */
+function atVersion(meeting: MeetingState, version: number): MeetingState {
+  return { ...meeting, operational: { ...meeting.operational, version } };
+}
+
+/** A speaker turn, which the server gives a fresh `id` each time someone takes the floor. */
+function speakerTurn(id: string): CurrentSpeaker {
+  return {
+    id,
+    userId: 'github:bob',
+    type: 'topic',
+    topic: 'bob topic',
+    source: 'queue',
+    startTime: '2026-01-01T00:00:00.000Z',
+  };
 }
 
 /** Seed the PreferencesContext's initial state synchronously via localStorage. */
@@ -114,13 +134,17 @@ describe('useMeetingNotifications', () => {
     const prev = makeMeeting({ agenda, current: { topicSpeakers: [], agendaItemId: 'a' } });
     const { rerender } = render(<Scene meeting={prev} />);
 
-    const next = makeMeeting({ agenda, current: { topicSpeakers: [], agendaItemId: 'b' } });
+    const next = makeMeeting({
+      agenda,
+      current: { topicSpeakers: [], agendaItemId: 'b', agendaItemStartTime: '2026-01-01T01:00:00.000Z' },
+    });
     rerender(<Scene meeting={next} />);
 
-    expect(notificationCtor).toHaveBeenCalledWith(
-      'Agenda advanced',
-      expect.objectContaining({ body: expect.stringContaining('Discussion') }),
-    );
+    expect(notificationCtor).toHaveBeenCalledWith('Agenda advanced', {
+      body: 'Now discussing: Discussion',
+      tag: 'm:agenda-advanced:b:2026-01-01T01:00:00.000Z',
+      data: MEETING_DATA,
+    });
     // Mutually exclusive with "Meeting started" — that title shouldn't fire.
     const startedCalls = notificationCtor.mock.calls.filter(([title]) => title === 'Meeting started');
     expect(startedCalls).toHaveLength(0);
@@ -132,13 +156,17 @@ describe('useMeetingNotifications', () => {
     const prev = makeMeeting({ agenda });
     const { rerender } = render(<Scene meeting={prev} />);
 
-    const next = makeMeeting({ agenda, current: { topicSpeakers: [], agendaItemId: 'a' } });
+    const next = makeMeeting({
+      agenda,
+      current: { topicSpeakers: [], agendaItemId: 'a', agendaItemStartTime: '2026-01-01T01:00:00.000Z' },
+    });
     rerender(<Scene meeting={next} />);
 
-    expect(notificationCtor).toHaveBeenCalledWith(
-      'Meeting started',
-      expect.objectContaining({ body: expect.stringContaining('Opening') }),
-    );
+    expect(notificationCtor).toHaveBeenCalledWith('Meeting started', {
+      body: 'First item: Opening',
+      tag: 'm:meeting-started:a:2026-01-01T01:00:00.000Z',
+      data: MEETING_DATA,
+    });
     const advancedCalls = notificationCtor.mock.calls.filter(([title]) => title === 'Agenda advanced');
     expect(advancedCalls).toHaveLength(0);
   });
@@ -154,7 +182,7 @@ describe('useMeetingNotifications', () => {
       poll: {
         options: [],
         reactions: [],
-        startTime: new Date().toISOString(),
+        startTime: '2026-01-01T01:00:00.000Z',
         startChairId: 'github:bob',
         topic: 'Should we break?',
         multiSelect: true,
@@ -162,10 +190,11 @@ describe('useMeetingNotifications', () => {
     });
     rerender(<Scene meeting={next} user={alice} />);
 
-    expect(notificationCtor).toHaveBeenCalledWith(
-      'Poll started',
-      expect.objectContaining({ body: expect.stringContaining('Should we break?') }),
-    );
+    expect(notificationCtor).toHaveBeenCalledWith('Poll started', {
+      body: 'Topic: Should we break?',
+      tag: 'm:poll-started:2026-01-01T01:00:00.000Z',
+      data: MEETING_DATA,
+    });
   });
 
   it('does NOT fire "Poll started" for the chair who started it', () => {
@@ -215,10 +244,11 @@ describe('useMeetingNotifications', () => {
     });
     rerender(<Scene meeting={next} user={alice} />);
 
-    expect(notificationCtor).toHaveBeenCalledWith(
-      'Clarifying question',
-      expect.objectContaining({ body: expect.stringContaining('Bob') }),
-    );
+    expect(notificationCtor).toHaveBeenCalledWith('Clarifying question', {
+      body: 'Bob · why?',
+      tag: 'm:clarifying-question:q1',
+      data: MEETING_DATA,
+    });
   });
 
   it('does NOT fire "Clarifying question" when the current topic is not yours', () => {
@@ -247,12 +277,14 @@ describe('useMeetingNotifications', () => {
 
   it('fires "You\'re up next" when the head of the queue becomes your entry', () => {
     seedPreferences({ enabled: true });
+    const current = { topicSpeakers: [], speaker: speakerTurn('s1') };
     const prev = makeMeeting({
       queue: {
         entries: { q1: { id: 'q1', type: 'topic', topic: 'bob topic', userId: 'github:bob' } },
         orderedIds: ['q1'],
         closed: false,
       },
+      current,
     });
     const { rerender } = render(<Scene meeting={prev} />);
 
@@ -265,17 +297,23 @@ describe('useMeetingNotifications', () => {
         orderedIds: ['q2', 'q1'],
         closed: false,
       },
+      current,
     });
     rerender(<Scene meeting={next} />);
 
-    expect(notificationCtor).toHaveBeenCalledWith("You're up next", expect.objectContaining({ body: 'my turn' }));
+    expect(notificationCtor).toHaveBeenCalledWith("You're up next", {
+      body: 'my turn',
+      tag: 'm:queue-next:q2:s1',
+      data: MEETING_DATA,
+    });
   });
 
   it('fires "Your agenda item is next" when the upcoming agenda item is yours', () => {
     seedPreferences({ enabled: true });
+    const current = { topicSpeakers: [], agendaItemId: 'a', agendaItemStartTime: '2026-01-01T01:00:00.000Z' };
     const prev = makeMeeting({
       agenda: [{ kind: 'item', id: 'a', name: 'Opening', presenterIds: ['github:bob'] }],
-      current: { topicSpeakers: [], agendaItemId: 'a' },
+      current,
     });
     const { rerender } = render(<Scene meeting={prev} />);
 
@@ -283,13 +321,14 @@ describe('useMeetingNotifications', () => {
       { kind: 'item' as const, id: 'a', name: 'Opening', presenterIds: ['github:bob'] },
       { kind: 'item' as const, id: 'b', name: 'My item', presenterIds: ['github:alice'] },
     ];
-    const next = makeMeeting({ agenda, current: { topicSpeakers: [], agendaItemId: 'a' } });
+    const next = makeMeeting({ agenda, current });
     rerender(<Scene meeting={next} />);
 
-    expect(notificationCtor).toHaveBeenCalledWith(
-      'Your agenda item is next',
-      expect.objectContaining({ body: 'My item' }),
-    );
+    expect(notificationCtor).toHaveBeenCalledWith('Your agenda item is next', {
+      body: 'My item',
+      tag: 'm:agenda-next:b:2026-01-01T01:00:00.000Z',
+      data: MEETING_DATA,
+    });
   });
 
   it('fires "Your agenda item is next" when you are a co-presenter', () => {
@@ -328,10 +367,11 @@ describe('useMeetingNotifications', () => {
     });
     rerender(<Scene meeting={next} />);
 
-    expect(notificationCtor).toHaveBeenCalledWith(
-      'Point of order',
-      expect.objectContaining({ body: expect.stringContaining('Bob') }),
-    );
+    expect(notificationCtor).toHaveBeenCalledWith('Point of order', {
+      body: 'Bob · order please',
+      tag: 'm:point-of-order:q1',
+      data: MEETING_DATA,
+    });
   });
 
   it('does NOT fire "Point of order" when you raised it yourself', () => {
@@ -415,10 +455,11 @@ describe('useMeetingNotifications', () => {
       // Advance 5 minutes + a tick. The timer should fire.
       vi.advanceTimersByTime(5 * 60_000 + 1);
 
-      expect(notificationCtor).toHaveBeenCalledWith(
-        'Time limit reached',
-        expect.objectContaining({ body: expect.stringContaining('Opening') }),
-      );
+      expect(notificationCtor).toHaveBeenCalledWith('Time limit reached', {
+        body: '"Opening" has passed its 5-minute estimate.',
+        tag: 'm:overrun:a:2026-04-19T10:00:00.000Z',
+        data: MEETING_DATA,
+      });
     } finally {
       vi.useRealTimers();
     }
@@ -529,6 +570,103 @@ describe('useMeetingNotifications', () => {
     }
   });
 
+  describe('tags', () => {
+    // Each render stands in for one tab, with its own hook instance. A tab can
+    // handle several deltas in one render, so tabs don't all see the same
+    // intermediate states.
+    function tagsFor(title: string): (string | undefined)[] {
+      return notificationCtor.mock.calls
+        .filter(([t]) => t === title)
+        .map(([, options]) => (options as NotificationOptions).tag);
+    }
+
+    it('are the same in every tab for "You\'re up next", however its deltas are batched into renders', () => {
+      seedPreferences({ enabled: true });
+      const bobs = { id: 'q1', type: 'topic' as const, topic: 'bob topic', userId: 'github:bob' };
+      const mine = { id: 'q2', type: 'topic' as const, topic: 'my turn', userId: 'github:alice' };
+      const current = { topicSpeakers: [], speaker: speakerTurn('s1') };
+      const before = atVersion(
+        makeMeeting({ queue: { entries: { q1: bobs, q2: mine }, orderedIds: ['q1', 'q2'], closed: false }, current }),
+        4,
+      );
+      // Bob withdraws, so Alice's entry reaches the head...
+      const withdrawn = atVersion(
+        makeMeeting({ queue: { entries: { q2: mine }, orderedIds: ['q2'], closed: false }, current }),
+        5,
+      );
+      // ...and then the chair closes the queue.
+      const closed = atVersion(
+        makeMeeting({ queue: { entries: { q2: mine }, orderedIds: ['q2'], closed: true }, current }),
+        6,
+      );
+
+      const oneAtATime = render(<Scene meeting={before} />);
+      const batched = render(<Scene meeting={before} />);
+      oneAtATime.rerender(<Scene meeting={withdrawn} />);
+      oneAtATime.rerender(<Scene meeting={closed} />);
+      batched.rerender(<Scene meeting={closed} />);
+
+      expect(tagsFor("You're up next")).toEqual(['m:queue-next:q2:s1', 'm:queue-next:q2:s1']);
+    });
+
+    it('are the same in every tab for "Your agenda item is next", however its deltas are batched into renders', () => {
+      seedPreferences({ enabled: true });
+      const opening = { kind: 'item' as const, id: 'a', name: 'Opening', presenterIds: ['github:bob'] };
+      const bobs = { kind: 'item' as const, id: 'c', name: "Bob's item", presenterIds: ['github:bob'] };
+      const mine = { kind: 'item' as const, id: 'b', name: 'My item', presenterIds: ['github:alice'] };
+      const current = { topicSpeakers: [], agendaItemId: 'a', agendaItemStartTime: '2026-01-01T01:00:00.000Z' };
+      const before = atVersion(makeMeeting({ agenda: [opening, bobs, mine], current }), 4);
+      // The chair moves Alice's item up to follow the current one...
+      const reordered = atVersion(makeMeeting({ agenda: [opening, mine, bobs], current }), 5);
+      // ...and then closes the queue.
+      const closed = atVersion(
+        makeMeeting({ agenda: [opening, mine, bobs], current, queue: { entries: {}, orderedIds: [], closed: true } }),
+        6,
+      );
+
+      const oneAtATime = render(<Scene meeting={before} />);
+      const batched = render(<Scene meeting={before} />);
+      oneAtATime.rerender(<Scene meeting={reordered} />);
+      oneAtATime.rerender(<Scene meeting={closed} />);
+      batched.rerender(<Scene meeting={closed} />);
+
+      expect(tagsFor('Your agenda item is next')).toEqual([
+        'm:agenda-next:b:2026-01-01T01:00:00.000Z',
+        'm:agenda-next:b:2026-01-01T01:00:00.000Z',
+      ]);
+    });
+
+    it('change when your entry reaches the head again under a new speaker, so it alerts again', () => {
+      seedPreferences({ enabled: true });
+      const mine = { id: 'q1', type: 'topic' as const, topic: 'my turn', userId: 'github:alice' };
+      const order = { id: 'q2', type: 'point-of-order' as const, topic: 'order', userId: 'github:bob' };
+      const during = (speakerId: string, ...entries: (typeof mine | typeof order)[]) =>
+        makeMeeting({
+          queue: {
+            entries: Object.fromEntries(entries.map((entry) => [entry.id, entry])),
+            orderedIds: entries.map((entry) => entry.id),
+            closed: false,
+          },
+          current: { topicSpeakers: [], speaker: speakerTurn(speakerId) },
+        });
+
+      const { rerender } = render(<Scene meeting={during('s1')} />);
+      // Alice's entry reaches the head.
+      rerender(<Scene meeting={during('s1', mine)} />);
+      // A point of order jumps ahead of it and is withdrawn while the same
+      // speaker holds the floor: Alice was told she's next moments ago, so the
+      // same tag quietly replaces that notification.
+      rerender(<Scene meeting={during('s1', order, mine)} />);
+      rerender(<Scene meeting={during('s1', mine)} />);
+      // Another point of order jumps ahead, and this time it takes the floor,
+      // leaving Alice's entry at the head under a new speaker.
+      rerender(<Scene meeting={during('s1', order, mine)} />);
+      rerender(<Scene meeting={during('s2', mine)} />);
+
+      expect(tagsFor("You're up next")).toEqual(['m:queue-next:q1:s1', 'm:queue-next:q1:s1', 'm:queue-next:q1:s2']);
+    });
+  });
+
   it('self-heals the top-level toggle when permission is revoked', () => {
     seedPreferences({ enabled: true });
     const prev = makeMeeting({});
@@ -570,14 +708,11 @@ describe('useMeetingNotifications', () => {
         <Scene meeting={makeMeeting({ pollRequests: [request('r1', 'github:bob', 'Ship it?')] })} user={alice} />,
       );
 
-      expect(notificationCtor).toHaveBeenCalledWith(
-        'Poll requested',
-        expect.objectContaining({ body: expect.stringContaining('Bob') }),
-      );
-      expect(notificationCtor).toHaveBeenCalledWith(
-        'Poll requested',
-        expect.objectContaining({ body: expect.stringContaining('Ship it?') }),
-      );
+      expect(notificationCtor).toHaveBeenCalledWith('Poll requested', {
+        body: 'Bob · Ship it?',
+        tag: 'm:poll-requested:r1',
+        data: MEETING_DATA,
+      });
     });
 
     it('is off by default', () => {

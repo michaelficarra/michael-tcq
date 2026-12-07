@@ -62,11 +62,16 @@ export async function installFullscreenMock(page: Page): Promise<void> {
 
 // -- Notification API --
 // Replaces `window.Notification` with a recorder constructor and a
-// programmable permission. Notifications fire as plain JS objects pushed onto
-// `window.__notifications` so tests can assert on titles/options.
+// programmable permission, and `ServiceWorkerRegistration.showNotification`
+// with a recorder too. The app shows notifications through its service worker
+// where it can and with the constructor otherwise; either way they're pushed
+// as plain JS objects onto `window.__notifications`, noting which path was
+// taken, so tests can assert on titles/options. The service worker itself is
+// real: only the final display call is replaced.
 export interface NotificationRecord {
   title: string;
   options?: NotificationOptions;
+  via: 'service-worker' | 'page';
 }
 
 export async function installNotificationMock(
@@ -90,8 +95,14 @@ export async function installNotificationMock(
         return currentPermission;
       }
       constructor(title: string, options?: NotificationOptions) {
-        fired.push({ title, options });
+        fired.push({ title, options, via: 'page' });
       }
+    }
+
+    if (typeof ServiceWorkerRegistration !== 'undefined') {
+      ServiceWorkerRegistration.prototype.showNotification = async (title: string, options?: NotificationOptions) => {
+        fired.push({ title, options, via: 'service-worker' });
+      };
     }
 
     // Both `window.Notification` and `globalThis.Notification` are used by

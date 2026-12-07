@@ -15,8 +15,9 @@ import { installNotificationMock, getNotifications, clearNotifications, setNotif
 /**
  * Browser-notification preferences.
  *
- * `Notification` is fully stubbed (`installNotificationMock`) so each
- * invocation is recorded into `window.__notifications` and read back with
+ * Displaying a notification is stubbed (`installNotificationMock`), whether
+ * through the service worker or the `Notification` constructor, so each one
+ * is recorded into `window.__notifications` and read back with
  * `getNotifications`. Permission is programmable per-test.
  *
  * The hook that fires notifications (`useMeetingNotifications`) lives on
@@ -155,7 +156,7 @@ test.describe('Notifications — events', () => {
 
   test('"Agenda advanced" notification fires on subsequent advances', async ({ page }) => {
     await installNotificationMock(page, 'granted');
-    await createMeeting(page);
+    const meetingId = await createMeeting(page);
 
     await page.locator('body').press(',');
     await page.getByRole('dialog', { name: 'Preferences' }).getByLabel('Notifications', { exact: true }).check();
@@ -172,6 +173,41 @@ test.describe('Notifications — events', () => {
     await expect
       .poll(async () => (await getNotifications(page)).some((n) => n.title === 'Agenda advanced'))
       .toBeTruthy();
+
+    // It's shown through the service worker, tagged with the meeting so
+    // other tabs' copies replace it, and clicking it leads to the meeting.
+    const advanced = (await getNotifications(page)).find((n) => n.title === 'Agenda advanced')!;
+    expect(advanced.via).toBe('service-worker');
+    expect(advanced.options?.tag).toMatch(new RegExp(`^${meetingId}:agenda-advanced:`));
+    expect(advanced.options?.data).toEqual({ url: `/meeting/${meetingId}` });
+  });
+
+  test('every open tab of a meeting tags the same event identically', async ({ page }) => {
+    await installNotificationMock(page, 'granted');
+    const meetingId = await createMeeting(page);
+
+    await page.locator('body').press(',');
+    await page.getByRole('dialog', { name: 'Preferences' }).getByLabel('Notifications', { exact: true }).check();
+    await page.locator('body').press('Escape');
+
+    await goToAgendaTab(page);
+    await addAgendaItem(page, 'First', 'admin');
+    await addAgendaItem(page, 'Second', 'admin');
+    await startMeeting(page);
+
+    // A second tab in the same browser shares the notification preference.
+    const secondTab = await page.context().newPage();
+    await installNotificationMock(secondTab, 'granted');
+    await secondTab.goto(`/meeting/${encodeURIComponent(meetingId)}`);
+    await expect(secondTab.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
+
+    await clearNotifications(page);
+    await advanceAgenda(page);
+
+    const advancedTag = async (tab: typeof page) =>
+      (await getNotifications(tab)).find((n) => n.title === 'Agenda advanced')?.options?.tag;
+    await expect.poll(() => advancedTag(page)).toBeTruthy();
+    await expect.poll(() => advancedTag(secondTab)).toBe(await advancedTag(page));
   });
 
   test('"Poll started" notification fires for participants but not the chair who started it', async ({

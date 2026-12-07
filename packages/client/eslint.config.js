@@ -35,4 +35,15 @@ export default defineConfig([
       'no-console': ['error', { allow: ['warn', 'error'] }],
     },
   },
+  {
+    // The service worker is served unbundled, as a classic script running in
+    // a service worker's global scope.
+    files: ['public/**/*.js'],
+    extends: [js.configs.recommended],
+    languageOptions: {
+      ecmaVersion: 2023,
+      sourceType: 'script',
+      globals: globals.serviceworker,
+    },
+  },
 ]);

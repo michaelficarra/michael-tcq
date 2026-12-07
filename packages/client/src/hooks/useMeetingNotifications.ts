@@ -1,10 +1,18 @@
 /**
  * Browser notifications for meeting state transitions.
  *
- * The server broadcasts the full MeetingState on every change, so there are no
- * granular events to subscribe to. This hook diffs the previous snapshot
- * against the current one inside a useEffect and fires a Notification when one
- * of the four configured transitions occurs.
+ * The server sends typed delta events, which the client applies to its local
+ * MeetingState (via `applyDelta`). This hook watches that state rather than
+ * the events: it diffs the previous snapshot against the current one inside a
+ * useEffect and fires a notification when one of the configured transitions
+ * occurs, so the same rules hold whether a change arrives as a delta or as a
+ * full-state resync. Overrunning an agenda item's estimate is the exception:
+ * it's a matter of time passing, so it's driven by a timer. Notifications are
+ * displayed through `lib/notifications.ts`.
+ *
+ * Every open tab of a meeting runs this hook, so each gives its notifications
+ * a tag (see `notify`) that lets the browser show one notification per event
+ * however many tabs fire it.
  *
  * Only mounted on the meeting page (where MeetingContext exists).
  */
@@ -19,14 +27,29 @@ import { isAgendaItem, roundToMinutes } from '@tcq/shared';
 import type { AgendaItem } from '@tcq/shared';
 
 /**
- * Render notification bodies as plain text. Topics, item names, and
- * conclusions are user-authored markdown, but the Web Notifications API
- * shows `body` verbatim with no markup support — so raw `[label](url)`
- * syntax leaks through. Run it through the markdown parser and pull out
- * just the readable text (links become their label).
+ * Show a notification about the meeting `meetingId`; clicking it brings that
+ * meeting's tab to the front.
+ *
+ * `event` identifies this occurrence of the event, and becomes part of the
+ * notification's tag. Showing a notification whose tag is already on screen
+ * replaces it without alerting again, which is what stops several tabs from
+ * notifying about one event several times. So `event` must be built only from
+ * server-assigned state, which every tab sees the same, and must still differ
+ * between separate occurrences, or a later one would silently replace an
+ * earlier one rather than alert.
+ *
+ * The body is rendered as plain text. Topics, item names, and conclusions are
+ * user-authored markdown, but the Web Notifications API shows `body` verbatim
+ * with no markup support, so raw `[label](url)` syntax would leak through.
+ * Running it through the markdown parser pulls out just the readable text
+ * (links become their label).
  */
-function notify(title: string, body: string): void {
-  showNotification(title, { body: extractPlainText(body) });
+function notify(meetingId: string, event: string, title: string, body: string): void {
+  showNotification(title, {
+    body: extractPlainText(body),
+    tag: `${meetingId}:${event}`,
+    data: { url: `/meeting/${encodeURIComponent(meetingId)}` },
+  });
 }
 
 /**
@@ -89,8 +112,20 @@ export function useMeetingNotifications(): void {
       const nextHead = meeting.queue.orderedIds[0];
       if (prevHead !== nextHead && nextHead) {
         const entry = meeting.queue.entries[nextHead];
+        // An entry can reach the head more than once, e.g. when a point of
+        // order jumps ahead of it and then takes the floor, so the current
+        // speaker turn tells occurrences apart. That turn can't change while
+        // the entry stays at the head: the server only changes it by advancing
+        // the head of the queue (this entry) or the agenda (which clears the
+        // queue). So every tab tags an occurrence the same, however many
+        // deltas it handles per render.
         if (entry && entry.userId === me) {
-          notify("You're up next", entry.topic);
+          notify(
+            meeting.id,
+            `queue-next:${nextHead}:${meeting.current.speaker?.id ?? ''}`,
+            "You're up next",
+            entry.topic,
+          );
         }
       }
     }
@@ -100,8 +135,16 @@ export function useMeetingNotifications(): void {
     if (notificationPrefs.onMyAgendaItemNext) {
       const prevNext = nextAgendaItem(prev);
       const next = nextAgendaItem(meeting);
+      // Likewise, the current agenda item's start time tells occurrences
+      // apart, and can't change while this item stays next: only advancing
+      // the agenda changes it, which makes this item current.
       if (next && next.id !== prevNext?.id && next.presenterIds.includes(me)) {
-        notify('Your agenda item is next', next.name);
+        notify(
+          meeting.id,
+          `agenda-next:${next.id}:${meeting.current.agendaItemStartTime ?? ''}`,
+          'Your agenda item is next',
+          next.name,
+        );
       }
     }
 
@@ -114,12 +157,13 @@ export function useMeetingNotifications(): void {
         (entry): entry is AgendaItem => isAgendaItem(entry) && entry.id === meeting.current.agendaItemId,
       );
       if (current) {
+        const occurrence = `${current.id}:${meeting.current.agendaItemStartTime ?? ''}`;
         if (!prev.current.agendaItemId) {
           if (notificationPrefs.onMeetingStarted) {
-            notify('Meeting started', `First item: ${current.name}`);
+            notify(meeting.id, `meeting-started:${occurrence}`, 'Meeting started', `First item: ${current.name}`);
           }
         } else if (notificationPrefs.onAgendaAdvance) {
-          notify('Agenda advanced', `Now discussing: ${current.name}`);
+          notify(meeting.id, `agenda-advanced:${occurrence}`, 'Agenda advanced', `Now discussing: ${current.name}`);
         }
       }
     }
@@ -129,7 +173,8 @@ export function useMeetingNotifications(): void {
     // don't need to be notified about their own action.
     if (notificationPrefs.onPollStarted && !prev.poll && meeting.poll && meeting.poll.startChairId !== me) {
       const body = meeting.poll.topic ? `Topic: ${meeting.poll.topic}` : 'A poll is now open.';
-      notify('Poll started', body);
+      // A poll has no id; its start time identifies it.
+      notify(meeting.id, `poll-started:${meeting.poll.startTime}`, 'Poll started', body);
     }
 
     // 3a'. A participant requested a poll and you are a chair — the whole
@@ -140,7 +185,12 @@ export function useMeetingNotifications(): void {
       for (const request of meeting.pollRequests ?? []) {
         if (prevIds.has(request.id) || request.requesterId === me) continue;
         const requesterName = meeting.users[request.requesterId]?.name ?? request.requesterId;
-        notify('Poll requested', request.topic ? `${requesterName} · ${request.topic}` : requesterName);
+        notify(
+          meeting.id,
+          `poll-requested:${request.id}`,
+          'Poll requested',
+          request.topic ? `${requesterName} · ${request.topic}` : requesterName,
+        );
       }
     }
 
@@ -154,7 +204,7 @@ export function useMeetingNotifications(): void {
         const entry = meeting.queue.entries[id];
         if (!entry || entry.type !== 'question' || entry.userId === me) continue;
         const authorName = meeting.users[entry.userId]?.name ?? entry.userId;
-        notify('Clarifying question', `${authorName} · ${entry.topic}`);
+        notify(meeting.id, `clarifying-question:${id}`, 'Clarifying question', `${authorName} · ${entry.topic}`);
       }
     }
 
@@ -166,7 +216,7 @@ export function useMeetingNotifications(): void {
         const entry = meeting.queue.entries[id];
         if (!entry || entry.userId === me) continue;
         const authorName = meeting.users[entry.userId]?.name ?? entry.userId;
-        notify('Point of order', `${authorName} · ${entry.topic}`);
+        notify(meeting.id, `point-of-order:${id}`, 'Point of order', `${authorName} · ${entry.topic}`);
       }
     }
   }, [meeting, user, notificationsEnabled, setNotificationsEnabled, notificationPrefs]);
@@ -176,6 +226,7 @@ export function useMeetingNotifications(): void {
   //    time-based event rather than a state diff, so it uses setTimeout. Any
   //    change to the item id, its name, its duration, or the start time tears
   //    down and reschedules; permission / preference changes do the same.
+  const meetingId = meeting?.id;
   const currentAgendaId = meeting?.current.agendaItemId;
   const currentAgendaItem = currentAgendaId
     ? meeting?.agenda.find((e): e is AgendaItem => isAgendaItem(e) && e.id === currentAgendaId)
@@ -188,7 +239,7 @@ export function useMeetingNotifications(): void {
     if (!notificationsEnabled) return;
     if (!notificationPrefs.onAgendaItemOverrun) return;
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-    if (!currentEstimateMs || !currentItemStartTime || !currentItemName) return;
+    if (!meetingId || !currentAgendaId || !currentEstimateMs || !currentItemStartTime || !currentItemName) return;
 
     const startMs = Date.parse(currentItemStartTime);
     if (Number.isNaN(startMs)) return;
@@ -200,6 +251,8 @@ export function useMeetingNotifications(): void {
 
     const timeoutId = window.setTimeout(() => {
       notify(
+        meetingId,
+        `overrun:${currentAgendaId}:${currentItemStartTime}`,
         'Time limit reached',
         `"${currentItemName}" has passed its ${roundToMinutes(currentEstimateMs)}-minute estimate.`,
       );
@@ -207,6 +260,8 @@ export function useMeetingNotifications(): void {
 
     return () => window.clearTimeout(timeoutId);
   }, [
+    meetingId,
+    currentAgendaId,
     currentItemName,
     currentItemStartTime,
     currentEstimateMs,
