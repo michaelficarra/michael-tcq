@@ -1458,11 +1458,17 @@ describe('QueuePanel limits', () => {
     });
   }
 
-  /** Open Restore Queue, paste `text`, and submit it. */
+  /**
+   * Open Restore Queue, paste `text`, and submit it.
+   *
+   * The buttons are found by text rather than by role. A role query computes
+   * the accessible name of every button on the page, and in jsdom that takes
+   * long enough against a queue near its cap to time the test out on CI.
+   */
   function restore(text: string) {
-    fireEvent.click(screen.getByRole('button', { name: 'Restore Queue' }));
-    fireEvent.change(screen.getByLabelText(/Paste queue items/), { target: { value: text } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add to Queue' }));
+    fireEvent.click(screen.getByText('Restore Queue'));
+    fireEvent.change(screen.getByRole('textbox', { name: /Paste queue items/ }), { target: { value: text } });
+    fireEvent.click(screen.getByText('Add to Queue'));
   }
 
   it('restores the whole paste in one queue:restore, closing once the server accepts it', () => {
