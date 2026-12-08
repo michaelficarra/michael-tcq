@@ -47,8 +47,8 @@ afterEach(() => {
 });
 
 describe('findZonedDateTimes — corpus', () => {
-  // The client suite runs Node with `--harmony-temporal` (see
-  // vitest.config.ts). Without it the native resolver would go untested.
+  // Node ships `Temporal` from version 26. Without it the native resolver would
+  // go untested.
   it('runs with native Temporal available', () => {
     expect(typeof Temporal).toBe('object');
   });

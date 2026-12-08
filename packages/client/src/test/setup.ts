@@ -17,21 +17,26 @@ if (!window.matchMedia) {
   }));
 }
 
-// jsdom (29.x) doesn't implement the modal-dialog methods at all — no
+// jsdom (31.x) doesn't implement the modal-dialog methods at all — no
 // `showModal`, `show`, or `close` on HTMLDialogElement, and no `closedBy`.
-// PreferencesModal now drives a native <dialog> via these methods, so stub
-// minimal versions that just toggle the `open` attribute and fire the
-// `close`/`cancel` events. This is enough for component tests to exercise the
-// open/close wiring; real focus-trap, light-dismiss, and Esc behaviour are
-// covered by the Playwright e2e suite in a real browser. `closedBy` is left
-// undefined so the component registers its outside-click fallback (the path
-// jsdom can actually drive).
+// useNativeDialog drives every modal through these methods, so stub minimal
+// versions that toggle the `open` attribute, fire the `close` event, and run
+// the one dialog focusing step components rely on: focusing the descendant
+// marked `autofocus` (see `dialogAutoFocus`). This is enough for component
+// tests to exercise the open/close wiring; real focus-trap, light-dismiss, and
+// Esc behaviour are covered by the Playwright e2e suite in a real browser.
+// `closedBy` is left undefined so the component registers its outside-click
+// fallback (the path jsdom can actually drive).
 if (typeof HTMLDialogElement.prototype.showModal !== 'function') {
+  const open = (dialog: HTMLDialogElement) => {
+    dialog.open = true;
+    dialog.querySelector<HTMLElement>('[autofocus]')?.focus();
+  };
   HTMLDialogElement.prototype.show = function show(this: HTMLDialogElement) {
-    this.open = true;
+    open(this);
   };
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
-    this.open = true;
+    open(this);
   };
   HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement, returnValue?: string) {
     if (!this.open) return;
@@ -41,16 +46,16 @@ if (typeof HTMLDialogElement.prototype.showModal !== 'function') {
   };
 }
 
-// jsdom (29.x) ships only a *partial* Popover API: showPopover() exists but
-// never flips the UA `[popover]:not(:popover-open) { display: none }` off, so
-// popover contents stay invisible to getByRole/getComputedStyle and tests
-// can't see them. UserMenu, SpeakerControls (via usePopover) and the
-// UserCombobox suggestion list now drive native `popover` elements, so replace
-// the broken methods outright with stubs that toggle inline display (which
-// beats the UA rule) and fire the `toggle` event (with the `newState` field
-// usePopover reads). Components gate rendering on their own React `open` state,
-// so this is enough for unit tests to exercise the wiring; real light-dismiss
-// / Esc / top-layer behaviour is covered by the Playwright e2e suite.
+// jsdom (31.x) doesn't implement the Popover API, yet its UA stylesheet still
+// hides every `[popover]` element, so popover contents stay invisible to
+// getByRole/getComputedStyle and tests can't see them. UserMenu,
+// SpeakerControls (via usePopover) and the UserCombobox suggestion list drive
+// native `popover` elements, so stub the methods with versions that toggle
+// inline display (which beats the UA rule) and fire the `toggle` event (with
+// the `newState` field usePopover reads). Components gate rendering on their
+// own React `open` state, so this is enough for unit tests to exercise the
+// wiring; real light-dismiss / Esc / top-layer behaviour is covered by the
+// Playwright e2e suite.
 {
   const fireToggle = (el: HTMLElement, newState: 'open' | 'closed') => {
     const ev = new Event('toggle') as Event & { newState: string; oldState: string };

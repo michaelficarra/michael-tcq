@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- **Node.js** v20 or later
+- **Node.js** v26 or later
 - **npm** v10 or later
 - A **GitHub account** (optional — only needed for real OAuth; mock auth works without it)
 
