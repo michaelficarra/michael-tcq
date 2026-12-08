@@ -52,7 +52,7 @@ import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/Mee
 import { useSocket } from '../contexts/SocketContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { useAdvanceAction } from '../hooks/useAdvanceAction.js';
-import { useNativeDialog } from '../hooks/useNativeDialog.js';
+import { useNativeDialog, dialogAutoFocus } from '../hooks/useNativeDialog.js';
 import { usePollRequestGuard, POLL_REQUEST_COOLDOWN_REASON } from '../hooks/usePollRequestGuard.js';
 import { EomPill } from './EomPill.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
@@ -923,7 +923,7 @@ export function QueuePanel({
               id="agenda-conclusion"
               // Focus on open so the chair can start typing immediately
               // without having to click into the field.
-              autoFocus
+              ref={dialogAutoFocus}
               value={conclusionDraft}
               onChange={(e) => setConclusionDraft(e.target.value)}
               maxLength={MAX_CONCLUSION_LENGTH}

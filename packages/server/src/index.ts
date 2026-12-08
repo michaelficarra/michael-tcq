@@ -6,7 +6,9 @@ import dotenv from 'dotenv';
 const projectRoot = join(import.meta.dirname, '../../..');
 const envSuffix =
   process.env.NODE_ENV === 'production' ? 'production' : process.env.NODE_ENV === 'test' ? 'test' : 'development';
-dotenv.config({ path: join(projectRoot, `.env.${envSuffix}`) });
+// `quiet` drops dotenv's startup banner, an unstructured stderr line that would
+// otherwise sit among the structured entries from `logger.ts`.
+dotenv.config({ path: join(projectRoot, `.env.${envSuffix}`), quiet: true });
 
 import express from 'express';
 import session from 'express-session';
