@@ -158,7 +158,12 @@ export async function advanceAgenda(page: Page, conclusion?: string) {
 
 /**
  * Add a queue entry by clicking one of the speaker control buttons.
- * Returns when the entry appears in the queue.
+ *
+ * With a `topic`, the entry is saved with that topic, and the helper returns
+ * only once the page holds the saved entry, so callers may read the queue
+ * from client state (Copy Queue) or leave the page straight away. Without
+ * one, it returns after the click, and the entry's editor opens once the
+ * server has added the entry.
  *
  * The button name match is scoped to the "Queue entry types" toolbar group
  * (rendered by SpeakerControls). Without that scope, an entry already in
@@ -178,7 +183,19 @@ export async function addQueueEntry(
     // The entry opens in edit mode — type the topic and save
     const input = page.getByLabel('Topic description');
     await input.fill(topic);
+    // The author's own entry shows its editor rather than a typing
+    // indicator, so any indicators on screen now belong to other people.
+    const composing = page
+      .getByRole('list', { name: 'Queued speakers' })
+      .getByRole('status', { name: 'Composing topic' });
+    const othersComposing = await composing.count();
     await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+    // Save closes the editor at once, but until the server's `queue:edited`
+    // delta arrives, the page still holds the entry as pending, with its
+    // placeholder topic, and shows a typing indicator in its place.
+    await expect(input).toBeHidden();
+    await expect(composing).toHaveCount(othersComposing);
   }
 }
 
