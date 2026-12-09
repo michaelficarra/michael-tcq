@@ -92,6 +92,15 @@ describe('denormalisePayload', () => {
     });
   });
 
+  it('replaces queue:support id with the queue entry, keeping whether it was given', () => {
+    const meeting = makeMeeting();
+    const out = denormalisePayload('queue:support', { id: 'qe-1', supported: true }, meeting);
+    expect(out).toEqual({
+      id: { id: 'qe-1', type: 'topic', topic: 'My topic', userId: 'github:1' },
+      supported: true,
+    });
+  });
+
   it('replaces meeting:updateChairs selections with User objects', () => {
     const meeting = makeMeeting();
     // A mix of selection shapes: a `{handle}` resolved by handle scan and a

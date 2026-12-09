@@ -5,7 +5,7 @@
 // Picks random TC39 members as chairs and agenda item presenters, selects
 // a random subset of plausible agenda topics and queue items, creates
 // a meeting, and populates it with agenda items, sessions, and a speaker
-// queue.
+// queue whose EOM entries others have +1'd.
 //
 // The action queue advances on every state-mutating broadcast: the
 // initial `state` snapshot at join time, plus every typed delta event
@@ -537,20 +537,41 @@ actions.push((state) =>
 // from the room broadcast and that's what advances the action queue.
 selectedQueue.forEach((item) => {
   item.author = PEOPLE[Math.floor(Math.random() * PEOPLE.length)];
-  actions.push(() => addQueueEntryAsUser(item.author, item));
+  // Seed entries are added in the finished state — `pending` is omitted
+  // so the server treats this as a normal (non-initial-edit) add and
+  // stamps the supplied topic directly. The temp socket disconnects
+  // shortly after; if it had added a pending entry instead, the server
+  // would delete it on disconnect, which isn't what we want for a seed.
+  actions.push(() => emitAsUser(item.author, 'queue:add', { type: 'topic', topic: item.topic }));
+});
+
+// +1s: between 1 and 4 people other than its author +1 each EOM entry.
+// Planned once the queue is in, when the entries' ids are known; this
+// action emits nothing itself, so it steps the queue on.
+actions.push((state) => {
+  for (const id of state.queue.orderedIds) {
+    const entry = state.queue.entries[id];
+    if (!entry.eom) continue;
+    const author = state.users[entry.userId]?.handle?.toLowerCase();
+    const supporters = shuffle(PEOPLE.filter((login) => login.toLowerCase() !== author)).slice(0, randRange(1, 4));
+    for (const login of supporters) {
+      actions.push(() => emitAsUser(login, 'queue:support', { id, supported: true }));
+    }
+  }
+  step();
 });
 
 /**
- * Add a queue entry as a specific user by:
+ * Emit `event` as a specific user by:
  * 1. POST /api/dev/switch-user to get a fresh session cookie for that user.
  * 2. Open a temp Socket.IO connection with that cookie.
- * 3. Join the meeting; on the first state, emit queue:add and disconnect
+ * 3. Join the meeting; on the first state, emit the event and disconnect
  *    after a short grace period so the server's broadcast goes out.
  *
- * The chair socket (separate connection) receives queue:added from the
- * room broadcast — that's what advances the main action queue.
+ * The chair socket (separate connection) receives the resulting delta
+ * from the room broadcast — that's what advances the main action queue.
  */
-async function addQueueEntryAsUser(username, item) {
+async function emitAsUser(username, event, payload) {
   const cookie = await switchUserCookie(username);
   const tmpSocket = io(SERVER, {
     transports: ['websocket'],
@@ -561,12 +582,7 @@ async function addQueueEntryAsUser(username, item) {
     tmpSocket.emit('join', meetingId);
   });
   tmpSocket.once('state', () => {
-    // Seed entries are added in the finished state — `pending` is omitted
-    // so the server treats this as a normal (non-initial-edit) add and
-    // stamps the supplied topic directly. The temp socket disconnects
-    // shortly after; if it had added a pending entry instead, the server
-    // would delete it on disconnect, which isn't what we want for a seed.
-    tmpSocket.emit('queue:add', { type: 'topic', topic: item.topic });
+    tmpSocket.emit(event, payload);
     setTimeout(() => tmpSocket.disconnect(), 100);
   });
   tmpSocket.on('error', (msg) => {
@@ -612,6 +628,7 @@ const DELTA_EVENTS = [
   'agenda:prologueSet',
   'agenda:epilogueSet',
   'queue:added',
+  'queue:supported',
 ];
 for (const event of DELTA_EVENTS) {
   socket.on(event, (delta) => {
@@ -641,7 +658,8 @@ function step() {
   meetingState.queue.orderedIds.forEach((id, i) => {
     const e = meetingState.queue.entries[id];
     const u = meetingState.users[e.userId];
-    console.log(`    ${i + 1}. [${e.type}] ${e.topic} (${u?.name ?? e.userId})`);
+    const plusOnes = e.supporters ? ` +${e.supporters.length}` : '';
+    console.log(`    ${i + 1}. [${e.type}]${e.eom ? ' [EOM]' : ''} ${e.topic} (${u?.name ?? e.userId})${plusOnes}`);
   });
   console.log('');
   console.log(`  URL: http://localhost:5173/meeting/${meetingId}`);

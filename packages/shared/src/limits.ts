@@ -78,6 +78,19 @@ export const MAX_QUEUE_ENTRIES = 400;
 export const MAX_QUEUE_ENTRIES_PER_USER = 30;
 
 /**
+ * +1s on EOM entries, across a meeting's queue and the speakers of its
+ * current topic group (see `countSupporters`). A busy plenary holds about
+ * 100 at once.
+ */
+export const MAX_EOM_SUPPORTERS = 1_000;
+
+/**
+ * IDs a client sends back to name something the server created, such as
+ * a queue entry. The server's IDs are 36-character UUIDs.
+ */
+export const MAX_ID_LENGTH = 100;
+
+/**
  * The largest Socket.IO message the server accepts, in bytes. Every
  * payload the limits above allow fits within it, except a large Restore
  * Queue, which the client checks against this before sending.

@@ -136,6 +136,7 @@ export function meetingReducer(state: MeetingContextState, action: MeetingAction
     case 'queue:added':
     case 'queue:edited':
     case 'queue:removed':
+    case 'queue:supported':
     case 'queue:reordered':
     case 'queue:closedChanged':
     case 'speaker:advanced':

@@ -16,6 +16,7 @@ import {
   QueueAddPayloadSchema,
   QueueEditPayloadSchema,
   QueueRestorePayloadSchema,
+  QueueSupportPayloadSchema,
   SessionAddPayloadSchema,
   SessionEditPayloadSchema,
   UserSelectionSchema,
@@ -23,6 +24,7 @@ import {
   MAX_AGENDA_ITEM_NAME_LENGTH,
   MAX_CHAIRS,
   MAX_CONCLUSION_LENGTH,
+  MAX_ID_LENGTH,
   MAX_IMPORT_URL_LENGTH,
   MAX_POLL_OPTION_EMOJI_LENGTH,
   MAX_POLL_OPTION_LABEL_LENGTH,
@@ -86,6 +88,10 @@ describe('text length limits', () => {
       (topic) => ({ entries: [{ type: 'topic', topic }] }),
       MAX_QUEUE_TOPIC_LENGTH,
     );
+  });
+
+  it('caps the entry ID a +1 names', () => {
+    expectStringLimit(QueueSupportPayloadSchema, (id) => ({ id, supported: true }), MAX_ID_LENGTH);
   });
 
   it('caps the poll topic, option labels, and option emoji', () => {

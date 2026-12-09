@@ -29,9 +29,10 @@ import type {
   QueueEditedDelta,
   QueueRemovedDelta,
   QueueReorderedDelta,
+  QueueSupportedDelta,
   SpeakerAdvancedDelta,
 } from './messages.js';
-import type { MeetingState, PollRequest, User, UserKey } from './types.js';
+import type { MeetingState, PollRequest, QueueEntry, User, UserKey } from './types.js';
 
 /**
  * Discriminated union of all delta-shaped actions. The `type` matches
@@ -49,6 +50,7 @@ export type MeetingDeltaAction =
   | { type: 'queue:added'; delta: QueueAddedDelta }
   | { type: 'queue:edited'; delta: QueueEditedDelta }
   | { type: 'queue:removed'; delta: QueueRemovedDelta }
+  | { type: 'queue:supported'; delta: QueueSupportedDelta }
   | { type: 'queue:reordered'; delta: QueueReorderedDelta }
   | { type: 'queue:closedChanged'; delta: QueueClosedChangedDelta }
   | { type: 'speaker:advanced'; delta: SpeakerAdvancedDelta }
@@ -204,6 +206,24 @@ function applyDeltaInner(meeting: MeetingState, action: MeetingDeltaAction): Mee
           entries: remaining,
           orderedIds: meeting.queue.orderedIds.filter((id) => id !== action.delta.id),
         },
+      };
+    }
+    case 'queue:supported': {
+      const users = mergeUsers(meeting.users, action.delta.users);
+      const existing = meeting.queue.entries[action.delta.id];
+      if (!existing) return { ...meeting, users };
+      // Leave the key out rather than storing an empty list, matching how
+      // the server keeps `supporters` set only when non-empty.
+      const entry: QueueEntry = { ...existing };
+      if (action.delta.supporters.length > 0) {
+        entry.supporters = action.delta.supporters;
+      } else {
+        delete entry.supporters;
+      }
+      return {
+        ...meeting,
+        queue: { ...meeting.queue, entries: { ...meeting.queue.entries, [action.delta.id]: entry } },
+        users,
       };
     }
     case 'queue:reordered': {

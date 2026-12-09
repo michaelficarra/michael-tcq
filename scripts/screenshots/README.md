@@ -115,9 +115,10 @@ For modal captures, set `scenarioTakesShot: true`, compute the dialog's clip rec
 - `switchUserCookie(serverUrl, username)` — `POST /api/dev/switch-user`, returns a joined cookie header.
 - `createMeeting(serverUrl, { chairs })` — `POST /api/meetings`, returns the meeting id.
 - `openMeetingSocket(serverUrl, meetingId, username)` — opens a Socket.IO connection, joins the meeting, and returns helpers (`emit`, `emitAndWait`, `emitWithAckAndWait`, `waitFor`, `getState`, `close`). Auto-applies every delta to a locally-maintained `MeetingState` so passive observation stays consistent.
-- `addQueueEntryAs(serverUrl, meetingId, chairSocket, username, payload)` — adds a queue entry attributed to `username` via a throwaway socket; the chair socket's `queue:added` watcher keeps its local state in sync.
+- `addQueueEntryAs(serverUrl, meetingId, chairSocket, username, payload)` — adds a queue entry attributed to `username` via a throwaway socket; the chair socket's `queue:added` watcher keeps its local state in sync. Resolves with the `queue:added` delta, whose `entry` carries the new entry's id.
 - `reactToPollAs(serverUrl, meetingId, chairSocket, username, optionId)` — same pattern, for `poll:react`.
-- `populate(serverUrl, spec)` — high-level meeting builder. Accepts chairs, agenda, sessions, prologue/epilogue, queue entries, advancement counts, and an optional poll. Returns `{ meetingId, chairSocket }`.
+- `supportQueueEntryAs(serverUrl, meetingId, chairSocket, username, entryId)` — same pattern, for a `queue:support` +1 on an EOM entry.
+- `populate(serverUrl, spec)` — high-level meeting builder. Accepts chairs, agenda, sessions, prologue/epilogue, queue entries (each optionally +1'd by a list of `supporters`), advancement counts, and an optional poll. Returns `{ meetingId, chairSocket }`.
 
 ### `lib.mjs` (Playwright)
 

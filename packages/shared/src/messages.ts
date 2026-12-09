@@ -38,6 +38,7 @@ import {
   MAX_AGENDA_ITEM_NAME_LENGTH,
   MAX_CHAIRS,
   MAX_CONCLUSION_LENGTH,
+  MAX_ID_LENGTH,
   MAX_IMPORT_URL_LENGTH,
   MAX_POLL_OPTION_EMOJI_LENGTH,
   MAX_POLL_OPTION_LABEL_LENGTH,
@@ -134,6 +135,13 @@ export type QueueEditedDelta = DeltaEnvelope & {
 
 /** Payload for `queue:removed`. */
 export type QueueRemovedDelta = DeltaEnvelope & { id: string };
+
+/**
+ * Payload for `queue:supported` — the entry's full, updated list of +1s,
+ * empty once the last is withdrawn. `users` carries the record of someone
+ * who has just +1'd, so every client can draw their avatar.
+ */
+export type QueueSupportedDelta = DeltaEnvelope & { id: string; supporters: UserKey[] };
 
 /**
  * Payload for `queue:reordered`. `updatedEntries` carries any entries
@@ -526,6 +534,17 @@ export const QueueRemovePayloadSchema = z.object({
 });
 export type QueueRemovePayload = z.infer<typeof QueueRemovePayloadSchema>;
 
+/**
+ * Payload for giving or withdrawing a +1 on an EOM queue entry. It names
+ * the state the sender wants rather than toggling, so a repeated or
+ * replayed message changes nothing.
+ */
+export const QueueSupportPayloadSchema = z.object({
+  id: z.string().max(MAX_ID_LENGTH, tooLongMessage('Entry ID', MAX_ID_LENGTH)),
+  supported: z.boolean(),
+});
+export type QueueSupportPayload = z.infer<typeof QueueSupportPayloadSchema>;
+
 /** Payload for opening or closing the queue to non-chair entries. */
 export const QueueSetClosedPayloadSchema = z.object({
   closed: z.boolean(),
@@ -826,6 +845,7 @@ export interface ServerToClientEvents {
   'queue:added': (delta: QueueAddedDelta) => void;
   'queue:edited': (delta: QueueEditedDelta) => void;
   'queue:removed': (delta: QueueRemovedDelta) => void;
+  'queue:supported': (delta: QueueSupportedDelta) => void;
   'queue:reordered': (delta: QueueReorderedDelta) => void;
   'queue:closedChanged': (delta: QueueClosedChangedDelta) => void;
   'speaker:advanced': (delta: SpeakerAdvancedDelta) => void;
@@ -930,6 +950,12 @@ export interface ClientToServerEvents {
    * entry; a chair can remove any entry.
    */
   'queue:remove': (payload: QueueRemovePayload) => void;
+
+  /**
+   * Give or withdraw a +1 on an EOM queue entry. Anyone but the entry's
+   * author can; entries that aren't EOM can't be +1'd.
+   */
+  'queue:support': (payload: QueueSupportPayload) => void;
 
   /**
    * Reorder a queue entry to a new position. Chair only. When the entry

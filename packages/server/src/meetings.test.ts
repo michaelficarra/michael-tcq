@@ -7,6 +7,7 @@ import {
   MAX_AGENDA_ENTRIES,
   MAX_QUEUE_ENTRIES,
   MAX_QUEUE_ENTRIES_PER_USER,
+  MAX_EOM_SUPPORTERS,
 } from '@tcq/shared';
 import {
   MeetingManager,
@@ -1051,6 +1052,45 @@ describe('MeetingManager', () => {
       expect(entry.eom).toBe(true);
     });
 
+    it("drops the entry's +1s when its topic text changes", () => {
+      const meeting = manager.create([testUser]);
+      const entry = manager.addQueueEntry(meeting.id, 'topic', 'Support (EOM)', testUser)!;
+      manager.setQueueEntrySupport(meeting.id, entry.id, otherUser, true);
+
+      manager.editQueueEntry(meeting.id, entry.id, { topic: 'Strong support (EOM)' });
+      expect(entry).not.toHaveProperty('supporters');
+    });
+
+    it("keeps the entry's +1s when its topic is saved unchanged", () => {
+      const meeting = manager.create([testUser]);
+      const entry = manager.addQueueEntry(meeting.id, 'topic', 'Support (EOM)', testUser)!;
+      manager.setQueueEntrySupport(meeting.id, entry.id, otherUser, true);
+
+      // The inline editor shows an EOM entry's topic followed by " (EOM)",
+      // so saving without changes sends this back.
+      manager.editQueueEntry(meeting.id, entry.id, { topic: 'Support (EOM)' });
+      expect(entry.supporters).toEqual([userKey(otherUser)]);
+    });
+
+    it("keeps the entry's +1s when only the type changes", () => {
+      const meeting = manager.create([testUser]);
+      const entry = manager.addQueueEntry(meeting.id, 'topic', 'Support (EOM)', testUser)!;
+      manager.setQueueEntrySupport(meeting.id, entry.id, otherUser, true);
+
+      manager.editQueueEntry(meeting.id, entry.id, { type: 'question' });
+      expect(entry.supporters).toEqual([userKey(otherUser)]);
+    });
+
+    it("drops the entry's +1s when the edit removes its EOM marker", () => {
+      const meeting = manager.create([testUser]);
+      const entry = manager.addQueueEntry(meeting.id, 'topic', 'Support (EOM)', testUser)!;
+      manager.setQueueEntrySupport(meeting.id, entry.id, otherUser, true);
+
+      manager.editQueueEntry(meeting.id, entry.id, { topic: 'Support' });
+      expect(entry).not.toHaveProperty('eom');
+      expect(entry).not.toHaveProperty('supporters');
+    });
+
     it('returns false for non-existent entry', () => {
       const meeting = manager.create([testUser]);
       expect(manager.editQueueEntry(meeting.id, 'no-such-id', { topic: 'X' })).toBe(false);
@@ -1058,6 +1098,70 @@ describe('MeetingManager', () => {
 
     it('returns false for non-existent meeting', () => {
       expect(manager.editQueueEntry('no-such-meeting', 'any', { topic: 'X' })).toBe(false);
+    });
+  });
+
+  describe('setQueueEntrySupport', () => {
+    const carol = githubUser({ id: 3, login: 'carol', name: 'Carol' });
+
+    it("adds a +1 to an EOM entry and records the supporter's user", () => {
+      const meeting = manager.create([testUser]);
+      const entry = manager.addQueueEntry(meeting.id, 'topic', 'Support (EOM)', testUser)!;
+
+      expect(manager.setQueueEntrySupport(meeting.id, entry.id, otherUser, true)).toEqual([userKey(otherUser)]);
+      expect(entry.supporters).toEqual([userKey(otherUser)]);
+      expect(meeting.users[userKey(otherUser)].handle).toBe('bob');
+    });
+
+    it('keeps +1s in the order they were given', () => {
+      const meeting = manager.create([testUser]);
+      const entry = manager.addQueueEntry(meeting.id, 'topic', 'Support (EOM)', testUser)!;
+
+      manager.setQueueEntrySupport(meeting.id, entry.id, otherUser, true);
+      manager.setQueueEntrySupport(meeting.id, entry.id, carol, true);
+      expect(entry.supporters).toEqual([userKey(otherUser), userKey(carol)]);
+    });
+
+    it("returns null and changes nothing when the user has already +1'd the entry", () => {
+      const meeting = manager.create([testUser]);
+      const entry = manager.addQueueEntry(meeting.id, 'topic', 'Support (EOM)', testUser)!;
+      manager.setQueueEntrySupport(meeting.id, entry.id, otherUser, true);
+
+      expect(manager.setQueueEntrySupport(meeting.id, entry.id, otherUser, true)).toBeNull();
+      expect(entry.supporters).toEqual([userKey(otherUser)]);
+    });
+
+    it('withdraws a +1, dropping the list once it is empty', () => {
+      const meeting = manager.create([testUser]);
+      const entry = manager.addQueueEntry(meeting.id, 'topic', 'Support (EOM)', testUser)!;
+      manager.setQueueEntrySupport(meeting.id, entry.id, otherUser, true);
+      manager.setQueueEntrySupport(meeting.id, entry.id, carol, true);
+
+      expect(manager.setQueueEntrySupport(meeting.id, entry.id, otherUser, false)).toEqual([userKey(carol)]);
+      expect(manager.setQueueEntrySupport(meeting.id, entry.id, carol, false)).toEqual([]);
+      expect(entry).not.toHaveProperty('supporters');
+    });
+
+    it('returns null when withdrawing a +1 the user never gave', () => {
+      const meeting = manager.create([testUser]);
+      const entry = manager.addQueueEntry(meeting.id, 'topic', 'Support (EOM)', testUser)!;
+
+      expect(manager.setQueueEntrySupport(meeting.id, entry.id, otherUser, false)).toBeNull();
+      expect(entry).not.toHaveProperty('supporters');
+    });
+
+    it("refuses a +1 on an entry that isn't EOM", () => {
+      const meeting = manager.create([testUser]);
+      const entry = manager.addQueueEntry(meeting.id, 'topic', 'Something to say', testUser)!;
+
+      expect(manager.setQueueEntrySupport(meeting.id, entry.id, otherUser, true)).toBeNull();
+      expect(entry).not.toHaveProperty('supporters');
+    });
+
+    it('returns null for a non-existent entry or meeting', () => {
+      const meeting = manager.create([testUser]);
+      expect(manager.setQueueEntrySupport(meeting.id, 'no-such-id', otherUser, true)).toBeNull();
+      expect(manager.setQueueEntrySupport('no-such-meeting', 'any', otherUser, true)).toBeNull();
     });
   });
 
@@ -1138,6 +1242,27 @@ describe('MeetingManager', () => {
 
       expect(speaker).toMatchObject({ topic: '+1 for Stage 1', eom: true });
       expect(meeting.current.topic).toMatchObject({ topic: '+1 for Stage 1', eom: true });
+    });
+
+    it("carries the entry's +1s to the current speaker and topic", () => {
+      const meeting = manager.create([testUser]);
+      const entry = manager.addQueueEntry(meeting.id, 'topic', '+1 for Stage 1 (EOM)', testUser)!;
+      manager.setQueueEntrySupport(meeting.id, entry.id, otherUser, true);
+
+      const speaker = manager.nextSpeaker(meeting.id);
+
+      expect(speaker!.supporters).toEqual([userKey(otherUser)]);
+      expect(meeting.current.topic!.supporters).toEqual([userKey(otherUser)]);
+    });
+
+    it('omits +1s from the current speaker and topic of an entry without any', () => {
+      const meeting = manager.create([testUser]);
+      manager.addQueueEntry(meeting.id, 'topic', '+1 for Stage 1 (EOM)', testUser);
+
+      manager.nextSpeaker(meeting.id);
+
+      expect(meeting.current.speaker).not.toHaveProperty('supporters');
+      expect(meeting.current.topic).not.toHaveProperty('supporters');
     });
 
     it('omits the EOM flag from the current speaker and topic of an unmarked entry', () => {
@@ -1842,6 +1967,40 @@ describe('MeetingManager limits', () => {
       expect(manager.capacityError(meetingId, { queueEntries: 1, queueOwner: userKey(otherUser) })).toBe(
         `You can have at most ${MAX_QUEUE_ENTRIES_PER_USER} entries in the queue`,
       );
+    });
+
+    it('caps +1s across the queue', () => {
+      const meeting = manager.get(meetingId)!;
+      const first = manager.addQueueEntry(meetingId, 'topic', 'Support (EOM)', testUser)!;
+      const second = manager.addQueueEntry(meetingId, 'topic', 'Also support (EOM)', testUser)!;
+      // Split the +1s across two entries, so the cap is shown to count the
+      // whole queue rather than one entry.
+      for (let i = 0; i < MAX_EOM_SUPPORTERS - 1; i++) {
+        const entry = i % 2 === 0 ? first : second;
+        manager.setQueueEntrySupport(meetingId, entry.id, githubUser({ id: 7000 + i, login: `s${i}` }), true);
+      }
+      expect(Object.keys(meeting.users).length).toBeGreaterThan(MAX_EOM_SUPPORTERS - 1);
+      expect(manager.capacityError(meetingId, { supporters: 1 })).toBeNull();
+
+      manager.setQueueEntrySupport(meetingId, first.id, githubUser({ id: 6999, login: 'last' }), true);
+      expect(manager.capacityError(meetingId, { supporters: 1 })).toBe(
+        `A meeting can hold at most ${MAX_EOM_SUPPORTERS.toLocaleString('en-US')} +1s at a time`,
+      );
+    });
+
+    it("counts the +1s held by the current topic group's speakers", () => {
+      const meeting = manager.get(meetingId)!;
+      meeting.current.topicSpeakers.push({
+        userId: userKey(testUser),
+        type: 'reply',
+        topic: 'Support',
+        eom: true,
+        supporters: Array.from({ length: MAX_EOM_SUPPORTERS }, (_, i) =>
+          userKey(githubUser({ id: 7000 + i, login: `s${i}` })),
+        ),
+        startTime: new Date().toISOString(),
+      });
+      expect(manager.capacityError(meetingId, { supporters: 1 })).toMatch(/at most/);
     });
 
     it('counts only people new to the meeting against the users limit', () => {

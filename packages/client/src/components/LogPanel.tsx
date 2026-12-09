@@ -14,6 +14,7 @@ import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useMeetingLog } from '../hooks/useMeetingLog.js';
 import { UserBadge } from './UserBadge.js';
 import { EomPill } from './EomPill.js';
+import { EomSupport } from './EomSupport.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { LocalisedText } from './LocalisedText.js';
 import { RelativeTime as SharedRelativeTime } from '../lib/RelativeTime.js';
@@ -65,6 +66,18 @@ function ParticipantList({ participantIds, users }: { participantIds: string[]; 
   );
 }
 
+// -- A logged speaker's +1s --
+
+/**
+ * The +1s an EOM speaker's entry had when it was advanced, after their
+ * badge. Read-only, and in the order they were given: the log is a record,
+ * so it doesn't single out the viewer.
+ */
+function LoggedSupport({ speaker, users }: { speaker: TopicSpeaker; users: Record<string, User> }) {
+  if (!speaker.eom) return null;
+  return <EomSupport supporters={speaker.supporters} users={users} viewerKey={null} className="shrink-0" />;
+}
+
 // -- Speaker row within a topic group --
 
 function SpeakerRow({ speaker, users }: { speaker: TopicSpeaker; users: Record<string, User> }) {
@@ -85,6 +98,7 @@ function SpeakerRow({ speaker, users }: { speaker: TopicSpeaker; users: Record<s
         size={18}
         className="text-sm text-stone-700 dark:text-stone-200 shrink-0"
       />
+      <LoggedSupport speaker={speaker} users={users} />
     </div>
   );
 }
@@ -205,6 +219,7 @@ function TopicDiscussedEntry({
             size={18}
             className="text-sm text-stone-700 dark:text-stone-200 shrink-0"
           />
+          <LoggedSupport speaker={speaker} users={users} />
         </div>
       </div>
     );
@@ -228,6 +243,7 @@ function TopicDiscussedEntry({
           size={18}
           className="text-sm text-stone-700 dark:text-stone-200 shrink-0"
         />
+        <LoggedSupport speaker={firstSpeaker} users={users} />
       </div>
       <div className="mt-1 space-y-0.5">
         {remainingSpeakers.map((s, i) => (
@@ -327,6 +343,7 @@ function CurrentTopicGroup({ speakers, users }: { speakers: TopicSpeaker[]; user
             size={18}
             className="text-sm text-stone-700 dark:text-stone-200 shrink-0"
           />
+          <LoggedSupport speaker={speaker} users={users} />
         </div>
       </div>
     );
@@ -349,6 +366,7 @@ function CurrentTopicGroup({ speakers, users }: { speakers: TopicSpeaker[]; user
           size={18}
           className="text-sm text-stone-700 dark:text-stone-200 shrink-0"
         />
+        <LoggedSupport speaker={speakers[0]} users={users} />
       </div>
       <div className="mt-1 space-y-0.5">
         {remainingSpeakers.map((s, i) => (
@@ -396,17 +414,23 @@ function formatTimestamp(iso: string): string {
     .replace(/\.\d{3}Z$/, ' UTC');
 }
 
+/** A speaker's +1s for the Markdown export, as " (+1: @alice, Bob Brown)", or empty when there are none. */
+function supportersSuffix(speaker: TopicSpeaker, users: Record<string, User>): string {
+  if (!speaker.supporters || speaker.supporters.length === 0) return '';
+  return ` (+1: ${speaker.supporters.map((key) => userName(users, key)).join(', ')})`;
+}
+
 function serialiseSpeakers(speakers: TopicSpeaker[], users: Record<string, User>): string {
   const lines: string[] = [];
   const first = speakers[0];
   const durationStr = first.duration !== undefined ? ` (${formatDuration(first.duration)})` : ' (ongoing)';
   lines.push(
-    `- **${QUEUE_ENTRY_LABELS[first.type]}:** ${withEomMarker(first.topic, first.eom)}${durationStr} — ${userName(users, first.userId)}`,
+    `- **${QUEUE_ENTRY_LABELS[first.type]}:** ${withEomMarker(first.topic, first.eom)}${durationStr} — ${userName(users, first.userId)}${supportersSuffix(first, users)}`,
   );
   for (const s of speakers.slice(1)) {
     const dur = s.duration !== undefined ? ` (${formatDuration(s.duration)})` : ' (ongoing)';
     lines.push(
-      `  - **${QUEUE_ENTRY_LABELS[s.type]}:** ${withEomMarker(s.topic, s.eom)}${dur} — ${userName(users, s.userId)}`,
+      `  - **${QUEUE_ENTRY_LABELS[s.type]}:** ${withEomMarker(s.topic, s.eom)}${dur} — ${userName(users, s.userId)}${supportersSuffix(s, users)}`,
     );
   }
   return lines.join('\n');

@@ -18,6 +18,8 @@ import {
   MAX_AGENDA_ENTRIES,
   MAX_QUEUE_ENTRIES,
   MAX_QUEUE_ENTRIES_PER_USER,
+  MAX_EOM_SUPPORTERS,
+  countSupporters,
   isAgendaItem,
   userKey,
   isLegacyMeeting,
@@ -133,6 +135,8 @@ export interface CapacityChange {
   queueOwner?: UserKey;
   /** Users about to be recorded in the meeting's `users` map. */
   users?: User[];
+  /** +1s about to be given to EOM entries (see `countSupporters`). */
+  supporters?: number;
 }
 
 /**
@@ -539,6 +543,10 @@ export class MeetingManager {
       if (Object.keys(meeting.users).length + newcomers.size > MAX_MEETING_USERS) {
         return `A meeting can involve at most ${MAX_MEETING_USERS.toLocaleString('en-US')} people`;
       }
+    }
+    const { supporters = 0 } = change;
+    if (supporters > 0 && countSupporters(meeting) + supporters > MAX_EOM_SUPPORTERS) {
+      return `A meeting can hold at most ${MAX_EOM_SUPPORTERS.toLocaleString('en-US')} +1s at a time`;
     }
     return null;
   }
@@ -1028,10 +1036,13 @@ export class MeetingManager {
    * Edit an existing queue entry. Only the provided fields are updated;
    * omitted fields are left unchanged. A new topic re-derives the entry's
    * `eom` flag from its markers, as `addQueueEntry` does, so removing the
-   * marker clears the flag; a type-only edit leaves the flag alone. If the
-   * entry was in the "pending initial-edit" state, that flag is cleared too
-   * — editing a pending entry's topic constitutes finalising the
-   * composition. Returns true if the entry was found and updated.
+   * marker clears the flag; a type-only edit leaves the flag alone. A new
+   * topic whose text differs from the old one drops the entry's +1s, which
+   * agreed with the old wording, as does one that stops the entry being
+   * EOM; saving the same text keeps them. If the entry was in the "pending
+   * initial-edit" state, that flag is cleared too — editing a pending
+   * entry's topic constitutes finalising the composition. Returns true if
+   * the entry was found and updated.
    */
   editQueueEntry(meetingId: string, entryId: string, updates: { topic?: string; type?: QueueEntryType }): boolean {
     const meeting = this.meetings.get(meetingId);
@@ -1042,6 +1053,7 @@ export class MeetingManager {
 
     if (updates.topic !== undefined) {
       const { topic, eom } = splitEomMarker(updates.topic);
+      if (topic !== entry.topic || !eom) delete entry.supporters;
       entry.topic = topic;
       if (eom) entry.eom = true;
       else delete entry.eom;
@@ -1119,11 +1131,14 @@ export class MeetingManager {
 
     const now = new Date().toISOString();
     const eom = entry.eom ? { eom: true } : {};
+    // A fresh copy for each holder, so none of them shares an array with another.
+    const supporters = () => (entry.supporters ? { supporters: [...entry.supporters] } : {});
     const speaker: CurrentSpeaker = {
       id: entryId,
       type: entry.type,
       topic: entry.topic,
       ...eom,
+      ...supporters(),
       userId: entry.userId,
       source: 'queue',
       startTime: now,
@@ -1138,6 +1153,7 @@ export class MeetingManager {
         userId: entry.userId,
         topic: entry.topic,
         ...eom,
+        ...supporters(),
         startTime: now,
       };
     }
@@ -1343,6 +1359,34 @@ export class MeetingManager {
     meeting.poll = undefined;
     this.markDirty(meetingId);
     return true;
+  }
+
+  /**
+   * Give (`supported`) or withdraw a user's +1 on an EOM queue entry. A new
+   * +1 goes after the earlier ones, and the list is dropped once the last
+   * is withdrawn. Callers check who may +1 the entry; this refuses only
+   * entries that aren't EOM, which can't hold +1s.
+   *
+   * Returns the entry's updated list of +1s, or null if nothing changed:
+   * the meeting or entry doesn't exist, the entry isn't EOM, or the user's
+   * +1 was already as asked.
+   */
+  setQueueEntrySupport(meetingId: string, entryId: string, user: User, supported: boolean): UserKey[] | null {
+    const meeting = this.meetings.get(meetingId);
+    const entry = meeting?.queue.entries[entryId];
+    if (!meeting || !entry?.eom) return null;
+
+    const key = userKey(user);
+    const current = entry.supporters ?? [];
+    if (current.includes(key) === supported) return null;
+
+    ensureUser(meeting, user);
+    const next = supported ? [...current, key] : current.filter((k) => k !== key);
+    if (next.length > 0) entry.supporters = next;
+    else delete entry.supporters;
+
+    this.markDirty(meetingId);
+    return next;
   }
 
   /**

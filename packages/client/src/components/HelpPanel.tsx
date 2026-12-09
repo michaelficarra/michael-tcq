@@ -93,7 +93,9 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
           If you want something on the record but don't need to speak, end your topic with <strong>EOM</strong> (end of
           message), as in "+1 for Stage 1 (EOM)". TCQ replaces the marker with an <EomPill /> label so the chair knows
-          to read your topic out and move on. Edit the entry and delete "(EOM)" if you change your mind.
+          to read your topic out and move on. Edit the entry and delete "(EOM)" if you change your mind. If someone
+          else's EOM entry already says what you would, press 👍 beside their name to +1 it rather than queuing the same
+          thing; your avatar joins the others who agree. Editing an entry's text clears its +1s.
         </p>
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
           While no agenda item is being discussed — before the meeting starts, and once it has concluded —{' '}

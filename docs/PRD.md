@@ -81,6 +81,8 @@ Anywhere a user's name is shown, hovering it reveals a tooltip with the most rec
 - a Google or Microsoft user's email (the UPN for Microsoft) (e.g. `someone@gmail.com · google`, `ada@contoso.com · microsoft`), since their account ids are opaque identifiers that mean nothing to a human — falling back to that id only when no email is known;
 - and otherwise the bare account identifier (e.g. `0000-0002-1825-0097 · orcid`).
 
+Where an avatar is shown without a name beside it, as among an EOM entry's +1s, hovering it shows the person's display name followed by this tooltip in parentheses (e.g. `Ada Lovelace (@ada · github)`).
+
 Note a Google or Microsoft user's email is therefore visible to other participants who hover their badge.
 
 ### Known-Users Cache
@@ -395,6 +397,18 @@ Wherever an EOM entry's topic appears — in the queue, as the current speaker o
 
 Wherever an EOM entry is written out as text — **Copy Queue**, an agenda item's remaining-queue snapshot in the Log, and the Log's Markdown export — its topic ends with " (EOM)". Restore Queue recognises that marker, so a copied EOM entry is restored as an EOM entry.
 
+### +1s on EOM Entries
+
+An EOM entry's topic often says exactly what others would. Rather than queue the same thing again, anyone but the entry's author can **+1** it, putting their agreement on the record alongside the author's. Entries that aren't EOM can't be +1'd, since that would presume what their author is going to say.
+
+On an EOM entry in the queue, the line with the author's name continues with a 👍 button and the avatars of everyone who has +1'd the entry. Pressing the button gives the viewer's +1; pressing it again withdraws it. The button reads "👍 +1", dashed and greyed, while nobody has +1'd the entry, shows a plain 👍 once someone has, and takes the highlight of a selected poll reaction once the viewer has. The author sees the avatars but no button.
+
+The avatars appear in the order the +1s were given, except that the viewer's own comes first, ringed in teal like the border of their own entries. At most four are shown; the rest are summarised as "+N", which names them on hover. The avatars overlap, and hovering the stack spreads them apart so each can be seen whole. An avatar has no name beside it, so hovering one shows the person's name followed by their identifier in parentheses (see **Disambiguation Tooltip**).
+
+Any change to an entry's topic text clears its +1s, since they agreed with the old wording, as does an edit that makes it an ordinary entry. Saving the topic unchanged keeps them, as do type cycling and reordering. Copy Queue doesn't record +1s, so a restored entry starts with none.
+
+When the chair advances to a +1'd entry, its +1s go with it. The Speaking section, and the Topic section while others respond to it, show them after the author's name, so the chair can read them out; from then on they can no longer be given or withdrawn. The Log tab records them the same way, and the Markdown export lists them after the speaker's name as " (+1: …)", naming each person as it names speakers.
+
 ### Saved Topics
 
 Beside the entry-type buttons sits a "Saved topics" button — a recycle emoji (♻️) with a downward-pointing triangle indicating it opens a dropdown. The dropdown lists the user's saved queue topics (each prefixed with the emoji of its configured priority and truncated with ellipsis to fit, with the full text on hover; a saved topic with an EOM marker shows the **EOM** label in place of the marker, see **EOM Entries**) followed by an **Edit saved topics…** entry. Clicking a saved topic immediately adds an entry to the queue with the chosen text as its topic, at the saved topic's **configured priority** (one of New Topic, Reply, Clarifying Question, or Point of Order), skipping the composing state entirely — the entry appears as a finished entry on every viewer's screen the moment the server processes it, with no typing indicator and no inline editor on the author's side.
@@ -414,6 +428,7 @@ Each queue entry shows:
 - An **EOM** label, for EOM entries (see **EOM Entries**)
 - Topic description
 - Speaker name, organisation, and avatar
+- For EOM entries, a 👍 button and the avatars of those who have +1'd the entry (see **+1s on EOM Entries**)
 
 The user's own queue entries are visually distinguished with a coloured left border. Chairs see a drag handle (⠿) to the left of each entry for reordering. Participants see a drag handle on their own entries. Edit and delete buttons appear on the right side: chairs see them on all entries, participants see them on their own entries only.
 
@@ -583,7 +598,7 @@ The Log tab shows log entries in reverse chronological order (most recent first)
 
 ### Export
 
-The **Export** button downloads a Markdown file (named `{meeting-id}-{epoch-seconds}.md`) containing the full meeting log in chronological order (oldest events first). Agenda items are rendered as headings, speaker topics as nested lists with entry types in bold (an EOM speaker's topic ending with "(EOM)"), and poll results as lists. All timestamps are UTC. The file ends with a **Participants** summary table listing every user who has joined the meeting via a socket connection, sorted by total speaking time (descending); attendees who joined but never spoke are included with a duration of `0s`. The button is hidden when the log is empty and in presentation mode.
+The **Export** button downloads a Markdown file (named `{meeting-id}-{epoch-seconds}.md`) containing the full meeting log in chronological order (oldest events first). Agenda items are rendered as headings, speaker topics as nested lists with entry types in bold (an EOM speaker's topic ending with "(EOM)", and any +1s listed after the speaker's name), and poll results as lists. All timestamps are UTC. The file ends with a **Participants** summary table listing every user who has joined the meeting via a socket connection, sorted by total speaking time (descending); attendees who joined but never spoke are included with a duration of `0s`. The button is hidden when the log is empty and in presentation mode.
 
 ## Admin Tools
 
@@ -677,8 +692,8 @@ Pressing `f` toggles presentation mode. In presentation mode:
 
 - The browser enters fullscreen.
 - The navigation bar is hidden.
-- All interactive controls are hidden: forms, entry type buttons, drag handles, edit/delete buttons, and chair action buttons.
-- The queue content, current speaker, current topic, agenda items, and poll reactions remain visible.
+- All interactive controls are hidden: forms, entry type buttons, drag handles, edit/delete buttons, chair action buttons, and the 👍 button of any EOM entry nobody has +1'd.
+- The queue content, current speaker, current topic, agenda items, poll reactions, and +1s on EOM entries remain visible.
 
 Pressing `f` again (or exiting fullscreen via the browser) returns to normal mode.
 
@@ -710,7 +725,7 @@ Form fields with constraints (required text fields, the numeric estimate/capacit
 All meeting state changes are broadcast to all connected participants in real time. This includes:
 
 - Agenda item additions, edits, deletions, and reordering
-- Queue additions, edits, deletions, and reordering
+- Queue additions, edits, deletions, reordering, and +1s
 - Current speaker and current topic changes
 - Agenda item advancement
 - Poll state, options, and reactions
@@ -728,7 +743,7 @@ If the deployed server version changes while a participant is in a meeting — f
 
 ## Persistence
 
-Meeting state is persisted and survives server restarts. Meetings are automatically deleted 90 days after anyone last interacted with them. Creating a meeting counts as an interaction, as does every change to it: adding, editing, removing, or reordering agenda items, sessions, and queue entries; editing the chairs or the agenda prologue and epilogue; opening or closing the queue; advancing the speaker or the agenda; starting, stopping, or reacting to a poll; requesting a poll or withdrawing or dismissing a request; and importing an agenda. Opening, viewing, or leaving a meeting does not count, so a meeting that people only look at is still deleted 90 days after its last change.
+Meeting state is persisted and survives server restarts. Meetings are automatically deleted 90 days after anyone last interacted with them. Creating a meeting counts as an interaction, as does every change to it: adding, editing, removing, or reordering agenda items, sessions, and queue entries; giving or withdrawing a +1 on an EOM entry; editing the chairs or the agenda prologue and epilogue; opening or closing the queue; advancing the speaker or the agenda; starting, stopping, or reacting to a poll; requesting a poll or withdrawing or dismissing a request; and importing an agenda. Opening, viewing, or leaving a meeting does not count, so a meeting that people only look at is still deleted 90 days after its last change.
 
 The meeting log is permanent and cannot be edited or deleted during the meeting's lifetime. It is available to all connected participants and updated in real time.
 
@@ -779,6 +794,7 @@ These apply to everyone, admins included:
 - **People:** at most 2,000 people recorded in a meeting by naming them as chairs or presenters, or by restoring queue entries on their behalf. Joining a meeting is never refused.
 - **Log:** at most 15,000 entries. Later events are not logged.
 - **Remaining queue:** the queue recorded in the log when the agenda advances lists at most 100 entries, followed by a line saying how many more there were.
-- **Size:** once a meeting holds about 800 KB of content, actions that add content — adding or editing agenda items, sessions, queue entries, polls, the prologue or epilogue, and recording a conclusion — are refused with a toast asking the chair to delete content to make room. Deleting, reordering, advancing (without a conclusion), and reacting to polls keep working, so the meeting can always continue and be cleaned up.
+- **+1s:** at most 1,000 at a time, counted across the queue and the speakers of the topic under discussion. Once a meeting holds that many, the 👍 buttons for giving one are disabled; withdrawing one still works.
+- **Size:** once a meeting holds about 800 KB of content, actions that add content — adding or editing agenda items, sessions, queue entries, polls, the prologue or epilogue, giving a +1, and recording a conclusion — are refused with a toast asking the chair to delete content to make room. Deleting, reordering, advancing (without a conclusion), withdrawing a +1, and reacting to polls keep working, so the meeting can always continue and be cleaned up.
 
 A refused action shows its reason as a toast, or, for agenda imports, as the import's inline error.
