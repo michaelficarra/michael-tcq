@@ -279,10 +279,11 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
             speaking before advancing again.
           </p>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
-            You can drag queue entries to reorder them manually. When an entry is moved, its type adjusts to stay
-            consistent with the priority ordering of its neighbours, so an entry dropped among another type's entries
-            joins them; while you drag, the entry shows the type it would take. From any entry's ⋯ button you can also
-            change its type to any that keeps the queue in priority order, and edit or delete it.
+            You can drag queue entries to reorder them manually. An entry takes the type of the group it's dropped into,
+            and which side of a group header you drop it on decides which group that is: a New Topic dropped just above
+            the New Topics header, after the Replies, becomes a Reply, and just below it stays a New Topic. While you
+            drag, the entry shows the type it would take. From any entry's ⋯ button you can also change it to any type,
+            which moves it as little as it must to keep the queue in priority order, and edit or delete it.
           </p>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
             Count-up timers are shown for the current agenda item, current topic, and current speaker. The agenda item

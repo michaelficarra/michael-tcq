@@ -1017,6 +1017,29 @@ describe('MeetingManager', () => {
       expect(meeting.queue.entries[meeting.queue.orderedIds[0]].type).toBe('question');
     });
 
+    it('moves a promoted entry up to the end of its new group', () => {
+      const meeting = manager.create([testUser]);
+      const q = manager.addQueueEntry(meeting.id, 'question', 'Q', testUser)!;
+      const r = manager.addQueueEntry(meeting.id, 'reply', 'R', testUser)!;
+      const t1 = manager.addQueueEntry(meeting.id, 'topic', 'T1', testUser)!;
+      const t2 = manager.addQueueEntry(meeting.id, 'topic', 'T2', testUser)!;
+
+      manager.editQueueEntry(meeting.id, t2.id, { type: 'question' });
+      expect(meeting.queue.orderedIds).toEqual([q.id, t2.id, r.id, t1.id]);
+      expect(meeting.queue.entries[t2.id].type).toBe('question');
+    });
+
+    it('moves a demoted entry down to the start of its new group', () => {
+      const meeting = manager.create([testUser]);
+      const q1 = manager.addQueueEntry(meeting.id, 'question', 'Q1', testUser)!;
+      const q2 = manager.addQueueEntry(meeting.id, 'question', 'Q2', testUser)!;
+      const r = manager.addQueueEntry(meeting.id, 'reply', 'R', testUser)!;
+      const t = manager.addQueueEntry(meeting.id, 'topic', 'T', testUser)!;
+
+      manager.editQueueEntry(meeting.id, q1.id, { type: 'topic' });
+      expect(meeting.queue.orderedIds).toEqual([q2.id, r.id, q1.id, t.id]);
+    });
+
     it('leaves unchanged fields alone', () => {
       const meeting = manager.create([testUser]);
       const entry = manager.addQueueEntry(meeting.id, 'topic', 'Keep me', testUser)!;
@@ -1325,7 +1348,7 @@ describe('MeetingManager', () => {
       const c = manager.addQueueEntry(meeting.id, 'topic', 'C', testUser)!;
 
       // Move C to the beginning
-      const result = manager.reorderQueueEntry(meeting.id, c.id, null);
+      const result = manager.reorderQueueEntry(meeting.id, c.id, null, 'topic');
       expect(result).toBe(true);
       expect(meeting.queue.orderedIds.map((id) => meeting.queue.entries[id].topic)).toEqual(['C', 'A', 'B']);
     });
@@ -1337,156 +1360,37 @@ describe('MeetingManager', () => {
       const c = manager.addQueueEntry(meeting.id, 'topic', 'C', testUser)!;
 
       // Move A to after C (to the end)
-      const result = manager.reorderQueueEntry(meeting.id, a.id, c.id);
+      const result = manager.reorderQueueEntry(meeting.id, a.id, c.id, 'topic');
       expect(result).toBe(true);
       expect(meeting.queue.orderedIds.map((id) => meeting.queue.entries[id].topic)).toEqual(['B', 'C', 'A']);
     });
 
-    // -- Type changes based on direction --
+    // -- The type the entry takes --
 
-    it('moving down: adopts the lowest priority of items above', () => {
-      const meeting = manager.create([testUser]);
-      // Queue: POO, Question, Topic
-      const poo = manager.addQueueEntry(meeting.id, 'point-of-order', 'POO', testUser)!;
-      manager.addQueueEntry(meeting.id, 'question', 'Q', testUser);
-      const t = manager.addQueueEntry(meeting.id, 'topic', 'T', testUser)!;
+    it('gives the entry the type it is dropped as, which can differ at the same place', () => {
+      // [R, T1, T2]: T2 moved to just after R can end the Replies or start
+      // the New Topics, depending on which side of the header it was dropped.
+      for (const type of ['reply', 'topic'] as const) {
+        const meeting = manager.create([testUser]);
+        const r = manager.addQueueEntry(meeting.id, 'reply', 'R', testUser)!;
+        const t1 = manager.addQueueEntry(meeting.id, 'topic', 'T1', testUser)!;
+        const t2 = manager.addQueueEntry(meeting.id, 'topic', 'T2', testUser)!;
 
-      // Move POO after Topic (to the end, moving down)
-      // Items above new position: Q, T — lowest priority is T (topic)
-      manager.reorderQueueEntry(meeting.id, poo.id, t.id);
-
-      expect(meeting.queue.orderedIds[2]).toBe(poo.id);
-      expect(meeting.queue.entries[meeting.queue.orderedIds[2]].type).toBe('topic');
+        expect(manager.reorderQueueEntry(meeting.id, t2.id, r.id, type)).toBe(true);
+        expect(meeting.queue.orderedIds).toEqual([r.id, t2.id, t1.id]);
+        expect(meeting.queue.entries[t2.id].type).toBe(type);
+      }
     });
 
-    it('moving down: adopts type of the single item above', () => {
+    it("refuses a type that doesn't fit where the entry lands, leaving the queue as it was", () => {
       const meeting = manager.create([testUser]);
-      // Queue: POO, Question
-      const poo = manager.addQueueEntry(meeting.id, 'point-of-order', 'POO', testUser)!;
       const q = manager.addQueueEntry(meeting.id, 'question', 'Q', testUser)!;
-
-      // Move POO after Question (moving down)
-      // Items above: Q — lowest priority is question
-      manager.reorderQueueEntry(meeting.id, poo.id, q.id);
-
-      expect(meeting.queue.orderedIds[1]).toBe(poo.id);
-      expect(meeting.queue.entries[meeting.queue.orderedIds[1]].type).toBe('question');
-    });
-
-    it('moving up: adopts the highest priority of items below', () => {
-      const meeting = manager.create([testUser]);
-      // Queue: POO, Question, Topic
-      manager.addQueueEntry(meeting.id, 'point-of-order', 'POO', testUser);
-      manager.addQueueEntry(meeting.id, 'question', 'Q', testUser);
       const t = manager.addQueueEntry(meeting.id, 'topic', 'T', testUser)!;
 
-      // Move Topic to the beginning (moving up)
-      // Items below new position: POO, Q — highest priority is POO (point-of-order)
-      manager.reorderQueueEntry(meeting.id, t.id, null);
-
-      expect(meeting.queue.orderedIds[0]).toBe(t.id);
-      expect(meeting.queue.entries[meeting.queue.orderedIds[0]].type).toBe('point-of-order');
-    });
-
-    it('moving up: adopts type of the single item below', () => {
-      const meeting = manager.create([testUser]);
-      // Queue: Question, Topic
-      manager.addQueueEntry(meeting.id, 'question', 'Q', testUser);
-      const t = manager.addQueueEntry(meeting.id, 'topic', 'T', testUser)!;
-
-      // Move Topic before Question (moving up)
-      // Items below: Q — highest priority is question
-      manager.reorderQueueEntry(meeting.id, t.id, null);
-
-      expect(meeting.queue.orderedIds[0]).toBe(t.id);
-      expect(meeting.queue.entries[meeting.queue.orderedIds[0]].type).toBe('question');
-    });
-
-    it('moving down past mixed types: adopts the lowest priority above', () => {
-      const meeting = manager.create([testUser]);
-      // Build a manually out-of-order queue: POO, Topic, Question
-      // (can't use addQueueEntry since it auto-sorts by priority)
-      const testUserKey = ensureUser(meeting, testUser);
-      meeting.queue.entries['poo'] = { id: 'poo', type: 'point-of-order', topic: 'POO', userId: testUserKey };
-      meeting.queue.entries['t'] = { id: 't', type: 'topic', topic: 'T', userId: testUserKey };
-      meeting.queue.entries['q'] = { id: 'q', type: 'question', topic: 'Q', userId: testUserKey };
-      meeting.queue.orderedIds = ['poo', 't', 'q'];
-
-      // Move POO after Q (to the end, moving down)
-      // Items above: T, Q — lowest priority is T (topic, priority 3)
-      manager.reorderQueueEntry(meeting.id, 'poo', 'q');
-
-      expect(meeting.queue.orderedIds[2]).toBe('poo');
-      expect(meeting.queue.entries[meeting.queue.orderedIds[2]].type).toBe('topic');
-    });
-
-    it('moving up past mixed types: adopts the highest priority at or below', () => {
-      const meeting = manager.create([testUser]);
-      // Build a manually out-of-order queue: Question, Topic, POO
-      const testUserKey = ensureUser(meeting, testUser);
-      meeting.queue.entries['q'] = { id: 'q', type: 'question', topic: 'Q', userId: testUserKey };
-      meeting.queue.entries['t'] = { id: 't', type: 'topic', topic: 'T', userId: testUserKey };
-      meeting.queue.entries['poo'] = { id: 'poo', type: 'point-of-order', topic: 'POO', userId: testUserKey };
-      meeting.queue.orderedIds = ['q', 't', 'poo'];
-
-      // Move POO to the beginning (moving up)
-      // Items at and below index 0 (including POO itself): POO, Q, T
-      // Highest priority is POO itself (point-of-order, priority 0)
-      manager.reorderQueueEntry(meeting.id, 'poo', null);
-
-      expect(meeting.queue.orderedIds[0]).toBe('poo');
-      expect(meeting.queue.entries[meeting.queue.orderedIds[0]].type).toBe('point-of-order');
-    });
-
-    it('moving up: topic moving above questions becomes question', () => {
-      const meeting = manager.create([testUser]);
-      // Queue: Question, Topic (auto-sorted by addQueueEntry)
-      manager.addQueueEntry(meeting.id, 'question', 'Q', testUser);
-      const t = manager.addQueueEntry(meeting.id, 'topic', 'T', testUser)!;
-
-      // Move Topic to the beginning (moving up)
-      // Items at and below index 0 (including T itself): T, Q
-      // Highest priority is Q (question, priority 1)
-      manager.reorderQueueEntry(meeting.id, t.id, null);
-
-      expect(meeting.queue.orderedIds[0]).toBe(t.id);
-      expect(meeting.queue.entries[meeting.queue.orderedIds[0]].type).toBe('question');
-    });
-
-    it('moving down: includes itself in the "above" set', () => {
-      const meeting = manager.create([testUser]);
-      // Queue: Topic, Question — topic has lower priority than question
-      const t = manager.addQueueEntry(meeting.id, 'topic', 'T', testUser)!;
-      // addQueueEntry sorts by priority, so question goes before topic
-      const q = manager.addQueueEntry(meeting.id, 'question', 'Q', testUser)!;
-      // Actual queue: [Q, T]
-
-      // Move Q after T (moving down)
-      // Items at and above (including Q itself): Q, T — lowest priority is T (topic)
-      // But wait, Q is being moved, so after removal and reinsertion:
-      // Remove Q → [T], insert after T → [T, Q]
-      // Items at and above index 1: [T, Q] — lowest priority is topic
-      manager.reorderQueueEntry(meeting.id, q.id, t.id);
-
-      expect(meeting.queue.orderedIds[1]).toBe(q.id);
-      expect(meeting.queue.entries[meeting.queue.orderedIds[1]].type).toBe('topic');
-    });
-
-    it('moving up: includes itself in the "below" set', () => {
-      const meeting = manager.create([testUser]);
-      // Build queue: Question, Point-of-order (out of order)
-      const testUserKey = ensureUser(meeting, testUser);
-      meeting.queue.entries['q'] = { id: 'q', type: 'question', topic: 'Q', userId: testUserKey };
-      meeting.queue.entries['poo'] = { id: 'poo', type: 'point-of-order', topic: 'POO', userId: testUserKey };
-      meeting.queue.orderedIds = ['q', 'poo'];
-
-      // Move POO to beginning (moving up)
-      // Items at and below index 0: [POO, Q]
-      // POO's own type (point-of-order, priority 0) is the highest priority
-      manager.reorderQueueEntry(meeting.id, 'poo', null);
-
-      expect(meeting.queue.orderedIds[0]).toBe('poo');
-      expect(meeting.queue.entries[meeting.queue.orderedIds[0]].type).toBe('point-of-order');
+      // A New Topic can't go above a Clarifying Question.
+      expect(manager.reorderQueueEntry(meeting.id, t.id, null, 'topic')).toBe(false);
+      expect(meeting.queue.orderedIds).toEqual([q.id, t.id]);
+      expect(meeting.queue.entries[t.id].type).toBe('topic');
     });
 
     it('keeps original type when entry is alone in the queue', () => {
@@ -1494,7 +1398,7 @@ describe('MeetingManager', () => {
       const entry = manager.addQueueEntry(meeting.id, 'question', 'Solo', testUser)!;
 
       // Moving the only entry to the beginning is a no-op but should succeed
-      const result = manager.reorderQueueEntry(meeting.id, entry.id, null);
+      const result = manager.reorderQueueEntry(meeting.id, entry.id, null, 'question');
       expect(result).toBe(true);
       expect(meeting.queue.entries[meeting.queue.orderedIds[0]].type).toBe('question');
     });
@@ -1502,19 +1406,19 @@ describe('MeetingManager', () => {
     it('returns false for non-existent entry', () => {
       const meeting = manager.create([testUser]);
       manager.addQueueEntry(meeting.id, 'topic', 'A', testUser);
-      expect(manager.reorderQueueEntry(meeting.id, 'no-such-id', null)).toBe(false);
+      expect(manager.reorderQueueEntry(meeting.id, 'no-such-id', null, 'topic')).toBe(false);
     });
 
     it('returns false for non-existent afterId', () => {
       const meeting = manager.create([testUser]);
       const a = manager.addQueueEntry(meeting.id, 'topic', 'A', testUser)!;
-      expect(manager.reorderQueueEntry(meeting.id, a.id, 'no-such-id')).toBe(false);
+      expect(manager.reorderQueueEntry(meeting.id, a.id, 'no-such-id', 'topic')).toBe(false);
       // Entry should be back in its original position
       expect(meeting.queue.orderedIds[0]).toBe(a.id);
     });
 
     it('returns false for non-existent meeting', () => {
-      expect(manager.reorderQueueEntry('no-such-meeting', 'any', null)).toBe(false);
+      expect(manager.reorderQueueEntry('no-such-meeting', 'any', null, 'topic')).toBe(false);
     });
   });
 

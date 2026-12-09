@@ -1,9 +1,10 @@
 /**
  * A queue entry's actions, behind a ⋯ button at the end of its row: Edit,
- * the types a chair may change it to, and Delete. One menu instead of a row
- * of text buttons keeps a long queue quiet, and lists the type change as an
- * explicit choice of named types rather than a click on the type label that
- * cycles through them.
+ * the types a chair may change it to (its own type among them, checked but
+ * disabled, so the list reads the same for every entry), and Delete. One
+ * menu instead of a row of text buttons keeps a long queue quiet, and lists
+ * the type change as an explicit choice of named types rather than a click
+ * on the type label that cycles through them.
  *
  * The menu is a native `popover="auto"` (see `usePopover`), placed beside
  * its button by `useMenuPlacement`, like the saved-topics menu.
@@ -19,7 +20,7 @@ import { usePopover } from '../hooks/usePopover.js';
 interface QueueEntryMenuProps {
   /** The entry's topic as plain text, for the button's and menu's labels. */
   topic: string;
-  /** The entry's current type, checked among `types`. */
+  /** The entry's current type, checked, and disabled, among `types`. */
   type: QueueEntryType;
   /** Show Edit. */
   canEdit: boolean;
@@ -35,8 +36,9 @@ interface QueueEntryMenuProps {
   onChangeType: (type: QueueEntryType) => void;
 }
 
-const ITEM_CLASSES = `flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors cursor-pointer
-  hover:bg-stone-100 dark:hover:bg-stone-700 focus:outline-none focus-visible:bg-stone-100 dark:focus-visible:bg-stone-700`;
+const ITEM_CLASSES = `flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors
+  enabled:cursor-pointer enabled:hover:bg-stone-100 dark:enabled:hover:bg-stone-700 disabled:cursor-not-allowed
+  disabled:opacity-50 focus:outline-none focus-visible:bg-stone-100 dark:focus-visible:bg-stone-700`;
 
 export function QueueEntryMenu({
   topic,
@@ -121,19 +123,25 @@ export function QueueEntryMenu({
               >
                 Change type
               </p>
-              {types.map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={option === type}
-                  className={`${ITEM_CLASSES} ${option === type ? 'font-semibold' : ''}`}
-                  onClick={() => choose(() => option !== type && onChangeType(option))}
-                >
-                  <EntryTypeIcon type={option} />
-                  {QUEUE_ENTRY_LABELS[option]}
-                </button>
-              ))}
+              {types.map((option) => {
+                const current = option === type;
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={current}
+                    disabled={current}
+                    aria-disabled={current}
+                    title={current ? `The entry is already a ${QUEUE_ENTRY_LABELS[option]}` : undefined}
+                    className={`${ITEM_CLASSES} ${current ? 'font-semibold' : ''}`}
+                    onClick={() => choose(() => onChangeType(option))}
+                  >
+                    <EntryTypeIcon type={option} />
+                    {QUEUE_ENTRY_LABELS[option]}
+                  </button>
+                );
+              })}
             </div>
           )}
           {canDelete && (

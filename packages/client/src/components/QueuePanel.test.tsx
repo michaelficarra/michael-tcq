@@ -23,7 +23,7 @@ import { QueuePanel } from './QueuePanel.js';
 import { formatLocalDateTime } from '../lib/timeFormat.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
-import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
+import { makeMeeting as buildMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 
 const chairUser: User = {
@@ -747,10 +747,11 @@ describe('QueuePanel', () => {
     expect(within(menu).queryByRole('menuitemradio')).not.toBeInTheDocument();
   });
 
-  it('offers chairs Edit, every legal type, and Delete on anyone’s entry', () => {
+  it('offers chairs Edit, every type, and Delete on anyone’s entry', () => {
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser, 'github:bob': otherUser },
       chairIds: ['github:alice'],
+      current: RUNNING_CURRENT,
       queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'Other entry', userId: 'github:bob' } }, ['q1']),
     });
     renderQueue(meeting, chairUser);
@@ -760,17 +761,19 @@ describe('QueuePanel', () => {
         .getAllByRole('menuitem')
         .map((i) => i.textContent),
     ).toEqual(['Edit', 'Delete']);
-    // A lone entry may take any type. They're listed in priority order, as
-    // the queue's groups are, with the entry's own type checked.
+    // Listed in priority order, as the queue's groups are, with the entry's
+    // own type checked, and disabled, as there's no changing to it.
     const types = within(menu).getAllByRole('menuitemradio');
     expect(types.map((i) => i.textContent)).toEqual(['Point of Order', 'Clarifying Question', 'Reply', 'New Topic']);
     expect(types.map((i) => i.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false', 'true']);
+    expect(types.map((i) => (i as HTMLButtonElement).disabled)).toEqual([false, false, false, true]);
   });
 
-  it('offers a chair only the types legal at an entry’s position', () => {
+  it('offers a chair every type wherever the entry is, as the entry moves to fit its new type', () => {
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser, 'github:bob': otherUser },
       chairIds: ['github:alice'],
+      current: RUNNING_CURRENT,
       queue: queueOf(
         {
           q1: { id: 'q1', type: 'question', topic: 'Above', userId: 'github:bob' },
@@ -786,7 +789,17 @@ describe('QueuePanel', () => {
       within(menu)
         .getAllByRole('menuitemradio')
         .map((i) => i.textContent),
-    ).toEqual(['Clarifying Question', 'Reply', 'New Topic']);
+    ).toEqual(['Point of Order', 'Clarifying Question', 'Reply', 'New Topic']);
+  });
+
+  it('offers no type change while no agenda item is current, when only a Point of Order may be queued', () => {
+    const meeting = makeMeeting({
+      users: { 'github:alice': chairUser, 'github:bob': otherUser },
+      chairIds: ['github:alice'],
+      queue: queueOf({ p1: { id: 'p1', type: 'point-of-order', topic: 'Early', userId: 'github:bob' } }, ['p1']),
+    });
+    renderQueue(meeting, chairUser);
+    expect(within(openEntryMenu('Early')).queryByRole('menuitemradio')).not.toBeInTheDocument();
   });
 
   it('emits queue:edit with the chosen type, and closes the menu', () => {
@@ -794,6 +807,7 @@ describe('QueuePanel', () => {
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser, 'github:bob': otherUser },
       chairIds: ['github:alice'],
+      current: RUNNING_CURRENT,
       queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'Retype me', userId: 'github:bob' } }, ['q1']),
     });
     renderQueue(meeting, chairUser, { emit } as unknown as TypedSocket);
@@ -803,16 +817,17 @@ describe('QueuePanel', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
-  it('emits nothing when a chair picks the type an entry already has', () => {
-    const emit = vi.fn();
+  it("doesn't let a chair pick the type an entry already has, and says why", () => {
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser, 'github:bob': otherUser },
       chairIds: ['github:alice'],
+      current: RUNNING_CURRENT,
       queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'Same type', userId: 'github:bob' } }, ['q1']),
     });
-    renderQueue(meeting, chairUser, { emit } as unknown as TypedSocket);
-    fireEvent.click(within(openEntryMenu('Same type')).getByRole('menuitemradio', { name: 'New Topic' }));
-    expect(emit).not.toHaveBeenCalled();
+    renderQueue(meeting, chairUser);
+    const current = within(openEntryMenu('Same type')).getByRole('menuitemradio', { name: 'New Topic' });
+    expect(current).toBeDisabled();
+    expect(current).toHaveAttribute('title', 'The entry is already a New Topic');
   });
 
   it('gives non-chairs no menu on other people’s entries', () => {

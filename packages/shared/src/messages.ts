@@ -144,13 +144,16 @@ export type QueueRemovedDelta = DeltaEnvelope & { id: string };
 export type QueueSupportedDelta = DeltaEnvelope & { id: string; supporters: UserKey[] };
 
 /**
- * Payload for `queue:reordered`. `updatedEntries` carries any entries
- * whose `type` changed because the reorder crossed a priority boundary
- * (see `MeetingManager.reorderQueueEntry`).
+ * Payload for `queue:reordered`: the queue's new order. `updatedEntries`
+ * replaces any entries whose type changed with the move: one dropped as
+ * another type (see `MeetingManager.reorderQueueEntry`), or one a chair
+ * retyped that moved to keep the queue in priority order (see
+ * `MeetingManager.editQueueEntry`). Replacing, rather than patching, the
+ * entry carries fields the change cleared, such as `pending`.
  */
 export type QueueReorderedDelta = DeltaEnvelope & {
   orderedIds: string[];
-  updatedEntries?: Record<string, Partial<QueueEntry>>;
+  updatedEntries?: Record<string, QueueEntry>;
 };
 
 /** Payload for `queue:closedChanged`. */
@@ -552,13 +555,18 @@ export const QueueSetClosedPayloadSchema = z.object({
 export type QueueSetClosedPayload = z.infer<typeof QueueSetClosedPayloadSchema>;
 
 /**
- * Payload for reordering a queue entry. Chair (or self, downward-only) only.
- * When an entry crosses a type priority boundary the handler rewrites its
- * type to match its new neighbours.
+ * Payload for reordering a queue entry: move it to just after `afterId`
+ * (or to the top when null), as an entry of `type`. The type travels with
+ * the move because the same place can take two: an entry dropped between a
+ * run of Replies and a run of New Topics ends the Replies if it was dropped
+ * above the New Topics header, or starts the New Topics if below it. Chairs
+ * may move any entry; participants only their own, within the limits of
+ * `queueMoveError`.
  */
 export const QueueReorderPayloadSchema = z.object({
   id: z.string(),
   afterId: z.string().nullable(),
+  type: QueueEntryTypeSchema,
 });
 export type QueueReorderPayload = z.infer<typeof QueueReorderPayloadSchema>;
 

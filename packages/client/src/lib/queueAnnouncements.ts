@@ -2,35 +2,33 @@
  * What screen readers hear while a queue entry is dragged. dnd-kit's
  * default announcements name items by id, which for queue entries is a
  * UUID; these name the entry by position, type, and topic instead. They
- * also say when a move would change the entry's type, which sighted users
+ * also say when a drop would change the entry's type, which sighted users
  * see from the group header the entry moves under.
  */
 
-import type { Announcements, UniqueIdentifier } from '@dnd-kit/core';
-import { QUEUE_ENTRY_LABELS, typeAfterQueueMove, type QueueEntry } from '@tcq/shared';
+import type { Active, Announcements, UniqueIdentifier } from '@dnd-kit/core';
+import { QUEUE_ENTRY_LABELS, type QueueEntry } from '@tcq/shared';
+import type { DropSlot } from './queueLayout.js';
 import { plainDisplayText } from './zonedDateTime.js';
 
 /**
  * Announcements for dragging among `entries`, the queue in order.
- * `canMove(from, to)` says whether the viewer may move an entry between
- * those indices, since a participant may not move theirs above someone
- * else's, and such a drop is refused.
+ * `slotOf(active, id)` gives the drop slot the dragged entry is in when
+ * dnd-kit reports it over `id` (see `queueSlotCollision`), which is only
+ * ever a slot the viewer may use.
  */
 export function queueAnnouncements(
   entries: readonly QueueEntry[],
-  canMove: (from: number, to: number) => boolean,
+  slotOf: (active: Active, id: UniqueIdentifier) => DropSlot | undefined,
 ): Required<Pick<Announcements, 'onDragStart' | 'onDragOver' | 'onDragEnd' | 'onDragCancel'>> {
   const indexOf = (id: UniqueIdentifier | undefined) => entries.findIndex((entry) => entry.id === id);
-  const types = entries.map((entry) => entry.type);
-  /** ", <verb> a New Topic", or nothing when the move keeps the entry's type. */
-  const typeChange = (from: number, to: number, verb: string) => {
-    const type = typeAfterQueueMove(types, from, to);
-    return type === types[from] ? '' : `, ${verb} a ${QUEUE_ENTRY_LABELS[type]}`;
-  };
+  /** ", <verb> a New Topic", or nothing when the drop keeps the entry's type. */
+  const typeChange = (from: number, slot: DropSlot, verb: string) =>
+    slot.type === entries[from].type ? '' : `, ${verb} a ${QUEUE_ENTRY_LABELS[slot.type]}`;
   // Whether no `onDragOver` has come since the last pick-up. dnd-kit reports
-  // the entry over itself straight after it's picked up, and the live region
-  // holds one announcement, so saying so would replace the pick-up's
-  // announcement before it was read.
+  // the entry over where it started straight after it's picked up, and the
+  // live region holds one announcement, so saying so would replace the
+  // pick-up's announcement before it was read.
   let justPickedUp = false;
 
   return {
@@ -46,18 +44,24 @@ export function queueAnnouncements(
       justPickedUp = false;
       const from = indexOf(active.id);
       if (from === -1) return undefined;
-      const to = indexOf(over?.id);
-      if (to === -1) return 'Entry is no longer over the queue.';
-      if (to === from) return first ? undefined : `Entry would stay at position ${from + 1}.`;
-      if (!canMove(from, to)) return `Entry can’t move to position ${to + 1}.`;
-      return `Entry would move to position ${to + 1}${typeChange(from, to, 'becoming')}.`;
+      const slot = over ? slotOf(active, over.id) : undefined;
+      if (!slot) return 'Entry is no longer over the queue.';
+      const change = typeChange(from, slot, 'becoming');
+      if (slot.index !== from) return `Entry would move to position ${slot.index + 1}${change}.`;
+      // Where it started, unless it's on the other side of a group header,
+      // where it keeps its place but joins the other group.
+      if (!change && first) return undefined;
+      return `Entry would stay at position ${from + 1}${change}.`;
     },
     onDragEnd({ active, over }) {
       const from = indexOf(active.id);
       if (from === -1) return undefined;
-      const to = indexOf(over?.id);
-      if (to === -1 || to === from || !canMove(from, to)) return `Entry ${from + 1} stays where it was.`;
-      return `Entry moved to position ${to + 1}${typeChange(from, to, 'now')}.`;
+      const slot = over ? slotOf(active, over.id) : undefined;
+      if (!slot || (slot.index === from && slot.type === entries[from].type)) {
+        return `Entry ${from + 1} stays where it was.`;
+      }
+      if (slot.index === from) return `Entry ${from + 1} is now a ${QUEUE_ENTRY_LABELS[slot.type]}.`;
+      return `Entry moved to position ${slot.index + 1}${typeChange(from, slot, 'now')}.`;
     },
     onDragCancel({ active }) {
       const from = indexOf(active.id);

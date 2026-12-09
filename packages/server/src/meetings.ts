@@ -27,7 +27,8 @@ import {
   upgradeLog,
   buildKeyRemap,
   splitEomMarker,
-  typeAfterQueueMove,
+  indexAfterTypeChange,
+  queueTypeFits,
 } from '@tcq/shared';
 import type { MeetingStore } from './store.js';
 import { generateMeetingId } from './meetingId.js';
@@ -1035,15 +1036,17 @@ export class MeetingManager {
 
   /**
    * Edit an existing queue entry. Only the provided fields are updated;
-   * omitted fields are left unchanged. A new topic re-derives the entry's
-   * `eom` flag from its markers, as `addQueueEntry` does, so removing the
-   * marker clears the flag; a type-only edit leaves the flag alone. A new
-   * topic whose text differs from the old one drops the entry's +1s, which
-   * agreed with the old wording, as does one that stops the entry being
-   * EOM; saving the same text keeps them. If the entry was in the "pending
-   * initial-edit" state, that flag is cleared too — editing a pending
-   * entry's topic constitutes finalising the composition. Returns true if
-   * the entry was found and updated.
+   * omitted fields are left unchanged. A new type may not fit where the
+   * entry is, so the entry then moves as little as keeps the queue in
+   * priority order (see `indexAfterTypeChange`). A new topic re-derives
+   * the entry's `eom` flag from its markers, as `addQueueEntry` does, so
+   * removing the marker clears the flag; a type-only edit leaves the flag
+   * alone. A new topic whose text differs from the old one drops the
+   * entry's +1s, which agreed with the old wording, as does one that stops
+   * the entry being EOM; saving the same text keeps them. If the entry was
+   * in the "pending initial-edit" state, that flag is cleared too —
+   * editing a pending entry's topic constitutes finalising the
+   * composition. Returns true if the entry was found and updated.
    */
   editQueueEntry(meetingId: string, entryId: string, updates: { topic?: string; type?: QueueEntryType }): boolean {
     const meeting = this.meetings.get(meetingId);
@@ -1059,7 +1062,18 @@ export class MeetingManager {
       if (eom) entry.eom = true;
       else delete entry.eom;
     }
-    if (updates.type !== undefined) entry.type = updates.type;
+    if (updates.type !== undefined && updates.type !== entry.type) {
+      const { orderedIds } = meeting.queue;
+      const from = orderedIds.indexOf(entryId);
+      const to = indexAfterTypeChange(
+        orderedIds.map((id) => meeting.queue.entries[id].type),
+        from,
+        updates.type,
+      );
+      orderedIds.splice(from, 1);
+      orderedIds.splice(to, 0, entryId);
+      entry.type = updates.type;
+    }
     if (entry.pending) delete entry.pending;
 
     this.markDirty(meetingId);
@@ -1164,19 +1178,22 @@ export class MeetingManager {
   }
 
   /**
-   * Reorder a queue entry by moving it to the position after another entry.
+   * Reorder a queue entry by moving it to the position after another entry,
+   * as an entry of `type`.
    *
    * Uses item UUIDs rather than indices to avoid race conditions (same
    * approach as agenda reordering). If `afterId` is null, the entry is
    * moved to the beginning of the queue.
    *
-   * When an entry crosses a type priority boundary, its type changes to
-   * keep the queue in priority order (see `typeAfterQueueMove`). This lets
-   * chairs override the automatic priority ordering by dragging.
+   * The type lets the move say which group the entry joins where two meet
+   * (see `QueueReorderPayloadSchema`), which is also how chairs override the
+   * automatic priority ordering by dragging. It must keep the queue in
+   * priority order where the entry lands (see `queueTypeFits`); who may make
+   * the move is the caller's to check (see `queueMoveError`).
    *
    * Returns true if the reorder was valid and applied.
    */
-  reorderQueueEntry(meetingId: string, entryId: string, afterId: string | null): boolean {
+  reorderQueueEntry(meetingId: string, entryId: string, afterId: string | null, type: QueueEntryType): boolean {
     const meeting = this.meetings.get(meetingId);
     if (!meeting) return false;
 
@@ -1185,7 +1202,6 @@ export class MeetingManager {
     if (entryIndex === -1) return false;
 
     const entry = meeting.queue.entries[entryId];
-    const typesBefore = meeting.queue.orderedIds.map((id) => meeting.queue.entries[id].type);
     meeting.queue.orderedIds.splice(entryIndex, 1);
 
     if (afterId === null) {
@@ -1203,7 +1219,14 @@ export class MeetingManager {
       meeting.queue.orderedIds.splice(afterIndex + 1, 0, entryId);
     }
 
-    entry.type = typeAfterQueueMove(typesBefore, entryIndex, meeting.queue.orderedIds.indexOf(entryId));
+    const newIndex = meeting.queue.orderedIds.indexOf(entryId);
+    const others = meeting.queue.orderedIds.filter((id) => id !== entryId).map((id) => meeting.queue.entries[id].type);
+    if (!queueTypeFits(others, newIndex, type)) {
+      meeting.queue.orderedIds.splice(newIndex, 1);
+      meeting.queue.orderedIds.splice(entryIndex, 0, entryId);
+      return false;
+    }
+    entry.type = type;
 
     this.markDirty(meetingId);
     return true;

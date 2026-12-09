@@ -43,6 +43,7 @@ import {
   QueueSetClosedPayloadSchema,
   QUEUE_ENTRY_DEFAULT_TOPICS,
   meetingNotRunningReason,
+  queueMoveError,
   withEomMarker,
 } from '@tcq/shared';
 import type { MeetingManager } from './meetings.js';
@@ -1374,6 +1375,7 @@ export function registerSocketHandlers(
         updates.type = parsed.type;
       }
 
+      const indexBefore = meetingManager.get(joinedMeetingId)?.queue.orderedIds.indexOf(parsed.id);
       const edited = meetingManager.editQueueEntry(joinedMeetingId, parsed.id, updates);
       if (!edited) {
         socket.emit('error', 'Queue entry not found');
@@ -1388,7 +1390,18 @@ export function registerSocketHandlers(
       if (entry.pending) pendingEntryIds.delete(parsed.id);
 
       const updatedEntry = meetingManager.getQueueEntry(joinedMeetingId, parsed.id);
-      if (!updatedEntry) return;
+      const queueAfter = meetingManager.get(joinedMeetingId)?.queue;
+      if (!updatedEntry || !queueAfter) return;
+      // A new type that doesn't fit where the entry was moves it. Then one
+      // delta carries both the new order and the retyped entry, so no client
+      // ever draws the entry under its new type in its old place.
+      if (queueAfter.orderedIds.indexOf(parsed.id) !== indexBefore) {
+        emitDelta(io, meetingManager, joinedMeetingId, 'queue:reordered', {
+          orderedIds: [...queueAfter.orderedIds],
+          updatedEntries: { [parsed.id]: updatedEntry },
+        });
+        return;
+      }
       emitDelta(io, meetingManager, joinedMeetingId, 'queue:edited', {
         id: parsed.id,
         entry: updatedEntry,
@@ -1463,85 +1476,63 @@ export function registerSocketHandlers(
     });
 
     // --- queue:reorder ---
-    // Reorder a queue entry. Chairs can move any entry anywhere.
-    // Participants can move their own entries, but only downward
-    // (to a later position) — they can defer but not jump ahead.
+    // Move a queue entry, as the type it was dropped as. Chairs can move any
+    // entry anywhere it fits; participants can defer their own entries, and
+    // move them up only across their own (see `queueMoveError`).
     socket.on('queue:reorder', (payload) => {
       if (!joinedMeetingId) return;
 
       const parsed = parsePayload(QueueReorderPayloadSchema, payload, socket);
       if (!parsed) return;
 
+      const meeting = meetingManager.get(joinedMeetingId);
       const entry = meetingManager.getQueueEntry(joinedMeetingId, parsed.id);
-      if (!entry) {
+      if (!meeting || !entry) {
         socket.emit('error', 'Queue entry not found');
         return;
       }
 
-      const isOwner = entry.userId === userKey(user);
-      const isChairUser = meetingManager.isChair(joinedMeetingId, user);
-
-      if (!isOwner && !isChairUser) {
-        socket.emit('error', 'You can only reorder your own queue entries');
+      // Where the entry lands, counted once it has moved, as
+      // `reorderQueueEntry` places it: taken out, then put back just after
+      // `afterId`, or at the top when that is null.
+      const { orderedIds, entries } = meeting.queue;
+      const others = orderedIds.filter((id) => id !== parsed.id);
+      const afterIndex = parsed.afterId === null ? -1 : others.indexOf(parsed.afterId);
+      if (parsed.afterId !== null && afterIndex === -1) {
+        socket.emit('error', 'Invalid queue reorder');
+        return;
+      }
+      const moveError = queueMoveError(
+        { types: orderedIds.map((id) => entries[id].type), owners: orderedIds.map((id) => entries[id].userId) },
+        orderedIds.indexOf(parsed.id),
+        afterIndex + 1,
+        parsed.type,
+        { isChair: meetingManager.isChair(joinedMeetingId, user), key: userKey(user) },
+      );
+      if (moveError) {
+        socket.emit('error', moveError);
+        return;
+      }
+      // Like retyping through queue:edit, a move mustn't turn the only entry
+      // that can exist while no agenda item is current, a Point of Order,
+      // into a discussion entry.
+      const notRunning = meetingNotRunningReason(meeting.current);
+      if (notRunning && parsed.type !== entry.type && parsed.type !== 'point-of-order') {
+        socket.emit('error', notRunning);
         return;
       }
 
-      // Non-chair owners may move their entry downward freely (defer), and
-      // upward only across other entries they themselves own — i.e. they may
-      // reorder among their own contiguous block but never jump ahead of
-      // someone else.
-      if (isOwner && !isChairUser) {
-        const meeting = meetingManager.get(joinedMeetingId);
-        if (meeting) {
-          const currentIndex = meeting.queue.orderedIds.indexOf(parsed.id);
-          // Compute the target index after the move, mirroring the math in
-          // meetingManager.reorderQueueEntry: the entry is removed first,
-          // then inserted just after `afterId` (or at index 0 if null).
-          let targetIndex: number;
-          if (parsed.afterId === null) {
-            targetIndex = 0;
-          } else {
-            const afterIndex = meeting.queue.orderedIds.indexOf(parsed.afterId);
-            if (afterIndex === -1) {
-              // afterId isn't in the queue; let reorderQueueEntry below
-              // produce the canonical "Invalid queue reorder" error.
-              targetIndex = currentIndex;
-            } else {
-              targetIndex = afterIndex < currentIndex ? afterIndex + 1 : afterIndex;
-            }
-          }
-          // Only upward moves require validation; downward and no-op moves
-          // are always allowed for an owner.
-          if (targetIndex < currentIndex) {
-            const ownerKey = userKey(user);
-            // Every entry being jumped over (the slice the moving entry
-            // would pass through) must belong to the same owner.
-            const jumpedOver = meeting.queue.orderedIds.slice(targetIndex, currentIndex);
-            const allOwned = jumpedOver.every((id) => meeting.queue.entries[id]?.userId === ownerKey);
-            if (!allOwned) {
-              socket.emit('error', 'You can only move your entry above your own entries');
-              return;
-            }
-          }
-        }
-      }
-
-      // Snapshot the moved entry's type so we can tell the client about
-      // any priority-crossing type change applied by the manager.
       const typeBefore = entry.type;
-
-      const reordered = meetingManager.reorderQueueEntry(joinedMeetingId, parsed.id, parsed.afterId);
+      const reordered = meetingManager.reorderQueueEntry(joinedMeetingId, parsed.id, parsed.afterId, parsed.type);
       if (!reordered) {
         socket.emit('error', 'Invalid queue reorder');
         return;
       }
 
-      const meeting = meetingManager.get(joinedMeetingId);
-      if (!meeting) return;
+      // Only include `updatedEntries` if the entry's type changed — clients
+      // can otherwise infer the new shape from existing local state plus the
+      // new ordering.
       const movedAfter = meeting.queue.entries[parsed.id];
-      // Only include `updatedEntries` if the manager mutated the entry's
-      // type — clients can otherwise infer the new shape from existing
-      // local state plus the new ordering.
       const updatedEntries = movedAfter && movedAfter.type !== typeBefore ? { [parsed.id]: movedAfter } : undefined;
       emitDelta(io, meetingManager, joinedMeetingId, 'queue:reordered', {
         orderedIds: [...meeting.queue.orderedIds],

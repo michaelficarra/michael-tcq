@@ -487,21 +487,62 @@ test.describe("Changing an Entry's Type", () => {
     await setupStartedMeeting(page);
   });
 
-  test("chairs choose a legal type from an entry's actions menu", async ({ page }) => {
+  test("chairs choose any type from an entry's actions menu", async ({ page }) => {
     await addQueueEntry(page, 'New Topic', 'Type test');
 
     const list = page.getByRole('list', { name: 'Queued speakers' });
     const item = list.getByRole('listitem').first();
     await item.getByRole('button', { name: 'Actions for: Type test' }).click();
     const types = item.getByRole('group', { name: 'Change type' }).getByRole('menuitemradio');
-    // With a single entry, every type is legal.
     await expect(types).toHaveText(['Point of Order', 'Clarifying Question', 'Reply', 'New Topic']);
     await expect(types.filter({ hasText: 'New Topic' })).toHaveAttribute('aria-checked', 'true');
+    await expect(types.filter({ hasText: 'New Topic' })).toBeDisabled();
 
     await types.filter({ hasText: 'Clarifying Question' }).click();
     await expect(item.getByRole('menu')).toBeHidden();
     await expect(list.locator('[data-queue-group]')).toHaveText(['Clarifying Questions · 1']);
     await expect(item).toContainText('Clarifying Question: Type test');
+  });
+
+  test('a type change moves the entry as little as it must to keep priority order', async ({ page }) => {
+    await addQueueEntry(page, 'Clarifying Question', 'Q1');
+    await addQueueEntry(page, 'Clarifying Question', 'Q2');
+    await addQueueEntry(page, 'New Topic', 'T1');
+    await addQueueEntry(page, 'New Topic', 'T2');
+
+    const list = page.getByRole('list', { name: 'Queued speakers' });
+    const rows = list.getByRole('listitem');
+    const headers = list.locator('[data-queue-group]');
+    const changeType = async (topic: string, type: string) => {
+      const row = rows.filter({ hasText: topic });
+      await row.getByRole('button', { name: `Actions for: ${topic}` }).click();
+      await row
+        .getByRole('group', { name: 'Change type' })
+        .getByRole('menuitemradio')
+        .filter({ hasText: type })
+        .click();
+    };
+
+    // Promoted, T2 moves up to the end of the Clarifying Questions.
+    await changeType('T2', 'Clarifying Question');
+    await expect(rows).toContainText([
+      'Clarifying Question: Q1',
+      'Clarifying Question: Q2',
+      'Clarifying Question: T2',
+      'New Topic: T1',
+    ]);
+    await expect(headers).toHaveText(['Clarifying Questions · 3', 'New Topics · 1']);
+
+    // Demoted, Q1 moves down to the start of the New Topics, still ahead of
+    // T1, which it was ahead of before.
+    await changeType('Q1', 'New Topic');
+    await expect(rows).toContainText([
+      'Clarifying Question: Q2',
+      'Clarifying Question: T2',
+      'New Topic: Q1',
+      'New Topic: T1',
+    ]);
+    await expect(headers).toHaveText(['Clarifying Questions · 2', 'New Topics · 2']);
   });
 
   test("participants can't change the type of their own entries", async ({ page }) => {
@@ -963,14 +1004,13 @@ test.describe('Point of Order only when no agenda item is current', () => {
 // ---------------------------------------------------------------------------
 
 test.describe('Queue Reordering', () => {
-  test('chair drags an entry down: the entry adopts the lowest priority of items at or above it', async ({ page }) => {
+  test("chair drags an entry down into another group: it takes that group's type", async ({ page }) => {
     await setupStartedMeeting(page);
 
     // Build a queue: [Clarifying Question, Clarifying Question, New Topic].
     // Clarifying Question outranks New Topic, so the natural priority insert
-    // is [Q1, Q2, T1]. Dragging Q1 down past Q2 should make it stay a
-    // Clarifying Question (only New Topic sits below it); dragging Q1 to the
-    // last position should demote it to New Topic.
+    // is [Q1, Q2, T1]. Dragging Q1 to the last position, among the New
+    // Topics, should demote it to New Topic.
     await addQueueEntry(page, 'Clarifying Question', 'Q1');
     await addQueueEntry(page, 'Clarifying Question', 'Q2');
     await addQueueEntry(page, 'New Topic', 'T1');
@@ -984,8 +1024,8 @@ test.describe('Queue Reordering', () => {
     await expect(headers).toHaveText(['Clarifying Questions · 2', 'New Topics · 1']);
 
     // Drag Q1 onto T1 — Q1 should land at the bottom and adopt New Topic.
-    // While it's held there, it shows the type it will take, and the
-    // headers count their groups as they'll be once it's dropped.
+    // While it's held there, it shows the type it will take, but the
+    // headers keep their counts until it's dropped.
     const q1 = list
       .getByRole('listitem')
       .nth(0)
@@ -997,7 +1037,7 @@ test.describe('Queue Reordering', () => {
     const q1Row = list.getByRole('listitem').filter({ hasText: 'Q1' });
     await dragAndDrop(page, q1, t1, async () => {
       await expect(q1Row).toContainText('Becomes New Topic');
-      await expect(headers).toHaveText(['Clarifying Questions · 1', 'New Topics · 2']);
+      await expect(headers).toHaveText(['Clarifying Questions · 2', 'New Topics · 1']);
     });
 
     // After settle: Q1 sits last, among the New Topics.
@@ -1006,12 +1046,12 @@ test.describe('Queue Reordering', () => {
     await expect(q1Row).not.toContainText('Becomes');
   });
 
-  test('chair drags an entry up: it adopts the highest priority of items at or below it', async ({ page }) => {
+  test("chair drags an entry up into another group: it takes that group's type", async ({ page }) => {
     await setupStartedMeeting(page);
 
     // Build: [Clarifying Question, New Topic, New Topic]. Dragging T2 above
-    // the Clarifying Question should promote it to Clarifying Question (since
-    // a clarifying question sits at or below the new position).
+    // the Clarifying Question, among the Clarifying Questions, should
+    // promote it to Clarifying Question.
     await addQueueEntry(page, 'Clarifying Question', 'Q1');
     await addQueueEntry(page, 'New Topic', 'T1');
     await addQueueEntry(page, 'New Topic', 'T2');
@@ -1055,7 +1095,7 @@ test.describe('Queue Reordering', () => {
       list.getByLabel(/Drag to reorder: T1/),
       async () => {
         await expect(headers.filter({ hasText: 'Clarifying Questions' })).toHaveCSS('opacity', '0');
-        await expect(headers.filter({ hasText: 'New Topics' })).toHaveText('New Topics · 3');
+        await expect(headers.filter({ hasText: 'New Topics' })).toHaveText('New Topics · 2');
       },
     );
 
@@ -1063,7 +1103,102 @@ test.describe('Queue Reordering', () => {
     await expect(list.getByRole('listitem').nth(1)).toContainText('New Topic: Q1');
   });
 
-  test('a keyboard drag into another group announces the type the entry will take', async ({ page }) => {
+  test('which side of a group header an entry is dropped on decides its type', async ({ page }) => {
+    await setupStartedMeeting(page);
+    // A current topic, so that Replies can be queued.
+    await addQueueEntry(page, 'New Topic', 'The topic');
+    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await addQueueEntry(page, 'Reply', 'R1');
+    await addQueueEntry(page, 'New Topic', 'T1');
+    await addQueueEntry(page, 'New Topic', 'T2');
+
+    const list = page.getByRole('list', { name: 'Queued speakers' });
+    const rows = list.getByRole('listitem');
+    const headers = list.locator('[data-queue-group]');
+    const topicsHeader = list.locator('[data-queue-group="topic"]');
+    const t2 = list.getByLabel(/Drag to reorder: T2/);
+    const t2Row = rows.filter({ hasText: 'T2' });
+    await expect(headers).toHaveText(['Replies · 1', 'New Topics · 2']);
+
+    // Dropped just below the New Topics header, T2 stays a New Topic, ahead
+    // of T1.
+    await dragAndDrop(
+      page,
+      t2,
+      topicsHeader,
+      async () => {
+        await expect(t2Row).not.toContainText('Becomes');
+      },
+      0.85,
+    );
+    await expect(rows).toContainText(['Reply: R1', 'New Topic: T2', 'New Topic: T1']);
+    await expect(headers).toHaveText(['Replies · 1', 'New Topics · 2']);
+
+    // Dropped just above it, after the Replies, T2 keeps its place in the
+    // queue but becomes a Reply.
+    await dragAndDrop(
+      page,
+      t2,
+      topicsHeader,
+      async () => {
+        await expect(t2Row).toContainText('Becomes Reply');
+        await expect(headers).toHaveText(['Replies · 1', 'New Topics · 2']);
+      },
+      0.15,
+    );
+    await expect(rows).toContainText(['Reply: R1', 'Reply: T2', 'New Topic: T1']);
+    await expect(headers).toHaveText(['Replies · 2', 'New Topics · 1']);
+  });
+
+  test('a dropped entry eases into its place from where it was let go', async ({ page }) => {
+    await setupStartedMeeting(page);
+    // A current topic, so that Replies can be queued.
+    await addQueueEntry(page, 'New Topic', 'The topic');
+    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await addQueueEntry(page, 'Reply', 'R1');
+    await addQueueEntry(page, 'New Topic', 'T1');
+    await addQueueEntry(page, 'New Topic', 'T2');
+
+    const list = page.getByRole('list', { name: 'Queued speakers' });
+    const t2Row = list.getByRole('listitem').filter({ hasText: 'T2' });
+
+    // Let go just above the New Topics header, T2 is above the place it
+    // drops into, after R1. Its top is recorded on every frame from just
+    // before it's let go until well after it has settled.
+    let settling: Promise<number[]> | undefined;
+    await dragAndDrop(
+      page,
+      list.getByLabel(/Drag to reorder: T2/),
+      list.locator('[data-queue-group="topic"]'),
+      async () => {
+        await expect(t2Row).toContainText('Becomes Reply');
+        settling = t2Row.evaluate(
+          (row) =>
+            new Promise<number[]>((resolve) => {
+              const tops: number[] = [];
+              const start = performance.now();
+              const sample = () => {
+                tops.push(row.getBoundingClientRect().top);
+                if (performance.now() - start < 1000) requestAnimationFrame(sample);
+                else resolve(tops);
+              };
+              sample();
+            }),
+        );
+      },
+      0.15,
+    );
+    await expect(list.getByRole('listitem')).toContainText(['Reply: R1', 'Reply: T2', 'New Topic: T1']);
+
+    // It moves only down into its place, never back towards where it was
+    // picked up, further down the queue.
+    const tops = await settling!;
+    expect(Math.max(...tops)).toBeLessThanOrEqual(tops.at(-1)! + 1);
+  });
+
+  test('a keyboard drag stops on both sides of a group header, announcing the type the entry will take', async ({
+    page,
+  }) => {
     await setupStartedMeeting(page);
     await addQueueEntry(page, 'Clarifying Question', 'Q1');
     await addQueueEntry(page, 'New Topic', 'T1');
@@ -1075,6 +1210,14 @@ test.describe('Queue Reordering', () => {
     await list.getByLabel(/Drag to reorder: Q1/).focus();
     await page.keyboard.press('Space');
     await expect(announcement).toHaveText('Picked up entry 1 of 2, Clarifying Question: Q1.');
+    // dnd-kit starts listening for the arrow keys in a zero-delay timeout
+    // after the pick-up, and Chromium handles input ahead of timers, so a key
+    // pressed at once can go unheard. A zero-delay timeout of our own runs
+    // after dnd-kit's, so once it has, dnd-kit is listening.
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    // Just below the New Topics header, Q1 would keep its place.
+    await page.keyboard.press('ArrowDown');
+    await expect(announcement).toHaveText('Entry would stay at position 1, becoming a New Topic.');
     await page.keyboard.press('ArrowDown');
     await expect(announcement).toHaveText('Entry would move to position 2, becoming a New Topic.');
     await page.keyboard.press('Space');
@@ -1082,6 +1225,46 @@ test.describe('Queue Reordering', () => {
 
     await expect(list.locator('[data-queue-group]')).toHaveText(['New Topics · 2']);
     await expect(list.getByRole('listitem').nth(1)).toContainText('New Topic: Q1');
+  });
+
+  test("a participant's drag raises their entry's type only past their own entry of that type", async ({ page }) => {
+    await setupStartedMeeting(page);
+    // A current topic, so that Replies can be queued.
+    await addQueueEntry(page, 'New Topic', 'The topic');
+    await page.getByRole('button', { name: 'Next Speaker' }).click();
+
+    await switchUser(page, 'bob');
+    await goToQueueTab(page);
+    await addQueueEntry(page, 'Reply', 'B-reply');
+    await addQueueEntry(page, 'New Topic', 'B-topic');
+
+    const list = page.getByRole('list', { name: 'Queued speakers' });
+    const rows = list.getByRole('listitem');
+    const headers = list.locator('[data-queue-group]');
+    const handle = list.getByLabel(/Drag to reorder: B-topic/);
+    const row = rows.filter({ hasText: 'B-topic' });
+    await expect(headers).toHaveText(['Replies · 1', 'New Topics · 1']);
+
+    // Dropped just above the New Topics header, it would move above no one,
+    // so it stays a New Topic.
+    await dragAndDrop(
+      page,
+      handle,
+      list.locator('[data-queue-group="topic"]'),
+      async () => {
+        await expect(row).not.toContainText('Becomes');
+      },
+      0.15,
+    );
+    await expect(rows).toContainText(['Reply: B-reply', 'New Topic: B-topic']);
+    await expect(headers).toHaveText(['Replies · 1', 'New Topics · 1']);
+
+    // Moved above their own Reply, it becomes a Reply.
+    await dragAndDrop(page, handle, rows.filter({ hasText: 'B-reply' }), async () => {
+      await expect(row).toContainText('Becomes Reply');
+    });
+    await expect(rows).toContainText(['Reply: B-topic', 'Reply: B-reply']);
+    await expect(headers).toHaveText(['Replies · 2']);
   });
 
   test('participants see no drag handle on entries they do not own', async ({ page }) => {

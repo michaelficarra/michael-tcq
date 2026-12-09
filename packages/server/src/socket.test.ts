@@ -11,7 +11,9 @@ import type {
   AgendaItem,
   ClientToServerEvents,
   MeetingState,
+  QueueEditedDelta,
   QueueEntryType,
+  QueueReorderedDelta,
   QueueSupportedDelta,
   ServerToClientEvents,
   User,
@@ -1489,27 +1491,92 @@ describe('Socket.IO integration', () => {
 
       // Move C to the beginning
       const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:reorder', { id: c.id, afterId: null });
+      client.emit('queue:reorder', { id: c.id, afterId: null, type: 'topic' });
       const state = await statePromise;
 
       expect(state.queue.orderedIds.map((id) => state.queue.entries[id].topic)).toEqual(['C', 'A', 'B']);
     });
 
-    it('changes entry type when crossing a type boundary', async () => {
+    it('gives the entry the type it was dropped as, either side of a group header', async () => {
+      // [R, T1, T2]: T2 dropped just after R ends the Replies if it was
+      // dropped above the New Topics header, or starts the New Topics if
+      // below it. The order is the same either way.
+      for (const type of ['reply', 'topic'] as const) {
+        const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
+        const meeting = createRunningMeeting([owner]);
+        const r = ctx.meetingManager.addQueueEntry(meeting.id, 'reply', 'R', owner)!;
+        const t1 = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'T1', owner)!;
+        const t2 = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'T2', owner)!;
+
+        const client = await joinMeeting(meeting.id);
+        const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
+        client.emit('queue:reorder', { id: t2.id, afterId: r.id, type });
+        const state = await statePromise;
+
+        expect(state.queue.orderedIds).toEqual([r.id, t2.id, t1.id]);
+        expect(state.queue.entries[t2.id].type).toBe(type);
+        client.disconnect();
+      }
+    });
+
+    it("rejects a type that doesn't fit where the entry lands", async () => {
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
-      const meeting = ctx.meetingManager.create([owner]);
-      ctx.meetingManager.addQueueEntry(meeting.id, 'question', 'Q', owner);
+      const meeting = createRunningMeeting([owner]);
+      const q = ctx.meetingManager.addQueueEntry(meeting.id, 'question', 'Q', owner)!;
       const t = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'T', owner)!;
 
       const client = await joinMeeting(meeting.id);
+      const errorPromise = waitForEvent<string>(client, 'error');
+      // A New Topic above a Clarifying Question breaks priority order.
+      client.emit('queue:reorder', { id: t.id, afterId: null, type: 'topic' });
 
-      // Move topic before question — should change to question type
+      expect(await errorPromise).toMatch(/invalid queue reorder/i);
+      expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toEqual([q.id, t.id]);
+    });
+
+    it('only lets a reorder change a type to Point of Order while no agenda item is current', async () => {
+      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
+      const meeting = ctx.meetingManager.create([owner]);
+      const poo = ctx.meetingManager.addQueueEntry(meeting.id, 'point-of-order', 'P', owner)!;
+
+      const client = await joinMeeting(meeting.id);
+      const errorPromise = waitForEvent<string>(client, 'error');
+      client.emit('queue:reorder', { id: poo.id, afterId: null, type: 'topic' });
+
+      expect(await errorPromise).toMatch(/not started/i);
+      expect(ctx.meetingManager.get(meeting.id)!.queue.entries[poo.id].type).toBe('point-of-order');
+    });
+
+    it("lets a participant raise their entry's type to that of their own entry it moves above", async () => {
+      const chair = githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' });
+      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
+      const meeting = createRunningMeeting([chair]);
+      const r = ctx.meetingManager.addQueueEntry(meeting.id, 'reply', 'R', owner)!;
+      const t = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'T', owner)!;
+
+      const client = await joinMeeting(meeting.id);
       const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:reorder', { id: t.id, afterId: null });
+      client.emit('queue:reorder', { id: t.id, afterId: null, type: 'reply' });
       const state = await statePromise;
 
-      expect(state.queue.orderedIds[0]).toBe(t.id);
-      expect(state.queue.entries[state.queue.orderedIds[0]].type).toBe('question');
+      expect(state.queue.orderedIds).toEqual([t.id, r.id]);
+      expect(state.queue.entries[t.id].type).toBe('reply');
+    });
+
+    it("refuses a participant's raise that passes no entry of theirs, as above a group header", async () => {
+      const chair = githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' });
+      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
+      const meeting = createRunningMeeting([chair]);
+      const r = ctx.meetingManager.addQueueEntry(meeting.id, 'reply', 'R', chair)!;
+      const t = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'T', owner)!;
+
+      const client = await joinMeeting(meeting.id);
+      const errorPromise = waitForEvent<string>(client, 'error');
+      // Just above the New Topics header: a Reply, without passing anyone.
+      client.emit('queue:reorder', { id: t.id, afterId: r.id, type: 'reply' });
+
+      expect(await errorPromise).toMatch(/type/i);
+      expect(ctx.meetingManager.get(meeting.id)!.queue.entries[t.id].type).toBe('topic');
     });
 
     it('rejects non-owner non-chair from reordering', async () => {
@@ -1527,7 +1594,7 @@ describe('Socket.IO integration', () => {
       const client = await joinMeeting(meeting.id);
 
       const errorPromise = waitForEvent<string>(client, 'error');
-      client.emit('queue:reorder', { id: entry.id, afterId: null });
+      client.emit('queue:reorder', { id: entry.id, afterId: null, type: 'topic' });
       const error = await errorPromise;
 
       expect(error).toMatch(/your own/i);
@@ -1551,7 +1618,7 @@ describe('Socket.IO integration', () => {
 
       // Moving own entry (A) after B (down) should succeed
       const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:reorder', { id: a.id, afterId: b.id });
+      client.emit('queue:reorder', { id: a.id, afterId: b.id, type: 'topic' });
       const state = await statePromise;
       expect(state.queue.orderedIds[0]).toBe(b.id);
       expect(state.queue.orderedIds[1]).toBe(a.id);
@@ -1570,7 +1637,7 @@ describe('Socket.IO integration', () => {
       const client = await joinMeeting(meeting.id);
 
       const errorPromise = waitForEvent<string>(client, 'error');
-      client.emit('queue:reorder', { id: b.id, afterId: null });
+      client.emit('queue:reorder', { id: b.id, afterId: null, type: 'topic' });
       const error = await errorPromise;
 
       expect(error).toMatch(/above your own/i);
@@ -1589,7 +1656,7 @@ describe('Socket.IO integration', () => {
       const client = await joinMeeting(meeting.id);
 
       const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:reorder', { id: c.id, afterId: a.id });
+      client.emit('queue:reorder', { id: c.id, afterId: a.id, type: 'topic' });
       const state = await statePromise;
 
       expect(state.queue.orderedIds.map((id) => state.queue.entries[id].topic)).toEqual(['A', 'C', 'B']);
@@ -1608,7 +1675,7 @@ describe('Socket.IO integration', () => {
       const client = await joinMeeting(meeting.id);
 
       const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:reorder', { id: c.id, afterId: a.id });
+      client.emit('queue:reorder', { id: c.id, afterId: a.id, type: 'topic' });
       const state = await statePromise;
 
       expect(state.queue.orderedIds).toEqual([a.id, c.id, b.id]);
@@ -1628,7 +1695,7 @@ describe('Socket.IO integration', () => {
       const client = await joinMeeting(meeting.id);
 
       const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:reorder', { id: c.id, afterId: null });
+      client.emit('queue:reorder', { id: c.id, afterId: null, type: 'topic' });
       const state = await statePromise;
 
       expect(state.queue.orderedIds).toEqual([c.id, a.id, b.id]);
@@ -1648,7 +1715,7 @@ describe('Socket.IO integration', () => {
       const client = await joinMeeting(meeting.id);
 
       const errorPromise = waitForEvent<string>(client, 'error');
-      client.emit('queue:reorder', { id: c.id, afterId: null });
+      client.emit('queue:reorder', { id: c.id, afterId: null, type: 'topic' });
       const error = await errorPromise;
 
       expect(error).toMatch(/above your own/i);
@@ -1670,7 +1737,7 @@ describe('Socket.IO integration', () => {
       const client = await joinMeeting(meeting.id);
 
       const errorPromise = waitForEvent<string>(client, 'error');
-      client.emit('queue:reorder', { id: d.id, afterId: a.id });
+      client.emit('queue:reorder', { id: d.id, afterId: a.id, type: 'topic' });
       const error = await errorPromise;
 
       expect(error).toMatch(/above your own/i);
@@ -1686,6 +1753,7 @@ describe('Socket.IO integration', () => {
       client.emit('queue:reorder', {
         id: '00000000-0000-0000-0000-000000000000',
         afterId: null,
+        type: 'topic',
       });
       const error = await errorPromise;
 
@@ -1707,6 +1775,7 @@ describe('Socket.IO integration', () => {
       client.emit('queue:reorder', {
         id: a.id,
         afterId: '00000000-0000-0000-0000-000000000000',
+        type: 'topic',
       });
       const error = await errorPromise;
 
@@ -1788,6 +1857,42 @@ describe('Socket.IO integration', () => {
       const state = await statePromise;
 
       expect(state.queue.entries[state.queue.orderedIds[0]].type).toBe('question');
+    });
+
+    it('moves an entry whose new type needs it, broadcasting one queue:reordered', async () => {
+      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
+      const meeting = createRunningMeeting([owner]);
+      const q = ctx.meetingManager.addQueueEntry(meeting.id, 'question', 'Q', owner)!;
+      const t1 = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'T1', owner)!;
+      const t2 = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'T2', owner)!;
+
+      const client = await joinMeeting(meeting.id);
+      // Each delta the edit broadcasts, in order.
+      const events: string[] = [];
+      client.onAny((event: string) => {
+        if (event.startsWith('queue:')) events.push(event);
+      });
+      const reordered = waitForEvent<QueueReorderedDelta>(client, 'queue:reordered');
+      client.emit('queue:edit', { id: t2.id, type: 'question' });
+      const delta = await reordered;
+
+      // Promoted, it joins the end of the Clarifying Questions.
+      expect(delta.orderedIds).toEqual([q.id, t2.id, t1.id]);
+      expect(delta.updatedEntries?.[t2.id]?.type).toBe('question');
+      expect(events).toEqual(['queue:reordered']);
+    });
+
+    it('broadcasts queue:edited for a type change that fits where the entry is', async () => {
+      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
+      const meeting = createRunningMeeting([owner]);
+      ctx.meetingManager.addQueueEntry(meeting.id, 'reply', 'R', owner);
+      const t = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'T', owner)!;
+
+      const client = await joinMeeting(meeting.id);
+      const edited = waitForEvent<QueueEditedDelta>(client, 'queue:edited');
+      client.emit('queue:edit', { id: t.id, type: 'reply' });
+
+      expect((await edited).entry.type).toBe('reply');
     });
 
     it('allows chair to edit any entry', async () => {
@@ -4307,7 +4412,12 @@ describe('Socket.IO integration', () => {
 
       // --- queue:reordered ---
       await runStep('queue:reordered', driver, surrogate, meeting.id, () => {
-        driver.emit('queue:reorder', { id: queueIds[1], afterId: null });
+        driver.emit('queue:reorder', { id: queueIds[1], afterId: null, type: 'topic' });
+      });
+
+      // --- queue:reordered, from a type change that moves the entry ---
+      await runStep('queue:reordered (retype)', driver, surrogate, meeting.id, () => {
+        driver.emit('queue:edit', { id: queueIds[0], type: 'question' });
       });
 
       // --- queue:closedChanged ---
@@ -4460,11 +4570,12 @@ describe('Socket.IO integration', () => {
       observerSocket.disconnect();
 
       // Final sanity: the version cursor advanced exactly once per
-      // versioned mutation step. 29 were emitted above (23 original + 2
-      // prologue + 2 epilogue + the approved poll's start/stop); the 5
-      // poll-request steps are unversioned, and the bootstrap `state`
-      // doesn't bump the counter, so the surrogate ends at 29.
-      expect(surrogate.lastSeenVersion).toBe(29);
+      // versioned mutation step. 30 were emitted above (23 original + the
+      // retype that moves its entry + 2 prologue + 2 epilogue + the
+      // approved poll's start/stop); the 5 poll-request steps are
+      // unversioned, and the bootstrap `state` doesn't bump the counter, so
+      // the surrogate ends at 30.
+      expect(surrogate.lastSeenVersion).toBe(30);
     });
   });
 
@@ -4691,8 +4802,8 @@ describe('Socket.IO integration', () => {
       const ids = ctx.meetingManager.get(meeting.id)!.queue.orderedIds;
 
       a.surrogate.reorderNext(2);
-      driver.emit('queue:reorder', { id: ids[1], afterId: null });
-      driver.emit('queue:reorder', { id: ids[0], afterId: null });
+      driver.emit('queue:reorder', { id: ids[1], afterId: null, type: 'topic' });
+      driver.emit('queue:reorder', { id: ids[0], afterId: null, type: 'topic' });
 
       await a.surrogate.waitForVersion(4);
       expect(normalise(a.surrogate.state)).toEqual(normalise(ctx.meetingManager.get(meeting.id)));

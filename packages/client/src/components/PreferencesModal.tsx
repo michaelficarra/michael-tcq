@@ -360,7 +360,7 @@ function SortableSavedTopicRow({
       className="flex items-center gap-1 bg-white dark:bg-stone-900 rounded px-1 py-0.5"
     >
       <span
-        className="text-stone-300 dark:text-stone-600 hover:text-stone-500 dark:hover:text-stone-400 cursor-ns-resize select-none text-sm leading-none px-1"
+        className="text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300 cursor-ns-resize select-none text-sm leading-none px-1"
         aria-label="Drag to reorder"
         {...attributes}
         {...listeners}
