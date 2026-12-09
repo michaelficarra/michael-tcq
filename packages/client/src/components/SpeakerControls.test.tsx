@@ -347,6 +347,17 @@ describe('SpeakerControls — saved topics dropdown', () => {
     expect(screen.getByRole('menuitem', { name: /Edit saved topics/ })).toBeInTheDocument();
   });
 
+  it('clicking Edit saved topics focuses the dropdown button, for the modal to return focus to', async () => {
+    stubMe();
+    await renderControlsWithAuth(makeMeeting());
+    const trigger = screen.getByRole('button', { name: 'Saved topics' });
+    fireEvent.click(trigger);
+
+    fireEvent.click(screen.getByRole('menuitem', { name: /Edit saved topics/ }));
+
+    expect(trigger).toHaveFocus();
+  });
+
   // Esc and outside-click dismissal now come from the native `popover="auto"`
   // element, which jsdom doesn't implement — that coverage lives in the
   // Playwright e2e suite (saved-topics.spec.ts) where a real browser drives

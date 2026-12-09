@@ -97,6 +97,20 @@ test.describe('Preferences modal', () => {
     await expect(queueTab).toBeFocused();
   });
 
+  test('opened from the hamburger menu, returns focus to the menu button on close', async ({ page }) => {
+    await createMeeting(page);
+    const menuButton = page.getByRole('button', { name: 'Open menu' });
+    await menuButton.click();
+    await page.getByRole('menuitem', { name: 'Preferences' }).click();
+    const prefs = page.getByRole('dialog', { name: 'Preferences' });
+    await expect(prefs).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(prefs).not.toBeVisible();
+    // The menu item that opened the modal closed with the menu.
+    await expect(menuButton).toBeFocused();
+  });
+
   test('Escape while editing a saved topic does not dismiss the modal', async ({ page }) => {
     await createMeeting(page);
     await page.locator('body').press(',');
@@ -152,11 +166,10 @@ test.describe('Preferences modal', () => {
     // match the still-fading Preferences dialog alongside the shortcuts one.
     await page.locator('body').press('Escape');
     await expect(prefs).not.toBeVisible();
-    // Then wait for focus to leave it. The menu item that opened the modal
-    // has gone, so closing it can't hand focus back, and focus lingers for a
-    // moment on the checkbox (where a click focuses it, as on Linux). WebKit
-    // and Firefox hide a closed <dialog> at once, so it may still be there
-    // now, and the shortcut handler ignores keys typed into a form control.
+    // Then wait for focus to leave it: the checkbox just clicked may have
+    // focus (a click focuses it on Linux), and the shortcut handler ignores
+    // keys typed into a form control. WebKit and Firefox hide a closed
+    // <dialog> at once, so the check above doesn't show that focus has left.
     await expect(page.locator('dialog:focus-within')).toHaveCount(0);
 
     // Now `?` should open the keyboard shortcuts dialog, and the toggle
