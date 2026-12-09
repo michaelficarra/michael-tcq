@@ -85,11 +85,13 @@ jobs:
       # Project names in `playwright.config.ts` double as browser names.
       - run: npx playwright install --with-deps ${{ matrix.project }}
       - run: npm run test:e2e -- --project=${{ matrix.project }} --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }}
+      # The traces of the failing tests: open one with
+      # `npx playwright show-trace <path>/trace.zip`.
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-report-${{ matrix.project }}-${{ matrix.shardIndex }}
-          path: playwright-report/
+          name: test-results-${{ matrix.project }}-${{ matrix.shardIndex }}
+          path: test-results/
           retention-days: 14
 
   # Catches drift between the screenshot harness (REST + Socket emit

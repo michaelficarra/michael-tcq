@@ -171,6 +171,8 @@ npm run test:e2e -- --headed
 npm run test:e2e -- --debug
 ```
 
+Each failing test leaves a trace in `test-results/`, with the DOM, network traffic, and console output at every step. Open one with `npx playwright show-trace <path>/trace.zip`. In CI, a failing e2e job uploads its `test-results/` as an artefact, so a failure there can be inspected the same way.
+
 ## Regenerating README Screenshots
 
 The README's "Screenshots" section embeds images from `docs/screenshots/`. When a UI change shifts what those screenshots show, regenerate them with:
