@@ -21,6 +21,9 @@ Useful flags:
 | Flag                   | Effect                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--use-running-server` | Skip the spawn. Assumes a dev server is already on `localhost:3000` / `5173` (`npm run dev`). **For iteration only.** The dev-mode data store is persistent, so prior meetings will appear in the "My Meetings" panel on `home-page.png`. Commit-ready runs must omit this flag so the harness uses its own fresh-data store.                                                                                             |
+| `--server-port=<port>` | Spawn the server on this port instead of 3002, or, with `--use-running-server`, look for it there instead of on 3000. See [Port allocation](#port-allocation).                                                                                                                                                                                                                                                            |
+| `--client-port=<port>` | Spawn the Vite client on this port instead of 5175, or, with `--use-running-server`, look for it there instead of on 5173.                                                                                                                                                                                                                                                                                                |
+| `--skip-shared-build`  | Use `packages/shared/dist` as it stands instead of rebuilding it first. The harness gives its Vite client its own cache directory, so it starts alongside `npm run dev` or an e2e run from the same checkout, but the rebuild restarts those runs' servers, and an e2e run in progress can fail the tests running at that moment. The existing build must be current; an e2e run builds it as it starts.                  |
 | `--filter=<substring>` | Only run scripts whose filename contains the substring. E.g. `--filter=poll` for `create-poll.mjs` and `active-poll.mjs`.                                                                                                                                                                                                                                                                                                 |
 | `--skip-compress`      | Skip the post-step `oxipng` lossless compression pass. Useful for fast iteration; commit-ready runs should leave it enabled.                                                                                                                                                                                                                                                                                              |
 | `--dry-run`            | Run each script's seeding + rendering paths but skip writing the PNG and skip `oxipng`. Used by the `screenshots-dry-run` CI job to catch protocol drift without producing committable artefacts. Implemented via `TCQ_SCREENSHOTS_DRY_RUN=1` passed through to child processes; scenarios that take their own screenshots gate the `page.screenshot` call on the `dryRun` flag from `runScreenshot`'s scenario callback. |
@@ -49,7 +52,11 @@ Standalone runs use the defaults `localhost:3000` / `5173`, matching `scripts/se
 | 3001 / 5174 | Playwright e2e tests (`playwright.config.ts`) |
 | 3002 / 5175 | This screenshot harness                       |
 
-Do not reuse 3002 / 5175 elsewhere or the master script's isolated server will collide with whatever else is running.
+Do not reuse 3002 / 5175 elsewhere. The master script exits if anything already listens on either port, since that process would answer in place of the server or client it spawns. When another run legitimately holds them, such as a screenshot run in another worktree, pick a free pair:
+
+```sh
+npm run screenshots -- --server-port=3012 --client-port=5185
+```
 
 ## File layout
 
@@ -105,7 +112,7 @@ For modal captures, set `scenarioTakesShot: true`, compute the dialog's clip rec
 
 3. Pick the height to fit the interesting content snugly. Standard widths: **800px** (every screenshot in the README). Heights typically land in the 700–1100px range. Don't use `fullPage`; we want polished, scrollable-page-aware crops.
 
-4. Run `npm run screenshots --filter=<name>` to verify your new shot looks right, then re-run the full set for the final commit.
+4. Run `npm run screenshots -- --filter=<name>` to verify your new shot looks right, then re-run the full set for the final commit.
 
 ## Module API
 

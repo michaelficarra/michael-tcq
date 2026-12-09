@@ -11,7 +11,7 @@
 // URLs come from `TCQ_SERVER_URL` / `TCQ_CLIENT_URL` env vars; missing
 // values default to a standard local dev server. The master script
 // sets them when running per-screenshot scripts as child processes
-// against an isolated server on ports 3002 / 5175.
+// against its isolated server, on ports 3002 / 5175 unless overridden.
 
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';

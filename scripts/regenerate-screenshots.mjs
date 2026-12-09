@@ -17,6 +17,16 @@
 //                          home-page.png. Commit-ready runs must
 //                          omit this flag so the harness uses its
 //                          isolated fresh-data store.
+//   --server-port=<port>   Spawn the server on, or with
+//                          --use-running-server find it on, this port
+//                          instead of the default.
+//   --client-port=<port>   Likewise for the Vite client.
+//   --skip-shared-build    Use `packages/shared/dist` as it stands
+//                          instead of rebuilding it first. The rebuild
+//                          restarts every other dev server running from
+//                          this checkout, so skip it to leave an e2e
+//                          run there undisturbed. The existing build
+//                          must be current.
 //   --filter=<substring>   Only run scripts whose filename contains
 //                          the substring (matched against the basename).
 //   --skip-compress        Skip the post-step `oxipng` invocation.
@@ -26,7 +36,7 @@
 //                          integration to catch protocol drift without
 //                          producing committable artefacts.
 //
-// Ports:
+// Default ports:
 //   3000/5173 — dev mode (npm run dev)
 //   3001/5174 — Playwright e2e tests
 //   3002/5175 — this script (isolated screenshot harness)
@@ -35,6 +45,7 @@
 
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { resolve, join, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,18 +53,43 @@ import { fileURLToPath } from 'node:url';
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SCREENSHOTS_SCRIPT_DIR = resolve(REPO_ROOT, 'scripts/screenshots');
 const SCREENSHOTS_OUTPUT_DIR = resolve(REPO_ROOT, 'docs/screenshots');
-
-const SERVER_PORT = 3002;
-const CLIENT_PORT = 5175;
+// The entry point of `@tcq/shared` that the server and client import.
+const SHARED_BUILD_ENTRY = resolve(REPO_ROOT, 'packages/shared/dist/index.js');
 
 // --- Flag parsing ---------------------------------------------------------
 
 const args = process.argv.slice(2);
+
+/** The value of a `--name=value` flag, or null when it is absent. */
+function flagValue(name) {
+  const arg = args.find((a) => a.startsWith(`${name}=`));
+  return arg ? arg.slice(name.length + 1) : null;
+}
+
+/**
+ * The port a `--name=<port>` flag gives, or `fallback` when the flag is
+ * absent. Exits with an error when the value isn't a valid TCP port.
+ */
+function portFlag(name, fallback) {
+  const value = flagValue(name);
+  if (value === null) return fallback;
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    console.error(`${name} must be a port number from 1 to 65535, not "${value}".`);
+    process.exit(1);
+  }
+  return port;
+}
+
 const useRunningServer = args.includes('--use-running-server');
 const skipCompress = args.includes('--skip-compress');
 const dryRun = args.includes('--dry-run');
-const filterArg = args.find((a) => a.startsWith('--filter='));
-const filter = filterArg ? filterArg.slice('--filter='.length) : null;
+const skipSharedBuild = args.includes('--skip-shared-build');
+const filter = flagValue('--filter');
+// The defaults are `npm run dev`'s ports when reusing it, and otherwise
+// the pair reserved for this harness (see "Default ports" above).
+const serverPort = portFlag('--server-port', useRunningServer ? 3000 : 3002);
+const clientPort = portFlag('--client-port', useRunningServer ? 5173 : 5175);
 
 if (dryRun) {
   console.log('Dry-run mode: no PNGs will be written and oxipng will be skipped.');
@@ -68,9 +104,9 @@ if (useRunningServer) {
 
 // --- Server lifecycle -----------------------------------------------------
 
-let serverUrl = 'http://localhost:3000';
-let clientUrl = 'http://localhost:5173';
-let dataDir = null;
+const serverUrl = `http://localhost:${serverPort}`;
+const clientUrl = `http://localhost:${clientPort}`;
+let runDir = null;
 let serverProc = null;
 
 /**
@@ -91,11 +127,11 @@ function cleanup() {
     }
     serverProc = null;
   }
-  if (dataDir) {
+  if (runDir) {
     try {
-      rmSync(dataDir, { recursive: true, force: true });
+      rmSync(runDir, { recursive: true, force: true });
     } catch {}
-    dataDir = null;
+    runDir = null;
   }
 }
 process.on('exit', cleanup);
@@ -127,34 +163,86 @@ async function waitForUrl(url, timeoutMs) {
   throw new Error(`Timed out waiting for ${url} (${timeoutMs} ms)`);
 }
 
+/**
+ * Resolve to whether anything accepts TCP connections on
+ * `localhost:port`, the host the readiness checks fetch. Node tries
+ * every address `localhost` resolves to, so a listener on either ::1 or
+ * 127.0.0.1 counts.
+ */
+function isPortInUse(port) {
+  return new Promise((resolve) => {
+    const socket = connect({ host: 'localhost', port });
+    socket.once('connect', () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once('error', () => resolve(false));
+  });
+}
+
 if (!useRunningServer) {
+  // Refuse to start on a port that's already taken. Whatever holds it,
+  // such as another worktree's screenshot run or a stale `tsx watch`
+  // from a failed one, would answer the readiness checks below in place
+  // of the servers spawned here, and every script would then run
+  // against it without complaint.
+  let portTaken = false;
+  for (const [flag, port] of [
+    ['--server-port', serverPort],
+    ['--client-port', clientPort],
+  ]) {
+    if (await isPortInUse(port)) {
+      console.error(`Port ${port} is already in use. Pick a free one with ${flag}=<port>.`);
+      portTaken = true;
+    }
+  }
+  if (portTaken) process.exit(1);
+
+  if (skipSharedBuild && !existsSync(SHARED_BUILD_ENTRY)) {
+    console.error('--skip-shared-build needs an existing build. Run `npm run build -w packages/shared` first.');
+    process.exit(1);
+  }
+
+  // `mkdtempSync` produces a unique directory each invocation, which
+  // holds everything this run's servers keep on disk.
+  //
   // Always start the screenshot server from a fresh, empty data store.
-  // `mkdtempSync` produces a unique directory each invocation; the
-  // server's file-based persistence is rooted at `DATA_DIR`, so a fresh
-  // dir means zero meetings, zero users, zero log entries from any
+  // The server's file-based persistence is rooted at `DATA_DIR`, so a
+  // fresh dir means zero meetings, zero users, zero log entries from any
   // prior run. Without this, persistent state would bleed across runs
   // (notably into the "My Meetings" list on the home page) and the
   // committed screenshots would drift over time.
-  dataDir = mkdtempSync(join(tmpdir(), 'tcq-screenshots-'));
-  serverUrl = `http://localhost:${SERVER_PORT}`;
-  clientUrl = `http://localhost:${CLIENT_PORT}`;
+  //
+  // The Vite client likewise gets its own cache directory, where Vite
+  // keeps its pre-bundled dependencies and its lock against a second dev
+  // server for the same project. With the shared default, Vite would
+  // refuse to start while `npm run dev` or an e2e run is going in this
+  // checkout.
+  runDir = mkdtempSync(join(tmpdir(), 'tcq-screenshots-'));
+  const dataDir = join(runDir, 'data');
+  const viteCacheDir = join(runDir, 'vite-cache');
 
   console.log(`Spawning isolated server on ${serverUrl} and client on ${clientUrl}`);
   console.log(`DATA_DIR=${dataDir} (fresh — no state from prior runs)`);
 
   // Mirror the shape of `playwright.config.ts`'s `webServer.command` so
   // the screenshot harness produces the same kind of clean test
-  // environment as the e2e suite. `detached: true` puts the spawned
-  // bash into its own process group so we can SIGTERM the whole group
-  // on cleanup.
+  // environment as the e2e suite. On top of that, `--strictPort` keeps
+  // Vite from drifting to the next free port, which the readiness
+  // checks wouldn't follow, and `--kill-others-on-fail` ends the whole
+  // group when either side fails to start. `detached: true` puts the
+  // spawned bash into its own process group so we can SIGTERM the whole
+  // group on cleanup.
   const command = [
-    `export NODE_ENV=test DATA_DIR=${dataDir} PORT=${SERVER_PORT} K_REVISION=tcq-screenshots-baseline`,
-    `&& npm run build -w packages/shared`,
+    `export NODE_ENV=test DATA_DIR=${dataDir} PORT=${serverPort} K_REVISION=tcq-screenshots-baseline`,
+    `TCQ_VITE_CACHE_DIR=${viteCacheDir}`,
+    ...(skipSharedBuild ? [] : [`&& npm run build -w packages/shared`]),
     `&& npx concurrently`,
+    `--kill-others-on-fail`,
     `-n server,client`,
     `-c blue,green`,
     `"npm run dev -w packages/server"`,
-    `"cd packages/client && npx vite --port ${CLIENT_PORT}"`,
+    `"cd packages/client && npx vite --port ${clientPort} --strictPort"`,
   ].join(' ');
 
   serverProc = spawn('bash', ['-c', command], {
@@ -163,11 +251,12 @@ if (!useRunningServer) {
     detached: true,
   });
 
-  // If the server process exits before we reach the polling loop (e.g.
-  // a port conflict), surface the failure rather than hanging.
+  // If the group exits before or during the polling below, as it does
+  // when the shared build fails or Vite finds its port taken, surface
+  // the failure rather than waiting out the readiness timeouts.
   serverProc.on('exit', (code, signal) => {
     if (code !== null && code !== 0) {
-      console.error(`Server process exited with code ${code}`);
+      console.error(`The shared build or a dev server exited with code ${code}; see its output above.`);
       process.exit(1);
     } else if (signal) {
       // SIGTERM during cleanup — expected.
@@ -176,11 +265,11 @@ if (!useRunningServer) {
 
   console.log(`Waiting for client to come up at ${clientUrl} ...`);
   await waitForUrl(clientUrl, 60_000);
-  // Also wait on the server's health endpoint — when port 3002 is
-  // already bound by a stale `tsx watch` from a previous failed run,
-  // the spawned server exits with "port in use" but `concurrently`
-  // keeps the client alive. Without this check we'd happily proceed
-  // and every script would fail mysteriously.
+  // Also wait on the server's health endpoint. When the server crashes
+  // on startup, `tsx watch` stays alive waiting for a file change, so
+  // `concurrently` never sees a failure and the client keeps answering.
+  // Without this check we'd happily proceed and every script would fail
+  // mysteriously.
   console.log(`Waiting for server health at ${serverUrl} ...`);
   await waitForUrl(`${serverUrl}/api/health`, 60_000);
   console.log('Client and server are ready.');
