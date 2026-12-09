@@ -19,6 +19,7 @@ import {
   useEffect,
   useCallback,
   useContext,
+  useLayoutEffect,
   useMemo,
   useRef,
   type FormEvent,
@@ -27,17 +28,23 @@ import {
 import { flushSync } from 'react-dom';
 import {
   DndContext,
-  closestCenter,
   KeyboardSensor,
   PointerSensor,
   useDndContext,
+  useDroppable,
   useSensor,
   useSensors,
+  type DragCancelEvent,
   type DragEndEvent,
   type DragStartEvent,
   type Modifier,
 } from '@dnd-kit/core';
-import { SortableContext, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
+import {
+  SortableContext,
+  defaultAnimateLayoutChanges,
+  useSortable,
+  type AnimateLayoutChanges,
+} from '@dnd-kit/sortable';
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
 import type { AgendaItem, PollRequest, QueueEntry, QueueEntryType, QueueRestorePayload, UserKey } from '@tcq/shared';
@@ -45,12 +52,12 @@ import type { AgendaItem, PollRequest, QueueEntry, QueueEntryType, QueueRestoreP
 import {
   QUEUE_ENTRY_TYPES,
   QUEUE_ENTRY_LABELS,
-  QUEUE_ENTRY_PRIORITY,
   countSupporters,
   formatShortDuration,
   isAgendaItem,
   meetingNotRunningReason,
   normaliseGithubUsername,
+  queueMoveError,
   roundToMinutes,
   userKey,
   utf8ByteLength,
@@ -83,9 +90,19 @@ import { RelativeTime } from '../lib/RelativeTime.js';
 import { inputValidation } from '../lib/inputStyles.js';
 import { queueAnnouncements } from '../lib/queueAnnouncements.js';
 import {
+  activeQueueDrag,
+  dropSlots,
   groupRuns,
   groupedSortingStrategy,
   projectQueueLayout,
+  queueDragData,
+  queueItems,
+  queueSlotCollision,
+  queueSlotKeyboardCoordinates,
+  runHeaderId,
+  slotTargetY,
+  type QueueDrag,
+  type QueueItem,
   type QueueLayoutProjection,
   type QueueRun,
 } from '../lib/queueLayout.js';
@@ -99,12 +116,14 @@ import { localiseDateTimes, plainDisplayText } from '../lib/zonedDateTime.js';
 const INTERACTIVE_SELECTOR =
   'button, a[href], [role="button"], select, summary, input[type="checkbox"], input[type="radio"]';
 
-// Stable references so useSensor's internal useMemo doesn't invalidate every render.
+// Stable references so useSensor's internal useMemo doesn't invalidate every
+// render. The arrow keys step the dragged entry from one drop slot to the
+// next (see `queueSlotKeyboardCoordinates`).
+const KEYBOARD_SENSOR_OPTIONS = {
+  coordinateGetter: queueSlotKeyboardCoordinates,
+};
 const POINTER_SENSOR_OPTIONS = {
   activationConstraint: { distance: 5 },
-};
-const KEYBOARD_SENSOR_OPTIONS = {
-  coordinateGetter: sortableKeyboardCoordinates,
 };
 
 /**
@@ -127,16 +146,25 @@ const QueueDragPreviewContext = createContext<QueueDragPreview>({ dragging: fals
 /** The types offered for an entry whose type the viewer can't change. */
 const NO_TYPES: readonly QueueEntryType[] = [];
 
+/** The types a chair may give an entry while only a Point of Order may be queued. */
+const ONLY_POINT_OF_ORDER: readonly QueueEntryType[] = ['point-of-order'];
+
 /**
- * The index of the first of the run of `owner`'s entries that ends at
- * `index`: the highest a participant may move the entry at `index`, since
- * they may reorder their own entries but never move one above someone
- * else's.
+ * dnd-kit's animation of the queue rows' layout changes while a drag is in
+ * progress, and none once it has ended. By the drop, the drag preview has
+ * drawn every row where the drop leaves it (see `projectQueueLayout`),
+ * except the dragged row, which eases in from where it was let go (see
+ * `SortableQueueEntry`). dnd-kit's own animation would start any row whose
+ * new index it hadn't predicted from where the row was when the drag began,
+ * and it predicts wrongly whenever an entry moves up, since it expects the
+ * entry to land at the index of the item it's over rather than after it.
  */
-function ownBlockStart(entries: readonly QueueEntry[], index: number, owner: UserKey): number {
-  let start = index;
-  while (start > 0 && entries[start - 1].userId === owner) start--;
-  return start;
+const animateLayoutChanges: AnimateLayoutChanges = (args) => args.isSorting && defaultAnimateLayoutChanges(args);
+
+/** Where a dragged queue row was let go: its id, and its top, in viewport pixels. */
+interface QueueRowRelease {
+  id: string;
+  top: number;
 }
 
 interface QueuePanelProps {
@@ -189,68 +217,48 @@ export function QueuePanel({
     [queue],
   );
 
-  // The list's sortable ids and types, its runs of one type (each drawn
-  // under a header), and the sorting strategy that previews a drag across
-  // them (see lib/queueLayout.ts).
+  // The queue's ids and types, its runs of one type (each drawn under a
+  // header), the list as drawn, whose items — headers included — are the
+  // drag's sortable items, and the sorting strategy that previews a drag
+  // across them (see lib/queueLayout.ts).
   const order = useMemo(
     () => ({ ids: queuedSpeakers.map((e) => e.id), types: queuedSpeakers.map((e) => e.type) }),
     [queuedSpeakers],
   );
   const runs = useMemo(() => groupRuns(order.types), [order]);
-  const sortingStrategy = useMemo(() => groupedSortingStrategy(order.types), [order]);
+  const items = useMemo(() => queueItems(order.ids, runs), [order, runs]);
+  const itemIds = useMemo(() => items.map((item) => item.id), [items]);
+  const sortingStrategy = useMemo(() => groupedSortingStrategy(order.types, items), [order, items]);
 
-  // Per-entry drag/edit eligibility and the legal type-change set, computed
-  // once at the panel rather than per-entry. The original per-entry form
-  // walked the whole queue (O(N²) total) and forced `SortableQueueEntry` to
-  // take the queue array as a prop — which broke its `memo` on every queue
-  // mutation. Lifting these here lets each child receive only stable
-  // primitives and a memo-stable `legalTypes` array reference, so children
-  // skip re-renders when other state changes.
+  // Per-entry drag/edit eligibility, computed once at the panel rather than
+  // per-entry. The original per-entry form walked the whole queue (O(N²)
+  // total) and forced `SortableQueueEntry` to take the queue array as a
+  // prop — which broke its `memo` on every queue mutation. Lifting these
+  // here lets each child receive only stable primitives, so children skip
+  // re-renders when other state changes.
   const ownerKey = user ? userKey(user) : null;
   const derivationsByEntryId = useMemo(() => {
     const map = new Map<string, QueueEntryDerivations>();
     const n = queuedSpeakers.length;
-    if (n === 0) return map;
-
-    // Two cumulative passes so each entry's legal-type bounds are an O(1)
-    // lookup. `minPriorityAbove[i]` is the highest priority value seen at
-    // positions 0..i-1; `maxPriorityBelow[i]` is the lowest seen at i+1..n-1.
-    const minPriorityAbove = new Array<number>(n);
-    let cur = 0;
-    for (let i = 0; i < n; i++) {
-      minPriorityAbove[i] = cur;
-      const p = QUEUE_ENTRY_PRIORITY[queuedSpeakers[i].type];
-      if (p > cur) cur = p;
-    }
-    const maxPriorityBelow = new Array<number>(n);
-    cur = QUEUE_ENTRY_TYPES.length - 1;
-    for (let i = n - 1; i >= 0; i--) {
-      maxPriorityBelow[i] = cur;
-      const p = QUEUE_ENTRY_PRIORITY[queuedSpeakers[i].type];
-      if (p < cur) cur = p;
-    }
-
     for (let i = 0; i < n; i++) {
       const entry = queuedSpeakers[i];
       const isOwnEntry = ownerKey !== null && entry.userId === ownerKey;
       // Chairs may move any entry past anyone; non-chair owners may only
-      // move up across their own contiguous block above. Mirrors the
-      // server-side validator.
+      // move up across their own contiguous block above (see
+      // `queueMoveError`, which the drag and the server both apply).
       const canMoveUp = isChair ? i > 0 : isOwnEntry && i > 0 && queuedSpeakers[i - 1].userId === entry.userId;
       const canMoveDown = (isChair || isOwnEntry) && i < n - 1;
       const canDrag = (isChair || isOwnEntry) && (canMoveUp || canMoveDown);
-
-      const minP = minPriorityAbove[i];
-      const maxP = maxPriorityBelow[i];
-      // Highest priority first, the order of the queue's groups.
-      const legalTypes = QUEUE_ENTRY_TYPES.filter(
-        (t) => QUEUE_ENTRY_PRIORITY[t] >= minP && QUEUE_ENTRY_PRIORITY[t] <= maxP,
-      );
-
-      map.set(entry.id, { isOwnEntry, canMoveUp, canMoveDown, canDrag, legalTypes });
+      map.set(entry.id, { isOwnEntry, canMoveUp, canMoveDown, canDrag });
     }
     return map;
   }, [queuedSpeakers, isChair, ownerKey]);
+
+  // The types a chair may give an entry from its menu: any, since the entry
+  // then moves as far as its new type needs (see `indexAfterTypeChange`),
+  // except that only a Point of Order may be queued while no agenda item is
+  // current.
+  const retypeTypes = notRunningReason ? ONLY_POINT_OF_ORDER : QUEUE_ENTRY_TYPES;
 
   // Whether the meeting holds as many +1s as the server allows, which
   // disables giving another. Computed here once rather than in every row.
@@ -374,6 +382,26 @@ export function QueuePanel({
     handleNextAgendaItem({ conclusion });
   }, [conclusionDraft, handleNextAgendaItem]);
 
+  /**
+   * The drag of the entry at `activeIndex`: the list as drawn, and the drop
+   * slots the viewer may use, those whose move `queueMoveError` allows — the
+   * rule the server checks — so a participant can only drop where the
+   * server will accept it. Each row carries this in its dnd-kit data (see
+   * `queueDragData`), so the drag is worked out afresh if the queue changes
+   * during it.
+   */
+  const dragOf = useCallback(
+    (activeIndex: number): QueueDrag => {
+      const queue = { types: order.types, owners: queuedSpeakers.map((e) => e.userId) };
+      const mover = { isChair, key: ownerKey };
+      const slots = dropSlots(items, order.types, activeIndex).filter(
+        (slot) => queueMoveError(queue, activeIndex, slot.index, slot.type, mover) === null,
+      );
+      return { items, activeIndex, slots };
+    },
+    [order, items, queuedSpeakers, isChair, ownerKey],
+  );
+
   // Drag-and-drop sensors with keyboard support for accessibility.
   // Options are hoisted to module scope so useSensor's internal useMemo
   // sees stable references and doesn't recreate descriptors every render.
@@ -382,52 +410,37 @@ export function QueuePanel({
     useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS),
   );
 
-  // The queue's <ol>, whose rows `handleDragStart` measures.
+  // The queue's <ol>, whose items `handleDragStart` measures.
   const listRef = useRef<HTMLOListElement | null>(null);
 
-  // The range of indices the dragged entry may move to, and how far up and
-  // down it may be dragged, in pixels, to reach them. `null` means
-  // unrestricted (a chair's drag). Non-chair owners are bounded above by
-  // the top of their own contiguous block — they may reorder among their
-  // own entries but never jump ahead of someone else's entry. Set afresh
-  // as each drag starts.
-  const dragBoundsRef = useRef<{
-    minIndex: number;
-    maxIndex: number;
-    minY: number;
-    maxY: number;
-  } | null>(null);
+  // How far up and down the dragged row may be dragged, in pixels: as far as
+  // the first and last slots the viewer may drop it in. `null` means
+  // unrestricted (a chair's drag, which may drop anywhere). Set afresh as
+  // each drag starts.
+  const dragBoundsRef = useRef<{ minY: number; maxY: number } | null>(null);
 
-  /** Called when a drag starts — compute the legal range for the move. */
+  /** Called when a drag starts — bound a participant's drag. */
   function handleDragStart(event: DragStartEvent) {
     dragBoundsRef.current = null;
-    // Chairs may move any entry anywhere — no clamp needed.
-    if (!user || isChair) return;
-    const currentIndex = queuedSpeakers.findIndex((e) => e.id === event.active.id);
-    if (currentIndex === -1) return;
+    const drag = activeQueueDrag(event.active);
+    if (isChair || !drag) return;
+    const { activeIndex, slots } = drag;
 
-    // An owner's entry can move up to the top of their contiguous block of
-    // entries but no further, and down without limit. A non-owner shouldn't
-    // be able to drag at all (no handle), but be defensive: pin it in place.
-    const ownerKey = userKey(user);
-    const isOwn = queuedSpeakers[currentIndex].userId === ownerKey;
-    const minIndex = isOwn ? ownBlockStart(queuedSpeakers, currentIndex, ownerKey) : currentIndex;
-    const maxIndex = isOwn ? queuedSpeakers.length - 1 : currentIndex;
-
-    // Measure the rows rather than count row heights, since group headers
+    // Measure the items rather than count row heights, since group headers
     // sit between some of them.
-    const rect = (index: number) =>
-      listRef.current
-        ?.querySelector(`[data-entry-id="${window.CSS.escape(queuedSpeakers[index].id)}"]`)
-        ?.getBoundingClientRect();
-    const current = rect(currentIndex);
-    const min = rect(minIndex);
-    const max = rect(maxIndex);
+    const rectOf = (itemId: string) =>
+      listRef.current?.querySelector(`[data-queue-item="${window.CSS.escape(itemId)}"]`)?.getBoundingClientRect();
+    const current = rectOf(String(event.active.id));
+    const first = slots[0];
+    const last = slots.at(-1);
+    const top = current && first ? slotTargetY(items, activeIndex, first, rectOf, current.height) : null;
+    const bottom = current && last ? slotTargetY(items, activeIndex, last, rectOf, current.height) : null;
+    // With nowhere to go (a non-owner shouldn't be able to drag at all),
+    // pin it in place.
+    const centre = current ? current.top + current.height / 2 : 0;
     dragBoundsRef.current = {
-      minIndex,
-      maxIndex,
-      minY: current && min ? min.top - current.top : 0,
-      maxY: current && max ? max.bottom - current.bottom : 0,
+      minY: top === null ? 0 : Math.min(0, top - centre),
+      maxY: bottom === null ? 0 : Math.max(0, bottom - centre),
     };
   }
 
@@ -442,20 +455,37 @@ export function QueuePanel({
     return { ...transform, y: Math.max(bounds.minY, Math.min(bounds.maxY, transform.y)) };
   }, []);
 
+  // Where the dragged row was last let go, until it has eased from there
+  // into its place (see `SortableQueueEntry`).
+  const releasedAtRef = useRef<QueueRowRelease | null>(null);
+
+  /**
+   * Note where the dragged row is as it's let go. dnd-kit calls this before
+   * React renders the drop, so the row is still drawn where the pointer
+   * left it.
+   */
+  function noteRelease({ active }: DragEndEvent | DragCancelEvent) {
+    const id = String(active.id);
+    const row = listRef.current?.querySelector(`[data-queue-item="${window.CSS.escape(id)}"]`);
+    releasedAtRef.current = row ? { id, top: row.getBoundingClientRect().top } : null;
+  }
+
+  /** Where the row of entry `id` was let go, if it just was, which only the first ask learns. */
+  const takeRelease = useCallback((id: string) => {
+    const released = releasedAtRef.current;
+    if (released?.id !== id) return null;
+    releasedAtRef.current = null;
+    return released.top;
+  }, []);
+
   // What screen readers hear during a drag, in place of dnd-kit's defaults,
-  // which name entries by id. Moves are judged by the rule the drag bounds
-  // enforce (see handleDragStart).
+  // which name entries by id.
   const announcements = useMemo(
     () =>
-      queueAnnouncements(
-        queuedSpeakers,
-        (from, to) =>
-          isChair ||
-          (ownerKey !== null &&
-            queuedSpeakers[from]?.userId === ownerKey &&
-            to >= ownBlockStart(queuedSpeakers, from, ownerKey)),
+      queueAnnouncements(queuedSpeakers, (active, id) =>
+        activeQueueDrag(active)?.slots.find((slot) => slot.afterId === id),
       ),
-    [queuedSpeakers, isChair, ownerKey],
+    [queuedSpeakers],
   );
 
   // Whether the restore queue textarea is open
@@ -572,41 +602,26 @@ export function QueuePanel({
   }
 
   /**
-   * Handle the end of a drag-and-drop reorder on the queue.
-   * Resolves the drop position to a UUID-based afterId so the server
-   * receives race-condition-safe reorder commands.
+   * Handle the end of a drag-and-drop reorder on the queue: move the entry
+   * into the slot it was dropped in. The move names the entry it lands
+   * after, rather than an index, so the server receives race-condition-safe
+   * reorder commands, and the slot's type, which says which side of a group
+   * header it was dropped on.
    */
   function handleDragEnd(event: DragEndEvent) {
+    noteRelease(event);
     const { active, over } = event;
-    const bounds = dragBoundsRef.current;
+    const drag = activeQueueDrag(active);
+    const slot = over ? drag?.slots.find((s) => s.afterId === over.id) : undefined;
+    if (!drag || !slot || !meeting) return;
+    const oldIndex = drag.activeIndex;
+    const entry = queuedSpeakers[oldIndex];
+    if (slot.index === oldIndex && slot.type === entry.type) return;
 
-    if (!over || active.id === over.id || !meeting) return;
-
-    const items = queuedSpeakers;
-    const oldIndex = items.findIndex((e) => e.id === active.id);
-    const newIndex = items.findIndex((e) => e.id === over.id);
-    if (oldIndex === -1 || newIndex === -1) return;
-
-    // If bounds were active, reject drops outside the legal range without
-    // dispatching — the entry visually snaps back. The server would reject
-    // anyway, but checking here avoids an optimistic update that flickers.
-    if (bounds && (newIndex < bounds.minIndex || newIndex > bounds.maxIndex)) return;
-
-    // Determine what entry the dragged item should come after.
-    // If dropped at position 0, afterId is null (move to beginning).
-    let afterId: string | null;
-    if (newIndex === 0) {
-      afterId = null;
-    } else if (oldIndex < newIndex) {
-      // Moving down: place after the entry at newIndex
-      afterId = items[newIndex].id;
-    } else {
-      // Moving up: place after the entry just before newIndex
-      afterId = items[newIndex - 1]?.id ?? null;
-    }
-
-    dispatch({ type: 'optimisticQueueReorder', oldIndex, newIndex });
-    socket?.emit('queue:reorder', { id: active.id as string, afterId });
+    const others = order.ids.filter((id) => id !== entry.id);
+    const afterId = slot.index === 0 ? null : others[slot.index - 1];
+    dispatch({ type: 'optimisticQueueReorder', oldIndex, newIndex: slot.index, entryType: slot.type });
+    socket?.emit('queue:reorder', { id: entry.id, afterId, type: slot.type });
   }
 
   // Determine whether there are more agenda items after the current one.
@@ -889,7 +904,9 @@ export function QueuePanel({
           ) : (
             <DndContext
               sensors={sensors}
-              collisionDetection={closestCenter}
+              // Picks the drop slot under the dragged row, and reports the
+              // item it follows as `over` (see lib/queueLayout.ts).
+              collisionDetection={queueSlotCollision}
               // Order matters: built-ins run first to lock the X axis and keep
               // the ghost inside the queue list (the parent <ol>), then our
               // custom modifier clamps Y to the legal range computed at drag
@@ -898,18 +915,18 @@ export function QueuePanel({
               accessibility={{ announcements }}
               onDragStart={handleDragStart}
               onDragEnd={handleDragEnd}
+              onDragCancel={noteRelease}
             >
-              <SortableContext items={order.ids} strategy={sortingStrategy}>
-                <QueueDragPreviewProvider ids={order.ids} types={order.types}>
+              <SortableContext items={itemIds} strategy={sortingStrategy}>
+                <QueueDragPreviewProvider items={items} types={order.types}>
                   {/* Each run of entries of one type sits under a header naming
                     the type. A drag previews its result by moving rows and
                     headers to where the drop will put them, which
                     `projectQueueLayout` works out on the understanding that
-                    the only gaps between rows are whole headers: rows of
-                    one run must touch, and every header must be the same
-                    height. So no row <li> has an outer margin (each is a
-                    `flow-root`, which keeps its contents' margins inside
-                    it), and the first header is styled like the rest. */}
+                    rows of one run touch, and that a header's share of the
+                    list runs from its top to its first row's. So no row or
+                    header <li> has an outer margin (each is a `flow-root`,
+                    which keeps its contents' margins inside it). */}
                   <ol ref={listRef} aria-label="Queued speakers">
                     {/* One flat list of headers and rows (not one per run), so
                       a row that changes run keeps its element. */}
@@ -930,7 +947,9 @@ export function QueuePanel({
                             canMoveUp={d.canMoveUp}
                             canMoveDown={d.canMoveDown}
                             canDrag={d.canDrag}
-                            legalTypes={d.legalTypes}
+                            retypeTypes={retypeTypes}
+                            dragOf={dragOf}
+                            takeRelease={takeRelease}
                             viewerKey={ownerKey}
                             atSupportLimit={atSupportLimit}
                             onDelete={handleRemoveEntry}
@@ -1162,13 +1181,21 @@ interface QueueEntryDerivations {
   canMoveUp: boolean;
   canMoveDown: boolean;
   canDrag: boolean;
-  legalTypes: QueueEntryType[];
 }
 
 interface SortableQueueEntryProps extends QueueEntryDerivations {
   entry: QueueEntry;
   index: number;
   isChair: boolean;
+  /** The types a chair may give the entry from its menu (see `retypeTypes` in QueuePanel). */
+  retypeTypes: readonly QueueEntryType[];
+  /** Works out the drag of the entry at an index (see `dragOf` in QueuePanel). */
+  dragOf: (index: number) => QueueDrag;
+  /**
+   * Where the row was let go, in viewport pixels from the top, if it just
+   * was, which it eases from once dropped (see `takeRelease` in QueuePanel).
+   */
+  takeRelease: (id: string) => number | null;
   /** The viewer, who may +1 others' EOM entries; null when no one is signed in. */
   viewerKey: UserKey | null;
   /** Whether the meeting holds as many +1s as it can (see `EomSupport`). */
@@ -1188,7 +1215,9 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   canMoveUp,
   canMoveDown,
   canDrag,
-  legalTypes,
+  retypeTypes,
+  dragOf,
+  takeRelease,
   viewerKey,
   atSupportLimit,
   onDelete,
@@ -1248,12 +1277,12 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
     }
   }, []);
 
-  // `canMoveUp`, `canMoveDown`, `canDrag`, and `legalTypes` are computed
-  // once at the panel level (see `derivationsByEntryId` in QueuePanel) and
-  // arrive here as stable props. The drag handle is only rendered when at
-  // least one direction is possible — this naturally hides it for
-  // non-owners and for the no-valid-moves case (e.g. a single-entry queue,
-  // or an own entry pinned at the bottom under a non-owner entry).
+  // `canMoveUp`, `canMoveDown`, and `canDrag` are computed once at the panel
+  // level (see `derivationsByEntryId` in QueuePanel) and arrive here as
+  // stable props. The drag handle is only rendered when at least one
+  // direction is possible — this naturally hides it for non-owners and for
+  // the no-valid-moves case (e.g. a single-entry queue, or an own entry
+  // pinned at the bottom under a non-owner entry).
 
   /** Give the entry another type (chairs, from the entry's menu). */
   function handleChangeType(type: QueueEntryType) {
@@ -1265,8 +1294,11 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
     socket?.emit('queue:support', { id: entry.id, supported });
   }
 
+  const dragData = useMemo(() => queueDragData(dragOf, index), [dragOf, index]);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: entry.id,
+    data: dragData,
+    animateLayoutChanges,
     // Stays draggable while editing — owner/chair can reorder mid-edit and
     // the in-progress form state survives because the component is keyed by
     // entry.id in the parent list. The position/ownership rules in canDrag
@@ -1276,20 +1308,53 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   const preview = useContext(QueueDragPreviewContext);
   const projection = isDragging ? preview.projection : null;
 
-  // A keyboard drag moves the row onto where the row it's over was laid out
-  // when the drag began, which is a header's height out once a header fades
-  // (see QueueGroupHeader), so it's drawn in its projected slot instead.
-  // A pointer drag follows the pointer.
+  // Once dropped (or the drag is cancelled), the row eases from where it was
+  // let go into wherever it now sits, which is where the drop put it.
+  // Nothing else moves, as the drag preview already drew every other row in
+  // its place (see `animateLayoutChanges`). The row's own transform is
+  // cleared by then, so its rect is its new place.
+  const rowRef = useRef<HTMLLIElement | null>(null);
+  const settleRef = useRef<Animation | null>(null);
+  const setRowRef = useCallback(
+    (node: HTMLLIElement | null) => {
+      setNodeRef(node);
+      rowRef.current = node;
+    },
+    [setNodeRef],
+  );
+  useLayoutEffect(() => {
+    if (isDragging) {
+      // A row picked up again mid-settle follows the pointer at once.
+      settleRef.current?.cancel();
+      return;
+    }
+    const row = rowRef.current;
+    const releasedTop = row ? takeRelease(entry.id) : null;
+    if (!row || releasedTop === null) return;
+    const offset = releasedTop - row.getBoundingClientRect().top;
+    if (offset === 0 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    settleRef.current = row.animate([{ transform: `translateY(${offset}px)` }, { transform: 'none' }], {
+      duration: 200,
+      easing: 'ease',
+    });
+  }, [isDragging, entry.id, takeRelease]);
+
+  // A keyboard drag moves the row to the middle of its drop slot's band, as
+  // laid out when the drag began (see `queueSlotKeyboardCoordinates`), which
+  // is between two items rather than where the drop will put it, so it's
+  // drawn in its projected place instead. A pointer drag follows the pointer.
+  // Either way the row is only moved, never scaled: dnd-kit scales a dragged
+  // item to the size of the item it's over, which here may be a header.
   const keyboardSlot = preview.keyboard ? projection?.rowOffsets[index] : undefined;
   const style = {
-    transform: CSS.Transform.toString(
+    transform: CSS.Translate.toString(
       keyboardSlot === undefined ? transform : { x: 0, y: keyboardSlot, scaleX: 1, scaleY: 1 },
     ),
     transition,
   };
 
-  // While this entry is dragged over another, the type it will take if
-  // dropped there, which names the group it will join.
+  // While this entry is dragged, the type it will take if dropped in the slot
+  // it's in, which names the group it will join.
   const dropType = projection?.types[index] ?? entry.type;
 
   // For labels that repeat the topic. Memoised because it parses markdown.
@@ -1300,7 +1365,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   // when no move is legal, the handle is omitted.
   const dragHandle = canDrag ? (
     <span
-      className={`text-stone-300 dark:text-stone-600 hover:text-stone-500 dark:hover:text-stone-400 ${
+      className={`text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300 ${
         canMoveUp && canMoveDown ? 'cursor-ns-resize' : canMoveUp ? 'cursor-n-resize' : 'cursor-s-resize'
       } select-none text-sm leading-none presentation-hidden`}
       aria-label={`Drag to reorder: ${plainTopic}`}
@@ -1318,7 +1383,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   // entry (e.g. the author's socket survived disconnect-finalise somehow).
   const canEdit = (isOwnEntry || isChair) && !isPending;
   const canDelete = isOwnEntry || isChair;
-  const changeableTypes = isChair && !isPending ? legalTypes : NO_TYPES;
+  const changeableTypes = isChair && !isPending ? retypeTypes : NO_TYPES;
 
   // Premium-tier owners get an animated gradient/glow border around their
   // entry. The flag is server-stamped on the user record at broadcast time
@@ -1342,9 +1407,9 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
    */
   const rowItem = (row: ReactNode) => (
     <li
-      ref={setNodeRef}
+      ref={setRowRef}
       style={style}
-      data-entry-id={entry.id}
+      data-queue-item={entry.id}
       className={`flow-root ${isDragging ? 'relative z-10' : ''}`}
     >
       {isPremiumEntry ? <div className="premium-border my-1">{row}</div> : row}
@@ -1604,41 +1669,35 @@ function parseRestoreText(text: string): QueueRestorePayload['entries'] {
 // -- Drag preview --
 
 interface QueueDragPreviewProviderProps {
-  /** The queue's entry ids, in order. */
-  ids: string[];
+  /** The queue list as drawn (see `queueItems`). */
+  items: readonly QueueItem[];
   /** The queue's entry types, in order. */
   types: QueueEntryType[];
   children: ReactNode;
 }
 
 /**
- * Works out the queue's layout once the dragged entry is dropped where it
- * is (see `projectQueueLayout`), for the group headers and the dragged row
- * to follow. dnd-kit's context changes with every pointer move, so this is
- * its one subscriber in the list: the preview it provides changes only when
- * the drag's target does, and the rows re-render no more often than
- * `useSortable` already makes them.
+ * Works out the queue's layout once the dragged entry is dropped in the slot
+ * it's over (see `projectQueueLayout`), for the group headers and the
+ * dragged row to follow. dnd-kit's context changes with every pointer move,
+ * so this is its one subscriber in the list: the preview it provides
+ * changes only when the drag's slot does, and the rows re-render no more
+ * often than `useSortable` already makes them.
  */
-function QueueDragPreviewProvider({ ids, types, children }: QueueDragPreviewProviderProps) {
+function QueueDragPreviewProvider({ items, types, children }: QueueDragPreviewProviderProps) {
   const { active, over, droppableRects, activatorEvent } = useDndContext();
-  const activeIndex = active ? ids.indexOf(String(active.id)) : -1;
-  const overIndex = over ? ids.indexOf(String(over.id)) : -1;
+  const drag = activeQueueDrag(active);
+  const activeIndex = drag?.activeIndex ?? -1;
+  const slot = (over && drag?.slots.find((s) => s.afterId === over.id)) ?? null;
   const keyboard = activatorEvent instanceof KeyboardEvent;
   const preview = useMemo<QueueDragPreview>(
     () => ({
       dragging: activeIndex >= 0,
       keyboard,
       projection:
-        activeIndex < 0
-          ? null
-          : projectQueueLayout(
-              types,
-              ids.map((id) => droppableRects.get(id)),
-              activeIndex,
-              overIndex,
-            ),
+        activeIndex < 0 ? null : projectQueueLayout(types, items, (id) => droppableRects.get(id), activeIndex, slot),
     }),
-    [types, ids, droppableRects, activeIndex, overIndex, keyboard],
+    [types, items, droppableRects, activeIndex, slot, keyboard],
   );
   return <QueueDragPreviewContext value={preview}>{children}</QueueDragPreviewContext>;
 }
@@ -1657,33 +1716,41 @@ interface QueueGroupHeaderProps {
  * Hidden from assistive technology, which hears each entry's type with its
  * topic instead.
  *
- * During a drag it moves, recounts, and (when the drop would leave its run
- * empty) fades out with the projected layout, so the headers stay over the
- * rows they'll head once the entry is dropped (see lib/queueLayout.ts).
+ * It is also a drop target: dropped just after it, an entry starts its
+ * group, and just before it, ends the group above (see lib/queueLayout.ts).
+ * During a drag it moves and (when the drop would leave its run empty)
+ * fades out with the projected layout, so the headers stay over the rows
+ * they'll head once the entry is dropped. Its count stays as it is until
+ * the drop, so it never counts an entry that may not end up in its group.
  * The movement is animated only during the drag: on the drop, the list
- * re-renders into the projected layout as the transform is cleared, so
- * nothing moves.
+ * re-renders into the projected layout as the transform is cleared, so the
+ * header doesn't move.
  */
 const QueueGroupHeader = memo(function QueueGroupHeader({ run, runIndex }: QueueGroupHeaderProps) {
   const { dragging, projection } = useContext(QueueDragPreviewContext);
-  const projected = projection?.headers[runIndex];
+  const id = runHeaderId(run);
+  const { setNodeRef } = useDroppable({ id });
+  // Undefined while there's no projection; null when the header fades out.
+  const offset = projection?.headerOffsets[runIndex];
   const { Icon, text, plural } = ENTRY_TYPE_STYLES[run.type];
 
   return (
     <li
+      ref={setNodeRef}
       aria-hidden="true"
       data-queue-group={run.type}
+      data-queue-item={id}
       className={`flow-root ${text}`}
       style={{
-        transform: projected ? `translateY(${projected.offset}px)` : undefined,
-        opacity: projected === null ? 0 : undefined,
+        transform: offset ? `translateY(${offset}px)` : undefined,
+        opacity: offset === null ? 0 : undefined,
         transition: dragging ? 'transform 200ms ease, opacity 200ms ease' : undefined,
       }}
     >
       <div className="flex items-center gap-1.5 pt-3 pb-1 px-2 text-sm font-semibold select-none">
         <Icon className="h-4 w-4 shrink-0" />
         <span className="tabular-nums">
-          {plural} · {projected?.count ?? run.count}
+          {plural} · {run.count}
         </span>
         <span className="h-px flex-1 bg-current opacity-25" />
       </div>

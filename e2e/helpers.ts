@@ -307,8 +307,8 @@ export async function openSecondContext(
  * distance check or skips over interpolation points the library relies on.
  *
  * This helper:
- *  1. Resolves source/target bounding boxes
- *  2. Hovers the source so it is the pointer target
+ *  1. Hovers the source, once it holds still, so it is the pointer target
+ *  2. Resolves source/target bounding boxes
  *  3. Mouses down, then moves through 8 intermediate points to satisfy the
  *     activation distance and produce a smooth drag preview
  *  4. Calls `beforeDrop`, if given, with the pointer still down, so a
@@ -318,13 +318,22 @@ export async function openSecondContext(
  * The source should be the draggable handle: the ⠿ handle for queue
  * entries and agenda items; the whole row for agenda sessions.
  * The target can be any element whose bounding box covers the drop position.
+ * The drop aims at the target's far edge in the drag direction unless
+ * `targetFraction` says where to aim instead, as a fraction of the target's
+ * height from its top: 0.15 for just inside its upper edge, say, to drop a
+ * queue entry above a group header rather than below it.
  */
 export async function dragAndDrop(
   page: Page,
   source: Locator,
   target: Locator,
   beforeDrop?: () => Promise<void>,
+  targetFraction?: number,
 ): Promise<void> {
+  // Hovering first waits for the source to hold still, since a drop just
+  // before may still be animating it into place, and a box measured
+  // mid-animation would grab it off-centre.
+  await source.hover();
   const sourceBox = await source.boundingBox();
   if (!sourceBox) throw new Error('Drag-and-drop source not visible');
 
@@ -359,7 +368,12 @@ export async function dragAndDrop(
   // webkit. Inset by 2px so the drop is unambiguously still over the
   // target (rather than the next item up/down).
   const dragsDown = targetCentreY > sy + 8;
-  const ty = dragsDown ? liveTargetBox.y + liveTargetBox.height - 2 : liveTargetBox.y + 2;
+  const ty =
+    targetFraction !== undefined
+      ? liveTargetBox.y + liveTargetBox.height * targetFraction
+      : dragsDown
+        ? liveTargetBox.y + liveTargetBox.height - 2
+        : liveTargetBox.y + 2;
 
   // Interpolated path from the post-activation pointer position to the
   // (now re-resolved) target drop point. Multiple sub-steps give

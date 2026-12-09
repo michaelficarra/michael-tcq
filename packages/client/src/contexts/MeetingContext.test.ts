@@ -152,6 +152,7 @@ describe('meetingReducer', () => {
         type: 'optimisticQueueReorder',
         oldIndex: 0,
         newIndex: 2,
+        entryType: 'topic',
       });
       expect(result.meeting!.queue.orderedIds).toEqual(['y', 'z', 'x']);
     });
@@ -162,6 +163,7 @@ describe('meetingReducer', () => {
         type: 'optimisticQueueReorder',
         oldIndex: 2,
         newIndex: 0,
+        entryType: 'topic',
       });
       expect(result.meeting!.queue.orderedIds).toEqual(['z', 'x', 'y']);
     });
@@ -172,6 +174,7 @@ describe('meetingReducer', () => {
         type: 'optimisticQueueReorder',
         oldIndex: 1,
         newIndex: 1,
+        entryType: 'topic',
       });
       expect(result.meeting!.queue.orderedIds).toEqual(['x', 'y', 'z']);
     });
@@ -182,6 +185,7 @@ describe('meetingReducer', () => {
         type: 'optimisticQueueReorder',
         oldIndex: 0,
         newIndex: 2,
+        entryType: 'topic',
       });
       expect(state.meeting!.queue.orderedIds).toEqual(['x', 'y', 'z']);
     });
@@ -192,6 +196,7 @@ describe('meetingReducer', () => {
         type: 'optimisticQueueReorder',
         oldIndex: 0,
         newIndex: 1,
+        entryType: 'topic',
       });
       expect(result).toBe(state);
     });
@@ -199,7 +204,7 @@ describe('meetingReducer', () => {
     // The queue is drawn in groups by type, so an entry dropped into another
     // group must take that group's type at once, as the server will, rather
     // than show under a stray header of its old type until the server's
-    // `queue:reordered` delta arrives.
+    // `queue:reordered` delta arrives. The drop says which type that is.
     describe('type changes', () => {
       const entry = (id: string, type: QueueEntryType): QueueEntry => ({
         id,
@@ -218,29 +223,45 @@ describe('meetingReducer', () => {
         closed: false,
       });
 
-      it('gives an entry moved down past a lower-priority entry its type', () => {
+      it('gives the moved entry the type it was dropped as', () => {
         const state = makeState({ meeting: makeMeeting({ queue: typedQueue() }) });
-        const result = meetingReducer(state, { type: 'optimisticQueueReorder', oldIndex: 0, newIndex: 2 });
+        const result = meetingReducer(state, {
+          type: 'optimisticQueueReorder',
+          oldIndex: 0,
+          newIndex: 2,
+          entryType: 'topic',
+        });
         expect(result.meeting!.queue.orderedIds).toEqual(['r2', 't1', 'r1', 't2']);
         expect(result.meeting!.queue.entries.r1.type).toBe('topic');
       });
 
-      it('gives an entry moved up past a higher-priority entry its type', () => {
+      it('changes the type of an entry dropped on the other side of a header, in the same place', () => {
+        // The first New Topic, dropped just above its header, ends the Replies.
         const state = makeState({ meeting: makeMeeting({ queue: typedQueue() }) });
-        const result = meetingReducer(state, { type: 'optimisticQueueReorder', oldIndex: 3, newIndex: 1 });
-        expect(result.meeting!.queue.orderedIds).toEqual(['r1', 't2', 'r2', 't1']);
-        expect(result.meeting!.queue.entries.t2.type).toBe('reply');
+        const result = meetingReducer(state, {
+          type: 'optimisticQueueReorder',
+          oldIndex: 2,
+          newIndex: 2,
+          entryType: 'reply',
+        });
+        expect(result.meeting!.queue.orderedIds).toEqual(['r1', 'r2', 't1', 't2']);
+        expect(result.meeting!.queue.entries.t1.type).toBe('reply');
       });
 
-      it('keeps the type of an entry moved within its own type', () => {
+      it('leaves the entries alone when the type is unchanged', () => {
         const state = makeState({ meeting: makeMeeting({ queue: typedQueue() }) });
-        const result = meetingReducer(state, { type: 'optimisticQueueReorder', oldIndex: 0, newIndex: 1 });
+        const result = meetingReducer(state, {
+          type: 'optimisticQueueReorder',
+          oldIndex: 0,
+          newIndex: 1,
+          entryType: 'reply',
+        });
         expect(result.meeting!.queue.entries).toBe(state.meeting!.queue.entries);
       });
 
       it('does not mutate the original entries', () => {
         const state = makeState({ meeting: makeMeeting({ queue: typedQueue() }) });
-        meetingReducer(state, { type: 'optimisticQueueReorder', oldIndex: 0, newIndex: 2 });
+        meetingReducer(state, { type: 'optimisticQueueReorder', oldIndex: 0, newIndex: 2, entryType: 'topic' });
         expect(state.meeting!.queue.entries.r1.type).toBe('reply');
       });
     });

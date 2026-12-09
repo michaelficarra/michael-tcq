@@ -85,34 +85,88 @@ export function countSupporters(meeting: Pick<MeetingState, 'queue' | 'current'>
 }
 
 /**
- * The type a queue entry takes when it is moved from index `from` to index
- * `to`, given the queue's types in order before the move. An entry moved
- * down adopts the lowest priority among the entries at or above its new
- * position, so it doesn't outrank anything before it; an entry moved up (or
- * left where it is) adopts the highest priority among those at or below it,
- * so it isn't outranked by anything after it. Either way it keeps its own
- * type unless that would break the queue's priority order.
+ * Whether an entry of `type` keeps the queue in priority order at insertion
+ * index `index` of `others`, the types of the queue's other entries in
+ * order (the entry itself left out): the entry directly above it mustn't be
+ * of lower priority, nor the one directly below it of higher priority.
  *
- * The server applies this to every reorder, and the client to its
- * optimistic reorder and its drag preview, so all three agree. In a queue
- * sorted by priority it means a dragged entry joins the type of the entry
- * it is dropped on.
+ * Only the neighbours are checked. In a queue in priority order that is the
+ * same as checking every entry above and below, and it lets an entry still
+ * move around a queue whose order is already broken.
  */
-export function typeAfterQueueMove(types: readonly QueueEntryType[], from: number, to: number): QueueEntryType {
-  let type = types[from];
-  if (to > from) {
-    // After the move the entries at or above it are exactly those at
-    // indices 0..to before it.
-    for (let i = 0; i <= to; i++) {
-      if (QUEUE_ENTRY_PRIORITY[types[i]] > QUEUE_ENTRY_PRIORITY[type]) type = types[i];
-    }
-  } else {
-    // Likewise, the entries at or below it are those at to..end before it.
-    for (let i = to; i < types.length; i++) {
-      if (QUEUE_ENTRY_PRIORITY[types[i]] < QUEUE_ENTRY_PRIORITY[type]) type = types[i];
+export function queueTypeFits(others: readonly QueueEntryType[], index: number, type: QueueEntryType): boolean {
+  const priority = QUEUE_ENTRY_PRIORITY[type];
+  const above = others[index - 1];
+  const below = others[index];
+  return (
+    (above === undefined || QUEUE_ENTRY_PRIORITY[above] <= priority) &&
+    (below === undefined || QUEUE_ENTRY_PRIORITY[below] >= priority)
+  );
+}
+
+/**
+ * The index the entry at `index` moves to when a chair changes its type to
+ * `type`, given the queue's types in order (the entry's current type, at
+ * `index`, is ignored). It moves past as few entries as keep the queue in
+ * priority order: a promoted entry up to the end of its new type's group,
+ * behind those already of that type, and a demoted one down to the start of
+ * it, still ahead of those it was ahead of. In a queue in priority order,
+ * that is where a stable sort by priority would put it.
+ */
+export function indexAfterTypeChange(types: readonly QueueEntryType[], index: number, type: QueueEntryType): number {
+  const others = [...types.slice(0, index), ...types.slice(index + 1)];
+  const priority = QUEUE_ENTRY_PRIORITY[type];
+  let to = index;
+  while (to > 0 && QUEUE_ENTRY_PRIORITY[others[to - 1]] > priority) to--;
+  if (to === index) {
+    while (to < others.length && QUEUE_ENTRY_PRIORITY[others[to]] < priority) to++;
+  }
+  return to;
+}
+
+/**
+ * Why `mover` may not move the queue entry at `from` so that it lands at
+ * index `to` (counted once it has moved) as an entry of `type`, or null if
+ * they may. `queue` gives the queue's types and owners in order. The server
+ * checks every `queue:reorder` with this, and the client offers only the
+ * drops it allows, so the two can't disagree.
+ *
+ * Whoever moves it, `type` must fit where the entry lands (see
+ * {@link queueTypeFits}). A chair may make any such move. A participant may
+ * move only their own entries: down freely, keeping or lowering the type, as
+ * that only defers them; up only across their own entries, never ahead of
+ * someone else's; and to a higher-priority type only one no higher than the
+ * highest-priority entry of theirs that the move passes. So a participant
+ * can't raise their entry's type without moving it, for instance by
+ * dropping it on the far side of a group header.
+ */
+export function queueMoveError(
+  queue: { types: readonly QueueEntryType[]; owners: readonly UserKey[] },
+  from: number,
+  to: number,
+  type: QueueEntryType,
+  mover: { isChair: boolean; key: UserKey | null },
+): string | null {
+  const { types, owners } = queue;
+  const others = [...types.slice(0, from), ...types.slice(from + 1)];
+  if (from < 0 || from >= types.length || to < 0 || to > others.length || !queueTypeFits(others, to, type)) {
+    return 'Invalid queue reorder';
+  }
+  if (mover.isChair) return null;
+
+  if (owners[from] !== mover.key) return 'You can only reorder your own queue entries';
+  // The entries the move passes on its way up: those now at to..from-1.
+  const passed = to < from ? types.slice(to, from) : [];
+  if (owners.slice(to, from).some((owner) => owner !== mover.key)) {
+    return 'You can only move your entry above your own entries';
+  }
+  if (QUEUE_ENTRY_PRIORITY[type] < QUEUE_ENTRY_PRIORITY[types[from]]) {
+    const highestPassed = Math.min(...passed.map((passedType) => QUEUE_ENTRY_PRIORITY[passedType]));
+    if (QUEUE_ENTRY_PRIORITY[type] < highestPassed) {
+      return 'You can only change your entry to the type of an entry of yours that it moves above';
     }
   }
-  return type;
+  return null;
 }
 
 /**

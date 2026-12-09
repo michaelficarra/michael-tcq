@@ -227,15 +227,13 @@ function applyDeltaInner(meeting: MeetingState, action: MeetingDeltaAction): Mee
       };
     }
     case 'queue:reordered': {
-      // Apply any priority-crossing type changes the server produced
-      // (delta.updatedEntries carries partial patches keyed by id),
-      // then re-order according to the canonical orderedIds.
+      // Replace any entries whose type changed with the move, then
+      // re-order according to the canonical orderedIds.
       let entries = meeting.queue.entries;
       if (action.delta.updatedEntries) {
         entries = { ...entries };
-        for (const [id, patch] of Object.entries(action.delta.updatedEntries)) {
-          const existing = entries[id];
-          if (existing) entries[id] = { ...existing, ...patch };
+        for (const [id, entry] of Object.entries(action.delta.updatedEntries)) {
+          if (entries[id]) entries[id] = entry;
         }
       }
       return {

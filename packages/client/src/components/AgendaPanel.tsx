@@ -664,7 +664,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
   // ns-resize cursor — agenda items have no per-direction restriction logic.
   const dragHandle = isChair ? (
     <span
-      className="text-stone-300 dark:text-stone-600 hover:text-stone-500 dark:hover:text-stone-400 cursor-ns-resize select-none text-sm leading-none presentation-hidden"
+      className="text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300 cursor-ns-resize select-none text-sm leading-none presentation-hidden"
       aria-label={`Drag to reorder item ${displayNumber}`}
       {...attributes}
       {...listeners}

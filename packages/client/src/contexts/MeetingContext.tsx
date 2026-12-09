@@ -8,7 +8,7 @@ import type {
   QueueEntryType,
   User,
 } from '@tcq/shared';
-import { applyDelta, applyPollRequested, applyPollRequestRemoved, typeAfterQueueMove, userKey } from '@tcq/shared';
+import { applyDelta, applyPollRequested, applyPollRequestRemoved, userKey } from '@tcq/shared';
 
 // -- State --
 
@@ -77,7 +77,11 @@ export type MeetingAction =
   | { type: 'setError'; error: string }
   | { type: 'setServerRevision'; revision: string | null }
   | { type: 'optimisticAgendaReorder'; oldIndex: number; newIndex: number }
-  | { type: 'optimisticQueueReorder'; oldIndex: number; newIndex: number }
+  /**
+   * A queue entry dropped at `newIndex` as an `entryType`, the type of the
+   * group it was dropped in (see `QueueReorderPayloadSchema`).
+   */
+  | { type: 'optimisticQueueReorder'; oldIndex: number; newIndex: number; entryType: QueueEntryType }
   // Unversioned, audience-scoped poll-request events (chairs + requester
   // only — see `PollRequestedEvent`). They don't touch `lastSeenVersion`.
   | { type: 'pollRequested'; event: PollRequestedEvent }
@@ -123,15 +127,14 @@ export function meetingReducer(state: MeetingContextState, action: MeetingAction
       const orderedIds = [...queue.orderedIds];
       const [id] = orderedIds.splice(action.oldIndex, 1);
       orderedIds.splice(action.newIndex, 0, id);
-      // Change the moved entry's type as the server will, so an entry
-      // dropped into another type's group joins it now rather than showing
-      // under a stray header of its old type until the server's delta lands.
+      // Give the moved entry its new type now, as the server will, so an
+      // entry dropped into another type's group joins it at once rather than
+      // showing under a stray header of its old type until the server's
+      // delta lands.
       let { entries } = queue;
-      const types = queue.orderedIds.map((entryId) => entries[entryId]?.type);
-      if (types.every((type): type is QueueEntryType => type !== undefined)) {
-        const type = typeAfterQueueMove(types, action.oldIndex, action.newIndex);
-        if (type !== entries[id].type) entries = { ...entries, [id]: { ...entries[id], type } };
-      }
+      const entry = entries[id];
+      if (entry && entry.type !== action.entryType)
+        entries = { ...entries, [id]: { ...entry, type: action.entryType } };
       return {
         ...state,
         meeting: { ...state.meeting, queue: { ...queue, entries, orderedIds } },
