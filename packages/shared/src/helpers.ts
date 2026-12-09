@@ -1,7 +1,17 @@
 // Pull in the ES2025 Intl type slice for `Intl.DurationFormat` (used below)
 // without changing the emit target. Types only — no runtime polyfill.
 /// <reference lib="es2025.intl" />
-import type { AgendaEntry, AgendaItem, CurrentContext, MeetingState, Session, User, UserKey } from './types.js';
+import type {
+  AgendaEntry,
+  AgendaItem,
+  CurrentContext,
+  MeetingState,
+  QueueEntryType,
+  Session,
+  User,
+  UserKey,
+} from './types.js';
+import { QUEUE_ENTRY_PRIORITY } from './constants.js';
 
 /**
  * Derive the canonical user key from a User-like object: the
@@ -72,6 +82,37 @@ export function countSupporters(meeting: Pick<MeetingState, 'queue' | 'current'>
     count += speaker.supporters?.length ?? 0;
   }
   return count;
+}
+
+/**
+ * The type a queue entry takes when it is moved from index `from` to index
+ * `to`, given the queue's types in order before the move. An entry moved
+ * down adopts the lowest priority among the entries at or above its new
+ * position, so it doesn't outrank anything before it; an entry moved up (or
+ * left where it is) adopts the highest priority among those at or below it,
+ * so it isn't outranked by anything after it. Either way it keeps its own
+ * type unless that would break the queue's priority order.
+ *
+ * The server applies this to every reorder, and the client to its
+ * optimistic reorder and its drag preview, so all three agree. In a queue
+ * sorted by priority it means a dragged entry joins the type of the entry
+ * it is dropped on.
+ */
+export function typeAfterQueueMove(types: readonly QueueEntryType[], from: number, to: number): QueueEntryType {
+  let type = types[from];
+  if (to > from) {
+    // After the move the entries at or above it are exactly those at
+    // indices 0..to before it.
+    for (let i = 0; i <= to; i++) {
+      if (QUEUE_ENTRY_PRIORITY[types[i]] > QUEUE_ENTRY_PRIORITY[type]) type = types[i];
+    }
+  } else {
+    // Likewise, the entries at or below it are those at to..end before it.
+    for (let i = to; i < types.length; i++) {
+      if (QUEUE_ENTRY_PRIORITY[types[i]] < QUEUE_ENTRY_PRIORITY[type]) type = types[i];
+    }
+  }
+  return type;
 }
 
 /**

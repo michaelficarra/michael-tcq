@@ -1,0 +1,30 @@
+/**
+ * Key hints: a control with a single-key shortcut shows its key, so the
+ * shortcut is learnt by using the control.
+ *
+ * Hints appear only while shortcuts are enabled, since otherwise the key
+ * does nothing, and not on devices whose primary pointer is coarse (phones
+ * and tablets), which seldom have a keyboard and are short of space.
+ */
+
+import { usePreferences } from '../contexts/PreferencesContext.js';
+
+/**
+ * The key, drawn as a small keycap inside its control. It takes the
+ * control's text colour, so it reads on any button. Decorative: the control
+ * names its shortcut to assistive technology with `aria-keyshortcuts` (see
+ * `useKeyShortcutProps`), so its accessible name stays its label.
+ */
+export function KeyHint({ shortcut }: { shortcut: string }) {
+  const { shortcutsEnabled } = usePreferences();
+  if (!shortcutsEnabled) return null;
+  return (
+    <kbd
+      aria-hidden="true"
+      className="pointer-coarse:hidden ml-0.5 inline-block min-w-4 rounded border border-current/35 px-1
+                 font-mono text-[0.6875rem] leading-4 text-center opacity-75"
+    >
+      {shortcut.toUpperCase()}
+    </kbd>
+  );
+}

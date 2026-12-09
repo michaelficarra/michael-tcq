@@ -75,8 +75,8 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
           </li>
           <li>
             <strong className="text-cyan-700 dark:text-cyan-400">Reply</strong> — to respond directly to the current
-            topic being discussed. Only available when there is an active topic. Use this to stay on-topic rather than
-            raising a new thread.
+            topic being discussed. Only available when there is an active topic; hover the button to see which topic
+            you'd be replying to. Use this to stay on-topic rather than raising a new thread.
           </li>
           <li>
             <strong className="text-blue-700 dark:text-blue-400">New Topic</strong> — to raise a new line of discussion.
@@ -85,6 +85,7 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
         </ul>
 
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
+          The queue lists entries under a header for each type, in this order, with the number of entries of that type.
           Your own entries are marked with a teal left border so you can spot them quickly. Point-of-order entries are
           highlighted with a red border and background to reflect their urgency. A chair may close the queue at any time
           to stop accepting new entries — when this happens, the entry type buttons will be disabled. You will be able
@@ -103,9 +104,10 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
           other buttons are disabled until a chair starts the meeting or moves on to the next agenda item.
         </p>
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
-          You can <strong>edit</strong> or <strong>delete</strong> your own queue entries at any time. You can also drag
-          your own entries <em>downward</em> to defer your position in the queue (e.g. to let someone else speak first).
-          Queue topics support basic markdown: <strong>**bold**</strong>, <em>*italic*</em>,{' '}
+          You can <strong>edit</strong> or <strong>delete</strong> your own queue entries at any time, from the ⋯ button
+          at the end of each entry. You can also drag your own entries <em>downward</em> to defer your position in the
+          queue (e.g. to let someone else speak first). Queue topics support basic markdown: <strong>**bold**</strong>,{' '}
+          <em>*italic*</em>,{' '}
           <code className="bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 px-1 rounded text-[0.9em]">
             ~~strikethrough~~
           </code>
@@ -176,7 +178,7 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
             ?
           </kbd>{' '}
           at any time to see all available keyboard shortcuts, including keys for entering the queue and switching tabs.
-          Shortcuts can also be disabled from the same dialogue.
+          The queue's buttons also show their keys. Shortcuts can also be disabled from the same dialogue.
         </p>
       </section>
 
@@ -277,8 +279,9 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
           </p>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
             You can drag queue entries to reorder them manually. When an entry is moved, its type adjusts to stay
-            consistent with the priority ordering of its neighbours. You can also click the type label to cycle through
-            legal types, and edit or delete any entry.
+            consistent with the priority ordering of its neighbours, so an entry dropped among another type's entries
+            joins them; while you drag, the entry shows the type it would take. From any entry's ⋯ button you can also
+            change its type to any that keeps the queue in priority order, and edit or delete it.
           </p>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
             Count-up timers are shown for the current agenda item, current topic, and current speaker. The agenda item

@@ -5,27 +5,37 @@
  * The agenda item section shows Start Meeting / Next Agenda Item buttons
  * for chairs. The speaker section shows the current speaker with a
  * Next Speaker button for chairs. Below that are the entry type buttons
- * and the queue list with drag-and-drop reordering for chairs.
+ * and the queue list, grouped by type under headers, with drag-and-drop
+ * reordering for chairs and for participants' own entries.
  */
 
-import { lazy, memo, Suspense, useState, useEffect, useCallback, useMemo, useRef, type FormEvent } from 'react';
+import {
+  createContext,
+  lazy,
+  memo,
+  Suspense,
+  useState,
+  useEffect,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import {
   DndContext,
   closestCenter,
   KeyboardSensor,
   PointerSensor,
+  useDndContext,
   useSensor,
   useSensors,
   type DragEndEvent,
   type DragStartEvent,
   type Modifier,
 } from '@dnd-kit/core';
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
+import { SortableContext, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
 import type { AgendaItem, PollRequest, QueueEntry, QueueEntryType, QueueRestorePayload, UserKey } from '@tcq/shared';
@@ -54,11 +64,15 @@ import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/Mee
 import { useSocket } from '../contexts/SocketContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { useAdvanceAction } from '../hooks/useAdvanceAction.js';
+import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
 import { useNativeDialog, dialogAutoFocus } from '../hooks/useNativeDialog.js';
 import { usePollRequestGuard, POLL_REQUEST_COOLDOWN_REASON } from '../hooks/usePollRequestGuard.js';
 import { EomPill } from './EomPill.js';
 import { EomSupport } from './EomSupport.js';
+import { ENTRY_TYPE_STYLES, EntryTypeIcon } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
+import { KeyHint } from './KeyHint.js';
+import { QueueEntryMenu } from './QueueEntryMenu.js';
 import { SpeakerControls } from './SpeakerControls.js';
 import { UserBadge } from './UserBadge.js';
 import { PollReactions } from './PollReactions.js';
@@ -67,6 +81,15 @@ import { CountUpTimer } from './CountUpTimer.js';
 import { CopyButton } from './CopyButton.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { inputValidation } from '../lib/inputStyles.js';
+import { queueAnnouncements } from '../lib/queueAnnouncements.js';
+import {
+  groupRuns,
+  groupedSortingStrategy,
+  projectQueueLayout,
+  type QueueLayoutProjection,
+  type QueueRun,
+} from '../lib/queueLayout.js';
+import { NEXT_SPEAKER_SHORTCUT_KEY } from '../lib/shortcutKeys.js';
 import { localiseDateTimes, plainDisplayText } from '../lib/zonedDateTime.js';
 
 /**
@@ -84,6 +107,38 @@ const POINTER_SENSOR_OPTIONS = {
 const KEYBOARD_SENSOR_OPTIONS = {
   coordinateGetter: sortableKeyboardCoordinates,
 };
+
+/**
+ * What the queue's group headers and the dragged row show of a drag's
+ * result, from `QueueDragPreviewProvider`.
+ */
+interface QueueDragPreview {
+  /** Whether an entry is being dragged. */
+  dragging: boolean;
+  /** Whether it is being dragged with the keyboard. */
+  keyboard: boolean;
+  /**
+   * The queue's layout once the entry is dropped where it is, or null when
+   * there's no drag, nothing under it, or a row not yet measured.
+   */
+  projection: QueueLayoutProjection | null;
+}
+const QueueDragPreviewContext = createContext<QueueDragPreview>({ dragging: false, keyboard: false, projection: null });
+
+/** The types offered for an entry whose type the viewer can't change. */
+const NO_TYPES: readonly QueueEntryType[] = [];
+
+/**
+ * The index of the first of the run of `owner`'s entries that ends at
+ * `index`: the highest a participant may move the entry at `index`, since
+ * they may reorder their own entries but never move one above someone
+ * else's.
+ */
+function ownBlockStart(entries: readonly QueueEntry[], index: number, owner: UserKey): number {
+  let start = index;
+  while (start > 0 && entries[start - 1].userId === owner) start--;
+  return start;
+}
 
 interface QueuePanelProps {
   /** ID of a newly added queue entry that should open in edit mode. */
@@ -135,6 +190,16 @@ export function QueuePanel({
     [queue],
   );
 
+  // The list's sortable ids and types, its runs of one type (each drawn
+  // under a header), and the sorting strategy that previews a drag across
+  // them (see lib/queueLayout.ts).
+  const order = useMemo(
+    () => ({ ids: queuedSpeakers.map((e) => e.id), types: queuedSpeakers.map((e) => e.type) }),
+    [queuedSpeakers],
+  );
+  const runs = useMemo(() => groupRuns(order.types), [order]);
+  const sortingStrategy = useMemo(() => groupedSortingStrategy(order.types), [order]);
+
   // Per-entry drag/edit eligibility and the legal type-change set, computed
   // once at the panel rather than per-entry. The original per-entry form
   // walked the whole queue (O(N²) total) and forced `SortableQueueEntry` to
@@ -178,11 +243,10 @@ export function QueuePanel({
 
       const minP = minPriorityAbove[i];
       const maxP = maxPriorityBelow[i];
-      // Built in low-to-high priority order (topic first) so clicking the
-      // type badge cycles toward higher priority naturally.
+      // Highest priority first, the order of the queue's groups.
       const legalTypes = QUEUE_ENTRY_TYPES.filter(
         (t) => QUEUE_ENTRY_PRIORITY[t] >= minP && QUEUE_ENTRY_PRIORITY[t] <= maxP,
-      ).reverse();
+      );
 
       map.set(entry.id, { isOwnEntry, canMoveUp, canMoveDown, canDrag, legalTypes });
     }
@@ -299,6 +363,7 @@ export function QueuePanel({
   // Advancement actions with debounce + cooldown protection
   const { fire: handleNextAgendaItem } = useAdvanceAction('meeting:nextAgendaItem');
   const { fire: handleNextSpeaker, disabled: nextSpeakerDisabled } = useAdvanceAction('queue:next');
+  const nextSpeakerShortcutProps = useKeyShortcutProps(NEXT_SPEAKER_SHORTCUT_KEY);
 
   // Commit the conclusion-dialog draft and advance to the next agenda item.
   // Shared between the Advance button and the Ctrl/Cmd+Enter shortcut in
@@ -319,69 +384,81 @@ export function QueuePanel({
     useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS),
   );
 
-  // Holds the index range the dragged entry is permitted to occupy, plus
-  // its start index. `null` means unrestricted (chair, or no active drag).
-  // Non-chair owners are bounded above by the top of their own contiguous
-  // block — they may reorder among their own entries but never jump ahead
-  // of someone else's entry.
+  // The queue's <ol>, whose rows `handleDragStart` measures.
+  const listRef = useRef<HTMLOListElement | null>(null);
+
+  // The range of indices the dragged entry may move to, and how far up and
+  // down it may be dragged, in pixels, to reach them. `null` means
+  // unrestricted (a chair's drag). Non-chair owners are bounded above by
+  // the top of their own contiguous block — they may reorder among their
+  // own entries but never jump ahead of someone else's entry. Set afresh
+  // as each drag starts.
   const dragBoundsRef = useRef<{
-    currentIndex: number;
     minIndex: number;
     maxIndex: number;
+    minY: number;
+    maxY: number;
   } | null>(null);
 
-  /** Called when a drag starts — compute the legal index range for the move. */
+  /** Called when a drag starts — compute the legal range for the move. */
   function handleDragStart(event: DragStartEvent) {
-    // Clear any stale bounds before computing fresh ones — guards against the
-    // (currently impossible but cheap-to-prevent) case where a previous drag
-    // ended without firing handleDragEnd / handleDragCancel and one of the
-    // early returns below leaves bounds unset for this drag.
     dragBoundsRef.current = null;
-    if (!meeting || !user) return;
-    const entries = meeting.queue.orderedIds.map((id) => meeting.queue.entries[id]).filter(Boolean);
-    const currentIndex = entries.findIndex((e) => e.id === event.active.id);
+    // Chairs may move any entry anywhere — no clamp needed.
+    if (!user || isChair) return;
+    const currentIndex = queuedSpeakers.findIndex((e) => e.id === event.active.id);
     if (currentIndex === -1) return;
 
-    if (isChair) {
-      // Chairs may move any entry anywhere — no clamp needed.
-      dragBoundsRef.current = null;
-      return;
-    }
-
+    // An owner's entry can move up to the top of their contiguous block of
+    // entries but no further, and down without limit. A non-owner shouldn't
+    // be able to drag at all (no handle), but be defensive: pin it in place.
     const ownerKey = userKey(user);
-    const entry = entries[currentIndex];
-    if (entry.userId !== ownerKey) {
-      // Non-owner non-chair shouldn't be able to drag (no handle), but be
-      // defensive: pin the entry in place.
-      dragBoundsRef.current = { currentIndex, minIndex: currentIndex, maxIndex: currentIndex };
-      return;
-    }
+    const isOwn = queuedSpeakers[currentIndex].userId === ownerKey;
+    const minIndex = isOwn ? ownBlockStart(queuedSpeakers, currentIndex, ownerKey) : currentIndex;
+    const maxIndex = isOwn ? queuedSpeakers.length - 1 : currentIndex;
 
-    // Walk upward from the entry to find the top of the contiguous block of
-    // own-owned entries above it. The entry can move up to that index but
-    // no further. Downward movement is unconstrained.
-    let minIndex = currentIndex;
-    for (let i = currentIndex - 1; i >= 0 && entries[i].userId === ownerKey; i--) {
-      minIndex = i;
-    }
-    dragBoundsRef.current = { currentIndex, minIndex, maxIndex: entries.length - 1 };
+    // Measure the rows rather than count row heights, since group headers
+    // sit between some of them.
+    const rect = (index: number) =>
+      listRef.current
+        ?.querySelector(`[data-entry-id="${window.CSS.escape(queuedSpeakers[index].id)}"]`)
+        ?.getBoundingClientRect();
+    const current = rect(currentIndex);
+    const min = rect(minIndex);
+    const max = rect(maxIndex);
+    dragBoundsRef.current = {
+      minIndex,
+      maxIndex,
+      minY: current && min ? min.top - current.top : 0,
+      maxY: current && max ? max.bottom - current.bottom : 0,
+    };
   }
 
   /**
    * Custom dnd-kit modifier that clamps the dragged entry's vertical
-   * translation so it cannot leave the index range computed at drag start.
-   * Heights are taken from the active node; rows in this list are roughly
-   * uniform so this is a close approximation. The server is the
-   * authoritative validator regardless.
+   * translation so it cannot leave the range computed at drag start. The
+   * server is the authoritative validator regardless.
    */
-  const restrictDragBounds: Modifier = useCallback(({ transform, activeNodeRect }) => {
+  const restrictDragBounds: Modifier = useCallback(({ transform }) => {
     const bounds = dragBoundsRef.current;
-    if (!bounds || !activeNodeRect) return transform;
-    const h = activeNodeRect.height;
-    const minY = (bounds.minIndex - bounds.currentIndex) * h;
-    const maxY = (bounds.maxIndex - bounds.currentIndex) * h;
-    return { ...transform, y: Math.max(minY, Math.min(maxY, transform.y)) };
+    if (!bounds) return transform;
+    return { ...transform, y: Math.max(bounds.minY, Math.min(bounds.maxY, transform.y)) };
   }, []);
+
+  // What screen readers hear during a drag, in place of dnd-kit's defaults,
+  // which name entries by id. Moves are judged by the rule the drag bounds
+  // enforce (see handleDragStart).
+  const announcements = useMemo(
+    () =>
+      queueAnnouncements(
+        queuedSpeakers,
+        (from, to) =>
+          isChair ||
+          (ownerKey !== null &&
+            queuedSpeakers[from]?.userId === ownerKey &&
+            to >= ownBlockStart(queuedSpeakers, from, ownerKey)),
+      ),
+    [queuedSpeakers, isChair, ownerKey],
+  );
 
   // Whether the restore queue textarea is open
   const [showRestore, setShowRestore] = useState(false);
@@ -485,24 +562,13 @@ export function QueuePanel({
   }
 
   /**
-   * Drag cancellation (e.g. Escape pressed mid-drag) — clear bounds so the
-   * next drag computes a fresh range. handleDragEnd does not fire on cancel.
-   */
-  function handleDragCancel() {
-    dragBoundsRef.current = null;
-  }
-
-  /**
    * Handle the end of a drag-and-drop reorder on the queue.
    * Resolves the drop position to a UUID-based afterId so the server
    * receives race-condition-safe reorder commands.
    */
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event;
-    // Clear bounds whether or not we end up dispatching, so a follow-up
-    // chair drag isn't accidentally constrained by a stale entry.
     const bounds = dragBoundsRef.current;
-    dragBoundsRef.current = null;
 
     if (!over || active.id === over.id || !meeting) return;
 
@@ -740,7 +806,8 @@ export function QueuePanel({
             <button
               onClick={() => handleNextSpeaker()}
               disabled={nextSpeakerDisabled}
-              className={`text-xs border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5
+              {...nextSpeakerShortcutProps}
+              className={`inline-flex items-center gap-1 text-xs border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5
                          transition-colors presentation-hidden ${
                            nextSpeakerDisabled
                              ? 'opacity-50 cursor-not-allowed text-stone-600 dark:text-stone-300'
@@ -748,6 +815,7 @@ export function QueuePanel({
                          }`}
             >
               Next Speaker
+              <KeyHint shortcut={NEXT_SPEAKER_SHORTCUT_KEY} />
             </button>
           )}
         </div>
@@ -778,13 +846,19 @@ export function QueuePanel({
 
       {/* --- Speaker Queue Section --- */}
       <section aria-labelledby="queue-heading">
-        <div className="flex items-center gap-3 mb-1">
+        {/* Wraps on narrow screens rather than squeezing the buttons. */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
           <h2
             id="queue-heading"
-            className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none"
+            className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none whitespace-nowrap"
           >
             Speaker Queue
           </h2>
+          {queuedSpeakers.length > 0 && (
+            <span className="text-sm text-stone-500 dark:text-stone-400 tabular-nums whitespace-nowrap">
+              {queuedSpeakers.length} {queuedSpeakers.length === 1 ? 'entry' : 'entries'}
+            </span>
+          )}
 
           {/* Queue management buttons — chairs only */}
           {isChair && (
@@ -866,38 +940,56 @@ export function QueuePanel({
             collisionDetection={closestCenter}
             // Order matters: built-ins run first to lock the X axis and keep
             // the ghost inside the queue list (the parent <ol>), then our
-            // custom modifier clamps Y to the legal index range computed at
-            // drag start.
+            // custom modifier clamps Y to the legal range computed at drag
+            // start.
             modifiers={[restrictToVerticalAxis, restrictToParentElement, restrictDragBounds]}
+            accessibility={{ announcements }}
             onDragStart={handleDragStart}
-            onDragCancel={handleDragCancel}
             onDragEnd={handleDragEnd}
           >
-            <SortableContext items={meeting.queue.orderedIds} strategy={verticalListSortingStrategy}>
-              <ol aria-label="Queued speakers">
-                {queuedSpeakers.map((entry, index) => {
-                  const d = derivationsByEntryId.get(entry.id);
-                  if (!d) return null;
-                  return (
-                    <SortableQueueEntry
-                      key={entry.id}
-                      entry={entry}
-                      index={index}
-                      isChair={isChair}
-                      isOwnEntry={d.isOwnEntry}
-                      canMoveUp={d.canMoveUp}
-                      canMoveDown={d.canMoveDown}
-                      canDrag={d.canDrag}
-                      legalTypes={d.legalTypes}
-                      viewerKey={ownerKey}
-                      atSupportLimit={atSupportLimit}
-                      onDelete={handleRemoveEntry}
-                      initialEditing={autoEditEntryId === entry.id}
-                      onEditingStarted={onAutoEditConsumed}
-                    />
-                  );
-                })}
-              </ol>
+            <SortableContext items={order.ids} strategy={sortingStrategy}>
+              <QueueDragPreviewProvider ids={order.ids} types={order.types}>
+                {/* Each run of entries of one type sits under a header naming
+                    the type. A drag previews its result by moving rows and
+                    headers to where the drop will put them, which
+                    `projectQueueLayout` works out on the understanding that
+                    the only gaps between rows are whole headers: rows of
+                    one run must touch, and every header must be the same
+                    height. So no row <li> has an outer margin (each is a
+                    `flow-root`, which keeps its contents' margins inside
+                    it), and the first header is styled like the rest. */}
+                <ol ref={listRef} aria-label="Queued speakers">
+                  {/* One flat list of headers and rows (not one per run), so
+                      a row that changes run keeps its element. */}
+                  {runs.flatMap((run, runIndex) => [
+                    // Keyed so that a header survives a drop that moves its run.
+                    <QueueGroupHeader key={`${run.type}-${run.ordinal}`} run={run} runIndex={runIndex} />,
+                    ...queuedSpeakers.slice(run.start, run.start + run.count).map((entry, offset) => {
+                      const index = run.start + offset;
+                      const d = derivationsByEntryId.get(entry.id);
+                      if (!d) return null;
+                      return (
+                        <SortableQueueEntry
+                          key={entry.id}
+                          entry={entry}
+                          index={index}
+                          isChair={isChair}
+                          isOwnEntry={d.isOwnEntry}
+                          canMoveUp={d.canMoveUp}
+                          canMoveDown={d.canMoveDown}
+                          canDrag={d.canDrag}
+                          legalTypes={d.legalTypes}
+                          viewerKey={ownerKey}
+                          atSupportLimit={atSupportLimit}
+                          onDelete={handleRemoveEntry}
+                          initialEditing={autoEditEntryId === entry.id}
+                          onEditingStarted={onAutoEditConsumed}
+                        />
+                      );
+                    }),
+                  ])}
+                </ol>
+              </QueueDragPreviewProvider>
             </SortableContext>
           </DndContext>
         )}
@@ -1197,12 +1289,9 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   // non-owners and for the no-valid-moves case (e.g. a single-entry queue,
   // or an own entry pinned at the bottom under a non-owner entry).
 
-  /** Cycle to the next legal type when the type badge is clicked. */
-  function handleCycleType() {
-    if (legalTypes.length <= 1) return;
-    const currentIdx = legalTypes.indexOf(entry.type);
-    const nextType = legalTypes[(currentIdx + 1) % legalTypes.length];
-    socket?.emit('queue:edit', { id: entry.id, type: nextType });
+  /** Give the entry another type (chairs, from the entry's menu). */
+  function handleChangeType(type: QueueEntryType) {
+    socket?.emit('queue:edit', { id: entry.id, type });
   }
 
   /** Give or withdraw the viewer's +1 on this EOM entry. */
@@ -1218,11 +1307,24 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
     // still apply unchanged.
     disabled: !canDrag,
   });
+  const preview = useContext(QueueDragPreviewContext);
+  const projection = isDragging ? preview.projection : null;
 
+  // A keyboard drag moves the row onto where the row it's over was laid out
+  // when the drag began, which is a header's height out once a header fades
+  // (see QueueGroupHeader), so it's drawn in its projected slot instead.
+  // A pointer drag follows the pointer.
+  const keyboardSlot = preview.keyboard ? projection?.rowOffsets[index] : undefined;
   const style = {
-    transform: CSS.Transform.toString(transform),
+    transform: CSS.Transform.toString(
+      keyboardSlot === undefined ? transform : { x: 0, y: keyboardSlot, scaleX: 1, scaleY: 1 },
+    ),
     transition,
   };
+
+  // While this entry is dragged over another, the type it will take if
+  // dropped there, which names the group it will join.
+  const dropType = projection?.types[index] ?? entry.type;
 
   // For labels that repeat the topic. Memoised because it parses markdown.
   const plainTopic = useMemo(() => plainDisplayText(entry.topic), [entry.topic]);
@@ -1243,27 +1345,45 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
     </span>
   ) : null;
 
-  // Pencil-edit is suppressed while the entry is pending: the owner's
-  // editor is auto-open via the pending flow, and a chair-driven
-  // `queue:edit` here wouldn't clear `pending`, leaving the dots stuck.
+  // Edit and type changes are withheld while the entry is pending: its
+  // author's editor is open, and any `queue:edit` — a chair's included —
+  // would finalise the entry with its placeholder topic under them.
   // Delete remains available so a chair can clean up an abandoned pending
   // entry (e.g. the author's socket survived disconnect-finalise somehow).
   const canEdit = (isOwnEntry || isChair) && !isPending;
   const canDelete = isOwnEntry || isChair;
+  const changeableTypes = isChair && !isPending ? legalTypes : NO_TYPES;
 
   // Premium-tier owners get an animated gradient/glow border around their
   // entry. The flag is server-stamped on the user record at broadcast time
   // (omitted when false), so absence means a regular user.
   const isPremiumEntry = !!meeting?.users[entry.userId]?.isPremium;
-  // The premium border lives on the outer <li>; the existing visual classes
-  // (background, borders, padding) all move to an inner <div> so the
-  // gradient on the <li>'s pseudo-elements peeks out through the 4px
+  // The premium border lives on a wrapper <div> around the row's <div>,
+  // which keeps the visual classes (background, borders, padding), so the
+  // gradient on the wrapper's pseudo-elements peeks out through the 4px
   // padding instead of being masked by the entry's own background. For
   // this to work the inner background must be fully opaque — the
   // point-of-order tint is therefore solid in dark mode for premium
   // entries (zebra striping is opaque unconditionally; see below).
-  const outerClass = isPremiumEntry ? 'premium-border my-1' : '';
   const pointOfOrderBg = isPremiumEntry ? 'bg-red-50 dark:bg-red-900' : 'bg-red-50 dark:bg-red-900/30';
+
+  /**
+   * The row's <li>: the node dnd-kit measures and moves. It has no margin of
+   * its own and is a `flow-root`, which keeps its contents' margins (the
+   * premium wrapper's, a Point of Order's) inside it, as the queue's drag
+   * preview needs (see the layout note where the list renders). While
+   * dragged it rises above the rows and headers it passes.
+   */
+  const rowItem = (row: ReactNode) => (
+    <li
+      ref={setNodeRef}
+      style={style}
+      data-entry-id={entry.id}
+      className={`flow-root ${isDragging ? 'relative z-10' : ''}`}
+    >
+      {isPremiumEntry ? <div className="premium-border my-1">{row}</div> : row}
+    </li>
+  );
 
   /** Open the inline edit form, pre-populated with current topic. */
   function startEditing() {
@@ -1317,166 +1437,147 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
 
   // --- Editing mode: inline form ---
   if (editing) {
-    return (
-      <li ref={setNodeRef} style={style} className={outerClass}>
-        <div
-          className={`flex items-center gap-2 pb-2 pt-1 px-2 rounded ${
-            entry.type === 'point-of-order'
-              ? `${pointOfOrderBg} border border-red-300 dark:border-red-700 my-2`
-              : `border-b border-stone-100 dark:border-stone-700 ${index % 2 === 0 ? 'bg-white dark:bg-stone-900' : 'bg-stone-100 dark:bg-stone-800'}`
-          } ${entry.type !== 'point-of-order' && isOwnEntry ? 'border-l-3 border-l-teal-500 dark:border-l-teal-500' : ''}`}
-        >
-          {dragHandle}
-
-          <span className="text-lg font-semibold text-stone-600 dark:text-stone-300 tabular-nums min-w-[1.5rem] text-center select-none">
-            {index + 1}
-          </span>
-
-          <form onSubmit={handleEditSubmit} className="flex-1 flex items-center gap-2">
-            {/* Show the type badge (not editable inline) */}
-            <span className={`text-sm font-semibold shrink-0 ${entryTypeColor(entry.type)}`}>
-              {entryTypeLabel(entry.type)}:
-            </span>
-            <input
-              type="text"
-              value={editTopic}
-              onChange={(e) => setEditTopic(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') handleEditCancel();
-              }}
-              // Pending entries allow empty submit (server falls through to
-              // the default-for-type topic). Pencil-edits on already-saved
-              // entries still require non-empty.
-              required={!isPending}
-              maxLength={MAX_QUEUE_TOPIC_LENGTH}
-              aria-label="Topic description"
-              // Focus and select all text on mount so the user can
-              // immediately start typing. (For pending entries the input
-              // starts empty, so the select is a no-op.)
-              ref={editInputRef}
-              className={`border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-sm flex-1 min-w-[100px]
-                         dark:bg-stone-700 dark:text-stone-100
-                         focus:outline-none focus:ring-1 focus:ring-teal-500 ${inputValidation}`}
-            />
-            <button
-              type="submit"
-              className="text-xs text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 font-medium cursor-pointer"
-            >
-              Save
-            </button>
-            <button
-              type="button"
-              onClick={handleEditCancel}
-              className="text-xs text-stone-600 dark:text-stone-300 hover:text-stone-600 dark:hover:text-stone-300 cursor-pointer"
-            >
-              Cancel
-            </button>
-          </form>
-        </div>
-      </li>
-    );
-  }
-
-  // --- Display mode ---
-  return (
-    <li ref={setNodeRef} style={style} className={outerClass}>
+    return rowItem(
       <div
         className={`flex items-center gap-2 pb-2 pt-1 px-2 rounded ${
-          isDragging
-            ? 'opacity-50 bg-stone-200 dark:bg-stone-700'
-            : entry.type === 'point-of-order'
-              ? `${pointOfOrderBg} border border-red-300 dark:border-red-700 my-2`
-              : `border-b border-stone-100 dark:border-stone-700 ${index % 2 === 0 ? 'bg-white dark:bg-stone-900' : 'bg-stone-100 dark:bg-stone-800'}`
+          entry.type === 'point-of-order'
+            ? `${pointOfOrderBg} border border-red-300 dark:border-red-700 mb-2`
+            : `border-b border-stone-100 dark:border-stone-700 ${index % 2 === 0 ? 'bg-white dark:bg-stone-900' : 'bg-stone-100 dark:bg-stone-800'}`
         } ${entry.type !== 'point-of-order' && isOwnEntry ? 'border-l-3 border-l-teal-500 dark:border-l-teal-500' : ''}`}
       >
-        {/* Drag handle — rendered only when the entry has at least one legal
-            move from its current position. The cursor advertises which
-            directions are legal: ns-resize for both, n-resize for up only,
-            s-resize for down only. The same handle is used in the editing
-            branch above so reorder stays available mid-edit. */}
         {dragHandle}
 
-        {/* Position number */}
         <span className="text-lg font-semibold text-stone-600 dark:text-stone-300 tabular-nums min-w-[1.5rem] text-center select-none">
           {index + 1}
         </span>
 
-        <div className="flex-1 min-w-0">
-          {/* Type badge and topic — chairs can click to cycle through legal types */}
-          {isChair && legalTypes.length > 1 ? (
-            <button
-              onClick={handleCycleType}
-              className={`text-sm font-semibold cursor-pointer hover:underline ${entryTypeColor(entry.type)}`}
-              title={`Click to change type (${legalTypes.map(entryTypeLabel).join(' → ')})`}
-              aria-label={`Change type from ${entryTypeLabel(entry.type)}`}
-            >
-              {entryTypeLabel(entry.type)}:
-            </button>
-          ) : (
-            <span className={`text-sm font-semibold ${entryTypeColor(entry.type)}`}>{entryTypeLabel(entry.type)}:</span>
-          )}
-          {isPending ? (
-            <span
-              className="tcq-typing-dots ml-1 text-stone-500 dark:text-stone-400 align-middle"
-              role="status"
-              aria-label="Composing topic"
-            >
-              <span />
-              <span />
-              <span />
-            </span>
-          ) : (
-            <>
-              {entry.eom && <EomPill className="ml-1.5" />}
-              <InlineMarkdown className="ml-1 text-stone-800 dark:text-stone-200">{entry.topic}</InlineMarkdown>
-            </>
-          )}
+        <form onSubmit={handleEditSubmit} className="flex-1 flex items-center gap-2">
+          <input
+            type="text"
+            value={editTopic}
+            onChange={(e) => setEditTopic(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') handleEditCancel();
+            }}
+            // Pending entries allow empty submit (server falls through to
+            // the default-for-type topic). Pencil-edits on already-saved
+            // entries still require non-empty.
+            required={!isPending}
+            maxLength={MAX_QUEUE_TOPIC_LENGTH}
+            aria-label="Topic description"
+            // Focus and select all text on mount so the user can
+            // immediately start typing. (For pending entries the input
+            // starts empty, so the select is a no-op.)
+            ref={editInputRef}
+            className={`border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-sm flex-1 min-w-[100px]
+                         dark:bg-stone-700 dark:text-stone-100
+                         focus:outline-none focus:ring-1 focus:ring-teal-500 ${inputValidation}`}
+          />
+          <button
+            type="submit"
+            className="text-xs text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 font-medium cursor-pointer"
+          >
+            Save
+          </button>
+          <button
+            type="button"
+            onClick={handleEditCancel}
+            className="text-xs text-stone-600 dark:text-stone-300 hover:text-stone-600 dark:hover:text-stone-300 cursor-pointer"
+          >
+            Cancel
+          </button>
+        </form>
+      </div>,
+    );
+  }
 
-          {/* Speaker info, and the +1s on an EOM entry */}
-          <div className="text-sm text-stone-600 dark:text-stone-300">
-            <UserBadge user={meeting?.users[entry.userId]} size={16} />
-            {entry.eom && !isPending && meeting && (
-              <EomSupport
-                className="ml-1.5"
-                supporters={entry.supporters}
-                users={meeting.users}
-                viewerKey={viewerKey}
-                // Authors don't +1 their own entries.
-                onToggle={viewerKey === null || isOwnEntry ? undefined : handleToggleSupport}
-                topic={plainTopic}
-                atSupportLimit={atSupportLimit}
-              />
-            )}
-          </div>
-        </div>
+  // --- Display mode ---
+  return rowItem(
+    <div
+      className={`flex items-center gap-2 pb-2 pt-1 px-2 rounded ${
+        isDragging
+          ? // Lifted above the list it moves through.
+            'bg-white dark:bg-stone-800 shadow-lg ring-1 ring-stone-300 dark:ring-stone-600'
+          : entry.type === 'point-of-order'
+            ? `${pointOfOrderBg} border border-red-300 dark:border-red-700 mb-2`
+            : `border-b border-stone-100 dark:border-stone-700 ${index % 2 === 0 ? 'bg-white dark:bg-stone-900' : 'bg-stone-100 dark:bg-stone-800'}`
+      } ${entry.type !== 'point-of-order' && isOwnEntry ? 'border-l-3 border-l-teal-500 dark:border-l-teal-500' : ''}`}
+    >
+      {/* Drag handle — rendered only when the entry has at least one legal
+          move from its current position. The cursor advertises which
+          directions are legal: ns-resize for both, n-resize for up only,
+          s-resize for down only. The same handle is used in the editing
+          branch above so reorder stays available mid-edit. */}
+      {dragHandle}
 
-        {/* Edit and delete buttons — right-aligned */}
-        {(canEdit || canDelete) && (
-          <div className="flex gap-3 shrink-0 presentation-hidden">
-            {canEdit && (
-              <button
-                onClick={startEditing}
-                className="text-xs text-stone-600 dark:text-stone-300 hover:text-teal-600 dark:hover:text-teal-400
-                           transition-colors cursor-pointer"
-                aria-label={`Edit entry: ${plainTopic}`}
-              >
-                Edit
-              </button>
-            )}
-            {canDelete && (
-              <button
-                onClick={() => onDelete(entry.id)}
-                className="text-xs text-stone-600 dark:text-stone-300 hover:text-red-600 dark:hover:text-red-400
-                           transition-colors cursor-pointer"
-                aria-label={`Delete entry: ${plainTopic}`}
-              >
-                Delete
-              </button>
-            )}
-          </div>
+      {/* Position number */}
+      <span className="text-lg font-semibold text-stone-600 dark:text-stone-300 tabular-nums min-w-[1.5rem] text-center select-none">
+        {index + 1}
+      </span>
+
+      <div className="flex-1 min-w-0">
+        {/* Sighted users read the type from the group's header, which is
+            hidden from assistive technology; this reads it out instead. */}
+        <span className="sr-only">{QUEUE_ENTRY_LABELS[entry.type]}: </span>
+        {isPending ? (
+          <span
+            className="tcq-typing-dots text-stone-500 dark:text-stone-400 align-middle"
+            role="status"
+            aria-label="Composing topic"
+          >
+            <span />
+            <span />
+            <span />
+          </span>
+        ) : (
+          <>
+            {entry.eom && <EomPill className="mr-1.5" />}
+            <InlineMarkdown className="text-stone-800 dark:text-stone-200">{entry.topic}</InlineMarkdown>
+          </>
         )}
+
+        {/* Speaker info, and the +1s on an EOM entry */}
+        <div className="text-sm text-stone-600 dark:text-stone-300">
+          <UserBadge user={meeting?.users[entry.userId]} size={16} />
+          {entry.eom && !isPending && meeting && (
+            <EomSupport
+              className="ml-1.5"
+              supporters={entry.supporters}
+              users={meeting.users}
+              viewerKey={viewerKey}
+              // Authors don't +1 their own entries.
+              onToggle={viewerKey === null || isOwnEntry ? undefined : handleToggleSupport}
+              topic={plainTopic}
+              atSupportLimit={atSupportLimit}
+            />
+          )}
+        </div>
       </div>
-    </li>
+
+      {/* While dragged into another type's group: the type it will take. */}
+      {dropType !== entry.type && (
+        <span
+          className={`inline-flex shrink-0 items-center gap-1 rounded-full border border-current/30 px-2 py-0.5
+                      text-xs font-semibold ${ENTRY_TYPE_STYLES[dropType].text}`}
+        >
+          <EntryTypeIcon type={dropType} className="h-3.5 w-3.5" />
+          Becomes {QUEUE_ENTRY_LABELS[dropType]}
+        </span>
+      )}
+
+      {(canEdit || canDelete || changeableTypes.length > 1) && (
+        <QueueEntryMenu
+          topic={plainTopic}
+          type={entry.type}
+          canEdit={canEdit}
+          canDelete={canDelete}
+          types={changeableTypes}
+          onEdit={startEditing}
+          onDelete={() => onDelete(entry.id)}
+          onChangeType={handleChangeType}
+        />
+      )}
+    </div>,
   );
 });
 
@@ -1534,21 +1635,95 @@ function parseRestoreText(text: string): QueueRestorePayload['entries'] {
   return entries;
 }
 
-/** Map a queue entry type to a Tailwind text colour class. */
-function entryTypeColor(type: string): string {
-  switch (type) {
-    case 'topic':
-      return 'text-blue-700 dark:text-blue-400';
-    case 'reply':
-      return 'text-cyan-700 dark:text-cyan-400';
-    case 'question':
-      return 'text-green-700 dark:text-green-400';
-    case 'point-of-order':
-      return 'text-red-700 dark:text-red-400';
-    default:
-      return 'text-stone-600 dark:text-stone-400';
-  }
+// -- Drag preview --
+
+interface QueueDragPreviewProviderProps {
+  /** The queue's entry ids, in order. */
+  ids: string[];
+  /** The queue's entry types, in order. */
+  types: QueueEntryType[];
+  children: ReactNode;
 }
+
+/**
+ * Works out the queue's layout once the dragged entry is dropped where it
+ * is (see `projectQueueLayout`), for the group headers and the dragged row
+ * to follow. dnd-kit's context changes with every pointer move, so this is
+ * its one subscriber in the list: the preview it provides changes only when
+ * the drag's target does, and the rows re-render no more often than
+ * `useSortable` already makes them.
+ */
+function QueueDragPreviewProvider({ ids, types, children }: QueueDragPreviewProviderProps) {
+  const { active, over, droppableRects, activatorEvent } = useDndContext();
+  const activeIndex = active ? ids.indexOf(String(active.id)) : -1;
+  const overIndex = over ? ids.indexOf(String(over.id)) : -1;
+  const keyboard = activatorEvent instanceof KeyboardEvent;
+  const preview = useMemo<QueueDragPreview>(
+    () => ({
+      dragging: activeIndex >= 0,
+      keyboard,
+      projection:
+        activeIndex < 0
+          ? null
+          : projectQueueLayout(
+              types,
+              ids.map((id) => droppableRects.get(id)),
+              activeIndex,
+              overIndex,
+            ),
+    }),
+    [types, ids, droppableRects, activeIndex, overIndex, keyboard],
+  );
+  return <QueueDragPreviewContext value={preview}>{children}</QueueDragPreviewContext>;
+}
+
+// -- Group header --
+
+interface QueueGroupHeaderProps {
+  run: QueueRun;
+  /** The run's place among the queue's runs, as `groupRuns` lists them. */
+  runIndex: number;
+}
+
+/**
+ * The header above a run of queue entries of one type: its icon, plural
+ * name, and count ("Replies · 2"), and a rule to the edge of the list.
+ * Hidden from assistive technology, which hears each entry's type with its
+ * topic instead.
+ *
+ * During a drag it moves, recounts, and (when the drop would leave its run
+ * empty) fades out with the projected layout, so the headers stay over the
+ * rows they'll head once the entry is dropped (see lib/queueLayout.ts).
+ * The movement is animated only during the drag: on the drop, the list
+ * re-renders into the projected layout as the transform is cleared, so
+ * nothing moves.
+ */
+const QueueGroupHeader = memo(function QueueGroupHeader({ run, runIndex }: QueueGroupHeaderProps) {
+  const { dragging, projection } = useContext(QueueDragPreviewContext);
+  const projected = projection?.headers[runIndex];
+  const { Icon, text, plural } = ENTRY_TYPE_STYLES[run.type];
+
+  return (
+    <li
+      aria-hidden="true"
+      data-queue-group={run.type}
+      className={`flow-root ${text}`}
+      style={{
+        transform: projected ? `translateY(${projected.offset}px)` : undefined,
+        opacity: projected === null ? 0 : undefined,
+        transition: dragging ? 'transform 200ms ease, opacity 200ms ease' : undefined,
+      }}
+    >
+      <div className="flex items-center gap-1.5 pt-3 pb-1 px-2 text-sm font-semibold select-none">
+        <Icon className="h-4 w-4 shrink-0" />
+        <span className="tabular-nums">
+          {plural} · {projected?.count ?? run.count}
+        </span>
+        <span className="h-px flex-1 bg-current opacity-25" />
+      </div>
+    </li>
+  );
+});
 
 // -- Poll request row --
 

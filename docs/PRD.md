@@ -368,11 +368,13 @@ The queue is closed by default when a meeting is created; before the meeting sta
 
 ### Entering the Queue
 
-Clicking one of the entry type buttons immediately adds the participant to the queue in a "composing" state. The entry appears in the queue for all connected users in real time: for the author, an inline editor opens pre-filled with the default topic for that entry type (for example, "New topic" or "Clarifying question"), with the text selected so they can type to replace it or submit it as-is; for everyone else, the entry's topic area displays a bouncing-dots typing indicator signalling that the author is still composing. The Reply button (labelled **"Discuss Current Topic"** on screen — the entry type and its queue badge read "Reply") is only visible when there is a current topic, and the `r` keyboard shortcut is similarly a no-op when there is no current topic.
+Above the Speaker Queue sits a row of entry type buttons: **New Topic**, **Reply**, and **Clarifying Question**, each marked with a small icon in its type's colour, then the **Saved** button (see **Saved Topics**). **Point of Order**, which is rarely needed and jumps ahead of everyone else, is drawn smaller and in red, set apart at the end of the row. Reply is always shown: while there is a current topic, hovering it names the topic being replied to ("Reply to: …"); while there is none, it is disabled and hovering it gives the reason, and the `r` keyboard shortcut is a no-op. While keyboard shortcuts are enabled, each entry type button shows its key (see **Keyboard Shortcuts**).
+
+Clicking one of the entry type buttons immediately adds the participant to the queue in a "composing" state. The entry appears in the queue for all connected users in real time: for the author, an inline editor opens pre-filled with the default topic for that entry type (for example, "New topic" or "Clarifying question"), with the text selected so they can type to replace it or submit it as-is; for everyone else, the entry's topic area displays a bouncing-dots typing indicator signalling that the author is still composing.
 
 Because the button and the server-side add happen over the network, the current topic may change in the gap between a participant clicking Reply and the server processing the add. The reply is rejected in either of two cases. If a chair has advanced to a different topic (one that is still current), the participant sees "Topic has changed — your reply was not added". If there is no current topic at all when the server processes the reply (for example, the agenda item has just been advanced and the topic has been cleared), the participant sees "No topic is currently active - you can not reply". In both cases the inline edit form does not open and no typing-indicator entry is created.
 
-If the participant clicks Save with a non-empty input, that text becomes the entry's topic and the typing indicator is replaced with the topic text on every viewer's screen. If they leave the composing state via Escape, Cancel, or Save with an empty input, the entry is removed from the queue. Cancelling an edit on an already-saved entry (opened via the Edit button) is a separate flow that leaves the entry unchanged. While an entry is in the composing state, chairs cannot edit it (the pencil affordance is suppressed); chairs retain the ability to delete it.
+If the participant clicks Save with a non-empty input, that text becomes the entry's topic and the typing indicator is replaced with the topic text on every viewer's screen. If they leave the composing state via Escape, Cancel, or Save with an empty input, the entry is removed from the queue. Cancelling an edit on an already-saved entry (opened via **Edit** in the entry's actions menu) is a separate flow that leaves the entry unchanged. While an entry is in the composing state, chairs can neither edit it nor change its type (its actions menu offers only **Delete**); they retain the ability to delete it.
 
 If the author's connection drops before they save (e.g. they close the tab), the server removes the entry on their behalf, so the typing indicator does not linger on remaining participants' screens.
 
@@ -391,7 +393,7 @@ A topic is marked by one or more EOM markers at its start or end:
 
 `EOM` must be a whole word, so "geom" is not a marker. A marker in the middle of a topic does not count (for example "…if we run out of time, consider this <EOM>"), and a topic made up only of markers is not an EOM entry.
 
-When an entry is added or its topic is edited, the server strips the markers from the topic and records the entry as EOM. This applies however the entry arrives: typed into the inline editor, posted from a saved topic, or restored by a chair. Every edit to an entry's topic decides afresh whether it is EOM. Changing only an entry's type, by type cycling or reordering, leaves it as it was.
+When an entry is added or its topic is edited, the server strips the markers from the topic and records the entry as EOM. This applies however the entry arrives: typed into the inline editor, posted from a saved topic, or restored by a chair. Every edit to an entry's topic decides afresh whether it is EOM. Changing only an entry's type, from its actions menu or by reordering, leaves it as it was.
 
 Wherever an EOM entry's topic appears — in the queue, as the current speaker or current topic, and in the Log tab — an **EOM** label is shown just before the topic text in place of the stripped marker, with a tooltip spelling it out ("End of message"). When an EOM entry is edited, the inline editor shows its topic followed by " (EOM)" as ordinary text, so deleting that text and saving makes it an ordinary entry again.
 
@@ -405,15 +407,15 @@ On an EOM entry in the queue, the line with the author's name continues with a �
 
 The avatars appear in the order the +1s were given, except that the viewer's own comes first, ringed in teal like the border of their own entries. At most four are shown; the rest are summarised as "+N", which names them on hover. The avatars overlap, and hovering the stack spreads them apart so each can be seen whole. An avatar has no name beside it, so hovering one shows the person's name followed by their identifier in parentheses (see **Disambiguation Tooltip**).
 
-Any change to an entry's topic text clears its +1s, since they agreed with the old wording, as does an edit that makes it an ordinary entry. Saving the topic unchanged keeps them, as do type cycling and reordering. Copy Queue doesn't record +1s, so a restored entry starts with none.
+Any change to an entry's topic text clears its +1s, since they agreed with the old wording, as does an edit that makes it an ordinary entry. Saving the topic unchanged keeps them, as do changing the entry's type and reordering. Copy Queue doesn't record +1s, so a restored entry starts with none.
 
 When the chair advances to a +1'd entry, its +1s go with it. The Speaking section, and the Topic section while others respond to it, show them after the author's name, so the chair can read them out; from then on they can no longer be given or withdrawn. The Log tab records them the same way, and the Markdown export lists them after the speaker's name as " (+1: …)", naming each person as it names speakers.
 
 ### Saved Topics
 
-Beside the entry-type buttons sits a "Saved topics" button — a recycle emoji (♻️) with a downward-pointing triangle indicating it opens a dropdown. The dropdown lists the user's saved queue topics (each prefixed with the emoji of its configured priority and truncated with ellipsis to fit, with the full text on hover; a saved topic with an EOM marker shows the **EOM** label in place of the marker, see **EOM Entries**) followed by an **Edit saved topics…** entry. Clicking a saved topic immediately adds an entry to the queue with the chosen text as its topic, at the saved topic's **configured priority** (one of New Topic, Reply, Clarifying Question, or Point of Order), skipping the composing state entirely — the entry appears as a finished entry on every viewer's screen the moment the server processes it, with no typing indicator and no inline editor on the author's side.
+Among the entry-type buttons sits the **Saved** button (named "Saved topics" for screen readers) — a star with a downward-pointing chevron indicating it opens a dropdown. The dropdown opens below the button, aligned with its left edge, but is kept inside the window, so on a narrow screen it shifts left rather than running off the edge. It lists the user's saved queue topics (each prefixed with the emoji of its configured priority and truncated with ellipsis to fit, with the full text on hover; a saved topic with an EOM marker shows the **EOM** label in place of the marker, see **EOM Entries**) followed by an **Edit saved topics…** entry. Clicking a saved topic immediately adds an entry to the queue with the chosen text as its topic, at the saved topic's **configured priority** (one of New Topic, Reply, Clarifying Question, or Point of Order), skipping the composing state entirely — the entry appears as a finished entry on every viewer's screen the moment the server processes it, with no typing indicator and no inline editor on the author's side.
 
-Each saved topic only makes sense when its priority is currently addable, so the dropdown disables any entry whose priority is not valid right now: a **Reply** entry is disabled when no topic is active, every entry except **Point of Order** is disabled for everyone while no agenda item is current, and every entry except **Point of Order** is disabled for non-chairs while the queue is closed (Point of Order, a procedural interruption, is always permitted). A disabled entry shows the reason on hover and cannot be selected. The **Saved topics** button itself is always openable — in any meeting state — so that Point of Order entries and the **Edit saved topics…** link stay reachable. In the rare case a saved topic's priority becomes invalid between opening the dropdown and clicking it (for example, the chair advances past the active topic), the selection is rejected: an error is shown and nothing is added to the queue.
+Each saved topic only makes sense when its priority is currently addable, so the dropdown disables any entry whose priority is not valid right now: a **Reply** entry is disabled when no topic is active, every entry except **Point of Order** is disabled for everyone while no agenda item is current, and every entry except **Point of Order** is disabled for non-chairs while the queue is closed (Point of Order, a procedural interruption, is always permitted). A disabled entry shows the reason on hover and cannot be selected. The **Saved** button itself is always openable — in any meeting state — so that Point of Order entries and the **Edit saved topics…** link stay reachable. In the rare case a saved topic's priority becomes invalid between opening the dropdown and clicking it (for example, the chair advances past the active topic), the selection is rejected: an error is shown and nothing is added to the queue.
 
 Each user has their own list of saved topics, persisted to the browser's local storage keyed by their account (provider and identifier), so two accounts sharing a browser do not see each other's list. A user with no stored list (the first time they open the dropdown) is automatically seeded with a single default entry: "👍 I support this. (EOM)", which posts as an EOM entry. A user who has explicitly emptied their list is not re-seeded; the dropdown shows only the **Edit saved topics…** entry.
 
@@ -421,16 +423,18 @@ The editing interface is a section of the Preferences modal titled **Saved topic
 
 ### Queue Display
 
+The queue is shown in groups, so each type is named once rather than on every entry. Each run of consecutive entries of one type sits under a header in that type's colour, with its icon, its plural name, and the number of entries in the run (for example, "Replies · 1" or "New Topics · 5"). Since the queue is kept in priority order, there is one group for each type present, in priority order; if the order is ever broken, each run gets its own header, so a second header for a type shows where. Position numbers run on across the groups. The Speaker Queue heading shows how many entries the queue holds ("6 entries"). The headers are hidden from screen readers, which instead hear each entry's type read out before its topic.
+
 Each queue entry shows:
 
 - Position number (centre-aligned)
-- Type badge (e.g. "New Topic", "Reply", "Clarifying Question", "Point of Order")
 - An **EOM** label, for EOM entries (see **EOM Entries**)
 - Topic description
 - Speaker name, organisation, and avatar
 - For EOM entries, a 👍 button and the avatars of those who have +1'd the entry (see **+1s on EOM Entries**)
+- An actions button (⋯) on the right, when the viewer can act on the entry
 
-The user's own queue entries are visually distinguished with a coloured left border. Chairs see a drag handle (⠿) to the left of each entry for reordering. Participants see a drag handle on their own entries. Edit and delete buttons appear on the right side: chairs see them on all entries, participants see them on their own entries only.
+The user's own queue entries are visually distinguished with a coloured left border. Chairs see a drag handle (⠿) to the left of each entry for reordering. Participants see a drag handle on their own entries. The actions button opens a menu of **Edit** (see **Queue Editing**), the types the entry can be changed to (chairs only, see **Changing an Entry's Type**), and **Delete**. Chairs can act on all entries, participants on their own entries only. The menu opens below its button, aligned with its right edge, and is kept inside the window.
 
 ### Queue Advancement
 
@@ -452,15 +456,17 @@ When an entry is moved, its type changes based on direction:
 - **Moving down:** the entry adopts the lowest priority of the items at or above it (including itself).
 - **Moving up:** the entry adopts the highest priority of the items at or below it (including itself).
 
-This ensures the entry's type remains consistent with the priority ordering of its neighbours.
+This ensures the entry's type remains consistent with the priority ordering of its neighbours. In a queue in priority order, it means that an entry dropped on an entry of another type joins that entry's group.
 
-### Queue Type Cycling
+While an entry is dragged, the queue previews the drop. The other entries and the group headers move to where they will be once it's dropped, and each header counts the entries it will then head. A header whose group the drop would leave empty fades out. When the drop would change the dragged entry's type, the entry shows the type it would take (for example, "Becomes New Topic"). Nothing moves when the entry is dropped, since the queue is already shown as it will be. An entry can also be moved with the keyboard: with its drag handle focused, Space picks it up, the arrow keys move it, and Space drops it (Escape cancels). Screen readers hear the entry's position and topic as it is picked up, the position it would move to and any type it would take as it moves, and the outcome when it is dropped or the move is cancelled.
 
-Chairs can click the type badge (e.g. "New Topic:") on any queue entry to cycle through the types that are legal at that position. A type is legal if changing to it would not break the priority ordering — it must be at least as low-priority as the lowest-priority item above and at least as high-priority as the highest-priority item below. When only one type is legal, the badge is not clickable. Participants cannot change entry types.
+### Changing an Entry's Type
+
+Chairs can change any queue entry's type from its actions menu, which lists under **Change type** the types that are legal at the entry's position, highest priority first, with the current type marked. A type is legal if changing to it would not break the priority ordering — it must be at least as low-priority as the lowest-priority item above and at least as high-priority as the highest-priority item below. The entry keeps its position and moves under its new type's header. When only one type is legal, the menu offers no choice of type. Participants cannot change entry types.
 
 ### Queue Editing
 
-Chairs can edit any queue entry's topic inline. Participants can edit their own entries. The drag handle remains active while an entry is in edit mode (subject to the same per-entry move rules described under "Queue Reordering"), so a reorder mid-edit preserves the in-progress changes.
+Chairs can edit any queue entry's topic inline, by choosing **Edit** from its actions menu. Participants can edit their own entries. The drag handle remains active while an entry is in edit mode (subject to the same per-entry move rules described under "Queue Reordering"), so a reorder mid-edit preserves the in-progress changes.
 
 ### Copy and Restore Queue (Chair Only)
 
@@ -644,6 +650,8 @@ A numeric key selects the _n_th tab of whichever page the user is on, counting t
 
 The two General shortcuts — `?` and `,` — work on every signed-in surface, so they are available on the home page as well as inside a meeting. Neither works on the login page, which has no preferences modal or shortcuts dialogue to open. The meeting-page shortcuts are registered as soon as the page is opened, including while the meeting data is still loading.
 
+While shortcuts are enabled, the entry type buttons and the **Next Speaker** button each show their key as a small keycap beside the label, and tell assistive technology about it. The keycaps are not shown on devices whose primary pointer is coarse, such as phones and tablets, which seldom have a keyboard, nor while shortcuts are disabled.
+
 The queue-entry shortcuts are subject to the same gates as the buttons they mirror: `n`, `r`, and `c` are no-ops whenever the corresponding entry type is not currently addable (while no agenda item is current, while the queue is closed to a non-chair, or — for `r` — when there is no active topic). `p` always works.
 
 Context-specific editing shortcuts are documented with their features: Ctrl/Cmd+Enter submits a dialog or editor (the agenda-advance confirmation, the prologue/epilogue editor), Backspace removes the most recent chip in a presenters input, and Esc dismisses an open dialog.
@@ -692,8 +700,8 @@ Pressing `f` toggles presentation mode. In presentation mode:
 
 - The browser enters fullscreen.
 - The navigation bar is hidden.
-- All interactive controls are hidden: forms, entry type buttons, drag handles, edit/delete buttons, chair action buttons, and the 👍 button of any EOM entry nobody has +1'd.
-- The queue content, current speaker, current topic, agenda items, poll reactions, and +1s on EOM entries remain visible.
+- All interactive controls are hidden: forms, entry type buttons, drag handles, the queue entries' actions buttons, chair action buttons, and the 👍 button of any EOM entry nobody has +1'd.
+- The queue content and its group headers, current speaker, current topic, agenda items, poll reactions, and +1s on EOM entries remain visible.
 
 Pressing `f` again (or exiting fullscreen via the browser) returns to normal mode.
 

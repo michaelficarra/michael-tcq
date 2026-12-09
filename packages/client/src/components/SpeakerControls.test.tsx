@@ -57,12 +57,16 @@ describe('SpeakerControls', () => {
     expect(screen.getByRole('button', { name: 'Point of Order' })).toBeInTheDocument();
   });
 
-  it('hides the Reply button when there is no current topic', () => {
+  it('disables the Reply button, with the reason, when there is no current topic', () => {
+    // Reply keeps its place in the row so the buttons after it don't shift
+    // as topics come and go.
     renderControls(makeMeeting());
-    expect(screen.queryByRole('button', { name: 'Discuss Current Topic' })).not.toBeInTheDocument();
+    const reply = screen.getByRole('button', { name: 'Reply' });
+    expect(reply).toBeDisabled();
+    expect(reply).toHaveAttribute('title', 'No active topic to reply to');
   });
 
-  it('shows the Reply button when there is a current topic', () => {
+  it('enables the Reply button when there is a current topic, naming the topic in its tooltip', () => {
     const meeting = makeMeeting({
       users: { 'github:alice': testUser },
       current: {
@@ -70,13 +74,33 @@ describe('SpeakerControls', () => {
         topic: {
           speakerId: 'ct-1',
           userId: 'github:alice',
-          topic: 'Active topic',
+          topic: 'An **active** topic',
           startTime: '2026-01-01T00:00:00.000Z',
         },
       },
     });
-    renderControls(meeting);
-    expect(screen.getByRole('button', { name: 'Discuss Current Topic' })).toBeInTheDocument();
+    const { onAddEntry } = renderControls(meeting);
+    const reply = screen.getByRole('button', { name: 'Reply' });
+    expect(reply).toBeEnabled();
+    // The tooltip repeats the topic as plain text, not its Markdown source.
+    expect(reply).toHaveAttribute('title', 'Reply to: An active topic');
+    fireEvent.click(reply);
+    expect(onAddEntry).toHaveBeenCalledWith('reply');
+  });
+
+  it('orders the buttons by how often they are used, with Point of Order last', () => {
+    renderControls(makeMeeting());
+    const group = screen.getByRole('group', { name: 'Queue entry types' });
+    expect(
+      within(group)
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label') ?? b.textContent),
+    ).toEqual(['New TopicN', 'ReplyR', 'Clarifying QuestionC', 'Saved topics', 'Point of OrderP']);
+  });
+
+  it('labels the saved-topics button "Saved"', () => {
+    renderControls(makeMeeting());
+    expect(screen.getByRole('button', { name: 'Saved topics' })).toHaveTextContent('Saved');
   });
 
   it('calls onAddEntry with the type on click', () => {
@@ -104,6 +128,7 @@ describe('SpeakerControls', () => {
 
     expect(screen.getByRole('button', { name: 'New Topic' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Clarifying Question' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'New Topic' })).toHaveAttribute('title', 'The queue is closed');
     // Point of Order is always permitted — procedural interruptions bypass the closed-queue gate.
     expect(screen.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
   });
@@ -141,6 +166,7 @@ describe('SpeakerControls', () => {
 
     expect(screen.getByRole('button', { name: 'New Topic' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Clarifying Question' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'New Topic' })).toHaveAttribute('title', 'The meeting has not started');
     expect(screen.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
   });
 
@@ -159,6 +185,30 @@ describe('SpeakerControls', () => {
     expect(screen.getByRole('button', { name: 'New Topic' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Clarifying Question' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
+  });
+});
+
+describe('SpeakerControls — key hints', () => {
+  it("shows each button's shortcut key while shortcuts are enabled", () => {
+    renderControls(makeMeeting());
+    for (const [name, key] of [
+      ['New Topic', 'n'],
+      ['Reply', 'r'],
+      ['Clarifying Question', 'c'],
+      ['Point of Order', 'p'],
+    ]) {
+      // The hint is decoration: the button's name stays its label alone.
+      const button = screen.getByRole('button', { name });
+      expect(button).toHaveAttribute('aria-keyshortcuts', key);
+      expect(button.querySelector('kbd')).toHaveTextContent(key.toUpperCase());
+    }
+  });
+
+  it('shows no key hints while shortcuts are disabled', () => {
+    localStorage.setItem('tcq-keyboard-shortcuts-enabled', 'false');
+    renderControls(makeMeeting());
+    expect(screen.getByRole('button', { name: 'New Topic' })).not.toHaveAttribute('aria-keyshortcuts');
+    expect(screen.getByRole('group', { name: 'Queue entry types' }).querySelector('kbd')).toBeNull();
   });
 });
 

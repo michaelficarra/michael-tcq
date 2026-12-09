@@ -26,7 +26,7 @@
  *    {@link UsePopover.consumeTriggerClick}.
  */
 
-import { useCallback, useEffect, useRef, useState, type RefCallback } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefCallback, type RefObject } from 'react';
 
 /**
  * A `toggle` event. `ToggleEvent` isn't in every lib.dom we build against, so
@@ -37,6 +37,8 @@ type PopoverToggleEvent = Event & { newState: 'open' | 'closed' };
 export interface UsePopover {
   /** Attach to the popover element's `ref`. */
   popoverRef: RefCallback<HTMLElement>;
+  /** The popover element while it is mounted, for callers that position it (see `useMenuPlacement`). */
+  popoverElementRef: RefObject<HTMLElement | null>;
   /**
    * Spread onto the trigger button. Records whether the popover is open at the
    * start of a pointer gesture, so the click that follows can tell apart "the
@@ -59,7 +61,11 @@ export function usePopover(open: boolean, onClose: () => void): UsePopover {
   // ref, so the effects below re-run when the element actually mounts — the
   // caller only renders it while open, so it mounts after the hook first runs.
   const [el, setEl] = useState<HTMLElement | null>(null);
-  const popoverRef = useCallback<RefCallback<HTMLElement>>((node) => setEl(node), []);
+  const popoverElementRef = useRef<HTMLElement | null>(null);
+  const popoverRef = useCallback<RefCallback<HTMLElement>>((node) => {
+    popoverElementRef.current = node;
+    setEl(node);
+  }, []);
 
   // Keep the latest onClose without re-running the listener effect when callers
   // pass an inline arrow (new identity every render).
@@ -101,5 +107,5 @@ export function usePopover(open: boolean, onClose: () => void): UsePopover {
     return wasOpen;
   }, []);
 
-  return { popoverRef, triggerProps, consumeTriggerClick };
+  return { popoverRef, popoverElementRef, triggerProps, consumeTriggerClick };
 }

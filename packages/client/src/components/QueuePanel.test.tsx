@@ -95,6 +95,12 @@ function renderQueue(meeting: MeetingState, user: User | null = null, socket: Ty
   );
 }
 
+/** Open the ⋯ menu of the queue entry with the given plain topic, returning the menu. */
+function openEntryMenu(topic: string): HTMLElement {
+  fireEvent.click(screen.getByRole('button', { name: `Actions for: ${topic}` }));
+  return screen.getByRole('menu', { name: `Actions for: ${topic}` });
+}
+
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -576,42 +582,75 @@ describe('QueuePanel', () => {
     expect(screen.getByText(/queue is empty/i)).toBeInTheDocument();
   });
 
-  it('displays queued speakers with type labels and position numbers', () => {
+  it('displays queued speakers with position numbers, naming each type once in a header above its group', () => {
     const meeting = makeMeeting({
-      users: {
-        'github:carol': {
-          provider: 'github',
-          accountId: 'carol',
-          handle: 'carol',
-          name: 'Carol',
-          organisation: '',
-          avatarUrl: 'https://github.com/carol.png?size=80',
-        },
-        'github:dave': {
-          provider: 'github',
-          accountId: 'dave',
-          handle: 'dave',
-          name: 'Dave',
-          organisation: 'Inc',
-          avatarUrl: 'https://github.com/dave.png?size=80',
-        },
-      },
+      users: { 'github:alice': chairUser, 'github:bob': otherUser },
       queue: queueOf(
         {
-          q1: { id: 'q1', type: 'question', topic: 'How does this work?', userId: 'github:carol' },
-          q2: { id: 'q2', type: 'topic', topic: 'Alternative approach', userId: 'github:dave' },
+          p1: { id: 'p1', type: 'point-of-order', topic: 'Mic is off', userId: 'github:bob' },
+          r1: { id: 'r1', type: 'reply', topic: 'Agreed', userId: 'github:alice' },
+          t1: { id: 't1', type: 'topic', topic: 'First idea', userId: 'github:bob' },
+          t2: { id: 't2', type: 'topic', topic: 'Second idea', userId: 'github:alice' },
         },
-        ['q1', 'q2'],
+        ['p1', 'r1', 't1', 't2'],
       ),
     });
-    renderQueue(meeting);
+    const { container } = renderQueue(meeting);
 
-    expect(screen.getByText('1')).toBeInTheDocument();
-    expect(screen.getByText('2')).toBeInTheDocument();
-    expect(screen.getByText(/Clarifying Question:/)).toBeInTheDocument();
-    expect(screen.getByText(/New Topic:/)).toBeInTheDocument();
-    expect(screen.getByText('How does this work?')).toBeInTheDocument();
-    expect(screen.getByText('Alternative approach')).toBeInTheDocument();
+    // Headers are decoration for sighted users, hidden from assistive
+    // technology, which hears each entry's type with its topic instead.
+    const headers = [...container.querySelectorAll('[data-queue-group]')];
+    expect(headers.map((h) => h.textContent)).toEqual(['Points of Order · 1', 'Replies · 1', 'New Topics · 2']);
+    for (const header of headers) expect(header).toHaveAttribute('aria-hidden', 'true');
+
+    const rows = within(screen.getByRole('list', { name: 'Queued speakers' })).getAllByRole('listitem');
+    expect(rows).toHaveLength(4);
+    expect(rows[2]).toHaveTextContent(/^3New Topic: First idea/);
+    expect(rows[3]).toHaveTextContent(/^4New Topic: Second idea/);
+    // The type is read out, but not shown, on each row.
+    expect(within(rows[2]).getByText('New Topic:')).toHaveClass('sr-only');
+  });
+
+  it('starts a second header when a type recurs out of priority order', () => {
+    // The server doesn't stop a chair's type change from breaking the order,
+    // so the headers show the queue as it is rather than as it should be.
+    const meeting = makeMeeting({
+      queue: queueOf(
+        {
+          t1: { id: 't1', type: 'topic', topic: 'Topic', userId: 'github:bob' },
+          q1: { id: 'q1', type: 'question', topic: 'Question', userId: 'github:bob' },
+          t2: { id: 't2', type: 'topic', topic: 'Another topic', userId: 'github:bob' },
+        },
+        ['t1', 'q1', 't2'],
+      ),
+    });
+    const { container } = renderQueue(meeting);
+    expect([...container.querySelectorAll('[data-queue-group]')].map((h) => h.textContent)).toEqual([
+      'New Topics · 1',
+      'Clarifying Questions · 1',
+      'New Topics · 1',
+    ]);
+  });
+
+  it('shows how many entries the queue holds beside its heading', () => {
+    const entry = (id: string): QueueEntry => ({ id, type: 'topic', topic: id, userId: 'github:bob' });
+    const { rerender } = renderQueue(makeMeeting({ queue: queueOf({ a: entry('a') }, ['a']) }));
+    const heading = screen.getByRole('heading', { name: /Speaker Queue/ });
+    expect(heading.parentElement).toHaveTextContent('1 entry');
+
+    rerender(
+      <TestMeetingProvider meeting={makeMeeting({ queue: queueOf({ a: entry('a'), b: entry('b') }, ['a', 'b']) })}>
+        <PreferencesProvider>
+          <QueuePanel
+            autoEditEntryId={null}
+            onAddEntry={() => {}}
+            onSavedTopic={() => {}}
+            onAutoEditConsumed={() => {}}
+          />
+        </PreferencesProvider>
+      </TestMeetingProvider>,
+    );
+    expect(screen.getByRole('heading', { name: /Speaker Queue/ }).parentElement).toHaveTextContent('2 entries');
   });
 
   // -- Next Speaker button --
@@ -669,38 +708,144 @@ describe('QueuePanel', () => {
     expect(emit).toHaveBeenCalledWith('queue:next', { currentSpeakerEntryId: 's1' }, expect.any(Function));
   });
 
-  // -- Delete buttons on queue entries --
+  it('shows the Next Speaker shortcut key on the button while shortcuts are enabled', () => {
+    const q1: QueueEntry = { id: 'q1', type: 'topic', topic: 'Waiting', userId: 'github:bob' };
+    const meeting = makeMeeting({
+      users: { 'github:alice': chairUser, 'github:bob': otherUser },
+      chairIds: ['github:alice'],
+      queue: queueOf({ q1 }, ['q1']),
+    });
+    const { unmount } = renderQueue(meeting, chairUser);
+    const button = screen.getByRole('button', { name: 'Next Speaker' });
+    expect(button).toHaveAttribute('aria-keyshortcuts', 's');
+    expect(button.querySelector('kbd')).toHaveTextContent('S');
+    unmount();
 
-  it('shows delete button on own queue entries', () => {
+    localStorage.setItem('tcq-keyboard-shortcuts-enabled', 'false');
+    try {
+      renderQueue(meeting, chairUser);
+      expect(screen.getByRole('button', { name: 'Next Speaker' }).querySelector('kbd')).toBeNull();
+    } finally {
+      localStorage.removeItem('tcq-keyboard-shortcuts-enabled');
+    }
+  });
+
+  // -- Entry actions menu --
+
+  it('offers Edit and Delete, but no type change, in the menu of a participant’s own entry', () => {
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
       queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'My entry', userId: 'github:alice' } }, ['q1']),
     });
     renderQueue(meeting, chairUser);
-    expect(screen.getByRole('button', { name: /delete entry: my entry/i })).toBeInTheDocument();
+    const menu = openEntryMenu('My entry');
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((i) => i.textContent),
+    ).toEqual(['Edit', 'Delete']);
+    expect(within(menu).queryByRole('menuitemradio')).not.toBeInTheDocument();
   });
 
-  it('shows delete button on all entries for chairs', () => {
+  it('offers chairs Edit, every legal type, and Delete on anyone’s entry', () => {
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser, 'github:bob': otherUser },
       chairIds: ['github:alice'],
       queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'Other entry', userId: 'github:bob' } }, ['q1']),
     });
     renderQueue(meeting, chairUser);
-    expect(screen.getByRole('button', { name: /delete entry/i })).toBeInTheDocument();
+    const menu = openEntryMenu('Other entry');
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((i) => i.textContent),
+    ).toEqual(['Edit', 'Delete']);
+    // A lone entry may take any type. They're listed in priority order, as
+    // the queue's groups are, with the entry's own type checked.
+    const types = within(menu).getAllByRole('menuitemradio');
+    expect(types.map((i) => i.textContent)).toEqual(['Point of Order', 'Clarifying Question', 'Reply', 'New Topic']);
+    expect(types.map((i) => i.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false', 'true']);
   });
 
-  it('hides delete button on other users entries for non-chairs', () => {
+  it('offers a chair only the types legal at an entry’s position', () => {
+    const meeting = makeMeeting({
+      users: { 'github:alice': chairUser, 'github:bob': otherUser },
+      chairIds: ['github:alice'],
+      queue: queueOf(
+        {
+          q1: { id: 'q1', type: 'question', topic: 'Above', userId: 'github:bob' },
+          r1: { id: 'r1', type: 'reply', topic: 'Middle', userId: 'github:bob' },
+          t1: { id: 't1', type: 'topic', topic: 'Below', userId: 'github:bob' },
+        },
+        ['q1', 'r1', 't1'],
+      ),
+    });
+    renderQueue(meeting, chairUser);
+    const menu = openEntryMenu('Middle');
+    expect(
+      within(menu)
+        .getAllByRole('menuitemradio')
+        .map((i) => i.textContent),
+    ).toEqual(['Clarifying Question', 'Reply', 'New Topic']);
+  });
+
+  it('emits queue:edit with the chosen type, and closes the menu', () => {
+    const emit = vi.fn();
+    const meeting = makeMeeting({
+      users: { 'github:alice': chairUser, 'github:bob': otherUser },
+      chairIds: ['github:alice'],
+      queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'Retype me', userId: 'github:bob' } }, ['q1']),
+    });
+    renderQueue(meeting, chairUser, { emit } as unknown as TypedSocket);
+    const menu = openEntryMenu('Retype me');
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Clarifying Question' }));
+    expect(emit).toHaveBeenCalledWith('queue:edit', { id: 'q1', type: 'question' });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('emits nothing when a chair picks the type an entry already has', () => {
+    const emit = vi.fn();
+    const meeting = makeMeeting({
+      users: { 'github:alice': chairUser, 'github:bob': otherUser },
+      chairIds: ['github:alice'],
+      queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'Same type', userId: 'github:bob' } }, ['q1']),
+    });
+    renderQueue(meeting, chairUser, { emit } as unknown as TypedSocket);
+    fireEvent.click(within(openEntryMenu('Same type')).getByRole('menuitemradio', { name: 'New Topic' }));
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('gives non-chairs no menu on other people’s entries', () => {
     const meeting = makeMeeting({
       users: { 'github:bob': otherUser },
       chairIds: ['github:bob'],
       queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'Not mine', userId: 'github:bob' } }, ['q1']),
     });
     renderQueue(meeting, chairUser);
-    expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Actions for/ })).not.toBeInTheDocument();
   });
 
-  it('emits queue:remove when delete button is clicked', () => {
+  it('offers a chair only Delete on an entry still being composed', () => {
+    // Any edit, a type change included, would finalise the entry with its
+    // placeholder topic while its author is still typing.
+    const meeting = makeMeeting({
+      users: { 'github:alice': chairUser, 'github:bob': otherUser },
+      chairIds: ['github:alice'],
+      queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'New topic', userId: 'github:bob', pending: true } }, [
+        'q1',
+      ]),
+    });
+    renderQueue(meeting, chairUser);
+    const menu = openEntryMenu('New topic');
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((i) => i.textContent),
+    ).toEqual(['Delete']);
+    expect(within(menu).queryByRole('menuitemradio')).not.toBeInTheDocument();
+  });
+
+  it('emits queue:remove when Delete is chosen', () => {
     const emit = vi.fn();
     const mockSocket = { emit } as unknown as TypedSocket;
 
@@ -712,7 +857,7 @@ describe('QueuePanel', () => {
     });
     renderQueue(meeting, chairUser, mockSocket);
 
-    fireEvent.click(screen.getByRole('button', { name: /delete entry: remove me/i }));
+    fireEvent.click(within(openEntryMenu('Remove me')).getByRole('menuitem', { name: 'Delete' }));
     expect(emit).toHaveBeenCalledWith('queue:remove', { id: 'entry-42' });
   });
 
@@ -825,30 +970,6 @@ describe('QueuePanel', () => {
     const input = screen.getByLabelText('Topic description');
     fireEvent.keyDown(input, { key: 'Escape' });
     expect(emit).toHaveBeenCalledWith('queue:remove', { id: 'q1' });
-  });
-
-  // -- Type badge (cycling) --
-
-  it('shows a clickable type badge for chairs', () => {
-    const meeting = makeMeeting({
-      users: { 'github:alice': chairUser, 'github:bob': otherUser },
-      chairIds: ['github:alice'],
-      queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'Test', userId: 'github:bob' } }, ['q1']),
-    });
-    renderQueue(meeting, chairUser);
-
-    expect(screen.getByRole('button', { name: /change type/i })).toBeInTheDocument();
-  });
-
-  it('does not show a clickable type badge for participants on their own entries', () => {
-    const meeting = makeMeeting({
-      users: { 'github:alice': chairUser, 'github:bob': otherUser },
-      chairIds: ['github:alice'],
-      queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'My entry', userId: 'github:bob' } }, ['q1']),
-    });
-    renderQueue(meeting, otherUser);
-
-    expect(screen.queryByRole('button', { name: /change type/i })).not.toBeInTheDocument();
   });
 
   // -- Drag-and-drop reorder handles --
@@ -1125,7 +1246,7 @@ describe('QueuePanel', () => {
 
   // -- Premium-tier border --
 
-  it('applies the premium-border class to the outer <li> when the entry owner is premium', () => {
+  it('applies the premium-border class around the row when the entry owner is premium', () => {
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser, 'github:bob': { ...otherUser, isPremium: true } },
       chairIds: ['github:alice'],
@@ -1135,9 +1256,11 @@ describe('QueuePanel', () => {
     });
     renderQueue(meeting, chairUser);
 
+    // On a wrapper inside the <li>, so its margin stays within the row's
+    // measured box (see the layout note in QueuePanel).
     const li = screen.getByText('Premium pitch').closest('li');
     expect(li).not.toBeNull();
-    expect(li!.className).toMatch(/\bpremium-border\b/);
+    expect(li!.querySelector(':scope > .premium-border')).not.toBeNull();
   });
 
   it('does not apply the premium-border class when the entry owner is not premium', () => {
@@ -1152,7 +1275,7 @@ describe('QueuePanel', () => {
 
     const li = screen.getByText('Plain pitch').closest('li');
     expect(li).not.toBeNull();
-    expect(li!.className).not.toMatch(/premium-border/);
+    expect(li!.querySelector('.premium-border')).toBeNull();
   });
   // -- Poll requests --
 
@@ -1400,16 +1523,17 @@ describe('QueuePanel', () => {
         expect(panel).toHaveAttribute('data-interaction-locked');
 
         // One lock for everything on the tab.
-        fireEvent.click(screen.getByRole('button', { name: 'Delete entry: Mine' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Actions for: Mine' }));
         fireEvent.click(screen.getByRole('button', { name: 'Next Speaker' }));
         fireEvent.click(screen.getByRole('button', { name: 'Close Queue' }));
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
         expect(emit).not.toHaveBeenCalled();
 
         act(() => {
           vi.advanceTimersByTime(2000);
         });
         expect(panel).not.toHaveAttribute('data-interaction-locked');
-        fireEvent.click(screen.getByRole('button', { name: 'Delete entry: Mine' }));
+        fireEvent.click(within(openEntryMenu('Mine')).getByRole('menuitem', { name: 'Delete' }));
         expect(emit).toHaveBeenCalledWith('queue:remove', { id: 'q1' });
       } finally {
         vi.useRealTimers();
@@ -1542,7 +1666,7 @@ describe('QueuePanel limits', () => {
     });
     renderQueue(meeting, chairUser, { emit: vi.fn() } as unknown as TypedSocket);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit entry: Mine' }));
+    fireEvent.click(within(openEntryMenu('Mine')).getByRole('menuitem', { name: 'Edit' }));
     expect(screen.getByLabelText('Topic description')).toHaveAttribute('maxLength', String(MAX_QUEUE_TOPIC_LENGTH));
 
     fireEvent.click(screen.getByRole('button', { name: 'Next Agenda Item' }));
@@ -1575,12 +1699,10 @@ describe('QueuePanel zoned date-times', () => {
     // Plain text collapses whitespace, including the narrow no-break space
     // some locales put before AM or PM.
     const plainLocal = local.replace(/\s+/g, ' ');
-    expect(screen.getByRole('button', { name: `Edit entry: Back at ${plainLocal}` })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: `Delete entry: Back at ${plainLocal}` })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: `Drag to reorder: Back at ${plainLocal}` })).toBeInTheDocument();
 
     // The editor still holds the source as typed.
-    fireEvent.click(screen.getByRole('button', { name: `Edit entry: Back at ${plainLocal}` }));
+    fireEvent.click(within(openEntryMenu(`Back at ${plainLocal}`)).getByRole('menuitem', { name: 'Edit' }));
     expect(screen.getByLabelText('Topic description')).toHaveValue('**Back** at 2026-12-08T15:00Z');
   });
 });
@@ -1636,7 +1758,7 @@ describe('QueuePanel EOM entries', () => {
     const own = { ...eomEntry, userId: 'github:alice' as QueueEntry['userId'] };
     renderQueue(chairMeeting([own]), chairUser, { emit } as unknown as TypedSocket);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit entry: +1 for Stage 1' }));
+    fireEvent.click(within(openEntryMenu('+1 for Stage 1')).getByRole('menuitem', { name: 'Edit' }));
     const input = screen.getByLabelText('Topic description');
     expect(input).toHaveValue('+1 for Stage 1 (EOM)');
 

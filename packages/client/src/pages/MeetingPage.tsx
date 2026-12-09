@@ -20,6 +20,7 @@ import { useStaleVersionCheck } from '../hooks/useStaleVersionCheck.js';
 import { type Shortcut } from '../hooks/useKeyboardShortcuts.js';
 import { useMeetingNotifications } from '../hooks/useMeetingNotifications.js';
 import { useAdvanceAction } from '../hooks/useAdvanceAction.js';
+import { NEXT_SPEAKER_SHORTCUT_KEY, QUEUE_ENTRY_SHORTCUT_KEYS } from '../lib/shortcutKeys.js';
 import { NavBar, type Tab } from '../components/NavBar.js';
 
 const TABS: readonly Tab[] = ['agenda', 'queue', 'log', 'help'];
@@ -254,27 +255,32 @@ function MeetingPageInner() {
 
   const shortcuts = useMemo<Shortcut[]>(
     () => [
-      { key: 'n', description: 'New Topic', action: () => addQueueEntry('topic'), category: 'Queue' },
       {
-        key: 'r',
+        key: QUEUE_ENTRY_SHORTCUT_KEYS.topic,
+        description: 'New Topic',
+        action: () => addQueueEntry('topic'),
+        category: 'Queue',
+      },
+      {
+        key: QUEUE_ENTRY_SHORTCUT_KEYS.reply,
         description: 'Reply to current topic',
         action: () => addQueueEntry('reply'),
         category: 'Queue',
       },
       {
-        key: 'c',
+        key: QUEUE_ENTRY_SHORTCUT_KEYS.question,
         description: 'Clarifying Question',
         action: () => addQueueEntry('question'),
         category: 'Queue',
       },
       {
-        key: 'p',
+        key: QUEUE_ENTRY_SHORTCUT_KEYS['point-of-order'],
         description: 'Point of Order',
         action: () => addQueueEntry('point-of-order'),
         category: 'Queue',
       },
       {
-        key: 's',
+        key: NEXT_SPEAKER_SHORTCUT_KEY,
         description: 'Next speaker (chair only)',
         action: advanceNextSpeaker,
         category: 'Queue',

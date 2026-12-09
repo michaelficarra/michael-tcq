@@ -1,7 +1,14 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useReducer, type Dispatch, type ReactNode } from 'react';
-import type { MeetingDeltaAction, MeetingState, PollRequestedEvent, PollRequestRemovedEvent, User } from '@tcq/shared';
-import { applyDelta, applyPollRequested, applyPollRequestRemoved, userKey } from '@tcq/shared';
+import type {
+  MeetingDeltaAction,
+  MeetingState,
+  PollRequestedEvent,
+  PollRequestRemovedEvent,
+  QueueEntryType,
+  User,
+} from '@tcq/shared';
+import { applyDelta, applyPollRequested, applyPollRequestRemoved, typeAfterQueueMove, userKey } from '@tcq/shared';
 
 // -- State --
 
@@ -112,12 +119,22 @@ export function meetingReducer(state: MeetingContextState, action: MeetingAction
     }
     case 'optimisticQueueReorder': {
       if (!state.meeting) return state;
-      const orderedIds = [...state.meeting.queue.orderedIds];
+      const { queue } = state.meeting;
+      const orderedIds = [...queue.orderedIds];
       const [id] = orderedIds.splice(action.oldIndex, 1);
       orderedIds.splice(action.newIndex, 0, id);
+      // Change the moved entry's type as the server will, so an entry
+      // dropped into another type's group joins it now rather than showing
+      // under a stray header of its old type until the server's delta lands.
+      let { entries } = queue;
+      const types = queue.orderedIds.map((entryId) => entries[entryId]?.type);
+      if (types.every((type): type is QueueEntryType => type !== undefined)) {
+        const type = typeAfterQueueMove(types, action.oldIndex, action.newIndex);
+        if (type !== entries[id].type) entries = { ...entries, [id]: { ...entries[id], type } };
+      }
       return {
         ...state,
-        meeting: { ...state.meeting, queue: { ...state.meeting.queue, orderedIds } },
+        meeting: { ...state.meeting, queue: { ...queue, entries, orderedIds } },
       };
     }
     case 'pollRequested':

@@ -11,6 +11,7 @@ import {
   queueSection,
   switchUser,
   dragAndDrop,
+  entryAction,
   openSecondContext,
 } from './helpers.js';
 import { installClipboardMock, getClipboard } from './mocks.js';
@@ -35,19 +36,23 @@ test.describe('Queue Entry Types', () => {
     await setupStartedMeeting(page);
   });
 
-  test('shows three entry type buttons when there is no current topic', async ({ page }) => {
-    await expect(page.getByRole('button', { name: 'New Topic' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Clarifying Question' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Point of Order' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Discuss Current Topic' })).not.toBeVisible();
+  test('with no current topic, Reply is disabled and says why', async ({ page }) => {
+    await expect(page.getByRole('button', { name: 'New Topic' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Clarifying Question' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
+    const reply = page.getByRole('button', { name: 'Reply', exact: true });
+    await expect(reply).toBeDisabled();
+    await expect(reply).toHaveAttribute('title', 'No active topic to reply to');
   });
 
-  test('Reply button appears once there is a current topic', async ({ page }) => {
+  test('once there is a current topic, Reply is enabled and names it', async ({ page }) => {
     // Advance a New Topic entry to become the current speaker, establishing a topic
-    await addQueueEntry(page, 'New Topic', 'My first topic');
+    await addQueueEntry(page, 'New Topic', 'My **first** topic');
     await page.getByRole('button', { name: 'Next Speaker' }).click();
 
-    await expect(page.getByRole('button', { name: 'Discuss Current Topic' })).toBeVisible();
+    const reply = page.getByRole('button', { name: 'Reply', exact: true });
+    await expect(reply).toBeEnabled();
+    await expect(reply).toHaveAttribute('title', 'Reply to: My first topic');
   });
 
   test('entries are ordered by priority: Point of Order > Clarifying Question > New Topic', async ({ page }) => {
@@ -191,18 +196,33 @@ test.describe('Queue Display', () => {
     await setupStartedMeeting(page);
   });
 
-  test('each entry shows position number, type badge, topic text, and speaker name', async ({ page }) => {
+  test('each entry shows position number, topic text, and speaker name', async ({ page }) => {
     await addQueueEntry(page, 'New Topic', 'Display test');
 
     const item = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').first();
     // Position number
     await expect(item).toContainText('1');
-    // Type badge
-    await expect(item).toContainText('New Topic');
     // Topic text
     await expect(item).toContainText('Display test');
     // Speaker name (default mock user is "Admin")
     await expect(item).toContainText('Admin');
+  });
+
+  test('entries are grouped under a header for each type, numbered continuously', async ({ page }) => {
+    await addQueueEntry(page, 'New Topic', 'Topic A');
+    await addQueueEntry(page, 'New Topic', 'Topic B');
+    await addQueueEntry(page, 'Clarifying Question', 'Question A');
+
+    const list = page.getByRole('list', { name: 'Queued speakers' });
+    await expect(list.locator('[data-queue-group]')).toHaveText(['Clarifying Questions · 1', 'New Topics · 2']);
+    // The headers are hidden from assistive technology, so each row names
+    // its type for screen readers.
+    const rows = list.getByRole('listitem');
+    await expect(rows).toHaveCount(3);
+    await expect(rows.nth(0)).toContainText(/1\s*Clarifying Question: Question A/);
+    await expect(rows.nth(1)).toContainText(/2\s*New Topic: Topic A/);
+    await expect(rows.nth(2)).toContainText(/3\s*New Topic: Topic B/);
+    await expect(queueSection(page, 'Speaker Queue')).toContainText('3 entries');
   });
 
   test('own entries have a visible left border', async ({ page }) => {
@@ -219,12 +239,16 @@ test.describe('Queue Display', () => {
     await expect(item).toHaveCSS('border-left-width', '3px');
   });
 
-  test('chairs see edit and delete buttons on all entries', async ({ page }) => {
+  test("chairs find Edit and Delete in an entry's actions menu", async ({ page }) => {
     await addQueueEntry(page, 'New Topic', 'Editable entry');
 
     const item = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').first();
-    await expect(item.getByText('Edit', { exact: true })).toBeVisible();
-    await expect(item.getByText('Delete', { exact: true })).toBeVisible();
+    await item.getByRole('button', { name: 'Actions for: Editable entry' }).click();
+    const menu = item.getByRole('menu', { name: 'Actions for: Editable entry' });
+    await expect(menu.getByRole('menuitem')).toHaveText(['Edit', 'Delete']);
+
+    await menu.getByRole('menuitem', { name: 'Delete' }).click();
+    await expect(page.getByText('The queue is empty.')).toBeVisible();
   });
 
   test('Point of Order entries have a highlighted background', async ({ page }) => {
@@ -290,9 +314,9 @@ test.describe('Queue Editing', () => {
   test('chairs can edit an entry topic inline', async ({ page }) => {
     await addQueueEntry(page, 'New Topic', 'Original topic');
 
-    // Click Edit (visible text button)
+    // Open the editor from the entry's actions menu
     const item = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').first();
-    await item.getByText('Edit', { exact: true }).click();
+    await entryAction(item, 'Edit');
 
     // The edit input should appear with the current topic
     const input = page.getByLabel('Topic description');
@@ -329,7 +353,7 @@ test.describe('EOM Entries', () => {
     await expect(item).not.toContainText('<EOM>');
 
     // The editor shows the marker as text; deleting it clears EOM.
-    await item.getByText('Edit', { exact: true }).click();
+    await entryAction(item, 'Edit');
     const input = page.getByLabel('Topic description');
     await expect(input).toHaveValue('+1 (EOM)');
     await input.fill('+1');
@@ -376,7 +400,7 @@ test.describe('EOM Entries', () => {
 
       await plusOne.click();
       await expect(supporters.getByRole('img')).toHaveCount(1);
-      await item.getByText('Edit', { exact: true }).click();
+      await entryAction(item, 'Edit');
       await page.getByLabel('Topic description').fill('Strong support (EOM)');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
 
@@ -452,40 +476,40 @@ test.describe('EOM Entries', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Queue Type Cycling
+// Changing an Entry's Type
 // ---------------------------------------------------------------------------
 
-test.describe('Queue Type Cycling', () => {
+test.describe("Changing an Entry's Type", () => {
   test.beforeEach(async ({ page }) => {
     await setupStartedMeeting(page);
   });
 
-  test('chairs can click the type badge to cycle through legal types', async ({ page }) => {
-    await addQueueEntry(page, 'New Topic', 'Cycle test');
+  test("chairs choose a legal type from an entry's actions menu", async ({ page }) => {
+    await addQueueEntry(page, 'New Topic', 'Type test');
 
-    const item = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').first();
+    const list = page.getByRole('list', { name: 'Queued speakers' });
+    const item = list.getByRole('listitem').first();
+    await item.getByRole('button', { name: 'Actions for: Type test' }).click();
+    const types = item.getByRole('group', { name: 'Change type' }).getByRole('menuitemradio');
+    // With a single entry, every type is legal.
+    await expect(types).toHaveText(['Point of Order', 'Clarifying Question', 'Reply', 'New Topic']);
+    await expect(types.filter({ hasText: 'New Topic' })).toHaveAttribute('aria-checked', 'true');
 
-    // The type badge should be a clickable button for chairs
-    const typeBadge = item.getByRole('button', { name: /Change type/ });
-    await expect(typeBadge).toBeVisible();
-    await expect(typeBadge).toContainText('New Topic');
-
-    // Click to cycle — with a single entry, all types are legal
-    await typeBadge.click();
-    // Should cycle to the next type
-    await expect(typeBadge).not.toContainText('New Topic');
+    await types.filter({ hasText: 'Clarifying Question' }).click();
+    await expect(item.getByRole('menu')).toBeHidden();
+    await expect(list.locator('[data-queue-group]')).toHaveText(['Clarifying Questions · 1']);
+    await expect(item).toContainText('Clarifying Question: Type test');
   });
 
-  test('participants cannot click the type badge on their own entries', async ({ page }) => {
-    // Switch to a non-chair user and add an entry
+  test("participants can't change the type of their own entries", async ({ page }) => {
     await switchUser(page, 'bob');
     await addQueueEntry(page, 'New Topic', 'Participant entry');
 
     const item = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').first();
-
-    // The type badge should be a plain span, not a button
-    await expect(item.getByRole('button', { name: /Change type/ })).not.toBeVisible();
-    await expect(item.getByText('New Topic:')).toBeVisible();
+    await item.getByRole('button', { name: 'Actions for: Participant entry' }).click();
+    const menu = item.getByRole('menu');
+    await expect(menu.getByRole('menuitem')).toHaveText(['Edit', 'Delete']);
+    await expect(menu.getByRole('menuitemradio')).toHaveCount(0);
   });
 });
 
@@ -606,8 +630,8 @@ test.describe('Current Speaker and Topic', () => {
 
     // When the current speaker IS the topic, the Topic section is not shown separately
     // (the component hides it when currentTopic.id === currentSpeaker.id).
-    // But the Reply button should now be available, confirming a topic is set.
-    await expect(page.getByRole('button', { name: 'Discuss Current Topic' })).toBeVisible();
+    // But the Reply button is now enabled, confirming a topic is set.
+    await expect(page.getByRole('button', { name: 'Reply', exact: true })).toBeEnabled();
   });
 
   test('current topic is shown in a dedicated section when a reply is speaking', async ({ page }) => {
@@ -616,7 +640,7 @@ test.describe('Current Speaker and Topic', () => {
     await page.getByRole('button', { name: 'Next Speaker' }).click();
 
     // Now add a reply and advance to it
-    await addQueueEntry(page, 'Discuss Current Topic', 'My reply');
+    await addQueueEntry(page, 'Reply', 'My reply');
     await page.getByRole('button', { name: 'Next Speaker' }).click();
 
     // The Topic section should be visible with the original topic
@@ -934,7 +958,12 @@ test.describe('Queue Reordering', () => {
     await expect(list.getByRole('listitem').nth(0)).toContainText('Q1');
     await expect(list.getByRole('listitem').nth(2)).toContainText('T1');
 
+    const headers = list.locator('[data-queue-group]');
+    await expect(headers).toHaveText(['Clarifying Questions · 2', 'New Topics · 1']);
+
     // Drag Q1 onto T1 — Q1 should land at the bottom and adopt New Topic.
+    // While it's held there, it shows the type it will take, and the
+    // headers count their groups as they'll be once it's dropped.
     const q1 = list
       .getByRole('listitem')
       .nth(0)
@@ -943,12 +972,16 @@ test.describe('Queue Reordering', () => {
       .getByRole('listitem')
       .nth(2)
       .getByLabel(/Drag to reorder: T1/);
-    await dragAndDrop(page, q1, t1);
+    const q1Row = list.getByRole('listitem').filter({ hasText: 'Q1' });
+    await dragAndDrop(page, q1, t1, async () => {
+      await expect(q1Row).toContainText('Becomes New Topic');
+      await expect(headers).toHaveText(['Clarifying Questions · 1', 'New Topics · 2']);
+    });
 
-    // After settle: Q1 sits last with "New Topic:" badge.
-    const last = list.getByRole('listitem').last();
-    await expect(last).toContainText('Q1');
-    await expect(last).toContainText('New Topic');
+    // After settle: Q1 sits last, among the New Topics.
+    await expect(list.getByRole('listitem').last()).toContainText('New Topic: Q1');
+    await expect(headers).toHaveText(['Clarifying Questions · 1', 'New Topics · 2']);
+    await expect(q1Row).not.toContainText('Becomes');
   });
 
   test('chair drags an entry up: it adopts the highest priority of items at or below it', async ({ page }) => {
@@ -974,12 +1007,59 @@ test.describe('Queue Reordering', () => {
       .getByRole('listitem')
       .nth(0)
       .getByLabel(/Drag to reorder: Q1/);
-    await dragAndDrop(page, t2, q1);
+    const t2Row = list.getByRole('listitem').filter({ hasText: 'T2' });
+    await dragAndDrop(page, t2, q1, async () => {
+      await expect(t2Row).toContainText('Becomes Clarifying Question');
+    });
 
-    // T2 should now sit at the top and carry a Clarifying Question badge.
-    const first = list.getByRole('listitem').first();
-    await expect(first).toContainText('T2');
-    await expect(first).toContainText('Clarifying Question');
+    // T2 should now sit at the top, among the Clarifying Questions.
+    await expect(list.getByRole('listitem').first()).toContainText('Clarifying Question: T2');
+    await expect(list.locator('[data-queue-group]')).toHaveText(['Clarifying Questions · 2', 'New Topics · 1']);
+  });
+
+  test("dragging a group's only entry into another group fades out its header", async ({ page }) => {
+    await setupStartedMeeting(page);
+    await addQueueEntry(page, 'Clarifying Question', 'Q1');
+    await addQueueEntry(page, 'New Topic', 'T1');
+    await addQueueEntry(page, 'New Topic', 'T2');
+
+    const list = page.getByRole('list', { name: 'Queued speakers' });
+    const headers = list.locator('[data-queue-group]');
+    await expect(headers).toHaveText(['Clarifying Questions · 1', 'New Topics · 2']);
+
+    await dragAndDrop(
+      page,
+      list.getByLabel(/Drag to reorder: Q1/),
+      list.getByLabel(/Drag to reorder: T1/),
+      async () => {
+        await expect(headers.filter({ hasText: 'Clarifying Questions' })).toHaveCSS('opacity', '0');
+        await expect(headers.filter({ hasText: 'New Topics' })).toHaveText('New Topics · 3');
+      },
+    );
+
+    await expect(headers).toHaveText(['New Topics · 3']);
+    await expect(list.getByRole('listitem').nth(1)).toContainText('New Topic: Q1');
+  });
+
+  test('a keyboard drag into another group announces the type the entry will take', async ({ page }) => {
+    await setupStartedMeeting(page);
+    await addQueueEntry(page, 'Clarifying Question', 'Q1');
+    await addQueueEntry(page, 'New Topic', 'T1');
+
+    const list = page.getByRole('list', { name: 'Queued speakers' });
+    // dnd-kit's live region, which reads out the queue's announcements.
+    const announcement = page.locator('[id^="DndLiveRegion"]');
+
+    await list.getByLabel(/Drag to reorder: Q1/).focus();
+    await page.keyboard.press('Space');
+    await expect(announcement).toHaveText('Picked up entry 1 of 2, Clarifying Question: Q1.');
+    await page.keyboard.press('ArrowDown');
+    await expect(announcement).toHaveText('Entry would move to position 2, becoming a New Topic.');
+    await page.keyboard.press('Space');
+    await expect(announcement).toHaveText('Entry moved to position 2, now a New Topic.');
+
+    await expect(list.locator('[data-queue-group]')).toHaveText(['New Topics · 2']);
+    await expect(list.getByRole('listitem').nth(1)).toContainText('New Topic: Q1');
   });
 
   test('participants see no drag handle on entries they do not own', async ({ page }) => {
@@ -1062,8 +1142,8 @@ test.describe('Cancel edit on existing entry', () => {
     await addQueueEntry(page, 'New Topic', 'Saved entry');
 
     const item = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').first();
-    // Open the edit form via the Edit button (existing entry, not initial).
-    await item.getByText('Edit', { exact: true }).click();
+    // Open the edit form from the actions menu (existing entry, not initial).
+    await entryAction(item, 'Edit');
 
     const input = page.getByLabel('Topic description');
     await expect(input).toHaveValue('Saved entry');

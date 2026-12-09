@@ -276,6 +276,35 @@ test.describe('Keyboard Shortcuts', () => {
 
   // -- Shortcut toggle persists across reload --
 
+  test('the queue buttons show their keys while shortcuts are enabled', async ({ page }) => {
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    await addAgendaItem(page, 'Item');
+    await startMeeting(page);
+    await addQueueEntry(page, 'New Topic', 'A topic');
+
+    const controls = page.getByRole('group', { name: 'Queue entry types' });
+    const keys = { 'New Topic': 'N', Reply: 'R', 'Clarifying Question': 'C', 'Point of Order': 'P' };
+    for (const [name, key] of Object.entries(keys)) {
+      const button = controls.getByRole('button', { name, exact: true });
+      await expect(button.locator('kbd')).toHaveText(key);
+      await expect(button).toHaveAttribute('aria-keyshortcuts', key.toLowerCase());
+    }
+    const nextSpeaker = page.getByRole('button', { name: 'Next Speaker' });
+    await expect(nextSpeaker.locator('kbd')).toHaveText('S');
+    await expect(nextSpeaker).toHaveAttribute('aria-keyshortcuts', 's');
+
+    // Turning shortcuts off takes the hints with them.
+    await page.locator('body').press('?');
+    await page.getByRole('dialog').getByRole('button', { name: 'Disable' }).click();
+    await page.locator('body').press('Escape');
+    await expect(controls.locator('kbd')).toHaveCount(0);
+    await expect(nextSpeaker.locator('kbd')).toHaveCount(0);
+    await expect(controls.getByRole('button', { name: 'New Topic', exact: true })).not.toHaveAttribute(
+      'aria-keyshortcuts',
+    );
+  });
+
   test('disabling shortcuts in the dialog persists across a reload', async ({ page }) => {
     await createMeeting(page);
     await page.locator('body').press('?');
