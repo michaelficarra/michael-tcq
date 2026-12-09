@@ -196,6 +196,9 @@ function SavedTopicButton({ onSelect, typeBlock }: SavedTopicButtonProps) {
   }
 
   function handleEdit() {
+    // On closing, the modal returns focus to whatever had it when it opened.
+    // This item closes with the menu, so focus the menu's button instead.
+    buttonRef.current?.focus();
     setOpen(false);
     openPreferences('saved-topics');
   }

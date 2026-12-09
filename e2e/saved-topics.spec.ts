@@ -113,6 +113,22 @@ test.describe('Saved topics', () => {
     await expect(menu2.getByRole('menuitem', { name: 'EOM 👍 LGTM.' })).toHaveCount(0);
   });
 
+  test('closing the editor returns focus to the dropdown button', async ({ page }) => {
+    await setupStartedMeeting(page);
+    await goToQueueTab(page);
+
+    const trigger = page.getByRole('button', { name: 'Saved topics' });
+    await trigger.click();
+    await page.getByRole('menuitem', { name: /Edit saved topics/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Preferences' });
+    await expect(dialog).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).not.toBeVisible();
+    // The menu item that opened the editor closed with the menu.
+    await expect(trigger).toBeFocused();
+  });
+
   test('a Reply-priority saved topic is disabled until a topic is active, then enqueues', async ({ page }) => {
     await setupStartedMeeting(page);
     await goToQueueTab(page);

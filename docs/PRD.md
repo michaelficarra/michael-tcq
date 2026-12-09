@@ -147,7 +147,7 @@ The active tab is reflected in the URL as a hash fragment (`#queue`, `#agenda`, 
 
 ## Dialogs
 
-The application's dialogs (preferences, the keyboard-shortcuts reference, the agenda-advance confirmation, poll setup, and admin delete-confirmation) are modal: while one is open keyboard focus is trapped inside it, and it can be dismissed by pressing Esc, clicking outside it, the platform back gesture, or its own close/cancel control, with focus returning to whatever opened it. The sole exception is the active-poll modal (see **Polls**), which is intentionally non-dismissable.
+The application's dialogs (preferences, the keyboard-shortcuts reference, the agenda-advance confirmation, poll setup, and admin delete-confirmation) are modal: while one is open keyboard focus is trapped inside it, and it can be dismissed by pressing Esc, clicking outside it, the platform back gesture, or its own close/cancel control, with focus returning to whatever opened it, or, if a menu item opened it, to the button that opened the menu. The sole exception is the active-poll modal (see **Polls**), which is intentionally non-dismissable.
 
 ## Dates and Times
 

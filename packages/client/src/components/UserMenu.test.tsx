@@ -126,4 +126,14 @@ describe('UserMenu (logout hamburger dropdown)', () => {
     // mounted at App level. We only assert the dropdown closed here; the
     // modal's own tests cover its open behaviour.
   });
+
+  it('clicking Preferences focuses the hamburger button, for the modal to return focus to', () => {
+    renderWithPrefs(<UserMenu />);
+    const hamburger = screen.getByRole('button', { name: 'Open menu' });
+    fireEvent.click(hamburger);
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Preferences' }));
+
+    expect(hamburger).toHaveFocus();
+  });
 });
