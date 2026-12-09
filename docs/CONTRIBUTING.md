@@ -183,7 +183,7 @@ The README's "Screenshots" section embeds images from `docs/screenshots/`. When 
 npm run screenshots
 ```
 
-The master script (`scripts/regenerate-screenshots.mjs`) spawns an isolated server + client on ports 3002 / 5175, runs each per-screenshot Playwright script in `scripts/screenshots/`, and finishes with a lossless `oxipng` pass. Pass `--filter=<name>` to regenerate a single shot while iterating, or `--dry-run` to validate seeding + rendering without writing PNGs (this is what CI runs in the `screenshots-dry-run` job). Run an individual script standalone against `npm run dev`:
+The master script (`scripts/regenerate-screenshots.mjs`) spawns an isolated server + client on ports 3002 / 5175, runs each per-screenshot Playwright script in `scripts/screenshots/`, and finishes with a lossless `oxipng` pass. Pass `--filter=<name>` to regenerate a single shot while iterating, or `--dry-run` to validate seeding + rendering without writing PNGs (this is what CI runs in the `screenshots-dry-run` job). If something else holds those ports, pick others with `--server-port` / `--client-port`. The harness can run alongside `npm run dev` or an e2e run from the same checkout, but its rebuild of `packages/shared` restarts their servers; pass `--skip-shared-build` to reuse the existing build instead. Run an individual script standalone against `npm run dev`:
 
 ```sh
 node scripts/screenshots/queue-chair.mjs
