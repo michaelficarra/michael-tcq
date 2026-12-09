@@ -238,8 +238,8 @@ Clients do not perform optimistic updates — they wait for the server delta. At
 
 **Versioned deltas instead of full-state broadcasts.** Earlier the server re-broadcast the full `MeetingState` after every mutation. With ~50 users, ~40 agenda items, and multi-day meetings, that pattern dominated egress: each broadcast carried tens of kilobytes of state to every connected socket on every change. The current architecture instead emits one of 15 typed delta events per mutation (defined on `ServerToClientEvents` in `@tcq/shared`), each carrying only the changed fields. State broadcasts are reserved for the resync path:
 
-- **Initial join** — the server `socket.emit('state', meeting)` to the joining socket only.
-- **Automatic reconnect** — Socket.IO reconnects, the client re-joins, the same path emits `state`.
+- **Initial join** — the client names its meeting in the Socket.IO handshake (`auth.meetingId`), and the server joins the socket to the meeting's room as it connects, then `socket.emit('state', meeting)` to that socket only. Joining in the handshake, rather than by an event sent on `connect`, puts the socket in its meeting before the server handles anything it sends, including the emits Socket.IO buffered while it was connecting. Scripts that drive the server join with a `join` event instead.
+- **Automatic reconnect** — Socket.IO repeats the handshake when it reconnects, so the same path rejoins the socket and emits `state`.
 - **Explicit `state:resync` request** — when a client detects a gap in delta versions, it emits `state:resync` and the server replies on the same socket with a fresh `state`.
 - **Bulk operations** — agenda import calls `emitFullState` once after adding many items, since a single resync is cheaper than dozens of `agenda:added` deltas. Restore Queue works the same way: the client sends the whole pasted queue as one `queue:restore` action, which the server accepts or refuses as a whole and answers through its ack, then broadcasts once with `emitFullState`.
 

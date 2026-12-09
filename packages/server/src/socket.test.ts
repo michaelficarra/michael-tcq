@@ -117,14 +117,18 @@ function listen(ctx: TestContext): Promise<string> {
   });
 }
 
-/** Create a client socket connected to the test server. */
-function connectClient(baseUrl: string): TypedClientSocket {
+/**
+ * Create a client socket connected to the test server. `auth` is sent in the
+ * handshake, as the app's client sends the meeting it is joining.
+ */
+function connectClient(baseUrl: string, auth?: { meetingId: string }): TypedClientSocket {
   return ioClient(baseUrl, {
     // Disable reconnection in tests so disconnects are clean
     reconnection: false,
     transports: ['websocket'],
     // Must match the server-side parser configured above.
     parser: msgpackParser,
+    auth,
   });
 }
 
@@ -184,8 +188,8 @@ describe('Socket.IO integration', () => {
   });
 
   /** Helper to create and track a client socket. */
-  function makeClient(): TypedClientSocket {
-    const client = connectClient(ctx.baseUrl);
+  function makeClient(auth?: { meetingId: string }): TypedClientSocket {
+    const client = connectClient(ctx.baseUrl, auth);
     clients.push(client);
     return client;
   }
@@ -306,6 +310,35 @@ describe('Socket.IO integration', () => {
       new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 200)),
     ]);
     expect(stateArrived).toBe(false);
+  });
+
+  describe('joining the meeting named in the handshake', () => {
+    it('sends the meeting state without a join event', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER]);
+      const client = makeClient({ meetingId: meeting.id });
+
+      const state = await waitForEvent<MeetingState>(client, 'state');
+      expect(state.id).toBe(meeting.id);
+    });
+
+    it('handles events emitted before the socket connected', async () => {
+      // Socket.IO buffers whatever a client emits while it is connecting or
+      // reconnecting, and sends it the moment it connects. By then the socket
+      // must already be in its meeting, or the buffered events are dropped.
+      const meeting = createRunningMeeting([TEST_USER]);
+      const client = makeClient({ meetingId: meeting.id });
+
+      const response = await client.timeout(2000).emitWithAck('queue:add', { type: 'topic', topic: 'Sent early' });
+      expect(response).toEqual({ ok: true });
+      const { queue } = ctx.meetingManager.get(meeting.id)!;
+      expect(queue.orderedIds.map((id) => queue.entries[id].topic)).toEqual(['Sent early']);
+    });
+
+    it('reports a meeting that does not exist', async () => {
+      const client = makeClient({ meetingId: 'no-such-meeting' });
+
+      expect(await waitForEvent<string>(client, 'error')).toBe('Meeting not found');
+    });
   });
 
   // -- Agenda events --

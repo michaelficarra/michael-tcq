@@ -546,9 +546,15 @@ export function registerSocketHandlers(
       connectionsPerUser.set(connectionKey, open + 1);
     }
 
+    // The meeting the client names in its handshake. The socket joins it at
+    // the end of this handler.
+    const requested: unknown = socket.handshake.auth.meetingId;
+    const handshakeMeetingId = typeof requested === 'string' ? requested : undefined;
+
     info('socket_connected', {
       socketId: socket.id,
       ...attributionFields(user),
+      ...(handshakeMeetingId !== undefined ? { meetingId: truncateForLog(handshakeMeetingId) } : {}),
     });
 
     // Track which meeting this socket has joined (at most one).
@@ -647,9 +653,12 @@ export function registerSocketHandlers(
     const pendingEntryIds = new Set<string>();
 
     // --- join ---
-    // Client sends the meeting ID it wants to join. The socket is added to
-    // that meeting's Socket.IO room and receives the full current state.
-    socket.on('join', (meetingId: string) => {
+    // Add the socket to the meeting's Socket.IO room and send it the full
+    // current state. The app's client names its meeting in the handshake,
+    // and is joined to it once every handler is registered (below); the
+    // `join` event serves other clients, such as the seed and load-test
+    // scripts.
+    const joinMeeting = (meetingId: string) => {
       const meeting = meetingManager.get(meetingId);
       // Soft-deleted meetings are indistinguishable from non-existent
       // ones over the socket transport — the admin DELETE handler
@@ -700,7 +709,8 @@ export function registerSocketHandlers(
 
       // Send the full current state to this socket only
       socket.emit('state', decorateMeetingForClient(meeting, appSettings, user));
-    });
+    };
+    socket.on('join', joinMeeting);
 
     // --- state:resync ---
     // Client noticed a gap in the delta-version sequence and wants a
@@ -2023,6 +2033,13 @@ export function registerSocketHandlers(
         else connectionsPerUser.delete(connectionKey);
       }
     });
+
+    // Join the meeting named in the handshake before returning. Socket.IO has
+    // already told the client it is connected, so the client may be sending
+    // events, including any it buffered while connecting. They are handled
+    // once this function returns, and the handlers above drop events from a
+    // socket that is in no meeting.
+    if (handshakeMeetingId !== undefined) joinMeeting(handshakeMeetingId);
   });
 }
 

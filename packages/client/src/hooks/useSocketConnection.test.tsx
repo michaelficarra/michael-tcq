@@ -228,34 +228,33 @@ describe('useSocketConnection — delta handling', () => {
 // ---------------------------------------------------------------------------
 
 describe('useSocketConnection — connection lifecycle', () => {
-  it('H.7: connect fires setConnected:true and re-emits join; disconnect flips it back', () => {
+  it('H.7: names the meeting in the handshake; connect and disconnect flip setConnected', () => {
     const { result } = renderHookInProvider({ meetingId: 'meeting-xyz', userGhid: 1 });
     const h = harnesses[0];
 
+    // Socket.IO sends `auth` in the handshake of every connection, its
+    // automatic reconnections included, and the server joins the socket to
+    // that meeting before handling anything the socket emits.
+    expect(ioMock).toHaveBeenCalledWith(expect.objectContaining({ auth: { meetingId: 'meeting-xyz' } }));
     expect(result.current.state.connected).toBe(false);
 
     act(() => {
       h.simulateConnect();
     });
     expect(result.current.state.connected).toBe(true);
-    const firstJoin = h.emitted.find((e) => e.event === 'join');
-    expect(firstJoin).toBeDefined();
-    expect(firstJoin!.args).toEqual(['meeting-xyz']);
 
     act(() => {
       h.simulateDisconnect();
     });
     expect(result.current.state.connected).toBe(false);
 
-    // A subsequent reconnect re-emits join (Socket.IO does this on its
-    // own in production via the `connect` event handler in the hook).
     act(() => {
       h.simulateConnect();
     });
     expect(result.current.state.connected).toBe(true);
-    const joins = h.emitted.filter((e) => e.event === 'join');
-    expect(joins).toHaveLength(2);
-    expect(joins[1].args).toEqual(['meeting-xyz']);
+    // A `join` would make the server rejoin the meeting, and send its state
+    // again.
+    expect(h.emitted.filter((e) => e.event === 'join')).toEqual([]);
   });
 
   it('H.8: unmount disconnects the socket and removes window listeners', () => {
