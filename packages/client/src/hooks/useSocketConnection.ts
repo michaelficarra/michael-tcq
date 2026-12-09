@@ -67,9 +67,17 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
     // /socket.io requests to the Express server, so no explicit URL is needed.
     // The MessagePack parser must match the server's choice — see
     // `packages/server/src/index.ts`.
+    //
+    // The meeting is named in the handshake, which Socket.IO repeats on every
+    // automatic reconnection, and the server joins the socket to it before
+    // handling any event. Joining by an event sent on `connect` instead would
+    // lose whatever was emitted while (re)connecting: Socket.IO buffers those
+    // emits and sends them ahead of the `connect` event, and the server drops
+    // events from a socket that is in no meeting.
     const socket: TypedSocket = io({
       transports: ['websocket', 'polling'],
       parser: msgpackParser,
+      auth: { meetingId },
     });
 
     // The socket only exists once this effect has run, so handing it to the
@@ -79,8 +87,6 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
 
     socket.on('connect', () => {
       dispatch({ type: 'setConnected', connected: true });
-      // Join the meeting room once connected
-      socket.emit('join', meetingId);
     });
 
     socket.on('disconnect', () => {

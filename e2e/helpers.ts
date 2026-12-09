@@ -31,7 +31,16 @@ export async function createMeeting(page: Page): Promise<string> {
   return decodeURIComponent(id);
 }
 
-/** Switch to a different mock user via the dev user-switcher. */
+/**
+ * Switch to a different mock user via the dev user-switcher.
+ *
+ * The page swaps identity in place, and a meeting page replaces its socket
+ * with one that connects as the new user. There, the helper returns only once
+ * the new socket has connected and joined the meeting. Until then, the new
+ * user isn't yet in the meeting, and anything the page emits is held in the
+ * socket's buffer, and lost if a further switch replaces the socket before it
+ * connects.
+ */
 export async function switchUser(page: Page, username: string) {
   const nav = page.getByRole('navigation');
   // The dev user-switcher input is now a `UserCombobox` (role=combobox)
@@ -41,10 +50,23 @@ export async function switchUser(page: Page, username: string) {
   if (!(await userMenu.isVisible())) {
     await nav.getByRole('button').filter({ hasText: /\w/ }).last().click();
   }
+
+  // The server's first Socket.IO packet on a connection acknowledges it, and
+  // the server joins the socket to the meeting named in the handshake before
+  // handling anything sent on it. Engine.IO's own packets are text, but with
+  // the MessagePack parser, every Socket.IO packet is binary.
+  const connected = new URL(page.url()).pathname.startsWith('/meeting/')
+    ? page
+        .waitForEvent('websocket', { predicate: (socket) => socket.url().includes('/socket.io/') })
+        .then((socket) =>
+          socket.waitForEvent('framereceived', { predicate: (frame) => typeof frame.payload !== 'string' }),
+        )
+    : undefined;
+
   await userMenu.fill(username);
   await userMenu.press('Enter');
-  // The form submission triggers a full page reload — wait for it
   await expect(userMenu).not.toBeVisible();
+  await connected;
 }
 
 /**
