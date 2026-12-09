@@ -6,6 +6,8 @@
 - **npm** v10 or later
 - A **GitHub account** (optional — only needed for real OAuth; mock auth works without it)
 
+`package.json` pins exact Node and npm versions for [Volta](https://volta.sh), which switches to them automatically inside the repository. CI runs the same Node release.
+
 ## Local Development Setup
 
 ### 1. Clone and install

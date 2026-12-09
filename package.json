@@ -28,5 +28,9 @@
     "eslint-config-prettier": "^10.1.9",
     "oxipng": "^1.0.1",
     "prettier": "^3.10.2"
+  },
+  "volta": {
+    "node": "26.15.0",
+    "npm": "11.21.3"
   }
 }
