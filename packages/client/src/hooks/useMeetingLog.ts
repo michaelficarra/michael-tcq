@@ -38,16 +38,26 @@ export function useMeetingLog(meetingId: string | undefined): UseMeetingLogResul
   // tear down/rebuild socket listeners every fetch.
   const cursorRef = useRef<string | null>(null);
   const etagRef = useRef<string | null>(null);
+  // Incremented each time the log is reset for a meeting. Every reset
+  // returns the cursor to `null`, but this count never repeats, so a
+  // fetch can tell whether a reset happened while it was in flight.
+  const resetCountRef = useRef(0);
 
   const fetchLog = useCallback(async () => {
     if (!meetingId) return;
-    // Snapshot the cursor at fetch start so we can detect overlapping
-    // fetches that started from the same point. In React StrictMode the
-    // mount effect runs twice and would otherwise produce two concurrent
-    // `cursor=null` fetches whose results would both `setEntries(prev
-    // => [...prev, ...newEntries])` — appending the same entries twice.
-    // After awaiting the response we check the cursor again: if another
-    // call has already advanced it, our payload overlaps and we drop it.
+    // Snapshot the reset count and cursor at fetch start, and compare
+    // both again once the response body has been read. If either has
+    // moved on, the payload is stale and we drop it:
+    //   - The reset count goes up whenever the mount effect clears the
+    //     log, including for the same meeting again when React
+    //     StrictMode runs that effect twice. A payload requested before
+    //     a reset either belongs to another meeting or duplicates what
+    //     the reset's own fetch will append.
+    //   - The cursor moves on when another fetch appends entries, as
+    //     when a `log:dirty` push arrives while the mount fetch is in
+    //     flight. A payload requested from the old cursor overlaps the
+    //     entries that fetch appended.
+    const resetCountAtStart = resetCountRef.current;
     const cursorAtStart = cursorRef.current;
     const url = new URL(`/api/meetings/${meetingId}/log`, window.location.origin);
     if (cursorAtStart !== null) {
@@ -68,10 +78,11 @@ export function useMeetingLog(meetingId: string | undefined): UseMeetingLogResul
     // 304: client is up to date; nothing to do.
     if (res.status === 304) return;
     if (!res.ok) return;
-    // Overlapping fetch — another caller already processed at least this
-    // range. Discard our payload so we don't duplicate.
-    if (cursorRef.current !== cursorAtStart) return;
     const newEntries = (await res.json()) as LogEntry[];
+    // Nothing between this check and the updates below may yield to the
+    // event loop, or a reset or another fetch could make the payload
+    // stale in the gap.
+    if (resetCountRef.current !== resetCountAtStart || cursorRef.current !== cursorAtStart) return;
     if (newEntries.length > 0) {
       setEntries((prev) => [...prev, ...newEntries]);
       cursorRef.current = newEntries[newEntries.length - 1].id;
@@ -89,6 +100,7 @@ export function useMeetingLog(meetingId: string | undefined): UseMeetingLogResul
   // while the new meeting's first fetch is in flight.
   useEffect(() => {
     if (!meetingId) return;
+    resetCountRef.current++;
     cursorRef.current = null;
     etagRef.current = null;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional reset on meeting change
