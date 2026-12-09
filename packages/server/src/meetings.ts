@@ -27,6 +27,7 @@ import {
   upgradeLog,
   buildKeyRemap,
   splitEomMarker,
+  typeAfterQueueMove,
 } from '@tcq/shared';
 import type { MeetingStore } from './store.js';
 import { generateMeetingId } from './meetingId.js';
@@ -1169,11 +1170,9 @@ export class MeetingManager {
    * approach as agenda reordering). If `afterId` is null, the entry is
    * moved to the beginning of the queue.
    *
-   * When an entry crosses a type priority boundary, its type is changed
-   * to match its neighbours at the new position. The new type is
-   * determined by looking at the entry immediately after the new position
-   * (or immediately before if inserted at the end). This allows chairs
-   * to override the automatic priority ordering.
+   * When an entry crosses a type priority boundary, its type changes to
+   * keep the queue in priority order (see `typeAfterQueueMove`). This lets
+   * chairs override the automatic priority ordering by dragging.
    *
    * Returns true if the reorder was valid and applied.
    */
@@ -1186,6 +1185,7 @@ export class MeetingManager {
     if (entryIndex === -1) return false;
 
     const entry = meeting.queue.entries[entryId];
+    const typesBefore = meeting.queue.orderedIds.map((id) => meeting.queue.entries[id].type);
     meeting.queue.orderedIds.splice(entryIndex, 1);
 
     if (afterId === null) {
@@ -1203,44 +1203,7 @@ export class MeetingManager {
       meeting.queue.orderedIds.splice(afterIndex + 1, 0, entryId);
     }
 
-    // Determine the new position and whether the entry moved up or down
-    const newIndex = meeting.queue.orderedIds.indexOf(entryId);
-    const movedDown = newIndex > entryIndex;
-
-    // Change the entry's type based on its direction of movement:
-    // - Moving down: adopt the lowest priority (highest number) of the
-    //   items at or above it (including itself), so it doesn't outrank
-    //   what's before it.
-    // - Moving up: adopt the highest priority (lowest number) of the
-    //   items at or below it (including itself), so it doesn't underrank
-    //   what's after it.
-    if (meeting.queue.orderedIds.length > 1) {
-      if (movedDown) {
-        // Items at and above the new position (indices 0..newIndex)
-        const idsAtAndAbove = meeting.queue.orderedIds.slice(0, newIndex + 1);
-        // Lowest priority = highest priority number
-        let lowestType = entry.type;
-        for (const id of idsAtAndAbove) {
-          const e = meeting.queue.entries[id];
-          if (QUEUE_ENTRY_PRIORITY[e.type] > QUEUE_ENTRY_PRIORITY[lowestType]) {
-            lowestType = e.type;
-          }
-        }
-        entry.type = lowestType;
-      } else {
-        // Items at and below the new position (indices newIndex..end)
-        const idsAtAndBelow = meeting.queue.orderedIds.slice(newIndex);
-        // Highest priority = lowest priority number
-        let highestType = entry.type;
-        for (const id of idsAtAndBelow) {
-          const e = meeting.queue.entries[id];
-          if (QUEUE_ENTRY_PRIORITY[e.type] < QUEUE_ENTRY_PRIORITY[highestType]) {
-            highestType = e.type;
-          }
-        }
-        entry.type = highestType;
-      }
-    }
+    entry.type = typeAfterQueueMove(typesBefore, entryIndex, meeting.queue.orderedIds.indexOf(entryId));
 
     this.markDirty(meetingId);
     return true;

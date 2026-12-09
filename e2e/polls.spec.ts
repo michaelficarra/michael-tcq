@@ -817,7 +817,7 @@ test.describe('Poll requests', () => {
     await setupStartedMeeting(page);
     await addQueueEntry(page, 'New Topic', 'Topic the chair might delete');
     const panel = page.getByRole('tabpanel', { name: 'Queue' });
-    const del = page.getByRole('button', { name: 'Delete entry: Topic the chair might delete' });
+    const actions = page.getByRole('button', { name: 'Actions for: Topic the chair might delete' });
 
     const second = await openSecondContext(browser, meetingIdOf(page), { asUser: 'bob' });
     try {
@@ -826,14 +826,15 @@ test.describe('Poll requests', () => {
 
       await expect(page.getByRole('region', { name: 'Poll Requests' })).toBeVisible();
       await expect(panel).toHaveAttribute('data-interaction-locked', 'true');
-      // A click during the cooldown is swallowed: the entry survives.
-      await del.click({ force: true });
-      await expect(del).toBeVisible();
+      // A click during the cooldown is swallowed: the entry's menu stays shut.
+      await actions.click({ force: true });
+      await expect(page.getByRole('menu')).toHaveCount(0);
 
       // …and interaction resumes after the brief cooldown.
       await expect(panel).not.toHaveAttribute('data-interaction-locked', { timeout: 5000 });
-      await del.click();
-      await expect(del).toHaveCount(0);
+      await actions.click();
+      await page.getByRole('menuitem', { name: 'Delete' }).click();
+      await expect(actions).toHaveCount(0);
     } finally {
       await second.context.close();
     }

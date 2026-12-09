@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { MeetingState, User } from '@tcq/shared';
+import { asUserKey, type MeetingState, type QueueEntry, type QueueEntryType, type User } from '@tcq/shared';
 import { meetingReducer, type MeetingContextState } from './MeetingContext.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
 
@@ -194,6 +194,55 @@ describe('meetingReducer', () => {
         newIndex: 1,
       });
       expect(result).toBe(state);
+    });
+
+    // The queue is drawn in groups by type, so an entry dropped into another
+    // group must take that group's type at once, as the server will, rather
+    // than show under a stray header of its old type until the server's
+    // `queue:reordered` delta arrives.
+    describe('type changes', () => {
+      const entry = (id: string, type: QueueEntryType): QueueEntry => ({
+        id,
+        type,
+        topic: id,
+        userId: asUserKey('github:alice'),
+      });
+      const typedQueue = () => ({
+        entries: {
+          r1: entry('r1', 'reply'),
+          r2: entry('r2', 'reply'),
+          t1: entry('t1', 'topic'),
+          t2: entry('t2', 'topic'),
+        },
+        orderedIds: ['r1', 'r2', 't1', 't2'],
+        closed: false,
+      });
+
+      it('gives an entry moved down past a lower-priority entry its type', () => {
+        const state = makeState({ meeting: makeMeeting({ queue: typedQueue() }) });
+        const result = meetingReducer(state, { type: 'optimisticQueueReorder', oldIndex: 0, newIndex: 2 });
+        expect(result.meeting!.queue.orderedIds).toEqual(['r2', 't1', 'r1', 't2']);
+        expect(result.meeting!.queue.entries.r1.type).toBe('topic');
+      });
+
+      it('gives an entry moved up past a higher-priority entry its type', () => {
+        const state = makeState({ meeting: makeMeeting({ queue: typedQueue() }) });
+        const result = meetingReducer(state, { type: 'optimisticQueueReorder', oldIndex: 3, newIndex: 1 });
+        expect(result.meeting!.queue.orderedIds).toEqual(['r1', 't2', 'r2', 't1']);
+        expect(result.meeting!.queue.entries.t2.type).toBe('reply');
+      });
+
+      it('keeps the type of an entry moved within its own type', () => {
+        const state = makeState({ meeting: makeMeeting({ queue: typedQueue() }) });
+        const result = meetingReducer(state, { type: 'optimisticQueueReorder', oldIndex: 0, newIndex: 1 });
+        expect(result.meeting!.queue.entries).toBe(state.meeting!.queue.entries);
+      });
+
+      it('does not mutate the original entries', () => {
+        const state = makeState({ meeting: makeMeeting({ queue: typedQueue() }) });
+        meetingReducer(state, { type: 'optimisticQueueReorder', oldIndex: 0, newIndex: 2 });
+        expect(state.meeting!.queue.entries.r1.type).toBe('reply');
+      });
     });
   });
   // -- poll request deltas --

@@ -270,7 +270,7 @@ test.describe('Log Tab', () => {
     await expect(queueSection(page, 'Speaking')).toContainText('Discussion topic');
 
     // Reply queued under the topic — same chair adds it for simplicity.
-    await addQueueEntry(page, 'Discuss Current Topic', 'A reply');
+    await addQueueEntry(page, 'Reply', 'A reply');
     await page.getByRole('button', { name: 'Next Speaker' }).click();
     await expect(queueSection(page, 'Speaking')).toContainText('A reply');
 

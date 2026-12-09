@@ -2,7 +2,8 @@
  * End-to-end tests for the saved-topics feature.
  *
  * Covers:
- * - The recycle dropdown beside the entry-type buttons.
+ * - The Saved dropdown beside the entry-type buttons, which stays inside the
+ *   window.
  * - Clicking a saved topic adds a finished topic to the queue immediately,
  *   skipping the pending/initial-edit state.
  * - The editor in Preferences supports add / edit / delete.
@@ -161,7 +162,7 @@ test.describe('Saved topics', () => {
     await page.getByLabel('Topic description').fill('Discuss the agenda');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await page.getByRole('button', { name: 'Next Speaker' }).click();
-    await expect(page.getByRole('button', { name: 'Discuss Current Topic' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reply', exact: true })).toBeEnabled();
 
     // Now the reply-priority entry is usable and enqueues immediately.
     await page.getByRole('button', { name: 'Saved topics' }).click();
@@ -248,5 +249,25 @@ test.describe('Saved topics — popover dismissal', () => {
 
     await page.mouse.click(8, 400);
     await expect(menu).toHaveCount(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Placement: the dropdown is aligned with its button's left edge, but kept
+// inside the window when that would push it past the right edge.
+// ---------------------------------------------------------------------------
+
+test.describe('Saved topics — placement', () => {
+  test('the dropdown stays inside a narrow window', async ({ page }) => {
+    await setupStartedMeeting(page);
+    await goToQueueTab(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    await page.getByRole('button', { name: 'Saved topics' }).click();
+    const menu = page.getByRole('menu', { name: 'Saved topics' });
+    await expect(menu).toBeVisible();
+    const box = (await menu.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
   });
 });

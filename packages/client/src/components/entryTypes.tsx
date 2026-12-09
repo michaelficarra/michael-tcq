@@ -1,0 +1,58 @@
+/**
+ * How each queue entry type looks wherever it appears: the entry buttons
+ * (SpeakerControls), the queue's group headers, the type choices in an
+ * entry's menu, and the cue on a dragged entry. Colour and icon are hints;
+ * every use also names the type.
+ */
+
+import type { ComponentType } from 'react';
+import type { QueueEntryType } from '@tcq/shared';
+import { ArrowUturnLeftIcon, FlagIcon, PlusIcon, QuestionMarkCircleIcon } from './icons.js';
+
+interface EntryTypeStyle {
+  Icon: ComponentType<{ className?: string }>;
+  /** Text colour for the type's name and icon. */
+  text: string;
+  /** Tinted background for the tile behind the icon on an entry button. */
+  tile: string;
+  /** The type's name for a group of entries, as a header shows it. */
+  plural: string;
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export const ENTRY_TYPE_STYLES: Record<QueueEntryType, EntryTypeStyle> = {
+  'point-of-order': {
+    Icon: FlagIcon,
+    text: 'text-red-700 dark:text-red-400',
+    tile: 'bg-red-50 dark:bg-red-950',
+    plural: 'Points of Order',
+  },
+  question: {
+    Icon: QuestionMarkCircleIcon,
+    text: 'text-green-700 dark:text-green-400',
+    tile: 'bg-green-50 dark:bg-green-950',
+    plural: 'Clarifying Questions',
+  },
+  reply: {
+    Icon: ArrowUturnLeftIcon,
+    text: 'text-cyan-700 dark:text-cyan-400',
+    tile: 'bg-cyan-50 dark:bg-cyan-950',
+    plural: 'Replies',
+  },
+  topic: {
+    Icon: PlusIcon,
+    text: 'text-blue-700 dark:text-blue-400',
+    tile: 'bg-blue-50 dark:bg-blue-950',
+    plural: 'New Topics',
+  },
+};
+
+/** The type's icon in its colour, hidden from assistive technology. */
+export function EntryTypeIcon({ type, className = 'w-4 h-4' }: { type: QueueEntryType; className?: string }) {
+  const { Icon, text } = ENTRY_TYPE_STYLES[type];
+  return (
+    <span aria-hidden="true" className={`inline-flex shrink-0 ${text}`}>
+      <Icon className={className} />
+    </span>
+  );
+}

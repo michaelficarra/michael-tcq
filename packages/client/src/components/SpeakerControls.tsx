@@ -6,84 +6,53 @@
  * triggering auto-edit. The default topic that participants see if the
  * author cancels comes from the server via `QUEUE_ENTRY_DEFAULT_TOPICS`.
  *
- * Four entry types are shown as coloured buttons:
- * - New Topic (blue)
- * - Discuss Current Topic / Reply (cyan) — only shown when there's a current topic
- * - Clarifying Question (green)
- * - Point of Order (red)
+ * The row ranks the entry types by how often they are used rather than
+ * giving them equal weight. New Topic, Reply, and Clarifying Question are
+ * quiet neutral buttons, each with a small icon in its type's colour (see
+ * `entryTypes.tsx`), followed by the saved-topics menu. Point of Order —
+ * rare, and it jumps the queue — is smaller and set apart at the end. Every
+ * button keeps its place in every meeting state, disabled with the reason
+ * as its tooltip when its type can't be added, so the row never shifts
+ * under the pointer; Reply's tooltip otherwise names the topic it replies
+ * to. While shortcuts are enabled, each button shows its key (`KeyHint`).
  *
- * A fifth button to the right opens the user's saved topics dropdown
- * (see useSavedTopics). Clicking a saved topic immediately adds a finished
- * entry to the queue at the saved topic's configured priority, skipping the
+ * The saved-topics button opens the user's saved topics (see
+ * useSavedTopics). Clicking a saved topic immediately adds a finished entry
+ * to the queue at the saved topic's configured priority, skipping the
  * pending/initial-edit state. Entries whose priority isn't currently addable
  * (e.g. a Reply with no active topic) are disabled in the dropdown.
  */
 
 import { useRef, useState } from 'react';
 import type { QueueEntryType, MeetingState } from '@tcq/shared';
-import { QUEUE_ENTRY_EMOJI, meetingNotRunningReason, splitEomMarker } from '@tcq/shared';
+import { QUEUE_ENTRY_EMOJI, QUEUE_ENTRY_LABELS, meetingNotRunningReason, splitEomMarker } from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { EomPill } from './EomPill.js';
-import { ChevronDownIcon } from './icons.js';
+import { ENTRY_TYPE_STYLES } from './entryTypes.js';
+import { ChevronDownIcon, StarIcon } from './icons.js';
+import { KeyHint } from './KeyHint.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
+import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
+import { useMenuPlacement } from '../hooks/useMenuPlacement.js';
 import { usePopover } from '../hooks/usePopover.js';
 import { useSavedTopics, type SavedTopic } from '../hooks/useSavedTopics.js';
+import { QUEUE_ENTRY_SHORTCUT_KEYS } from '../lib/shortcutKeys.js';
+import { plainDisplayText } from '../lib/zonedDateTime.js';
 
-/** Configuration for each entry type button. The decorative emoji defaults to
- *  the shared `QUEUE_ENTRY_EMOJI` map (so the buttons and the neutral-surface
- *  dropdown stay in sync); `emojiOverride` lets a coloured button swap in a
- *  glyph that reads better on its fill. */
-const ENTRY_TYPES: {
-  type: QueueEntryType;
-  label: string;
-  /** Tailwind classes for the button background. */
-  bgClass: string;
-  /** Whether this type requires a current topic to be visible. */
-  requiresTopic: boolean;
-  /** Glyph for the button only, when the shared neutral-surface emoji doesn't
-   *  read well on the coloured fill. Falls back to QUEUE_ENTRY_EMOJI. */
-  emojiOverride?: string;
-}[] = [
-  {
-    type: 'topic',
-    label: 'New Topic',
-    bgClass: 'bg-blue-700 enabled:hover:bg-blue-800',
-    requiresTopic: false,
-  },
-  {
-    type: 'reply',
-    label: 'Discuss Current Topic',
-    bgClass: 'bg-cyan-700 enabled:hover:bg-cyan-800',
-    requiresTopic: true,
-  },
-  {
-    type: 'question',
-    label: 'Clarifying Question',
-    bgClass: 'bg-green-700 enabled:hover:bg-green-800',
-    requiresTopic: false,
-    // White outline ❔ reads better than the shared red ❓ on the green fill.
-    emojiOverride: '❔',
-  },
-  {
-    type: 'point-of-order',
-    label: 'Point of Order',
-    bgClass: 'bg-rose-700 enabled:hover:bg-rose-800',
-    requiresTopic: false,
-  },
-];
+/** Whether an entry type can be added right now, and if not, why. */
+interface TypeBlock {
+  disabled: boolean;
+  reason?: string;
+}
 
 /**
- * Whether a saved-topic of `type` can currently be added, and if not, a short
- * reason for the dropdown's tooltip. Mirrors the gates in `addQueueEntry` /
- * `addSavedTopic`: Point of Order is always permitted; nothing else is addable
- * while no agenda item is current; a closed queue blocks the rest for
- * non-chairs; a Reply needs an active topic.
+ * Whether an entry of `type` can currently be added, and if not, a short
+ * reason for the tooltip. Mirrors the gates in `addQueueEntry` /
+ * `addSavedTopic`: Point of Order is always permitted; nothing else is
+ * addable while no agenda item is current; a closed queue blocks the rest
+ * for non-chairs; a Reply needs an active topic.
  */
-function savedTopicTypeBlock(
-  type: QueueEntryType,
-  meeting: MeetingState,
-  isChair: boolean,
-): { disabled: boolean; reason?: string } {
+function entryTypeBlock(type: QueueEntryType, meeting: MeetingState, isChair: boolean): TypeBlock {
   if (type === 'point-of-order') return { disabled: false };
   const notRunning = meetingNotRunningReason(meeting.current);
   if (notRunning) return { disabled: true, reason: notRunning };
@@ -91,6 +60,16 @@ function savedTopicTypeBlock(
   if (type === 'reply' && !meeting.current.topic) return { disabled: true, reason: 'No active topic to reply to' };
   return { disabled: false };
 }
+
+/** Classes shared by the neutral buttons in the row: the common entry types and Saved. */
+const NEUTRAL_BUTTON_CLASSES = `inline-flex items-center gap-1.5 rounded-md border border-stone-300 dark:border-stone-600
+  bg-white dark:bg-stone-800 py-1 pl-1 pr-2 text-sm font-medium text-stone-700 dark:text-stone-200
+  transition-colors enabled:hover:bg-stone-50 dark:enabled:hover:bg-stone-700
+  focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-stone-900 focus:ring-teal-500
+  disabled:opacity-50 enabled:cursor-pointer disabled:cursor-not-allowed`;
+
+/** The tile an icon sits in at the start of a neutral button. */
+const ICON_TILE_CLASSES = 'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded';
 
 interface SpeakerControlsProps {
   /** Called to add an entry to the queue (in the pending initial-edit state). */
@@ -107,71 +86,96 @@ export function SpeakerControls({ onAddEntry, onSavedTopic }: SpeakerControlsPro
 
   if (!meeting) return null;
 
+  const block = (type: QueueEntryType) => entryTypeBlock(type, meeting, isChair);
+  const topic = meeting.current.topic;
+
   return (
     <div>
-      {/* Entry type buttons */}
-      <div className="flex flex-wrap gap-2 mb-3 presentation-hidden" role="group" aria-label="Queue entry types">
-        {ENTRY_TYPES.map((config) => {
-          // Hide the Reply button when there's no current topic
-          if (config.requiresTopic && !meeting.current.topic) return null;
-
-          // Point of Order is a procedural interruption and is always
-          // permitted — even when the queue is closed to non-chairs, and even
-          // when no agenda item is current (which blocks everyone, chairs
-          // included).
-          const disabled =
-            config.type !== 'point-of-order' &&
-            (meetingNotRunningReason(meeting.current) !== undefined || (meeting.queue.closed && !isChair));
-
-          return (
-            <button
-              key={config.type}
-              onClick={() => onAddEntry(config.type)}
-              disabled={disabled}
-              className={`inline-flex items-center gap-1.5 text-white text-sm font-medium pl-2.5 pr-3 py-1.5 rounded
-                         transition-colors
-                         focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-stone-900 focus:ring-blue-500
-                         ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
-                         ${config.bgClass}`}
-            >
-              {/* Oversized emoji: enlarged glyph, but leading-5 caps the line
-                  box at the label's height so the button doesn't grow taller —
-                  the glyph just overflows into the existing vertical padding. */}
-              <span aria-hidden="true" className="text-[1.375rem] leading-5">
-                {config.emojiOverride ?? QUEUE_ENTRY_EMOJI[config.type]}
-              </span>
-              {config.label}
-            </button>
-          );
-        })}
-        <SavedTopicButton onSelect={onSavedTopic} typeBlock={(type) => savedTopicTypeBlock(type, meeting, isChair)} />
+      <div
+        className="flex flex-wrap items-center gap-2 mb-3 presentation-hidden"
+        role="group"
+        aria-label="Queue entry types"
+      >
+        <EntryTypeButton type="topic" block={block('topic')} onAdd={onAddEntry} />
+        <EntryTypeButton
+          type="reply"
+          block={block('reply')}
+          title={topic ? `Reply to: ${plainDisplayText(topic.topic)}` : undefined}
+          onAdd={onAddEntry}
+        />
+        <EntryTypeButton type="question" block={block('question')} onAdd={onAddEntry} />
+        <SavedTopicButton onSelect={onSavedTopic} typeBlock={block} />
+        <EntryTypeButton type="point-of-order" block={block('point-of-order')} onAdd={onAddEntry} />
       </div>
     </div>
   );
 }
 
-/** The recycle-and-chevron button that opens the saved-topics dropdown.
- *  Lives in the same file so it can sit naturally inside the entry-types
- *  flex row. The button stays enabled even when the queue is closed — Point
- *  of Order saved topics and the Edit link must stay reachable — so the
- *  closed-queue gate is applied per-item via `typeBlock` instead. */
+interface EntryTypeButtonProps {
+  type: QueueEntryType;
+  block: TypeBlock;
+  /** Tooltip while the button is enabled; a disabled button explains why instead. */
+  title?: string;
+  onAdd: (type: QueueEntryType) => void;
+}
+
+/** One entry-type button, with its icon and key hint. */
+function EntryTypeButton({ type, block, title, onAdd }: EntryTypeButtonProps) {
+  const shortcut = QUEUE_ENTRY_SHORTCUT_KEYS[type];
+  const keyShortcutProps = useKeyShortcutProps(shortcut);
+  const { Icon, text, tile } = ENTRY_TYPE_STYLES[type];
+  const pointOfOrder = type === 'point-of-order';
+
+  return (
+    <button
+      type="button"
+      onClick={() => onAdd(type)}
+      disabled={block.disabled}
+      title={block.disabled ? block.reason : title}
+      {...keyShortcutProps}
+      className={
+        pointOfOrder
+          ? // Smaller, in its type's colour, and pushed to the end of the row.
+            `ml-auto inline-flex items-center gap-1 rounded-md border border-red-300 dark:border-red-800
+             bg-white dark:bg-stone-800 px-2 py-1 text-xs font-medium ${text}
+             transition-colors enabled:hover:bg-red-50 dark:enabled:hover:bg-red-950
+             focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-stone-900 focus:ring-red-500
+             disabled:opacity-50 enabled:cursor-pointer disabled:cursor-not-allowed`
+          : NEUTRAL_BUTTON_CLASSES
+      }
+    >
+      {pointOfOrder ? (
+        <Icon className="h-3.5 w-3.5" />
+      ) : (
+        <span aria-hidden="true" className={`${ICON_TILE_CLASSES} ${tile} ${text}`}>
+          <Icon className="h-4 w-4" />
+        </span>
+      )}
+      {QUEUE_ENTRY_LABELS[type]}
+      <KeyHint shortcut={shortcut} />
+    </button>
+  );
+}
+
+/** The "Saved" button that opens the saved-topics dropdown. Lives in the
+ *  same file so it can sit naturally inside the entry-types flex row. The
+ *  button stays enabled even when the queue is closed — Point of Order saved
+ *  topics and the Edit link must stay reachable — so the closed-queue gate
+ *  is applied per-item via `typeBlock` instead. */
 interface SavedTopicButtonProps {
   onSelect: (text: string, type: QueueEntryType) => void;
   /** Whether a saved-topic of the given type can currently be added, plus a
    *  reason for the tooltip when it can't. */
-  typeBlock: (type: QueueEntryType) => { disabled: boolean; reason?: string };
+  typeBlock: (type: QueueEntryType) => TypeBlock;
 }
 
 function SavedTopicButton({ onSelect, typeBlock }: SavedTopicButtonProps) {
   const { topics } = useSavedTopics();
   const { openPreferences } = usePreferences();
   const [open, setOpen] = useState(false);
-  // Anchor coordinates and width are measured on toggle so the top-layer
-  // dropdown can position itself flush with the button — CSS anchor
-  // positioning isn't yet in Firefox/Safari.
   const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
-  const { popoverRef, triggerProps, consumeTriggerClick } = usePopover(open, () => setOpen(false));
+  const { popoverRef, popoverElementRef, triggerProps, consumeTriggerClick } = usePopover(open, () => setOpen(false));
+  useMenuPlacement(open, popoverElementRef, buttonRef, 'start');
 
   function toggleMenu() {
     // If this click is the tail of the gesture that just light-dismissed the
@@ -180,14 +184,7 @@ function SavedTopicButton({ onSelect, typeBlock }: SavedTopicButtonProps) {
       setOpen(false);
       return;
     }
-    if (open) {
-      setOpen(false);
-      return;
-    }
-    const rect = buttonRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    setPos({ top: rect.bottom + 6, left: rect.left });
-    setOpen(true);
+    setOpen(!open);
   }
 
   function handleSelect(topic: SavedTopic) {
@@ -213,22 +210,19 @@ function SavedTopicButton({ onSelect, typeBlock }: SavedTopicButtonProps) {
         aria-label="Saved topics"
         aria-haspopup="menu"
         aria-expanded={open}
-        // Match the height/padding of the other entry buttons so the row
-        // stays visually aligned, but use a neutral background — the
-        // button isn't a queue-entry type, it's a meta control.
-        className="text-sm font-medium px-1 py-1 rounded inline-flex items-center gap-1
-                   border border-stone-300 dark:border-stone-600
-                   bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200
-                   transition-colors cursor-pointer enabled:hover:bg-stone-100 dark:enabled:hover:bg-stone-700
-                   focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-stone-900 focus:ring-blue-500"
+        // A meta control rather than an entry type, so its icon is neutral.
+        className={`${NEUTRAL_BUTTON_CLASSES} pr-1`}
       >
-        {/* Matches the enlarged queue-button emoji (see note there). */}
-        <span aria-hidden="true" className="text-[1.375rem] leading-5">
-          ♻️
+        <span
+          aria-hidden="true"
+          className={`${ICON_TILE_CLASSES} bg-stone-100 dark:bg-stone-700 text-stone-600 dark:text-stone-300`}
+        >
+          <StarIcon className="h-4 w-4" />
         </span>
-        <ChevronDownIcon className="w-5 h-5" />
+        Saved
+        <ChevronDownIcon className="h-4 w-4 text-stone-500 dark:text-stone-400" />
       </button>
-      {open && pos && (
+      {open && (
         // Native popover: top-layer (no portal needed to escape the entry-row
         // clipping / z-index) plus platform light dismiss and Esc.
         <div
@@ -238,7 +232,6 @@ function SavedTopicButton({ onSelect, typeBlock }: SavedTopicButtonProps) {
           aria-label="Saved topics"
           className="tcq-popover fixed min-w-48 max-w-64 rounded border border-stone-200 dark:border-stone-700
                      bg-white dark:bg-stone-800 shadow-lg py-1"
-          style={{ top: pos.top, left: pos.left }}
         >
           {topics.length === 0 ? (
             <p className="px-3 py-1.5 text-xs italic text-stone-500 dark:text-stone-400">No saved topics yet.</p>

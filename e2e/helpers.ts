@@ -188,14 +188,12 @@ export async function advanceAgenda(page: Page, conclusion?: string) {
  * server has added the entry.
  *
  * The button name match is scoped to the "Queue entry types" toolbar group
- * (rendered by SpeakerControls). Without that scope, an entry already in
- * the queue can match the same name — e.g. its clickable type badge
- * ("New Topic:"), or its Edit/Delete buttons with the entry's topic
- * starting with the same word.
+ * (rendered by SpeakerControls), so an entry already in the queue whose
+ * topic starts with the same words can't match it.
  */
 export async function addQueueEntry(
   page: Page,
-  type: 'New Topic' | 'Discuss Current Topic' | 'Clarifying Question' | 'Point of Order',
+  type: 'New Topic' | 'Reply' | 'Clarifying Question' | 'Point of Order',
   topic?: string,
 ) {
   const controls = page.getByRole('group', { name: 'Queue entry types' });
@@ -219,6 +217,20 @@ export async function addQueueEntry(
     await expect(input).toBeHidden();
     await expect(composing).toHaveCount(othersComposing);
   }
+}
+
+/**
+ * Choose `action` from the ⋯ menu of the queue entry `item` (a row of the
+ * "Queued speakers" list): "Edit", "Delete", or, for a chair, the name of
+ * the type to change the entry to.
+ */
+export async function entryAction(item: Locator, action: string) {
+  await item.getByRole('button', { name: /^Actions for: / }).click();
+  const menu = item.getByRole('menu');
+  await menu
+    .getByRole('menuitem', { name: action, exact: true })
+    .or(menu.getByRole('menuitemradio', { name: action, exact: true }))
+    .click();
 }
 
 /**
@@ -271,13 +283,20 @@ export async function openSecondContext(
  *  2. Hovers the source so it is the pointer target
  *  3. Mouses down, then moves through 8 intermediate points to satisfy the
  *     activation distance and produce a smooth drag preview
- *  4. Mouses up on the target
+ *  4. Calls `beforeDrop`, if given, with the pointer still down, so a
+ *     test can check the drag's preview
+ *  5. Mouses up on the target
  *
  * The source should be the draggable handle: the ⠿ handle for queue
  * entries and agenda items; the whole row for agenda sessions.
  * The target can be any element whose bounding box covers the drop position.
  */
-export async function dragAndDrop(page: Page, source: Locator, target: Locator): Promise<void> {
+export async function dragAndDrop(
+  page: Page,
+  source: Locator,
+  target: Locator,
+  beforeDrop?: () => Promise<void>,
+): Promise<void> {
   const sourceBox = await source.boundingBox();
   if (!sourceBox) throw new Error('Drag-and-drop source not visible');
 
@@ -325,7 +344,11 @@ export async function dragAndDrop(page: Page, source: Locator, target: Locator):
     const t = i / steps;
     await page.mouse.move(startX + (tx - startX) * t, startY + (ty - startY) * t, { steps: 2 });
   }
-  await page.mouse.up();
+  try {
+    await beforeDrop?.();
+  } finally {
+    await page.mouse.up();
+  }
 }
 
 /** Read a Playwright Download into a UTF-8 string. */

@@ -16,17 +16,15 @@ export const QUEUE_ENTRY_LABELS: Record<QueueEntryType, string> = {
 };
 
 /**
- * Decorative emoji for each queue entry type, chosen to read clearly on
- * neutral surfaces (the saved-topics dropdown and the priority selector in
- * Preferences, in both light and dark mode). Shared so those surfaces and the
- * entry-type buttons stay in sync. Distinct from the ♻️ glyph on the
- * saved-topics button itself, which is a meta control rather than an entry
- * type.
+ * Decorative emoji for each queue entry type, for the saved-topics menu and
+ * the priority selector in Preferences, which lists each saved topic's type
+ * in a native `<select>`, whose options can hold text but not icons. The
+ * menu uses the same emoji, so a saved topic's type looks the same in both
+ * places. Elsewhere the types are drawn with the client's icons (see
+ * `ENTRY_TYPE_STYLES`).
  *
- * Note: `question` uses the filled red ❓ rather than the outline white ❔ —
- * the white glyph vanishes on a light background. The coloured (green)
- * "Clarifying Question" entry-type button overrides this back to ❔, which
- * reads better on its dark-green fill (see ENTRY_TYPES in SpeakerControls).
+ * `question` uses the filled red ❓ rather than the outline white ❔, which
+ * vanishes on a light background.
  */
 export const QUEUE_ENTRY_EMOJI: Record<QueueEntryType, string> = {
   'point-of-order': '🚨',

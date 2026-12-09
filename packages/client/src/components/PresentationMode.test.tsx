@@ -183,7 +183,7 @@ describe('Presentation mode', () => {
       }
     });
 
-    it('hides edit/delete buttons on queue entries', () => {
+    it('hides the actions menu button on queue entries', () => {
       const meeting = makeMeeting({
         queue: {
           entries: { q1: { id: 'q1', type: 'topic', topic: 'My topic', userId: 'github:alice' } },
@@ -203,9 +203,8 @@ describe('Presentation mode', () => {
         ),
       );
 
-      // The container div for edit/delete buttons should be hidden
-      const editBtn = screen.getByLabelText(/edit entry/i);
-      expect(editBtn.closest('.presentation-hidden')).not.toBeNull();
+      const menuButton = screen.getByRole('button', { name: 'Actions for: My topic' });
+      expect(menuButton.closest('.presentation-hidden')).not.toBeNull();
     });
 
     it('keeps queue entry content visible', () => {
@@ -233,7 +232,7 @@ describe('Presentation mode', () => {
       expect(screen.getByText('Bob')).toBeInTheDocument();
     });
 
-    it('keeps the type badge visible on queue entries', () => {
+    it('keeps the type headers visible above queue entries', () => {
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser, 'github:bob': otherUser },
         queue: {
@@ -254,8 +253,9 @@ describe('Presentation mode', () => {
         ),
       );
 
-      // Type badge should be visible (either as a span or a button without presentation-hidden)
-      expect(screen.getByText(/New Topic:/)).toBeInTheDocument();
+      const header = screen.getByText(/New Topics · 1/).closest('[data-queue-group]');
+      expect(header).not.toBeNull();
+      expect(header!.closest('.presentation-hidden')).toBeNull();
     });
 
     it('keeps current speaker info visible', () => {

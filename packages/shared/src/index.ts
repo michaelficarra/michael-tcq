@@ -155,6 +155,7 @@ export {
   userLabel,
   userDisplayName,
   countSupporters,
+  typeAfterQueueMove,
   placeholderUser,
   PLACEHOLDER_PROVIDER,
   canonicalUserRef,

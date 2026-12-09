@@ -58,9 +58,13 @@ test.describe('Presentation Mode', () => {
     await expect(page.getByRole('region', { name: 'Agenda Item' })).toContainText('Visible item');
     // Speaker section still rendered.
     await expect(page.getByRole('region', { name: 'Speaking' })).toBeVisible();
-    // Queued speaker entry still rendered (just without the edit / delete /
-    // drag-handle chrome).
-    await expect(page.getByRole('list', { name: 'Queued speakers' }).getByText('A speaker topic')).toBeVisible();
+    // Queued speaker entry still rendered, under its group's header, but
+    // without its actions menu button and drag handle.
+    const queue = page.getByRole('list', { name: 'Queued speakers' });
+    await expect(queue.getByText('A speaker topic')).toBeVisible();
+    await expect(queue.locator('[data-queue-group]')).toHaveText('New Topics · 1');
+    await expect(queue.locator('[data-queue-group]')).toBeVisible();
+    await expect(queue.getByRole('button', { name: 'Actions for: A speaker topic' })).not.toBeVisible();
   });
 
   test('timers remain visible in presentation mode', async ({ page }) => {
