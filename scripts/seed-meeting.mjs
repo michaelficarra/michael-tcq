@@ -14,6 +14,10 @@
 // action can read the just-updated state (e.g. to find the id of the
 // session it just added).
 //
+// Each user's events are paced to stay within the server's per-user rate
+// limit on Socket.IO events, so a large agenda takes a few seconds longer
+// to seed rather than failing.
+//
 // Requires the server to be running on localhost:3000.
 //
 // Usage:
@@ -461,6 +465,37 @@ const selectedQueue = shuffle([...queuePool])
 // one produced.
 const actions = [];
 
+// The server drops any Socket.IO event over a per-user rate limit
+// (`RATE_LIMITS.socketEvents` in packages/server/src/rateLimit.ts: 40 events
+// in any 10 seconds), and a dropped event's delta never arrives to step the
+// action queue on. The chair alone sends more than that for a large agenda,
+// and may also be picked to author queue entries, so every user's events
+// are paced to stay below it. The margin covers the time between this
+// script's sending an event and the server's counting it.
+const EVENT_LIMIT = 36;
+const EVENT_WINDOW_MS = 10_000;
+
+/** When each user's events in the last `EVENT_WINDOW_MS` were sent, oldest first, by username. */
+const sentTimes = new Map();
+
+/** Wait until `username` may send another event, and count it as sent. */
+async function paceEvent(username) {
+  let times = sentTimes.get(username);
+  if (!times) sentTimes.set(username, (times = []));
+  for (;;) {
+    while (times.length > 0 && times[0] <= Date.now() - EVENT_WINDOW_MS) times.shift();
+    if (times.length < EVENT_LIMIT) break;
+    await new Promise((resolve) => setTimeout(resolve, times[0] + EVENT_WINDOW_MS - Date.now()));
+  }
+  times.push(Date.now());
+}
+
+/** Emit `event` on the chair's socket, once the chair's pacing allows. */
+async function emitAsChair(event, ...args) {
+  await paceEvent(PEOPLE[0]);
+  socket.emit(event, ...args);
+}
+
 function pickPresenters(n) {
   return shuffle([...PEOPLE]).slice(0, n);
 }
@@ -470,13 +505,13 @@ function pickPresenters(n) {
 // representative chunk of the allowlist (headings, lists, inline
 // links, raw `<details>`/`<summary>`).
 actions.push(() =>
-  socket.emit('agenda:setPrologue', {
+  emitAsChair('agenda:setPrologue', {
     prologue:
       '# Welcome\n\nA few notes before we start:\n\n- Please mute when not speaking.\n- Add yourself to the queue rather than interrupting.\n- Use **point of order** for procedural objections.',
   }),
 );
 actions.push(() =>
-  socket.emit('agenda:setEpilogue', {
+  emitAsChair('agenda:setEpilogue', {
     epilogue:
       '<details><summary>Post-meeting reminders</summary>\n\n- File issues for anything we deferred.\n- Action items go in the meeting notes.\n\n</details>',
   }),
@@ -497,7 +532,7 @@ selectedAgenda.forEach((item) => {
     presenters: pickPresenters(presenterCount).map((handle) => ({ handle })),
   };
   if (item.duration != null) payload.duration = item.duration;
-  actions.push(() => socket.emit('agenda:add', payload));
+  actions.push(() => emitAsChair('agenda:add', payload));
 });
 
 // Sessions: snapshot evenly-spaced insertion targets on the first add
@@ -517,11 +552,11 @@ selectedSessions.forEach((session, k) => {
         return idx === 0 ? null : itemIds[idx - 1];
       });
     }
-    socket.emit('session:add', { name: session.name, capacity: session.capacity });
+    emitAsChair('session:add', { name: session.name, capacity: session.capacity });
   });
   actions.push((state) => {
     const newSessionId = state.agenda.at(-1).id;
-    socket.emit('agenda:reorder', { id: newSessionId, afterId: sessionTargets[k] });
+    emitAsChair('agenda:reorder', { id: newSessionId, afterId: sessionTargets[k] });
   });
 });
 
@@ -529,7 +564,7 @@ selectedSessions.forEach((session, k) => {
 // "starting from cold", which is the only case we ever hit here. The
 // server skips session headers, so this lands on the first real item.
 actions.push((state) =>
-  socket.emit('meeting:nextAgendaItem', { currentAgendaItemId: state.current?.agendaItemId ?? null }, () => {}),
+  emitAsChair('meeting:nextAgendaItem', { currentAgendaItemId: state.current?.agendaItemId ?? null }, () => {}),
 );
 
 // Queue: each entry is added by a randomly-chosen author via a temp
@@ -569,7 +604,8 @@ actions.push((state) => {
  *    after a short grace period so the server's broadcast goes out.
  *
  * The chair socket (separate connection) receives the resulting delta
- * from the room broadcast — that's what advances the main action queue.
+ * from the room broadcast — that's what advances the main action queue,
+ * so a refused event ends the run: its delta would never arrive.
  */
 async function emitAsUser(username, event, payload) {
   const cookie = await switchUserCookie(username);
@@ -578,16 +614,18 @@ async function emitAsUser(username, event, payload) {
     extraHeaders: { cookie },
     parser: msgpackParser,
   });
-  tmpSocket.on('connect', () => {
+  tmpSocket.on('connect', async () => {
+    await paceEvent(username);
     tmpSocket.emit('join', meetingId);
   });
-  tmpSocket.once('state', () => {
+  tmpSocket.once('state', async () => {
+    await paceEvent(username);
     tmpSocket.emit(event, payload);
     setTimeout(() => tmpSocket.disconnect(), 100);
   });
   tmpSocket.on('error', (msg) => {
     console.error(`Error as ${username}: ${msg}`);
-    tmpSocket.disconnect();
+    process.exit(1);
   });
 }
 
@@ -604,7 +642,7 @@ let meetingState = null;
 let actionIndex = 0;
 
 socket.on('connect', () => {
-  socket.emit('join', meetingId);
+  emitAsChair('join', meetingId);
 });
 
 socket.on('error', (msg) => {
@@ -640,6 +678,7 @@ for (const event of DELTA_EVENTS) {
 }
 
 function step() {
+  armWatchdog();
   if (actionIndex < actions.length) {
     const action = actions[actionIndex++];
     action(meetingState);
@@ -668,7 +707,14 @@ function step() {
   process.exit(0);
 }
 
-setTimeout(() => {
-  console.error('Timed out waiting for server responses');
-  process.exit(1);
-}, 30000);
+// Give up once the server has gone 30 seconds without answering. Every step
+// re-arms this, so pacing's pauses, which are shorter, don't trip it.
+let watchdog;
+function armWatchdog() {
+  clearTimeout(watchdog);
+  watchdog = setTimeout(() => {
+    console.error('Timed out waiting for server responses');
+    process.exit(1);
+  }, 30000);
+}
+armWatchdog();

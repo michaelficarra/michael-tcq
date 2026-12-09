@@ -33,7 +33,10 @@ export const RATE_LIMITS = {
   agendaImport: { limit: 15, windowMs: DAY },
   /** Username autocomplete requests. */
   autocomplete: { limit: 50, windowMs: MINUTE },
-  /** Inbound Socket.IO events of any kind. */
+  /**
+   * Inbound Socket.IO events of any kind. `scripts/seed-meeting.mjs` paces
+   * its events to stay below this, so a change here may need one there.
+   */
   socketEvents: { limit: 40, windowMs: 10 * SECOND },
   /** User lookups that spend the app's shared GitHub/ORCID credentials. */
   providerLookups: { limit: 250, windowMs: HOUR },
