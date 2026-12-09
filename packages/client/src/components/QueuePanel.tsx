@@ -2,11 +2,12 @@
  * Queue tab panel — displays the current agenda item, current speaker,
  * speaker controls, and the speaker queue.
  *
- * The agenda item section shows Start Meeting / Next Agenda Item buttons
- * for chairs. The speaker section shows the current speaker with a
- * Next Speaker button for chairs. Below that are the entry type buttons
- * and the queue list, grouped by type under headers, with drag-and-drop
- * reordering for chairs and for participants' own entries.
+ * Below the current agenda item, topic, and speaker are the entry type
+ * buttons and the queue list, grouped by type under headers, with
+ * drag-and-drop reordering for chairs and for participants' own entries.
+ * Chairs also get the chair dock (see ChairDock) pinned to the bottom of the
+ * panel, which holds every chair action: Start Meeting / Next Agenda Item,
+ * Next Speaker, Create Poll, and the queue's Close, Copy, and Restore.
  */
 
 import {
@@ -23,6 +24,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
+import { flushSync } from 'react-dom';
 import {
   DndContext,
   closestCenter,
@@ -64,21 +66,19 @@ import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/Mee
 import { useSocket } from '../contexts/SocketContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { useAdvanceAction } from '../hooks/useAdvanceAction.js';
-import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
 import { useNativeDialog, dialogAutoFocus } from '../hooks/useNativeDialog.js';
 import { usePollRequestGuard, POLL_REQUEST_COOLDOWN_REASON } from '../hooks/usePollRequestGuard.js';
+import { ChairDock } from './ChairDock.js';
 import { EomPill } from './EomPill.js';
 import { EomSupport } from './EomSupport.js';
 import { ENTRY_TYPE_STYLES, EntryTypeIcon } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
-import { KeyHint } from './KeyHint.js';
 import { QueueEntryMenu } from './QueueEntryMenu.js';
 import { SpeakerControls } from './SpeakerControls.js';
 import { UserBadge } from './UserBadge.js';
 import { PollReactions } from './PollReactions.js';
 const PollSetup = lazy(() => import('./PollSetup.js').then((m) => ({ default: m.PollSetup })));
 import { CountUpTimer } from './CountUpTimer.js';
-import { CopyButton } from './CopyButton.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { inputValidation } from '../lib/inputStyles.js';
 import { queueAnnouncements } from '../lib/queueAnnouncements.js';
@@ -89,7 +89,6 @@ import {
   type QueueLayoutProjection,
   type QueueRun,
 } from '../lib/queueLayout.js';
-import { NEXT_SPEAKER_SHORTCUT_KEY } from '../lib/shortcutKeys.js';
 import { localiseDateTimes, plainDisplayText } from '../lib/zonedDateTime.js';
 
 /**
@@ -363,7 +362,6 @@ export function QueuePanel({
   // Advancement actions with debounce + cooldown protection
   const { fire: handleNextAgendaItem } = useAdvanceAction('meeting:nextAgendaItem');
   const { fire: handleNextSpeaker, disabled: nextSpeakerDisabled } = useAdvanceAction('queue:next');
-  const nextSpeakerShortcutProps = useKeyShortcutProps(NEXT_SPEAKER_SHORTCUT_KEY);
 
   // Commit the conclusion-dialog draft and advance to the next agenda item.
   // Shared between the Advance button and the Ctrl/Cmd+Enter shortcut in
@@ -462,6 +460,7 @@ export function QueuePanel({
 
   // Whether the restore queue textarea is open
   const [showRestore, setShowRestore] = useState(false);
+  const restoreTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [restoreText, setRestoreText] = useState('');
   // Set while a restore awaits the server's answer.
   const [restoring, setRestoring] = useState(false);
@@ -472,6 +471,17 @@ export function QueuePanel({
   // left open when the meeting concludes collapses on its own, and reappears
   // with its draft intact if a new item is activated.
   const restoreOpen = isChair && showRestore && !notRunningReason;
+
+  /**
+   * Open the restore panel (from the chair dock's Queue menu) with its
+   * textarea focused, ready for the paste. Focused here rather than on mount
+   * so that the panel reappearing by itself when a new item is activated
+   * doesn't steal focus.
+   */
+  const openRestore = useCallback(() => {
+    flushSync(() => setShowRestore(true));
+    restoreTextareaRef.current?.focus();
+  }, []);
 
   /**
    * Remove a queue entry (own entry, or any entry if chair). Stable across
@@ -496,8 +506,8 @@ export function QueuePanel({
   /**
    * The queue as human-readable text — one line per entry,
    * "Type: topic (username)", with an EOM entry's topic ending in "(EOM)"
-   * so Restore Queue keeps it EOM. Fed to {@link CopyButton}, which owns
-   * the clipboard write and the "Copied" confirmation.
+   * so Restore Queue keeps it EOM. Read by the chair dock's Copy Queue, which
+   * owns the clipboard write and the "Copied" confirmation.
    */
   function queueAsText(): string {
     if (!meeting) return '';
@@ -612,344 +622,286 @@ export function QueuePanel({
     return false;
   })();
 
+  // The chair dock's agenda step for the current state, if there is one.
+  let chairAdvance: { label: string; primary: boolean; onClick: () => void } | null = null;
+  if (currentAgendaItem) {
+    chairAdvance = {
+      // On the last item the same dialog is reused to record the final
+      // item's conclusion; the label says so, since the action ends the
+      // meeting rather than stepping to a next item.
+      label: hasMoreAgendaItems ? 'Next Agenda Item' : 'Conclude meeting',
+      primary: false,
+      onClick: () => {
+        // Always show the dialog so the chair can record (or edit) a
+        // conclusion for the outgoing item, regardless of whether the queue
+        // has entries that need clearing. Seed the draft from the outgoing
+        // item's saved conclusion so revisits show what was last entered.
+        setConclusionDraft(currentAgendaItem.conclusion ?? '');
+        setShowAdvanceConfirm(true);
+      },
+    };
+  } else if (!meeting.current.startedAt && meeting.agenda.some((e) => isAgendaItem(e))) {
+    // Starting needs at least one actual item (sessions don't count). It is
+    // the one thing to do before the meeting starts, so it takes the
+    // primary style.
+    chairAdvance = { label: 'Start Meeting', primary: true, onClick: () => handleNextAgendaItem() };
+  }
+
   return (
     <div
       id="panel-queue"
       role="tabpanel"
       aria-label="Queue"
-      className="p-6 space-y-6"
+      // Exactly as tall as the page's scroller, so the panel scrolls its own
+      // content instead, above the chair dock. The dock is a row of its own
+      // rather than sticky inside the scrolling content, so nothing ever
+      // scrolls behind it: a focused or scrolled-to queue row can't end up
+      // hidden under the dock.
+      className="h-full flex flex-col"
       data-interaction-locked={interactionLocked || undefined}
       aria-busy={interactionLocked || undefined}
       onClickCapture={swallowWhileLocked}
       onPointerDownCapture={swallowWhileLocked}
       onKeyDownCapture={swallowWhileLocked}
     >
-      {/* --- Agenda Item Section --- */}
-      <section aria-labelledby="agenda-item-heading">
-        <div className="flex items-center gap-3 mb-1">
-          <h2
-            id="agenda-item-heading"
-            className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none"
-          >
-            Agenda Item
-          </h2>
-
-          {/* Chair controls next to the heading */}
-          {isChair && currentAgendaItem && (
-            <>
-              {/* On the last item the same dialog is reused to record the
-                  final item's conclusion — the button label switches to
-                  "Conclude meeting" so it's clear the action ends the
-                  meeting rather than stepping to a next item. */}
-              <button
-                onClick={() => {
-                  // Always show the dialog so the chair can record (or
-                  // edit) a conclusion for the outgoing item, regardless
-                  // of whether the queue has entries that need clearing.
-                  // Seed the draft from the outgoing item's saved
-                  // conclusion so revisits show what was last entered.
-                  setConclusionDraft(currentAgendaItem?.conclusion ?? '');
-                  setShowAdvanceConfirm(true);
-                }}
-                className="text-xs border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5
-                           text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer presentation-hidden"
-              >
-                {hasMoreAgendaItems ? 'Next Agenda Item' : 'Conclude meeting'}
-              </button>
-              {!meeting.poll && (
-                <button
-                  onClick={() => setShowPollSetup(true)}
-                  className="text-xs border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5
-                             text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer presentation-hidden"
-                >
-                  Create Poll
-                </button>
-              )}
-            </>
-          )}
-
-          {/* Participants can't start a poll, but they can propose one for
-              a chair to approve — same setup form, different verb. */}
-          {!isChair && user && currentAgendaItem && !meeting.poll && (
-            <button
-              onClick={() => setShowPollSetup(true)}
-              className="text-xs border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5
-                         text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer presentation-hidden"
+      <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-6">
+        {/* --- Agenda Item Section --- */}
+        <section aria-labelledby="agenda-item-heading">
+          <div className="flex items-center gap-3 mb-1">
+            <h2
+              id="agenda-item-heading"
+              className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none"
             >
-              Request Poll
-            </button>
-          )}
-        </div>
+              Agenda Item
+            </h2>
 
-        {currentAgendaItem ? (
-          <div className="pl-3">
-            <p className="text-stone-800 dark:text-stone-200 font-medium">
-              <InlineMarkdown>{currentAgendaItem.name}</InlineMarkdown>
-            </p>
-            <div className="text-sm text-stone-500 dark:text-stone-400 flex flex-wrap items-center gap-x-2">
-              {currentAgendaItem.presenterIds.map((pid) => (
-                <UserBadge key={pid} user={meeting.users[pid]} size={18} />
-              ))}
-              {currentAgendaItem.durationMs != null && currentAgendaItem.durationMs > 0 && (
-                <span
-                  className="ml-2"
-                  title="Estimate"
-                  aria-label={`Estimate: ${formatShortDuration(roundToMinutes(currentAgendaItem.durationMs))}`}
-                >
-                  {formatShortDuration(roundToMinutes(currentAgendaItem.durationMs))}
-                </span>
-              )}
-              {agendaItemStartTime && (
-                <CountUpTimer
-                  since={agendaItemStartTime}
-                  className="ml-2 text-xs text-stone-600 dark:text-stone-300 tabular-nums"
-                  overAfterMs={currentAgendaItem.durationMs}
-                />
-              )}
-            </div>
-          </div>
-        ) : meeting.current.startedAt ? (
-          // Past-final: the chair advanced past the last item. No
-          // current item, but `startedAt` distinguishes this from
-          // pre-start so we show a "concluded" hint instead of "waiting
-          // to start". Adding a new agenda item from the Agenda tab
-          // auto-activates it (server-side) and the meeting resumes.
-          <div className="pl-3">
-            <p className="text-stone-500 dark:text-stone-400">
-              Meeting concluded &mdash; add a new agenda item to continue.
-            </p>
-          </div>
-        ) : (
-          <div className="pl-3">
-            <p className="text-stone-500 dark:text-stone-400">Waiting for the meeting to start&hellip;</p>
-            {/* Start Meeting button — chair only. Enabled only when the
-                agenda has at least one actual item (sessions don't count). */}
-            {isChair && meeting.agenda.some((e) => isAgendaItem(e)) && (
+            {/* Participants can't start a poll, but they can propose one for
+              a chair to approve — same setup form, different verb. (Chairs
+              create polls from the chair dock.) */}
+            {!isChair && user && currentAgendaItem && !meeting.poll && (
               <button
-                onClick={() => handleNextAgendaItem()}
-                className="mt-2 border border-stone-300 dark:border-stone-600 rounded px-3 py-1 text-sm
-                           text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer presentation-hidden"
+                onClick={() => setShowPollSetup(true)}
+                className="text-xs border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5
+                         text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer presentation-hidden"
               >
-                Start Meeting
+                Request Poll
               </button>
             )}
           </div>
-        )}
-      </section>
 
-      {/* --- Poll Requests Section --- */}
-      {visiblePollRequests.length > 0 && (
-        <section aria-labelledby="poll-requests-heading" className="presentation-hidden">
-          <h2
-            id="poll-requests-heading"
-            className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none mb-1"
-          >
-            Poll Requests
-          </h2>
-          <ul className="pl-3 space-y-1.5">
-            {visiblePollRequests.map((request) => (
-              <PollRequestRow
-                key={request.id}
-                request={request}
-                requester={meeting.users[request.requesterId]}
-                isChair={isChair}
-                onOpen={() => openReview(request)}
-                dismissDisabled={requestGuard.disabled}
-                dismissDisabledReason={requestGuard.coolingDown ? POLL_REQUEST_COOLDOWN_REASON : undefined}
-                onDismiss={() =>
-                  requestGuard.guard(request.id, () => socket?.emit('poll:dismissRequest', { id: request.id }))
-                }
-              />
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {/* --- Current Topic Section (hidden when the same turn is the current speaker) --- */}
-
-      {currentTopic && currentTopic.speakerId !== currentSpeaker?.id && (
-        <section aria-labelledby="topic-heading">
-          <h2
-            id="topic-heading"
-            className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none mb-1"
-          >
-            Topic
-          </h2>
-          <div className="pl-3">
-            <p className="text-stone-800 dark:text-stone-200">
-              {currentTopic.eom && <EomPill className="mr-1.5" />}
-              <InlineMarkdown>{currentTopic.topic}</InlineMarkdown>
-            </p>
-            <div className="flex items-center gap-2 text-sm text-stone-500 dark:text-stone-400">
-              <UserBadge user={meeting.users[currentTopic.userId]} size={18} />
-              {currentTopic.eom && (
-                <EomSupport supporters={currentTopic.supporters} users={meeting.users} viewerKey={ownerKey} />
-              )}
-              {currentTopicStartTime && <CountUpTimer since={currentTopicStartTime} />}
+          {currentAgendaItem ? (
+            <div className="pl-3">
+              <p className="text-stone-800 dark:text-stone-200 font-medium">
+                <InlineMarkdown>{currentAgendaItem.name}</InlineMarkdown>
+              </p>
+              <div className="text-sm text-stone-500 dark:text-stone-400 flex flex-wrap items-center gap-x-2">
+                {currentAgendaItem.presenterIds.map((pid) => (
+                  <UserBadge key={pid} user={meeting.users[pid]} size={18} />
+                ))}
+                {currentAgendaItem.durationMs != null && currentAgendaItem.durationMs > 0 && (
+                  <span
+                    className="ml-2"
+                    title="Estimate"
+                    aria-label={`Estimate: ${formatShortDuration(roundToMinutes(currentAgendaItem.durationMs))}`}
+                  >
+                    {formatShortDuration(roundToMinutes(currentAgendaItem.durationMs))}
+                  </span>
+                )}
+                {agendaItemStartTime && (
+                  <CountUpTimer
+                    since={agendaItemStartTime}
+                    className="ml-2 text-xs text-stone-600 dark:text-stone-300 tabular-nums"
+                    overAfterMs={currentAgendaItem.durationMs}
+                  />
+                )}
+              </div>
             </div>
-          </div>
+          ) : meeting.current.startedAt ? (
+            // Past-final: the chair advanced past the last item. No
+            // current item, but `startedAt` distinguishes this from
+            // pre-start so we show a "concluded" hint instead of "waiting
+            // to start". Adding a new agenda item from the Agenda tab
+            // auto-activates it (server-side) and the meeting resumes.
+            <div className="pl-3">
+              <p className="text-stone-500 dark:text-stone-400">
+                Meeting concluded &mdash; add a new agenda item to continue.
+              </p>
+            </div>
+          ) : (
+            <div className="pl-3">
+              <p className="text-stone-500 dark:text-stone-400">Waiting for the meeting to start&hellip;</p>
+            </div>
+          )}
         </section>
-      )}
 
-      {/* --- Current Speaker Section --- */}
-      <section aria-labelledby="speaking-heading">
-        <div className="flex items-center gap-3 mb-1">
+        {/* --- Poll Requests Section --- */}
+        {visiblePollRequests.length > 0 && (
+          <section aria-labelledby="poll-requests-heading" className="presentation-hidden">
+            <h2
+              id="poll-requests-heading"
+              className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none mb-1"
+            >
+              Poll Requests
+            </h2>
+            <ul className="pl-3 space-y-1.5">
+              {visiblePollRequests.map((request) => (
+                <PollRequestRow
+                  key={request.id}
+                  request={request}
+                  requester={meeting.users[request.requesterId]}
+                  isChair={isChair}
+                  onOpen={() => openReview(request)}
+                  dismissDisabled={requestGuard.disabled}
+                  dismissDisabledReason={requestGuard.coolingDown ? POLL_REQUEST_COOLDOWN_REASON : undefined}
+                  onDismiss={() =>
+                    requestGuard.guard(request.id, () => socket?.emit('poll:dismissRequest', { id: request.id }))
+                  }
+                />
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {/* --- Current Topic Section (hidden when the same turn is the current speaker) --- */}
+
+        {currentTopic && currentTopic.speakerId !== currentSpeaker?.id && (
+          <section aria-labelledby="topic-heading">
+            <h2
+              id="topic-heading"
+              className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none mb-1"
+            >
+              Topic
+            </h2>
+            <div className="pl-3">
+              <p className="text-stone-800 dark:text-stone-200">
+                {currentTopic.eom && <EomPill className="mr-1.5" />}
+                <InlineMarkdown>{currentTopic.topic}</InlineMarkdown>
+              </p>
+              <div className="flex items-center gap-2 text-sm text-stone-500 dark:text-stone-400">
+                <UserBadge user={meeting.users[currentTopic.userId]} size={18} />
+                {currentTopic.eom && (
+                  <EomSupport supporters={currentTopic.supporters} users={meeting.users} viewerKey={ownerKey} />
+                )}
+                {currentTopicStartTime && <CountUpTimer since={currentTopicStartTime} />}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* --- Current Speaker Section --- */}
+        <section aria-labelledby="speaking-heading">
           <h2
             id="speaking-heading"
-            className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none"
+            className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none mb-1"
           >
             Speaking
           </h2>
 
-          {/* Next Speaker button — chair only, next to the heading */}
-          {isChair && (currentSpeaker || queuedSpeakers.length > 0) && (
-            <button
-              onClick={() => handleNextSpeaker()}
-              disabled={nextSpeakerDisabled}
-              {...nextSpeakerShortcutProps}
-              className={`inline-flex items-center gap-1 text-xs border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5
-                         transition-colors presentation-hidden ${
-                           nextSpeakerDisabled
-                             ? 'opacity-50 cursor-not-allowed text-stone-600 dark:text-stone-300'
-                             : 'text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer'
-                         }`}
-            >
-              Next Speaker
-              <KeyHint shortcut={NEXT_SPEAKER_SHORTCUT_KEY} />
-            </button>
-          )}
-        </div>
-
-        {currentSpeaker ? (
-          <div className="pl-3">
-            <p className="text-stone-800 dark:text-stone-200">
-              {currentSpeaker.eom && <EomPill className="mr-1.5" />}
-              <InlineMarkdown>{currentSpeaker.topic}</InlineMarkdown>
-            </p>
-            <div className="flex items-center gap-2 text-sm text-stone-500 dark:text-stone-400">
-              <UserBadge user={meeting.users[currentSpeaker.userId]} size={18} />
-              {currentSpeaker.eom && (
-                <EomSupport supporters={currentSpeaker.supporters} users={meeting.users} viewerKey={ownerKey} />
-              )}
-              {currentSpeakerStartTime && <CountUpTimer since={currentSpeakerStartTime} />}
+          {currentSpeaker ? (
+            <div className="pl-3">
+              <p className="text-stone-800 dark:text-stone-200">
+                {currentSpeaker.eom && <EomPill className="mr-1.5" />}
+                <InlineMarkdown>{currentSpeaker.topic}</InlineMarkdown>
+              </p>
+              <div className="flex items-center gap-2 text-sm text-stone-500 dark:text-stone-400">
+                <UserBadge user={meeting.users[currentSpeaker.userId]} size={18} />
+                {currentSpeaker.eom && (
+                  <EomSupport supporters={currentSpeaker.supporters} users={meeting.users} viewerKey={ownerKey} />
+                )}
+                {currentSpeakerStartTime && <CountUpTimer since={currentSpeakerStartTime} />}
+              </div>
             </div>
-          </div>
-        ) : (
-          <p className="text-stone-500 dark:text-stone-400 pl-3">
-            Nobody speaking yet&hellip; enter the queue to get started
-          </p>
-        )}
-      </section>
-
-      {/* --- Speaker Entry Controls --- */}
-      <SpeakerControls onAddEntry={onAddEntry} onSavedTopic={onSavedTopic} />
-
-      {/* --- Speaker Queue Section --- */}
-      <section aria-labelledby="queue-heading">
-        {/* Wraps on narrow screens rather than squeezing the buttons. */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
-          <h2
-            id="queue-heading"
-            className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none whitespace-nowrap"
-          >
-            Speaker Queue
-          </h2>
-          {queuedSpeakers.length > 0 && (
-            <span className="text-sm text-stone-500 dark:text-stone-400 tabular-nums whitespace-nowrap">
-              {queuedSpeakers.length} {queuedSpeakers.length === 1 ? 'entry' : 'entries'}
-            </span>
+          ) : (
+            <p className="text-stone-500 dark:text-stone-400 pl-3">
+              Nobody speaking yet&hellip; enter the queue to get started
+            </p>
           )}
+        </section>
 
-          {/* Queue management buttons — chairs only */}
-          {isChair && (
-            <>
-              {currentAgendaItem && (
-                <button
-                  onClick={() => socket?.emit('queue:setClosed', { closed: !meeting.queue.closed })}
-                  className="text-xs border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5
-                             text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer presentation-hidden"
-                >
-                  {meeting.queue.closed ? 'Open Queue' : 'Close Queue'}
-                </button>
-              )}
-              {queuedSpeakers.length > 0 && (
-                <CopyButton
-                  getText={queueAsText}
-                  className="text-xs border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5
-                             text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer presentation-hidden"
-                >
-                  Copy Queue
-                </CopyButton>
-              )}
-              {/* Restoring a queue only makes sense against the agenda item it
-                  was captured from, so the affordance goes away entirely while
-                  no item is current (matching Close/Open Queue above). */}
-              {!notRunningReason && (
-                <button
-                  onClick={() => setShowRestore(!showRestore)}
-                  className="text-xs border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5
-                             text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer presentation-hidden"
-                >
-                  {showRestore ? 'Cancel' : 'Restore Queue'}
-                </button>
-              )}
-            </>
-          )}
-        </div>
+        {/* --- Speaker Entry Controls --- */}
+        <SpeakerControls onAddEntry={onAddEntry} onSavedTopic={onSavedTopic} />
 
-        {/* Restore queue textarea — chairs only. */}
-        {restoreOpen && (
-          <div className="mb-3 border border-stone-200 dark:border-stone-700 rounded-lg p-3 bg-white dark:bg-stone-900">
-            <label
-              htmlFor="restore-queue"
-              className="block text-xs font-medium text-stone-600 dark:text-stone-400 mb-1"
+        {/* --- Speaker Queue Section --- */}
+        <section aria-labelledby="queue-heading">
+          {/* Wraps on narrow screens rather than squeezing the buttons. */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
+            <h2
+              id="queue-heading"
+              className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none whitespace-nowrap"
             >
-              Paste queue items (one per line: "Type: topic")
-            </label>
-            <textarea
-              id="restore-queue"
-              value={restoreText}
-              onChange={(e) => setRestoreText(e.target.value)}
-              placeholder={
-                'New Topic: My discussion point\nClarifying Question: How does this work?\nReply: I agree with the previous speaker\nPoint of Order: We should timebox this'
-              }
-              rows={5}
-              className="w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm mb-2
+              Speaker Queue
+            </h2>
+            {queuedSpeakers.length > 0 && (
+              <span className="text-sm text-stone-500 dark:text-stone-400 tabular-nums whitespace-nowrap">
+                {queuedSpeakers.length} {queuedSpeakers.length === 1 ? 'entry' : 'entries'}
+              </span>
+            )}
+          </div>
+
+          {/* Restore queue textarea — chairs only, opened from the chair dock's
+            Queue menu. */}
+          {restoreOpen && (
+            <div className="mb-3 border border-stone-200 dark:border-stone-700 rounded-lg p-3 bg-white dark:bg-stone-900">
+              <label
+                htmlFor="restore-queue"
+                className="block text-xs font-medium text-stone-600 dark:text-stone-400 mb-1"
+              >
+                Paste queue items (one per line: "Type: topic")
+              </label>
+              <textarea
+                id="restore-queue"
+                ref={restoreTextareaRef}
+                value={restoreText}
+                onChange={(e) => setRestoreText(e.target.value)}
+                placeholder={
+                  'New Topic: My discussion point\nClarifying Question: How does this work?\nReply: I agree with the previous speaker\nPoint of Order: We should timebox this'
+                }
+                rows={5}
+                className="w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm mb-2
                          dark:bg-stone-700 dark:text-stone-100
                          focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500
                          font-mono"
-            />
-            <button
-              onClick={handleRestoreQueue}
-              disabled={!restoreText.trim() || restoring}
-              className="bg-teal-700 text-white px-4 py-1.5 rounded text-sm font-medium
-                         enabled:hover:bg-teal-800 transition-colors cursor-pointer
-                         disabled:opacity-50 disabled:cursor-not-allowed
-                         focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 dark:focus:ring-offset-stone-900"
-            >
-              Add to Queue
-            </button>
-          </div>
-        )}
+              />
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={handleRestoreQueue}
+                  disabled={!restoreText.trim() || restoring}
+                  className="bg-teal-700 text-white px-4 py-1.5 rounded text-sm font-medium
+                           enabled:hover:bg-teal-800 transition-colors cursor-pointer
+                           disabled:opacity-50 disabled:cursor-not-allowed
+                           focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 dark:focus:ring-offset-stone-900"
+                >
+                  Add to Queue
+                </button>
+                <button
+                  onClick={() => setShowRestore(false)}
+                  className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100
+                           transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
 
-        {queuedSpeakers.length === 0 && !restoreOpen ? (
-          <p className="text-stone-600 dark:text-stone-300 italic text-sm">The queue is empty.</p>
-        ) : (
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            // Order matters: built-ins run first to lock the X axis and keep
-            // the ghost inside the queue list (the parent <ol>), then our
-            // custom modifier clamps Y to the legal range computed at drag
-            // start.
-            modifiers={[restrictToVerticalAxis, restrictToParentElement, restrictDragBounds]}
-            accessibility={{ announcements }}
-            onDragStart={handleDragStart}
-            onDragEnd={handleDragEnd}
-          >
-            <SortableContext items={order.ids} strategy={sortingStrategy}>
-              <QueueDragPreviewProvider ids={order.ids} types={order.types}>
-                {/* Each run of entries of one type sits under a header naming
+          {queuedSpeakers.length === 0 && !restoreOpen ? (
+            <p className="text-stone-600 dark:text-stone-300 italic text-sm">The queue is empty.</p>
+          ) : (
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              // Order matters: built-ins run first to lock the X axis and keep
+              // the ghost inside the queue list (the parent <ol>), then our
+              // custom modifier clamps Y to the legal range computed at drag
+              // start.
+              modifiers={[restrictToVerticalAxis, restrictToParentElement, restrictDragBounds]}
+              accessibility={{ announcements }}
+              onDragStart={handleDragStart}
+              onDragEnd={handleDragEnd}
+            >
+              <SortableContext items={order.ids} strategy={sortingStrategy}>
+                <QueueDragPreviewProvider ids={order.ids} types={order.types}>
+                  {/* Each run of entries of one type sits under a header naming
                     the type. A drag previews its result by moving rows and
                     headers to where the drop will put them, which
                     `projectQueueLayout` works out on the understanding that
@@ -958,228 +910,242 @@ export function QueuePanel({
                     height. So no row <li> has an outer margin (each is a
                     `flow-root`, which keeps its contents' margins inside
                     it), and the first header is styled like the rest. */}
-                <ol ref={listRef} aria-label="Queued speakers">
-                  {/* One flat list of headers and rows (not one per run), so
+                  <ol ref={listRef} aria-label="Queued speakers">
+                    {/* One flat list of headers and rows (not one per run), so
                       a row that changes run keeps its element. */}
-                  {runs.flatMap((run, runIndex) => [
-                    // Keyed so that a header survives a drop that moves its run.
-                    <QueueGroupHeader key={`${run.type}-${run.ordinal}`} run={run} runIndex={runIndex} />,
-                    ...queuedSpeakers.slice(run.start, run.start + run.count).map((entry, offset) => {
-                      const index = run.start + offset;
-                      const d = derivationsByEntryId.get(entry.id);
-                      if (!d) return null;
-                      return (
-                        <SortableQueueEntry
-                          key={entry.id}
-                          entry={entry}
-                          index={index}
-                          isChair={isChair}
-                          isOwnEntry={d.isOwnEntry}
-                          canMoveUp={d.canMoveUp}
-                          canMoveDown={d.canMoveDown}
-                          canDrag={d.canDrag}
-                          legalTypes={d.legalTypes}
-                          viewerKey={ownerKey}
-                          atSupportLimit={atSupportLimit}
-                          onDelete={handleRemoveEntry}
-                          initialEditing={autoEditEntryId === entry.id}
-                          onEditingStarted={onAutoEditConsumed}
-                        />
-                      );
-                    }),
-                  ])}
-                </ol>
-              </QueueDragPreviewProvider>
-            </SortableContext>
-          </DndContext>
-        )}
+                    {runs.flatMap((run, runIndex) => [
+                      // Keyed so that a header survives a drop that moves its run.
+                      <QueueGroupHeader key={`${run.type}-${run.ordinal}`} run={run} runIndex={runIndex} />,
+                      ...queuedSpeakers.slice(run.start, run.start + run.count).map((entry, offset) => {
+                        const index = run.start + offset;
+                        const d = derivationsByEntryId.get(entry.id);
+                        if (!d) return null;
+                        return (
+                          <SortableQueueEntry
+                            key={entry.id}
+                            entry={entry}
+                            index={index}
+                            isChair={isChair}
+                            isOwnEntry={d.isOwnEntry}
+                            canMoveUp={d.canMoveUp}
+                            canMoveDown={d.canMoveDown}
+                            canDrag={d.canDrag}
+                            legalTypes={d.legalTypes}
+                            viewerKey={ownerKey}
+                            atSupportLimit={atSupportLimit}
+                            onDelete={handleRemoveEntry}
+                            initialEditing={autoEditEntryId === entry.id}
+                            onEditingStarted={onAutoEditConsumed}
+                          />
+                        );
+                      }),
+                    ])}
+                  </ol>
+                </QueueDragPreviewProvider>
+              </SortableContext>
+            </DndContext>
+          )}
 
-        {/* Why non-Point-of-Order entries are unavailable, when they are. The
+          {/* Why non-Point-of-Order entries are unavailable, when they are. The
             no-agenda-item reason wins: it's the more fundamental one, and it
             applies to chairs too, so it isn't gated on `!isChair`. */}
-        {notRunningReason ? (
-          <p className="text-stone-500 dark:text-stone-400 italic text-sm mt-3">
-            {notRunningReason}. You can still raise a Point of Order.
-          </p>
-        ) : (
-          meeting.queue.closed &&
-          !isChair && (
+          {notRunningReason ? (
             <p className="text-stone-500 dark:text-stone-400 italic text-sm mt-3">
-              The queue is closed. You can still raise a Point of Order.
+              {notRunningReason}. You can still raise a Point of Order.
             </p>
-          )
-        )}
-      </section>
+          ) : (
+            meeting.queue.closed &&
+            !isChair && (
+              <p className="text-stone-500 dark:text-stone-400 italic text-sm mt-3">
+                The queue is closed. You can still raise a Point of Order.
+              </p>
+            )
+          )}
+        </section>
 
-      {/* Advance agenda item confirmation modal — gives the chair somewhere to
+        {/* Advance agenda item confirmation modal — gives the chair somewhere to
           record the outgoing item's conclusion. The queue-clearing warning
           only renders when there are entries to clear. */}
-      <dialog
-        ref={advanceDialogRef}
-        aria-label="Confirm agenda advancement"
-        className="tcq-dialog w-[min(28rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
+        <dialog
+          ref={advanceDialogRef}
+          aria-label="Confirm agenda advancement"
+          className="tcq-dialog w-[min(28rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
                    border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-6 text-left
                    shadow-lg dark:shadow-stone-950/50"
-      >
-        {showAdvanceContents && (
-          <>
-            <h3 className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-2">Next Agenda Item</h3>
-            <label
-              htmlFor="agenda-conclusion"
-              className="block text-xs font-medium text-stone-600 dark:text-stone-400 mb-1"
-            >
-              Conclusion (optional)
-            </label>
-            <textarea
-              id="agenda-conclusion"
-              // Focus on open so the chair can start typing immediately
-              // without having to click into the field.
-              ref={dialogAutoFocus}
-              value={conclusionDraft}
-              onChange={(e) => setConclusionDraft(e.target.value)}
-              maxLength={MAX_CONCLUSION_LENGTH}
-              onKeyDown={(e) => {
-                // Ctrl/Cmd+Enter submits the dialog — the chair can advance
-                // without leaving the keyboard. A bare Enter keeps inserting
-                // newlines so multi-line conclusions still work.
-                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                  e.preventDefault();
-                  confirmAdvance();
-                }
-              }}
-              placeholder="What was decided or concluded for this item?"
-              rows={4}
-              className="w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm mb-3
+        >
+          {showAdvanceContents && (
+            <>
+              <h3 className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-2">Next Agenda Item</h3>
+              <label
+                htmlFor="agenda-conclusion"
+                className="block text-xs font-medium text-stone-600 dark:text-stone-400 mb-1"
+              >
+                Conclusion (optional)
+              </label>
+              <textarea
+                id="agenda-conclusion"
+                // Focus on open so the chair can start typing immediately
+                // without having to click into the field.
+                ref={dialogAutoFocus}
+                value={conclusionDraft}
+                onChange={(e) => setConclusionDraft(e.target.value)}
+                maxLength={MAX_CONCLUSION_LENGTH}
+                onKeyDown={(e) => {
+                  // Ctrl/Cmd+Enter submits the dialog — the chair can advance
+                  // without leaving the keyboard. A bare Enter keeps inserting
+                  // newlines so multi-line conclusions still work.
+                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                    e.preventDefault();
+                    confirmAdvance();
+                  }
+                }}
+                placeholder="What was decided or concluded for this item?"
+                rows={4}
+                className="w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm mb-3
                          dark:bg-stone-700 dark:text-stone-100
                          focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
-            />
-            {queuedSpeakers.length > 0 && (
-              <p className="text-sm text-stone-600 dark:text-stone-400 mb-4">
-                Advancing to the next agenda item will clear the speaker queue ({queuedSpeakers.length}{' '}
-                {queuedSpeakers.length === 1 ? 'entry' : 'entries'}).
-              </p>
-            )}
-            <div className="flex gap-3 justify-end">
-              <button
-                onClick={() => setShowAdvanceConfirm(false)}
-                className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100
+              />
+              {queuedSpeakers.length > 0 && (
+                <p className="text-sm text-stone-600 dark:text-stone-400 mb-4">
+                  Advancing to the next agenda item will clear the speaker queue ({queuedSpeakers.length}{' '}
+                  {queuedSpeakers.length === 1 ? 'entry' : 'entries'}).
+                </p>
+              )}
+              <div className="flex gap-3 justify-end">
+                <button
+                  onClick={() => setShowAdvanceConfirm(false)}
+                  className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100
                            transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={confirmAdvance}
-                className="bg-red-600 text-white px-4 py-1.5 rounded text-sm font-medium
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={confirmAdvance}
+                  className="bg-red-600 text-white px-4 py-1.5 rounded text-sm font-medium
                            hover:bg-red-700 transition-colors cursor-pointer
                            focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 dark:focus:ring-offset-stone-900"
-              >
-                Advance
-              </button>
-            </div>
-          </>
-        )}
-      </dialog>
+                >
+                  Advance
+                </button>
+              </div>
+            </>
+          )}
+        </dialog>
 
-      {/* Poll setup modal — "Create poll" for chairs, "Request poll" for
+        {/* Poll setup modal — "Create poll" for chairs, "Request poll" for
           participants (lazy-loaded to keep the emoji picker and its data out of
           the main bundle) */}
-      <dialog
-        ref={pollSetupDialogRef}
-        aria-label={pollSetupMode === 'request' ? 'Request poll' : 'Create poll'}
+        <dialog
+          ref={pollSetupDialogRef}
+          aria-label={pollSetupMode === 'request' ? 'Request poll' : 'Create poll'}
 
-        className="tcq-dialog w-[min(28rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
+          className="tcq-dialog w-[min(28rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
                    border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-left
                    shadow-lg dark:shadow-stone-950/50"
-      >
-        {showPollSetupContents && (
-          <Suspense fallback={<div className="p-6 text-stone-400">Loading&hellip;</div>}>
-            <PollSetup
-              mode={pollSetupMode}
-              onCancel={() => setShowPollSetup(false)}
-              onSubmitted={() => setShowPollSetup(false)}
-            />
-          </Suspense>
-        )}
-      </dialog>
+        >
+          {showPollSetupContents && (
+            <Suspense fallback={<div className="p-6 text-stone-400">Loading&hellip;</div>}>
+              <PollSetup
+                mode={pollSetupMode}
+                onCancel={() => setShowPollSetup(false)}
+                onSubmitted={() => setShowPollSetup(false)}
+              />
+            </Suspense>
+          )}
+        </dialog>
 
-      {/* Poll request review modal — the same setup form pre-filled from a
+        {/* Poll request review modal — the same setup form pre-filled from a
           pending request. Chairs can edit and approve (or dismiss);
           requesters can revise (or withdraw) their own. */}
-      <dialog
-        ref={reviewDialogRef}
-        aria-label={isChair ? 'Review poll request' : 'Edit poll request'}
-        className="tcq-dialog w-[min(36rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
+        <dialog
+          ref={reviewDialogRef}
+          aria-label={isChair ? 'Review poll request' : 'Edit poll request'}
+          className="tcq-dialog w-[min(36rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
                    border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-left
                    shadow-lg dark:shadow-stone-950/50"
-      >
-        {showReviewContents && reviewRequest && (
-          <Suspense fallback={<div className="p-6 text-stone-400">Loading&hellip;</div>}>
-            <PollSetup
-              // Keyed on the snapshot so the form re-seeds only when a
-              // different request (or a loaded revision) is opened.
-              key={review!.id}
-              mode={isChair ? 'approve' : 'request'}
-              initial={review!}
-              // If the requester revised the request, the snapshot's id is
-              // gone server-side; approve their live request with exactly
-              // what the chair sees in the form.
-              approveRequestId={reviewRequest.id}
-              requester={meeting.users[review!.requesterId]}
-              notice={
-                reviewRevision
-                  ? {
-                      text: 'The requester has revised this request.',
-                      actionLabel: 'Load revision',
-                      onAction: () => setReview(reviewRevision),
-                    }
-                  : undefined
-              }
-              // A poll is a single modal for the whole room — approving a
-              // second one mid-poll would silently replace the first.
-              submitDisabledReason={
-                isChair && meeting.poll
-                  ? 'Stop the running poll first'
-                  : requestGuard.coolingDown
-                    ? POLL_REQUEST_COOLDOWN_REASON
+        >
+          {showReviewContents && reviewRequest && (
+            <Suspense fallback={<div className="p-6 text-stone-400">Loading&hellip;</div>}>
+              <PollSetup
+                // Keyed on the snapshot so the form re-seeds only when a
+                // different request (or a loaded revision) is opened.
+                key={review!.id}
+                mode={isChair ? 'approve' : 'request'}
+                initial={review!}
+                // If the requester revised the request, the snapshot's id is
+                // gone server-side; approve their live request with exactly
+                // what the chair sees in the form.
+                approveRequestId={reviewRequest.id}
+                requester={meeting.users[review!.requesterId]}
+                notice={
+                  reviewRevision
+                    ? {
+                        text: 'The requester has revised this request.',
+                        actionLabel: 'Load revision',
+                        onAction: () => setReview(reviewRevision),
+                      }
                     : undefined
-              }
-              // Route the submit through the guard so a double-click (or a
-              // click during another user's change) can't approve twice
-              // or approve a revision the chair hasn't seen.
-              beforeSubmit={() => {
-                let allowed = false;
-                requestGuard.guard(reviewRequest.id, () => {
-                  allowed = true;
-                });
-                return allowed;
-              }}
-              secondaryAction={{
-                label: isChair ? 'Dismiss request' : 'Withdraw request',
-                disabled: requestGuard.disabled,
-                onClick: () =>
+                }
+                // A poll is a single modal for the whole room — approving a
+                // second one mid-poll would silently replace the first.
+                submitDisabledReason={
+                  isChair && meeting.poll
+                    ? 'Stop the running poll first'
+                    : requestGuard.coolingDown
+                      ? POLL_REQUEST_COOLDOWN_REASON
+                      : undefined
+                }
+                // Route the submit through the guard so a double-click (or a
+                // click during another user's change) can't approve twice
+                // or approve a revision the chair hasn't seen.
+                beforeSubmit={() => {
+                  let allowed = false;
                   requestGuard.guard(reviewRequest.id, () => {
-                    socket?.emit('poll:dismissRequest', { id: reviewRequest.id });
-                    closeReview();
-                  }),
-              }}
-              onCancel={() => closeReview()}
-              onSubmitted={() => closeReview()}
-            />
-          </Suspense>
-        )}
-      </dialog>
+                    allowed = true;
+                  });
+                  return allowed;
+                }}
+                secondaryAction={{
+                  label: isChair ? 'Dismiss request' : 'Withdraw request',
+                  disabled: requestGuard.disabled,
+                  onClick: () =>
+                    requestGuard.guard(reviewRequest.id, () => {
+                      socket?.emit('poll:dismissRequest', { id: reviewRequest.id });
+                      closeReview();
+                    }),
+                }}
+                onCancel={() => closeReview()}
+                onSubmitted={() => closeReview()}
+              />
+            </Suspense>
+          )}
+        </dialog>
 
-      {/* Active poll modal — non-dismissable (no closedby/Esc), visible to all;
+        {/* Active poll modal — non-dismissable (no closedby/Esc), visible to all;
           closes only when the server clears the poll. */}
-      <dialog
-        ref={activePollDialogRef}
-        aria-label="Active poll"
-        className="tcq-dialog w-fit max-w-[80vw] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
+        <dialog
+          ref={activePollDialogRef}
+          aria-label="Active poll"
+          className="tcq-dialog w-fit max-w-[80vw] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
                    border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-6 text-left
                    shadow-lg dark:shadow-stone-950/50"
-      >
-        {showActivePollContents && <PollReactions />}
-      </dialog>
+        >
+          {showActivePollContents && <PollReactions />}
+        </dialog>
+      </div>
+
+      {/* Below the scrolling content; see ChairDock for why it must stay
+          inside this tabpanel. */}
+      {isChair && (
+        <ChairDock
+          onNextSpeaker={() => handleNextSpeaker()}
+          nextSpeakerDisabled={nextSpeakerDisabled}
+          advance={chairAdvance}
+          onCreatePoll={currentAgendaItem && !meeting.poll ? () => setShowPollSetup(true) : null}
+          onOpenRestore={openRestore}
+          getQueueText={queueAsText}
+        />
+      )}
     </div>
   );
 }

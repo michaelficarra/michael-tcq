@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // queue-chair.png — the Queue tab from a chair's perspective. Shows
 // the current agenda item header, the speaker queue with chair
-// controls (Next Speaker, drag handles, etc.), and a populated queue
-// with priority-ordered entries.
+// controls (drag handles, an actions menu on every entry), a populated
+// queue with priority-ordered entries, and the chair dock along the
+// bottom (Next Speaker and its preview, the agenda step, Create Poll,
+// and the Queue menu).
 //
 // Viewed as `bakkot`, who is a chair on this meeting — switching off
 // the default `admin` mock user so the nav avatar shows a real

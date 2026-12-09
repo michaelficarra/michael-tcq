@@ -10,6 +10,8 @@ import {
   addQueueEntry,
   switchUser,
   queueSection,
+  chairDock,
+  chooseFromQueueMenu,
 } from './helpers.js';
 
 test.describe('Keyboard Shortcuts', () => {
@@ -207,7 +209,8 @@ test.describe('Keyboard Shortcuts', () => {
     await addAgendaItem(page, 'Item');
     await startMeeting(page);
     // Close the queue as the chair.
-    await page.getByRole('button', { name: 'Close Queue' }).click();
+    await chooseFromQueueMenu(page, 'Close Queue');
+    await expect(chairDock(page).getByRole('button', { name: 'Queue: closed' })).toBeVisible();
 
     // Switch to a non-chair user. The other entry shortcuts should be blocked
     // but `p` must still work.

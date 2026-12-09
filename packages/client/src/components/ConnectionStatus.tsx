@@ -59,7 +59,9 @@ export function ConnectionStatus({ connected, activeConnections }: ConnectionSta
       // bottom-1/left-1 + p-2 keeps the dot visually at ~12px from the
       // viewport edge while giving the invisible container an extra 8px
       // of hit area on every side of the dot. Anchored on the left so the
-      // dot doesn't overlap the vertical scrollbar on the right.
+      // dot doesn't overlap the vertical scrollbar on the right, and lifted
+      // by --tcq-dock-height so it sits above the chair dock rather than
+      // on its Next Speaker button (see ChairDock).
       //
       // flex-row-reverse so the dot sits on the left edge and the pills
       // grow rightward into the visible area; with plain row, the pills
@@ -76,7 +78,7 @@ export function ConnectionStatus({ connected, activeConnections }: ConnectionSta
       // rather than flipping back to the default when the cursor moves
       // off the 10px dot. The "Connection lost" button overrides with
       // cursor-pointer via its own className.
-      className={`fixed bottom-1 left-1 p-2 flex flex-row-reverse items-end gap-2 ${connected ? 'cursor-help' : ''}`}
+      className={`fixed bottom-[calc(var(--tcq-dock-height,0px)_+_0.25rem)] left-1 p-2 flex flex-row-reverse items-end gap-2 ${connected ? 'cursor-help' : ''}`}
     >
       {state.tooltipVisible && (
         <button

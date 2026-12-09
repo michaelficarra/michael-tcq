@@ -8,6 +8,8 @@ import {
   startMeeting,
   openSecondContext,
   addQueueEntry,
+  chairDock,
+  queueSection,
 } from './helpers.js';
 
 import { installClipboardMock, getClipboard } from './mocks.js';
@@ -826,12 +828,16 @@ test.describe('Poll requests', () => {
 
       await expect(page.getByRole('region', { name: 'Poll Requests' })).toBeVisible();
       await expect(panel).toHaveAttribute('data-interaction-locked', 'true');
-      // A click during the cooldown is swallowed: the entry's menu stays shut.
+      // Clicks during the cooldown are swallowed, the chair dock's included,
+      // though the dock itself doesn't move: the entry's menu stays shut…
       await actions.click({ force: true });
+      await chairDock(page).getByRole('button', { name: 'Next Speaker' }).click({ force: true });
       await expect(page.getByRole('menu')).toHaveCount(0);
 
-      // …and interaction resumes after the brief cooldown.
+      // …and interaction resumes after the brief cooldown. Had Next Speaker
+      // gone through, the entry would have left the queue to be spoken by now.
       await expect(panel).not.toHaveAttribute('data-interaction-locked', { timeout: 5000 });
+      await expect(queueSection(page, 'Speaking')).not.toContainText('Topic the chair might delete');
       await actions.click();
       await page.getByRole('menuitem', { name: 'Delete' }).click();
       await expect(actions).toHaveCount(0);

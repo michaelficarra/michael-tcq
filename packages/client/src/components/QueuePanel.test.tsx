@@ -1234,14 +1234,16 @@ describe('QueuePanel', () => {
     expect(screen.queryByText(/You can still raise a Point of Order/i)).not.toBeInTheDocument();
   });
 
-  it('hides Restore Queue from chairs while no agenda item is current', () => {
+  it('disables Restore Queue for chairs while no agenda item is current', () => {
     renderQueue(makeMeeting({ chairIds: ['github:alice'] }), chairUser);
-    expect(screen.queryByRole('button', { name: 'Restore Queue' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Queue' }));
+    expect(screen.getByRole('menuitem', { name: 'Restore Queue' })).toBeDisabled();
   });
 
   it('offers Restore Queue to chairs once an agenda item is current', () => {
     renderQueue(makeMeeting({ chairIds: ['github:alice'], current: runningCurrent }), chairUser);
-    expect(screen.getByRole('button', { name: 'Restore Queue' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Queue: open' }));
+    expect(screen.getByRole('menuitem', { name: 'Restore Queue' })).toBeEnabled();
   });
 
   // -- Premium-tier border --
@@ -1485,49 +1487,67 @@ describe('QueuePanel', () => {
       expect(dialog).not.toHaveAttribute('open');
     });
 
+    /**
+     * A chair's Queue tab with one entry of Bob's, re-renderable with a
+     * different set of pending poll requests to drive the interaction lock.
+     */
+    const lockScene = (socket: TypedSocket, pollRequests?: ReturnType<typeof requestFrom>[]) => (
+      <TestMeetingProvider
+        meeting={runningWithItem({
+          queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'Mine', userId: 'github:bob' } }, ['q1']),
+          ...(pollRequests ? { pollRequests } : {}),
+        })}
+        user={chairUser}
+      >
+        <PreferencesProvider>
+          <SocketContext value={socket}>
+            <QueuePanel
+              autoEditEntryId={null}
+              onAddEntry={() => {}}
+              onSavedTopic={() => {}}
+              onAutoEditConsumed={() => {}}
+            />
+          </SocketContext>
+        </PreferencesProvider>
+      </TestMeetingProvider>
+    );
+
     it('locks every interactive element on the Queue tab while the Poll Requests section shifts the layout', () => {
       vi.useFakeTimers();
       try {
         const emit = vi.fn();
         const socket = { emit } as unknown as TypedSocket;
-        const entry: QueueEntry = { id: 'q1', type: 'topic', topic: 'Mine', userId: 'github:bob' };
-        const scene = (pollRequests?: ReturnType<typeof requestFrom>[]) => (
-          <TestMeetingProvider
-            meeting={runningWithItem({
-              queue: queueOf({ q1: entry }, ['q1']),
-              ...(pollRequests ? { pollRequests } : {}),
-            })}
-            user={chairUser}
-          >
-            <PreferencesProvider>
-              <SocketContext value={socket}>
-                <QueuePanel
-                  autoEditEntryId={null}
-                  onAddEntry={() => {}}
-                  onSavedTopic={() => {}}
-                  onAutoEditConsumed={() => {}}
-                />
-              </SocketContext>
-            </PreferencesProvider>
-          </TestMeetingProvider>
-        );
-        const { rerender } = render(scene());
+        const { rerender, container } = render(lockScene(socket));
         const panel = screen.getByRole('tabpanel', { name: 'Queue' });
         expect(panel).not.toHaveAttribute('data-interaction-locked');
+        const advanceDialog = container.querySelector('dialog[aria-label="Confirm agenda advancement"]');
+        const pollDialog = container.querySelector('dialog[aria-label="Create poll"]');
 
         // A participant's request arrives: the section appears above the
         // queue, and the panel is locked in the same render — no timer has
         // run, so there is no moment where the shifted layout is clickable.
-        rerender(scene([requestFrom('r1', 'github:carol', 'Temp check')]));
+        rerender(lockScene(socket, [requestFrom('r1', 'github:carol', 'Temp check')]));
         expect(screen.getByText('Temp check')).toBeInTheDocument();
         expect(panel).toHaveAttribute('data-interaction-locked');
 
-        // One lock for everything on the tab.
+        // One lock for everything on the tab, the chair dock included, even
+        // though the dock itself stays put while the layout above it shifts.
+        // Each control sits inside the locked panel, which is also what the
+        // dimming CSS keys on.
+        const dock = screen.getByRole('region', { name: 'Chair controls' });
+        const dockControls = ['Next Speaker', 'Conclude meeting', 'Create Poll', 'Queue: open'].map((name) =>
+          within(dock).getByRole('button', { name }),
+        );
+        for (const control of dockControls) {
+          expect(control.closest('[data-interaction-locked]')).toBe(panel);
+          fireEvent.click(control);
+        }
         fireEvent.click(screen.getByRole('button', { name: 'Actions for: Mine' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Next Speaker' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Close Queue' }));
-        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
         expect(emit).not.toHaveBeenCalled();
+        expect(advanceDialog).not.toHaveAttribute('open');
+        expect(pollDialog).not.toHaveAttribute('open');
+        // Neither the entry's menu nor the dock's Queue menu opened.
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
 
         act(() => {
           vi.advanceTimersByTime(2000);
@@ -1535,6 +1555,49 @@ describe('QueuePanel', () => {
         expect(panel).not.toHaveAttribute('data-interaction-locked');
         fireEvent.click(within(openEntryMenu('Mine')).getByRole('menuitem', { name: 'Delete' }));
         expect(emit).toHaveBeenCalledWith('queue:remove', { id: 'q1' });
+        const [nextSpeaker, conclude, createPoll, queueMenu] = dockControls;
+        fireEvent.click(nextSpeaker);
+        expect(emit).toHaveBeenCalledWith('queue:next', { currentSpeakerEntryId: null }, expect.any(Function));
+        fireEvent.click(conclude);
+        expect(advanceDialog).toHaveAttribute('open');
+        fireEvent.click(createPoll);
+        expect(pollDialog).toHaveAttribute('open');
+        fireEvent.click(queueMenu);
+        expect(screen.getByRole('menu', { name: 'Queue' })).toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("holds the dock's Queue menu items while locked, even when the menu was already open", () => {
+      vi.useFakeTimers();
+      const writeText = vi.fn(() => Promise.resolve());
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+      try {
+        const emit = vi.fn();
+        const socket = { emit } as unknown as TypedSocket;
+        const { rerender } = render(lockScene(socket));
+        fireEvent.click(screen.getByRole('button', { name: 'Queue: open' }));
+        const menu = screen.getByRole('menu', { name: 'Queue' });
+
+        rerender(lockScene(socket, [requestFrom('r1', 'github:carol', 'Temp check')]));
+        const panel = screen.getByRole('tabpanel', { name: 'Queue' });
+        expect(panel).toHaveAttribute('data-interaction-locked');
+
+        for (const name of ['Close Queue', 'Copy Queue', 'Restore Queue']) {
+          const item = within(menu).getByRole('menuitem', { name });
+          expect(item.closest('[data-interaction-locked]')).toBe(panel);
+          fireEvent.click(item);
+        }
+        expect(emit).not.toHaveBeenCalled();
+        expect(writeText).not.toHaveBeenCalled();
+        expect(screen.queryByLabelText(/Paste queue items/)).not.toBeInTheDocument();
+
+        act(() => {
+          vi.advanceTimersByTime(2000);
+        });
+        fireEvent.click(within(menu).getByRole('menuitem', { name: 'Close Queue' }));
+        expect(emit).toHaveBeenCalledWith('queue:setClosed', { closed: true });
       } finally {
         vi.useRealTimers();
       }
@@ -1585,13 +1648,14 @@ describe('QueuePanel limits', () => {
   }
 
   /**
-   * Open Restore Queue, paste `text`, and submit it.
+   * Open Restore Queue from the dock's Queue menu, paste `text`, and submit it.
    *
    * The buttons are found by text rather than by role. A role query computes
    * the accessible name of every button on the page, and in jsdom that takes
    * long enough against a queue near its cap to time the test out on CI.
    */
   function restore(text: string) {
+    fireEvent.click(screen.getByText('Queue: open'));
     fireEvent.click(screen.getByText('Restore Queue'));
     fireEvent.change(screen.getByRole('textbox', { name: /Paste queue items/ }), { target: { value: text } });
     fireEvent.click(screen.getByText('Add to Queue'));
@@ -1772,8 +1836,9 @@ describe('QueuePanel EOM entries', () => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     renderQueue(chairMeeting([eomEntry, plainEntry]), chairUser);
 
+    fireEvent.click(screen.getByRole('button', { name: 'Queue: open' }));
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Copy Queue' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Copy Queue' }));
     });
 
     expect(writeText).toHaveBeenCalledWith('New Topic: +1 for Stage 1 (EOM) (bob)\nNew Topic: Needs discussion (bob)');
@@ -1783,7 +1848,8 @@ describe('QueuePanel EOM entries', () => {
     const emit = vi.fn();
     renderQueue(chairMeeting([]), chairUser, { emit } as unknown as TypedSocket);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Restore Queue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Queue: open' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Restore Queue' }));
     fireEvent.change(screen.getByLabelText(/Paste queue items/), {
       target: {
         value: [
@@ -1962,5 +2028,278 @@ describe('QueuePanel +1s on EOM entries', () => {
     );
 
     expect(stackTitles(screen.getByRole('region', { name: 'Topic' }))).toEqual(['Carol (@carol · github)']);
+  });
+});
+
+describe('QueuePanel chair dock', () => {
+  const running = currentOf({ startedAt: TEST_TIME, agendaItemId: 'item-1' });
+
+  /** A queue entry of Bob's, topic named after its id. */
+  const bobsEntry = (id: string): QueueEntry => ({ id, type: 'topic', topic: `Topic ${id}`, userId: 'github:bob' });
+
+  /** A chair's view of a meeting with 2 agenda items, the given queue, and current context. */
+  function chairMeeting({
+    entries = [],
+    current = running,
+    closed = false,
+    operational,
+  }: {
+    entries?: QueueEntry[];
+    current?: CurrentContext;
+    closed?: boolean;
+    operational?: Partial<MeetingState['operational']>;
+  } = {}): MeetingState {
+    return makeMeeting({
+      users: { 'github:alice': chairUser, 'github:bob': otherUser },
+      chairIds: ['github:alice'],
+      agenda: [
+        { kind: 'item', id: 'item-1', name: 'First', presenterIds: ['github:alice'] },
+        { kind: 'item', id: 'item-2', name: 'Second', presenterIds: ['github:alice'] },
+      ],
+      queue: queueOf(
+        Object.fromEntries(entries.map((e) => [e.id, e])),
+        entries.map((e) => e.id),
+        closed,
+      ),
+      current,
+      ...(operational ? { operational: operational as MeetingState['operational'] } : {}),
+    });
+  }
+
+  /** The chair's Queue tab for `meeting`, as an element that `rerender` can update. */
+  const scene = (meeting: MeetingState, socket: TypedSocket | null = null) => (
+    <TestMeetingProvider meeting={meeting} user={chairUser}>
+      <PreferencesProvider>
+        <SocketContext value={socket}>
+          <QueuePanel
+            autoEditEntryId={null}
+            onAddEntry={() => {}}
+            onSavedTopic={() => {}}
+            onAutoEditConsumed={() => {}}
+          />
+        </SocketContext>
+      </PreferencesProvider>
+    </TestMeetingProvider>
+  );
+
+  const dock = () => screen.getByRole('region', { name: 'Chair controls' });
+  const nextSpeaker = () => within(dock()).getByRole('button', { name: 'Next Speaker' });
+
+  it('is shown to chairs only', () => {
+    const { unmount } = renderQueue(chairMeeting(), chairUser);
+    expect(dock()).toBeInTheDocument();
+    unmount();
+
+    renderQueue(chairMeeting(), otherUser);
+    expect(screen.queryByRole('region', { name: 'Chair controls' })).not.toBeInTheDocument();
+  });
+
+  it("holds every chair control, leaving none beside the tab's headings", () => {
+    renderQueue(chairMeeting({ entries: [bobsEntry('q1')] }), chairUser);
+
+    for (const name of ['Next Speaker', 'Next Agenda Item', 'Create Poll', 'Queue: open']) {
+      expect(within(dock()).getByRole('button', { name })).toBeInTheDocument();
+    }
+    expect(within(screen.getByRole('region', { name: 'Agenda Item' })).queryByRole('button')).toBeNull();
+    expect(within(screen.getByRole('region', { name: 'Speaking' })).queryByRole('button')).toBeNull();
+    expect(
+      within(screen.getByRole('region', { name: 'Speaker Queue' })).queryByRole('button', { name: /Queue$/ }),
+    ).toBeNull();
+  });
+
+  it('is hidden in presentation mode', () => {
+    renderQueue(chairMeeting(), chairUser);
+    expect(dock().closest('.presentation-hidden')).not.toBeNull();
+  });
+
+  it('offers Start Meeting before the meeting starts, and no agenda action once it has concluded', () => {
+    const { unmount } = renderQueue(chairMeeting({ current: currentOf() }), chairUser);
+    expect(within(dock()).getByRole('button', { name: 'Start Meeting' })).toBeInTheDocument();
+    unmount();
+
+    renderQueue(chairMeeting({ current: currentOf({ startedAt: TEST_TIME }) }), chairUser);
+    expect(
+      within(dock()).queryByRole('button', { name: /Start Meeting|Next Agenda Item|Conclude meeting/ }),
+    ).toBeNull();
+  });
+
+  // -- Next Speaker --
+
+  it('names who Next Speaker will call', () => {
+    renderQueue(chairMeeting({ entries: [bobsEntry('q1')] }), chairUser);
+    expect(nextSpeaker()).toBeEnabled();
+    expect(nextSpeaker()).toHaveAccessibleDescription('Up next: Bob');
+  });
+
+  it('says Next Speaker ends the current turn when nobody is queued', () => {
+    renderQueue(chairMeeting({ current: { ...running, speaker: speakerOf(bobsEntry('s1')) } }), chairUser);
+    expect(nextSpeaker()).toBeEnabled();
+    expect(nextSpeaker()).toHaveAccessibleDescription('Ends the current turn');
+  });
+
+  it('disables Next Speaker while nobody is speaking or queued', () => {
+    renderQueue(chairMeeting(), chairUser);
+    expect(nextSpeaker()).toBeDisabled();
+    expect(nextSpeaker()).toHaveAccessibleDescription('The queue is empty');
+  });
+
+  it('shows the s shortcut on Next Speaker only while keyboard shortcuts are enabled', () => {
+    const { unmount } = renderQueue(chairMeeting({ entries: [bobsEntry('q1')] }), chairUser);
+    expect(nextSpeaker()).toHaveAttribute('aria-keyshortcuts', 's');
+    expect(nextSpeaker().querySelector('kbd')).toHaveTextContent('S');
+    unmount();
+
+    localStorage.setItem('tcq-keyboard-shortcuts-enabled', 'false');
+    try {
+      renderQueue(chairMeeting({ entries: [bobsEntry('q1')] }), chairUser);
+      expect(nextSpeaker()).not.toHaveAttribute('aria-keyshortcuts');
+      expect(nextSpeaker().querySelector('kbd')).toBeNull();
+    } finally {
+      localStorage.removeItem('tcq-keyboard-shortcuts-enabled');
+    }
+  });
+
+  it('disables Next Speaker for a beat after the chair uses it', () => {
+    vi.useFakeTimers();
+    const emit = vi.fn();
+    renderQueue(chairMeeting({ entries: [bobsEntry('q1')] }), chairUser, { emit } as unknown as TypedSocket);
+
+    fireEvent.click(nextSpeaker());
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(nextSpeaker()).toBeDisabled();
+    fireEvent.click(nextSpeaker());
+    expect(emit).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(nextSpeaker()).toBeEnabled();
+  });
+
+  it('disables Next Speaker for a beat after another chair advances the speaker', () => {
+    vi.useFakeTimers();
+    const emit = vi.fn();
+    const socket = { emit } as unknown as TypedSocket;
+    const { rerender } = render(
+      scene(chairMeeting({ entries: [bobsEntry('q1'), bobsEntry('q2')], current: { ...running } }), socket),
+    );
+    expect(nextSpeaker()).toBeEnabled();
+
+    rerender(
+      scene(
+        chairMeeting({
+          entries: [bobsEntry('q2')],
+          current: { ...running, speaker: speakerOf(bobsEntry('q1')) },
+          operational: { lastAdvancementBy: 'github:bob' },
+        }),
+        socket,
+      ),
+    );
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+    expect(nextSpeaker()).toBeDisabled();
+    fireEvent.click(nextSpeaker());
+    expect(emit).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(nextSpeaker()).toBeEnabled();
+  });
+
+  it('disables Next Speaker for a beat when the next-up entry is deleted', () => {
+    vi.useFakeTimers();
+    const emit = vi.fn();
+    const socket = { emit } as unknown as TypedSocket;
+    const { rerender } = render(scene(chairMeeting({ entries: [bobsEntry('q1'), bobsEntry('q2')] }), socket));
+    expect(nextSpeaker()).toBeEnabled();
+
+    rerender(scene(chairMeeting({ entries: [bobsEntry('q2')] }), socket));
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+    expect(nextSpeaker()).toBeDisabled();
+    fireEvent.click(nextSpeaker());
+    expect(emit).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(nextSpeaker()).toBeEnabled();
+  });
+
+  // -- Queue menu --
+
+  it('collects Close Queue, Copy Queue, and Restore Queue in a Queue menu', () => {
+    renderQueue(chairMeeting({ entries: [bobsEntry('q1')] }), chairUser);
+    const trigger = within(dock()).getByRole('button', { name: 'Queue: open' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    const menu = screen.getByRole('menu', { name: 'Queue' });
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Close Queue', 'Copy Queue', 'Restore Queue']);
+    for (const item of within(menu).getAllByRole('menuitem')) expect(item).toBeEnabled();
+  });
+
+  it('says when the queue is closed, and reopens it from the menu', () => {
+    const emit = vi.fn();
+    renderQueue(chairMeeting({ closed: true }), chairUser, { emit } as unknown as TypedSocket);
+    const trigger = within(dock()).getByRole('button', { name: 'Queue: closed' });
+
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open Queue' }));
+
+    expect(emit).toHaveBeenCalledWith('queue:setClosed', { closed: false });
+    expect(screen.queryByRole('menu', { name: 'Queue' })).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('copies the queue and confirms it above the menu button once the menu has closed', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    renderQueue(chairMeeting({ entries: [bobsEntry('q1')] }), chairUser);
+
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Queue: open' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Copy Queue' }));
+    });
+
+    expect(writeText).toHaveBeenCalledWith('New Topic: Topic q1 (bob)');
+    expect(screen.queryByRole('menu', { name: 'Queue' })).not.toBeInTheDocument();
+    // By text: dnd-kit keeps a live region of its own with the same role.
+    expect(screen.getByText('Copied').closest('[popover]')).toHaveAttribute('role', 'status');
+  });
+
+  it('opens the restore panel with its textarea focused, and closes it with its own Cancel', () => {
+    renderQueue(chairMeeting(), chairUser);
+
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Queue: open' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Restore Queue' }));
+
+    expect(screen.queryByRole('menu', { name: 'Queue' })).not.toBeInTheDocument();
+    const textarea = screen.getByLabelText(/Paste queue items/);
+    expect(textarea).toHaveFocus();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByLabelText(/Paste queue items/)).not.toBeInTheDocument();
+  });
+
+  it('disables the Queue menu items that are unavailable, saying why', () => {
+    renderQueue(chairMeeting({ current: currentOf() }), chairUser);
+
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Queue' }));
+    const item = (name: string) => screen.getByRole('menuitem', { name });
+    expect(item('Close Queue')).toBeDisabled();
+    expect(item('Close Queue')).toHaveAttribute('title', 'The meeting has not started');
+    expect(item('Copy Queue')).toBeDisabled();
+    expect(item('Copy Queue')).toHaveAttribute('title', 'The queue is empty');
+    expect(item('Restore Queue')).toBeDisabled();
+    expect(item('Restore Queue')).toHaveAttribute('title', 'The meeting has not started');
   });
 });
