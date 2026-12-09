@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import type { MeetingState, User } from '@tcq/shared';
 import { MS_PER_MINUTE } from '@tcq/shared';
 import { QueuePanel } from './QueuePanel.js';
@@ -92,8 +92,8 @@ describe('Presentation mode', () => {
         ),
       );
 
-      const btn = screen.getByText('Start Meeting');
-      expect(btn.className).toContain('presentation-hidden');
+      const btn = screen.getByRole('button', { name: 'Start Meeting' });
+      expect(btn.closest('.presentation-hidden')).not.toBeNull();
     });
 
     it('hides Next Agenda Item button', () => {
@@ -116,8 +116,8 @@ describe('Presentation mode', () => {
         ),
       );
 
-      const btn = screen.getByText('Next Agenda Item');
-      expect(btn.className).toContain('presentation-hidden');
+      const btn = screen.getByRole('button', { name: 'Next Agenda Item' });
+      expect(btn.closest('.presentation-hidden')).not.toBeNull();
     });
 
     it('hides Next Speaker button', () => {
@@ -147,8 +147,8 @@ describe('Presentation mode', () => {
         ),
       );
 
-      const btn = screen.getByText('Next Speaker');
-      expect(btn.className).toContain('presentation-hidden');
+      const btn = screen.getByRole('button', { name: 'Next Speaker' });
+      expect(btn.closest('.presentation-hidden')).not.toBeNull();
     });
 
     it('hides drag handles on queue entries', () => {
@@ -228,8 +228,9 @@ describe('Presentation mode', () => {
         ),
       );
 
-      expect(screen.getByText('Visible topic')).toBeInTheDocument();
-      expect(screen.getByText('Bob')).toBeInTheDocument();
+      const queued = screen.getByRole('list', { name: 'Queued speakers' });
+      expect(within(queued).getByText('Visible topic')).toBeInTheDocument();
+      expect(within(queued).getByText('Bob')).toBeInTheDocument();
     });
 
     it('keeps the type headers visible above queue entries', () => {

@@ -355,13 +355,15 @@ abbr {
  * animation into/out of the top layer — same `@starting-style` for entry +
  * `allow-discrete` for a layered exit as `.tcq-dialog`.
  *
- * Anchored bottom-right; each toast is translated up by `--toast-offset` (set
- * inline from JS-measured heights) to stack the queue.
+ * Anchored bottom-right, above the chair dock while it is showing (it
+ * publishes its height as `--tcq-dock-height`; see ChairDock); each toast is
+ * translated up by `--toast-offset` (set inline from JS-measured heights) to
+ * stack the queue.
  */
 .tcq-toast {
   position: fixed;
   right: 1rem;
-  bottom: 1rem;
+  bottom: calc(1rem + var(--tcq-dock-height, 0px));
 
   /* Closed / exit state — the :popover-open rules transition back to this. */
   opacity: 0;

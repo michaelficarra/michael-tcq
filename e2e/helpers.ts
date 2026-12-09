@@ -219,6 +219,34 @@ export async function addQueueEntry(
   }
 }
 
+/** The chair dock, where every chair action on the Queue tab lives. */
+export function chairDock(page: Page): Locator {
+  return page.getByRole('region', { name: 'Chair controls' });
+}
+
+/**
+ * Open the chair dock's Queue menu (Close / Open Queue, Copy Queue, Restore
+ * Queue) and return it.
+ */
+export async function openQueueMenu(page: Page): Promise<Locator> {
+  await chairDock(page)
+    .getByRole('button', { name: /^Queue\b/ })
+    .click();
+  const menu = page.getByRole('menu', { name: 'Queue' });
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** Choose `item` from the chair dock's Queue menu. */
+export async function chooseFromQueueMenu(
+  page: Page,
+  item: 'Close Queue' | 'Open Queue' | 'Copy Queue' | 'Restore Queue',
+): Promise<void> {
+  const menu = await openQueueMenu(page);
+  await menu.getByRole('menuitem', { name: item }).click();
+  await expect(menu).toBeHidden();
+}
+
 /**
  * Choose `action` from the ⋯ menu of the queue entry `item` (a row of the
  * "Queued speakers" list): "Edit", "Delete", or, for a chair, the name of

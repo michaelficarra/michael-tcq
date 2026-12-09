@@ -7,6 +7,7 @@ import {
   addAgendaItem,
   startMeeting,
   addQueueEntry,
+  chairDock,
 } from './helpers.js';
 import { installFullscreenMock, triggerFullscreenExit } from './mocks.js';
 
@@ -29,15 +30,18 @@ test.describe('Presentation Mode', () => {
     await addAgendaItem(page, 'Item', 'admin');
     await startMeeting(page);
 
-    // Sanity: NavBar is visible (the "Open menu" hamburger lives in it).
+    // Sanity: NavBar is visible (the "Open menu" hamburger lives in it), as
+    // is the chair dock.
     await expect(page.getByLabel('Open menu')).toBeVisible();
+    await expect(chairDock(page)).toBeVisible();
 
     await page.locator('body').press('f');
 
     // In presentation mode the NavBar is not rendered.
     await expect(page.getByLabel('Open menu')).not.toBeVisible();
-    // The agenda-item section's chair action (Next Agenda Item / Conclude
-    // meeting) is wrapped in `presentation-hidden`.
+    // The chair dock, with every chair action (Next Speaker, Next Agenda
+    // Item / Conclude meeting, …), is `presentation-hidden`.
+    await expect(chairDock(page)).not.toBeVisible();
     await expect(page.getByRole('button', { name: /^(Next Agenda Item|Conclude meeting)$/ })).not.toBeVisible();
     // Queue entry-type buttons are inside `<SpeakerControls>` which is also
     // `presentation-hidden`.

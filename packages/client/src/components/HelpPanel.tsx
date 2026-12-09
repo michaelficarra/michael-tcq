@@ -244,7 +244,8 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
 
           <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Running the Meeting</h4>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
-            Switch to the <strong>Queue</strong> tab to run the meeting:
+            Switch to the <strong>Queue</strong> tab to run the meeting. Every chair action is in the dock along the
+            bottom of the tab, which stays in place however long the queue grows:
           </p>
           <ol className="text-sm text-stone-600 dark:text-stone-400 ml-4 mb-3 space-y-1 list-decimal">
             <li>
@@ -252,8 +253,8 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
               any, becomes the current speaker; if the item has no presenters, the floor is left open.
             </li>
             <li>
-              As participants enter the queue, click <strong>Next Speaker</strong> to advance through them. The queue
-              automatically orders entries by priority.
+              As participants enter the queue, click <strong>Next Speaker</strong> to advance through them. Beside it,
+              the dock shows who it will call next. The queue automatically orders entries by priority.
             </li>
             <li>
               When discussion on an item is complete, click <strong>Next Agenda Item</strong> to move on. A confirmation
@@ -290,13 +291,13 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
 
           <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Copy and Restore Queue</h4>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
-            Next to the "Speaker Queue" heading, you'll find <strong>Copy Queue</strong> and{' '}
-            <strong>Restore Queue</strong> buttons.
+            The <strong>Queue</strong> menu in the dock holds <strong>Copy Queue</strong> and{' '}
+            <strong>Restore Queue</strong>.
           </p>
           <ul className="text-sm text-stone-600 dark:text-stone-400 ml-4 mb-3 space-y-1 list-disc">
             <li>
               <strong>Copy Queue</strong> copies the queue to your clipboard in a text format (one entry per line,
-              including the author's username), and shows a brief confirmation above the button.
+              including the author's username), and shows a brief confirmation above the menu's button.
             </li>
             <li>
               <strong>Restore Queue</strong> lets you paste entries in the same format to bulk-add them. Entries that
@@ -306,8 +307,8 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
 
           <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Closing the Queue</h4>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
-            Use the <strong>Close Queue</strong> button in the Speaker Queue header to prevent participants from adding
-            new entries. When the queue is closed:
+            Use <strong>Close Queue</strong> in the dock's <strong>Queue</strong> menu to prevent participants from
+            adding new entries. The menu's button says whether the queue is open or closed. When the queue is closed:
           </p>
           <ul className="text-sm text-stone-600 dark:text-stone-400 ml-4 mb-2 space-y-1 list-disc">
             <li>
@@ -324,7 +325,7 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
           </ul>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
             The queue is closed by default before the meeting starts. It automatically reopens when advancing to a new
-            agenda item. Click <strong>Open Queue</strong> to reopen it manually at any time.
+            agenda item. Choose <strong>Open Queue</strong> from the same menu to reopen it manually at any time.
           </p>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
             Separately, while no agenda item is current — before the meeting has started, and after it has concluded — a{' '}
@@ -338,7 +339,7 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">To gauge the room's sentiment on a topic:</p>
           <ol className="text-sm text-stone-600 dark:text-stone-400 ml-4 mb-3 space-y-1 list-decimal">
             <li>
-              Click <strong>Create Poll</strong> in the agenda item section.
+              Click <strong>Create Poll</strong> in the dock.
             </li>
             <li>
               A setup form appears where you can optionally enter a topic for the poll. It includes default response

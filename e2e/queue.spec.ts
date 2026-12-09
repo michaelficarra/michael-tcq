@@ -13,6 +13,9 @@ import {
   dragAndDrop,
   entryAction,
   openSecondContext,
+  chairDock,
+  openQueueMenu,
+  chooseFromQueueMenu,
 } from './helpers.js';
 import { installClipboardMock, getClipboard } from './mocks.js';
 
@@ -367,7 +370,7 @@ test.describe('EOM Entries', () => {
     await addQueueEntry(page, 'New Topic', '<end> +1 support </end>');
     await expect(queueSection(page, 'Speaker Queue').getByTitle(/end of message/i)).toBeVisible();
 
-    await page.getByRole('button', { name: 'Copy Queue' }).click();
+    await chooseFromQueueMenu(page, 'Copy Queue');
     await expect(page.getByText('Copied')).toBeVisible();
 
     expect((await getClipboard(page)).at(-1)!).toMatch(/^New Topic: \+1 support \(EOM\) \(.+\)$/m);
@@ -522,25 +525,30 @@ test.describe('Copy and Restore Queue', () => {
     await setupStartedMeeting(page);
   });
 
-  test('"Copy Queue" button appears when queue has entries (chair only)', async ({ page }) => {
-    // Initially no Copy Queue button (queue is empty)
-    await expect(page.getByRole('button', { name: 'Copy Queue' })).not.toBeVisible();
+  test('"Copy Queue" is available once the queue has entries', async ({ page }) => {
+    // Disabled while the queue is empty, saying why.
+    let item = (await openQueueMenu(page)).getByRole('menuitem', { name: 'Copy Queue' });
+    await expect(item).toBeDisabled();
+    await expect(item).toHaveAttribute('title', 'The queue is empty');
+    await page.keyboard.press('Escape');
 
-    // Add an entry
     await addQueueEntry(page, 'New Topic', 'Copy test');
 
-    // Now the button should appear
-    await expect(page.getByRole('button', { name: 'Copy Queue' })).toBeVisible();
+    item = (await openQueueMenu(page)).getByRole('menuitem', { name: 'Copy Queue' });
+    await expect(item).toBeEnabled();
   });
 
-  test('"Restore Queue" button opens a textarea for pasting entries', async ({ page }) => {
-    await page.getByRole('button', { name: 'Restore Queue' }).click();
+  test('"Restore Queue" opens a focused textarea for pasting entries, which Cancel closes', async ({ page }) => {
+    await chooseFromQueueMenu(page, 'Restore Queue');
 
-    await expect(page.getByLabel(/Paste queue items/)).toBeVisible();
+    const textarea = page.getByLabel(/Paste queue items/);
+    await expect(textarea).toBeFocused();
+    await queueSection(page, 'Speaker Queue').getByRole('button', { name: 'Cancel' }).click();
+    await expect(textarea).not.toBeVisible();
   });
 
   test('restoring queue entries from pasted text', async ({ page }) => {
-    await page.getByRole('button', { name: 'Restore Queue' }).click();
+    await chooseFromQueueMenu(page, 'Restore Queue');
 
     const textarea = page.getByLabel(/Paste queue items/);
     await textarea.fill('New Topic: Restored topic\nClarifying Question: Restored question');
@@ -555,7 +563,7 @@ test.describe('Copy and Restore Queue', () => {
   });
 
   test('restoring entries on behalf of their authors closes the paste once accepted', async ({ page }) => {
-    await page.getByRole('button', { name: 'Restore Queue' }).click();
+    await chooseFromQueueMenu(page, 'Restore Queue');
 
     await page.getByLabel(/Paste queue items/).fill('New Topic: Theirs (littledan)\nNew Topic: Mine');
     await page.getByRole('button', { name: 'Add to Queue' }).click();
@@ -584,7 +592,9 @@ test.describe('Copy Queue confirmation', () => {
   test('"Copy Queue" copies the queue text and shows a self-dismissing confirmation', async ({ page }) => {
     await addQueueEntry(page, 'New Topic', 'Copy test');
 
-    await page.getByRole('button', { name: 'Copy Queue' }).click();
+    // The menu closes as the item is chosen; the confirmation outlives it,
+    // shown above the menu's button.
+    await chooseFromQueueMenu(page, 'Copy Queue');
 
     // A brief "Copied" tooltip confirms the write happened.
     await expect(page.getByText('Copied')).toBeVisible();
@@ -762,7 +772,7 @@ test.describe('Queue Close / Open', () => {
     // Switch back to chair and start the meeting
     await switchUser(page, 'admin');
     await goToQueueTab(page);
-    await page.getByRole('button', { name: 'Start Meeting' }).click();
+    await chairDock(page).getByRole('button', { name: 'Start Meeting' }).click();
 
     // Switch to non-chair — buttons should be enabled after start
     await switchUser(page, 'bob');
@@ -774,21 +784,23 @@ test.describe('Queue Close / Open', () => {
 
   test('chair can close and reopen the queue', async ({ page }) => {
     await setupStartedMeeting(page);
+    const dock = chairDock(page);
 
-    // Close the queue
-    await page.getByRole('button', { name: 'Close Queue' }).click();
-    await expect(page.getByRole('button', { name: 'Open Queue' })).toBeVisible();
+    // Close the queue; the menu's button says so.
+    await chooseFromQueueMenu(page, 'Close Queue');
+    await expect(dock.getByRole('button', { name: 'Queue: closed' })).toBeVisible();
 
     // Reopen the queue
-    await page.getByRole('button', { name: 'Open Queue' }).click();
-    await expect(page.getByRole('button', { name: 'Close Queue' })).toBeVisible();
+    await chooseFromQueueMenu(page, 'Open Queue');
+    await expect(dock.getByRole('button', { name: 'Queue: open' })).toBeVisible();
   });
 
   test('non-chair sees disabled buttons when queue is closed', async ({ page }) => {
     await setupStartedMeeting(page);
 
     // Close the queue as chair
-    await page.getByRole('button', { name: 'Close Queue' }).click();
+    await chooseFromQueueMenu(page, 'Close Queue');
+    await expect(chairDock(page).getByRole('button', { name: 'Queue: closed' })).toBeVisible();
 
     // Switch to a non-chair user
     await switchUser(page, 'bob');
@@ -801,7 +813,8 @@ test.describe('Queue Close / Open', () => {
     // Switch back to chair and reopen
     await switchUser(page, 'admin');
     await goToQueueTab(page);
-    await page.getByRole('button', { name: 'Open Queue' }).click();
+    await chooseFromQueueMenu(page, 'Open Queue');
+    await expect(chairDock(page).getByRole('button', { name: 'Queue: open' })).toBeVisible();
 
     // Switch back to non-chair — buttons should be enabled
     await switchUser(page, 'bob');
@@ -818,14 +831,14 @@ test.describe('Queue Close / Open', () => {
     await startMeeting(page);
 
     // Close the queue
-    await page.getByRole('button', { name: 'Close Queue' }).click();
-    await expect(page.getByRole('button', { name: 'Open Queue' })).toBeVisible();
+    await chooseFromQueueMenu(page, 'Close Queue');
+    await expect(chairDock(page).getByRole('button', { name: 'Queue: closed' })).toBeVisible();
 
     // Advance to next agenda item
     await advanceAgenda(page);
 
     // Queue should be reopened
-    await expect(page.getByRole('button', { name: 'Close Queue' })).toBeVisible();
+    await expect(chairDock(page).getByRole('button', { name: 'Queue: open' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'New Topic' })).toBeEnabled();
   });
 
@@ -833,8 +846,8 @@ test.describe('Queue Close / Open', () => {
     await setupStartedMeeting(page);
 
     // Chair closes the queue
-    await page.getByRole('button', { name: 'Close Queue' }).click();
-    await expect(page.getByRole('button', { name: 'Open Queue' })).toBeVisible();
+    await chooseFromQueueMenu(page, 'Close Queue');
+    await expect(chairDock(page).getByRole('button', { name: 'Queue: closed' })).toBeVisible();
 
     // Switch to a non-chair user
     await switchUser(page, 'bob');
@@ -885,10 +898,13 @@ test.describe('Point of Order only when no agenda item is current', () => {
     await expect(page.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
     await expect(page.getByText('The meeting has not started. You can still raise a Point of Order.')).toBeVisible();
 
-    // Open Queue is not offered before the meeting starts, so the queue-closed
-    // default can't be lifted to work around the rule — the pre-start hole
-    // reported in #54.
-    await expect(page.getByRole('button', { name: 'Open Queue' })).not.toBeVisible();
+    // Opening and closing the queue is disabled before the meeting starts, so
+    // the queue-closed default can't be lifted to work around the rule — the
+    // pre-start hole reported in #54.
+    const toggle = (await openQueueMenu(page)).getByRole('menuitem', { name: /^(Open|Close) Queue$/ });
+    await expect(toggle).toBeDisabled();
+    await expect(toggle).toHaveAttribute('title', 'The meeting has not started');
+    await page.keyboard.press('Escape');
 
     // The `n` shortcut is a no-op too, so the buttons aren't the only guard.
     await page.locator('body').press('n');
@@ -913,10 +929,14 @@ test.describe('Point of Order only when no agenda item is current', () => {
     await goToQueueTab(page);
 
     // A restored queue only makes sense against the item it was captured from.
-    await expect(page.getByRole('button', { name: 'Restore Queue' })).not.toBeVisible();
+    let restore = (await openQueueMenu(page)).getByRole('menuitem', { name: 'Restore Queue' });
+    await expect(restore).toBeDisabled();
+    await expect(restore).toHaveAttribute('title', 'The meeting has not started');
+    await page.keyboard.press('Escape');
 
-    await page.getByRole('button', { name: 'Start Meeting' }).click();
-    await expect(page.getByRole('button', { name: 'Restore Queue' })).toBeVisible();
+    await chairDock(page).getByRole('button', { name: 'Start Meeting' }).click();
+    restore = (await openQueueMenu(page)).getByRole('menuitem', { name: 'Restore Queue' });
+    await expect(restore).toBeEnabled();
   });
 
   test('the rule applies again once the meeting has concluded', async ({ page }) => {
@@ -932,7 +952,9 @@ test.describe('Point of Order only when no agenda item is current', () => {
     await expect(page.getByRole('button', { name: 'New Topic' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
     await expect(page.getByText('The meeting has concluded. You can still raise a Point of Order.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Restore Queue' })).not.toBeVisible();
+    const restore = (await openQueueMenu(page)).getByRole('menuitem', { name: 'Restore Queue' });
+    await expect(restore).toBeDisabled();
+    await expect(restore).toHaveAttribute('title', 'The meeting has concluded');
   });
 });
 
@@ -1156,5 +1178,52 @@ test.describe('Cancel edit on existing entry', () => {
     // The entry should still be present.
     await expect(page.getByText('Saved entry')).toBeVisible();
     await expect(page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem')).toHaveCount(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Chair dock
+// ---------------------------------------------------------------------------
+
+test.describe('Chair dock', () => {
+  test.beforeEach(async ({ page }) => {
+    await setupStartedMeeting(page);
+  });
+
+  test('stays on screen while a long queue scrolls, without covering any of it', async ({ page }) => {
+    await chooseFromQueueMenu(page, 'Restore Queue');
+    await page
+      .getByLabel(/Paste queue items/)
+      .fill(Array.from({ length: 15 }, (_, i) => `New Topic: Long queue ${i + 1}`).join('\n'));
+    await page.getByRole('button', { name: 'Add to Queue' }).click();
+    const rows = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+    await expect(rows).toHaveCount(15);
+
+    const dock = chairDock(page);
+    const viewportHeight = page.viewportSize()!.height;
+    await expect(dock).toBeInViewport();
+    const dockBox = (await dock.boundingBox())!;
+    expect(dockBox.y + dockBox.height).toBeCloseTo(viewportHeight, 0);
+
+    // Scrolled to the end of the queue, the last row sits wholly above the
+    // dock, which hasn't moved.
+    await rows.last().scrollIntoViewIfNeeded();
+    const lastBox = (await rows.last().boundingBox())!;
+    expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(dockBox.y);
+    expect((await dock.boundingBox())!.y).toBeCloseTo(dockBox.y, 0);
+  });
+
+  test('Next Speaker says whom it will call', async ({ page }) => {
+    const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next Speaker' });
+    // Only the presenter's introduction is under way, so advancing ends it.
+    await expect(nextSpeaker).toHaveAccessibleDescription('Ends the current turn');
+
+    await addQueueEntry(page, 'New Topic', 'First up');
+    await expect(nextSpeaker).toHaveAccessibleDescription('Up next: Admin');
+    await expect(chairDock(page)).toContainText('Admin');
+
+    await nextSpeaker.click();
+    await expect(queueSection(page, 'Speaking')).toContainText('First up');
+    await expect(nextSpeaker).toHaveAccessibleDescription('Ends the current turn');
   });
 });

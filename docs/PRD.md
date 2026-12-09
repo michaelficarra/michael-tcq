@@ -126,20 +126,20 @@ If a user navigates to a non-existent meeting, a clear error page is shown with 
 
 1. A chair creates a meeting and shares the meeting ID with participants.
 2. Participants join.
-3. The chair clicks **Start Meeting** to advance to the first agenda item; its first presenter, if any, becomes the current speaker (see **Agenda → Presenters**).
+3. The chair clicks **Start Meeting** in the chair dock (see **Queue → Chair Dock**) to advance to the first agenda item; its first presenter, if any, becomes the current speaker (see **Agenda → Presenters**).
 4. Participants enter the queue to discuss the item.
 5. The chair advances through the queue.
 6. When discussion on an agenda item is complete, the chair clicks **Next Agenda Item**. A confirmation dialogue always opens (regardless of queue state) so the chair can record a free-form conclusion for the outgoing item; if entries remain in the queue, the dialogue also warns that they will be cleared and shows the entry count. The conclusion textarea is focused automatically when the dialogue opens, and Ctrl/Cmd+Enter inside it submits the dialogue (equivalent to clicking **Advance**) so chairs can advance without leaving the keyboard. On confirming, the next item's first presenter (if any) becomes the current speaker (see **Agenda → Presenters**), the queue and current topic are cleared, the conclusion is saved on the outgoing item, and a snapshot of the conclusion appears in the meeting log for that "Finished" entry. On the final agenda item the advance button instead concludes the meeting: confirming advances past the final item so a conclusion can still be recorded for it, and the meeting enters a "concluded" state — no current agenda item, but distinct from the pre-start state. The queue view shows "Meeting concluded — add a new agenda item to continue." Adding a new agenda item while in the concluded state auto-activates it (no separate Start Meeting click needed); adding a session header does not — sessions are never the current item.
 7. This repeats until the agenda is exhausted.
 
-Before the meeting is started, the queue view displays "Waiting for the meeting to start..." with a **Start Meeting** button (visible to chairs), and only Points of Order can be added to the queue (see **Queue → Point of Order Only When No Agenda Item Is Current**). On every agenda item the chair sees an advance button; it reads **Next Agenda Item** when more items remain and **Conclude meeting** when on the final item.
+Before the meeting is started, the queue view displays "Waiting for the meeting to start...", chairs see a **Start Meeting** button in the chair dock, and only Points of Order can be added to the queue (see **Queue → Point of Order Only When No Agenda Item Is Current**). On every agenda item the chair dock holds an advance button instead; it reads **Next Agenda Item** when more items remain and **Conclude meeting** when on the final item.
 
 ## Navigation
 
 The meeting view has four tabs:
 
 - **Agenda** — displays the chairs list, the ordered list of agenda items with management controls for chairs, and the new agenda item form.
-- **Queue** — displays the current agenda item (with poll controls), current topic, current speaker (with Next Speaker button), speaker entry controls, and the speaker queue.
+- **Queue** — displays the current agenda item (with a **Request Poll** button for participants), current topic, current speaker, speaker entry controls, and the speaker queue, and for chairs, the chair dock with every chair action (see **Queue → Chair Dock**).
 - **Log** — displays a reverse-chronological timeline of meeting events (agenda changes, speaker topics, polls).
 - **Help** — explains how to use TCQ, with separate participant and chair sections. The participant section covers joining a meeting, reading the agenda, the speaker queue and its entry types, polls, the meeting log and export, presentation mode, and keyboard shortcuts. The chair section adds: creating a meeting, managing chairs and agenda items (including agenda import and grouping items into sessions), running the meeting (Start Meeting, Next Speaker, Next Agenda Item), copying and restoring the queue, closing and reopening the queue, and running polls. The chair section is shown to chairs in a meeting and to everyone on the home page.
 
@@ -356,7 +356,7 @@ New Topic, Clarifying Question, and Reply all presuppose an agenda item under di
 
 Unlike the queue open / close rule below, this restriction has **no chair exemption** — the reason is that there is nothing to discuss, not that permission is being withheld. It applies to chairs and participants alike. Its message takes precedence over the closed-queue message when both would apply.
 
-The chair-only **Restore Queue** feature is likewise unavailable in these states — its button is hidden (alongside **Close Queue** / **Open Queue**, which is already hidden when no item is current) and the server rejects restore adds, including Points of Order. A restored queue only makes sense against the agenda item it was captured from.
+The chair-only **Restore Queue** feature is likewise unavailable in these states — it is disabled in the chair dock's Queue menu (as is **Close Queue** / **Open Queue**, which is unavailable whenever no item is current) and the server rejects restore adds, including Points of Order. A restored queue only makes sense against the agenda item it was captured from.
 
 In these states the non-Point-of-Order entry type buttons are disabled and a message is shown reading "The meeting has not started. You can still raise a Point of Order." before the meeting starts, or "The meeting has concluded. You can still raise a Point of Order." once it has concluded. The corresponding keyboard shortcuts (`n`, `c`, `r`) are no-ops; `p` remains active. A chair cannot circumvent the rule by changing an existing Point of Order entry's type — such a change is rejected.
 
@@ -364,7 +364,7 @@ In these states the non-Point-of-Order entry type buttons are disabled and a mes
 
 The queue can be open or closed. When the queue is closed, non-chair participants cannot add new New Topic, Reply, or Clarifying Question entries — those entry type buttons are disabled and a "The queue is closed. You can still raise a Point of Order." message is shown. Point of Order entries remain available to all participants even when the queue is closed, because they are procedural interruptions that must never be suppressed. Chairs can still add any entry type when the queue is closed (e.g. via Restore Queue or on behalf of others).
 
-The queue is closed by default when a meeting is created; before the meeting starts this is belt-and-braces, since the stricter rule above already limits everyone to Points of Order. When a chair advances to a new agenda item, the queue is automatically reopened, even if a chair had manually closed it during the previous item. Chairs can manually close and reopen the queue at any time via the **Close Queue** / **Open Queue** button in the Speaker Queue section header. Keyboard shortcuts for adding queue entries are also blocked for non-chairs when the queue is closed, with the exception of `p` (Point of Order), which remains active.
+The queue is closed by default when a meeting is created; before the meeting starts this is belt-and-braces, since the stricter rule above already limits everyone to Points of Order. When a chair advances to a new agenda item, the queue is automatically reopened, even if a chair had manually closed it during the previous item. Chairs can manually close and reopen the queue at any time via **Close Queue** / **Open Queue** in the chair dock's Queue menu, whose button says whether the queue is open or closed. Keyboard shortcuts for adding queue entries are also blocked for non-chairs when the queue is closed, with the exception of `p` (Point of Order), which remains active.
 
 ### Entering the Queue
 
@@ -436,13 +436,24 @@ Each queue entry shows:
 
 The user's own queue entries are visually distinguished with a coloured left border. Chairs see a drag handle (⠿) to the left of each entry for reordering. Participants see a drag handle on their own entries. The actions button opens a menu of **Edit** (see **Queue Editing**), the types the entry can be changed to (chairs only, see **Changing an Entry's Type**), and **Delete**. Chairs can act on all entries, participants on their own entries only. The menu opens below its button, aligned with its right edge, and is kept inside the window.
 
+### Chair Dock
+
+Chairs see every chair action on the Queue tab in a dock along the bottom of the tab. The rest of the tab scrolls above it, so the dock stays in reach however long the queue grows, and it never covers any of the queue. Its controls are ordered by how often a chair uses them:
+
+- **Next Speaker** (see **Queue Advancement**) is the most prominent control on the tab, and shows its keyboard shortcut, `s`, as a keycap (see **Keyboard Shortcuts**). Beside it is a preview of what it will do: the name of the person at the head of the queue, "Ends the current turn" when only the current speaker remains, or "The queue is empty" when nobody is speaking or queued, in which case the button is disabled.
+- The agenda step: **Start Meeting** before the meeting starts, once the agenda has an item; **Next Agenda Item** or **Conclude meeting** while an item is current (see **Meetings → Meeting Flow**); nothing once the meeting has concluded.
+- **Create Poll**, while an agenda item is current and no poll is running (see **Polls**).
+- A **Queue** menu holding **Close Queue** / **Open Queue**, **Copy Queue**, and **Restore Queue** (see **Queue Open / Close** and **Copy and Restore Queue**). Its button reads "Queue: open" or "Queue: closed" while an agenda item is current, and "Queue" otherwise, and is highlighted while the queue is closed. Items that can't be used at the moment are shown disabled, with the reason on hover, such as "The queue is empty" for Copy Queue. The menu opens upwards; clicking outside it or pressing Esc dismisses it.
+
+On narrow screens the dock wraps onto more rows. It is hidden in presentation mode. Toasts and the connection status indicator sit above the dock while it is shown.
+
 ### Queue Advancement
 
 - **Next Speaker** (chair action) — the first person in the queue becomes the current speaker; their entry is removed from the queue.
 - If the queue is empty when advancement occurs, the current speaker is cleared.
 - If a chair's view of the current speaker or current agenda item is out of date when the **Next Speaker** or **Next Agenda Item** action reaches the server (for example, another chair has just advanced), the action is rejected to prevent conflicts.
 - Both the **Next Speaker** and **Next Agenda Item** actions are debounced to ignore rapid repeated activations. After a change triggered by another user is received from the server, the action enters a brief cooldown during which it is disabled (visually greyed out and non-interactive), preventing accidental double-advancement.
-- When the pending poll requests shown above the queue change by another user's hand, every interactive element on the Queue tab, **Next Speaker** included, is disabled for the same brief cooldown (see **Polls → Poll Requests**).
+- When the pending poll requests shown above the queue change by another user's hand, every interactive element on the Queue tab, the chair dock and its Queue menu included, is disabled for the same brief cooldown (see **Polls → Poll Requests**).
 - The **Next Speaker** action additionally enters the same cooldown when the entry that was next-up is deleted out of the queue (for example, its owner removes it just as the chair is about to advance). This prevents the chair from accidentally advancing past the intended speaker to whoever shifts into first place. Reordering the queue or inserting a new entry ahead of the next-up one does not trigger the cooldown — only deletion of the next-up entry does.
 
 ### Queue Reordering
@@ -479,13 +490,13 @@ Clarifying Question: How does this work? (bob)
 
 An EOM entry's topic ends with "(EOM)", as in `New Topic: +1 for Stage 1 (EOM) (carol)` (see **EOM Entries**).
 
-Activating **Copy Queue** shows a brief confirmation (a small "Copied" tooltip) just above the button, which disappears on its own after a moment; if the clipboard write is denied, the confirmation instead reads "Copy failed". The same confirmation behaviour applies to every copy-to-clipboard button (see **Polls → Copy Results**).
+Activating **Copy Queue** shows a brief confirmation (a small "Copied" tooltip) just above the Queue menu's button, which disappears on its own after a moment; if the clipboard write is denied, the confirmation instead reads "Copy failed". The same confirmation behaviour applies to every copy-to-clipboard control, shown above the control itself where it stays on screen (see **Polls → Copy Results**).
 
-Chairs can also restore a queue by pasting entries in this format. When a line includes a trailing `(reference)`, the entry is added on behalf of that user, preserving the original author. The reference is whatever Copy emitted: a GitHub handle for GitHub users, or a provider-qualified `provider:accountId` (e.g. `google:1234…`) for users without a handle (Google, Microsoft, ORCID). It is resolved against known meeting participants (chairs, existing queue entries, agenda presenters) and the server's known-users cache; an unresolvable reference creates a placeholder user. A trailing `(EOM)` or `(end of message)` is an EOM marker, not a reference, so `New Topic: +1 (EOM)` restores as the chair's own EOM entry. Non-chairs cannot add entries on behalf of other users.
+Chairs can also restore a queue by pasting entries in this format into the box that **Restore Queue** opens above the queue, focused and ready for the paste, and choosing **Add to Queue** (or **Cancel** to close the box). When a line includes a trailing `(reference)`, the entry is added on behalf of that user, preserving the original author. The reference is whatever Copy emitted: a GitHub handle for GitHub users, or a provider-qualified `provider:accountId` (e.g. `google:1234…`) for users without a handle (Google, Microsoft, ORCID). It is resolved against known meeting participants (chairs, existing queue entries, agenda presenters) and the server's known-users cache; an unresolvable reference creates a placeholder user. A trailing `(EOM)` or `(end of message)` is an EOM marker, not a reference, so `New Topic: +1 (EOM)` restores as the chair's own EOM entry. Non-chairs cannot add entries on behalf of other users.
 
 A restore is sent to the server as one action, which is accepted or refused as a whole, and all participants see the restored entries appear at once. If the pasted queue has more entries than the queue has room for (see **Limits**), only the first entries that fit are restored, and a toast says how many were left out. A paste too large to send at once is refused with a toast asking the chair to restore it in smaller parts. The paste stays open until the server accepts the restore, so a refused restore can be corrected and retried.
 
-Restore is only offered while an agenda item is current: before the meeting starts and after it has concluded the **Restore Queue** button is hidden and restore adds are rejected (see **Queue → Point of Order Only When No Agenda Item Is Current**). Copy remains available whenever there are entries to copy.
+Restore is only offered while an agenda item is current: before the meeting starts and after it has concluded **Restore Queue** is disabled and restore adds are rejected (see **Queue → Point of Order Only When No Agenda Item Is Current**). Copy remains available whenever there are entries to copy.
 
 ### Current Speaker
 
@@ -513,7 +524,7 @@ A poll is a lightweight, real-time sentiment check that allows the chair to gaug
 
 ### Configuration (Chair Only)
 
-When a chair clicks **Poll**, a setup form appears with an optional topic/question field at the top, followed by a list of response options. Each option has an emoji and a label. The default options are a deliberately broad set, meant to be trimmed down to the ones that fit the question: a support/opposition scale centred on "Indifferent", followed by non-committal responses.
+When a chair clicks **Create Poll** in the chair dock, a setup form appears with an optional topic/question field at the top, followed by a list of response options. Each option has an emoji and a label. The default options are a deliberately broad set, meant to be trimmed down to the ones that fit the question: a support/opposition scale centred on "Indifferent", followed by non-committal responses.
 
 | Emoji | Label            |
 | ----- | ---------------- |
@@ -541,7 +552,7 @@ Chairs see a **Copy Results** button that copies a summary to the clipboard: eac
 
 ### Poll Requests
 
-Any participant can propose a poll for a chair to approve, rather than asking for one out loud. While an agenda item is current and no poll is running, non-chairs see a **Request Poll** button in the same place chairs see **Create Poll**. It opens the same setup form (topic, options, selection mode, same validation) with the heading "Request Poll" and a submit button labelled **Request Poll**; submitting sends the fully-configured proposal to the server instead of starting a poll.
+Any participant can propose a poll for a chair to approve, rather than asking for one out loud. While an agenda item is current and no poll is running, non-chairs see a **Request Poll** button beside the Agenda Item heading on the Queue tab, where chairs instead have **Create Poll** in the chair dock. It opens the same setup form (topic, options, selection mode, same validation) with the heading "Request Poll" and a submit button labelled **Request Poll**; submitting sends the fully-configured proposal to the server instead of starting a poll.
 
 Pending requests are listed in a **Poll Requests** section under the agenda item on the Queue tab (hidden in presentation mode). Each request is a compact, clickable summary line: the requester's user badge, the proposed topic on a single truncated line (or "No topic"), the proposed options' emoji, and how long ago it was requested. Clicking the summary opens the same poll setup form, pre-filled with the requested poll. Visibility is asymmetric:
 
@@ -690,7 +701,7 @@ All settings persist to `localStorage`.
 
 ## Toasts
 
-Transient, in-app messages — server-reported errors, failed actions, and edit conflicts — surface as **toasts**: small dismissible cards stacked in the bottom-right corner, above all page content. Each toast has an explicit close (×) button. Most toasts are **transient** and auto-dismiss after a few seconds (e.g. "The queue is closed", "Failed to create meeting", a rejected action from the server); the edit-conflict warning is the exception — it is **persistent** and stays until the chair dismisses it, cancels, or saves. Toasts entering and leaving animate (a slide-and-fade), respecting `prefers-reduced-motion`.
+Transient, in-app messages — server-reported errors, failed actions, and edit conflicts — surface as **toasts**: small dismissible cards stacked in the bottom-right corner (above the chair dock while it is shown), above all page content. Each toast has an explicit close (×) button. Most toasts are **transient** and auto-dismiss after a few seconds (e.g. "The queue is closed", "Failed to create meeting", a rejected action from the server); the edit-conflict warning is the exception — it is **persistent** and stays until the chair dismisses it, cancels, or saves. Toasts entering and leaving animate (a slide-and-fade), respecting `prefers-reduced-motion`.
 
 This is distinct from the browser-native **Notifications** described above (which fire at the OS level, even when the tab is in the background) and from the bottom-left connection-status indicator (see **Real-Time Updates**).
 
@@ -700,7 +711,7 @@ Pressing `f` toggles presentation mode. In presentation mode:
 
 - The browser enters fullscreen.
 - The navigation bar is hidden.
-- All interactive controls are hidden: forms, entry type buttons, drag handles, the queue entries' actions buttons, chair action buttons, and the 👍 button of any EOM entry nobody has +1'd.
+- All interactive controls are hidden: forms, entry type buttons, drag handles, the queue entries' actions buttons, the chair dock, and the 👍 button of any EOM entry nobody has +1'd.
 - The queue content and its group headers, current speaker, current topic, agenda items, poll reactions, and +1s on EOM entries remain visible.
 
 Pressing `f` again (or exiting fullscreen via the browser) returns to normal mode.
@@ -740,7 +751,7 @@ All meeting state changes are broadcast to all connected participants in real ti
 - Pending poll requests (to chairs and the requester only; see **Polls → Poll Requests**)
 - Log entries for significant meeting events
 
-A small connection status indicator is displayed in the bottom-left corner of the meeting page: green when connected to the server, red when disconnected. This helps participants know whether they are seeing live state. While connected, hovering the indicator reveals the current number of active connections to the meeting. (The bottom-right corner is occupied by the toast stack; see **Toasts**.)
+A small connection status indicator is displayed in the bottom-left corner of the meeting page (above the chair dock while it is shown): green when connected to the server, red when disconnected. This helps participants know whether they are seeing live state. While connected, hovering the indicator reveals the current number of active connections to the meeting. (The bottom-right corner is occupied by the toast stack; see **Toasts**.)
 
 If the deployed server version changes while a participant is in a meeting — for example after a redeploy — a banner appears at the top of the meeting page reading "A new version of TCQ is available. Reloading in N seconds…" with a countdown and an immediate "Reload now" button. The page reloads automatically after the countdown. The short grace period lets participants copy anything they were typing before the reload discards in-progress input. The check is scoped to the meeting page (the only surface that pins the participant to a specific server via a long-lived WebSocket); other pages reload naturally on next interaction.
 
