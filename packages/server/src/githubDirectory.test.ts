@@ -40,6 +40,7 @@ function makeSession(overrides: Partial<SessionUser> = {}): SessionUser {
 function makeMeeting(users: User[]): MeetingState {
   return {
     id: 'm1',
+    title: 'm1',
     createdAt: new Date().toISOString(),
     participantIds: [],
     users: Object.fromEntries(users.map((u) => [userKey(u), u])) as MeetingState['users'],

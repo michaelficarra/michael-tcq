@@ -44,6 +44,7 @@ function makeMeeting(): MeetingState {
 
   return {
     id: 'meeting-x',
+    title: 'meeting-x',
     createdAt: '2026-04-22T00:00:00.000Z',
     participantIds: [],
     users: { [userKey(alice)]: alice, [userKey(bob)]: bob },

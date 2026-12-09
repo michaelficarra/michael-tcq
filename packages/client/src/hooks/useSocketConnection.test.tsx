@@ -328,6 +328,43 @@ describe('useSocketConnection — connection lifecycle', () => {
     expect(h.disconnected).toBe(false);
   });
 
+  // A short network drop can fire `offline` and `online` without the
+  // WebSocket ever closing, so Socket.IO never fires `connect` again.
+  it('H.10c: a browser online event restores setConnected:true if the socket survived', () => {
+    const { result } = renderHookInProvider();
+    const h = harnesses[0];
+    act(() => {
+      h.simulateConnect();
+      window.dispatchEvent(new Event('offline'));
+    });
+    expect(result.current.state.connected).toBe(false);
+
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(result.current.state.connected).toBe(true);
+  });
+
+  it('H.10d: a browser online event leaves a dropped socket disconnected until it reconnects', () => {
+    const { result } = renderHookInProvider();
+    const h = harnesses[0];
+    act(() => {
+      h.simulateConnect();
+      window.dispatchEvent(new Event('offline'));
+      h.simulateDisconnect();
+    });
+
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(result.current.state.connected).toBe(false);
+
+    act(() => {
+      h.simulateConnect();
+    });
+    expect(result.current.state.connected).toBe(true);
+  });
+
   it('H.11: returns the socket it creates to a caller that reads nothing else', () => {
     // A caller that only provides the socket (and so re-renders for no
     // other reason) must still be handed it once the mount effect creates it.

@@ -242,6 +242,12 @@ export class MeetingManager {
         // Convert agenda items persisted with whole-minute `duration`s
         // (before items stored `durationMs`), writing the result back.
         if (upgradeAgendaDurations(meeting)) this.markDirty(meeting.id);
+        // Title meetings persisted before titles existed with their ID, as
+        // `create` titles a new meeting created without one.
+        if (!meeting.title) {
+          meeting.title = meeting.id;
+          this.markDirty(meeting.id);
+        }
         // Log entries are upgraded in memory only (append-only, read through
         // memory), reusing the meeting's key remap. We avoid expanding the
         // store with a log-rewrite path; re-running on each boot is cheap.
@@ -275,8 +281,11 @@ export class MeetingManager {
     });
   }
 
-  /** Create a new meeting with the given chairs. */
-  create(chairs: User[]): MeetingState {
+  /**
+   * Create a new meeting with the given chairs and, optionally, a title.
+   * Without one, or with an empty one, the meeting is titled with its ID.
+   */
+  create(chairs: User[], title?: string): MeetingState {
     const id = generateMeetingId((candidate) => this.meetings.has(candidate));
 
     const users: Record<string, User> = {};
@@ -296,6 +305,7 @@ export class MeetingManager {
       participantIds: [],
       users,
       chairIds,
+      title: title || id,
       agenda: [],
       queue: {
         entries: {},
@@ -748,6 +758,18 @@ export class MeetingManager {
 
     this.markDirty(meetingId);
     return true;
+  }
+
+  /**
+   * Rename the meeting. An empty title resets it to the meeting's ID.
+   * Returns the title as stored, or null if the meeting doesn't exist.
+   */
+  setTitle(meetingId: string, value: string): string | null {
+    const meeting = this.meetings.get(meetingId);
+    if (!meeting) return null;
+    meeting.title = value || meetingId;
+    this.markDirty(meetingId);
+    return meeting.title;
   }
 
   /**

@@ -16,6 +16,12 @@
 /** Agenda item names. Real TC39 agenda items reach about 470 characters. */
 export const MAX_AGENDA_ITEM_NAME_LENGTH = 2_500;
 
+/**
+ * The meeting title shown in the nav. Real titles run to about 40
+ * characters ("Ecma TC39 112th meeting, Tokyo (hybrid)").
+ */
+export const MAX_MEETING_TITLE_LENGTH = 200;
+
 /** Session header names. */
 export const MAX_SESSION_NAME_LENGTH = 300;
 

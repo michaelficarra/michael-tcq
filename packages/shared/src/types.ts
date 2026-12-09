@@ -496,6 +496,13 @@ export interface MeetingState {
    */
   deletedAt?: string;
   /**
+   * Chair-chosen plain-text name for the meeting, shown in the nav and the
+   * Share dialog. Never empty: a meeting created without a title, or renamed
+   * to an empty one, is titled with its ID. The server gives meetings
+   * persisted before titles existed their ID as they're restored.
+   */
+  title: string;
+  /**
    * Distinct UserKeys of everyone who has joined this meeting via a socket
    * connection. Unlike `users`, which accumulates anyone referenced in the
    * meeting (chairs set at creation, agenda-item presenters, queue

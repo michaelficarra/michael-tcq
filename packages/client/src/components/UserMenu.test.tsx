@@ -127,6 +127,26 @@ describe('UserMenu (logout hamburger dropdown)', () => {
     // modal's own tests cover its open behaviour.
   });
 
+  it('offers Share first only when the page provides it', () => {
+    renderWithPrefs(<UserMenu onShare={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    const items = screen.getAllByRole('menuitem');
+    expect(items.map((el) => el.textContent?.trim())).toEqual(['Share', 'Preferences', 'Report an issue', 'Log out']);
+  });
+
+  it('clicking Share closes the dropdown, focuses the hamburger, and calls onShare', () => {
+    const onShare = vi.fn();
+    renderWithPrefs(<UserMenu onShare={onShare} />);
+    const hamburger = screen.getByRole('button', { name: 'Open menu' });
+    fireEvent.click(hamburger);
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Share' }));
+
+    expect(onShare).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('menuitem', { name: 'Share' })).not.toBeInTheDocument();
+    expect(hamburger).toHaveFocus();
+  });
+
   it('clicking Preferences focuses the hamburger button, for the modal to return focus to', () => {
     renderWithPrefs(<UserMenu />);
     const hamburger = screen.getByRole('button', { name: 'Open menu' });

@@ -11,6 +11,7 @@ import { useToast } from '../contexts/ToastContext.js';
  */
 const DELTA_EVENT_TYPES = [
   'chairs:updated',
+  'meeting:titleSet',
   'agenda:added',
   'agenda:edited',
   'agenda:deleted',
@@ -99,9 +100,12 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
     function handleOffline() {
       dispatch({ type: 'setConnected', connected: false });
     }
+    // Back online, the status follows the socket again. A short drop can
+    // leave the WebSocket open, and then Socket.IO never fires `connect`
+    // to restore it; a socket that did drop stays disconnected here, and
+    // reconnects automatically, firing `connect`.
     function handleOnline() {
-      // Socket.IO will reconnect automatically; the connect event
-      // will set connected back to true.
+      dispatch({ type: 'setConnected', connected: socket.connected });
     }
     window.addEventListener('offline', handleOffline);
     window.addEventListener('online', handleOnline);
@@ -143,15 +147,15 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
       });
     }
 
-    // The server broadcasts the current socket-connection count for
-    // this meeting after each join/disconnect so the connection-status
-    // dot can show the count on hover.
     // Unversioned, audience-scoped poll-request events. The server only
     // sends these to chairs and to the requester, so they sit outside the
     // version sequence (see `PollRequestedEvent`).
     socket.on('poll:requested', (event) => dispatch({ type: 'pollRequested', event }));
     socket.on('poll:requestRemoved', (event) => dispatch({ type: 'pollRequestRemoved', event }));
 
+    // The server broadcasts the current socket-connection count for
+    // this meeting after each join/disconnect so the connection status
+    // can show the count in its tooltip.
     socket.on('activeConnections', (count) => {
       dispatch({ type: 'setActiveConnections', count });
     });

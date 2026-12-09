@@ -239,13 +239,16 @@ console.log(
 
 // --- REST setup -----------------------------------------------------------
 
-// Create the meeting with three real TC39 members as chairs.
+// Create the meeting, titled, with three real TC39 members as chairs.
 const createRes = await fetch(`${SERVER}/api/meetings`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   // Chairs are provider-neutral UserSelections; a bare GitHub handle is the
   // simplest form and resolves server-side.
-  body: JSON.stringify({ chairs: [{ handle: PEOPLE[0] }, { handle: PEOPLE[1] }, { handle: PEOPLE[2] }] }),
+  body: JSON.stringify({
+    chairs: [{ handle: PEOPLE[0] }, { handle: PEOPLE[1] }, { handle: PEOPLE[2] }],
+    title: 'TC39 112th plenary',
+  }),
 });
 if (!createRes.ok) {
   console.error(`Error creating meeting: ${createRes.status} ${await createRes.text()}`);

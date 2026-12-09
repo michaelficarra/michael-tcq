@@ -147,6 +147,7 @@ export function meetingReducer(state: MeetingContextState, action: MeetingAction
     // Versioned delta cases — apply via `applyDelta` and bump
     // `lastSeenVersion` to the delta's version.
     case 'chairs:updated':
+    case 'meeting:titleSet':
     case 'agenda:added':
     case 'agenda:edited':
     case 'agenda:deleted':

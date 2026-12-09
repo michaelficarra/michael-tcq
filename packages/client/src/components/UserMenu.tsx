@@ -2,7 +2,8 @@
  * User menu — shows either a Log Out link (real OAuth) or a clickable
  * username that opens a user-switcher input (dev mock auth mode).
  *
- * Used in both the NavBar (meeting page) and the HomePage header.
+ * Used in both the NavBar (meeting page) and the HomePage header. Only the
+ * meeting page passes `onShare`, so only its menu offers Share.
  */
 
 import { useRef, useState } from 'react';
@@ -12,11 +13,16 @@ import { usePopover } from '../hooks/usePopover.js';
 import { UserBadge } from './UserBadge.js';
 import { UserCombobox, type SelectedUser } from './UserCombobox.js';
 
-export function UserMenu() {
+interface UserMenuProps {
+  /** Opens the meeting's Share dialog. When omitted, the menu has no Share item. */
+  onShare?: () => void;
+}
+
+export function UserMenu({ onShare }: UserMenuProps) {
   const { user, mockAuth, switchUser } = useAuth();
 
   if (mockAuth && user) {
-    return <DevUserSwitcher user={user} switchUser={switchUser} />;
+    return <DevUserSwitcher user={user} switchUser={switchUser} onShare={onShare} />;
   }
 
   return (
@@ -26,21 +32,22 @@ export function UserMenu() {
           <UserBadge user={user} size={20} />
         </span>
       )}
-      <HamburgerMenu />
+      <HamburgerMenu onShare={onShare} />
     </span>
   );
 }
 
-// -- Hamburger dropdown with the Log Out action --
+// -- Hamburger dropdown --
 
 /**
  * Renders a hamburger icon button that opens a small dropdown anchored
- * beneath it. The dropdown currently holds a single Log Out link. The dropdown
- * is a native `popover="auto"`, so outside-click and Esc dismissal come from
- * the platform; we measure its `top`/`right` in JS since CSS anchor positioning
- * isn't yet in Firefox/Safari.
+ * beneath it, holding Share (on the meeting page), Preferences, Report an
+ * issue, and Log out. The dropdown is a native `popover="auto"`, so
+ * outside-click and Esc dismissal come from the platform; we measure its
+ * `top`/`right` in JS since CSS anchor positioning isn't yet in
+ * Firefox/Safari.
  */
-function HamburgerMenu() {
+function HamburgerMenu({ onShare }: UserMenuProps) {
   const { openPreferences } = usePreferences();
   // Dev (mock-auth) and production (real OAuth) get different icons: a playful
   // 🍔 emoji for local hacking, a conventional three-line SVG for real users.
@@ -53,6 +60,17 @@ function HamburgerMenu() {
   const iconRef = useRef<HTMLSpanElement | null>(null);
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
   const { popoverRef, triggerProps, consumeTriggerClick } = usePopover(open, () => setOpen(false));
+
+  /**
+   * Close the menu, then open a dialog. A modal returns focus, on closing, to
+   * whatever had it when it opened; the chosen item closes with the menu, so
+   * focus the menu's button first and the dialog hands focus back to it.
+   */
+  function openDialog(show: () => void) {
+    buttonRef.current?.focus();
+    setOpen(false);
+    show();
+  }
 
   function toggleMenu() {
     // If this click is the tail of the gesture that just light-dismissed the
@@ -133,17 +151,21 @@ function HamburgerMenu() {
                      bg-white dark:bg-stone-800 shadow-lg py-1"
           style={{ top: pos.top, right: pos.right }}
         >
+          {onShare && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => openDialog(onShare)}
+              className="block w-full text-left px-3 py-1.5 text-sm text-stone-700 dark:text-stone-200
+                         hover:bg-stone-100 dark:hover:bg-stone-700 transition-colors cursor-pointer"
+            >
+              Share
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"
-            onClick={() => {
-              // On closing, the modal returns focus to whatever had it when
-              // it opened. This item closes with the menu, so focus the menu's
-              // button instead.
-              buttonRef.current?.focus();
-              setOpen(false);
-              openPreferences();
-            }}
+            onClick={() => openDialog(openPreferences)}
             className="block w-full text-left px-3 py-1.5 text-sm text-stone-700 dark:text-stone-200
                        hover:bg-stone-100 dark:hover:bg-stone-700 transition-colors cursor-pointer"
           >
@@ -176,7 +198,7 @@ function HamburgerMenu() {
 
 // -- Dev user-switcher --
 
-interface DevUserSwitcherProps {
+interface DevUserSwitcherProps extends UserMenuProps {
   user: import('@tcq/shared').User;
   switchUser: (username: string) => Promise<void>;
 }
@@ -185,7 +207,7 @@ interface DevUserSwitcherProps {
  * In dev mode, shows the current user's avatar and name as a clickable
  * button. Clicking it reveals an input to switch to a different mock user.
  */
-function DevUserSwitcher({ user, switchUser }: DevUserSwitcherProps) {
+function DevUserSwitcher({ user, switchUser, onShare }: DevUserSwitcherProps) {
   const [open, setOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
 
@@ -211,7 +233,7 @@ function DevUserSwitcher({ user, switchUser }: DevUserSwitcherProps) {
         >
           <UserBadge user={user} size={20} />
         </button>
-        <HamburgerMenu />
+        <HamburgerMenu onShare={onShare} />
       </span>
     );
   }

@@ -203,6 +203,7 @@ export function createMeetingRoutes(
   // `UserSelection`s (typically just the creator's own identity). Each is
   // resolved through the provider — an account selection is re-resolved to an
   // authoritative profile, a free-text handle via the provider's handle lookup.
+  // An optional `title` names the meeting; a blank one leaves it untitled.
   router.post('/meetings', async (req, res) => {
     const user = req.session.user;
     if (!user) {
@@ -236,7 +237,7 @@ export function createMeetingRoutes(
       return;
     }
 
-    const meeting = meetingManager.create(chairs);
+    const meeting = meetingManager.create(chairs, parsed.data.title);
     res.status(201).json(meeting);
   });
 

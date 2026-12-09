@@ -47,6 +47,17 @@ describe('MeetingManager', () => {
     expect(meeting.current.agendaItemId).toBeUndefined();
     expect(meeting.current.speaker).toBeUndefined();
     expect(meeting.poll).toBeUndefined();
+    // Without a title of its own, a meeting is titled with its ID.
+    expect(meeting.title).toBe(meeting.id);
+  });
+
+  it('creates a meeting with a title when one is given', () => {
+    expect(manager.create([testUser], 'TC39 plenary').title).toBe('TC39 plenary');
+  });
+
+  it('titles a meeting with its ID when the title given at creation is empty', () => {
+    const meeting = manager.create([testUser], '');
+    expect(meeting.title).toBe(meeting.id);
   });
 
   it('get returns the created meeting', () => {
@@ -219,6 +230,7 @@ describe('MeetingManager', () => {
     const testUserKey = userKey(testUser);
     await store.save({
       id: 'test-meeting',
+      title: 'test-meeting',
       createdAt: new Date().toISOString(),
       participantIds: [],
       users: { [testUserKey]: testUser },
@@ -252,6 +264,7 @@ describe('MeetingManager', () => {
     // entry from when it was first advanced.
     await store.save({
       id: 'legacy-meeting',
+      title: 'legacy-meeting',
       createdAt: '2026-04-01T09:00:00.000Z',
       participantIds: [],
       users: { [testUserKey]: testUser },
@@ -286,6 +299,7 @@ describe('MeetingManager', () => {
     // No log entries — the meeting was never advanced.
     await store.save({
       id: 'never-started',
+      title: 'never-started',
       createdAt: new Date().toISOString(),
       participantIds: [],
       users: { [testUserKey]: testUser },
@@ -307,6 +321,32 @@ describe('MeetingManager', () => {
     expect(mgr.get('never-started')?.current.startedAt).toBeUndefined();
   });
 
+  it('restore titles a meeting persisted before titles existed with its ID', async () => {
+    const store = new InMemoryStore();
+    const testUserKey = userKey(testUser);
+    await store.save({
+      id: 'untitled-meeting',
+      createdAt: new Date().toISOString(),
+      participantIds: [],
+      users: { [testUserKey]: testUser },
+      chairIds: [testUserKey],
+      agenda: [],
+      queue: { entries: {}, orderedIds: [], closed: false },
+      current: { topicSpeakers: [] },
+      operational: {
+        lastConnectionTime: new Date().toISOString(),
+        lastActivityTime: new Date().toISOString(),
+        maxConcurrent: 0,
+        version: 0,
+      },
+    } as Omit<MeetingState, 'title'> as MeetingState);
+
+    const mgr = new MeetingManager(store);
+    await mgr.restore();
+
+    expect(mgr.get('untitled-meeting')?.title).toBe('untitled-meeting');
+  });
+
   it('restore converts legacy whole-minute item durations to milliseconds', async () => {
     const store = new InMemoryStore();
     const testUserKey = userKey(testUser);
@@ -320,6 +360,7 @@ describe('MeetingManager', () => {
     ] as unknown as AgendaEntry[];
     await store.save({
       id: 'legacy-durations',
+      title: 'legacy-durations',
       createdAt: new Date().toISOString(),
       participantIds: [],
       users: { [testUserKey]: testUser },
@@ -371,6 +412,7 @@ describe('MeetingManager', () => {
       const key = userKey(testUser);
       return {
         id,
+        title: id,
         createdAt,
         participantIds: [],
         users: { [key]: testUser },
@@ -1832,6 +1874,25 @@ describe('MeetingManager', () => {
     it('returns false for a non-existent meeting', () => {
       expect(manager.setPrologue('no-such-meeting', 'x')).toBe(false);
       expect(manager.setEpilogue('no-such-meeting', 'x')).toBe(false);
+    });
+  });
+
+  describe('setTitle', () => {
+    it('sets and replaces the title, and resets an empty one to the meeting ID', () => {
+      const meeting = manager.create([testUser]);
+
+      expect(manager.setTitle(meeting.id, 'TC39 plenary')).toBe('TC39 plenary');
+      expect(meeting.title).toBe('TC39 plenary');
+
+      expect(manager.setTitle(meeting.id, '112th plenary')).toBe('112th plenary');
+      expect(meeting.title).toBe('112th plenary');
+
+      expect(manager.setTitle(meeting.id, '')).toBe(meeting.id);
+      expect(meeting.title).toBe(meeting.id);
+    });
+
+    it('returns null for a non-existent meeting', () => {
+      expect(manager.setTitle('no-such-meeting', 'x')).toBeNull();
     });
   });
 });

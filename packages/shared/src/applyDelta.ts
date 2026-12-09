@@ -19,6 +19,7 @@ import type {
   AgendaPrologueSetDelta,
   AgendaReorderedDelta,
   ChairsUpdatedDelta,
+  MeetingTitleSetDelta,
   PollReactedDelta,
   PollRequestRemovedEvent,
   PollRequestedEvent,
@@ -41,6 +42,7 @@ import type { MeetingState, PollRequest, QueueEntry, User, UserKey } from './typ
  */
 export type MeetingDeltaAction =
   | { type: 'chairs:updated'; delta: ChairsUpdatedDelta }
+  | { type: 'meeting:titleSet'; delta: MeetingTitleSetDelta }
   | { type: 'agenda:added'; delta: AgendaAddedDelta }
   | { type: 'agenda:edited'; delta: AgendaEditedDelta }
   | { type: 'agenda:deleted'; delta: AgendaDeletedDelta }
@@ -112,6 +114,8 @@ function applyDeltaInner(meeting: MeetingState, action: MeetingDeltaAction): Mee
         chairIds: action.delta.chairIds,
         users: mergeUsers(meeting.users, action.delta.users),
       };
+    case 'meeting:titleSet':
+      return { ...meeting, title: action.delta.value };
     case 'agenda:added': {
       // The server auto-activates a newly-added agenda item when the
       // meeting is in the past-final state. In that case the delta also

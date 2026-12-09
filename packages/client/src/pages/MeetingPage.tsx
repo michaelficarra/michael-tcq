@@ -360,9 +360,6 @@ function MeetingPageInner() {
           <HelpPanel hidden={activeTab !== 'help'} showChairHelp={isChair} />
         </main>
 
-        {/* Connection status indicator */}
-        <ConnectionStatus connected={connected} activeConnections={activeConnections} />
-
         {/*
           Reload banner shown when the WebSocket is bound to a Cloud Run
           revision that's been superseded by a newer deploy. Rendered
@@ -383,6 +380,13 @@ function MeetingPageInner() {
         {/* Navigation and controls are hidden in presentation mode */}
         {!presenting && <NavBar activeTab={activeTab} onTabChange={setActiveTab} />}
         {content}
+        {/* The nav carries the connection status; while it's hidden, the
+            status moves to the corner so a stale projector is noticeable. */}
+        {presenting && (
+          <div className="fixed bottom-2 left-3">
+            <ConnectionStatus connected={connected} activeConnections={activeConnections} />
+          </div>
+        )}
       </div>
       {/* Registers the meeting shortcuts plus the app-wide General group, and
           renders the help dialogue. */}

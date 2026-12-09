@@ -1,13 +1,19 @@
 /**
  * Top navigation bar shown on the meeting page.
  *
- * Layout: "TCQ" branding on the left, Agenda/Queue/Log/Help tab toggles,
- * and the user menu (Log out or dev user-switcher) on the right.
+ * Layout: the TCQ logo and the meeting title on the left, Agenda/Queue/
+ * Log/Help tab toggles, then the connection status and the user menu (Log
+ * out or dev user-switcher) on the right.
  */
 
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useMeetingState } from '../contexts/MeetingContext.js';
+import { ConnectionStatus } from './ConnectionStatus.js';
 import { UserMenu } from './UserMenu.js';
 import { Logo } from './Logo.js';
+import { MeetingTitle } from './MeetingTitle.js';
+import { ShareMeetingDialog } from './ShareMeetingDialog.js';
 import { useSlidingTabUnderline } from '../hooks/useSlidingTabUnderline.js';
 
 export type Tab = 'agenda' | 'queue' | 'log' | 'help';
@@ -78,16 +84,22 @@ function TabButton({
 
 export function NavBar({ activeTab, onTabChange }: NavBarProps) {
   const { tablistRef, registerTab, indicator } = useSlidingTabUnderline(activeTab);
+  const { meeting, connected, activeConnections } = useMeetingState();
+  const [sharing, setSharing] = useState(false);
 
   return (
     <nav
       className="scrollbar-hide shrink-0 z-50 flex items-stretch gap-3 sm:gap-6 border-b border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 sm:px-6 overflow-x-auto shadow-md"
       aria-label="Main navigation"
     >
-      {/* Branding */}
-      <Link to="/" className="shrink-0 flex items-center py-3">
-        <Logo hideTextOnSmallScreens />
-      </Link>
+      {/* The logo's icon, then the meeting title. The title is the one item
+          that shrinks (truncating) when the nav runs out of room. */}
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+        <Link to="/" className="shrink-0 flex items-center py-3">
+          <Logo hideText />
+        </Link>
+        <MeetingTitle />
+      </div>
 
       {/* Tab toggles — active tab has a teal underline that slides between tabs */}
       <div
@@ -113,10 +125,25 @@ export function NavBar({ activeTab, onTabChange }: NavBarProps) {
       {/* Spacer */}
       <div className="flex-1" />
 
-      {/* User menu: Log out in real OAuth, user-switcher in dev mode */}
-      <div className="shrink-0 flex items-stretch">
-        <UserMenu />
+      {/* A span, not a button: the e2e and screenshot `switchUser` helpers
+          click the last nav button with text, which must stay the user badge. */}
+      <div className="shrink-0 flex items-center">
+        <ConnectionStatus connected={connected} activeConnections={activeConnections} connecting={meeting === null} />
       </div>
+
+      {/* User menu: Log out in real OAuth, user-switcher in dev mode. Share
+          appears once there is a meeting to share. */}
+      <div className="shrink-0 flex items-stretch">
+        <UserMenu onShare={meeting ? () => setSharing(true) : undefined} />
+      </div>
+      {meeting && (
+        <ShareMeetingDialog
+          open={sharing}
+          meetingId={meeting.id}
+          title={meeting.title}
+          onClose={() => setSharing(false)}
+        />
+      )}
     </nav>
   );
 }

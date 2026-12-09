@@ -21,6 +21,7 @@ export function makeMeeting(overrides?: Partial<MeetingState>, defaults: MakeMee
 
   return {
     id: defaults.id ?? 'test-meeting',
+    title: defaults.id ?? 'test-meeting',
     createdAt: '2026-01-01T00:00:00.000Z',
     participantIds: [],
     users: defaults.users ?? {},

@@ -14,6 +14,7 @@ import { populate } from './seed.mjs';
 const { serverUrl, clientUrl } = getUrls();
 
 const { meetingId, chairSocket } = await populate(serverUrl, {
+  title: 'TC39 112th plenary',
   chairs: ['bakkot', 'ljharb', 'michaelficarra'],
   primaryChair: 'bakkot',
   agenda: [

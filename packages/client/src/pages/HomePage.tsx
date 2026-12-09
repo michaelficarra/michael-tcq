@@ -9,6 +9,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { MAX_MEETING_TITLE_LENGTH } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { AdminPanel } from '../components/AdminPanel.js';
@@ -330,17 +331,24 @@ function NewMeetingCard() {
   const { user } = useAuth();
   const { showToast } = useToast();
   const [loading, setLoading] = useState(false);
+  const [title, setTitle] = useState('');
 
   /** Create a new meeting with the current user as the only chair. */
-  async function handleCreate() {
-    if (!user) return;
+  async function handleCreate(e: FormEvent) {
+    e.preventDefault();
+    if (!user || loading) return;
     setLoading(true);
 
+    // A blank title is left out, and the server titles the meeting with its ID.
+    const trimmedTitle = title.trim();
     try {
       const res = await fetch('/api/meetings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chairs: [{ provider: user.provider, accountId: user.accountId }] }),
+        body: JSON.stringify({
+          chairs: [{ provider: user.provider, accountId: user.accountId }],
+          ...(trimmedTitle ? { title: trimmedTitle } : {}),
+        }),
       });
 
       if (!res.ok) {
@@ -365,18 +373,42 @@ function NewMeetingCard() {
       <h2 className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-4">New Meeting</h2>
 
       <p className="text-sm text-stone-500 dark:text-stone-400 mb-4">
-        You will be the initial chair. Additional chairs can be added from the Agenda tab after the meeting is created.
+        You will be the initial chair. You can rename the meeting at any time, and add chairs from the Agenda tab once
+        it is created.
       </p>
 
-      <button
-        onClick={handleCreate}
-        disabled={loading || !user}
-        className="bg-teal-700 text-white px-4 py-2 rounded text-sm font-medium
-                   enabled:hover:bg-teal-800 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed
-                   focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 dark:focus:ring-offset-stone-800"
-      >
-        {loading ? 'Creating…' : 'Start a New Meeting'}
-      </button>
+      <form onSubmit={handleCreate}>
+        <label
+          htmlFor="new-meeting-title"
+          className="block text-sm font-medium text-stone-700 dark:text-stone-300 mb-1"
+        >
+          Meeting title <span className="font-normal text-stone-500 dark:text-stone-400">(optional)</span>
+        </label>
+        <input
+          id="new-meeting-title"
+          type="text"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          maxLength={MAX_MEETING_TITLE_LENGTH}
+          // Firefox would otherwise offer past titles in a dropdown that
+          // covers the button below, swallowing a click meant for it.
+          autoComplete="off"
+          placeholder="e.g. TC39 112th plenary"
+          className="w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm mb-1
+                     bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100
+                     focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
+        />
+
+        <button
+          type="submit"
+          disabled={loading || !user}
+          className="mt-2 bg-teal-700 text-white px-4 py-2 rounded text-sm font-medium
+                     enabled:hover:bg-teal-800 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed
+                     focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 dark:focus:ring-offset-stone-800"
+        >
+          {loading ? 'Creating…' : 'Start a New Meeting'}
+        </button>
+      </form>
     </div>
   );
 }
