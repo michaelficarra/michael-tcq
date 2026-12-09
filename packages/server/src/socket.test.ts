@@ -12,6 +12,7 @@ import type {
   ClientToServerEvents,
   MeetingState,
   QueueEntryType,
+  QueueSupportedDelta,
   ServerToClientEvents,
   User,
 } from '@tcq/shared';
@@ -22,6 +23,7 @@ import {
   MAX_AGENDA_ENTRIES,
   MAX_QUEUE_ENTRIES,
   MAX_QUEUE_ENTRIES_PER_USER,
+  MAX_EOM_SUPPORTERS,
 } from '@tcq/shared';
 import { MeetingManager, ensureUser, MAX_MEETING_USERS, MEETING_SIZE_BUDGET_BYTES } from './meetings.js';
 import { RATE_LIMITS } from './rateLimit.js';
@@ -1809,6 +1811,95 @@ describe('Socket.IO integration', () => {
     });
   });
 
+  describe('queue:support', () => {
+    const author = githubUser({ id: 2, login: 'author', name: 'Author', organisation: '' });
+
+    /** A running meeting chaired by `author`, with an EOM entry of theirs queued. */
+    function meetingWithEomEntry() {
+      const meeting = createRunningMeeting([author]);
+      const entry = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Support (EOM)', author)!;
+      return { meeting, entry };
+    }
+
+    it("adds a +1 and broadcasts it with the supporter's user record", async () => {
+      const { meeting, entry } = meetingWithEomEntry();
+      const client = await joinMeeting(meeting.id);
+
+      const deltaPromise = waitForEvent<QueueSupportedDelta>(client, 'queue:supported');
+      client.emit('queue:support', { id: entry.id, supported: true });
+      const delta = await deltaPromise;
+
+      expect(delta).toMatchObject({ id: entry.id, supporters: [userKey(TEST_USER)] });
+      expect(delta.users).toHaveProperty(userKey(TEST_USER));
+      expect(ctx.meetingManager.get(meeting.id)!.queue.entries[entry.id].supporters).toEqual([userKey(TEST_USER)]);
+    });
+
+    it('withdraws a +1, broadcasting the emptied list without user records', async () => {
+      const { meeting, entry } = meetingWithEomEntry();
+      ctx.meetingManager.setQueueEntrySupport(meeting.id, entry.id, TEST_USER, true);
+      const client = await joinMeeting(meeting.id);
+
+      const deltaPromise = waitForEvent<QueueSupportedDelta>(client, 'queue:supported');
+      client.emit('queue:support', { id: entry.id, supported: false });
+      const delta = await deltaPromise;
+
+      expect(delta).toMatchObject({ id: entry.id, supporters: [] });
+      expect(delta).not.toHaveProperty('users');
+      expect(ctx.meetingManager.get(meeting.id)!.queue.entries[entry.id]).not.toHaveProperty('supporters');
+    });
+
+    it('broadcasts nothing when the +1 is already as asked', async () => {
+      const { meeting, entry } = meetingWithEomEntry();
+      ctx.meetingManager.setQueueEntrySupport(meeting.id, entry.id, TEST_USER, true);
+      const client = await joinMeeting(meeting.id);
+      const versionBefore = ctx.meetingManager.get(meeting.id)!.operational.version;
+
+      // The repeated +1 changes nothing, so the first delta to arrive is
+      // the withdrawal that follows it.
+      const deltaPromise = waitForEvent<QueueSupportedDelta>(client, 'queue:supported');
+      client.emit('queue:support', { id: entry.id, supported: true });
+      client.emit('queue:support', { id: entry.id, supported: false });
+      const delta = await deltaPromise;
+
+      expect(delta.supporters).toEqual([]);
+      expect(delta.version).toBe(versionBefore + 1);
+    });
+
+    it("rejects a +1 on an entry that isn't EOM", async () => {
+      const meeting = createRunningMeeting([author]);
+      const entry = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Something to say', author)!;
+      const client = await joinMeeting(meeting.id);
+
+      const errorPromise = waitForEvent<string>(client, 'error');
+      client.emit('queue:support', { id: entry.id, supported: true });
+
+      expect(await errorPromise).toMatch(/only EOM entries/i);
+      expect(ctx.meetingManager.get(meeting.id)!.queue.entries[entry.id]).not.toHaveProperty('supporters');
+    });
+
+    it('rejects a +1 on your own entry', async () => {
+      const meeting = createRunningMeeting([author]);
+      const entry = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Support (EOM)', TEST_USER)!;
+      const client = await joinMeeting(meeting.id);
+
+      const errorPromise = waitForEvent<string>(client, 'error');
+      client.emit('queue:support', { id: entry.id, supported: true });
+
+      expect(await errorPromise).toMatch(/your own/i);
+      expect(ctx.meetingManager.get(meeting.id)!.queue.entries[entry.id]).not.toHaveProperty('supporters');
+    });
+
+    it('rejects a +1 on an entry that is no longer queued', async () => {
+      const { meeting } = meetingWithEomEntry();
+      const client = await joinMeeting(meeting.id);
+
+      const errorPromise = waitForEvent<string>(client, 'error');
+      client.emit('queue:support', { id: 'no-such-entry', supported: true });
+
+      expect(await errorPromise).toMatch(/not found/i);
+    });
+  });
+
   describe('queue:next', () => {
     it('advances to the next speaker and broadcasts', async () => {
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
@@ -3054,6 +3145,42 @@ describe('Socket.IO integration', () => {
       expect(state.current.topicSpeakers[0]).toMatchObject({ topic: '+1 for Stage 1', eom: true });
     });
 
+    it("records an EOM entry's +1s on its speaker turn and in the log", async () => {
+      const supporter = githubUser({ id: 2, login: 'supporter', name: 'Supporter', organisation: '' });
+      const meeting = ctx.meetingManager.create([owner]);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Item', [owner]);
+
+      const client = await joinMeeting(meeting.id);
+
+      let statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('meeting:nextAgendaItem', { currentAgendaItemId: meeting.current.agendaItemId ?? null }, () => {});
+      await statePromise;
+
+      statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('queue:add', { type: 'topic', topic: '+1 for Stage 1 (EOM)' });
+      let state = await statePromise;
+      ctx.meetingManager.setQueueEntrySupport(meeting.id, state.queue.orderedIds[0], supporter, true);
+
+      statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('queue:next', { currentSpeakerEntryId: state.current.speaker?.id ?? null }, () => {});
+      state = await statePromise;
+
+      expect(state.current.topicSpeakers[0].supporters).toEqual([userKey(supporter)]);
+
+      // Advancing to the next topic finalises the EOM topic's group into the log.
+      statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('queue:add', { type: 'topic', topic: 'Next topic' });
+      state = await statePromise;
+      statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('queue:next', { currentSpeakerEntryId: state.current.speaker?.id ?? null }, () => {});
+      await statePromise;
+
+      const logged = ctx.meetingManager.getLog(meeting.id).filter((e) => e.type === 'topic-discussed');
+      expect(logged.at(-1)).toMatchObject({
+        speakers: [{ topic: '+1 for Stage 1', supporters: [userKey(supporter)] }],
+      });
+    });
+
     it('nests replies under the current topic group', async () => {
       const meeting = ctx.meetingManager.create([owner]);
       ctx.meetingManager.addAgendaItem(meeting.id, 'Item', [owner]);
@@ -3702,6 +3829,51 @@ describe('Socket.IO integration', () => {
       expect(state.agenda.map((e) => e.id)).not.toContain(deletable.id);
     });
 
+    it('refuses a +1 once over budget, but still lets a +1 be withdrawn', async () => {
+      const meeting = createRunningMeeting([OTHER_CHAIR]);
+      const supported = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Support (EOM)', OTHER_CHAIR)!;
+      const unsupported = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Also support (EOM)', OTHER_CHAIR)!;
+      ctx.meetingManager.setQueueEntrySupport(meeting.id, supported.id, TEST_USER, true);
+      ctx.meetingManager.setEpilogue(meeting.id, 'x'.repeat(MEETING_SIZE_BUDGET_BYTES));
+      const client = await joinMeeting(meeting.id);
+
+      const errorPromise = waitForEvent<string>(client, 'error');
+      client.emit('queue:support', { id: unsupported.id, supported: true });
+      expect(await errorPromise).toMatch(/size limit/);
+
+      const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('queue:support', { id: supported.id, supported: false });
+      const state = await statePromise;
+      expect(state.queue.entries[supported.id]).not.toHaveProperty('supporters');
+    });
+
+    it("refuses a +1 past the meeting's +1 limit, but still lets a +1 be withdrawn", async () => {
+      const meeting = createRunningMeeting([OTHER_CHAIR]);
+      const full = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Support (EOM)', OTHER_CHAIR)!;
+      const another = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Also support (EOM)', OTHER_CHAIR)!;
+      ctx.meetingManager.setQueueEntrySupport(meeting.id, full.id, TEST_USER, true);
+      for (let i = 1; i < MAX_EOM_SUPPORTERS; i++) {
+        ctx.meetingManager.setQueueEntrySupport(
+          meeting.id,
+          full.id,
+          githubUser({ id: 7000 + i, login: `s${i}` }),
+          true,
+        );
+      }
+      const client = await joinMeeting(meeting.id);
+
+      const errorPromise = waitForEvent<string>(client, 'error');
+      client.emit('queue:support', { id: another.id, supported: true });
+      expect(await errorPromise).toBe(
+        `A meeting can hold at most ${MAX_EOM_SUPPORTERS.toLocaleString('en-US')} +1s at a time`,
+      );
+
+      const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('queue:support', { id: full.id, supported: false });
+      const state = await statePromise;
+      expect(state.queue.entries[full.id].supporters).toHaveLength(MAX_EOM_SUPPORTERS - 1);
+    });
+
     it('refuses a conclusion once over budget, but lets the chair advance without one', async () => {
       const meeting = createRunningMeeting([TEST_USER]);
       ctx.meetingManager.addAgendaItem(meeting.id, 'Next', []);
@@ -4014,6 +4186,38 @@ describe('Socket.IO integration', () => {
       // (vitest's diff is preserved).
       expect(actual, `divergence after step "${label}"`).toEqual(expected);
     }
+
+    it('surrogate state matches server state through the +1 lifecycle of an EOM entry', async () => {
+      const author = githubUser({ id: 2, login: 'author', name: 'Author', organisation: '' });
+      const meeting = createRunningMeeting([owner]);
+      const entry = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Support (EOM)', author)!;
+      const driver = await joinMeeting(meeting.id);
+      const observerSocket = makeClient();
+      await new Promise<void>((r) => observerSocket.on('connect', r));
+      const surrogate = createClientSurrogate(observerSocket);
+      observerSocket.emit('join', meeting.id);
+      await surrogate.waitForVersion(ctx.meetingManager.get(meeting.id)!.operational.version);
+
+      const support = (supported: boolean) => () => driver.emit('queue:support', { id: entry.id, supported });
+      await runStep('queue:supported (give)', driver, surrogate, meeting.id, support(true));
+      await runStep('queue:edited (same text keeps +1s)', driver, surrogate, meeting.id, () => {
+        driver.emit('queue:edit', { id: entry.id, topic: 'Support (EOM)' });
+      });
+      await runStep('queue:edited (type change keeps +1s)', driver, surrogate, meeting.id, () => {
+        driver.emit('queue:edit', { id: entry.id, type: 'question' });
+      });
+      await runStep('queue:supported (withdraw)', driver, surrogate, meeting.id, support(false));
+      await runStep('queue:supported (give again)', driver, surrogate, meeting.id, support(true));
+      await runStep('queue:edited (new text drops +1s)', driver, surrogate, meeting.id, () => {
+        driver.emit('queue:edit', { id: entry.id, topic: 'Strong support (EOM)' });
+      });
+      await runStep('queue:supported (give after edit)', driver, surrogate, meeting.id, support(true));
+      await runStep('speaker:advanced (carries +1s)', driver, surrogate, meeting.id, () => {
+        const currentSpeakerEntryId = ctx.meetingManager.get(meeting.id)!.current.speaker?.id ?? null;
+        driver.emit('queue:next', { currentSpeakerEntryId }, () => {});
+      });
+      expect(surrogate.state!.current.speaker?.supporters).toEqual([userKey(owner)]);
+    });
 
     it('surrogate state matches server state byte-for-byte after every mutation type', async () => {
       const meeting = ctx.meetingManager.create([owner]);

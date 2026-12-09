@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, within } from '@testing-library/react';
 
 import type {
   CurrentContext,
@@ -9,9 +9,11 @@ import type {
   MeetingState,
   QueueEntry,
   User,
+  UserKey,
 } from '@tcq/shared';
 import {
   MS_PER_MINUTE,
+  MAX_EOM_SUPPORTERS,
   MAX_CONCLUSION_LENGTH,
   MAX_QUEUE_ENTRIES,
   MAX_QUEUE_TOPIC_LENGTH,
@@ -1679,5 +1681,164 @@ describe('QueuePanel EOM entries', () => {
         { type: 'topic', topic: 'Agreed (end of message)' },
       ],
     });
+  });
+});
+
+describe('QueuePanel +1s on EOM entries', () => {
+  const running = currentOf({ startedAt: TEST_TIME, agendaItemId: 'item-1' });
+
+  /** A GitHub user whose handle is `login`, named `name`. */
+  const person = (login: string, name: string): User => ({
+    provider: 'github',
+    accountId: login,
+    handle: login,
+    name,
+    avatarUrl: `https://github.com/${login}.png?size=80`,
+  });
+  const people = [
+    chairUser,
+    otherUser,
+    ...['Carol', 'Dave', 'Erin', 'Frank', 'Grace'].map((n) => person(n.toLowerCase(), n)),
+  ];
+  const key = (login: string) => `github:${login}` as UserKey;
+
+  /** A queued EOM entry of Bob's, +1'd by the given logins. */
+  function eomEntry(id: string, supporters: string[] = [], author = 'bob'): QueueEntry {
+    return {
+      id,
+      type: 'topic',
+      topic: `Support ${id}`,
+      eom: true,
+      userId: key(author),
+      ...(supporters.length > 0 ? { supporters: supporters.map(key) } : {}),
+    };
+  }
+
+  /** A running meeting chaired by Alice, with the given queue and current context. */
+  function meetingWith(entries: QueueEntry[], current: Partial<CurrentContext> = {}) {
+    return makeMeeting({
+      users: Object.fromEntries(people.map((u) => [key(u.accountId), u])),
+      chairIds: [key('alice')],
+      agenda: [{ kind: 'item', id: 'item-1', name: 'First', presenterIds: [key('alice')] }],
+      queue: queueOf(
+        Object.fromEntries(entries.map((e) => [e.id, e])),
+        entries.map((e) => e.id),
+      ),
+      current: { ...running, ...current },
+    });
+  }
+
+  /** The hover text of each avatar in a +1 stack, in order. */
+  const stackTitles = (container: HTMLElement) =>
+    within(within(container).getByRole('group', { name: '+1s' }))
+      .getAllByRole('img')
+      .map((img) => img.getAttribute('title'));
+
+  it("offers an unpressed +1 on an EOM entry nobody has +1'd, which gives one", () => {
+    const emit = vi.fn();
+    renderQueue(meetingWith([eomEntry('q1')]), chairUser, { emit } as unknown as TypedSocket);
+
+    const button = screen.getByRole('button', { name: '+1 entry: Support q1' });
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('group', { name: '+1s' })).toBeNull();
+
+    fireEvent.click(button);
+    expect(emit).toHaveBeenCalledWith('queue:support', { id: 'q1', supported: true });
+  });
+
+  it("offers no +1 on an entry that isn't EOM", () => {
+    const plain: QueueEntry = { id: 'q1', type: 'topic', topic: 'Needs discussion', userId: key('bob') };
+    renderQueue(meetingWith([plain]), chairUser);
+
+    expect(screen.queryByRole('button', { name: /^\+1 entry/ })).toBeNull();
+  });
+
+  it("shows the +1s on the viewer's own EOM entry, but offers no +1", () => {
+    renderQueue(meetingWith([eomEntry('q1', ['carol'], 'alice')]), chairUser);
+
+    expect(screen.queryByRole('button', { name: /^\+1 entry/ })).toBeNull();
+    expect(stackTitles(document.body)).toEqual(['Carol (@carol · github)']);
+  });
+
+  it('names each supporter, with the usual label, when their avatar is hovered', () => {
+    renderQueue(meetingWith([eomEntry('q1', ['carol', 'dave'])]), chairUser);
+
+    expect(stackTitles(document.body)).toEqual(['Carol (@carol · github)', 'Dave (@dave · github)']);
+    expect(screen.getByRole('img', { name: 'Carol' })).toBeTruthy();
+  });
+
+  it("draws the viewer's own +1 first and pressed, and withdraws it when pressed", () => {
+    const emit = vi.fn();
+    renderQueue(meetingWith([eomEntry('q1', ['carol', 'alice'])]), chairUser, { emit } as unknown as TypedSocket);
+
+    const button = screen.getByRole('button', { name: '+1 entry: Support q1' });
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(stackTitles(document.body)).toEqual(['Alice (@alice · github)', 'Carol (@carol · github)']);
+
+    fireEvent.click(button);
+    expect(emit).toHaveBeenCalledWith('queue:support', { id: 'q1', supported: false });
+  });
+
+  it('shows at most 4 avatars, then how many more, naming them on hover', () => {
+    renderQueue(meetingWith([eomEntry('q1', ['carol', 'dave', 'erin', 'frank', 'grace', 'alice'])]), chairUser);
+
+    expect(stackTitles(document.body)).toEqual([
+      'Alice (@alice · github)',
+      'Carol (@carol · github)',
+      'Dave (@dave · github)',
+      'Erin (@erin · github)',
+    ]);
+    const more = screen.getByTitle('Frank (@frank · github), Grace (@grace · github)');
+    expect(more).toHaveTextContent('+2');
+  });
+
+  it('draws a supporter the meeting has no record of as unknown', () => {
+    renderQueue(meetingWith([eomEntry('q1', ['nobody'])]), chairUser);
+
+    expect(stackTitles(document.body)).toEqual(['unknown']);
+  });
+
+  it('disables giving a +1 once the meeting holds as many as it can, but not withdrawing one', () => {
+    const full = eomEntry('q1');
+    full.supporters = [key('alice'), ...Array.from({ length: MAX_EOM_SUPPORTERS - 1 }, (_, i) => key(`s${i}`))];
+    renderQueue(meetingWith([full, eomEntry('q2')]), chairUser);
+
+    const give = screen.getByRole('button', { name: '+1 entry: Support q2' });
+    expect(give).toBeDisabled();
+    expect(give.getAttribute('title')).toContain(MAX_EOM_SUPPORTERS.toLocaleString('en-US'));
+    expect(screen.getByRole('button', { name: '+1 entry: Support q1' })).toBeEnabled();
+  });
+
+  it("hides the +1 button in presentation mode until someone has +1'd", () => {
+    renderQueue(meetingWith([eomEntry('q1'), eomEntry('q2', ['carol'])]), chairUser);
+
+    expect(screen.getByRole('button', { name: '+1 entry: Support q1' }).closest('.presentation-hidden')).not.toBeNull();
+    expect(screen.getByRole('button', { name: '+1 entry: Support q2' }).closest('.presentation-hidden')).toBeNull();
+  });
+
+  it("shows the current speaker's +1s, without a +1 button", () => {
+    const entry = eomEntry('s1', ['carol']);
+    renderQueue(
+      meetingWith([], { speaker: { ...speakerOf(entry), eom: true, supporters: entry.supporters } }),
+      chairUser,
+    );
+
+    const speaking = screen.getByRole('region', { name: 'Speaking' });
+    expect(stackTitles(speaking)).toEqual(['Carol (@carol · github)']);
+    expect(within(speaking).queryByRole('button', { name: /^\+1 entry/ })).toBeNull();
+  });
+
+  it("shows the current topic's +1s while someone else is speaking", () => {
+    const entry = eomEntry('t1', ['carol']);
+    const reply: QueueEntry = { id: 'r1', type: 'reply', topic: 'A reply', userId: key('alice') };
+    renderQueue(
+      meetingWith([], {
+        topic: { ...topicOf(entry), eom: true, supporters: entry.supporters },
+        speaker: speakerOf(reply),
+      }),
+      chairUser,
+    );
+
+    expect(stackTitles(screen.getByRole('region', { name: 'Topic' }))).toEqual(['Carol (@carol · github)']);
   });
 });

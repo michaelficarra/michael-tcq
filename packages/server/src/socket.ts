@@ -38,6 +38,7 @@ import {
   QueueRestorePayloadSchema,
   QueueEditPayloadSchema,
   QueueRemovePayloadSchema,
+  QueueSupportPayloadSchema,
   QueueReorderPayloadSchema,
   QueueSetClosedPayloadSchema,
   QUEUE_ENTRY_DEFAULT_TOPICS,
@@ -73,8 +74,9 @@ const MEETING_FULL_MESSAGE =
 /**
  * Events that add content to a meeting, and so are refused once it is over
  * its size budget (see `MeetingManager.isOverSizeBudget`). Everything else —
- * deletions, reorders, advances, reactions, joining — stays allowed, so an
- * oversized meeting can still be run and cleaned up.
+ * deletions, reorders, advances, poll reactions, joining — stays allowed, so
+ * an oversized meeting can still be run and cleaned up. Some events add
+ * content only with certain payloads; `addsContent` handles those.
  */
 const CONTENT_ADDING_EVENTS: ReadonlySet<string> = new Set<keyof ClientToServerEvents>([
   'agenda:add',
@@ -100,12 +102,16 @@ const ACK_REPORTED_EVENTS: ReadonlySet<string> = new Set<keyof ClientToServerEve
 
 /**
  * Whether an inbound event adds content to the meeting. Advancing the
- * agenda only does when it records a conclusion.
+ * agenda only does when it records a conclusion, and a `queue:support`
+ * only when it gives a +1 rather than withdrawing one.
  */
 function addsContent(event: string, payload: unknown): boolean {
   if (event === 'meeting:nextAgendaItem') {
     const conclusion = (payload as { conclusion?: unknown } | null | undefined)?.conclusion;
     return typeof conclusion === 'string' && conclusion.trim().length > 0;
+  }
+  if (event === 'queue:support') {
+    return (payload as { supported?: unknown } | null | undefined)?.supported === true;
   }
   return CONTENT_ADDING_EVENTS.has(event);
 }
@@ -357,6 +363,7 @@ type DeltaEventName =
   | 'queue:added'
   | 'queue:edited'
   | 'queue:removed'
+  | 'queue:supported'
   | 'queue:reordered'
   | 'queue:closedChanged'
   | 'speaker:advanced'
@@ -1388,6 +1395,47 @@ export function registerSocketHandlers(
       });
     });
 
+    // --- queue:support ---
+    // Anyone but its author gives or withdraws a +1 on an EOM entry.
+
+    socket.on('queue:support', (payload) => {
+      if (!joinedMeetingId) return;
+
+      const parsed = parsePayload(QueueSupportPayloadSchema, payload, socket);
+      if (!parsed) return;
+
+      const entry = meetingManager.getQueueEntry(joinedMeetingId, parsed.id);
+      if (!entry) {
+        socket.emit('error', 'Queue entry not found');
+        return;
+      }
+      if (!entry.eom) {
+        socket.emit('error', "Only EOM entries can be +1'd");
+        return;
+      }
+      if (entry.userId === userKey(user)) {
+        socket.emit('error', "You can't +1 your own queue entry");
+        return;
+      }
+      if (parsed.supported) {
+        const capacity = meetingManager.capacityError(joinedMeetingId, { supporters: 1 });
+        if (capacity) {
+          socket.emit('error', capacity);
+          return;
+        }
+      }
+
+      // Null means the +1 was already as asked, so there's nothing to send.
+      const supporters = meetingManager.setQueueEntrySupport(joinedMeetingId, parsed.id, user, parsed.supported);
+      if (!supporters) return;
+      emitDelta(io, meetingManager, joinedMeetingId, 'queue:supported', {
+        id: parsed.id,
+        supporters,
+        // A new supporter may be someone other clients have no record of.
+        ...(parsed.supported ? { users: usersRecordFor([user], appSettings) } : {}),
+      });
+    });
+
     // --- queue:remove ---
     // A user can remove their own queue entry; a chair can remove any entry.
     socket.on('queue:remove', (payload) => {
@@ -1577,6 +1625,7 @@ export function registerSocketHandlers(
           type: newSpeaker.type,
           topic: newSpeaker.topic,
           ...(newSpeaker.eom ? { eom: true } : {}),
+          ...(newSpeaker.supporters ? { supporters: [...newSpeaker.supporters] } : {}),
           startTime: now,
         });
         meetingManager.markDirty(joinedMeetingId);

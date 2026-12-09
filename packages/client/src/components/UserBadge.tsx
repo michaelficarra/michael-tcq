@@ -9,7 +9,7 @@
  */
 
 import type { User } from '@tcq/shared';
-import { userLabel } from '@tcq/shared';
+import { userDisplayName, userLabel } from '@tcq/shared';
 
 /**
  * Data URI for a generic person silhouette fallback avatar.
@@ -27,6 +27,52 @@ export const FALLBACK_AVATAR =
       '</svg>',
   );
 
+interface UserAvatarProps {
+  /** Whose avatar to draw. Undefined (someone the meeting has no record of) draws the silhouette. */
+  user: User | undefined;
+  /** Size in pixels. */
+  size: number;
+  /**
+   * Alternative text. Empty, the default, marks the avatar as decorative,
+   * which suits an avatar drawn beside the user's name.
+   */
+  alt?: string;
+  /** Hover text. */
+  title?: string;
+  /** Additional CSS classes. */
+  className?: string;
+}
+
+/**
+ * A user's avatar on its own, as drawn in `UserBadge`: the provider's image
+ * at a fixed size, or the silhouette when the provider supplies none or the
+ * image fails to load.
+ */
+export function UserAvatar({ user, size, alt = '', title, className = '' }: UserAvatarProps) {
+  return (
+    <img
+      // Provider-supplied avatar; fall back to the silhouette when the
+      // provider has none (empty string).
+      src={user?.avatarUrl || FALLBACK_AVATAR}
+      alt={alt}
+      title={title}
+      // Fixed dimensions prevent layout reflow during loading
+      width={size}
+      height={size}
+      style={{ width: size, height: size, minWidth: size, minHeight: size }}
+      className={`rounded-full shrink-0 ${className}`}
+      // Show a generic fallback avatar on error instead of hiding
+      onError={(e) => {
+        const img = e.target as HTMLImageElement;
+        // Prevent infinite loop if fallback also fails
+        if (!img.src.startsWith('data:')) {
+          img.src = FALLBACK_AVATAR;
+        }
+      }}
+    />
+  );
+}
+
 interface UserBadgeProps {
   user: User | undefined;
   /** Avatar size in pixels. Defaults to 20. */
@@ -39,14 +85,7 @@ export function UserBadge({ user, size = 20, className = '' }: UserBadgeProps) {
   if (!user) {
     return (
       <span className={`inline-flex items-center align-middle gap-1.5 ${className}`}>
-        <img
-          src={FALLBACK_AVATAR}
-          alt=""
-          width={size}
-          height={size}
-          style={{ width: size, height: size, minWidth: size, minHeight: size }}
-          className="rounded-full shrink-0"
-        />
+        <UserAvatar user={undefined} size={size} />
         <span className="text-stone-600 dark:text-stone-300 italic">unknown</span>
       </span>
     );
@@ -54,32 +93,14 @@ export function UserBadge({ user, size = 20, className = '' }: UserBadgeProps) {
 
   return (
     <span className={`inline-flex items-center align-middle gap-1.5 ${className}`}>
-      <img
-        // Provider-supplied avatar; fall back to the silhouette when the
-        // provider has none (empty string).
-        src={user.avatarUrl || FALLBACK_AVATAR}
-        alt=""
-        // Fixed dimensions prevent layout reflow during loading
-        width={size}
-        height={size}
-        style={{ width: size, height: size, minWidth: size, minHeight: size }}
-        className="rounded-full shrink-0"
-        // Show a generic fallback avatar on error instead of hiding
-        onError={(e) => {
-          const img = e.target as HTMLImageElement;
-          // Prevent infinite loop if fallback also fails
-          if (!img.src.startsWith('data:')) {
-            img.src = FALLBACK_AVATAR;
-          }
-        }}
-      />
+      <UserAvatar user={user} size={size} />
       <span>
         {/* The display name carries the account identifier AND provider as
             a title so a hover surfaces who this is and where they came from
-            (e.g. "Alice Anderson" → "@alice · github"). When the name is
-            empty or whitespace-only, fall back to the handle/account id as
-            the visible text so the badge never renders an empty label. */}
-        <span title={userLabel(user)}>{user.name?.trim() || user.handle || user.accountId}</span>
+            (e.g. "Alice Anderson" → "@alice · github"). `userDisplayName`
+            falls back to the handle/account id when the name is empty, so
+            the badge never renders an empty label. */}
+        <span title={userLabel(user)}>{userDisplayName(user)}</span>
         {user.isPremium && (
           // Premium-tier verification mark, shown immediately after the
           // display name (verified-account convention). Sized to match

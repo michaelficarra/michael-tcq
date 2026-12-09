@@ -77,9 +77,9 @@ export function denormalisePayload(event: string, payload: unknown, meeting: Mee
     if ('afterId' in p && p.afterId != null) p.afterId = lookupAgendaEntry(meeting, p.afterId) ?? p.afterId;
   }
 
-  // Queue entry edits, removes, reorders — id/afterId reference entries
-  // in meeting.queue.entries.
-  if (event === 'queue:edit' || event === 'queue:remove' || event === 'queue:reorder') {
+  // Queue entry edits, removes, reorders, and +1s — id/afterId reference
+  // entries in meeting.queue.entries.
+  if (event === 'queue:edit' || event === 'queue:remove' || event === 'queue:reorder' || event === 'queue:support') {
     if (typeof p.id === 'string') p.id = meeting.queue.entries[p.id] ?? p.id;
     if (typeof p.afterId === 'string') p.afterId = meeting.queue.entries[p.afterId] ?? p.afterId;
   }

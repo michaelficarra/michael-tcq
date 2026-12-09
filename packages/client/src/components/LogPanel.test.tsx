@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { MeetingState, User, LogEntry, TopicSpeaker } from '@tcq/shared';
 import { LogPanel } from './LogPanel.js';
 import { formatLocalDateTime } from '../lib/timeFormat.js';
@@ -501,5 +501,42 @@ describe('LogPanel EOM speakers', () => {
     const markdown = vi.mocked(downloadFile).mock.calls.at(-1)![0];
     expect(markdown).toMatch(/^- \*\*New Topic:\*\* \+1 for Stage 1 \(EOM\) \([^)]+\) — @bob$/m);
     expect(markdown).toMatch(/^ {2}- \*\*Reply:\*\* Agreed \(EOM\) \([^)]+\) — @carol$/m);
+  });
+
+  it("shows an EOM speaker's +1s on a compact entry", () => {
+    renderLog(makeMeeting(), [topicDiscussed([{ ...eomSpeaker, supporters: ['github:alice', 'github:carol'] }])]);
+
+    const stack = screen.getByRole('group', { name: '+1s' });
+    expect(
+      within(stack)
+        .getAllByRole('img')
+        .map((img) => img.getAttribute('title')),
+    ).toEqual(['Alice (@alice · github)', 'Carol (@carol · github)']);
+    expect(screen.queryByRole('button', { name: /^\+1 entry/ })).toBeNull();
+  });
+
+  it("shows a nested EOM reply's +1s on that reply only", () => {
+    renderLog(makeMeeting(), [topicDiscussed([plainSpeaker, { ...eomReply, supporters: ['github:bob'] }])]);
+
+    const stack = screen.getByRole('group', { name: '+1s' });
+    expect(within(stack).getByRole('img').getAttribute('title')).toBe('Bob (@bob · github)');
+    expect(precedes(screen.getByText('Agreed'), stack)).toBe(true);
+  });
+
+  it("lists an EOM speaker's +1s in the Markdown export", () => {
+    renderLog(makeMeeting(), [
+      topicDiscussed([
+        { ...eomSpeaker, supporters: ['github:alice', 'github:carol'] },
+        { ...eomReply, supporters: ['github:bob'] },
+      ]),
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+
+    const markdown = vi.mocked(downloadFile).mock.calls.at(-1)![0];
+    expect(markdown).toMatch(
+      /^- \*\*New Topic:\*\* \+1 for Stage 1 \(EOM\) \([^)]+\) — @bob \(\+1: @alice, @carol\)$/m,
+    );
+    expect(markdown).toMatch(/^ {2}- \*\*Reply:\*\* Agreed \(EOM\) \([^)]+\) — @carol \(\+1: @bob\)$/m);
   });
 });

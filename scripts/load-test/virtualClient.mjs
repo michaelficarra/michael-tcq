@@ -25,6 +25,7 @@ export const DELTA_EVENTS = [
   'queue:added',
   'queue:edited',
   'queue:removed',
+  'queue:supported',
   'queue:reordered',
   'queue:closedChanged',
   'speaker:advanced',

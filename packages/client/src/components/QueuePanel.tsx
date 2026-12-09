@@ -28,12 +28,13 @@ import {
 } from '@dnd-kit/sortable';
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
-import type { AgendaItem, PollRequest, QueueEntry, QueueEntryType, QueueRestorePayload } from '@tcq/shared';
+import type { AgendaItem, PollRequest, QueueEntry, QueueEntryType, QueueRestorePayload, UserKey } from '@tcq/shared';
 
 import {
   QUEUE_ENTRY_TYPES,
   QUEUE_ENTRY_LABELS,
   QUEUE_ENTRY_PRIORITY,
+  countSupporters,
   formatShortDuration,
   isAgendaItem,
   meetingNotRunningReason,
@@ -42,6 +43,7 @@ import {
   userKey,
   utf8ByteLength,
   MAX_CONCLUSION_LENGTH,
+  MAX_EOM_SUPPORTERS,
   MAX_QUEUE_ENTRIES,
   MAX_QUEUE_TOPIC_LENGTH,
   MAX_SOCKET_MESSAGE_BYTES,
@@ -55,6 +57,7 @@ import { useAdvanceAction } from '../hooks/useAdvanceAction.js';
 import { useNativeDialog, dialogAutoFocus } from '../hooks/useNativeDialog.js';
 import { usePollRequestGuard, POLL_REQUEST_COOLDOWN_REASON } from '../hooks/usePollRequestGuard.js';
 import { EomPill } from './EomPill.js';
+import { EomSupport } from './EomSupport.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { SpeakerControls } from './SpeakerControls.js';
 import { UserBadge } from './UserBadge.js';
@@ -185,6 +188,14 @@ export function QueuePanel({
     }
     return map;
   }, [queuedSpeakers, isChair, ownerKey]);
+
+  // Whether the meeting holds as many +1s as the server allows, which
+  // disables giving another. Computed here once rather than in every row.
+  const current = meeting?.current;
+  const atSupportLimit = useMemo(
+    () => queue !== undefined && current !== undefined && countSupporters({ queue, current }) >= MAX_EOM_SUPPORTERS,
+    [queue, current],
+  );
 
   // Derive start times for count-up timers
   const agendaItemStartTime = meeting?.current.agendaItemStartTime;
@@ -705,6 +716,9 @@ export function QueuePanel({
             </p>
             <div className="flex items-center gap-2 text-sm text-stone-500 dark:text-stone-400">
               <UserBadge user={meeting.users[currentTopic.userId]} size={18} />
+              {currentTopic.eom && (
+                <EomSupport supporters={currentTopic.supporters} users={meeting.users} viewerKey={ownerKey} />
+              )}
               {currentTopicStartTime && <CountUpTimer since={currentTopicStartTime} />}
             </div>
           </div>
@@ -746,6 +760,9 @@ export function QueuePanel({
             </p>
             <div className="flex items-center gap-2 text-sm text-stone-500 dark:text-stone-400">
               <UserBadge user={meeting.users[currentSpeaker.userId]} size={18} />
+              {currentSpeaker.eom && (
+                <EomSupport supporters={currentSpeaker.supporters} users={meeting.users} viewerKey={ownerKey} />
+              )}
               {currentSpeakerStartTime && <CountUpTimer since={currentSpeakerStartTime} />}
             </div>
           </div>
@@ -872,6 +889,8 @@ export function QueuePanel({
                       canMoveDown={d.canMoveDown}
                       canDrag={d.canDrag}
                       legalTypes={d.legalTypes}
+                      viewerKey={ownerKey}
+                      atSupportLimit={atSupportLimit}
                       onDelete={handleRemoveEntry}
                       initialEditing={autoEditEntryId === entry.id}
                       onEditingStarted={onAutoEditConsumed}
@@ -1092,6 +1111,10 @@ interface SortableQueueEntryProps extends QueueEntryDerivations {
   entry: QueueEntry;
   index: number;
   isChair: boolean;
+  /** The viewer, who may +1 others' EOM entries; null when no one is signed in. */
+  viewerKey: UserKey | null;
+  /** Whether the meeting holds as many +1s as it can (see `EomSupport`). */
+  atSupportLimit: boolean;
   onDelete: (id: string) => void;
   /** When true, the entry renders in edit mode immediately. */
   initialEditing?: boolean;
@@ -1108,6 +1131,8 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   canMoveDown,
   canDrag,
   legalTypes,
+  viewerKey,
+  atSupportLimit,
   onDelete,
   initialEditing = false,
   onEditingStarted,
@@ -1178,6 +1203,11 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
     const currentIdx = legalTypes.indexOf(entry.type);
     const nextType = legalTypes[(currentIdx + 1) % legalTypes.length];
     socket?.emit('queue:edit', { id: entry.id, type: nextType });
+  }
+
+  /** Give or withdraw the viewer's +1 on this EOM entry. */
+  function handleToggleSupport(supported: boolean) {
+    socket?.emit('queue:support', { id: entry.id, supported });
   }
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -1402,9 +1432,21 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
             </>
           )}
 
-          {/* Speaker info */}
+          {/* Speaker info, and the +1s on an EOM entry */}
           <div className="text-sm text-stone-600 dark:text-stone-300">
             <UserBadge user={meeting?.users[entry.userId]} size={16} />
+            {entry.eom && !isPending && meeting && (
+              <EomSupport
+                className="ml-1.5"
+                supporters={entry.supporters}
+                users={meeting.users}
+                viewerKey={viewerKey}
+                // Authors don't +1 their own entries.
+                onToggle={viewerKey === null || isOwnEntry ? undefined : handleToggleSupport}
+                topic={plainTopic}
+                atSupportLimit={atSupportLimit}
+              />
+            )}
           </div>
         </div>
 

@@ -1,7 +1,7 @@
 // Pull in the ES2025 Intl type slice for `Intl.DurationFormat` (used below)
 // without changing the emit target. Types only — no runtime polyfill.
 /// <reference lib="es2025.intl" />
-import type { AgendaEntry, AgendaItem, CurrentContext, Session, User, UserKey } from './types.js';
+import type { AgendaEntry, AgendaItem, CurrentContext, MeetingState, Session, User, UserKey } from './types.js';
 
 /**
  * Derive the canonical user key from a User-like object: the
@@ -44,6 +44,34 @@ export function asUserKey(s: string): UserKey {
 export function userLabel(user: Pick<User, 'provider' | 'accountId' | 'handle' | 'email'>): string {
   const identifier = user.handle ? `@${user.handle}` : (user.email ?? user.accountId);
   return `${identifier} · ${user.provider}`;
+}
+
+/**
+ * The name to show for a user wherever they are displayed: their display
+ * name, falling back to their handle and then their account id when the
+ * provider supplied no usable name. Pair it with `userLabel` for the hover
+ * text that tells apart two people of the same name.
+ */
+export function userDisplayName(user: Pick<User, 'name' | 'handle' | 'accountId'>): string {
+  return user.name?.trim() || user.handle || user.accountId;
+}
+
+/**
+ * How many +1s a meeting holds, as `MAX_EOM_SUPPORTERS` counts them: on
+ * queue entries and on the current topic group's speakers, whose +1s the
+ * log will record. The current speaker and topic aren't counted: each
+ * holds a copy of one advanced entry's +1s, which were within the cap when
+ * it was queued. Once a topic group is logged, its +1s leave the count.
+ */
+export function countSupporters(meeting: Pick<MeetingState, 'queue' | 'current'>): number {
+  let count = 0;
+  for (const entry of Object.values(meeting.queue.entries)) {
+    count += entry.supporters?.length ?? 0;
+  }
+  for (const speaker of meeting.current.topicSpeakers) {
+    count += speaker.supporters?.length ?? 0;
+  }
+  return count;
 }
 
 /**

@@ -31,6 +31,7 @@ const DELTA_EVENTS = [
   'queue:added',
   'queue:edited',
   'queue:removed',
+  'queue:supported',
   'queue:reordered',
   'queue:closedChanged',
   'speaker:advanced',
@@ -205,16 +206,16 @@ export async function openMeetingSocket(serverUrl, meetingId, username) {
 }
 
 /**
- * Add a queue entry attributed to `username` via a throwaway Socket.IO
- * connection. Mirrors `seed-meeting.mjs`'s `addQueueEntryAsUser`.
+ * Emit `event` as `username` via a throwaway Socket.IO connection, and
+ * resolve with the `deltaEvent` broadcast it causes, once the chair socket
+ * has seen it.
  *
- * The chair socket's auto-apply machinery picks up the resulting
- * broadcast and updates its local state; we additionally `waitFor` it
- * here so the call resolves only after the chair has observed the new
- * entry, keeping subsequent reads of `chairSocket.getState()`
- * deterministic.
+ * The chair socket's auto-apply machinery picks up the broadcast and
+ * updates its local state; waiting for it here means the call resolves
+ * only after the chair has observed the change, keeping subsequent reads
+ * of `chairSocket.getState()` deterministic.
  */
-export async function addQueueEntryAs(serverUrl, meetingId, chairSocket, username, payload) {
+async function emitAs(serverUrl, meetingId, chairSocket, username, event, payload, deltaEvent) {
   const cookie = await switchUserCookie(serverUrl, username);
   const tmpSocket = io(serverUrl, {
     transports: ['websocket'],
@@ -231,48 +232,44 @@ export async function addQueueEntryAs(serverUrl, meetingId, chairSocket, usernam
   // Race the broadcast against a server-side rejection on the throwaway
   // socket. Without this any validation failure (e.g. closed queue, or
   // a reply without the required currentTopicSpeakerId precondition)
-  // would hang the chair's `waitFor('queue:added')` forever.
-  const broadcast = chairSocket.waitFor('queue:added');
+  // would hang the chair's `waitFor` forever.
+  const broadcast = chairSocket.waitFor(deltaEvent);
   const rejection = new Promise((_, reject) => {
-    tmpSocket.once('error', (msg) => reject(new Error(`queue:add rejected for ${username}: ${msg}`)));
+    tmpSocket.once('error', (msg) => reject(new Error(`${event} rejected for ${username}: ${msg}`)));
   });
-  tmpSocket.emit('queue:add', payload);
+  tmpSocket.emit(event, payload);
   try {
-    await Promise.race([broadcast, rejection]);
+    return await Promise.race([broadcast, rejection]);
   } finally {
     setTimeout(() => tmpSocket.disconnect(), 100);
   }
 }
 
 /**
- * React to the active poll as `username`. Same throwaway-socket pattern
- * as `addQueueEntryAs`, but emits `poll:react` and waits for the
- * `poll:reacted` broadcast on the chair socket.
+ * Add a queue entry attributed to `username`, resolving with the
+ * `queue:added` delta (whose `entry` carries the new entry's id). Mirrors
+ * `seed-meeting.mjs`'s `addQueueEntryAsUser`.
  */
-export async function reactToPollAs(serverUrl, meetingId, chairSocket, username, optionId) {
-  const cookie = await switchUserCookie(serverUrl, username);
-  const tmpSocket = io(serverUrl, {
-    transports: ['websocket'],
-    extraHeaders: { cookie },
-    parser: msgpackParser,
-  });
-  await new Promise((resolve, reject) => {
-    tmpSocket.once('connect', resolve);
-    tmpSocket.once('connect_error', reject);
-  });
-  tmpSocket.emit('join', meetingId);
-  await new Promise((resolve) => tmpSocket.once('state', resolve));
+export function addQueueEntryAs(serverUrl, meetingId, chairSocket, username, payload) {
+  return emitAs(serverUrl, meetingId, chairSocket, username, 'queue:add', payload, 'queue:added');
+}
 
-  const broadcast = chairSocket.waitFor('poll:reacted');
-  const rejection = new Promise((_, reject) => {
-    tmpSocket.once('error', (msg) => reject(new Error(`poll:react rejected for ${username}: ${msg}`)));
-  });
-  tmpSocket.emit('poll:react', { optionId });
-  try {
-    await Promise.race([broadcast, rejection]);
-  } finally {
-    setTimeout(() => tmpSocket.disconnect(), 100);
-  }
+/** React to the active poll as `username`. */
+export function reactToPollAs(serverUrl, meetingId, chairSocket, username, optionId) {
+  return emitAs(serverUrl, meetingId, chairSocket, username, 'poll:react', { optionId }, 'poll:reacted');
+}
+
+/** +1 the EOM queue entry `entryId` as `username`. */
+export function supportQueueEntryAs(serverUrl, meetingId, chairSocket, username, entryId) {
+  return emitAs(
+    serverUrl,
+    meetingId,
+    chairSocket,
+    username,
+    'queue:support',
+    { id: entryId, supported: true },
+    'queue:supported',
+  );
 }
 
 /**
@@ -293,7 +290,8 @@ export async function reactToPollAs(serverUrl, meetingId, chairSocket, username,
  *     // afterIndex = -1 puts the session at the very top; default
  *     // (omitted) places it after the last item.
  *     start?: boolean,                // advance into the first agenda item
- *     queue?: Array<{ as: string, topic?: string, type?: string }>,
+ *     queue?: Array<{ as: string, topic?: string, type?: string, supporters?: string[] }>,
+ *     // supporters: logins that +1 the entry, in order (EOM entries only)
  *     advancePastSpeakers?: number,   // pop N speakers off the queue head
  *     advancePastAgendaItems?: number,// advance past N agenda items (recording a conclusion each)
  *     runPoll?: {
@@ -360,7 +358,10 @@ export async function populate(serverUrl, spec) {
     for (const entry of spec.queue) {
       const payload = { type: entry.type ?? 'topic' };
       if (entry.topic) payload.topic = entry.topic;
-      await addQueueEntryAs(serverUrl, meetingId, chairSocket, entry.as, payload);
+      const added = await addQueueEntryAs(serverUrl, meetingId, chairSocket, entry.as, payload);
+      for (const supporter of entry.supporters ?? []) {
+        await supportQueueEntryAs(serverUrl, meetingId, chairSocket, supporter, added.entry.id);
+      }
     }
   }
 

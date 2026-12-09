@@ -166,6 +166,15 @@ export interface QueueEntry {
    * persisted before this field existed need no migration.
    */
   eom?: boolean;
+  /**
+   * The users who have +1'd this entry, oldest first, so others can agree
+   * with an EOM topic instead of queuing the same thing again. Only EOM
+   * entries can be +1'd, and never by their author. Any change to the
+   * topic's text clears the list, since a +1 agreed with the old wording;
+   * changing only the type or position keeps it. Set only when non-empty,
+   * so meetings persisted before this field existed need no migration.
+   */
+  supporters?: UserKey[];
 }
 
 /**
@@ -198,6 +207,8 @@ export interface TopicSpeaker {
   topic: string;
   /** Copied from the queue entry's `eom`; set only when true. */
   eom?: boolean;
+  /** Copied from the queue entry's `supporters`; set only when non-empty. */
+  supporters?: UserKey[];
   /** ISO timestamp when this speaker started. */
   startTime: string;
   /** Duration in ms, set when the next speaker is advanced. Absent for the current speaker. */
@@ -345,6 +356,12 @@ export interface CurrentSpeaker {
   topic: string;
   /** Copied from the queue entry's `eom`; set only when true. Never set on agenda-sourced turns. */
   eom?: boolean;
+  /**
+   * Copied from the queue entry's `supporters` when it was advanced; set
+   * only when non-empty. Frozen from then on: +1s are only given in the
+   * queue.
+   */
+  supporters?: UserKey[];
   /** Origin of this speaker turn. */
   source: 'agenda' | 'queue';
   /** ISO timestamp when this speaker took the floor. */
@@ -372,6 +389,8 @@ export interface CurrentTopic {
   topic: string;
   /** Copied from the introducing queue entry's `eom`; set only when true. */
   eom?: boolean;
+  /** Copied from the introducing queue entry's `supporters`; set only when non-empty. */
+  supporters?: UserKey[];
   /** ISO timestamp when this topic was introduced. */
   startTime: string;
 }

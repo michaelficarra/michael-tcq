@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import {
   createMeeting,
   goToAgendaTab,
+  goToLogTab,
   goToQueueTab,
   addAgendaItem,
   startMeeting,
@@ -346,6 +347,107 @@ test.describe('EOM Entries', () => {
     await expect(page.getByText('Copied')).toBeVisible();
 
     expect((await getClipboard(page)).at(-1)!).toMatch(/^New Topic: \+1 support \(EOM\) \(.+\)$/m);
+  });
+
+  test("others can +1 an EOM entry and withdraw it, and editing the entry's text clears its +1s", async ({
+    browser,
+    page,
+  }) => {
+    await addQueueEntry(page, 'New Topic', 'Support <EOM>');
+    const meetingId = decodeURIComponent(new URL(page.url()).pathname.split('/meeting/')[1]);
+    const item = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').first();
+    const supporters = item.getByRole('group', { name: '+1s' });
+
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await goToQueueTab(second.page);
+      const plusOne = second.page.getByRole('button', { name: '+1 entry: Support' });
+      await expect(plusOne).toHaveAttribute('aria-pressed', 'false');
+      await plusOne.click();
+      await expect(plusOne).toHaveAttribute('aria-pressed', 'true');
+
+      // The author sees the supporter's avatar, named on hover, but can't +1 their own entry.
+      await expect(supporters.getByRole('img')).toHaveAttribute('title', /\(@bob · github\)$/);
+      await expect(item.getByRole('button', { name: /^\+1 entry/ })).toHaveCount(0);
+
+      await plusOne.click();
+      await expect(plusOne).toHaveAttribute('aria-pressed', 'false');
+      await expect(supporters).toHaveCount(0);
+
+      await plusOne.click();
+      await expect(supporters.getByRole('img')).toHaveCount(1);
+      await item.getByText('Edit', { exact: true }).click();
+      await page.getByLabel('Topic description').fill('Strong support (EOM)');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+      await expect(item.getByText('Strong support', { exact: true })).toBeVisible();
+      await expect(supporters).toHaveCount(0);
+      await expect(second.page.getByRole('button', { name: '+1 entry: Strong support' })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+    } finally {
+      await second.context.close();
+    }
+  });
+
+  test('hovering the +1s spreads the overlapping avatars apart', async ({ browser, page }) => {
+    await addQueueEntry(page, 'New Topic', 'Support <EOM>');
+    const meetingId = decodeURIComponent(new URL(page.url()).pathname.split('/meeting/')[1]);
+
+    for (const asUser of ['bob', 'alice']) {
+      const other = await openSecondContext(browser, meetingId, { asUser });
+      try {
+        await goToQueueTab(other.page);
+        const plusOne = other.page.getByRole('button', { name: '+1 entry: Support' });
+        await plusOne.click();
+        await expect(plusOne).toHaveAttribute('aria-pressed', 'true');
+      } finally {
+        await other.context.close();
+      }
+    }
+
+    const stack = queueSection(page, 'Speaker Queue').getByRole('group', { name: '+1s' });
+    const avatars = stack.getByRole('img');
+    await expect(avatars).toHaveCount(2);
+    /** How far the second avatar starts past the end of the first; negative while they overlap. */
+    const gap = async () => {
+      const [first, second] = await Promise.all([avatars.nth(0).boundingBox(), avatars.nth(1).boundingBox()]);
+      return second!.x - (first!.x + first!.width);
+    };
+
+    expect(await gap()).toBeLessThan(0);
+    await stack.hover();
+    await expect.poll(gap).toBeGreaterThanOrEqual(0);
+  });
+
+  test("an EOM entry's +1s follow it into the Speaking section and the Log", async ({ browser, page }) => {
+    await addQueueEntry(page, 'New Topic', 'Support <EOM>');
+    const meetingId = decodeURIComponent(new URL(page.url()).pathname.split('/meeting/')[1]);
+
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await goToQueueTab(second.page);
+      await second.page.getByRole('button', { name: '+1 entry: Support' }).click();
+      const queued = queueSection(page, 'Speaker Queue').getByRole('group', { name: '+1s' });
+      await expect(queued.getByRole('img')).toHaveCount(1);
+    } finally {
+      await second.context.close();
+    }
+
+    await expect(page.getByRole('button', { name: 'Next Speaker' })).toBeEnabled({ timeout: 5_000 });
+    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    const speaking = queueSection(page, 'Speaking');
+    await expect(speaking.getByRole('group', { name: '+1s' }).getByRole('img')).toHaveAttribute(
+      'title',
+      /\(@bob · github\)$/,
+    );
+    await expect(speaking.getByRole('button', { name: /^\+1 entry/ })).toHaveCount(0);
+
+    await goToLogTab(page);
+    await expect(
+      page.getByRole('tabpanel', { name: 'Log' }).getByRole('group', { name: '+1s' }).getByRole('img'),
+    ).toHaveAttribute('title', /\(@bob · github\)$/);
   });
 });
 

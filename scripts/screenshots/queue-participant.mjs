@@ -6,8 +6,10 @@
 //
 // Viewed as `domenic`, a regular participant (not in chairs) who has
 // their own queue entry — the teal "own entry" left border is the
-// visible distinguishing detail vs. the chair view. Height ~640 to
-// fit the agenda header, the speaker controls, and the four queue
+// visible distinguishing detail vs. the chair view. `domenic` and three
+// others have +1'd the EOM entry, showing the pressed 👍 and the stack
+// of supporters' avatars, led by the viewer's teal-ringed one. Height
+// ~640 to fit the agenda header, the speaker controls, and the queue
 // entries.
 
 import { getUrls, runScreenshot } from './lib.mjs';
@@ -35,7 +37,16 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
     { as: 'hax', topic: 'Coordination with the HTML spec for integration points' },
     { as: 'rkirsling', topic: 'Benchmark data from our engine prototype shows a 15% regression' },
     { as: 'domenic', topic: 'I would like to see test262 tests before we advance' },
-    { as: 'ljharb', topic: '+1 for Stage 2.7 <EOM>' },
+    {
+      as: 'ljharb',
+      topic: '+1 for Stage 2.7 <EOM>',
+      // Four in all, so every avatar shows and no "+N" overflow appears
+      // beside an entry that is itself a +1. None is the primary chair:
+      // every script seeds its meeting as `bakkot`, back to back, so each
+      // extra event as `bakkot` brings later scripts closer to the server's
+      // per-user rate limit, and a refused event hangs `populate`.
+      supporters: ['michaelficarra', 'domenic', 'rkirsling', 'hax'],
+    },
     {
       as: 'shvaikalesh',
       topic: 'Should the static method live on the constructor or a namespace?',
