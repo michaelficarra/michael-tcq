@@ -34,7 +34,9 @@ export default defineConfig({
   reporter: 'list',
   use: {
     baseURL: `http://localhost:${CLIENT_PORT}`,
-    trace: 'on-first-retry',
+    // A failing test leaves its trace in `test-results/`, which CI uploads
+    // from a failing e2e job (see `.github/workflows/ci.yml`).
+    trace: 'retain-on-failure',
   },
   projects: [
     {
