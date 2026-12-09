@@ -153,13 +153,13 @@ describe('QueuePanel', () => {
           durationMs: 20 * MS_PER_MINUTE,
         },
       ],
-      current: currentOf({ agendaItemId: 'item-1' }),
+      current: currentOf({ agendaItemId: 'item-1', agendaItemStartTime: TEST_TIME }),
     });
     renderQueue(meeting);
 
     expect(screen.getByText('Discussion of proposal')).toBeInTheDocument();
     expect(screen.getByText(/Alice/)).toBeInTheDocument();
-    expect(screen.getByText('20m')).toBeInTheDocument();
+    expect(screen.getByText('of 20m')).toBeInTheDocument();
   });
 
   it('shows all presenters for a multi-presenter current agenda item', () => {

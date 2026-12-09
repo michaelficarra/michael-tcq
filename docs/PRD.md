@@ -139,7 +139,7 @@ Before the meeting is started, the queue view displays "Waiting for the meeting 
 The meeting view has four tabs:
 
 - **Agenda** — displays the chairs list, the ordered list of agenda items with management controls for chairs, and the new agenda item form.
-- **Queue** — displays the current agenda item (with a **Request Poll** button for participants), current topic, current speaker, speaker entry controls, and the speaker queue, and for chairs, the chair dock with every chair action (see **Queue → Chair Dock**).
+- **Queue** — displays a card showing what is happening now (the current agenda item, with a **Request Poll** button for participants; the current speaker; the current topic; and who is up next), the speaker entry controls, and the speaker queue, and for chairs, the chair dock with every chair action (see **Queue → Chair Dock**).
 - **Log** — displays a reverse-chronological timeline of meeting events (agenda changes, speaker topics, polls).
 - **Help** — explains how to use TCQ, with separate participant and chair sections. The participant section covers joining a meeting, reading the agenda, the speaker queue and its entry types, polls, the meeting log and export, presentation mode, and keyboard shortcuts. The chair section adds: creating a meeting, managing chairs and agenda items (including agenda import and grouping items into sessions), running the meeting (Start Meeting, Next Speaker, Next Agenda Item), copying and restoring the queue, closing and reopening the queue, and running polls. The chair section is shown to chairs in a meeting and to everyone on the home page.
 
@@ -409,7 +409,7 @@ The avatars appear in the order the +1s were given, except that the viewer's own
 
 Any change to an entry's topic text clears its +1s, since they agreed with the old wording, as does an edit that makes it an ordinary entry. Saving the topic unchanged keeps them, as do changing the entry's type and reordering. Copy Queue doesn't record +1s, so a restored entry starts with none.
 
-When the chair advances to a +1'd entry, its +1s go with it. The Speaking section, and the Topic section while others respond to it, show them after the author's name, so the chair can read them out; from then on they can no longer be given or withdrawn. The Log tab records them the same way, and the Markdown export lists them after the speaker's name as " (+1: …)", naming each person as it names speakers.
+When the chair advances to a +1'd entry, its +1s go with it. The current speaker, and the current topic while others respond to it, show them after the author's name, so the chair can read them out; from then on they can no longer be given or withdrawn. The Log tab records them the same way, and the Markdown export lists them after the speaker's name as " (+1: …)", naming each person as it names speakers.
 
 ### Saved Topics
 
@@ -495,21 +495,27 @@ A restore is sent to the server as one action, which is accepted or refused as a
 
 Restore is only offered while an agenda item is current: before the meeting starts and after it has concluded **Restore Queue** is disabled and restore adds are rejected (see **Queue → Point of Order Only When No Agenda Item Is Current**). Copy remains available whenever there are entries to copy.
 
+### Current Agenda Item
+
+The top of the Queue tab is a card showing what is happening now. It opens with the current agenda item: its number (as the Agenda tab numbers it), its name, and its presenters, above a bar that measures how long the item has run against its estimate (see **Timers**). Before the meeting starts, and after it concludes, the card says so in place of an item (see **Meetings → Meeting Flow**).
+
 ### Current Speaker
 
-The currently speaking person is displayed prominently, showing their avatar, name, organisation, and the topic/question they queued with. A count-up timer shows how long the current speaker has been speaking (see **Timers**). Only one person speaks at a time.
+The currently speaking person is the most prominent thing on the Queue tab. The card shows their avatar, name, and organisation; a "Presenter" label on every turn taken by one of the current agenda item's presenters; a label naming the turn's queue entry type, except for a new topic, which goes unlabelled, as does the opening turn an item's first presenter is given when it starts; a large count-up timer of how long they have been speaking (see **Timers**); and the topic or question they queued with. While nobody holds the floor, the card reads "Nobody speaking yet… enter the queue to get started". Only one person speaks at a time.
 
 ### Current Topic
 
-When a speaker introduces a new topic, that topic becomes the "current topic" and is displayed in a dedicated section. A count-up timer shows how long the current topic has been under discussion (see **Timers**). The current topic determines whether the "Reply" queue entry type is available, and the reply form references the current topic by name.
+When a speaker introduces a new topic, that topic becomes the "current topic". While anyone other than its introducer holds the floor, or nobody does, the card shows it on a single line below the current speaker: its author, the topic itself (in full on hover when it is too long for the line), and a count-up timer of how long it has been under discussion (see **Timers**). While the introducer is speaking, their own topic is the one shown as the current speaker's, so the line is left out. The current topic determines whether the "Reply" queue entry type is available, and the reply form references the current topic by name.
+
+### Up Next
+
+The card ends with who is up next: the type and author of the entry at the head of the queue, or "Nobody in the queue". Everyone sees it, chairs included, and it remains visible in presentation mode, where the chair dock's own preview of the next speaker is hidden.
 
 ### Timers
 
 The Queue tab displays live count-up timers on three elements:
 
-- **Current agenda item** — time since the agenda item started (this is the same value shown as the `(elapsed …)` readout on the current agenda row; see **Agenda → Sessions**). If the item has an estimate, the timer turns bold red when the estimate is exceeded, and is annotated with the projected end time:
-  - Before the estimate is reached, the annotation reads "expected to end by HH:MM" in the viewer's time zone and regional format (see **Dates and Times**). When the projected end time falls on the next local day, "tomorrow" is appended; for two or more days out, an explicit weekday and date are appended (e.g. "expected to end by 09:00 on Wed, 4 May").
-  - Once the estimate is exceeded, the annotation switches to "exceeded estimate <relative time> ago" (e.g. "4 min ago", "1d ago"), and hovering it shows the full timestamp at which the estimate was exceeded.
+- **Current agenda item** — time since the agenda item started (this is the same value shown as the `(elapsed …)` readout on the current agenda row; see **Agenda → Sessions**). Without an estimate, it reads as time elapsed (e.g. "12:41 elapsed"). With one, it reads as time used of the estimate (e.g. "12:41 of 30m"), beside a bar that fills towards the estimate, and is annotated with the projected end time: "expected to end by HH:MM" in the viewer's time zone and regional format (see **Dates and Times**). When the projected end time falls on the next local day, "tomorrow" is appended; for two or more days out, an explicit weekday and date are appended (e.g. "expected to end by 09:00 on Wed, 4 May"). Once the estimate is exceeded, the bar is full and red, the timer turns bold red, and the annotation is dropped, as the time used of the estimate already shows the overrun.
 - **Current topic** — time since the current topic was introduced.
 - **Current speaker** — time since the current speaker began speaking.
 
@@ -549,16 +555,16 @@ Chairs see a **Copy Results** button that copies a summary to the clipboard: eac
 
 ### Poll Requests
 
-Any participant can propose a poll for a chair to approve, rather than asking for one out loud. While an agenda item is current and no poll is running, non-chairs see a **Request Poll** button beside the Agenda Item heading on the Queue tab, where chairs instead have **Create Poll** in the chair dock. It opens the same setup form (topic, options, selection mode, same validation) with the heading "Request Poll" and a submit button labelled **Request Poll**; submitting sends the fully-configured proposal to the server instead of starting a poll.
+Any participant can propose a poll for a chair to approve, rather than asking for one out loud. While an agenda item is current and no poll is running, non-chairs see a **Request Poll** button beside the current agenda item at the top of the Queue tab, where chairs instead have **Create Poll** in the chair dock. It opens the same setup form (topic, options, selection mode, same validation) with the heading "Request Poll" and a submit button labelled **Request Poll**; submitting sends the fully-configured proposal to the server instead of starting a poll.
 
-Pending requests are listed in a **Poll Requests** section under the agenda item on the Queue tab (hidden in presentation mode). Each request is a compact, clickable summary line: the requester's user badge, the proposed topic on a single truncated line (or "No topic"), the proposed options' emoji, and how long ago it was requested. Clicking the summary opens the same poll setup form, pre-filled with the requested poll. Visibility is asymmetric:
+Pending requests are listed in a **Poll Requests** section below the card at the top of the Queue tab (hidden in presentation mode). Each request is a compact, clickable summary line: the requester's user badge, the proposed topic on a single truncated line (or "No topic"), the proposed options' emoji, and how long ago it was requested. Clicking the summary opens the same poll setup form, pre-filled with the requested poll. Visibility is asymmetric:
 
 - **Chairs** see every pending request. Their review dialog (titled "Review poll request") names the requester, lets the chair edit anything before approving, and has an **Approve & Start Poll** button plus **Dismiss request** on the left. Approving starts a poll with the reviewed configuration (edits included) — the approving chair is recorded as the chair who started it, the original requester is still recorded as the requester, and the request is removed. Approval is disabled (with an explanation) while another poll is running; in practice the active-poll modal already sits on top, so a poll must be stopped before a request can be reviewed. Each summary line also has an inline **Dismiss** button for dropping a request without opening it. There is deliberately no inline Approve — a chair approves only after seeing the full proposal.
 - **Participants** see only their own request. Clicking it opens the form titled "Edit poll request", where they can revise it with **Update Request** (replacing their pending request) or remove it with **Withdraw request**. The summary line also has an inline **Withdraw** button.
 
 If the requester revises a request while a chair has it open, the form keeps what the chair was looking at, including any edits, and shows a notice that the requester has revised the request with a **Load revision** button that replaces the form contents with the revision. Approving runs the poll exactly as shown in the form, whether or not the revision was loaded. If the request is removed while open, the form closes.
 
-As with **Queue Advancement**, **Approve & Start Poll**, **Dismiss**, and **Withdraw** are debounced to ignore rapid repeated activations. Because the **Poll Requests** section sits above the speaker and queue controls, any change to it moves everything below it on the page. Whenever the visible requests change by someone else's hand (a request added, revised, or removed by another user, or cleared by an agenda advance another chair triggered), the whole Queue tab enters a single brief cooldown during which every interactive element on it is disabled (visually greyed out and non-interactive), including drag-and-drop. Text already being typed is unaffected. Open dialogs are not affected by the cooldown, except that **Approve & Start Poll**, **Dismiss request**, and **Withdraw request** in the request dialogs are also disabled for its duration. Changes the user caused themselves do not trigger the cooldown.
+As with **Queue Advancement**, **Approve & Start Poll**, **Dismiss**, and **Withdraw** are debounced to ignore rapid repeated activations. Because the **Poll Requests** section sits above the queue entry controls and the queue, any change to it moves everything below it on the page. Whenever the visible requests change by someone else's hand (a request added, revised, or removed by another user, or cleared by an agenda advance another chair triggered), the whole Queue tab enters a single brief cooldown during which every interactive element on it is disabled (visually greyed out and non-interactive), including drag-and-drop. Text already being typed is unaffected. Open dialogs are not affected by the cooldown, except that **Approve & Start Poll**, **Dismiss request**, and **Withdraw request** in the request dialogs are also disabled for its duration. Changes the user caused themselves do not trigger the cooldown.
 
 Each user may be associated with at most one pending request per meeting at any time: submitting a new request replaces that user's earlier one for that meeting.
 
@@ -709,7 +715,7 @@ Pressing `f` toggles presentation mode. In presentation mode:
 - The browser enters fullscreen.
 - The navigation bar is hidden.
 - All interactive controls are hidden: forms, entry type buttons, drag handles, the queue entries' actions buttons, the chair dock, and the 👍 button of any EOM entry nobody has +1'd.
-- The queue content and its group headers, current speaker, current topic, agenda items, poll reactions, and +1s on EOM entries remain visible.
+- The current agenda item and its progress, current speaker, current topic, who is up next, the queue content and its group headers, agenda items, poll reactions, and +1s on EOM entries remain visible.
 
 Pressing `f` again (or exiting fullscreen via the browser) returns to normal mode.
 

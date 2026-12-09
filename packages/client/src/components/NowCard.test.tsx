@@ -1,0 +1,275 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+
+import type { CurrentSpeaker, MeetingState, QueueEntry, User } from '@tcq/shared';
+import { MS_PER_MINUTE } from '@tcq/shared';
+import { AgendaProgress, NowCard } from './NowCard.js';
+import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
+import { makeMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
+
+const alice: User = {
+  provider: 'github',
+  accountId: 'alice',
+  handle: 'alice',
+  name: 'Alice',
+  organisation: 'ACME',
+  avatarUrl: 'https://github.com/alice.png?size=80',
+};
+
+const bob: User = {
+  provider: 'github',
+  accountId: 'bob',
+  handle: 'bob',
+  name: 'Bob',
+  organisation: '',
+  avatarUrl: 'https://github.com/bob.png?size=80',
+};
+
+const carol: User = {
+  provider: 'github',
+  accountId: 'carol',
+  handle: 'carol',
+  name: 'Carol',
+  organisation: '',
+  avatarUrl: 'https://github.com/carol.png?size=80',
+};
+
+const USERS = { 'github:alice': alice, 'github:bob': bob, 'github:carol': carol };
+
+const TEST_TIME = '2026-01-01T00:00:00.000Z';
+
+/** A queue-sourced speaker turn for `entry`. */
+const speakerOf = (entry: QueueEntry): CurrentSpeaker => ({
+  id: entry.id,
+  type: entry.type,
+  topic: entry.topic,
+  userId: entry.userId,
+  source: 'queue',
+  startTime: TEST_TIME,
+});
+
+/** A running meeting with one current agenda item, presented by Alice. */
+function runningMeeting(overrides: Partial<MeetingState> = {}): MeetingState {
+  return makeMeeting({
+    users: USERS,
+    chairIds: ['github:alice'],
+    agenda: [{ kind: 'item', id: 'item-1', name: 'Iterator helpers', presenterIds: ['github:alice'] }],
+    current: RUNNING_CURRENT,
+    ...overrides,
+  });
+}
+
+function renderCard(meeting: MeetingState, user: User | null = null) {
+  return render(
+    <TestMeetingProvider meeting={meeting} user={user}>
+      <NowCard onRequestPoll={() => {}} />
+    </TestMeetingProvider>,
+  );
+}
+
+const region = (name: string) => screen.getByRole('region', { name });
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+// -- The agenda strip's progress row --
+// "Now" is pinned with vi.setSystemTime so that the relationship between
+// `since`, the estimate, and the local calendar day is deterministic. Date
+// constructors with multiple arguments use local time, so day-difference
+// assertions hold whatever the runner's time zone.
+
+describe('AgendaProgress', () => {
+  beforeEach(() => {
+    // The shared clock reports whole seconds, so pin "now" to one.
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+    vi.setSystemTime(new Date(2026, 4, 1, 9, 0, 0));
+  });
+
+  /** The start time `ms` before the pinned "now". */
+  const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+
+  /** The bar's fill: the only element whose width is set inline. */
+  const fill = (container: HTMLElement) => container.querySelector<HTMLElement>('[style*="width"]');
+
+  it('shows the elapsed time against the estimate', () => {
+    render(<AgendaProgress since={ago(12 * MS_PER_MINUTE + 41_000)} estimateMs={30 * MS_PER_MINUTE} />);
+    expect(screen.getByText('12:41')).toBeInTheDocument();
+    expect(screen.getByText('of 30m')).toBeInTheDocument();
+  });
+
+  it('fills the bar in proportion to the time used', () => {
+    const { container } = render(<AgendaProgress since={ago(15 * MS_PER_MINUTE)} estimateMs={30 * MS_PER_MINUTE} />);
+    expect(fill(container)?.style.width).toBe('50%');
+    expect(fill(container)?.className).not.toContain('bg-red');
+  });
+
+  it('keeps the timer in its default style under the estimate', () => {
+    render(<AgendaProgress since={ago(MS_PER_MINUTE)} estimateMs={5 * MS_PER_MINUTE} />);
+    const timer = screen.getByText('1:00');
+    expect(timer.className).not.toContain('font-bold');
+    expect(timer.className).not.toContain('text-red');
+  });
+
+  it('fills the bar and turns it and the timer red once over the estimate', () => {
+    const { container } = render(<AgendaProgress since={ago(35 * MS_PER_MINUTE)} estimateMs={30 * MS_PER_MINUTE} />);
+    expect(fill(container)?.style.width).toBe('100%');
+    expect(fill(container)?.className).toContain('bg-red');
+    const timer = screen.getByText('35:00');
+    expect(timer.className).toContain('font-bold');
+    expect(timer.className).toContain('text-red-700');
+  });
+
+  it('shows only the elapsed time when there is no estimate', () => {
+    const { container } = render(<AgendaProgress since={ago(60 * MS_PER_MINUTE)} />);
+    const timer = screen.getByText('1:00:00');
+    expect(timer.className).not.toContain('font-bold');
+    expect(fill(container)).toBeNull();
+    expect(screen.queryByText(/^of /)).toBeNull();
+    expect(screen.queryByText(/expected to end by/)).toBeNull();
+  });
+
+  it('treats an estimate of zero as no estimate', () => {
+    const { container } = render(<AgendaProgress since={ago(30 * MS_PER_MINUTE)} estimateMs={0} />);
+    expect(fill(container)).toBeNull();
+    expect(screen.queryByText(/expected to end by/)).toBeNull();
+  });
+
+  it('shows "expected to end by HH:MM" when under the estimate, same day', () => {
+    // 10 min elapsed of a 60-min estimate: the deadline, 09:50, is today.
+    render(<AgendaProgress since={new Date(2026, 4, 1, 8, 50, 0).toISOString()} estimateMs={60 * MS_PER_MINUTE} />);
+    expect(screen.getByText(/expected to end by \d{1,2}:\d{2}/)).toBeInTheDocument();
+    expect(screen.queryByText(/tomorrow|\bon\b/)).toBeNull();
+  });
+
+  it('shows "expected to end by HH:MM tomorrow" when the deadline crosses midnight', () => {
+    vi.setSystemTime(new Date(2026, 4, 1, 23, 30, 0));
+    // Started just now; the deadline is 00:30 the next day.
+    render(<AgendaProgress since={new Date(2026, 4, 1, 23, 30, 0).toISOString()} estimateMs={60 * MS_PER_MINUTE} />);
+    expect(screen.getByText(/expected to end by \d{1,2}:\d{2}.*tomorrow/)).toBeInTheDocument();
+  });
+
+  it('shows "expected to end by HH:MM on <date>" when the deadline is several days out', () => {
+    vi.setSystemTime(new Date(2026, 4, 1, 12, 0, 0));
+    render(
+      <AgendaProgress since={new Date(2026, 4, 1, 12, 0, 0).toISOString()} estimateMs={3 * 24 * 60 * MS_PER_MINUTE} />,
+    );
+    expect(screen.getByText(/expected to end by \d{1,2}:\d{2}.* on .+/)).toBeInTheDocument();
+    expect(screen.queryByText(/tomorrow/)).toBeNull();
+  });
+
+  it('drops the annotation once over the estimate, leaving the elapsed time to say so', () => {
+    const { container } = render(<AgendaProgress since={ago(35 * MS_PER_MINUTE)} estimateMs={30 * MS_PER_MINUTE} />);
+    expect(container.textContent).toBe('35:00 of 30m');
+  });
+});
+
+describe('NowCard', () => {
+  // -- Agenda strip --
+
+  it('numbers the current item as the Agenda tab does, counting items but not sessions', () => {
+    renderCard(
+      runningMeeting({
+        agenda: [
+          { kind: 'session', id: 's-1', name: 'Morning', capacity: 120 },
+          { kind: 'item', id: 'item-0', name: 'Opening', presenterIds: [] },
+          { kind: 'session', id: 's-2', name: 'Afternoon', capacity: 120 },
+          { kind: 'item', id: 'item-1', name: 'Iterator helpers', presenterIds: ['github:alice'] },
+        ],
+      }),
+    );
+    expect(within(region('Agenda Item')).getByText('2')).toBeInTheDocument();
+  });
+
+  // -- Speaker hero --
+
+  it("shows the speaker's entry type", () => {
+    const reply: QueueEntry = { id: 'r-1', type: 'reply', topic: 'I disagree', userId: 'github:bob' };
+    renderCard(runningMeeting({ current: { ...RUNNING_CURRENT, speaker: speakerOf(reply) } }));
+    const speaking = region('Speaking');
+    expect(within(speaking).getByText('Reply')).toBeInTheDocument();
+    expect(within(speaking).getByText('I disagree')).toBeInTheDocument();
+    // Bob isn't presenting the item.
+    expect(within(speaking).queryByText('Presenter')).toBeNull();
+  });
+
+  it("labels a presenter's queued turns as theirs too, alongside the entry type", () => {
+    const reply: QueueEntry = { id: 'r-1', type: 'reply', topic: 'To clarify', userId: 'github:alice' };
+    const { unmount } = renderCard(runningMeeting({ current: { ...RUNNING_CURRENT, speaker: speakerOf(reply) } }));
+    expect(within(region('Speaking')).getByText('Presenter')).toBeInTheDocument();
+    expect(within(region('Speaking')).getByText('Reply')).toBeInTheDocument();
+    unmount();
+
+    const newTopic: QueueEntry = { id: 't-1', type: 'topic', topic: 'One more thing', userId: 'github:alice' };
+    renderCard(runningMeeting({ current: { ...RUNNING_CURRENT, speaker: speakerOf(newTopic) } }));
+    expect(within(region('Speaking')).getByText('Presenter')).toBeInTheDocument();
+    expect(within(region('Speaking')).queryByText('New Topic')).toBeNull();
+  });
+
+  it('gives a new topic no label', () => {
+    const newTopic: QueueEntry = { id: 't-1', type: 'topic', topic: 'Memory overhead', userId: 'github:bob' };
+    renderCard(runningMeeting({ current: { ...RUNNING_CURRENT, speaker: speakerOf(newTopic) } }));
+    const speaking = region('Speaking');
+    expect(within(speaking).getByText('Memory overhead')).toBeInTheDocument();
+    expect(within(speaking).queryByText('New Topic')).toBeNull();
+  });
+
+  it("labels a presenter's turn as theirs rather than as a New Topic", () => {
+    const speaker: CurrentSpeaker = {
+      id: 'agenda-turn',
+      type: 'topic',
+      topic: 'Introducing: Iterator helpers',
+      userId: 'github:alice',
+      source: 'agenda',
+      startTime: TEST_TIME,
+    };
+    renderCard(runningMeeting({ current: { ...RUNNING_CURRENT, speaker } }));
+    const speaking = region('Speaking');
+    expect(within(speaking).getByText('Presenter')).toBeInTheDocument();
+    expect(within(speaking).queryByText('New Topic')).toBeNull();
+  });
+
+  // -- Topic line --
+
+  it('hides the topic while its introducer is speaking, and shows it once someone replies', () => {
+    const topicEntry: QueueEntry = { id: 't-1', type: 'topic', topic: 'Memory overhead', userId: 'github:bob' };
+    const topic = { speakerId: 't-1', userId: 'github:bob' as const, topic: 'Memory overhead', startTime: TEST_TIME };
+    const { unmount } = renderCard(
+      runningMeeting({ current: { ...RUNNING_CURRENT, speaker: speakerOf(topicEntry), topic } }),
+    );
+    expect(screen.queryByRole('region', { name: 'Topic' })).toBeNull();
+    unmount();
+
+    const reply: QueueEntry = { id: 'r-1', type: 'reply', topic: 'We measured it', userId: 'github:carol' };
+    renderCard(runningMeeting({ current: { ...RUNNING_CURRENT, speaker: speakerOf(reply), topic } }));
+    expect(within(region('Topic')).getByText('Memory overhead')).toBeInTheDocument();
+    expect(within(region('Topic')).getByText('Bob')).toBeInTheDocument();
+  });
+
+  // -- Up next --
+
+  it('names the head of the queue, with its type', () => {
+    const question: QueueEntry = { id: 'q-1', type: 'question', topic: 'How?', userId: 'github:carol' };
+    const newTopic: QueueEntry = { id: 't-1', type: 'topic', topic: 'Another thing', userId: 'github:bob' };
+    renderCard(
+      runningMeeting({
+        queue: { entries: { 'q-1': question, 't-1': newTopic }, orderedIds: ['q-1', 't-1'], closed: false },
+      }),
+    );
+    const upNext = region('Up Next');
+    expect(within(upNext).getByText('Clarifying Question')).toBeInTheDocument();
+    expect(within(upNext).getByText('Carol')).toBeInTheDocument();
+    expect(within(upNext).queryByText('Bob')).toBeNull();
+  });
+
+  it('says when the queue is empty', () => {
+    renderCard(runningMeeting());
+    expect(within(region('Up Next')).getByText('Nobody in the queue')).toBeInTheDocument();
+  });
+
+  it('shows Up Next to chairs as well as participants', () => {
+    const question: QueueEntry = { id: 'q-1', type: 'question', topic: 'How?', userId: 'github:carol' };
+    renderCard(runningMeeting({ queue: { entries: { 'q-1': question }, orderedIds: ['q-1'], closed: false } }), alice);
+    expect(within(region('Up Next')).getByText('Carol')).toBeInTheDocument();
+  });
+});

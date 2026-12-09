@@ -52,9 +52,14 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
 
         <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">The Queue</h4>
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
-          On the <strong>Queue</strong> tab, click one of the entry type buttons to join the speaker queue. You'll be
-          added immediately with a placeholder topic, and the topic field will open for editing so you can type a more
-          specific description. If you change your mind, press <strong>Cancel</strong> or the{' '}
+          The card at the top of the <strong>Queue</strong> tab shows what is happening now: the current agenda item,
+          with a bar measuring its time against its estimate; who is speaking, in what role, and for how long; the topic
+          they are responding to; and who is up next.
+        </p>
+        <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
+          To join the speaker queue, click one of the entry type buttons below the card. You'll be added immediately
+          with a placeholder topic, and the topic field will open for editing so you can type a more specific
+          description. If you change your mind, press <strong>Cancel</strong> or the{' '}
           <kbd className="bg-stone-100 dark:bg-stone-800 border border-stone-300 dark:border-stone-600 rounded px-1.5 py-0.5 font-mono text-xs">
             Escape
           </kbd>{' '}
@@ -137,11 +142,11 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
           select multiple options or only one. Hover over a button to see who else has reacted.
         </p>
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
-          You can also propose a poll: click <strong>Request Poll</strong> in the agenda item section, set up the topic
-          and options, and submit. Only you and the chairs can see your request. A chair reviews it, may edit it, and
-          either starts it or dismisses it. Click your request under the agenda item to revise it, or use{' '}
-          <strong>Withdraw</strong> to remove it. Sending a new request replaces your earlier one, and requests are
-          cleared when the agenda moves on.
+          You can also propose a poll: click <strong>Request Poll</strong> beside the current agenda item, set up the
+          topic and options, and submit. Only you and the chairs can see your request. A chair reviews it, may edit it,
+          and either starts it or dismisses it. Click your request, listed below the card at the top of the Queue tab,
+          to revise it, or use <strong>Withdraw</strong> to remove it. Sending a new request replaces your earlier one,
+          and requests are cleared when the agenda moves on.
         </p>
 
         <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Meeting Log</h4>
@@ -286,8 +291,9 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
             which moves it as little as it must to keep the queue in priority order, and edit or delete it.
           </p>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
-            Count-up timers are shown for the current agenda item, current topic, and current speaker. The agenda item
-            timer turns bold red when the estimate is exceeded.
+            Count-up timers are shown for the current agenda item, current topic, and current speaker. When the agenda
+            item has an estimate, a bar beside its timer fills towards it, and the bar and timer turn red once the
+            estimate is exceeded.
           </p>
 
           <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Copy and Restore Queue</h4>

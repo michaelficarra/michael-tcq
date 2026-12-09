@@ -1,12 +1,13 @@
 /**
  * How each queue entry type looks wherever it appears: the entry buttons
  * (SpeakerControls), the queue's group headers, the type choices in an
- * entry's menu, and the cue on a dragged entry. Colour and icon are hints;
- * every use also names the type.
+ * entry's menu, the cue on a dragged entry, and the chips on the now card
+ * (NowCard). Colour and icon are hints; every use also names the type.
  */
 
 import type { ComponentType } from 'react';
 import type { QueueEntryType } from '@tcq/shared';
+import { QUEUE_ENTRY_LABELS } from '@tcq/shared';
 import { ArrowUturnLeftIcon, FlagIcon, PlusIcon, QuestionMarkCircleIcon } from './icons.js';
 
 interface EntryTypeStyle {
@@ -53,6 +54,23 @@ export function EntryTypeIcon({ type, className = 'w-4 h-4' }: { type: QueueEntr
   return (
     <span aria-hidden="true" className={`inline-flex shrink-0 ${text}`}>
       <Icon className={className} />
+    </span>
+  );
+}
+
+/**
+ * The shape of a chip that names the role a speaker's turn plays, such as
+ * its entry type. Callers add the colours.
+ */
+export const CHIP_CLASSES = 'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold';
+
+/** A chip naming an entry type, with its icon, tinted in the type's colour. */
+export function EntryTypeChip({ type }: { type: QueueEntryType }) {
+  const { text, tile } = ENTRY_TYPE_STYLES[type];
+  return (
+    <span className={`${CHIP_CLASSES} ${tile} ${text}`}>
+      <EntryTypeIcon type={type} className="h-3.5 w-3.5" />
+      {QUEUE_ENTRY_LABELS[type]}
     </span>
   );
 }

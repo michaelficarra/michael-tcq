@@ -4,14 +4,13 @@
  */
 
 import { useNow } from '../lib/secondClock.js';
-import { displayLocale, formatDeadline, formatFullTimestamp, relativeTime } from '../lib/timeFormat.js';
+import { displayLocale } from '../lib/timeFormat.js';
 
 interface CountUpTimerProps {
   /** ISO timestamp to count up from. */
   since: string;
+  /** Classes for the timer, in place of its default small grey text. */
   className?: string;
-  /** Optional duration limit in milliseconds. When exceeded, the timer switches to bold red. */
-  overAfterMs?: number;
 }
 
 /** Format elapsed milliseconds as M:SS or H:MM:SS. */
@@ -28,48 +27,11 @@ export function formatElapsed(ms: number): string {
   return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-export function CountUpTimer({ since, className, overAfterMs }: CountUpTimerProps) {
+export function CountUpTimer({ since, className = 'text-xs text-stone-600 dark:text-stone-300' }: CountUpTimerProps) {
   const now = useNow();
-
-  const elapsed = now - new Date(since).getTime();
-  const isOver = overAfterMs != null && elapsed > overAfterMs;
-  const hasEstimate = overAfterMs != null && overAfterMs > 0;
-
-  const defaultClass = 'text-xs text-stone-600 dark:text-stone-300 tabular-nums';
-  const overClass = 'text-xs font-bold text-red-700 dark:text-red-400 tabular-nums';
-
-  // The timebox-end annotation: only meaningful when an estimate is set.
-  // Before the deadline → projected wall-clock end time (with day suffix
-  // when it crosses midnight). After the deadline → relative time since
-  // the estimate was exceeded, with the full deadline timestamp on hover.
-  let annotation = null;
-  if (hasEstimate) {
-    const deadlineMs = new Date(since).getTime() + overAfterMs;
-    const deadlineIso = new Date(deadlineMs).toISOString();
-    if (isOver) {
-      annotation = (
-        <span className="ml-1 text-xs text-stone-500 dark:text-stone-400" title={formatFullTimestamp(deadlineIso)}>
-          (exceeded estimate {relativeTime(deadlineIso, now)})
-        </span>
-      );
-    } else {
-      annotation = (
-        <span className="ml-1 text-xs text-stone-500 dark:text-stone-400">
-          (expected to end by {formatDeadline(deadlineIso, now)})
-        </span>
-      );
-    }
-  }
-
   return (
-    <span>
-      <span
-        className={isOver ? overClass : (className ?? defaultClass)}
-        title={`Since ${new Date(since).toLocaleString(displayLocale())}`}
-      >
-        {formatElapsed(elapsed)}
-      </span>
-      {annotation}
+    <span className={`tabular-nums ${className}`} title={`Since ${new Date(since).toLocaleString(displayLocale())}`}>
+      {formatElapsed(now - new Date(since).getTime())}
     </span>
   );
 }

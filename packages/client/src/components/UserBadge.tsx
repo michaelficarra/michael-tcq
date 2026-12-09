@@ -73,6 +73,70 @@ export function UserAvatar({ user, size, alt = '', title, className = '' }: User
   );
 }
 
+interface UserNameProps {
+  user: User | undefined;
+  /** Size of the premium mark in pixels: the size of the avatar drawn beside the name. Defaults to 20. */
+  markSize?: number;
+  /** Additional CSS classes for the wrapper. */
+  className?: string;
+  /** Additional CSS classes for the organisation, as when the name is set larger than it. */
+  organisationClassName?: string;
+}
+
+/**
+ * A user's display name, followed by their premium mark and organisation:
+ * the part of `UserBadge` beside the avatar. Used on its own where the
+ * avatar is drawn apart from the name, as in the now card's speaker hero.
+ */
+export function UserName({ user, markSize = 20, className = '', organisationClassName = '' }: UserNameProps) {
+  if (!user) {
+    return <span className={`text-stone-600 dark:text-stone-300 italic ${className}`}>unknown</span>;
+  }
+
+  return (
+    <span className={className}>
+      {/* The display name carries the account identifier AND provider as
+          a title so a hover surfaces who this is and where they came from
+          (e.g. "Alice Anderson" → "@alice · github"). `userDisplayName`
+          falls back to the handle/account id when the name is empty, so
+          the badge never renders an empty label. */}
+      <span title={userLabel(user)}>{userDisplayName(user)}</span>
+      {user.isPremium && (
+        // Premium-tier verification mark, shown immediately after the
+        // display name (verified-account convention). Sized to match
+        // the avatar so it carries visual weight in dense lists (queue
+        // entries) as well as roomier headers (current speaker).
+        <img
+          src="/premium.svg"
+          alt="Premium"
+          title="TCQ Premium™"
+          width={markSize}
+          height={markSize}
+          style={{ width: markSize, height: markSize }}
+          className="premium-badge inline-block align-text-bottom ml-1 shrink-0"
+        />
+      )}
+      {user.organisation && (
+        // Organisation gets a fixed max-width and ellipsis so a long
+        // company string doesn't make the badge run off the row. The
+        // username and display name stay un-truncated — those are the
+        // identifying labels and need to be readable in full. The space
+        // before it is the only place a line may break, so a wrapping
+        // name never leaves a "(" behind.
+        <>
+          {' '}
+          <span
+            className={`whitespace-nowrap text-stone-600 dark:text-stone-300 ${organisationClassName}`}
+            title={user.organisation}
+          >
+            (<span className="inline-block max-w-[12rem] truncate align-bottom">{user.organisation}</span>)
+          </span>
+        </>
+      )}
+    </span>
+  );
+}
+
 interface UserBadgeProps {
   user: User | undefined;
   /** Avatar size in pixels. Defaults to 20. */
@@ -82,52 +146,10 @@ interface UserBadgeProps {
 }
 
 export function UserBadge({ user, size = 20, className = '' }: UserBadgeProps) {
-  if (!user) {
-    return (
-      <span className={`inline-flex items-center align-middle gap-1.5 ${className}`}>
-        <UserAvatar user={undefined} size={size} />
-        <span className="text-stone-600 dark:text-stone-300 italic">unknown</span>
-      </span>
-    );
-  }
-
   return (
     <span className={`inline-flex items-center align-middle gap-1.5 ${className}`}>
       <UserAvatar user={user} size={size} />
-      <span>
-        {/* The display name carries the account identifier AND provider as
-            a title so a hover surfaces who this is and where they came from
-            (e.g. "Alice Anderson" → "@alice · github"). `userDisplayName`
-            falls back to the handle/account id when the name is empty, so
-            the badge never renders an empty label. */}
-        <span title={userLabel(user)}>{userDisplayName(user)}</span>
-        {user.isPremium && (
-          // Premium-tier verification mark, shown immediately after the
-          // display name (verified-account convention). Sized to match
-          // the avatar so it carries visual weight in dense lists (queue
-          // entries) as well as roomier headers (current speaker).
-          <img
-            src="/premium.svg"
-            alt="Premium"
-            title="TCQ Premium™"
-            width={size}
-            height={size}
-            style={{ width: size, height: size }}
-            className="premium-badge inline-block align-text-bottom ml-1 shrink-0"
-          />
-        )}
-        {user.organisation && (
-          // Organisation gets a fixed max-width and ellipsis so a long
-          // company string doesn't make the badge run off the row. The
-          // username and display name stay un-truncated — those are the
-          // identifying labels and need to be readable in full.
-          <span className="text-stone-600 dark:text-stone-300" title={user.organisation}>
-            {' ('}
-            <span className="inline-block max-w-[12rem] truncate align-bottom">{user.organisation}</span>
-            {')'}
-          </span>
-        )}
-      </span>
+      <UserName user={user} markSize={size} />
     </span>
   );
 }

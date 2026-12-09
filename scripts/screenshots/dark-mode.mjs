@@ -5,8 +5,8 @@
 //
 // The theme is set via an addInitScript before the first navigation
 // so the dark class is applied on the very first paint — no flash of
-// light mode to race against. Height ~620 fits the agenda header,
-// speaker controls, and the queue snugly.
+// light mode to race against. Height ~690 fits the now card, speaker
+// controls, and the queue snugly.
 
 import { getUrls, runScreenshot } from './lib.mjs';
 import { populate } from './seed.mjs';
@@ -45,7 +45,7 @@ try {
   await runScreenshot(
     'dark-mode',
     {
-      viewport: { width: 800, height: 620 },
+      viewport: { width: 800, height: 690 },
       theme: 'dark',
     },
     async ({ page, switchUser }) => {

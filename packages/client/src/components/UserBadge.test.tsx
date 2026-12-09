@@ -37,6 +37,9 @@ describe('UserBadge', () => {
     // The full organisation is also surfaced via the title attribute so
     // truncated values are recoverable on hover.
     expect(screen.getByText('ACME Corp').closest('[title="ACME Corp"]')).not.toBeNull();
+    // A line may break before the parenthesised organisation but never
+    // inside it, which would strand a "(" at the end of the name's line.
+    expect(screen.getByText('ACME Corp').closest('[title="ACME Corp"]')).toHaveClass('whitespace-nowrap');
   });
 
   it('omits the organisation when empty', () => {
