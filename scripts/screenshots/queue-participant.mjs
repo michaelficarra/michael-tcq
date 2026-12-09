@@ -9,7 +9,7 @@
 // visible distinguishing detail vs. the chair view. `domenic` and three
 // others have +1'd the EOM entry, showing the pressed 👍 and the stack
 // of supporters' avatars, led by the viewer's teal-ringed one. Height
-// ~640 to fit the agenda header, the speaker controls, and the queue
+// ~770 to fit the now card, the speaker controls, and the queue
 // entries.
 
 import { getUrls, runScreenshot } from './lib.mjs';
@@ -56,7 +56,7 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
 });
 
 try {
-  await runScreenshot('queue-participant', { viewport: { width: 800, height: 700 } }, async ({ page, switchUser }) => {
+  await runScreenshot('queue-participant', { viewport: { width: 800, height: 770 } }, async ({ page, switchUser }) => {
     await page.goto(`${clientUrl}/`);
     await switchUser('domenic');
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#queue`);

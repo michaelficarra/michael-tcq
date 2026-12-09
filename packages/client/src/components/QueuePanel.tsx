@@ -1,8 +1,9 @@
 /**
- * Queue tab panel — displays the current agenda item, current speaker,
- * speaker controls, and the speaker queue.
+ * Queue tab panel — displays the now card (the current agenda item, speaker,
+ * topic, and who is up next; see NowCard), speaker controls, and the
+ * speaker queue.
  *
- * Below the current agenda item, topic, and speaker are the entry type
+ * Below the now card and any pending poll requests are the entry type
  * buttons and the queue list, grouped by type under headers, with
  * drag-and-drop reordering for chairs and for participants' own entries.
  * Chairs also get the chair dock (see ChairDock) pinned to the bottom of the
@@ -53,12 +54,10 @@ import {
   QUEUE_ENTRY_TYPES,
   QUEUE_ENTRY_LABELS,
   countSupporters,
-  formatShortDuration,
   isAgendaItem,
   meetingNotRunningReason,
   normaliseGithubUsername,
   queueMoveError,
-  roundToMinutes,
   userKey,
   utf8ByteLength,
   MAX_CONCLUSION_LENGTH,
@@ -80,12 +79,12 @@ import { EomPill } from './EomPill.js';
 import { EomSupport } from './EomSupport.js';
 import { ENTRY_TYPE_STYLES, EntryTypeIcon } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
+import { NowCard } from './NowCard.js';
 import { QueueEntryMenu } from './QueueEntryMenu.js';
 import { SpeakerControls } from './SpeakerControls.js';
 import { UserBadge } from './UserBadge.js';
 import { PollReactions } from './PollReactions.js';
 const PollSetup = lazy(() => import('./PollSetup.js').then((m) => ({ default: m.PollSetup })));
-import { CountUpTimer } from './CountUpTimer.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { inputValidation } from '../lib/inputStyles.js';
 import { queueAnnouncements } from '../lib/queueAnnouncements.js';
@@ -204,9 +203,6 @@ export function QueuePanel({
   // Restore Queue is unavailable altogether.
   const notRunningReason = meeting && meetingNotRunningReason(meeting.current);
 
-  // Current speaker / topic are first-class structs on meeting.current
-  const currentSpeaker = meeting?.current.speaker;
-  const currentTopic = meeting?.current.topic;
   // Memoised so that unrelated meeting-state changes (poll updates, current
   // speaker advances, etc.) don't break referential equality on the array
   // passed to memo'd SortableQueueEntry children. The reference only changes
@@ -267,16 +263,6 @@ export function QueuePanel({
     () => queue !== undefined && current !== undefined && countSupporters({ queue, current }) >= MAX_EOM_SUPPORTERS,
     [queue, current],
   );
-
-  // Derive start times for count-up timers
-  const agendaItemStartTime = meeting?.current.agendaItemStartTime;
-  const topicSpeakers = meeting?.current.topicSpeakers;
-  const currentTopicStartTime = topicSpeakers?.[0]?.startTime;
-  const currentSpeakerStartTime = (() => {
-    if (!topicSpeakers?.length) return undefined;
-    const last = topicSpeakers[topicSpeakers.length - 1];
-    return last.duration === undefined ? last.startTime : undefined;
-  })();
 
   // Whether the poll setup form is open. Chairs use it to start a poll;
   // everyone else uses the same form to *request* one (see PollSetup's
@@ -680,74 +666,9 @@ export function QueuePanel({
       onKeyDownCapture={swallowWhileLocked}
     >
       <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-6">
-        {/* --- Agenda Item Section --- */}
-        <section aria-labelledby="agenda-item-heading">
-          <div className="flex items-center gap-3 mb-1">
-            <h2
-              id="agenda-item-heading"
-              className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none"
-            >
-              Agenda Item
-            </h2>
-
-            {/* Participants can't start a poll, but they can propose one for
-              a chair to approve — same setup form, different verb. (Chairs
-              create polls from the chair dock.) */}
-            {!isChair && user && currentAgendaItem && !meeting.poll && (
-              <button
-                onClick={() => setShowPollSetup(true)}
-                className="text-xs border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5
-                         text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer presentation-hidden"
-              >
-                Request Poll
-              </button>
-            )}
-          </div>
-
-          {currentAgendaItem ? (
-            <div className="pl-3">
-              <p className="text-stone-800 dark:text-stone-200 font-medium">
-                <InlineMarkdown>{currentAgendaItem.name}</InlineMarkdown>
-              </p>
-              <div className="text-sm text-stone-500 dark:text-stone-400 flex flex-wrap items-center gap-x-2">
-                {currentAgendaItem.presenterIds.map((pid) => (
-                  <UserBadge key={pid} user={meeting.users[pid]} size={18} />
-                ))}
-                {currentAgendaItem.durationMs != null && currentAgendaItem.durationMs > 0 && (
-                  <span
-                    className="ml-2"
-                    title="Estimate"
-                    aria-label={`Estimate: ${formatShortDuration(roundToMinutes(currentAgendaItem.durationMs))}`}
-                  >
-                    {formatShortDuration(roundToMinutes(currentAgendaItem.durationMs))}
-                  </span>
-                )}
-                {agendaItemStartTime && (
-                  <CountUpTimer
-                    since={agendaItemStartTime}
-                    className="ml-2 text-xs text-stone-600 dark:text-stone-300 tabular-nums"
-                    overAfterMs={currentAgendaItem.durationMs}
-                  />
-                )}
-              </div>
-            </div>
-          ) : meeting.current.startedAt ? (
-            // Past-final: the chair advanced past the last item. No
-            // current item, but `startedAt` distinguishes this from
-            // pre-start so we show a "concluded" hint instead of "waiting
-            // to start". Adding a new agenda item from the Agenda tab
-            // auto-activates it (server-side) and the meeting resumes.
-            <div className="pl-3">
-              <p className="text-stone-500 dark:text-stone-400">
-                Meeting concluded &mdash; add a new agenda item to continue.
-              </p>
-            </div>
-          ) : (
-            <div className="pl-3">
-              <p className="text-stone-500 dark:text-stone-400">Waiting for the meeting to start&hellip;</p>
-            </div>
-          )}
-        </section>
+        {/* Participants request a poll from the now card with the same setup
+          form chairs start one with (from the chair dock). */}
+        <NowCard onRequestPoll={() => setShowPollSetup(true)} />
 
         {/* --- Poll Requests Section --- */}
         {visiblePollRequests.length > 0 && (
@@ -776,62 +697,6 @@ export function QueuePanel({
             </ul>
           </section>
         )}
-
-        {/* --- Current Topic Section (hidden when the same turn is the current speaker) --- */}
-
-        {currentTopic && currentTopic.speakerId !== currentSpeaker?.id && (
-          <section aria-labelledby="topic-heading">
-            <h2
-              id="topic-heading"
-              className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none mb-1"
-            >
-              Topic
-            </h2>
-            <div className="pl-3">
-              <p className="text-stone-800 dark:text-stone-200">
-                {currentTopic.eom && <EomPill className="mr-1.5" />}
-                <InlineMarkdown>{currentTopic.topic}</InlineMarkdown>
-              </p>
-              <div className="flex items-center gap-2 text-sm text-stone-500 dark:text-stone-400">
-                <UserBadge user={meeting.users[currentTopic.userId]} size={18} />
-                {currentTopic.eom && (
-                  <EomSupport supporters={currentTopic.supporters} users={meeting.users} viewerKey={ownerKey} />
-                )}
-                {currentTopicStartTime && <CountUpTimer since={currentTopicStartTime} />}
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* --- Current Speaker Section --- */}
-        <section aria-labelledby="speaking-heading">
-          <h2
-            id="speaking-heading"
-            className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none mb-1"
-          >
-            Speaking
-          </h2>
-
-          {currentSpeaker ? (
-            <div className="pl-3">
-              <p className="text-stone-800 dark:text-stone-200">
-                {currentSpeaker.eom && <EomPill className="mr-1.5" />}
-                <InlineMarkdown>{currentSpeaker.topic}</InlineMarkdown>
-              </p>
-              <div className="flex items-center gap-2 text-sm text-stone-500 dark:text-stone-400">
-                <UserBadge user={meeting.users[currentSpeaker.userId]} size={18} />
-                {currentSpeaker.eom && (
-                  <EomSupport supporters={currentSpeaker.supporters} users={meeting.users} viewerKey={ownerKey} />
-                )}
-                {currentSpeakerStartTime && <CountUpTimer since={currentSpeakerStartTime} />}
-              </div>
-            </div>
-          ) : (
-            <p className="text-stone-500 dark:text-stone-400 pl-3">
-              Nobody speaking yet&hellip; enter the queue to get started
-            </p>
-          )}
-        </section>
 
         {/* --- Speaker Entry Controls --- */}
         <SpeakerControls onAddEntry={onAddEntry} onSavedTopic={onSavedTopic} />

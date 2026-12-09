@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 // queue-chair.png — the Queue tab from a chair's perspective. Shows
-// the current agenda item header, the speaker queue with chair
-// controls (drag handles, an actions menu on every entry), a populated
-// queue with priority-ordered entries, and the chair dock along the
-// bottom (Next Speaker and its preview, the agenda step, Create Poll,
-// and the Queue menu).
+// the now card (the current agenda item, the presenter's opening turn,
+// and who is up next), the speaker queue with chair controls (drag
+// handles, an actions menu on every entry), a populated queue with
+// priority-ordered entries, and the chair dock along the bottom (Next
+// Speaker and its preview, the agenda step, Create Poll, and the Queue
+// menu).
 //
 // Viewed as `bakkot`, who is a chair on this meeting — switching off
 // the default `admin` mock user so the nav avatar shows a real
-// identity. Height ~800 fits the agenda header, the speaking section,
-// the speaker-controls toolbar, and the populated speaker queue.
+// identity. Height ~870 fits the now card, the speaker-controls
+// toolbar, and the populated speaker queue.
 
 import { getUrls, runScreenshot } from './lib.mjs';
 import { populate } from './seed.mjs';
@@ -48,7 +49,7 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
 });
 
 try {
-  await runScreenshot('queue-chair', { viewport: { width: 800, height: 800 } }, async ({ page, switchUser }) => {
+  await runScreenshot('queue-chair', { viewport: { width: 800, height: 870 } }, async ({ page, switchUser }) => {
     await page.goto(`${clientUrl}/`);
     await switchUser('bakkot');
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#queue`);

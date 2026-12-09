@@ -703,6 +703,62 @@ test.describe('Current Speaker and Topic', () => {
     const speaking = queueSection(page, 'Speaking');
     await expect(speaking).toContainText('My reply');
   });
+
+  test("the current speaker is labelled as a presenter, and with their entry type unless it's a new topic", async ({
+    browser,
+    page,
+  }) => {
+    // Admin presents the item, so every turn of theirs is labelled as a
+    // presenter's, starting with the opening one.
+    const speaking = queueSection(page, 'Speaking');
+    const presenter = speaking.getByText('Presenter', { exact: true });
+    await expect(presenter).toBeVisible();
+
+    await addQueueEntry(page, 'New Topic', 'The topic');
+    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await expect(speaking).toContainText('The topic');
+    await expect(presenter).toBeVisible();
+    await expect(speaking.getByText('New Topic', { exact: true })).toHaveCount(0);
+
+    await addQueueEntry(page, 'Reply', 'My reply');
+    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await expect(speaking).toContainText('My reply');
+    await expect(presenter).toBeVisible();
+    await expect(speaking.getByText('Reply', { exact: true })).toBeVisible();
+
+    // Bob isn't presenting.
+    const meetingId = decodeURIComponent(new URL(page.url()).pathname.split('/meeting/')[1]);
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await goToQueueTab(second.page);
+      await addQueueEntry(second.page, 'Reply', 'Another reply');
+    } finally {
+      await second.context.close();
+    }
+    await expect(page.getByRole('list', { name: 'Queued speakers' })).toContainText('Another reply');
+    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await expect(speaking).toContainText('Another reply');
+    await expect(speaking.getByText('Reply', { exact: true })).toBeVisible();
+    await expect(presenter).toHaveCount(0);
+  });
+
+  test('Up Next names the head of the queue and follows it as speakers advance', async ({ page }) => {
+    const upNext = queueSection(page, 'Up Next');
+    await expect(upNext).toContainText('Nobody in the queue');
+
+    await addQueueEntry(page, 'New Topic', 'Later topic');
+    await expect(upNext).toContainText('New Topic');
+    await expect(upNext).toContainText('Admin');
+
+    // A clarifying question jumps ahead of the new topic.
+    await addQueueEntry(page, 'Clarifying Question', 'Quick question');
+    await expect(upNext).toContainText('Clarifying Question');
+
+    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await expect(upNext).toContainText('New Topic');
+    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await expect(upNext).toContainText('Nobody in the queue');
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -741,7 +797,7 @@ test.describe('Timers', () => {
   test('agenda item without an estimate shows no timebox annotation', async ({ page }) => {
     // setupStartedMeeting adds "Item 1" with no estimate.
     const agendaItem = queueSection(page, 'Agenda Item');
-    await expect(agendaItem.getByText(/expected to end by|exceeded estimate/)).not.toBeVisible();
+    await expect(agendaItem.getByText(/expected to end by/)).not.toBeVisible();
   });
 });
 
@@ -762,7 +818,18 @@ test.describe('Agenda timer — timebox annotation', () => {
     await expect(agendaItem.getByText(/expected to end by \d{1,2}:\d{2}(\s?[AP]M)?/)).toBeVisible();
   });
 
-  test('shows "exceeded estimate" with a tooltip after the estimate elapses', async ({ page }) => {
+  test('measures the elapsed time against the estimate', async ({ page }) => {
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    await addAgendaItem(page, 'Estimated item', undefined, 30);
+    await startMeeting(page);
+
+    const agendaItem = queueSection(page, 'Agenda Item');
+    await expect(agendaItem.getByText(/^\d+:\d{2}$/)).toBeVisible();
+    await expect(agendaItem.getByText('of 30m', { exact: true })).toBeVisible();
+  });
+
+  test('drops the expected end once the estimate is exceeded', async ({ page }) => {
     // Install Playwright's fake clock before navigation so the agenda
     // start time and the post-fast-forward "now" both observe the same
     // mocked clock. Without this, the server would record a real wall-
@@ -775,18 +842,16 @@ test.describe('Agenda timer — timebox annotation', () => {
     await addAgendaItem(page, 'Short item', undefined, 1); // 1-min estimate
     await startMeeting(page);
 
+    const agendaItem = queueSection(page, 'Agenda Item');
+    await expect(agendaItem.getByText(/expected to end by/)).toBeVisible();
+
     // Fast-forward 2 minutes past the start, putting elapsed > estimate.
     // Pass milliseconds to avoid ambiguity in Playwright's string formats.
     await page.clock.fastForward(2 * 60_000);
 
-    const agendaItem = queueSection(page, 'Agenda Item');
-    const annotation = agendaItem.getByText(/exceeded estimate/);
-    await expect(annotation).toBeVisible();
-    // The full timestamp tooltip should be present (its exact formatting
-    // is locale-specific, so we only assert non-empty).
-    const title = await annotation.getAttribute('title');
-    expect(title).toBeTruthy();
-    expect(title?.length).toBeGreaterThan(0);
+    // The elapsed time "of" the estimate is left to show the overrun.
+    await expect(agendaItem.getByText(/expected to end by/)).toHaveCount(0);
+    await expect(agendaItem.getByText('of 1m', { exact: true })).toBeVisible();
   });
 });
 
@@ -1004,6 +1069,11 @@ test.describe('Point of Order only when no agenda item is current', () => {
 // ---------------------------------------------------------------------------
 
 test.describe('Queue Reordering', () => {
+  // Tall enough that each drop target sits clear of the bottom fifth of the
+  // Queue tab's scroller, where dnd-kit auto-scrolls the list under the
+  // pointer mid-drag and the entry lands a row further than aimed.
+  test.use({ viewport: { width: 1280, height: 900 } });
+
   test("chair drags an entry down into another group: it takes that group's type", async ({ page }) => {
     await setupStartedMeeting(page);
 
