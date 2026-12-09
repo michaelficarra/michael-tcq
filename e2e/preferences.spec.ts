@@ -146,12 +146,18 @@ test.describe('Preferences modal', () => {
     await page.getByRole('menuitem', { name: 'Preferences' }).click();
     await prefs.getByLabel('Keyboard shortcuts').check();
     await expect(prefs.getByLabel('Keyboard shortcuts')).toBeChecked();
-    // Close the preferences modal. Wait for the close (and its exit
-    // animation) to fully commit: the native <dialog> stays mounted, so an
-    // un-named getByRole('dialog') below would transiently match the still-
-    // fading Preferences dialog alongside the shortcuts one.
+    // Close the preferences modal, and let the close finish before pressing
+    // `?`. First, wait for the exit animation: the native <dialog> stays
+    // mounted, so an un-named getByRole('dialog') below would transiently
+    // match the still-fading Preferences dialog alongside the shortcuts one.
     await page.locator('body').press('Escape');
     await expect(prefs).not.toBeVisible();
+    // Then wait for focus to leave it. The menu item that opened the modal
+    // has gone, so closing it can't hand focus back, and focus lingers for a
+    // moment on the checkbox (where a click focuses it, as on Linux). WebKit
+    // and Firefox hide a closed <dialog> at once, so it may still be there
+    // now, and the shortcut handler ignores keys typed into a form control.
+    await expect(page.locator('dialog:focus-within')).toHaveCount(0);
 
     // Now `?` should open the keyboard shortcuts dialog, and the toggle
     // there should read "Disable" (i.e. shortcuts currently enabled).
