@@ -86,8 +86,12 @@ jobs:
           node-version-file: package.json
           cache: npm
       - run: npm ci
-      # Project names in `playwright.config.ts` double as browser names.
-      - run: npx playwright install --with-deps ${{ matrix.project }}
+      # Project names in `playwright.config.ts` double as browser names. The
+      # action retries the install, which fails now and then for reasons
+      # outside this repository.
+      - uses: ./.github/actions/install-playwright
+        with:
+          browser: ${{ matrix.project }}
       - run: npm run test:e2e -- --project=${{ matrix.project }} --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }}
       # The traces of the failing tests: open one with
       # `npx playwright show-trace <path>/trace.zip`.
@@ -113,5 +117,7 @@ jobs:
           node-version-file: package.json
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - uses: ./.github/actions/install-playwright
+        with:
+          browser: chromium
       - run: npm run screenshots -- --dry-run
