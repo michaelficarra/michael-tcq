@@ -1,9 +1,9 @@
 /**
  * Hardcoded seed list of GitHub users used by the autocomplete feature
- * during local development (when GitHub OAuth is disabled). Generated
- * from the public membership of the tc39 organisation, with display
- * names and companies enriched via batched GraphQL `user(login:)` queries;
- * refresh by re-running scripts/refresh-dev-users.mjs.
+ * during local development (when GitHub OAuth is disabled). It is a
+ * snapshot of the public membership of the tc39 organisation, with each
+ * member's display name and company as GitHub reported them, and is
+ * maintained by hand.
  */
 
 export interface DevUser {

@@ -25,7 +25,7 @@ Real-world TC39 agenda fixtures live verbatim under `packages/server/src/test/fi
 
 A corpus of queue topics marked EOM, one per way of writing the marker, lives in `packages/server/src/test/fixtures/eom/corpus.json` alongside near-misses that must not count. Its cases are real topics from meeting logs, plus synthetic ones (noted as such) for forms and edge cases the logs lack; `eom.test.ts` checks every case both as typed and in the escaped form the server stores. When someone finds a new way of writing EOM in a meeting log, add a case for it there.
 
-The shared markdown subsystem (validator, lenient stripper, plain-text extractor), the shared EOM parser, and the shared queue-ordering rules (where an entry's type fits, where a type change moves it, and which moves a participant may make) are exercised by `packages/server/src/markdown.test.ts`, `packages/server/src/eom.test.ts`, and `packages/server/src/queueOrder.test.ts` — the shared package itself has no test runner, so its unit tests live in the server workspace where vitest is already configured.
+The shared markdown subsystem (validator, lenient stripper, plain-text extractor), the shared EOM parser, and the shared queue-ordering rules (where an entry's type fits, where a type change moves it, and which moves a participant may make) are exercised by `packages/server/src/markdown.test.ts`, `packages/server/src/eom.test.ts`, and `packages/server/src/queueOrder.test.ts` — the shared package has no test runner of its own, so its unit tests live in the server workspace, where Vitest is already configured, and the rest of it is exercised by the server and client suites that import it.
 
 ## Client component/unit
 
@@ -64,10 +64,6 @@ When something looks like a distributed concern — ordering, drops, delays, con
 ## Load testing
 
 Out of the default `npm test` path: a Node-based load harness lives under `scripts/load-test/`. It spawns N virtual Socket.IO participants against a locally running dev server, ramps up in stages, and reports the per-stage breaking point (latency, RSS, persistence dirty backlog, client error rate). Realistic-plenary and adversarial-stress scenarios are both included. Run it before each plenary or after any change to the broadcast/persistence path. See `scripts/load-test/README.md` for the prerequisites (the server must be started with `ADMIN_USERNAMES=load-admin` so the harness can poll diagnostics) and the CLI flags.
-
----
-
-`packages/shared` has no test suite of its own. Its types and constants are exercised transitively whenever the server or client suites run.
 
 ## Notable test files
 

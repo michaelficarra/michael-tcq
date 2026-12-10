@@ -7,7 +7,7 @@ The architecture is chosen to be as hands-off as a self-hosted setup gets:
 - **COS** auto-updates the OS and Docker on a managed schedule. No package manager, no SSH-driven OS patches.
 - **Caddy** runs as a Docker container in front of TCQ and obtains a Let's Encrypt certificate for the configured domain automatically. Renewals happen on its own; nothing to remember.
 - **systemd** units (one per container) restart automatically on crash and on boot — including after COS auto-update reboots — so the only manual recovery scenario is a VM-wide failure.
-- **Cloud Logging** picks up container stdout/stderr via the COS-built-in fluent-bit forwarding, activated by the `google-logging-enabled=true` instance metadata flag. The structured JSON logs the server already emits show up as queryable LogEntry records — same operator experience as on Cloud Run.
+- **Cloud Logging** picks up container stdout/stderr via the COS-built-in fluent-bit forwarding, activated by the `google-logging-enabled=true` instance metadata flag. The structured JSON logs the server emits show up as queryable LogEntry records.
 - **Cloud Monitoring** picks up VM metrics the same way via `google-monitoring-enabled=true`.
 
 Deployment has two parts:
@@ -239,7 +239,7 @@ DEPLOY_GITHUB_REPO=<owner>/<repo>
 BUDGET_MONTHLY_AMOUNT=1
 ```
 
-> **Premium tier** is no longer configured via an environment variable. Admins manage the premium-user list from the **Premium Users** section of the home-page Admin tab once the service is running; the list is persisted in Firestore (`app-settings/singleton`) and survives restarts. On a fresh deploy the list starts empty — an admin must repopulate it via the Admin tab.
+> **Premium users** aren't configured here. Admins manage them from the **Premium Users** section of the home page's Admin tab once the service is running, and the list is persisted in Firestore (`app-settings/singleton`). On a new deployment it starts empty.
 
 Generate a random session secret with:
 
@@ -630,25 +630,3 @@ gcloud compute ssh <VM_NAME> --zone=<GCP_ZONE> --command='sudo journalctl -u tcq
 # Or the same via Cloud Logging
 gcloud logging read 'resource.type="gce_instance" AND severity>=INFO' --limit=50 --format=json
 ```
-
-## Local Firestore Testing
-
-To test Firestore locally (optional — the file store works for most development), sign in to Application Default Credentials with your own Google account, which the Firestore client picks up automatically:
-
-```sh
-gcloud auth application-default login
-```
-
-Then add to `.env.development` or `.env`:
-
-```
-STORE=firestore
-GOOGLE_CLOUD_PROJECT=<your-project-id>
-FIRESTORE_DATABASE_ID=<your-database-id>
-```
-
-Don't create a key for the `tcq-vm` service account for this: it can also read the production secrets, and a key is a long-lived credential that works from anywhere.
-
-## Development OAuth App
-
-Optional — without it, the server runs in mock auth mode with a fake user. See [CONTRIBUTING.md](CONTRIBUTING.md) for details.

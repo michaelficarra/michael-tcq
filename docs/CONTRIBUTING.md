@@ -28,9 +28,9 @@ This starts both the Express API server (port 3000) and the Vite dev server (por
 
 The Vite dev server proxies `/api`, `/auth`, and `/socket.io` requests to the Express server, so you should always access the app through port 5173 during development.
 
-**Authentication:** By default, the server runs in mock auth mode — the authentication button automatically logs you into an administator account so you can develop and test without configuring GitHub OAuth. Click the user in the top right to change the mocked user. To test with real GitHub authentication, see the section below.
+**Authentication:** By default, the server runs in mock auth mode: the login page's **Enter dev mode** button signs you in as `admin`, an administrator, so you can develop and test without configuring OAuth. Click the user in the navigation bar to switch to another mock user. To test with real sign-in, see the next section.
 
-### 3. (Optional) Configure GitHub OAuth
+### 3. (Optional) Configure OAuth
 
 To use real GitHub authentication instead of mock auth:
 
@@ -43,23 +43,56 @@ To use real GitHub authentication instead of mock auth:
 4. Click **Register application**.
 5. Note the **Client ID** displayed on the app's page.
 6. Click **Generate a new client secret** and note it immediately (it is shown only once).
-7. Add the credentials to `.env.development`:
+7. Set the credentials in your shell when starting the server, or add them to `.env.development`:
    ```
    GITHUB_CLIENT_ID=your_client_id
    GITHUB_CLIENT_SECRET=your_client_secret
    ```
+   `.env.development` is committed, so keep these lines out of your commits. Variables set in the shell take precedence over the file.
 
-When `GITHUB_CLIENT_ID` is set, the server uses real GitHub OAuth. When it's not set, mock auth is used automatically.
+Once any provider's credentials are set, the server offers real sign-in with each configured provider; with none set, it uses mock auth. The other providers (ORCID, Discord, Google, and Microsoft) are registered as in step 19 of [DEPLOYMENT.md](DEPLOYMENT.md#19-register-oauth-apps), with a redirect URI of `http://localhost:3000/auth/<provider>/callback`, and configured with the same keys as there. `.env.example` lists every setting the server reads.
+
+### 4. (Optional) Seed a meeting
+
+With the development servers running, populate a meeting with sample TC39 chairs, agenda items, sessions, and queue entries:
+
+```sh
+node scripts/seed-meeting.mjs
+```
+
+It prints the new meeting's URL.
+
+### 5. (Optional) Use Firestore locally
+
+The file store, which writes meetings to `.data/` (the default `STORE=file`), is enough for most development. To test against Firestore instead, sign in to Application Default Credentials with your own Google account, which the Firestore client picks up automatically:
+
+```sh
+gcloud auth application-default login
+```
+
+Then set, in your shell or in `.env.development`:
+
+```
+STORE=firestore
+GOOGLE_CLOUD_PROJECT=<your-project-id>
+FIRESTORE_DATABASE_ID=<your-database-id>
+```
+
+Don't create a key for the production `tcq-vm` service account for this: it can also read the production secrets, and a key is a long-lived credential that works from anywhere.
 
 ## Project Structure
 
 ```
 packages/
-  shared/   — TypeScript types and constants shared between client and server
+  shared/   — TypeScript types, schemas, and helpers shared between client and server
   server/   — Express + Socket.IO backend
   client/   — React + Vite frontend
 e2e/        — Playwright end-to-end tests
+scripts/    — seed, screenshot, load-test, setup, and deploy scripts
+docs/       — PRD, architecture, testing, contributing, and deployment docs
 ```
+
+[ARCHITECTURE.md](ARCHITECTURE.md#repository-structure) describes the layout in more detail.
 
 ## Available Scripts
 
@@ -95,45 +128,15 @@ npm run test:watch -w packages/server
 npm run test:watch -w packages/client
 ```
 
-## Unit and Integration Tests
+The server and client import `@tcq/shared` from its build in `packages/shared/dist`. The root `npm run dev`, `npm test`, and `npm run typecheck` rebuild it first, but per-workspace commands, and a dev server that is already running, use the build as it stands, so after changing `packages/shared`, run `npm run build -w packages/shared` (and restart `npm run dev`).
 
-For a description of each suite — what it covers and why it exists — see [`TESTING.md`](TESTING.md). The rest of this section focuses on running and debugging the tests.
+## Running Tests
 
-Tests use [Vitest](https://vitest.dev/).
+For a description of each suite — what it covers and why it exists — see [`TESTING.md`](TESTING.md). This section covers running and debugging them.
 
-Run server and client tests together:
+### Unit and Integration Tests
 
-```sh
-npm test
-```
-
-### Server Tests
-
-**Server tests** (`packages/server/`) run in a Node environment.
-
-```sh
-npm test -w packages/server
-```
-
-Watch mode (re-runs on file changes)
-
-```sh
-npm run test:watch -w packages/server
-```
-
-### Client Tests
-
-**Client tests** (`packages/client/`) run in a jsdom environment using [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/).
-
-```sh
-npm test -w packages/client
-```
-
-Watch mode (re-runs on file changes)
-
-```sh
-npm run test:watch -w packages/client
-```
+Server and client tests use [Vitest](https://vitest.dev/): the server's run in a Node environment, and the client's in jsdom with [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/). `npm test` runs both; the per-workspace scripts above run, or watch, one.
 
 ### End-to-End Tests
 
@@ -183,13 +186,13 @@ The README's "Screenshots" section embeds images from `docs/screenshots/`. When 
 npm run screenshots
 ```
 
-The master script (`scripts/regenerate-screenshots.mjs`) spawns an isolated server + client on ports 3002 / 5175, runs each per-screenshot Playwright script in `scripts/screenshots/`, and finishes with a lossless `oxipng` pass. Pass `--filter=<name>` to regenerate a single shot while iterating, or `--dry-run` to validate seeding + rendering without writing PNGs (this is what CI runs in the `screenshots-dry-run` job). If something else holds those ports, pick others with `--server-port` / `--client-port`. The harness can run alongside `npm run dev` or an e2e run from the same checkout, but its rebuild of `packages/shared` restarts their servers; pass `--skip-shared-build` to reuse the existing build instead. Run an individual script standalone against `npm run dev`:
+The master script (`scripts/regenerate-screenshots.mjs`) spawns an isolated server + client on ports 3002 / 5175, runs each per-screenshot Playwright script in `scripts/screenshots/`, and finishes with a lossless `oxipng` pass. Pass `--filter=<name>` to regenerate a single shot while iterating, or run an individual script standalone against `npm run dev`:
 
 ```sh
 node scripts/screenshots/queue-chair.mjs
 ```
 
-See [`scripts/screenshots/README.md`](../scripts/screenshots/README.md) for the full reference, including how to add a new screenshot.
+See [`scripts/screenshots/README.md`](../scripts/screenshots/README.md) for the full reference: its other flags (choosing ports, running beside an e2e run, and the dry run CI uses), and how to add a new screenshot.
 
 ## SVG Assets
 

@@ -3,9 +3,9 @@
  * organisation looked up from the static dev seed list
  * (`packages/shared/src/devUsers.ts`).
  *
- * The seed list is generated from the membership of the tc39 GitHub
- * organisation via GraphQL (see `scripts/refresh-dev-users.mjs`), so
- * when a developer switches to a real TC39 member's login the resulting
+ * The seed list is a snapshot of the tc39 GitHub organisation's public
+ * membership, with real names and companies, so when a developer
+ * switches to a real TC39 member's login the resulting
  * mock user gets that member's real name and company — the same data
  * the real OAuth flow would produce — with no network access at runtime.
  *

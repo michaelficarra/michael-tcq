@@ -4,39 +4,41 @@ These are Playwright-based end-to-end conformance tests. They verify that the ap
 
 ## Running
 
-Start the dev server (if not already running), then run tests:
-
 ```sh
 npm run test:e2e
 ```
 
-Or start the dev server separately and run tests against it:
-
-```sh
-npm run dev          # in one terminal
-```
-
-```sh
-npm run test:e2e     # in another
-```
+Playwright builds `packages/shared`, then starts its own server and client on ports 3001 and 5174 against a fresh temporary data directory, so a running `npm run dev` is neither needed nor used. [`docs/CONTRIBUTING.md`](../docs/CONTRIBUTING.md#end-to-end-tests) covers setup and useful flags.
 
 ## Structure
 
 Each test file corresponds to a section of the PRD:
 
-| File                                | PRD sections                                                                 |
-| ----------------------------------- | ---------------------------------------------------------------------------- |
-| `auth-and-home.spec.ts`             | Authentication, Home Page                                                    |
-| `meetings-and-navigation.spec.ts`   | Meetings, Meeting Flow, Navigation                                           |
-| `meeting-title-and-share.spec.ts`   | Meetings (Meeting Title, Sharing a Meeting)                                  |
-| `agenda.spec.ts`                    | Agenda (including Chair Management)                                          |
-| `queue.spec.ts`                     | Queue, Current Speaker and Topic, Timers                                     |
-| `polls.spec.ts`                     | Polls                                                                        |
-| `log.spec.ts`                       | Log                                                                          |
-| `keyboard-shortcuts-and-ui.spec.ts` | Keyboard Shortcuts, Error Handling, Real-Time Updates, User Identity Display |
-| `limits.spec.ts`                    | Limits                                                                       |
+| File                                | PRD sections                                                                                          |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `auth-and-home.spec.ts`             | Authentication, Home Page, Navigation (user menu), Admin Tools                                        |
+| `multi-tab-auth.spec.ts`            | Authentication (Cross-Tab Session Sync)                                                               |
+| `meetings-and-navigation.spec.ts`   | Meetings, Meeting Flow, Navigation                                                                    |
+| `meeting-title-and-share.spec.ts`   | Meetings (Meeting Title, Sharing a Meeting)                                                           |
+| `agenda.spec.ts`                    | Agenda (including Chair Management, Import & Export, and Sessions)                                    |
+| `agenda-prologue-epilogue.spec.ts`  | Agenda (Agenda Prologue and Epilogue)                                                                 |
+| `autocomplete.spec.ts`              | Agenda (Username Autocomplete)                                                                        |
+| `queue.spec.ts`                     | Queue                                                                                                 |
+| `saved-topics.spec.ts`              | Queue (Saved Topics)                                                                                  |
+| `polls.spec.ts`                     | Polls                                                                                                 |
+| `log.spec.ts`                       | Log                                                                                                   |
+| `admin-premium-users.spec.ts`       | Admin Tools (Premium Users), User Roles (Premium-tier users)                                          |
+| `keyboard-shortcuts-and-ui.spec.ts` | Keyboard Shortcuts, Accessibility (focus), Error Handling, Real-Time Updates, Display Names & Avatars |
+| `preferences.spec.ts`               | Preferences, Dark Mode                                                                                |
+| `notifications.spec.ts`             | Notifications                                                                                         |
+| `toast.spec.ts`                     | Toasts                                                                                                |
+| `presentation-mode.spec.ts`         | Presentation Mode                                                                                     |
+| `form-validation.spec.ts`           | Accessibility (inline validation)                                                                     |
+| `multi-context.spec.ts`             | Real-Time Updates, across 2 browser contexts                                                          |
+| `version-update.spec.ts`            | Real-Time Updates (new-version banner)                                                                |
+| `limits.spec.ts`                    | Limits                                                                                                |
 
-`helpers.ts` contains shared utilities (creating meetings, adding agenda items, etc.).
+`helpers.ts` contains shared utilities (creating meetings, adding agenda items, etc.), and `mocks.ts` stand-ins for browser APIs the tests need to control (fullscreen, notifications, the colour-scheme media query, and the clipboard).
 
 ## Browsers
 

@@ -110,7 +110,7 @@ try {
 
 For modal captures, set `scenarioTakesShot: true`, compute the dialog's clip rect via `clipFor(panel)` (the modal's inner panel, not the backdrop), and call `page.screenshot({ path: outPath, clip })` yourself — gated on `!dryRun`. See `create-poll.mjs` for an example.
 
-3. Pick the height to fit the interesting content snugly. Standard widths: **800px** for every screenshot in the README but the phone shot, `mobile-poll.png`, which is **390px** wide, with `isMobile` and `hasTouch` set, so that the page lays itself out as it does on a phone. Heights typically land in the 700–1100px range. Don't use `fullPage`; we want polished, scrollable-page-aware crops.
+3. Pick the height to fit the interesting content snugly. Every screenshot in the README is **800px** wide except the phone shot, `mobile-poll.png`, which is **390px** wide, with `isMobile` and `hasTouch` set, so that the page lays itself out as it does on a phone. Heights range from about 450px to 1000px. Don't use `fullPage`; we want polished, scrollable-page-aware crops.
 
 4. Run `npm run screenshots -- --filter=<name>` to verify your new shot looks right, then re-run the full set for the final commit.
 
