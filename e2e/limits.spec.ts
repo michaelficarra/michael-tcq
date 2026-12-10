@@ -13,6 +13,7 @@ import {
   createMeeting,
   goToAgendaTab,
   goToQueueTab,
+  openNewMeeting,
   openSecondContext,
   startMeeting,
   switchUser,
@@ -40,12 +41,15 @@ test.describe('Rate limits', () => {
       expect(res.status()).toBe(201);
     }
 
-    await page.getByRole('button', { name: 'Start a New Meeting' }).click();
+    const popover = await openNewMeeting(page);
+    await popover.getByRole('button', { name: 'Start meeting' }).click();
 
     await expect(page.getByRole('alert')).toContainText(
       'You can create at most 5 meetings a day. Try again in 24 hours.',
     );
     await expect(page).not.toHaveURL(/\/meeting\//);
+    // The popover stays open, keeping what the user typed.
+    await expect(popover).toBeVisible();
   });
 
   test('a chair who has imported 15 agendas today is told when they can import another', async ({ page }) => {

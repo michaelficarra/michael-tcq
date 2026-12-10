@@ -2,12 +2,22 @@
  * Home page — shown when the user is not in a meeting.
  *
  * Tabs:
- * - "Join Meeting" — cards for joining or creating a meeting.
+ * - "Home" — one row for joining a meeting or starting a new one, above the
+ *   user's live and recent meetings.
  * - "Admin" — active-meetings list and server diagnostics. Only rendered for admin users.
  * - "Help" — usage guide (shared HelpPanel component).
  */
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MAX_MEETING_TITLE_LENGTH } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
@@ -17,22 +27,24 @@ import { DiagnosticsPanel } from '../components/DiagnosticsPanel.js';
 import { PremiumUsersPanel } from '../components/PremiumUsersPanel.js';
 import { HelpPanel } from '../components/HelpPanel.js';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts.js';
-import { LinkIcon } from '../components/icons.js';
+import { LinkIcon, PlusIcon } from '../components/icons.js';
 import { Logo } from '../components/Logo.js';
 import { MyMeetingsPanel } from '../components/MyMeetingsPanel.js';
 import { UserMenu } from '../components/UserMenu.js';
 import { type Shortcut } from '../hooks/useKeyboardShortcuts.js';
+import { useMenuPlacement } from '../hooks/useMenuPlacement.js';
+import { usePopover } from '../hooks/usePopover.js';
 import { useSlidingTabUnderline } from '../hooks/useSlidingTabUnderline.js';
 import { inputValidation } from '../lib/inputStyles.js';
 import { meetingIdFromInput } from '../lib/meetingLink.js';
 
-type HomeTab = 'join' | 'admin' | 'help';
-const HOME_TABS: readonly HomeTab[] = ['join', 'admin', 'help'];
+type HomeTab = 'home' | 'admin' | 'help';
+const HOME_TABS: readonly HomeTab[] = ['home', 'admin', 'help'];
 
 // Single source of truth for the nav labels and the shortcut descriptions, so
 // the `?` dialogue can't drift from what the tabs actually say.
 const HOME_TAB_LABELS: Record<HomeTab, string> = {
-  join: 'Join Meeting',
+  home: 'Home',
   admin: 'Admin',
   help: 'Help',
 };
@@ -96,17 +108,17 @@ function HomeTabLink({
 export function HomePage() {
   const { isAdmin } = useAuth();
   // Initialise from the URL fragment so /#admin or /#help link directly into
-  // a tab. Falls through to 'join' for missing/invalid hashes.
+  // a tab. Falls through to 'home' for missing/invalid hashes.
   const [activeTab, setActiveTab] = useState<HomeTab>(() => {
     const hash = window.location.hash.slice(1);
-    return HOME_TABS.includes(hash as HomeTab) ? (hash as HomeTab) : 'join';
+    return HOME_TABS.includes(hash as HomeTab) ? (hash as HomeTab) : 'home';
   });
 
   // The Admin tab is admin-gated. Derive the displayed tab so that if the user
   // loses admin access while parked on Admin (e.g. via the dev user-switcher),
-  // they fall back to Join without us needing a state-sync effect (which would
+  // they fall back to Home without us needing a state-sync effect (which would
   // trip `react-hooks/set-state-in-effect`).
-  const visibleTab = activeTab === 'admin' && !isAdmin ? 'join' : activeTab;
+  const visibleTab = activeTab === 'admin' && !isAdmin ? 'home' : activeTab;
 
   // Sliding teal underline that tracks the visible tab. The Admin tab is
   // conditionally rendered, so the hook's ResizeObserver repositions the
@@ -115,14 +127,14 @@ export function HomePage() {
 
   // Sync the *visible* tab to the URL fragment, but only when activeTab
   // actually changes — not on initial mount. Mounting at a hashless `/`
-  // should leave it as `/` (the visible default tab is still 'join');
-  // rewriting it on mount creates a brief `/` → `/#join` history flicker
+  // should leave it as `/` (the visible default tab is still 'home');
+  // rewriting it on mount creates a brief `/` → `/#home` history flicker
   // that races Playwright's `waitForURL('/')` in Firefox. We compare the
   // current activeTab against a ref of the last value we synced from, so
   // StrictMode's double-invoke of effects in dev is also a no-op (the ref
   // and the current value match the second time round). An in-session
   // hashchange to #admin by a non-admin still flips activeTab and trips
-  // the comparison, so the URL gets corrected back to #join.
+  // the comparison, so the URL gets corrected back to #home.
   const prevActiveTabRef = useRef<HomeTab>(activeTab);
   useEffect(() => {
     if (prevActiveTabRef.current === activeTab) return;
@@ -151,7 +163,7 @@ export function HomePage() {
   // Number keys select tabs by position in the nav rather than by identity, so
   // they always match what the user sees left-to-right. Since the Admin tab is
   // admin-gated, the mapping differs by role: an admin gets 1/2/3 =
-  // Join/Admin/Help, everyone else gets 1/2 = Join/Help and no `3` binding at
+  // Home/Admin/Help, everyone else gets 1/2 = Home/Help and no `3` binding at
   // all — rather than a `3` that is advertised but does nothing.
   const shortcuts = useMemo<Shortcut[]>(
     () =>
@@ -207,7 +219,7 @@ export function HomePage() {
       </nav>
 
       <main className="flex-1 overflow-y-auto min-h-0">
-        {visibleTab === 'join' && <JoinTab />}
+        {visibleTab === 'home' && <HomeTabContent />}
         {visibleTab === 'admin' && <AdminTab />}
         {visibleTab === 'help' && <HelpPanel showChairHelp={true} />}
       </main>
@@ -219,14 +231,20 @@ export function HomePage() {
   );
 }
 
-// -- Join tab (cards) --
+// -- Home tab --
 
-function JoinTab() {
+/**
+ * One row for joining a meeting or starting a new one, above the user's
+ * meetings, which are what most visits come for. On narrow screens the row
+ * wraps, putting New meeting at full width beneath the join field.
+ */
+function HomeTabContent() {
   return (
     <div className="p-6 max-w-3xl mx-auto">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-4">
-        <JoinMeetingCard />
-        <NewMeetingCard />
+      <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+        <JoinMeetingForm />
+        <span className="hidden sm:inline text-sm text-stone-500 dark:text-stone-400">or</span>
+        <NewMeetingButton />
       </div>
       <MyMeetingsPanel />
     </div>
@@ -270,10 +288,10 @@ function AdminSection() {
   );
 }
 
-// -- Join Meeting card --
+// -- Join --
 
 /** Joins the meeting named by a pasted meeting link or a typed meeting ID. */
-function JoinMeetingCard() {
+function JoinMeetingForm() {
   const navigate = useNavigate();
   const { showToast } = useToast();
   const [input, setInput] = useState('');
@@ -294,60 +312,112 @@ function JoinMeetingCard() {
     navigate(`/meeting/${encodeURIComponent(meetingId)}`);
   }
 
+  // In the form's flex row, Join stretches to the field's height.
   return (
-    <div className="bg-white dark:bg-stone-800 rounded-lg shadow-sm border border-stone-200 dark:border-stone-700 p-6">
-      <h2 className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-4">Join Meeting</h2>
-
-      <form onSubmit={handleSubmit}>
-        {/* The heading and the placeholder say what the field takes, so its
-            label is for screen readers only. */}
-        <label htmlFor="meeting-id" className="sr-only">
-          Meeting link or ID
-        </label>
-        <div className="relative mb-1">
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-stone-400 dark:text-stone-500"
-          >
-            <LinkIcon className="h-4 w-4" />
-          </span>
-          <input
-            id="meeting-id"
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Paste a meeting link or ID"
-            required
-            // Firefox would otherwise offer past entries in a dropdown that
-            // covers the button below, swallowing a click meant for it.
-            autoComplete="off"
-            className={`w-full border border-stone-300 dark:border-stone-600 rounded pl-9 pr-3 py-2 text-sm
-                       bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100
-                       focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 ${inputValidation}`}
-          />
-        </div>
-
-        <button
-          type="submit"
-          className="mt-2 bg-teal-700 text-white px-4 py-2 rounded text-sm font-medium
-                     hover:bg-teal-800 transition-colors cursor-pointer
-                     focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 dark:focus:ring-offset-stone-800"
+    <form onSubmit={handleSubmit} className="flex gap-2 sm:flex-1">
+      {/* The placeholder and the link icon say what the field takes, so its
+          label is for screen readers only. */}
+      <label htmlFor="meeting-id" className="sr-only">
+        Meeting link or ID
+      </label>
+      <div className="relative flex-1">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-stone-400 dark:text-stone-500"
         >
-          Join
-        </button>
-      </form>
-    </div>
+          <LinkIcon className="h-4 w-4" />
+        </span>
+        <input
+          id="meeting-id"
+          type="text"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="Paste a meeting link or ID"
+          required
+          // Firefox would otherwise offer past entries in a dropdown that
+          // covers the buttons beside it, swallowing a click meant for them.
+          autoComplete="off"
+          className={`w-full border border-stone-300 dark:border-stone-600 rounded pl-9 pr-3 py-2 text-sm
+                     bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100
+                     focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 ${inputValidation}`}
+        />
+      </div>
+
+      <button
+        type="submit"
+        className="bg-teal-700 text-white px-4 py-2 rounded text-sm font-medium
+                   hover:bg-teal-800 transition-colors cursor-pointer
+                   focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2
+                   dark:focus-visible:ring-offset-stone-900"
+      >
+        Join
+      </button>
+    </form>
   );
 }
 
-// -- New Meeting card --
+// -- New meeting --
 
-function NewMeetingCard() {
+/**
+ * Starts a meeting with the current user as its only chair. The button opens
+ * a small popover asking for the meeting's optional title, so only someone
+ * starting a meeting is asked for one.
+ *
+ * The popover is a non-modal dialog on `usePopover`, which closes it when the
+ * user clicks elsewhere. It takes focus on opening, and Esc or Cancel closes
+ * it and returns focus to the button. It follows the button as the page
+ * scrolls rather than closing, since on a phone, focusing its field opens
+ * the keyboard, which can scroll or resize the window.
+ */
+function NewMeetingButton() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { showToast } = useToast();
+  const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [title, setTitle] = useState('');
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const titleRef = useRef<HTMLInputElement | null>(null);
+  const popoverId = useId();
+  const headingId = useId();
+  const titleId = useId();
+  const noteId = useId();
+
+  const { popoverRef, popoverElementRef, triggerProps, consumeTriggerClick } = usePopover(open, () => setOpen(false));
+  useMenuPlacement(open, popoverElementRef, buttonRef, 'end', { follow: true });
+
+  // Focus the title field on opening. A hidden popover's field can't take
+  // focus, so this must follow `useMenuPlacement`, whose layout effect shows
+  // the popover.
+  useLayoutEffect(() => {
+    if (open) titleRef.current?.focus({ preventScroll: true });
+  }, [open]);
+
+  function toggle() {
+    // If this click is the tail of the gesture that just light-dismissed the
+    // open popover, leave it closed rather than reopen it.
+    if (consumeTriggerClick()) {
+      setOpen(false);
+      return;
+    }
+    // Each opening starts a fresh title.
+    if (!open) setTitle('');
+    setOpen(!open);
+  }
+
+  /** Closes the popover, returning focus to the button, which Safari's clicks don't focus. */
+  function close() {
+    buttonRef.current?.focus();
+    setOpen(false);
+  }
+
+  function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    // Handled here rather than left to the popover's own Esc handling, which
+    // doesn't return focus to the button in Safari.
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    close();
+  }
 
   /** Create a new meeting with the current user as the only chair. */
   async function handleCreate(e: FormEvent) {
@@ -385,46 +455,91 @@ function NewMeetingCard() {
   }
 
   return (
-    <div className="bg-white dark:bg-stone-800 rounded-lg shadow-sm border border-stone-200 dark:border-stone-700 p-6">
-      <h2 className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-4">New Meeting</h2>
-
-      <p className="text-sm text-stone-500 dark:text-stone-400 mb-4">
-        You will be the initial chair. You can rename the meeting at any time, and add chairs from the Agenda tab once
-        it is created.
-      </p>
-
-      <form onSubmit={handleCreate}>
-        <label
-          htmlFor="new-meeting-title"
-          className="block text-sm font-medium text-stone-700 dark:text-stone-300 mb-1"
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={toggle}
+        {...triggerProps}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? popoverId : undefined}
+        className="inline-flex items-center justify-center gap-1.5 rounded border px-4 py-2 text-sm font-medium
+                   transition-colors cursor-pointer border-teal-700 bg-white text-teal-700
+                   hover:bg-teal-50 aria-expanded:bg-teal-50
+                   dark:border-teal-400 dark:bg-stone-800 dark:text-teal-300 dark:hover:bg-stone-700 dark:aria-expanded:bg-stone-700
+                   focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2
+                   dark:focus-visible:ring-offset-stone-900"
+      >
+        <PlusIcon className="h-4 w-4" />
+        New meeting
+      </button>
+      {open && (
+        // Rendered right after its button, so Tab moves from the button into the form. On
+        // the narrowest phones its width is capped to keep `menuPosition`'s 8px margin on
+        // each side.
+        <div
+          ref={popoverRef}
+          id={popoverId}
+          popover="auto"
+          role="dialog"
+          aria-labelledby={headingId}
+          onKeyDown={handleKeyDown}
+          className="tcq-popover fixed w-80 max-w-[calc(100vw_-_16px)] rounded-lg border border-stone-200 dark:border-stone-700
+                     bg-white dark:bg-stone-800 p-4 shadow-lg text-stone-900 dark:text-stone-100"
         >
-          Meeting title <span className="font-normal text-stone-500 dark:text-stone-400">(optional)</span>
-        </label>
-        <input
-          id="new-meeting-title"
-          type="text"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          maxLength={MAX_MEETING_TITLE_LENGTH}
-          // Firefox would otherwise offer past titles in a dropdown that
-          // covers the button below, swallowing a click meant for it.
-          autoComplete="off"
-          placeholder="e.g. TC39 112th plenary"
-          className="w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm mb-1
-                     bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100
-                     focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
-        />
-
-        <button
-          type="submit"
-          disabled={loading || !user}
-          className="mt-2 bg-teal-700 text-white px-4 py-2 rounded text-sm font-medium
-                     enabled:hover:bg-teal-800 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed
-                     focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 dark:focus:ring-offset-stone-800"
-        >
-          {loading ? 'Creating…' : 'Start a New Meeting'}
-        </button>
-      </form>
-    </div>
+          <form onSubmit={handleCreate}>
+            <h2 id={headingId} className="mb-3 text-base font-semibold text-stone-800 dark:text-stone-200">
+              New meeting
+            </h2>
+            <label htmlFor={titleId} className="mb-1 block text-sm font-medium text-stone-700 dark:text-stone-300">
+              Title <span className="font-normal text-stone-500 dark:text-stone-400">(optional)</span>
+            </label>
+            <input
+              id={titleId}
+              ref={titleRef}
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              maxLength={MAX_MEETING_TITLE_LENGTH}
+              // Firefox would otherwise offer past titles in a dropdown that
+              // covers the buttons below, swallowing a click meant for them.
+              autoComplete="off"
+              placeholder="e.g. TC39 112th plenary"
+              aria-describedby={noteId}
+              className="w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm
+                         bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100
+                         focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
+            />
+            <p id={noteId} className="mt-2 text-sm text-balance text-stone-500 dark:text-stone-400">
+              You'll be its first chair, and can rename it later.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={close}
+                className="rounded border px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer
+                           border-stone-300 bg-white text-stone-700 hover:bg-stone-100
+                           dark:border-stone-600 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700
+                           focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2
+                           dark:focus-visible:ring-offset-stone-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={loading || !user}
+                className="rounded bg-teal-700 px-4 py-1.5 text-sm font-medium text-white transition-colors
+                           enabled:cursor-pointer enabled:hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50
+                           focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2
+                           dark:focus-visible:ring-offset-stone-800"
+              >
+                {loading ? 'Creating…' : 'Start meeting'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </>
   );
 }

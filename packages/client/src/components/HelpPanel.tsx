@@ -39,8 +39,8 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
 
         <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Joining a Meeting</h4>
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
-          Follow a link to the meeting, scan its QR code, or paste its link or ID into the home page's{' '}
-          <strong>Join Meeting</strong> field. To return to a meeting you've been part of, choose it on the home page
+          Follow a link to the meeting, scan its QR code, or paste its link or ID into the field at the top of the home
+          page and click <strong>Join</strong>. To return to a meeting you've been part of, choose it on the home page
           under <strong>Live now</strong> or <strong>Recent</strong>. Once joined, you'll see the meeting's agenda and
           speaker queue in real time. The navigation bar shows your connection status: <strong>Live</strong> while
           you're connected, or <strong>Disconnected</strong> if the connection is lost and what you see may be out of
@@ -215,11 +215,11 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
 
           <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Creating a Meeting</h4>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
-            On the home page, optionally give the meeting a title (otherwise its ID serves as one), then click{' '}
-            <strong>Start a New Meeting</strong>. Invite participants with <strong>Share</strong> in the menu. You'll be
-            the initial chair. Click the title in the navigation bar to rename the meeting at any time. On the{' '}
-            <strong>Agenda</strong> tab, click <strong>Manage</strong> beside the chairs to add or remove other chairs
-            (but not yourself).
+            On the home page, click <strong>New meeting</strong>, optionally give the meeting a title (otherwise its ID
+            serves as one), then click <strong>Start meeting</strong>. Invite participants with <strong>Share</strong>{' '}
+            in the menu. You'll be the initial chair. Click the title in the navigation bar to rename the meeting at any
+            time. On the <strong>Agenda</strong> tab, click <strong>Manage</strong> beside the chairs to add or remove
+            other chairs (but not yourself).
           </p>
 
           <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Managing the Agenda</h4>

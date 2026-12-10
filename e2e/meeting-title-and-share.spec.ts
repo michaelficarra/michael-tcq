@@ -26,10 +26,7 @@ async function openShare(page: Page) {
 
 test.describe('Meeting title', () => {
   test('a meeting created with a title shows it in the nav', async ({ page }) => {
-    await waitForHomePage(page);
-    await page.getByLabel('Meeting title').fill('  TC39 plenary ');
-    await page.getByRole('button', { name: 'Start a New Meeting' }).click();
-    await page.waitForURL(/\/meeting\//);
+    await createMeeting(page, { title: '  TC39 plenary ' });
 
     await expect(nav(page).getByRole('button', { name: 'TC39 plenary, rename meeting' })).toBeVisible();
     // The logo shows only its icon, but its link keeps its name.
@@ -140,10 +137,7 @@ test.describe('Sharing a meeting', () => {
   });
 
   test('the heading names a titled meeting', async ({ page }) => {
-    await waitForHomePage(page);
-    await page.getByLabel('Meeting title').fill('TC39 plenary');
-    await page.getByRole('button', { name: 'Start a New Meeting' }).click();
-    await page.waitForURL(/\/meeting\//);
+    await createMeeting(page, { title: 'TC39 plenary' });
 
     const dialog = await openShare(page);
     await expect(dialog.getByRole('heading')).toHaveText('Invite people to TC39 plenary');

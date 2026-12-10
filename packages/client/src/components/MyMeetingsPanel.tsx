@@ -1,8 +1,8 @@
 /**
- * The caller's meetings, shown on the home page below the join and create
- * cards for any authenticated user, so a returning user can find their way
- * back into meetings they've taken part in (as a chair, presenter, or queue
- * speaker, or by joining). Meetings anyone is connected to right now, unless
+ * The caller's meetings, shown on the home page below the row for joining or
+ * starting a meeting, for any authenticated user, so a returning user can
+ * find their way back into meetings they've taken part in (as a chair,
+ * presenter, or queue speaker, or by joining). Meetings anyone is connected to right now, unless
  * they have concluded, are listed under **Live now**, saying what is being
  * discussed and how many are connected; the rest are listed under
  * **Recent**, with when each was last active. Both lists lead each row with

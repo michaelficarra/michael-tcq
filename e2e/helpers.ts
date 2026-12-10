@@ -11,8 +11,19 @@ import { readFile } from 'node:fs/promises';
 /** Wait for the home page to be loaded and the user to be authenticated. */
 export async function waitForHomePage(page: Page) {
   await page.goto('/');
-  // The home page shows "Join Meeting" and "New Meeting" cards
-  await expect(page.getByRole('heading', { name: 'Join Meeting' })).toBeVisible();
+  // The home page leads with the field for joining a meeting by link or ID.
+  await expect(page.getByRole('textbox', { name: 'Meeting link or ID' })).toBeVisible();
+}
+
+/**
+ * On the home page, open the New meeting popover and return it. Its title
+ * field is labelled "Title", and its submit button reads "Start meeting".
+ */
+export async function openNewMeeting(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'New meeting' }).click();
+  const popover = page.getByRole('dialog', { name: 'New meeting' });
+  await expect(popover).toBeVisible();
+  return popover;
 }
 
 /**
@@ -21,12 +32,15 @@ export async function waitForHomePage(page: Page) {
  * The meeting gets a fixed title unless the caller passes another; an empty
  * one leaves it titled with its ID. A random ID in the nav would make tests
  * flaky: role locators match names by substring, so an ID such as
- * "stale-sheep-create-oddly" also matches `{ name: 'Create' }`.
+ * "stale-sheep-create-oddly" also matches `{ name: 'Create' }`. Tests that
+ * need an ID-titled meeting still call the helpers below, so a helper that
+ * finds a control by a single-word name matches it exactly.
  */
 export async function createMeeting(page: Page, { title = 'E2E plenary' }: { title?: string } = {}): Promise<string> {
   await waitForHomePage(page);
-  await page.getByLabel('Meeting title').fill(title);
-  await page.getByRole('button', { name: 'Start a New Meeting' }).click();
+  const popover = await openNewMeeting(page);
+  await popover.getByLabel('Title').fill(title);
+  await popover.getByRole('button', { name: 'Start meeting' }).click();
   // Wait for navigation to /meeting/:id
   await page.waitForURL(/\/meeting\//);
   const url = new URL(page.url());
@@ -154,7 +168,7 @@ export async function addAgendaItem(page: Page, name: string, presenters?: strin
   const menuButtons = agendaPanel.getByRole('button', { name: /^Actions for / });
   const before = await menuButtons.count();
 
-  await page.getByRole('button', { name: 'Create' }).click();
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
 
   await expect(menuButtons).toHaveCount(before + 1);
 }
@@ -172,7 +186,7 @@ export async function addSession(page: Page, name: string, capacity: number) {
   await chooseMenuAction(page, 'More ways to add', 'Add session');
   await page.getByLabel('Session Name').fill(name);
   await page.getByLabel('Capacity', { exact: true }).fill(String(capacity));
-  await page.getByRole('button', { name: 'Create' }).click();
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
   await expect(menuButtons).toHaveCount(before + 1);
 }
 

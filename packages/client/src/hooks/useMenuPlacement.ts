@@ -2,7 +2,7 @@
  * Places an open dropdown menu beside the button that opened it, inside the
  * window (see `menuPosition`). Used with {@link usePopover} by the
  * saved-topics menu, the queue entries' ⋯ menus, the chair dock's Queue menu,
- * and `DropdownMenu`.
+ * `DropdownMenu`, and the home page's New meeting popover.
  *
  * The menu's size is only known once it is laid out, and a closed popover
  * isn't, so this shows the popover itself (usePopover's own later
@@ -13,6 +13,17 @@
 
 import { useLayoutEffect, type RefObject } from 'react';
 import { menuPosition } from '../lib/menuPosition.js';
+
+interface MenuPlacementOptions {
+  /**
+   * Place the menu again whenever anything scrolls or the window resizes,
+   * so it stays beside its button. For a popover holding a text field,
+   * which can't close on scroll as `DropdownMenu` does: on a phone,
+   * focusing the field opens the keyboard, which can scroll or resize the
+   * window.
+   */
+  follow?: boolean;
+}
 
 /**
  * @param open - Whether the menu is open; the caller renders it only then.
@@ -25,6 +36,7 @@ export function useMenuPlacement(
   menuRef: RefObject<HTMLElement | null>,
   triggerRef: RefObject<HTMLElement | null>,
   align: 'start' | 'end',
+  { follow = false }: MenuPlacementOptions = {},
 ): void {
   useLayoutEffect(() => {
     const menu = menuRef.current;
@@ -35,14 +47,27 @@ export function useMenuPlacement(
     } catch {
       /* already showing */
     }
-    const { width, height } = menu.getBoundingClientRect();
-    const { top, left } = menuPosition(
-      trigger.getBoundingClientRect(),
-      { width, height },
-      { width: window.innerWidth, height: window.innerHeight },
-      align,
-    );
-    menu.style.top = `${top}px`;
-    menu.style.left = `${left}px`;
-  }, [open, menuRef, triggerRef, align]);
+
+    const place = () => {
+      const { width, height } = menu.getBoundingClientRect();
+      const { top, left } = menuPosition(
+        trigger.getBoundingClientRect(),
+        { width, height },
+        { width: window.innerWidth, height: window.innerHeight },
+        align,
+      );
+      menu.style.top = `${top}px`;
+      menu.style.left = `${left}px`;
+    };
+    place();
+    if (!follow) return;
+
+    // Captured, to catch scrolling containers as well as the window.
+    window.addEventListener('scroll', place, { capture: true, passive: true });
+    window.addEventListener('resize', place);
+    return () => {
+      window.removeEventListener('scroll', place, { capture: true });
+      window.removeEventListener('resize', place);
+    };
+  }, [open, menuRef, triggerRef, align, follow]);
 }

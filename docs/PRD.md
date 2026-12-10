@@ -100,14 +100,16 @@ Logging in, logging out, or switching mock users in one browser tab is reflected
 
 ## Home Page
 
-The home page is organised into tabs: **Join Meeting**, an admin-only **Admin** tab (between **Join Meeting** and **Help**; see **Admin Tools**), and **Help**. The active tab is reflected in the URL fragment.
+The home page is organised into tabs: **Home**, an admin-only **Admin** tab (between **Home** and **Help**; see **Admin Tools**), and **Help**. The active tab is reflected in the URL fragment.
 
-The **Join Meeting** tab shows two cards side by side:
+The **Home** tab leads with a single row for joining or starting a meeting:
 
-- **Join Meeting** — a field that takes a pasted meeting link or a meeting ID, and a "Join" button. A link is any address with a `/meeting/{id}` path, from any host and with or without its scheme, query, or fragment; the ID is read from that path. Anything else is taken as an ID. Validates that the meeting exists before navigating to it.
-- **New Meeting** — an optional "Meeting title" input and a "Start a New Meeting" button that creates a meeting with the current user as the sole chair and redirects to it (see **Creating a Meeting**). Pressing Enter in the title input also creates the meeting.
+- **Join** — a field that takes a pasted meeting link or a meeting ID, and a "Join" button. A link is any address with a `/meeting/{id}` path, from any host and with or without its scheme, query, or fragment; the ID is read from that path. Anything else is taken as an ID. Validates that the meeting exists before navigating to it.
+- **New meeting** — after the word "or", a "New meeting" button that opens a small popover beneath it. The popover holds an optional "Title" input, which takes focus as it opens; a note that the user will be the meeting's first chair and can rename it later; a "Cancel" button; and a "Start meeting" button that creates a meeting with the current user as the sole chair and redirects to it (see **Creating a Meeting**). Pressing Enter in the title input also creates the meeting. Pressing Esc or "Cancel", clicking outside the popover, or pressing "New meeting" again closes it; Esc and "Cancel" return focus to the "New meeting" button. Each time it opens, the title input starts empty. If the meeting can't be created, the popover stays open and an error toast says why.
 
-Below the two cards, the home page lists every meeting the current user is associated with — as a chair, an agenda-item presenter, a queue speaker, or anyone who has joined via socket — in 2 lists, each ordered most-recently-active first. Each meeting is shown by its title, and clicking anywhere on its entry opens it.
+On narrow screens the row wraps: "New meeting" takes its own line, at full width, beneath the field and "Join".
+
+Below the row, the home page lists every meeting the current user is associated with — as a chair, an agenda-item presenter, a queue speaker, or anyone who has joined via socket — in 2 lists, each ordered most-recently-active first. Each meeting is shown by its title, and clicking anywhere on its entry opens it.
 
 - **Live now** — meetings at least one client is connected to, unless the meeting has concluded (see **Meetings → Meeting Flow**). Each row leads its title with a green dot, and shows "Live · N", where N is the current count of connected sockets; what is being discussed, as "Now:" and the current agenda item's name, while an item is current; and a "Rejoin" button.
 - **Recent** — every other meeting. Each row shows the meeting's ID beneath its title, unless the title is the ID; its last activity: a relative duration since anyone last interacted with the meeting (e.g. "5 min ago"; see **Persistence** for what counts as an interaction); and a "Rejoin" button, drawn less prominently than a live meeting's.
@@ -120,7 +122,7 @@ The **Help** tab is available on the home page as well as inside a meeting (see 
 
 ### Creating a Meeting
 
-An authenticated user clicks "Start a New Meeting" to create a meeting with themselves as the sole initial chair, optionally giving it a title first (see **Meeting Title**); without one, the meeting is titled with its ID. The system generates a meeting ID consisting of a short sequence of memorable, easily distinguished words. After creation, the user is taken directly to the new meeting's Agenda tab so they can immediately add agenda items and additional chairs.
+An authenticated user clicks "New meeting" on the home page, optionally gives the meeting a title (see **Meeting Title**), and clicks "Start meeting" to create a meeting with themselves as the sole initial chair; without a title, the meeting is titled with its ID. The system generates a meeting ID consisting of a short sequence of memorable, easily distinguished words. After creation, the user is taken directly to the new meeting's Agenda tab so they can immediately add agenda items and additional chairs.
 
 ### Meeting Title
 
@@ -663,7 +665,7 @@ The **Export** button downloads a Markdown file (named `{meeting-id}-{epoch-seco
 
 ## Admin Tools
 
-Admins access an admin-only **Admin** tab on the home page (between the **Join Meeting** and **Help** tabs), hidden from non-admin users. It contains the active-meetings list, the diagnostics panel, and the Premium Users section described below. The panels on this tab refresh every 10 seconds.
+Admins access an admin-only **Admin** tab on the home page (between the **Home** and **Help** tabs), hidden from non-admin users. It contains the active-meetings list, the diagnostics panel, and the Premium Users section described below. The panels on this tab refresh every 10 seconds.
 
 ### Active Meetings List
 
@@ -701,7 +703,7 @@ Pressing `?` opens a dialog listing the keyboard shortcuts in groups, each under
 | `?`     | Toggle shortcuts dialogue   | Anywhere signed in |
 | `,`     | Toggle preferences dialogue | Anywhere signed in |
 
-A numeric key selects the _n_th tab of whichever page the user is on, counting the tab bar from left to right; a key with no corresponding tab does nothing. The meeting page has four tabs (Agenda, Queue, Log, Help). The home page has Join Meeting and Help, plus — for admins only — Admin in second place, so an admin's `2` and `3` select Admin and Help while everyone else's `2` selects Help and `3` is unbound. The `?` dialog lists only the numeric keys the current page and user actually have, each described by the tab it selects.
+A numeric key selects the _n_th tab of whichever page the user is on, counting the tab bar from left to right; a key with no corresponding tab does nothing. The meeting page has four tabs (Agenda, Queue, Log, Help). The home page has Home and Help, plus — for admins only — Admin in second place, so an admin's `2` and `3` select Admin and Help while everyone else's `2` selects Help and `3` is unbound. The `?` dialog lists only the numeric keys the current page and user actually have, each described by the tab it selects.
 
 The two General shortcuts — `?` and `,` — work on every signed-in surface, so they are available on the home page as well as inside a meeting. Neither works on the login page, which has no preferences modal or shortcuts dialogue to open. The meeting-page shortcuts are registered as soon as the page is opened, including while the meeting data is still loading.
 
