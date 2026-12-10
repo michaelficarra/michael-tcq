@@ -1,7 +1,7 @@
 /**
  * The running poll, the content of the active-poll dialog: a dialog centred
- * over the Queue tab on wider screens, and a sheet risen from the bottom edge
- * on phones (see `.tcq-sheet` in index.css).
+ * over whichever tab is open on wider screens, and a sheet risen from the
+ * bottom edge on phones (see `.tcq-sheet` in index.css).
  *
  * The poll's topic heads it ("Poll" if it has none), beside **Hide**, which
  * puts the poll away for this viewer until they bring it back with the Vote

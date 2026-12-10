@@ -1,0 +1,222 @@
+/**
+ * The meeting page's footer: the rows below whichever tab is open, so that
+ * entering the queue and running the meeting never need a trip to the Queue
+ * tab. From the top:
+ *
+ * - the running poll's bar, on phones (`PollBar`);
+ * - the entry type buttons (`SpeakerControls`), `compact` on a phone;
+ * - for chairs, the chair dock (`ChairDock`), likewise `compact` on a phone.
+ *
+ * MeetingBody renders it as a row of the page below the tabs' scroller, so
+ * every tab scrolls above it and nothing ever scrolls behind it. The poll's
+ * bar comes first, so the rows below it stay put as a poll is hidden and
+ * shown. Presentation mode leaves out the entry buttons and the dock.
+ *
+ * The footer casts one shadow up over the content, rather than each row its
+ * own onto the row above. With no rows showing, it has no height, and the
+ * shadow, inset by its negative spread, has nothing to show.
+ *
+ * The footer publishes its height as `--tcq-dock-height` (see
+ * `usePublishedHeight`), which the toasts, fixed to the bottom of the
+ * viewport, read to sit above it rather than on it. It is measured rather
+ * than fixed because the bar shows only on phones while a poll runs, and
+ * presentation mode leaves the rest out.
+ *
+ * The entry buttons and the dock each keep to one line, shortening themselves
+ * as the window narrows (see `useStepsToFit`).
+ *
+ * While the Queue tab's interaction lock holds, MeetingBody sets `locked`,
+ * and the lock holds the footer too (see `useInteractionLock`). The footer's
+ * menus are rendered in place, inside it, for the lock to reach them.
+ *
+ * The footer carries out the chair dock's own actions: Next Speaker, the
+ * agenda step and the dialog that confirms it, and Copy Queue. Create Poll
+ * and Restore Queue open what MeetingBody and the Queue tab own.
+ */
+
+import { useCallback, useRef, useState } from 'react';
+import type { AgendaItem, QueueEntryType } from '@tcq/shared';
+import { isAgendaItem } from '@tcq/shared';
+import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
+import { useAdvanceAction } from '../hooks/useAdvanceAction.js';
+import { useInteractionLock } from '../hooks/useInteractionLock.js';
+import { useNativeDialog } from '../hooks/useNativeDialog.js';
+import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
+import { usePublishedHeight } from '../hooks/usePublishedHeight.js';
+import { queueAsText } from '../lib/queueText.js';
+import { AdvanceAgendaConfirm } from './AdvanceAgendaConfirm.js';
+import { ChairDock } from './ChairDock.js';
+import { PollBar } from './PollSummary.js';
+import { SpeakerControls } from './SpeakerControls.js';
+
+interface MeetingFooterProps {
+  /** Lay the page out for a projector, which leaves out the entry buttons and the chair dock. */
+  presenting: boolean;
+  /** Hold every control in the footer, while the Queue tab's interaction lock holds. */
+  locked: boolean;
+  /** Add a queue entry, in the pending initial-edit state (see SpeakerControls). */
+  onAddEntry: (type: QueueEntryType) => void;
+  /** Add one of the user's saved topics, finished (see SpeakerControls). */
+  onSavedTopic: (text: string, type: QueueEntryType) => void;
+  /** Bring back the running poll, which this viewer has hidden. */
+  onShowPoll: () => void;
+  /** Open the poll setup form, for a chair to start a poll. */
+  onCreatePoll: () => void;
+  /** Open the Queue tab's restore panel, with its textarea focused. */
+  onOpenRestore: () => void;
+}
+
+export function MeetingFooter({
+  presenting,
+  locked,
+  onAddEntry,
+  onSavedTopic,
+  onShowPoll,
+  onCreatePoll,
+  onOpenRestore,
+}: MeetingFooterProps) {
+  const { meeting } = useMeetingState();
+  const isChair = useIsChair();
+  const phone = usePhoneLayout();
+  const footerRef = useRef<HTMLDivElement>(null);
+  usePublishedHeight(footerRef, '--tcq-dock-height');
+  const lockProps = useInteractionLock(locked);
+
+  // Advancement actions with debounce + cooldown protection
+  const { fire: handleNextAgendaItem } = useAdvanceAction('meeting:nextAgendaItem');
+  const { fire: handleNextSpeaker, disabled: nextSpeakerDisabled } = useAdvanceAction('queue:next');
+
+  // Whether the "advance agenda item" confirmation modal is open
+  const [showAdvanceConfirm, setShowAdvanceConfirm] = useState(false);
+
+  // The items the advance dialog names: the current item, which confirming
+  // finishes, and the one confirming makes current, if any. Captured as the
+  // dialog opens and kept in step with the agenda while it is open (see
+  // below), but held as it animates closed, by which time a confirmed step
+  // has already made the next item current.
+  const [advanceItems, setAdvanceItems] = useState<{ ending: AgendaItem; starting: AgendaItem | undefined } | null>(
+    null,
+  );
+
+  // Draft of the conclusion text the chair is authoring in the dialog.
+  // Seeded from the outgoing item's existing conclusion at the moment the
+  // dialog is opened (see `chairAdvance`), so revisits show what was
+  // previously saved.
+  const [conclusionDraft, setConclusionDraft] = useState('');
+
+  const { dialogRef: advanceDialogRef, renderContents: showAdvanceContents } = useNativeDialog(showAdvanceConfirm, () =>
+    setShowAdvanceConfirm(false),
+  );
+
+  // Commit the conclusion-dialog draft and advance to the next agenda item,
+  // or conclude the meeting on the last. Shared between the dialog's confirm
+  // button and the Ctrl/Cmd+Enter shortcut in its textarea so both paths
+  // emit identically.
+  const confirmAdvance = useCallback(() => {
+    // Capture the draft before resetting state. The server trims and
+    // treats blank as "clear conclusion".
+    const conclusion = conclusionDraft;
+    setShowAdvanceConfirm(false);
+    handleNextAgendaItem({ conclusion });
+  }, [conclusionDraft, handleNextAgendaItem]);
+
+  if (!meeting) return null;
+
+  // Derive the current agenda item from the ID reference
+  const currentAgendaItem = meeting.agenda.find(
+    (entry): entry is AgendaItem => isAgendaItem(entry) && entry.id === meeting.current.agendaItemId,
+  );
+  const getQueueText = () => queueAsText(meeting);
+
+  // The item that advancing past the current one makes current. Session
+  // headers are skipped — advancement only lands on actual items. Undefined
+  // on the last item, where advancing concludes the meeting instead.
+  const currentIndex = meeting.agenda.findIndex((e) => e.id === currentAgendaItem?.id);
+  const nextAgendaItem = currentAgendaItem && meeting.agenda.slice(currentIndex + 1).find(isAgendaItem);
+
+  // While the advance dialog is open, keep the items it names in step with
+  // the agenda, so that it still names the item confirming makes current if
+  // the agenda is edited or rearranged meanwhile. If the item it finishes
+  // stops being current (another chair advanced past it, or concluded the
+  // meeting), close it instead: confirming would act on an item the
+  // conclusion wasn't written for. Adjusted during render, as
+  // RenameMeetingDialog resets its draft, so no stale pair is ever drawn.
+  if (showAdvanceConfirm) {
+    if (!currentAgendaItem || currentAgendaItem.id !== advanceItems?.ending.id) {
+      setShowAdvanceConfirm(false);
+    } else if (advanceItems.ending !== currentAgendaItem || advanceItems.starting !== nextAgendaItem) {
+      setAdvanceItems({ ending: currentAgendaItem, starting: nextAgendaItem });
+    }
+  }
+
+  // The chair dock's agenda step for the current state, if there is one.
+  let chairAdvance: { label: string; primary: boolean; onClick: () => void } | null = null;
+  if (currentAgendaItem) {
+    chairAdvance = {
+      // On the last item the same dialog is reused to record the final
+      // item's conclusion; the label says so, since the action ends the
+      // meeting rather than stepping to a next item.
+      label: nextAgendaItem ? 'Next Agenda Item' : 'Conclude meeting',
+      primary: false,
+      onClick: () => {
+        // Always show the dialog so the chair can record (or edit) a
+        // conclusion for the outgoing item, regardless of whether the queue
+        // has entries that need clearing. Seed the draft from the outgoing
+        // item's saved conclusion so revisits show what was last entered.
+        setConclusionDraft(currentAgendaItem.conclusion ?? '');
+        setAdvanceItems({ ending: currentAgendaItem, starting: nextAgendaItem });
+        setShowAdvanceConfirm(true);
+      },
+    };
+  } else if (!meeting.current.startedAt && meeting.agenda.some((e) => isAgendaItem(e))) {
+    // Starting needs at least one actual item (sessions don't count). It is
+    // the one thing to do before the meeting starts, so it takes the
+    // primary style.
+    chairAdvance = { label: 'Start Meeting', primary: true, onClick: () => handleNextAgendaItem() };
+  }
+
+  return (
+    <>
+      <div ref={footerRef} className="shrink-0 shadow-[0_-4px_6px_-2px_rgb(0_0_0/0.06)]" {...lockProps}>
+        <PollBar onShow={onShowPoll} />
+        {!presenting && <SpeakerControls onAddEntry={onAddEntry} onSavedTopic={onSavedTopic} compact={phone} />}
+        {isChair && !presenting && (
+          <ChairDock
+            compact={phone}
+            onNextSpeaker={() => handleNextSpeaker()}
+            nextSpeakerDisabled={nextSpeakerDisabled}
+            advance={chairAdvance}
+            onCreatePoll={currentAgendaItem && !meeting.poll ? onCreatePoll : null}
+            onOpenRestore={onOpenRestore}
+            getQueueText={getQueueText}
+          />
+        )}
+      </div>
+
+      {/* The agenda step's confirmation modal: names the item ending and the
+          one starting, gives the chair somewhere to record the ending item's
+          conclusion, and warns of the queue it clears (see
+          AdvanceAgendaConfirm). */}
+      <dialog
+        ref={advanceDialogRef}
+        aria-label="Confirm agenda advancement"
+        className="tcq-dialog w-[min(28rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
+                   border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-6 text-left
+                   shadow-lg dark:shadow-stone-950/50"
+      >
+        {showAdvanceContents && advanceItems && (
+          <AdvanceAgendaConfirm
+            ending={advanceItems.ending}
+            starting={advanceItems.starting}
+            conclusion={conclusionDraft}
+            onConclusionChange={setConclusionDraft}
+            onConfirm={confirmAdvance}
+            onCancel={() => setShowAdvanceConfirm(false)}
+            queueCount={meeting.queue.orderedIds.filter((id) => meeting.queue.entries[id]).length}
+            getQueueText={getQueueText}
+          />
+        )}
+      </dialog>
+    </>
+  );
+}

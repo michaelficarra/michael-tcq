@@ -1,20 +1,17 @@
 /**
  * Queue tab panel — displays the now card (the current agenda item, speaker,
- * topic, and who is up next; see NowCard), speaker controls, and the
- * speaker queue.
+ * topic, and who is up next; see NowCard), any pending poll requests, and
+ * the speaker queue, grouped by type under headers, with drag-and-drop
+ * reordering for chairs and for participants' own entries.
  *
- * Below the now card and any pending poll requests are the entry type
- * buttons and the queue list, grouped by type under headers, with
- * drag-and-drop reordering for chairs and for participants' own entries.
- * Chairs also get the chair dock (see ChairDock) pinned to the bottom of the
- * panel, which holds every chair action: Start Meeting / Next Agenda Item,
- * Next Speaker, Create Poll, and the queue's Close, Copy, and Restore.
+ * The controls for entering the queue and running the meeting — the entry
+ * type buttons and, for chairs, the chair dock — sit in the meeting's footer
+ * (see MeetingFooter), below every tab rather than this one alone. Restore
+ * Queue, chosen there, opens this tab's restore panel through the handle the
+ * panel gives its `ref` (`QueuePanelHandle`).
  *
- * On a phone (see `usePhoneLayout`), the entry type buttons move to the foot
- * of the panel too, docked in one row above the chair dock, which is itself
- * one row there (`compact`), so that both stay in reach however far down the
- * queue the user has scrolled. Once the now card has scrolled away, a strip
- * summarising it (`NowStrip`) is pinned over the top of the content.
+ * On a phone (see `usePhoneLayout`), once the now card has scrolled away, a
+ * strip summarising it (`NowStrip`) is pinned over the top of the content.
  *
  * In presentation mode the tab is drawn for a projector instead: the now
  * card and the head of the queue (see PresentedQueue), large, with no
@@ -23,7 +20,6 @@
 
 import {
   createContext,
-  lazy,
   memo,
   Suspense,
   useState,
@@ -31,11 +27,13 @@ import {
   useCallback,
   useContext,
   useId,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
   type FormEvent,
   type ReactNode,
+  type Ref,
 } from 'react';
 import { flushSync } from 'react-dom';
 import {
@@ -59,15 +57,13 @@ import {
 } from '@dnd-kit/sortable';
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
-import type { AgendaItem, PollRequest, QueueEntry, QueueEntryType, QueueRestorePayload, UserKey } from '@tcq/shared';
+import type { PollRequest, QueueEntry, QueueEntryType, QueueRestorePayload, UserKey } from '@tcq/shared';
 
 import {
   QUEUE_ENTRY_TYPES,
   QUEUE_ENTRY_LABELS,
   countSupporters,
-  isAgendaItem,
   meetingNotRunningReason,
-  normaliseGithubUsername,
   queueMoveError,
   userKey,
   utf8ByteLength,
@@ -75,19 +71,16 @@ import {
   MAX_QUEUE_ENTRIES,
   MAX_QUEUE_TOPIC_LENGTH,
   MAX_SOCKET_MESSAGE_BYTES,
-  isEomMarker,
   withEomMarker,
 } from '@tcq/shared';
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useToast } from '../contexts/ToastContext.js';
-import { useAdvanceAction } from '../hooks/useAdvanceAction.js';
+import { useInteractionLock } from '../hooks/useInteractionLock.js';
 import { useOutOfView } from '../hooks/useOutOfView.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { useNativeDialog } from '../hooks/useNativeDialog.js';
-import { usePollRequestGuard, POLL_REQUEST_COOLDOWN_REASON } from '../hooks/usePollRequestGuard.js';
-import { AdvanceAgendaConfirm } from './AdvanceAgendaConfirm.js';
-import { ChairDock } from './ChairDock.js';
+import { POLL_REQUEST_COOLDOWN_REASON, type PollRequestGuard } from '../hooks/usePollRequestGuard.js';
 import { ENTRY_TYPE_STYLES, EntryTypeIcon, QueueGroupLabel } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { NowCard } from './NowCard.js';
@@ -95,15 +88,12 @@ import { NOW_STRIP_HEIGHT_PX, NowStrip } from './NowStrip.js';
 import { PresentedQueue } from './PresentedQueue.js';
 import { QueueEntryMenu } from './QueueEntryMenu.js';
 import { QueueEntryRow } from './QueueEntryRow.js';
-import { SpeakerControls } from './SpeakerControls.js';
 import { UserBadge } from './UserBadge.js';
-import { PollReactions } from './PollReactions.js';
-import { PollBar } from './PollSummary.js';
-import { QueueFooter } from './QueueFooter.js';
-const PollSetup = lazy(() => import('./PollSetup.js').then((m) => ({ default: m.PollSetup })));
+import { LazyPollSetup } from './LazyPollSetup.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { inputValidation } from '../lib/inputStyles.js';
 import { queueAnnouncements } from '../lib/queueAnnouncements.js';
+import { parseRestoreText } from '../lib/queueText.js';
 import {
   activeQueueDrag,
   dropSlots,
@@ -122,14 +112,6 @@ import {
   type QueueRun,
 } from '../lib/queueLayout.js';
 import { localiseDateTimes, plainDisplayText } from '../lib/zonedDateTime.js';
-
-/**
- * Elements whose activation the Queue tab's interaction lock swallows.
- * Includes dnd-kit drag handles (role="button"). Text inputs are left out
- * on purpose so typing isn't interrupted.
- */
-const INTERACTIVE_SELECTOR =
-  'button, a[href], [role="button"], select, summary, input[type="checkbox"], input[type="radio"]';
 
 // Stable references so useSensor's internal useMemo doesn't invalidate every
 // render. The arrow keys step the dragged entry from one drop slot to the
@@ -182,17 +164,30 @@ interface QueueRowRelease {
   top: number;
 }
 
+/** What the meeting page can ask of the Queue tab from outside it. */
+export interface QueuePanelHandle {
+  /**
+   * Open the restore panel with its textarea focused, ready for the paste.
+   * The tab must already be showing, for the textarea to take focus.
+   */
+  openRestore: () => void;
+}
+
 interface QueuePanelProps {
   /** ID of a newly added queue entry that should open in edit mode. */
   autoEditEntryId: string | null;
-  /** Add a queue entry with placeholder text and trigger auto-edit. */
-  onAddEntry: (type: import('@tcq/shared').QueueEntryType) => void;
-  /** Called when the user picks a saved topic from the dropdown. Adds a
-   *  finished entry at the saved topic's priority — no pending state, no
-   *  auto-edit. */
-  onSavedTopic: (text: string, type: import('@tcq/shared').QueueEntryType) => void;
   /** Called when the auto-edit has been consumed by the entry component. */
   onAutoEditConsumed: () => void;
+  /**
+   * The meeting's one guard on the poll-request actions (see
+   * `usePollRequestGuard`), whose cooldown also locks this tab, and the
+   * footer below it, while the Poll Requests section shifts the layout.
+   */
+  pollRequestGuard: PollRequestGuard;
+  /** Open the poll setup form, for a participant to request a poll (from the now card). */
+  onRequestPoll: () => void;
+  /** Bring back the running poll, which this viewer has hidden (from the now card's pill). */
+  onShowPoll: () => void;
   /** Hide the panel when not the active tab (rendered but excluded from a11y tree). */
   hidden?: boolean;
   /**
@@ -201,34 +196,32 @@ interface QueuePanelProps {
    * controls.
    */
   presenting?: boolean;
+  /** Receives the panel's handle (see `QueuePanelHandle`). */
+  ref?: Ref<QueuePanelHandle>;
 }
 
 export function QueuePanel({
   autoEditEntryId,
-  onAddEntry,
-  onSavedTopic,
   onAutoEditConsumed,
+  pollRequestGuard: requestGuard,
+  onRequestPoll,
+  onShowPoll,
   hidden = false,
   presenting = false,
+  ref,
 }: QueuePanelProps) {
   const { meeting, user } = useMeetingState();
   const dispatch = useMeetingDispatch();
   const isChair = useIsChair();
   const socket = useSocket();
-  const phone = usePhoneLayout();
   // The tab laid out for a phone, which presentation mode replaces with its
   // stage, as it does the wider layout.
-  const phoneTab = phone && !presenting;
+  const phoneTab = usePhoneLayout() && !presenting;
 
   // The scrolling content, in which a phone watches for the now card to
   // scroll away, to show the now strip in its place.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const nowCardAway = useOutOfView(phoneTab ? scroller : null, '[data-now-card]', NOW_STRIP_HEIGHT_PX);
-
-  // Derive the current agenda item from the ID reference
-  const currentAgendaItem = meeting?.agenda.find(
-    (entry): entry is AgendaItem => isAgendaItem(entry) && entry.id === meeting.current.agendaItemId,
-  );
 
   // Set while no agenda item is current (pre-start or concluded), in which
   // state Point of Order is the only addable entry type — for everyone — and
@@ -296,12 +289,6 @@ export function QueuePanel({
     [queue, current],
   );
 
-  // Whether the poll setup form is open. Chairs use it to start a poll;
-  // everyone else uses the same form to *request* one (see PollSetup's
-  // `mode`), so the dialog's label and the submit action follow `isChair`.
-  const [showPollSetup, setShowPollSetup] = useState(false);
-  const pollSetupMode: 'start' | 'request' = isChair ? 'start' : 'request';
-
   // Pending poll requests this user should see: chairs see every request
   // (they're the ones who act on them); a participant sees only their own,
   // so the list can't become a second, noisier queue for the room.
@@ -329,95 +316,19 @@ export function QueuePanel({
   const openReview = useCallback((request: PollRequest) => setReview(request), []);
   const closeReview = useCallback(() => setReview(null), []);
 
-  // Debounce + cooldown for Approve / Dismiss / Withdraw (see the hook).
-  const requestGuard = usePollRequestGuard();
   // Single action-taking cooldown for the whole Queue tab. When the Poll
   // Requests section changes by someone else's hand, everything below it
   // moves, and any interactive element could end up under the cursor — so
   // rather than locking a hand-picked set of controls, swallow every
-  // activation (click, pointer-down/drag, keyboard) on the panel for the
-  // cooldown. Text fields stay typeable so an in-progress edit isn't
-  // interrupted, and open dialogs (top layer, they don't move) are exempt.
-  const interactionLocked = requestGuard.coolingDown;
-  const swallowWhileLocked = useCallback(
-    (e: React.SyntheticEvent) => {
-      if (!interactionLocked) return;
-      const target = e.target as Element | null;
-      if (!target || target.closest('dialog')) return;
-      if (e.type === 'keydown') {
-        const key = (e as React.KeyboardEvent).key;
-        if (key !== 'Enter' && key !== ' ') return;
-      }
-      if (!target.closest(INTERACTIVE_SELECTOR)) return;
-      e.preventDefault();
-      e.stopPropagation();
-    },
-    [interactionLocked],
-  );
+  // activation on the panel for the cooldown (see `useInteractionLock`).
+  const lockProps = useInteractionLock(requestGuard.coolingDown);
 
-  // Whether the "advance agenda item" confirmation modal is open
-  const [showAdvanceConfirm, setShowAdvanceConfirm] = useState(false);
-
-  // The items the advance dialog names: the current item, which confirming
-  // finishes, and the one confirming makes current, if any. Captured as the
-  // dialog opens and kept in step with the agenda while it is open (see
-  // below), but held as it animates closed, by which time a confirmed step
-  // has already made the next item current.
-  const [advanceItems, setAdvanceItems] = useState<{ ending: AgendaItem; starting: AgendaItem | undefined } | null>(
-    null,
-  );
-
-  // Draft of the conclusion text the chair is authoring in the dialog.
-  // Seeded from the outgoing item's existing conclusion at the moment the
-  // dialog is opened (see the Next Agenda Item button's onClick), so
-  // revisits show what was previously saved.
-  const [conclusionDraft, setConclusionDraft] = useState('');
-
-  // The start time of the running poll if this viewer has hidden it. Each
-  // poll has its own start time, so the next poll opens for everyone, even
-  // for someone who hid the last one.
-  const [hiddenPollStart, setHiddenPollStart] = useState<string | null>(null);
-  const runningPoll = meeting?.poll;
-  const pollShown = runningPoll !== undefined && runningPoll.startTime !== hiddenPollStart;
-  const showPoll = useCallback(() => setHiddenPollStart(null), []);
-
-  // Native modal <dialog> lifecycle for the modals this panel renders
-  // (showModal/close sync, focus trap, Esc / light dismiss, exit animation,
-  // content-gating).
-  const { dialogRef: advanceDialogRef, renderContents: showAdvanceContents } = useNativeDialog(showAdvanceConfirm, () =>
-    setShowAdvanceConfirm(false),
-  );
-  const { dialogRef: pollSetupDialogRef, renderContents: showPollSetupContents } = useNativeDialog(showPollSetup, () =>
-    setShowPollSetup(false),
-  );
+  // Native modal <dialog> lifecycle for the review dialog (showModal/close
+  // sync, focus trap, Esc / light dismiss, exit animation, content-gating).
   const { dialogRef: reviewDialogRef, renderContents: showReviewContents } = useNativeDialog(
     reviewRequest !== undefined,
     closeReview,
   );
-
-  // The dialog closes when the server stops the poll as well as when the
-  // viewer hides it, so hiding notes the poll that is still running, if any.
-  const hidePoll = () => setHiddenPollStart(runningPoll?.startTime ?? null);
-  const { dialogRef: activePollDialogRef, renderContents: showActivePollContents } = useNativeDialog(
-    pollShown,
-    hidePoll,
-  );
-
-  // Advancement actions with debounce + cooldown protection
-  const { fire: handleNextAgendaItem } = useAdvanceAction('meeting:nextAgendaItem');
-  const { fire: handleNextSpeaker, disabled: nextSpeakerDisabled } = useAdvanceAction('queue:next');
-
-  // Commit the conclusion-dialog draft and advance to the next agenda item,
-  // or conclude the meeting on the last. Shared between the dialog's confirm
-  // button and the Ctrl/Cmd+Enter shortcut in its textarea so both paths
-  // emit identically.
-  const confirmAdvance = useCallback(() => {
-    // Capture the draft before resetting state. The server trims and
-    // treats blank as "clear conclusion".
-    const conclusion = conclusionDraft;
-    setShowAdvanceConfirm(false);
-    handleNextAgendaItem({ conclusion });
-  }, [conclusionDraft, handleNextAgendaItem]);
 
   /**
    * The drag of the entry at `activeIndex`: the list as drawn, and the drop
@@ -549,6 +460,7 @@ export function QueuePanel({
     flushSync(() => setShowRestore(true));
     restoreTextareaRef.current?.focus();
   }, []);
+  useImperativeHandle(ref, () => ({ openRestore }), [openRestore]);
 
   /**
    * Remove a queue entry (own entry, or any entry if chair). Stable across
@@ -568,22 +480,6 @@ export function QueuePanel({
   // on another tab.
   if (hidden || !meeting) {
     return <div id="panel-queue" role="tabpanel" aria-label="Queue" hidden={hidden} className="p-4 sm:p-6 space-y-6" />;
-  }
-
-  /**
-   * The queue as human-readable text — one line per entry,
-   * "Type: topic (username)", with an EOM entry's topic ending in "(EOM)"
-   * so Restore Queue keeps it EOM. Read by the chair dock's Copy Queue, which
-   * owns the clipboard write and the "Copied" confirmation.
-   */
-  function queueAsText(): string {
-    if (!meeting) return '';
-    return queuedSpeakers
-      .map(
-        (e) =>
-          `${entryTypeLabel(e.type)}: ${withEomMarker(e.topic, e.eom)} (${meeting.users[e.userId]?.handle ?? e.userId})`,
-      )
-      .join('\n');
   }
 
   /**
@@ -661,81 +557,32 @@ export function QueuePanel({
     socket?.emit('queue:reorder', { id: entry.id, afterId, type: slot.type });
   }
 
-  // The item that advancing past the current one makes current. Session
-  // headers are skipped — advancement only lands on actual items. Undefined
-  // on the last item, where advancing concludes the meeting instead.
-  const currentIndex = meeting.agenda.findIndex((e) => e.id === currentAgendaItem?.id);
-  const nextAgendaItem = currentAgendaItem && meeting.agenda.slice(currentIndex + 1).find(isAgendaItem);
-
-  // While the advance dialog is open, keep the items it names in step with
-  // the agenda, so that it still names the item confirming makes current if
-  // the agenda is edited or rearranged meanwhile. If the item it finishes
-  // stops being current (another chair advanced past it, or concluded the
-  // meeting), close it instead: confirming would act on an item the
-  // conclusion wasn't written for. Adjusted during render, as
-  // RenameMeetingDialog resets its draft, so no stale pair is ever drawn.
-  if (showAdvanceConfirm) {
-    if (!currentAgendaItem || currentAgendaItem.id !== advanceItems?.ending.id) {
-      setShowAdvanceConfirm(false);
-    } else if (advanceItems.ending !== currentAgendaItem || advanceItems.starting !== nextAgendaItem) {
-      setAdvanceItems({ ending: currentAgendaItem, starting: nextAgendaItem });
-    }
-  }
-
-  // The chair dock's agenda step for the current state, if there is one.
-  let chairAdvance: { label: string; primary: boolean; onClick: () => void } | null = null;
-  if (currentAgendaItem) {
-    chairAdvance = {
-      // On the last item the same dialog is reused to record the final
-      // item's conclusion; the label says so, since the action ends the
-      // meeting rather than stepping to a next item.
-      label: nextAgendaItem ? 'Next Agenda Item' : 'Conclude meeting',
-      primary: false,
-      onClick: () => {
-        // Always show the dialog so the chair can record (or edit) a
-        // conclusion for the outgoing item, regardless of whether the queue
-        // has entries that need clearing. Seed the draft from the outgoing
-        // item's saved conclusion so revisits show what was last entered.
-        setConclusionDraft(currentAgendaItem.conclusion ?? '');
-        setAdvanceItems({ ending: currentAgendaItem, starting: nextAgendaItem });
-        setShowAdvanceConfirm(true);
-      },
-    };
-  } else if (!meeting.current.startedAt && meeting.agenda.some((e) => isAgendaItem(e))) {
-    // Starting needs at least one actual item (sessions don't count). It is
-    // the one thing to do before the meeting starts, so it takes the
-    // primary style.
-    chairAdvance = { label: 'Start Meeting', primary: true, onClick: () => handleNextAgendaItem() };
-  }
-
   return (
     <div
       id="panel-queue"
       role="tabpanel"
       aria-label="Queue"
       // Exactly as tall as the page's scroller, so the panel scrolls its own
-      // content instead, above the chair dock. The dock is a row of its own
-      // rather than sticky inside the scrolling content, so nothing ever
-      // scrolls behind it: a focused or scrolled-to queue row can't end up
-      // hidden under the dock. Positioned, for the now strip to sit over the
-      // top of the scrolling content.
+      // content in an inner element, over the top of which the now strip is
+      // positioned (hence `relative`) without scrolling away with it.
       className="relative h-full flex flex-col"
-      data-interaction-locked={interactionLocked || undefined}
-      aria-busy={interactionLocked || undefined}
-      onClickCapture={swallowWhileLocked}
-      onPointerDownCapture={swallowWhileLocked}
-      onKeyDownCapture={swallowWhileLocked}
+      {...lockProps}
     >
       {phoneTab && nowCardAway && <NowStrip />}
 
       {/* On a phone, the scroll padding keeps a row scrolled into view (as one
-          being edited is) clear of the now strip, which may cover the top. */}
+          being edited is) clear of the now strip, which may cover the top.
+          Scrolling it down stows the phone's tab bar (see useStowOnScroll).
+          It is `relative` so that it clips the entries' absolutely positioned
+          (`sr-only`) text, which would otherwise hang below it and make the
+          page's own scroller scroll too. */}
       <div
         ref={setScroller}
+        data-tab-scroller=""
         className={
           presenting
-            ? 'flex-1 min-h-0 overflow-hidden'
-            : 'flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-6 max-sm:scroll-pt-16'
+            ? 'relative flex-1 min-h-0 overflow-hidden'
+            : 'relative flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-6 max-sm:scroll-pt-16'
         }
       >
         {presenting ? (
@@ -745,14 +592,14 @@ export function QueuePanel({
           // `.tcq-stage` in index.css). The running poll's dialog, below, is
           // drawn at the same scale.
           <div className="tcq-stage flex h-full flex-col gap-3 px-6 pt-4 pb-3">
-            <NowCard onRequestPoll={() => setShowPollSetup(true)} onShowPoll={showPoll} />
+            <NowCard onRequestPoll={onRequestPoll} onShowPoll={onShowPoll} />
             <PresentedQueue entries={queuedSpeakers} />
           </div>
         ) : (
           <>
             {/* Participants request a poll from the now card with the same setup
               form chairs start one with (from the chair dock). */}
-            <NowCard onRequestPoll={() => setShowPollSetup(true)} onShowPoll={showPoll} />
+            <NowCard onRequestPoll={onRequestPoll} onShowPoll={onShowPoll} />
 
             {/* --- Poll Requests Section --- */}
             {visiblePollRequests.length > 0 && (
@@ -781,9 +628,6 @@ export function QueuePanel({
                 </ul>
               </section>
             )}
-
-            {/* --- Speaker Entry Controls (docked in the footer on a phone) --- */}
-            {!phone && <SpeakerControls onAddEntry={onAddEntry} onSavedTopic={onSavedTopic} />}
 
             {/* --- Speaker Queue Section --- */}
             <section aria-labelledby="queue-heading">
@@ -911,72 +755,9 @@ export function QueuePanel({
                   </SortableContext>
                 </DndContext>
               )}
-
-              {/* Why non-Point-of-Order entries are unavailable, when they are. The
-            no-agenda-item reason wins: it's the more fundamental one, and it
-            applies to chairs too, so it isn't gated on `!isChair`. */}
-              {notRunningReason ? (
-                <p className="text-stone-500 dark:text-stone-400 italic text-sm mt-3">
-                  {notRunningReason}. You can still raise a Point of Order.
-                </p>
-              ) : (
-                meeting.queue.closed &&
-                !isChair && (
-                  <p className="text-stone-500 dark:text-stone-400 italic text-sm mt-3">
-                    The queue is closed. You can still raise a Point of Order.
-                  </p>
-                )
-              )}
             </section>
           </>
         )}
-
-        {/* The agenda step's confirmation modal: names the item ending and the
-          one starting, gives the chair somewhere to record the ending item's
-          conclusion, and warns of the queue it clears (see
-          AdvanceAgendaConfirm). */}
-        <dialog
-          ref={advanceDialogRef}
-          aria-label="Confirm agenda advancement"
-          className="tcq-dialog w-[min(28rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
-                   border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-6 text-left
-                   shadow-lg dark:shadow-stone-950/50"
-        >
-          {showAdvanceContents && advanceItems && (
-            <AdvanceAgendaConfirm
-              ending={advanceItems.ending}
-              starting={advanceItems.starting}
-              conclusion={conclusionDraft}
-              onConclusionChange={setConclusionDraft}
-              onConfirm={confirmAdvance}
-              onCancel={() => setShowAdvanceConfirm(false)}
-              queueCount={queuedSpeakers.length}
-              getQueueText={queueAsText}
-            />
-          )}
-        </dialog>
-
-        {/* Poll setup modal — "Create poll" for chairs, "Request poll" for
-          participants (lazy-loaded to keep the emoji picker and its data out of
-          the main bundle) */}
-        <dialog
-          ref={pollSetupDialogRef}
-          aria-label={pollSetupMode === 'request' ? 'Request poll' : 'Create poll'}
-
-          className="tcq-dialog w-[min(28rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
-                   border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-left
-                   shadow-lg dark:shadow-stone-950/50"
-        >
-          {showPollSetupContents && (
-            <Suspense fallback={<div className="p-6 text-stone-400">Loading&hellip;</div>}>
-              <PollSetup
-                mode={pollSetupMode}
-                onCancel={() => setShowPollSetup(false)}
-                onSubmitted={() => setShowPollSetup(false)}
-              />
-            </Suspense>
-          )}
-        </dialog>
 
         {/* Poll request review modal — the same setup form pre-filled from a
           pending request. Chairs can edit and approve (or dismiss);
@@ -990,7 +771,7 @@ export function QueuePanel({
         >
           {showReviewContents && reviewRequest && (
             <Suspense fallback={<div className="p-6 text-stone-400">Loading&hellip;</div>}>
-              <PollSetup
+              <LazyPollSetup
                 // Keyed on the snapshot so the form re-seeds only when a
                 // different request (or a loaded revision) is opened.
                 key={review!.id}
@@ -1044,43 +825,7 @@ export function QueuePanel({
             </Suspense>
           )}
         </dialog>
-
-        {/* Active poll modal — opens for everyone as a poll starts, centred
-          on wider screens and a sheet along the bottom edge on phones
-          (.tcq-sheet). Each viewer can hide it until they choose to vote. */}
-        <dialog
-          ref={activePollDialogRef}
-          aria-label="Active poll"
-          // In presentation mode the poll is a stage of its own, drawn at
-          // the scale of the rest of the tab so the room can read it; its
-          // width is on the spacing scale (36rem elsewhere) to grow with it.
-          className={`tcq-dialog tcq-sheet w-[min(calc(var(--spacing)*144),calc(100vw-2rem))] max-h-[calc(100dvh-6rem)]
-                   overflow-y-auto rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900
-                   p-4 pt-2 sm:p-6 text-left shadow-lg dark:shadow-stone-950/50 ${presenting ? 'tcq-stage' : ''}`}
-        >
-          {showActivePollContents && <PollReactions onHide={hidePoll} />}
-        </dialog>
       </div>
-
-      {/* Below the scrolling content; see ChairDock for why it must stay
-          inside this tabpanel, which holds for the docked entry buttons too.
-          The poll's bar comes first, so that the rows below it stay put as a
-          poll is hidden and shown. */}
-      <QueueFooter>
-        <PollBar onShow={showPoll} />
-        {phoneTab && <SpeakerControls onAddEntry={onAddEntry} onSavedTopic={onSavedTopic} docked />}
-        {isChair && !presenting && (
-          <ChairDock
-            compact={phone}
-            onNextSpeaker={() => handleNextSpeaker()}
-            nextSpeakerDisabled={nextSpeakerDisabled}
-            advance={chairAdvance}
-            onCreatePoll={currentAgendaItem && !meeting.poll ? () => setShowPollSetup(true) : null}
-            onOpenRestore={openRestore}
-            getQueueText={queueAsText}
-          />
-        )}
-      </QueueFooter>
     </div>
   );
 }
@@ -1470,60 +1215,6 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
     />,
   );
 });
-
-/** Map a queue entry type to its display label. */
-function entryTypeLabel(type: string): string {
-  return QUEUE_ENTRY_LABELS[type as QueueEntryType] ?? type;
-}
-
-/** Map a display label back to a queue entry type. Case-insensitive. */
-function parseEntryType(label: string): QueueEntryType | null {
-  switch (label.toLowerCase()) {
-    case 'new topic':
-      return 'topic';
-    case 'reply':
-      return 'reply';
-    case 'clarifying question':
-      return 'question';
-    case 'point of order':
-      return 'point-of-order';
-    default:
-      return null;
-  }
-}
-
-/**
- * Parse pasted Restore Queue text into entries. Each line is "Type: topic"
- * or "Type: topic (author)"; any other line (including the "…and N more"
- * that ends a long remaining-queue snapshot in the Log) is skipped. Copy
- * writes the author as either a bare GitHub handle or a `provider:accountId`
- * key (for handle-less users): a key is passed through verbatim, and only a
- * bare handle is GitHub-normalised. An entry without an author is the
- * restoring chair's own. A final "(EOM)" or "(end of message)" is the
- * topic's EOM marker rather than an author, and stays in the topic for the
- * server to turn into the entry's flag.
- */
-function parseRestoreText(text: string): QueueRestorePayload['entries'] {
-  const entries: QueueRestorePayload['entries'] = [];
-  for (const line of text.split('\n')) {
-    const trimmed = line.trim();
-    const colonIndex = trimmed.indexOf(':');
-    if (colonIndex === -1) continue;
-
-    const type = parseEntryType(trimmed.slice(0, colonIndex).trim());
-    let topic = trimmed.slice(colonIndex + 1).trim();
-    let asUsername: string | undefined;
-    const parenMatch = topic.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
-    if (parenMatch && !isEomMarker(`(${parenMatch[2]})`)) {
-      topic = parenMatch[1].trim();
-      const ref = parenMatch[2].trim();
-      asUsername = ref.includes(':') ? ref : normaliseGithubUsername(ref);
-    }
-    if (!type || !topic) continue;
-    entries.push(asUsername === undefined ? { type, topic } : { type, topic, asUsername });
-  }
-  return entries;
-}
 
 // -- Drag preview --
 

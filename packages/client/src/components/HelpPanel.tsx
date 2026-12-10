@@ -67,10 +67,10 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
           they are responding to; and who is up next.
         </p>
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
-          To join the speaker queue, click one of the entry type buttons below the card, or, on a phone, along the
-          bottom of the screen. You'll be added immediately with a placeholder topic, and the topic field will open for
-          editing so you can type a more specific description. If you change your mind, press <strong>Cancel</strong> or
-          the{' '}
+          To join the speaker queue, click one of the entry type buttons along the bottom of the screen, which stay
+          there on every tab. You'll be added immediately with a placeholder topic, and the <strong>Queue</strong> tab
+          opens with the topic field ready for editing, so you can type a more specific description. If you change your
+          mind, press <strong>Cancel</strong> or the{' '}
           <kbd className="bg-stone-100 dark:bg-stone-800 border border-stone-300 dark:border-stone-600 rounded px-1.5 py-0.5 font-mono text-xs">
             Escape
           </kbd>{' '}
@@ -104,8 +104,9 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
           The queue lists entries under a header for each type, in this order, with the number of entries of that type.
           Your own entries are marked with a teal left border so you can spot them quickly. Point-of-order entries are
           highlighted with a red border and background to reflect their urgency. A chair may close the queue at any time
-          to stop accepting new entries — when this happens, the entry type buttons will be disabled. You will be able
-          to add entries again once the chair reopens the queue or advances to the next agenda item.
+          to stop accepting new entries — when this happens, a notice saying so takes the place of the entry type
+          buttons. You will be able to add entries again once the chair reopens the queue or advances to the next agenda
+          item.
         </p>
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
           If you want something on the record but don't need to speak, end your topic with <strong>EOM</strong> (end of
@@ -116,8 +117,9 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
         </p>
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
           While no agenda item is being discussed — before the meeting starts, and once it has concluded —{' '}
-          <strong>Point of Order</strong> is the only entry type available, since there is nothing yet to discuss. The
-          other buttons are disabled until a chair starts the meeting or moves on to the next agenda item.
+          <strong>Point of Order</strong> is the only entry type available, since there is nothing yet to discuss. A
+          notice saying why takes the place of the other buttons until a chair starts the meeting or moves on to the
+          next agenda item.
         </p>
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
           You can <strong>edit</strong> or <strong>delete</strong> your own queue entries at any time, from the ⋯ button
@@ -156,8 +158,8 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
           To follow the speaker and the queue while a poll runs, click <strong>Hide</strong>. Click{' '}
           <strong>Vote</strong> at the end of the current agenda item&rsquo;s line to bring the poll back. On a phone,
-          the poll rises from the bottom of the screen: swipe it down to hide it, and tap or swipe up the bar along the
-          bottom to bring it back.
+          the poll rises from the bottom of the screen, whichever tab is open: swipe it down to hide it, and tap or
+          swipe up the bar along the bottom to bring it back.
         </p>
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
           You can also propose a poll: click <strong>Request Poll</strong> beside the current agenda item, set up the
@@ -276,9 +278,10 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
 
           <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Running the Meeting</h4>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
-            Switch to the <strong>Queue</strong> tab to run the meeting. Every chair action is in the dock along the
-            bottom of the tab, which stays in place however long the queue grows. On a phone, the dock is a single row:
-            the main action, and a <strong>⋯</strong> menu holding the rest.
+            Every chair action is in the dock along the bottom of the screen, which stays there on every tab, however
+            long the queue grows, so you can run the meeting from any tab. In a narrow window,{' '}
+            <strong>Create Poll</strong> and the <strong>Queue</strong> menu fold into a <strong>⋯</strong> menu. On a
+            phone, the dock is just the main action, and the <strong>⋯</strong> menu holding the rest.
           </p>
           <ol className="text-sm text-stone-600 dark:text-stone-400 ml-4 mb-3 space-y-1 list-decimal">
             <li>
@@ -337,8 +340,9 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
               including the author's username), and shows a brief confirmation above the menu's button.
             </li>
             <li>
-              <strong>Restore Queue</strong> lets you paste entries in the same format to bulk-add them. Entries that
-              include a username in parentheses are added as that user, preserving the original author.
+              <strong>Restore Queue</strong> opens the <strong>Queue</strong> tab, where you can paste entries in the
+              same format to bulk-add them. Entries that include a username in parentheses are added as that user,
+              preserving the original author.
             </li>
           </ul>
 
@@ -350,7 +354,8 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
           </p>
           <ul className="text-sm text-stone-600 dark:text-stone-400 ml-4 mb-2 space-y-1 list-disc">
             <li>
-              Participants' entry type buttons are disabled and keyboard shortcuts for adding entries are blocked.
+              Participants see a notice that the queue is closed in place of their entry type buttons, and keyboard
+              shortcuts for adding entries are blocked.
             </li>
             <li>
               Participants can still raise a <strong>Point of Order</strong> — procedural interruptions are always

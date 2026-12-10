@@ -1,7 +1,7 @@
 /**
  * Swipes on the running poll's phone layout, where the poll is a sheet risen
  * from the bottom edge (see `.tcq-sheet` in index.css) and, while hidden, a
- * bar at the foot of the Queue tab (see `PollBar`). Each shows a grab handle,
+ * bar at the foot of the page (see `PollBar`). Each shows a grab handle,
  * and the handle works: a swipe down on the top of the sheet lowers it to the
  * bar, and a swipe up on the bar raises the sheet.
  *

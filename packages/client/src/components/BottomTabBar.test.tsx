@@ -52,6 +52,38 @@ describe('BottomTabBar', () => {
     expect(within(menu).getByRole('menuitem', { name: 'Log out' })).toHaveAttribute('href', '/auth/logout');
   });
 
+  it('stows away as a tab scrolls down, staying in the tab order, and comes back on a switch of tab', () => {
+    const { rerender } = renderBar(
+      <>
+        <div data-testid="scroller" data-tab-scroller="" />
+        <BottomTabBar activeTab="queue" onTabChange={() => {}} />
+      </>,
+    );
+    const scroller = screen.getByTestId('scroller');
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 2000 });
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 600 });
+    const scrollTo = (y: number) => {
+      Object.defineProperty(scroller, 'scrollTop', { configurable: true, writable: true, value: y });
+      fireEvent.scroll(scroller);
+    };
+    const holder = () => screen.getByRole('navigation', { name: 'Meeting sections' }).closest('[data-stowed]');
+
+    scrollTo(0);
+    scrollTo(400);
+    expect(holder()).not.toBeNull();
+    // Out of sight, but a keyboard can still reach it, which brings it back.
+    expect(screen.getByRole('tab', { name: 'Agenda' })).not.toHaveAttribute('tabindex', '-1');
+    expect(holder()?.closest('[inert]')).toBeNull();
+
+    rerender(
+      <PreferencesProvider>
+        <div data-testid="scroller" data-tab-scroller="" />
+        <BottomTabBar activeTab="agenda" onTabChange={() => {}} />
+      </PreferencesProvider>,
+    );
+    expect(holder()).toBeNull();
+  });
+
   it('offers no Share when the page provides none', () => {
     renderBar(<BottomTabBar activeTab="queue" onTabChange={() => {}} />);
     expect(within(openMore()).queryByRole('menuitem', { name: 'Share' })).not.toBeInTheDocument();

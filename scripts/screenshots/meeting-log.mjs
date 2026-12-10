@@ -8,8 +8,9 @@
 // The second item is then running, with its presenter's introduction
 // still under way.
 //
-// Height ~720 fits both sections, from the day heading down to the line
-// saying when the meeting started.
+// Height ~825 fits both sections, from the day heading down to the line
+// saying when the meeting started, above the footer of entry buttons and
+// chair dock that runs below every tab.
 
 import { DEFAULT_POLL_OPTIONS } from '@tcq/shared';
 import { getUrls, runScreenshot } from './lib.mjs';
@@ -58,7 +59,7 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
 });
 
 try {
-  await runScreenshot('meeting-log', { viewport: { width: 800, height: 720 } }, async ({ page, switchUser }) => {
+  await runScreenshot('meeting-log', { viewport: { width: 800, height: 825 } }, async ({ page, switchUser }) => {
     await page.goto(`${clientUrl}/`);
     await switchUser('bakkot');
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#log`);

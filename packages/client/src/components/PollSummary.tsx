@@ -1,13 +1,13 @@
 /**
- * The running poll in brief, which stays on the Queue tab while the poll
- * itself is hidden (see `PollReactions`) and brings it back with **Vote**.
+ * The running poll in brief, which stays in view while the poll itself is
+ * hidden (see `PollReactions`) and brings it back with **Vote**.
  *
- * - **`PollPill`**, on wider screens, sits at the end of the now card's
- *   agenda strip: "Poll · 12 voted", then Vote.
- * - **`PollBar`**, on phones, is a row at the foot of the tab, above the
- *   chair dock: a grab handle, then "Poll", how long the poll has run, how
- *   many have voted, and Vote. A swipe up raises the poll too, as the
- *   handle suggests.
+ * - **`PollPill`**, on wider screens, sits at the end of the Queue tab's now
+ *   card's agenda strip: "Poll · 12 voted", then Vote.
+ * - **`PollBar`**, on phones, is the top row of the meeting's footer, below
+ *   every tab and above the entry buttons and the chair dock: a grab handle,
+ *   then "Poll", how long the poll has run, how many have voted, and Vote. A
+ *   swipe up raises the poll too, as the handle suggests.
  *
  * Both render for as long as a poll runs, open or hidden; CSS shows the one
  * that suits the screen. While the poll is open it covers them, but they
@@ -65,7 +65,7 @@ export function PollPill({ onShow, className = '' }: PollSummaryProps & { classN
   );
 }
 
-/** The poll's bar at the foot of the Queue tab, shown on phones. */
+/** The poll's bar at the top of the meeting's footer, shown on phones. */
 export function PollBar({ onShow }: PollSummaryProps) {
   const { meeting } = useMeetingState();
   const summaryId = useId();

@@ -255,6 +255,37 @@ test.describe('Keyboard Shortcuts', () => {
     await expect(queueSection(page, 'Speaking')).toContainText('Will be next', { timeout: 10_000 });
   });
 
+  test('pressing "s" on the Agenda tab advances the speaker without leaving the tab', async ({ page }) => {
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    await addAgendaItem(page, 'Item', 'admin');
+    await startMeeting(page);
+    await addQueueEntry(page, 'New Topic', 'Called from the agenda');
+    const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next Speaker' });
+    await expect(nextSpeaker).toBeEnabled({ timeout: 5_000 });
+
+    await goToAgendaTab(page);
+    await page.locator('body').press('s');
+    // With the queue's only entry called, Next Speaker would end their turn.
+    await expect(nextSpeaker).toHaveAccessibleDescription('Ends the current turn', { timeout: 10_000 });
+    await expect(page.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
+
+    await goToQueueTab(page);
+    await expect(queueSection(page, 'Speaking')).toContainText('Called from the agenda');
+  });
+
+  test('pressing "n" on the Log tab opens the Queue tab, where the new entry is edited', async ({ page }) => {
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    await addAgendaItem(page, 'Item');
+    await startMeeting(page);
+
+    await goToLogTab(page);
+    await page.locator('body').press('n');
+    await expect(page.getByRole('tab', { name: 'Queue' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByLabel('Topic description')).toBeFocused();
+  });
+
   test('pressing "s" as a non-chair does nothing', async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);

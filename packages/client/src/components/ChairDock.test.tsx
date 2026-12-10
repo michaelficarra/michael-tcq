@@ -1,8 +1,8 @@
 /**
- * The chair dock's compact layout, for a phone. The full dock is covered
- * through QueuePanel, which renders it (QueuePanel.test.tsx); the compact one
- * is rendered here directly, so each test can set the props QueuePanel
- * derives from the meeting.
+ * The chair dock's compact layout, for a phone, and the full one short of
+ * room. The full dock at its full width is covered through MeetingBody, which
+ * renders it (QueuePanel.test.tsx); these are rendered here directly, so each
+ * test can set the props MeetingFooter derives from the meeting.
  */
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -14,6 +14,14 @@ import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 import { makeMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
+
+// jsdom has no layout, so every row fits in it. Tests of a row that doesn't
+// say here how many steps it takes to fit; the measuring is covered in
+// useStepsToFit.test.tsx, and in a real browser in e2e/queue.spec.ts.
+const fit = vi.hoisted(() => ({ steps: 0 }));
+vi.mock('../hooks/useStepsToFit.js', () => ({
+  useStepsToFit: (maxSteps: number) => [() => {}, Math.min(fit.steps, maxSteps)],
+}));
 
 const chair: User = {
   provider: 'github',
@@ -55,6 +63,8 @@ interface DockOptions {
   onNextSpeaker?: () => void;
   onOpenRestore?: () => void;
   socket?: TypedSocket | null;
+  /** Render the phone's dock, which most tests here are about. */
+  compact?: boolean;
 }
 
 function renderDock(meeting: MeetingState, options: DockOptions = {}) {
@@ -69,7 +79,12 @@ function renderDock(meeting: MeetingState, options: DockOptions = {}) {
     <TestMeetingProvider meeting={meeting} user={chair}>
       <PreferencesProvider>
         <SocketContext value={options.socket ?? null}>
-          <ChairDock {...props} nextSpeakerDisabled={false} getQueueText={() => 'New Topic: Topic q1 (bob)'} compact />
+          <ChairDock
+            {...props}
+            nextSpeakerDisabled={false}
+            getQueueText={() => 'New Topic: Topic q1 (bob)'}
+            compact={options.compact ?? true}
+          />
         </SocketContext>
       </PreferencesProvider>
     </TestMeetingProvider>,
@@ -92,6 +107,38 @@ const itemNames = (menu: HTMLElement) =>
 
 afterEach(() => {
   localStorage.removeItem('tcq-keyboard-shortcuts-enabled');
+  fit.steps = 0;
+});
+
+describe('ChairDock — shortened to fit', () => {
+  const buttonNames = () =>
+    within(dock())
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('aria-label') ?? button.firstChild?.textContent);
+
+  it('has a button for every action, and a Queue menu, while there is room', () => {
+    renderDock(meetingWith([bobsEntry('q1')]), { compact: false });
+    expect(buttonNames()).toEqual(['Next Speaker', 'Next Agenda Item', 'Create Poll', 'Queue: open']);
+  });
+
+  it('folds Create Poll and the queue’s actions into Chair actions, leaving the steps as buttons', () => {
+    fit.steps = 1;
+    const { onCreatePoll } = renderDock(meetingWith([bobsEntry('q1')]), { compact: false });
+    expect(buttonNames()).toEqual(['Next Speaker', 'Next Agenda Item', 'Chair actions']);
+
+    const menu = openChairActions();
+    expect(itemNames(menu)).toEqual(['Create Poll', 'Close Queue', 'Copy Queue', 'Restore Queue']);
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Create Poll' }));
+    expect(onCreatePoll).toHaveBeenCalledTimes(1);
+  });
+
+  it('still says when the queue is closed', () => {
+    fit.steps = 1;
+    const meeting = meetingWith();
+    renderDock({ ...meeting, queue: { ...meeting.queue, closed: true } }, { compact: false });
+    expect(chairActions()).toHaveTextContent('Closed');
+    expect(chairActions()).toHaveAccessibleName('Chair actions, queue closed');
+  });
 });
 
 describe('ChairDock — compact', () => {

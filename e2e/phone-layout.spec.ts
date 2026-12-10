@@ -3,8 +3,9 @@
  * one-row header and a tab bar along the bottom (UI review 7A); the entry
  * buttons docked in one row above a one-row chair dock, and a strip that
  * stands in for the now card once it scrolls away (7B); and agenda rows that
- * fit the width (7C). See the PRD's Navigation, Entering the Queue, Chair
- * Dock, and Agenda sections.
+ * fit the width (7C); and a tab bar that slides away while a tab scrolls
+ * down (8B). See the PRD's Navigation, Entering the Queue, Chair Dock, and
+ * Agenda sections.
  */
 
 import { test, expect, type Locator, type Page } from '@playwright/test';
@@ -27,7 +28,7 @@ function tabBar(page: Page): Locator {
   return page.getByRole('navigation', { name: 'Meeting sections' });
 }
 
-/** The entry type buttons, docked at the foot of the Queue tab. */
+/** The entry type buttons, docked at the foot of every tab. */
 function entryButtons(page: Page): Locator {
   return page.getByRole('group', { name: 'Queue entry types' });
 }
@@ -174,6 +175,13 @@ test.describe('Phone layout', () => {
       await startedMeeting(page);
       await expectOneRow(entryButtons(page));
       await expectOneRow(chairDock(page));
+      await expectDirectlyAbove(entryButtons(page), chairDock(page));
+      await expectDirectlyAbove(chairDock(page), tabBar(page));
+    });
+
+    test('the entry buttons and the dock stay at the foot of the Agenda tab, above the tab bar', async ({ page }) => {
+      await startedMeeting(page);
+      await goToAgendaTab(page);
       await expectDirectlyAbove(entryButtons(page), chairDock(page));
       await expectDirectlyAbove(chairDock(page), tabBar(page));
     });
@@ -358,6 +366,64 @@ test.describe('Phone layout', () => {
       await dialog.getByLabel('Position').selectOption({ label: 'At the start' });
       await dialog.getByRole('button', { name: 'Move' }).click();
       await expect(agendaRows(page).first()).toContainText('Pattern matching');
+    });
+  });
+
+  test.describe('8B: a tab bar that steps aside', () => {
+    /**
+     * Scroll the Queue tab by `dy` pixels with the wheel, from the middle of
+     * the screen. A wheel gesture makes many scroll events, but each of
+     * Playwright's wheel turns makes one, and the first can arrive before
+     * the wheel event, so the tab bar can't tell where it started from (see
+     * useStowOnScroll). So this turns the wheel twice.
+     */
+    async function scrollQueue(page: Page, dy: number) {
+      await page.mouse.move(195, 400);
+      await page.mouse.wheel(0, dy / 2);
+      await page.mouse.wheel(0, dy / 2);
+    }
+
+    test('the tab bar slides away as a tab scrolls down, leaving the footer, and comes back as it scrolls up', async ({
+      page,
+    }) => {
+      await startedMeeting(page);
+      await fillQueue(page, 15);
+      await expect(tabBar(page)).toBeInViewport();
+
+      await scrollQueue(page, 400);
+      await expect(tabBar(page)).not.toBeInViewport();
+      // The entry buttons and the dock take the tab bar's room, rather than
+      // sitting over a gap where it was.
+      await expect
+        .poll(async () => {
+          const dock = await box(chairDock(page));
+          return Math.round(dock.y + dock.height);
+        })
+        .toBe(844);
+      await expectDirectlyAbove(entryButtons(page), chairDock(page));
+
+      await scrollQueue(page, -100);
+      await expect(tabBar(page)).toBeInViewport();
+      await expect
+        .poll(async () => {
+          const bar = await box(tabBar(page));
+          return Math.round(bar.y + bar.height);
+        })
+        .toBe(844);
+    });
+
+    test('a stowed tab bar comes back while it holds keyboard focus, and on a switch of tab', async ({ page }) => {
+      await startedMeeting(page);
+      await fillQueue(page, 15);
+      await scrollQueue(page, 400);
+      await expect(tabBar(page)).not.toBeInViewport();
+
+      await tabBar(page).getByRole('tab', { name: 'Agenda' }).focus();
+      await expect(tabBar(page)).toBeInViewport();
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL(/#agenda$/);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await expect(tabBar(page)).toBeInViewport();
     });
   });
 });

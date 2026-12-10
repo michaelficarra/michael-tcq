@@ -3,6 +3,7 @@ import {
   createMeeting,
   goToAgendaTab,
   goToLogTab,
+  goToHelpTab,
   goToQueueTab,
   addAgendaItem,
   startMeeting,
@@ -46,6 +47,16 @@ test.describe('Queue Entry Types', () => {
     const reply = page.getByRole('button', { name: 'Reply', exact: true });
     await expect(reply).toBeDisabled();
     await expect(reply).toHaveAttribute('title', 'No active topic to reply to');
+  });
+
+  test('Point of Order, set apart at the end of the row, is the size of the other entry buttons', async ({ page }) => {
+    const row = page.getByRole('group', { name: 'Queue entry types' });
+    const newTopic = row.getByRole('button', { name: 'New Topic', exact: true });
+    const pointOfOrder = row.getByRole('button', { name: 'Point of Order', exact: true });
+    const [topicBox, orderBox] = [(await newTopic.boundingBox())!, (await pointOfOrder.boundingBox())!];
+    expect(orderBox.height).toBeCloseTo(topicBox.height, 0);
+    expect(orderBox.y).toBeCloseTo(topicBox.y, 0);
+    await expect(pointOfOrder).toHaveCSS('font-size', await newTopic.evaluate((el) => getComputedStyle(el).fontSize));
   });
 
   test('once there is a current topic, Reply is enabled and names it', async ({ page }) => {
@@ -860,7 +871,9 @@ test.describe('Agenda timer — timebox annotation', () => {
 // ---------------------------------------------------------------------------
 
 test.describe('Queue Close / Open', () => {
-  test('non-chair entry buttons are disabled before the meeting starts, enabled after', async ({ page }) => {
+  test('non-chair entry buttons give way to the reason before the meeting starts, and return after', async ({
+    page,
+  }) => {
     await createMeeting(page);
     await goToAgendaTab(page);
     await addAgendaItem(page, 'Item 1');
@@ -869,9 +882,9 @@ test.describe('Queue Close / Open', () => {
     await switchUser(page, 'bob');
     await goToQueueTab(page);
 
-    // Before starting: entry buttons are disabled. The reason shown is the
+    // Before starting: the entry buttons give way to the reason, the
     // no-agenda-item one, which supersedes the closed-queue message.
-    await expect(page.getByRole('button', { name: 'New Topic' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'New Topic' })).toHaveCount(0);
     await expect(page.getByText('The meeting has not started.')).toBeVisible();
     await expect(page.getByText('The queue is closed.')).not.toBeVisible();
 
@@ -901,7 +914,7 @@ test.describe('Queue Close / Open', () => {
     await expect(dock.getByRole('button', { name: 'Queue: open' })).toBeVisible();
   });
 
-  test('non-chair sees disabled buttons when queue is closed', async ({ page }) => {
+  test('non-chair sees why in place of the entry buttons when the queue is closed', async ({ page }) => {
     await setupStartedMeeting(page);
 
     // Close the queue as chair
@@ -912,8 +925,8 @@ test.describe('Queue Close / Open', () => {
     await switchUser(page, 'bob');
     await goToQueueTab(page);
 
-    // Buttons should be disabled
-    await expect(page.getByRole('button', { name: 'New Topic' })).toBeDisabled();
+    // The entry buttons give way to the reason
+    await expect(page.getByRole('button', { name: 'New Topic' })).toHaveCount(0);
     await expect(page.getByText('The queue is closed.')).toBeVisible();
 
     // Switch back to chair and reopen
@@ -959,13 +972,12 @@ test.describe('Queue Close / Open', () => {
     await switchUser(page, 'bob');
     await goToQueueTab(page);
 
-    // The other entry buttons are disabled, but Point of Order stays enabled
-    await expect(page.getByRole('button', { name: 'New Topic' })).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Clarifying Question' })).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
-
-    // The closed-queue message mentions the Point of Order exemption
+    // The other entry buttons give way to a notice that mentions the Point
+    // of Order exemption, and Point of Order stays enabled
+    await expect(page.getByRole('button', { name: 'New Topic' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Clarifying Question' })).toHaveCount(0);
     await expect(page.getByText('The queue is closed. You can still raise a Point of Order.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
 
     // Raising a Point of Order succeeds — entry appears in the queue
     await addQueueEntry(page, 'Point of Order', 'We are off-topic');
@@ -999,8 +1011,8 @@ test.describe('Point of Order only when no agenda item is current', () => {
     await goToQueueTab(page);
 
     // The chair is not exempt from this rule, unlike the closed-queue one.
-    await expect(page.getByRole('button', { name: 'New Topic' })).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Clarifying Question' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'New Topic' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Clarifying Question' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
     await expect(page.getByText('The meeting has not started. You can still raise a Point of Order.')).toBeVisible();
 
@@ -1055,7 +1067,7 @@ test.describe('Point of Order only when no agenda item is current', () => {
     await advanceAgenda(page);
     await expect(page.getByText('Meeting concluded')).toBeVisible();
 
-    await expect(page.getByRole('button', { name: 'New Topic' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'New Topic' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
     await expect(page.getByText('The meeting has concluded. You can still raise a Point of Order.')).toBeVisible();
     const restore = (await openQueueMenu(page)).getByRole('menuitem', { name: 'Restore Queue' });
@@ -1435,6 +1447,136 @@ test.describe('Cancel edit on existing entry', () => {
 });
 
 // ---------------------------------------------------------------------------
+// The footer on every tab
+// ---------------------------------------------------------------------------
+
+test.describe('The footer on every tab', () => {
+  test.beforeEach(async ({ page }) => {
+    await setupStartedMeeting(page);
+  });
+
+  test('a chair calls the next speaker from the Agenda tab, staying on it', async ({ page }) => {
+    await addQueueEntry(page, 'New Topic', 'Called from the agenda');
+    await goToAgendaTab(page);
+
+    const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next Speaker' });
+    await expect(nextSpeaker).toBeEnabled({ timeout: 5_000 });
+    await nextSpeaker.click();
+    // With the queue's only entry called, Next Speaker would end their turn.
+    await expect(nextSpeaker).toHaveAccessibleDescription('Ends the current turn');
+    await expect(page).toHaveURL(/#agenda$/);
+
+    await goToQueueTab(page);
+    await expect(queueSection(page, 'Speaking')).toContainText('Called from the agenda');
+  });
+
+  test('a chair advances the agenda from the Log tab, staying on it', async ({ page }) => {
+    await goToLogTab(page);
+    await advanceAgenda(page, 'Concluded from the log');
+    await expect(page).toHaveURL(/#log$/);
+    await expect(page.getByRole('tabpanel', { name: 'Log' })).toContainText('Concluded from the log');
+  });
+
+  test('New Topic on the Log tab opens the Queue tab, with the new entry’s editor', async ({ page }) => {
+    await goToLogTab(page);
+    await page
+      .getByRole('group', { name: 'Queue entry types' })
+      .getByRole('button', { name: 'New Topic', exact: true })
+      .click();
+    await expect(page).toHaveURL(/#queue$/);
+    await expect(page.getByLabel('Topic description')).toBeFocused();
+  });
+
+  test('Restore Queue on the Agenda tab opens the Queue tab, ready for a paste', async ({ page }) => {
+    await goToAgendaTab(page);
+    await chooseFromQueueMenu(page, 'Restore Queue');
+    await expect(page).toHaveURL(/#queue$/);
+    await expect(page.getByLabel(/Paste queue items/)).toBeFocused();
+  });
+
+  test('a participant sees why the queue can’t be joined on any tab', async ({ page }) => {
+    await chooseFromQueueMenu(page, 'Close Queue');
+    await switchUser(page, 'bob');
+    await goToHelpTab(page);
+    const entryTypes = page.getByRole('group', { name: 'Queue entry types' });
+    await expect(entryTypes).toContainText('The queue is closed. You can still raise a Point of Order.');
+    await expect(entryTypes.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The footer in a narrowing window
+// ---------------------------------------------------------------------------
+
+test.describe('The footer in a narrowing window', () => {
+  test.beforeEach(async ({ page }) => {
+    await setupStartedMeeting(page);
+  });
+
+  test('keeps each of its rows to one line, inside the window, at every width', async ({ page }) => {
+    // 640px is the narrowest window that gets the full rows rather than a phone's.
+    for (let width = 900; width >= 640; width -= 20) {
+      await page.setViewportSize({ width, height: 700 });
+      // Retried, as the rows shorten once the browser reports the resize.
+      await expect(async () => {
+        const rows = await page.evaluate(() =>
+          ['Queue entry types', 'Chair controls'].map((name) => {
+            const boxes = [...document.querySelectorAll(`[aria-label="${name}"] button`)].map((button) =>
+              button.getBoundingClientRect(),
+            );
+            const tops = boxes.map((box) => box.top);
+            return {
+              name,
+              spread: Math.max(...tops) - Math.min(...tops),
+              right: Math.max(...boxes.map((box) => box.right)),
+            };
+          }),
+        );
+        for (const { name, spread, right } of rows) {
+          expect(spread, `${name}: spread of tops at ${width}px`).toBeLessThanOrEqual(1);
+          expect(right, `${name}: right edge at ${width}px`).toBeLessThanOrEqual(width);
+        }
+      }).toPass({ timeout: 5_000 });
+    }
+  });
+
+  test('shortens its buttons to make room, and restores them as the window widens', async ({ page }) => {
+    const entryTypes = page.getByRole('group', { name: 'Queue entry types' });
+    const saved = entryTypes.getByRole('button', { name: 'Saved topics' });
+    const queueMenu = chairDock(page).getByRole('button', { name: 'Queue: open' });
+    const chairActions = chairDock(page).getByRole('button', { name: 'Chair actions' });
+
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await expect(saved).toHaveText('Saved');
+    await expect(entryTypes.getByRole('button', { name: 'Clarifying Question' })).toContainText('Clarifying Question');
+    await expect(queueMenu).toBeVisible();
+    await expect(chairActions).toBeHidden();
+
+    await page.setViewportSize({ width: 650, height: 700 });
+    await expect(saved).toHaveText('');
+    // Every button keeps its full name, however short its label.
+    for (const name of ['New Topic', 'Reply', 'Clarifying Question', 'Point of Order']) {
+      await expect(entryTypes.getByRole('button', { name, exact: true })).toBeVisible();
+    }
+    // Create Poll folds into a menu with the queue's actions; the rest stay out.
+    await expect(queueMenu).toBeHidden();
+    await expect(chairDock(page).getByRole('button', { name: 'Create Poll' })).toBeHidden();
+    await expect(chairDock(page).getByRole('button', { name: 'Conclude meeting' })).toBeVisible();
+    await chairActions.click();
+    await page.getByRole('menuitem', { name: 'Create Poll' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Create poll' });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await expect(saved).toHaveText('Saved');
+    await expect(queueMenu).toBeVisible();
+    await expect(chairActions).toBeHidden();
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Chair dock
 // ---------------------------------------------------------------------------
 
@@ -1443,7 +1585,25 @@ test.describe('Chair dock', () => {
     await setupStartedMeeting(page);
   });
 
-  test('stays on screen while a long queue scrolls, without covering any of it', async ({ page }) => {
+  test('a long queue scrolls in one place, with one scrollbar', async ({ page }) => {
+    await chooseFromQueueMenu(page, 'Restore Queue');
+    await page
+      .getByLabel(/Paste queue items/)
+      .fill(Array.from({ length: 15 }, (_, i) => `New Topic: Long queue ${i + 1}`).join('\n'));
+    await page.getByRole('button', { name: 'Add to Queue' }).click();
+    await expect(page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem')).toHaveCount(15);
+
+    // Measured, as headless browsers draw no scrollbars to look for.
+    const scrolling = await page.evaluate(
+      () =>
+        [...document.querySelectorAll('[data-tab-scroller]')].filter((el) => el.scrollHeight > el.clientHeight).length,
+    );
+    expect(scrolling).toBe(1);
+  });
+
+  test('stays on screen with the entry buttons while a long queue scrolls, neither covering any of it', async ({
+    page,
+  }) => {
     await chooseFromQueueMenu(page, 'Restore Queue');
     await page
       .getByLabel(/Paste queue items/)
@@ -1459,10 +1619,14 @@ test.describe('Chair dock', () => {
     expect(dockBox.y + dockBox.height).toBeCloseTo(viewportHeight, 0);
 
     // Scrolled to the end of the queue, the last row sits wholly above the
-    // dock, which hasn't moved.
+    // entry buttons, which sit above the dock, and neither has moved.
+    const entryBar = page.getByRole('group', { name: 'Queue entry types' });
+    const entryBox = (await entryBar.boundingBox())!;
+    expect(entryBox.y + entryBox.height).toBeLessThanOrEqual(dockBox.y + 1);
     await rows.last().scrollIntoViewIfNeeded();
     const lastBox = (await rows.last().boundingBox())!;
-    expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(dockBox.y);
+    expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(entryBox.y);
+    expect((await entryBar.boundingBox())!.y).toBeCloseTo(entryBox.y, 0);
     expect((await dock.boundingBox())!.y).toBeCloseTo(dockBox.y, 0);
   });
 

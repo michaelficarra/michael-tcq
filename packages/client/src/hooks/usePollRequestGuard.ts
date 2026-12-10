@@ -11,11 +11,10 @@
  *   from the same requester), or removed by a chair or an agenda advance —
  *   `coolingDown` is true for a beat, starting in the same commit that
  *   renders the change. The Poll Requests section sits above
- *   the speaker and queue controls, so any change to it shifts Next
- *   Speaker and every queue entry's Edit/Delete down or up the page. The
- *   caller disables those controls (and the poll-request actions
- *   themselves) while cooling down, so a chair can't hit the wrong
- *   Delete because a request just came in.
+ *   the queue, so any change to it shifts every queue entry's Edit/Delete
+ *   down or up the page. The caller disables those controls (and the
+ *   poll-request actions themselves) while cooling down, so a chair can't
+ *   hit the wrong Delete because a request just came in.
  *
  *   Changes we caused ourselves don't cool down: a dismiss/approve/
  *   withdraw we fired through `guard`, our own new or revised request,

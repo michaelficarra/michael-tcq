@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import type { MeetingState, User } from '@tcq/shared';
 import { SpeakerControls } from './SpeakerControls.js';
@@ -7,6 +7,14 @@ import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import { AuthProvider } from '../contexts/AuthContext.js';
 import { makeMeeting as buildMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
 import { __resetSavedTopicsCacheForTests } from '../hooks/useSavedTopics.js';
+
+// jsdom has no layout, so every row fits in it. Tests of a row that doesn't
+// say here how many steps it takes to fit; the measuring is covered in
+// useStepsToFit.test.tsx, and in a real browser in e2e/queue.spec.ts.
+const fit = vi.hoisted(() => ({ steps: 0 }));
+vi.mock('../hooks/useStepsToFit.js', () => ({
+  useStepsToFit: (maxSteps: number) => [() => {}, Math.min(fit.steps, maxSteps)],
+}));
 
 const testUser: User = {
   provider: 'github',
@@ -39,6 +47,22 @@ function renderControls(meeting: MeetingState, onAddEntry = vi.fn(), onSavedTopi
       </TestMeetingProvider>,
     ),
   };
+}
+
+/**
+ * Expect the row to give `reason` in place of New Topic, Reply, and
+ * Clarifying Question, leaving Saved and Point of Order beside it.
+ */
+function expectBlocked(reason: string) {
+  const group = screen.getByRole('group', { name: 'Queue entry types' });
+  expect(within(group).getByText(/You can still raise a Point of Order/)).toHaveTextContent(
+    `${reason}. You can still raise a Point of Order.`,
+  );
+  expect(
+    within(group)
+      .getAllByRole('button')
+      .map((b) => b.getAttribute('aria-label') ?? b.textContent),
+  ).toEqual(['Saved topics', expect.stringMatching(/^Point of Order/)]);
 }
 
 beforeEach(() => {
@@ -94,8 +118,8 @@ describe('SpeakerControls', () => {
     expect(
       within(group)
         .getAllByRole('button')
-        .map((b) => b.getAttribute('aria-label') ?? b.textContent),
-    ).toEqual(['New TopicN', 'ReplyR', 'Clarifying QuestionC', 'Saved topics', 'Point of OrderP']);
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['New Topic', 'Reply', 'Clarifying Question', 'Saved topics', 'Point of Order']);
   });
 
   it('labels the saved-topics button "Saved"', () => {
@@ -122,24 +146,23 @@ describe('SpeakerControls', () => {
     expect(screen.getByRole('group', { name: 'Queue entry types' })).toBeInTheDocument();
   });
 
-  it('disables buttons when queue is closed and user is not a chair, except Point of Order', () => {
+  it('says the queue is closed to a non-chair in place of the entry types, beside Saved and Point of Order', () => {
     const meeting = makeMeeting({ queue: { entries: {}, orderedIds: [], closed: true } });
     renderControls(meeting);
 
-    expect(screen.getByRole('button', { name: 'New Topic' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Clarifying Question' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'New Topic' })).toHaveAttribute('title', 'The queue is closed');
+    expectBlocked('The queue is closed');
     // Point of Order is always permitted — procedural interruptions bypass the closed-queue gate.
     expect(screen.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
   });
 
-  it('enables buttons when queue is closed and user IS a chair', () => {
+  it('keeps the entry types for a chair while the queue is closed', () => {
     const meeting = makeMeeting({ queue: { entries: {}, orderedIds: [], closed: true }, chairIds: ['github:alice'] });
     renderControls(meeting);
 
     expect(screen.getByRole('button', { name: 'New Topic' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Clarifying Question' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
+    expect(screen.queryByText(/You can still raise a Point of Order/)).not.toBeInTheDocument();
   });
 
   it('renders the saved-topics trigger button alongside the entry-type buttons', () => {
@@ -160,30 +183,27 @@ describe('SpeakerControls', () => {
   // `buildMeeting` (rather than the local `makeMeeting`) is used here so the
   // fixture keeps its pre-start `current`.
 
-  it('disables every button but Point of Order before the meeting starts', () => {
+  it('says the meeting has not started in place of the entry types', () => {
     // Queue explicitly open, so this can only be the no-agenda-item rule.
     renderControls(buildMeeting({ queue: { entries: {}, orderedIds: [], closed: false } }));
 
-    expect(screen.getByRole('button', { name: 'New Topic' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Clarifying Question' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'New Topic' })).toHaveAttribute('title', 'The meeting has not started');
+    expectBlocked('The meeting has not started');
     expect(screen.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
   });
 
-  it('disables them for a chair too — unlike the closed-queue rule', () => {
-    renderControls(buildMeeting({ chairIds: ['github:alice'] }));
+  it('says so to a chair too — unlike the closed-queue rule', () => {
+    // Queue closed too, so this also pins which reason wins.
+    renderControls(buildMeeting({ chairIds: ['github:alice'], queue: { entries: {}, orderedIds: [], closed: true } }));
 
-    expect(screen.getByRole('button', { name: 'New Topic' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Clarifying Question' })).toBeDisabled();
+    expectBlocked('The meeting has not started');
     expect(screen.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
   });
 
-  it('disables every button but Point of Order once the meeting has concluded', () => {
+  it('says the meeting has concluded in place of the entry types', () => {
     // Past-final: `startedAt` set, no agenda item current.
     renderControls(buildMeeting({ current: { topicSpeakers: [], startedAt: '2026-01-01T00:00:00.000Z' } }));
 
-    expect(screen.getByRole('button', { name: 'New Topic' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Clarifying Question' })).toBeDisabled();
+    expectBlocked('The meeting has concluded');
     expect(screen.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
   });
 });
@@ -414,24 +434,82 @@ describe('SpeakerControls — saved topics dropdown', () => {
   // the platform light dismiss.
 });
 
-// ----- Docked, at the foot of the Queue tab on a phone -----
+// ----- Short of room on a wider screen -----
 
-function renderDocked(meeting: MeetingState, onAddEntry = vi.fn()) {
+describe('SpeakerControls — shortened to fit', () => {
+  afterEach(() => {
+    fit.steps = 0;
+  });
+
+  /** What each button shows, as its label and its key, after `steps` steps. */
+  function rowAfter(steps: number, meeting = makeMeeting()) {
+    fit.steps = steps;
+    const { unmount } = renderControls(meeting);
+    const group = screen.getByRole('group', { name: 'Queue entry types' });
+    const shown = within(group)
+      .getAllByRole('button')
+      .map((button) => {
+        const key = button.querySelector('kbd')?.textContent ?? '';
+        const label = button.textContent.slice(0, button.textContent.length - key.length);
+        return [label || '(icon)', key].filter(Boolean).join(' ');
+      });
+    unmount();
+    return shown;
+  }
+
+  it('shortens one thing at a time, Point of Order’s label last', () => {
+    expect(rowAfter(0)).toEqual(['New Topic N', 'Reply R', 'Clarifying Question C', 'Saved', 'Point of Order P']);
+    expect(rowAfter(1)).toEqual(['New Topic N', 'Reply R', 'Clarifying Question C', '(icon)', 'Point of Order P']);
+    expect(rowAfter(2)).toEqual(['New Topic N', 'Reply R', 'Question C', '(icon)', 'Point of Order P']);
+    expect(rowAfter(3)).toEqual(['Topic N', 'Reply R', 'Question C', '(icon)', 'Point of Order P']);
+    expect(rowAfter(4)).toEqual(['Topic', 'Reply', 'Question', '(icon)', 'Point of Order']);
+    expect(rowAfter(5)).toEqual(['Topic', 'Reply', 'Question', '(icon)', '(icon)']);
+  });
+
+  it('keeps every button’s name, and names the icon-only ones on hover', () => {
+    fit.steps = 5;
+    renderControls(makeMeeting());
+    for (const name of ['New Topic', 'Reply', 'Clarifying Question', 'Saved topics', 'Point of Order']) {
+      expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    }
+    expect(screen.getByRole('button', { name: 'Saved topics' })).toHaveAttribute('title', 'Saved topics');
+    expect(screen.getByRole('button', { name: 'Point of Order' })).toHaveAttribute('title', 'Point of Order');
+    expect(screen.getByRole('button', { name: 'New Topic' })).toHaveAttribute('aria-keyshortcuts', 'n');
+  });
+
+  it('wraps the notice only once the buttons beside it are as short as they get', () => {
+    const closed = makeMeeting({ queue: { entries: {}, orderedIds: [], closed: true } });
+    const notice = () => screen.getByText(/You can still raise a Point of Order/).closest('p')!;
+
+    fit.steps = 4;
+    const { unmount } = renderControls(closed);
+    expect(notice()).toHaveClass('whitespace-nowrap');
+    unmount();
+
+    fit.steps = 5;
+    renderControls(closed);
+    expect(notice()).not.toHaveClass('whitespace-nowrap');
+  });
+});
+
+// ----- Compact, in a phone's single row -----
+
+function renderCompact(meeting: MeetingState, onAddEntry = vi.fn()) {
   return {
     onAddEntry,
     ...render(
       <TestMeetingProvider meeting={meeting} user={testUser}>
         <PreferencesProvider>
-          <SpeakerControls onAddEntry={onAddEntry} onSavedTopic={vi.fn()} docked />
+          <SpeakerControls onAddEntry={onAddEntry} onSavedTopic={vi.fn()} compact />
         </PreferencesProvider>
       </TestMeetingProvider>,
     ),
   };
 }
 
-describe('SpeakerControls — docked', () => {
+describe('SpeakerControls — compact', () => {
   it('keeps the group, its buttons’ names, and their order', () => {
-    renderDocked(makeMeeting());
+    renderCompact(makeMeeting());
     const group = screen.getByRole('group', { name: 'Queue entry types' });
     expect(
       within(group)
@@ -441,14 +519,14 @@ describe('SpeakerControls — docked', () => {
   });
 
   it('shortens the entry types’ labels to words within their names', () => {
-    renderDocked(makeMeeting());
+    renderCompact(makeMeeting());
     expect(screen.getByRole('button', { name: 'New Topic' })).toHaveTextContent(/^Topic$/);
     expect(screen.getByRole('button', { name: 'Reply' })).toHaveTextContent(/^Reply$/);
     expect(screen.getByRole('button', { name: 'Clarifying Question' })).toHaveTextContent(/^Question$/);
   });
 
   it('shows Saved and Point of Order as icons, named by their tooltips', () => {
-    renderDocked(makeMeeting());
+    renderCompact(makeMeeting());
     for (const name of ['Saved topics', 'Point of Order']) {
       const button = screen.getByRole('button', { name });
       expect(button).toHaveTextContent(/^$/);
@@ -457,23 +535,28 @@ describe('SpeakerControls — docked', () => {
   });
 
   it('shows no key hints, though the keys still work', () => {
-    renderDocked(makeMeeting());
+    renderCompact(makeMeeting());
     const group = screen.getByRole('group', { name: 'Queue entry types' });
     expect(group.querySelector('kbd')).toBeNull();
     expect(screen.getByRole('button', { name: 'New Topic' })).toHaveAttribute('aria-keyshortcuts', 'n');
   });
 
   it('adds an entry on click', () => {
-    const { onAddEntry } = renderDocked(makeMeeting());
+    const { onAddEntry } = renderCompact(makeMeeting());
     fireEvent.click(screen.getByRole('button', { name: 'Clarifying Question' }));
     expect(onAddEntry).toHaveBeenCalledWith('question');
   });
 
-  it('disables what can’t be added, with the reason, as the row does', () => {
-    renderDocked(makeMeeting({ queue: { entries: {}, orderedIds: [], closed: true } }));
-    const topic = screen.getByRole('button', { name: 'New Topic' });
-    expect(topic).toBeDisabled();
-    expect(topic).toHaveAttribute('title', 'The queue is closed');
+  it('disables what can’t be added, with the reason, as the full row does', () => {
+    renderCompact(makeMeeting());
+    const reply = screen.getByRole('button', { name: 'Reply' });
+    expect(reply).toBeDisabled();
+    expect(reply).toHaveAttribute('title', 'No active topic to reply to');
+  });
+
+  it('says why the queue can’t be joined in place of the entry types, as the full row does', () => {
+    renderCompact(makeMeeting({ queue: { entries: {}, orderedIds: [], closed: true } }));
+    expectBlocked('The queue is closed');
     expect(screen.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
   });
 });

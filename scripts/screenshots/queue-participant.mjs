@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // queue-participant.png — the Queue tab from a participant's
 // perspective, partway through a discussion. Chair controls (Next
-// Speaker, agenda advance) are hidden; the speaker-controls toolbar shows
-// the participant's own queue-entry buttons.
+// Speaker, agenda advance) are hidden; the entry buttons along the bottom
+// are the participant's own.
 //
 // Kevin Gibbons (`bakkot`) has raised a topic and Michael Ficarra is
 // replying to it, so the now card labels the turn a Reply and, below the
@@ -15,8 +15,8 @@
 // visible distinguishing detail vs. the chair view. `domenic` and 3
 // others have +1'd the EOM entry, showing the pressed 👍 and the stack
 // of supporters' avatars, led by the viewer's teal-ringed one. Height
-// ~840 fits the now card, the speaker controls, and the whole of every
-// queue entry.
+// ~840 fits the now card and the whole of every queue entry, above the
+// entry buttons.
 
 import { getUrls, runScreenshot } from './lib.mjs';
 import { addQueueEntryAs, populate } from './seed.mjs';
@@ -73,7 +73,7 @@ try {
     await page.goto(`${clientUrl}/`);
     await switchUser('domenic');
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#queue`);
-    // Wait for the speaker-controls toolbar — visible to all participants.
+    // Wait for the entry buttons — visible to all participants.
     await page.getByRole('group', { name: 'Queue entry types' }).waitFor();
   });
 } finally {

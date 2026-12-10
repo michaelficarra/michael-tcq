@@ -2,10 +2,11 @@
  * Meeting page — the main view when a user has joined a meeting.
  *
  * Connects to the server via Socket.IO, receives meeting state, and
- * renders the nav bar with Agenda/Queue tab panels. A join failure (no
- * meeting ever loads, e.g. "Meeting not found") shows a full-page error;
- * non-fatal in-meeting errors surface as transient toasts via useToast.
- * Registers keyboard shortcuts for common actions.
+ * renders the nav bar over the meeting's tabs and the footer below them (see
+ * MeetingBody). A join failure (no meeting ever loads, e.g. "Meeting not
+ * found") shows a full-page error; non-fatal in-meeting errors surface as
+ * transient toasts via useToast. Registers keyboard shortcuts for common
+ * actions, which work on every tab.
  */
 
 import { useState, useEffect, useMemo, useCallback, useRef, type ReactNode } from 'react';
@@ -26,11 +27,7 @@ import { NEXT_SPEAKER_SHORTCUT_KEY, QUEUE_ENTRY_SHORTCUT_KEYS } from '../lib/sho
 import { NavBar } from '../components/NavBar.js';
 import { BottomTabBar } from '../components/BottomTabBar.js';
 import { ShareMeetingDialog } from '../components/ShareMeetingDialog.js';
-
-import { AgendaPanel } from '../components/AgendaPanel.js';
-import { QueuePanel } from '../components/QueuePanel.js';
-import { HelpPanel } from '../components/HelpPanel.js';
-import { LogPanel } from '../components/LogPanel.js';
+import { MeetingBody } from '../components/MeetingBody.js';
 import { ConnectionStatus } from '../components/ConnectionStatus.js';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts.js';
 import { StaleVersionBanner } from '../components/StaleVersionBanner.js';
@@ -173,6 +170,8 @@ function MeetingPageInner() {
         if (meetingNotRunningReason(meeting.current)) return;
         if (meeting.queue.closed && !isChair) return;
       }
+      // The new entry's editor opens in its row of the queue, so the Queue
+      // tab must be showing, whichever tab the entry was added from.
       setActiveTab('queue');
 
       const currentTopicSpeakerId = type === 'reply' ? (meeting.current.topic?.speakerId ?? null) : undefined;
@@ -210,7 +209,8 @@ function MeetingPageInner() {
    * addable, so the guards below normally only matter on a network-delay race
    * (state changed between render and click). When they fire — or the server
    * rejects the add — we surface the reason in a toast and don't enqueue
-   * anything.
+   * anything. With nothing to edit, the user stays on whichever tab they
+   * added it from.
    */
   const addSavedTopic = useCallback(
     (topic: string, type: import('@tcq/shared').QueueEntryType) => {
@@ -236,7 +236,6 @@ function MeetingPageInner() {
           return;
         }
       }
-      setActiveTab('queue');
       // Replies carry the precondition the server checks against the live topic.
       const currentTopicSpeakerId = type === 'reply' ? (meeting.current.topic?.speakerId ?? null) : undefined;
       socket.emit('queue:add', { type, topic: trimmed, pending: false, currentTopicSpeakerId }, (response) => {
@@ -248,11 +247,13 @@ function MeetingPageInner() {
 
   // --- Keyboard shortcuts ---
 
-  /** Advance to the next speaker (chair only). */
+  /**
+   * Advance to the next speaker (chair only), staying on the tab the chair
+   * is on, as the chair dock's Next Speaker does.
+   */
   const { fire: advanceNextSpeakerRaw } = useAdvanceAction('queue:next');
   const advanceNextSpeaker = useCallback(() => {
     if (!isChair) return;
-    setActiveTab('queue');
     advanceNextSpeakerRaw();
   }, [isChair, advanceNextSpeakerRaw]);
 
@@ -351,27 +352,15 @@ function MeetingPageInner() {
   } else {
     content = (
       <>
-        {/*
-          All four tab panels are always rendered; the inactive ones carry the
-          `hidden` attribute, which both visually hides them and excludes them
-          from the accessibility tree. Rendering them unconditionally avoids a
-          mount/unmount race on tab switch that caused `getByRole('tabpanel',
-          { name: 'Log' })` to intermittently fail to resolve in Firefox CI —
-          see the `log updates in real time as events occur` e2e test.
-        */}
-        <main className="flex-1 overflow-y-auto min-h-0">
-          <AgendaPanel hidden={activeTab !== 'agenda'} />
-          <QueuePanel
-            hidden={activeTab !== 'queue'}
-            presenting={presenting}
-            autoEditEntryId={presentationMode ? null : autoEditEntryId}
-            onAddEntry={addQueueEntry}
-            onSavedTopic={addSavedTopic}
-            onAutoEditConsumed={handleAutoEditConsumed}
-          />
-          <LogPanel hidden={activeTab !== 'log'} />
-          <HelpPanel hidden={activeTab !== 'help'} showChairHelp={isChair} />
-        </main>
+        <MeetingBody
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          presenting={presenting}
+          autoEditEntryId={presentationMode ? null : autoEditEntryId}
+          onAddEntry={addQueueEntry}
+          onSavedTopic={addSavedTopic}
+          onAutoEditConsumed={handleAutoEditConsumed}
+        />
 
         {/*
           Reload banner shown when the WebSocket is bound to a Cloud Run

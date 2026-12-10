@@ -40,7 +40,7 @@ function pollPill(page: import('@playwright/test').Page): Locator {
   return page.getByRole('region', { name: 'Agenda Item' }).getByRole('button', { name: 'Vote' });
 }
 
-/** The bar at the foot of the Queue tab, which brings a hidden poll back on phones. */
+/** The bar at the foot of every tab, which brings a hidden poll back on phones. */
 function pollBar(page: import('@playwright/test').Page): Locator {
   return page.getByRole('region', { name: 'Poll' });
 }
@@ -451,8 +451,28 @@ test.describe('Hiding the poll', () => {
     await expect(pollPill(page)).toBeVisible();
   });
 
+  test('a poll opens for everyone over whichever tab they have open', async ({ browser, page }) => {
+    const second = await openSecondContext(browser, meetingIdOf(page));
+    try {
+      const secondPoll = second.page.getByRole('dialog', { name: 'Active poll' });
+      await expect(secondPoll).toBeVisible();
+      await page.getByRole('dialog', { name: 'Active poll' }).getByRole('button', { name: 'Stop Poll' }).click();
+      await expect(secondPoll).not.toBeVisible();
+      await goToLogTab(second.page);
+
+      // The chair starts the next poll from the dock on the Agenda tab.
+      await goToAgendaTab(page);
+      await startDefaultPoll(page);
+      await expect(page).toHaveURL(/#agenda$/);
+      await expect(secondPoll).toBeVisible();
+      await expect(second.page).toHaveURL(/#log$/);
+    } finally {
+      await second.context.close();
+    }
+  });
+
   test('hiding is personal, and the next poll opens even for someone who hid the last', async ({ browser, page }) => {
-    // The meeting opens on the Queue tab, where the poll is already open.
+    // The poll is already open as the second context joins.
     const second = await openSecondContext(browser, meetingIdOf(page));
     try {
       const secondPoll = second.page.getByRole('dialog', { name: 'Active poll' });
@@ -505,7 +525,7 @@ test.describe('Polls on phones', () => {
     await expect(pollBar(page).getByRole('button', { name: 'Vote' })).toHaveAccessibleDescription(
       /^Poll \d+:\d\d · 0 voted$/,
     );
-    // Stacked at the foot of the tab: the bar, the entry buttons, then the
+    // Stacked at the foot of the page: the bar, the entry buttons, then the
     // chair dock.
     const bar = (await pollBar(page).boundingBox())!;
     const entries = (await page.getByRole('group', { name: 'Queue entry types' }).boundingBox())!;
@@ -515,6 +535,22 @@ test.describe('Polls on phones', () => {
 
     await pollBar(page).getByRole('button', { name: 'Vote' }).click();
     await expect(activePoll).toBeVisible();
+  });
+
+  test('the bar stays at the foot of every tab, and brings the poll back over the tab that is open', async ({
+    page,
+  }) => {
+    const activePoll = page.getByRole('dialog', { name: 'Active poll' });
+    await activePoll.getByRole('button', { name: 'Hide' }).click();
+    await expect(activePoll).not.toBeVisible();
+
+    await goToAgendaTab(page);
+    const bar = (await pollBar(page).boundingBox())!;
+    const entries = (await page.getByRole('group', { name: 'Queue entry types' }).boundingBox())!;
+    expect(bar.y + bar.height).toBeCloseTo(entries.y, 0);
+    await pollBar(page).getByRole('button', { name: 'Vote' }).click();
+    await expect(activePoll).toBeVisible();
+    await expect(page).toHaveURL(/#agenda$/);
   });
 
   test('a swipe down on the top of the sheet lowers it, and a swipe up on the bar raises it', async ({ page }) => {
