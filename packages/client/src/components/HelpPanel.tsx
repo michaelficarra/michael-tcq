@@ -162,9 +162,9 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
           You can also propose a poll: click <strong>Request Poll</strong> beside the current agenda item, set up the
           topic and options, and submit. Only you and the chairs can see your request. A chair reviews it, may edit it,
-          and either starts it or dismisses it. Click your request, listed below the card at the top of the Queue tab,
-          to revise it, or use <strong>Withdraw</strong> to remove it. Sending a new request replaces your earlier one,
-          and requests are cleared when the agenda moves on.
+          and either starts it or dismisses it. Your request is listed below the card at the top of the Queue tab: use{' '}
+          <strong>Edit</strong> to revise it, or <strong>Withdraw</strong> to remove it. Sending a new request replaces
+          your earlier one, and requests are cleared when the agenda moves on.
         </p>
 
         <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Meeting Log</h4>
@@ -397,10 +397,11 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
           </ol>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
             Participants can also <strong>request</strong> a poll. Pending requests appear in a{' '}
-            <strong>Poll Requests</strong> list under the agenda item. Click one to open it in the poll setup form, edit
-            it if needed, then click <strong>Approve &amp; Start Poll</strong> (the log notes who requested it) or{' '}
-            <strong>Dismiss request</strong>. Each row also has an inline <strong>Dismiss</strong>. A running poll must
-            be stopped before a request can be approved. Requests are cleared when you advance to the next agenda item.
+            <strong>Poll Requests</strong> list under the agenda item. Click <strong>Review</strong> on one to open it
+            in the poll setup form, edit it if needed, then click <strong>Approve &amp; Start Poll</strong> (the log
+            notes who requested it) or <strong>Dismiss request</strong>. To drop a request without opening it, click its{' '}
+            <strong>Dismiss</strong>. A running poll must be stopped before a request can be approved. Requests are
+            cleared when you advance to the next agenda item.
           </p>
 
           <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Meeting Retention</h4>

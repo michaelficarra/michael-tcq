@@ -140,8 +140,8 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
                 <button
                   type="button"
                   onClick={onRequestPoll}
-                  className="presentation-hidden ml-auto cursor-pointer rounded border border-stone-300 bg-white px-2 py-0.5
-                             text-xs text-stone-600 transition-colors hover:bg-stone-100
+                  className="presentation-hidden ml-auto inline-flex h-7 cursor-pointer items-center rounded border
+                             border-stone-300 bg-white px-2.5 text-xs text-stone-600 transition-colors hover:bg-stone-100
                              dark:border-stone-600 dark:bg-stone-900 dark:text-stone-400 dark:hover:bg-stone-800"
                 >
                   Request Poll

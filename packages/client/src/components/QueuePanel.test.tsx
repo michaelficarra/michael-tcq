@@ -1619,7 +1619,7 @@ describe('QueuePanel', () => {
       expect(screen.queryByRole('button', { name: 'Request Poll' })).not.toBeInTheDocument();
     });
 
-    it('lists every pending request for chairs as clickable summaries with Dismiss', () => {
+    it('lists every pending request for chairs, each with its own Review and Dismiss', () => {
       const emit = vi.fn();
       const socket = { emit } as unknown as TypedSocket;
       const meeting = runningWithItem({
@@ -1627,29 +1627,34 @@ describe('QueuePanel', () => {
       });
       renderQueue(meeting, chairUser, socket);
 
-      expect(screen.getByRole('region', { name: 'Poll Requests' })).toBeInTheDocument();
-      expect(screen.getByText('Ship it?')).toBeInTheDocument();
-      expect(screen.getByText('No topic')).toBeInTheDocument();
-      expect(screen.getByText('Bob')).toBeInTheDocument();
+      const region = screen.getByRole('region', { name: 'Poll Requests' });
+      const [bobs, alices] = within(region).getAllByRole('listitem');
+      expect(within(bobs).getByText('Ship it?')).toBeInTheDocument();
+      expect(within(bobs).getByText('Bob')).toBeInTheDocument();
+      expect(within(alices).getByText('No topic')).toBeInTheDocument();
       // The option emoji strip carries the labels for assistive tech.
-      expect(screen.getAllByLabelText(/2 options: Yes, No/)).toHaveLength(2);
+      expect(within(region).getAllByLabelText(/2 options: Yes, No/)).toHaveLength(2);
 
-      // Two clickable summaries (open the review dialog) and two Dismiss buttons.
-      const summaries = screen.getAllByRole('button', { name: /Ship it\?|No topic/ });
-      expect(summaries).toHaveLength(2);
-      expect(summaries[0]).toHaveAttribute('title', expect.stringMatching(/review/i));
-      const dismisses = screen.getAllByRole('button', { name: 'Dismiss' });
-      expect(dismisses).toHaveLength(2);
-      expect(screen.queryByRole('button', { name: 'Withdraw' })).not.toBeInTheDocument();
+      // Each request's buttons are named for what they do, and described by
+      // whose request it is and its topic, which tell the rows apart.
+      for (const [item, description] of [
+        [bobs, 'Bob (Corp) Ship it?'],
+        [alices, 'Alice (ACME) No topic'],
+      ] as const) {
+        expect(within(item).getByRole('button', { name: 'Review' })).toHaveAccessibleDescription(description);
+        expect(within(item).getByRole('button', { name: 'Dismiss' })).toHaveAccessibleDescription(description);
+      }
+      expect(within(region).queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+      expect(within(region).queryByRole('button', { name: 'Withdraw' })).not.toBeInTheDocument();
       // No inline Approve — approval happens in the review dialog after
       // the chair has seen the full proposal.
       expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
 
-      fireEvent.click(dismisses[1]);
+      fireEvent.click(within(alices).getByRole('button', { name: 'Dismiss' }));
       expect(emit).toHaveBeenCalledWith('poll:dismissRequest', { id: 'r2' });
     });
 
-    it('clicking a summary opens the review dialog for that request', () => {
+    it('Review opens the review dialog for that request', () => {
       const meeting = runningWithItem({ pollRequests: [requestFrom('r1', 'github:bob', 'Ship it?')] });
       const { container } = renderQueue(meeting, chairUser);
 
@@ -1658,7 +1663,7 @@ describe('QueuePanel', () => {
       // Nothing rendered inside until opened (content is gated + lazy).
       expect(dialog.textContent).toBe('');
 
-      fireEvent.click(screen.getByRole('button', { name: /Ship it\?/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Review' }));
       // The native dialog is now open; its (lazy) contents start mounting.
       expect(dialog).toHaveAttribute('open');
     });
@@ -1669,7 +1674,7 @@ describe('QueuePanel', () => {
       const meeting = runningWithItem({ pollRequests: [requestFrom('r1', 'github:bob', 'Ship it?')] });
       renderQueue(meeting, chairUser);
 
-      fireEvent.click(screen.getByRole('button', { name: /Ship it\?/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Review' }));
       expect(await screen.findByRole('heading', { name: 'Review Poll Request' })).toHaveFocus();
     });
 
@@ -1687,7 +1692,7 @@ describe('QueuePanel', () => {
       expect(await screen.findByRole('heading', { name: 'Request Poll' })).toHaveFocus();
     });
 
-    it('shows a participant only their own request, with Withdraw, and an Edit affordance', () => {
+    it('shows a participant only their own request, with Edit and Withdraw', () => {
       const emit = vi.fn();
       const socket = { emit } as unknown as TypedSocket;
       const meeting = runningWithItem({
@@ -1695,14 +1700,19 @@ describe('QueuePanel', () => {
       });
       const { container } = renderQueue(meeting, otherUser, socket);
 
-      expect(screen.getByText('Mine')).toBeInTheDocument();
+      const region = screen.getByRole('region', { name: 'Poll Requests' });
+      expect(within(region).getByText('Mine')).toBeInTheDocument();
       expect(screen.queryByText('Not mine')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Mine/ })).toHaveAttribute('title', expect.stringMatching(/edit/i));
-      expect(container.querySelector('dialog[aria-label="Edit poll request"]')).not.toBeNull();
-      expect(screen.queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument();
+      expect(within(region).queryByRole('button', { name: 'Review' })).not.toBeInTheDocument();
+      expect(within(region).queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
+      fireEvent.click(within(region).getByRole('button', { name: 'Withdraw' }));
       expect(emit).toHaveBeenCalledWith('poll:dismissRequest', { id: 'r1' });
+
+      const dialog = container.querySelector('dialog[aria-label="Edit poll request"]');
+      expect(dialog).not.toHaveAttribute('open');
+      fireEvent.click(within(region).getByRole('button', { name: 'Edit' }));
+      expect(dialog).toHaveAttribute('open');
     });
 
     it('greys out Dismiss for a beat after another user changes the request list', () => {
@@ -1788,7 +1798,7 @@ describe('QueuePanel', () => {
       );
       const { container, rerender } = render(scene([requestFrom('r1', 'github:bob', 'Original')]));
       const dialog = container.querySelector('dialog[aria-label="Review poll request"]')!;
-      fireEvent.click(screen.getByRole('button', { name: /Original/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Review' }));
       expect(dialog).toHaveAttribute('open');
 
       // Bob revises: r1 is replaced by r2. The dialog stays open (the
@@ -1836,6 +1846,7 @@ describe('QueuePanel', () => {
         expect(panel).not.toHaveAttribute('data-interaction-locked');
         const advanceDialog = container.querySelector('dialog[aria-label="Confirm agenda advancement"]');
         const pollDialog = container.querySelector('dialog[aria-label="Create poll"]');
+        const reviewDialog = container.querySelector('dialog[aria-label="Review poll request"]');
 
         // A participant's request arrives: the section appears above the
         // queue, and the panel is locked in the same render — no timer has
@@ -1857,9 +1868,12 @@ describe('QueuePanel', () => {
           fireEvent.click(control);
         }
         fireEvent.click(screen.getByRole('button', { name: 'Actions for: Mine' }));
+        // Review is held too, and with it the rest of its row, which it covers.
+        fireEvent.click(screen.getByRole('button', { name: 'Review' }));
         expect(emit).not.toHaveBeenCalled();
         expect(advanceDialog).not.toHaveAttribute('open');
         expect(pollDialog).not.toHaveAttribute('open');
+        expect(reviewDialog).not.toHaveAttribute('open');
         // Neither the entry's menu nor the dock's Queue menu opened.
         expect(screen.queryByRole('menu')).not.toBeInTheDocument();
 
