@@ -9,6 +9,7 @@ import {
   advanceAgenda,
   openMeeting,
   openManageChairs,
+  openNewMeeting,
   openSecondContext,
 } from './helpers.js';
 
@@ -158,32 +159,60 @@ test.describe('Full-height page scrolling', () => {
     // Same shell invariant on an authenticated route.
     await waitForHomePage(page);
     await page.setViewportSize({ width: 600, height: 400 });
-    await expect(page.getByRole('heading', { name: 'Join Meeting' })).toBeVisible();
+    await expect(joinField(page)).toBeVisible();
 
     expect(await documentScrolls(page)).toBe(false);
   });
 });
 
+/** The home page's field for joining a meeting by link or ID. */
+function joinField(page: Page) {
+  return page.getByRole('textbox', { name: 'Meeting link or ID' });
+}
+
+/** The home page's button that opens the New meeting popover. */
+function newMeetingButton(page: Page) {
+  return page.getByRole('button', { name: 'New meeting' });
+}
+
 test.describe('Home Page', () => {
-  test('shows Join Meeting and New Meeting cards', async ({ page }) => {
+  test('joins or starts a meeting from one row', async ({ page }) => {
     await waitForHomePage(page);
-    await expect(page.getByRole('heading', { name: 'Join Meeting' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'New Meeting' })).toBeVisible();
-    // Join Meeting card has a field for a link or ID, and a Join button
-    await expect(page.getByRole('textbox', { name: 'Meeting link or ID' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Join' })).toBeVisible();
-    // New Meeting card has a Start button
-    await expect(page.getByRole('button', { name: 'Start a New Meeting' })).toBeVisible();
+    const join = page.getByRole('button', { name: 'Join' });
+    await expect(join).toBeVisible();
+    await expect(newMeetingButton(page)).toBeVisible();
+    // The title is asked for only once New meeting is pressed.
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // The field, Join, and New meeting share one row.
+    const [field, joinBox, newBox] = await Promise.all(
+      [joinField(page), join, newMeetingButton(page)].map((locator) => locator.boundingBox()),
+    );
+    const middle = (box: typeof field) => box!.y + box!.height / 2;
+    expect(Math.abs(middle(joinBox) - middle(field))).toBeLessThanOrEqual(1);
+    expect(Math.abs(middle(newBox) - middle(field))).toBeLessThanOrEqual(1);
+    expect(newBox!.x).toBeGreaterThan(joinBox!.x);
   });
 
-  test('Join Meeting shows error for non-existent meeting ID', async ({ page }) => {
+  test('on a phone, New meeting moves below the field without widening the page', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await waitForHomePage(page);
+    const [field, newBox] = await Promise.all([joinField(page).boundingBox(), newMeetingButton(page).boundingBox()]);
+    expect(newBox!.y).toBeGreaterThanOrEqual(field!.y + field!.height);
+    // It spans the row, beneath the field and Join.
+    expect(newBox!.x).toBeCloseTo(field!.x, 0);
+    const main = page.getByRole('main');
+    expect(await main.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
+
+  test('Join shows error for non-existent meeting ID', async ({ page }) => {
     await waitForHomePage(page);
     await page.getByRole('textbox', { name: 'Meeting link or ID' }).fill('nonexistent-meeting-id');
     await page.getByRole('button', { name: 'Join' }).click();
     await expect(page.getByText('Meeting not found')).toBeVisible();
   });
 
-  test('Join Meeting opens the meeting a pasted link points to', async ({ page, baseURL }) => {
+  test('Join opens the meeting a pasted link points to', async ({ page, baseURL }) => {
     const id = await createMeeting(page);
     await waitForHomePage(page);
     await page
@@ -194,15 +223,82 @@ test.describe('Home Page', () => {
     await expect(page.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
   });
 
-  test('"Start a New Meeting" creates a meeting and redirects', async ({ page }) => {
+  test('"Start meeting" creates a meeting and redirects', async ({ page }) => {
     const id = await createMeeting(page);
     expect(id).toBeTruthy();
     expect(page.url()).toContain(`/meeting/${encodeURIComponent(id)}`);
   });
 
-  test('has Join Meeting and Help tabs', async ({ page }) => {
+  test.describe('New meeting popover', () => {
+    test('opens with its title field focused', async ({ page }) => {
+      await waitForHomePage(page);
+      const popover = await openNewMeeting(page);
+      await expect(newMeetingButton(page)).toHaveAttribute('aria-expanded', 'true');
+      await expect(popover.getByLabel('Title')).toBeFocused();
+      await expect(popover.getByText("You'll be its first chair, and can rename it later.")).toBeVisible();
+    });
+
+    test('sits below its button, lined up with its right edge', async ({ page }) => {
+      await waitForHomePage(page);
+      const popover = await openNewMeeting(page);
+      const [button, box] = await Promise.all([newMeetingButton(page).boundingBox(), popover.boundingBox()]);
+      expect(box!.y).toBeGreaterThan(button!.y + button!.height);
+      expect(box!.x + box!.width).toBeCloseTo(button!.x + button!.width, 0);
+    });
+
+    test('Enter in the title field creates the meeting', async ({ page }) => {
+      await waitForHomePage(page);
+      const popover = await openNewMeeting(page);
+      await popover.getByLabel('Title').fill('E2E plenary');
+      await popover.getByLabel('Title').press('Enter');
+      await page.waitForURL(/\/meeting\/[^#]+#agenda$/);
+      await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toBeVisible();
+    });
+
+    test('Esc closes it and returns focus to New meeting', async ({ page }) => {
+      await waitForHomePage(page);
+      const popover = await openNewMeeting(page);
+      await page.keyboard.press('Escape');
+      await expect(popover).toHaveCount(0);
+      await expect(newMeetingButton(page)).toBeFocused();
+      await expect(newMeetingButton(page)).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    test('Cancel closes it and returns focus to New meeting', async ({ page }) => {
+      await waitForHomePage(page);
+      const popover = await openNewMeeting(page);
+      await popover.getByRole('button', { name: 'Cancel' }).click();
+      await expect(popover).toHaveCount(0);
+      await expect(newMeetingButton(page)).toBeFocused();
+    });
+
+    test('clicking outside it closes it', async ({ page }) => {
+      await waitForHomePage(page);
+      const popover = await openNewMeeting(page);
+      await page.getByRole('main').click({ position: { x: 5, y: 5 } });
+      await expect(popover).toHaveCount(0);
+    });
+
+    test('pressing New meeting again closes it rather than reopening it', async ({ page }) => {
+      await waitForHomePage(page);
+      const popover = await openNewMeeting(page);
+      await newMeetingButton(page).click();
+      await expect(popover).toHaveCount(0);
+    });
+
+    test('opens with an empty title each time', async ({ page }) => {
+      await waitForHomePage(page);
+      let popover = await openNewMeeting(page);
+      await popover.getByLabel('Title').fill('Abandoned');
+      await popover.getByRole('button', { name: 'Cancel' }).click();
+      popover = await openNewMeeting(page);
+      await expect(popover.getByLabel('Title')).toHaveValue('');
+    });
+  });
+
+  test('has Home and Help tabs', async ({ page }) => {
     await waitForHomePage(page);
-    await expect(page.getByRole('tab', { name: 'Join Meeting' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Home' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Help' })).toBeVisible();
   });
 
@@ -213,15 +309,15 @@ test.describe('Home Page', () => {
     await expect(page.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
     // The URL fragment tracks the active tab so the view is bookmarkable.
     await expect(page).toHaveURL(/#help$/);
-    // The New Meeting card should still be visible but Join Meeting card content should be replaced
-    await expect(page.getByRole('heading', { name: 'Join Meeting' })).not.toBeVisible();
+    // The Home tab's content is replaced.
+    await expect(joinField(page)).not.toBeVisible();
   });
 
   test('visiting /#help directly lands on the Help tab', async ({ page }) => {
     // Note: don't use waitForHomePage here — it goto('/') and would clobber the hash.
     await page.goto('/#help');
     await expect(page.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('heading', { name: 'Join Meeting' })).not.toBeVisible();
+    await expect(joinField(page)).not.toBeVisible();
   });
 
   test('the active-tab underline slides to align with the selected tab', async ({ page }) => {
@@ -247,15 +343,15 @@ test.describe('Home Page', () => {
       return x;
     };
 
-    // Initially the underline sits under the default-active Join Meeting tab.
-    const joinX = await settledUnderTab('Join Meeting');
+    // Initially the underline sits under the default-active Home tab.
+    const homeX = await settledUnderTab('Home');
 
     // Switching to Help moves the underline rightward to sit under the Help tab.
     await page.getByRole('tab', { name: 'Help' }).click();
     const helpX = await settledUnderTab('Help');
 
     // It actually moved (slid) rightward, rather than staying put.
-    expect(helpX).toBeGreaterThan(joinX);
+    expect(helpX).toBeGreaterThan(homeX);
   });
 
   // Tabs are rendered as <a href="#…"> so that the browser's "open in new
@@ -278,8 +374,8 @@ test.describe('Home Page', () => {
     await expect(newPage).toHaveURL(/#help$/);
     await expect(newPage.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
 
-    // The original tab is unaffected — still on Join Meeting.
-    await expect(page.getByRole('tab', { name: 'Join Meeting' })).toHaveAttribute('aria-selected', 'true');
+    // The original tab is unaffected — still on Home.
+    await expect(page.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
 
     await newPage.close();
   });
@@ -428,10 +524,10 @@ test.describe('Admin Tab', () => {
     await waitForHomePage(page);
     await page.getByRole('tab', { name: 'Admin' }).click();
     await expect(page.getByRole('tab', { name: 'Admin' })).toHaveAttribute('aria-selected', 'true');
-    // The two panels (with their renamed headers — no "Admin —" prefix) replace the Join cards
+    // The two panels (with their renamed headers — no "Admin —" prefix) replace the Home tab's content
     await expect(page.getByRole('heading', { name: 'Active Meetings' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Diagnostics' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Join Meeting' })).not.toBeVisible();
+    await expect(joinField(page)).not.toBeVisible();
   });
 
   test("Active Meetings lists each meeting's last activity alongside its last connection", async ({ page }) => {
@@ -454,20 +550,20 @@ test.describe('Admin Tab', () => {
     // toHaveCount(0) is more reliable than not.toBeVisible() for absent elements.
     await expect(page.getByRole('tab', { name: 'Admin' })).toHaveCount(0);
     // The other two tabs are still present.
-    await expect(page.getByRole('tab', { name: 'Join Meeting' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Home' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Help' })).toBeVisible();
   });
 
-  test('losing admin status while on Admin tab falls back to Join Meeting', async ({ page }) => {
+  test('losing admin status while on Admin tab falls back to Home', async ({ page }) => {
     await waitForHomePage(page);
     await page.getByRole('tab', { name: 'Admin' }).click();
     await expect(page.getByRole('heading', { name: 'Active Meetings' })).toBeVisible();
     // Switching user triggers a full page reload, so the new HomePage instance
-    // initialises with activeTab='join'. (If the fallback ever needs to handle
+    // initialises with activeTab='home'. (If the fallback ever needs to handle
     // an in-place admin downgrade, the useEffect in HomePage covers it too.)
     await switchUser(page, 'testuser');
     await expect(page.getByRole('tab', { name: 'Admin' })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Join Meeting' })).toBeVisible();
+    await expect(joinField(page)).toBeVisible();
   });
 
   test('visiting /#admin directly lands on the Admin tab for admin users', async ({ page }) => {
@@ -478,19 +574,19 @@ test.describe('Admin Tab', () => {
     await expect(page.getByRole('heading', { name: 'Diagnostics' })).toBeVisible();
   });
 
-  test('visiting /#admin as a non-admin falls back to the Join Meeting view', async ({ page }) => {
+  test('visiting /#admin as a non-admin falls back to the Home view', async ({ page }) => {
     // Switch to a non-admin user first, then try to deep-link to /#admin.
     await waitForHomePage(page);
     await switchUser(page, 'testuser');
     await page.goto('/#admin');
-    // The Admin tab button isn't rendered and the Join Meeting view shows
+    // The Admin tab button isn't rendered and the Home view shows
     // instead. The URL hash isn't asserted: depending on whether the browser
     // treats the goto as a hashchange (in-session correction triggers and the
-    // hash flips back to #join) or a full reload (no rewrite on initial mount,
+    // hash flips back to #home) or a full reload (no rewrite on initial mount,
     // hash stays #admin), either is acceptable — what matters is that the
-    // user sees the Join view rather than a broken Admin one.
+    // user sees the Home view rather than a broken Admin one.
     await expect(page.getByRole('tab', { name: 'Admin' })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Join Meeting' })).toBeVisible();
+    await expect(joinField(page)).toBeVisible();
   });
 });
 
@@ -577,8 +673,8 @@ test.describe('Admin soft-delete and restore', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
     await expect(adminRow.getByRole('button', { name: 'Restore' })).toBeVisible();
 
-    // Back on Join Meeting, the deleted meeting is gone from the lists.
-    await page.getByRole('tab', { name: 'Join Meeting' }).click();
+    // Back on Home, the deleted meeting is gone from the lists.
+    await page.getByRole('tab', { name: 'Home' }).click();
     await expect(recent(page).getByRole('link', { name: keptId })).toBeVisible();
     await expect(page.getByRole('link', { name: id })).toHaveCount(0);
   });

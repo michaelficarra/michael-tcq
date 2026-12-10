@@ -71,20 +71,20 @@ afterEach(() => {
 
 describe('HomePage tab–hash sync', () => {
   describe('initial tab from hash', () => {
-    it('defaults to the Join Meeting tab when there is no hash', () => {
+    it('defaults to the Home tab when there is no hash', () => {
       renderHomePage();
-      expect(screen.getByRole('tab', { name: 'Join Meeting' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
     });
 
-    it('selects the Join Meeting tab when hash is #join', () => {
-      renderHomePage('#join');
-      expect(screen.getByRole('tab', { name: 'Join Meeting' })).toHaveAttribute('aria-selected', 'true');
+    it('selects the Home tab when hash is #home', () => {
+      renderHomePage('#home');
+      expect(screen.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
     });
 
     it('selects the Admin tab when hash is #admin (admin user)', () => {
       renderHomePage('#admin');
       expect(screen.getByRole('tab', { name: 'Admin' })).toHaveAttribute('aria-selected', 'true');
-      expect(screen.getByRole('tab', { name: 'Join Meeting' })).toHaveAttribute('aria-selected', 'false');
+      expect(screen.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'false');
     });
 
     it('selects the Help tab when hash is #help', () => {
@@ -92,9 +92,9 @@ describe('HomePage tab–hash sync', () => {
       expect(screen.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
     });
 
-    it('falls back to Join Meeting for an invalid hash', () => {
+    it('falls back to Home for an invalid hash', () => {
       renderHomePage('#nonsense');
-      expect(screen.getByRole('tab', { name: 'Join Meeting' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
     });
   });
 
@@ -129,15 +129,15 @@ describe('HomePage tab–hash sync', () => {
       fireEvent.click(screen.getByRole('tab', { name: 'Help' }));
       expect(window.location.hash).toBe('#help');
 
-      fireEvent.click(screen.getByRole('tab', { name: 'Join Meeting' }));
-      expect(window.location.hash).toBe('#join');
+      fireEvent.click(screen.getByRole('tab', { name: 'Home' }));
+      expect(window.location.hash).toBe('#home');
     });
   });
 
   describe('hashchange updates the active tab', () => {
     it('switches tab when the hash changes externally', () => {
-      renderHomePage('#join');
-      expect(screen.getByRole('tab', { name: 'Join Meeting' })).toHaveAttribute('aria-selected', 'true');
+      renderHomePage('#home');
+      expect(screen.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
 
       act(() => {
         window.location.hash = '#help';
@@ -148,14 +148,14 @@ describe('HomePage tab–hash sync', () => {
     });
 
     it('ignores invalid hash values', () => {
-      renderHomePage('#join');
+      renderHomePage('#home');
 
       act(() => {
         window.location.hash = '#invalid';
         window.dispatchEvent(new HashChangeEvent('hashchange'));
       });
 
-      expect(screen.getByRole('tab', { name: 'Join Meeting' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
     });
   });
 
@@ -164,41 +164,41 @@ describe('HomePage tab–hash sync', () => {
       mockAuthState.isAdmin = false;
       renderHomePage();
       expect(screen.queryByRole('tab', { name: 'Admin' })).toBeNull();
-      expect(screen.getByRole('tab', { name: 'Join Meeting' })).toBeVisible();
+      expect(screen.getByRole('tab', { name: 'Home' })).toBeVisible();
       expect(screen.getByRole('tab', { name: 'Help' })).toBeVisible();
     });
 
-    it('falls back to Join Meeting when a non-admin loads /#admin', () => {
+    it('falls back to Home when a non-admin loads /#admin', () => {
       mockAuthState.isAdmin = false;
       renderHomePage('#admin');
-      // The Admin tab button isn't even in the DOM, and Join Meeting is selected.
+      // The Admin tab button isn't even in the DOM, and Home is selected.
       expect(screen.queryByRole('tab', { name: 'Admin' })).toBeNull();
-      expect(screen.getByRole('tab', { name: 'Join Meeting' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
       // The hash is left as-is on initial mount — the visible view falls back
-      // to Join, but the URL is not rewritten until a tab change actually
+      // to Home, but the URL is not rewritten until a tab change actually
       // happens.
       expect(window.location.hash).toBe('#admin');
     });
 
-    it('rewrites the hash to #join when a non-admin triggers an in-session #admin hashchange', () => {
-      // Regression: visibleTab stays 'join' across the change, so depending on
+    it('rewrites the hash to #home when a non-admin triggers an in-session #admin hashchange', () => {
+      // Regression: visibleTab stays 'home' across the change, so depending on
       // visibleTab alone wouldn't re-run the sync effect — activeTab dep covers it.
       mockAuthState.isAdmin = false;
-      renderHomePage('#join');
-      // Initial mount doesn't write the hash, but the inbound `#join` is
+      renderHomePage('#home');
+      // Initial mount doesn't write the hash, but the inbound `#home` is
       // already correct.
-      expect(window.location.hash).toBe('#join');
+      expect(window.location.hash).toBe('#home');
 
       act(() => {
         window.location.hash = '#admin';
         window.dispatchEvent(new HashChangeEvent('hashchange'));
       });
 
-      // Still on Join (non-admin can't see Admin), and the URL is rewritten
+      // Still on Home (non-admin can't see Admin), and the URL is rewritten
       // back — the in-session hashchange triggers a state update, which is
       // not the first render and so the sync effect does run.
-      expect(screen.getByRole('tab', { name: 'Join Meeting' })).toHaveAttribute('aria-selected', 'true');
-      expect(window.location.hash).toBe('#join');
+      expect(screen.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
+      expect(window.location.hash).toBe('#home');
     });
   });
 });
@@ -231,7 +231,7 @@ describe('HomePage keyboard shortcuts', () => {
     pressKey('?');
 
     expect(listedShortcuts()).toEqual([
-      ['1', 'Join Meeting tab'],
+      ['1', 'Home tab'],
       ['2', 'Admin tab'],
       ['3', 'Help tab'],
       ['?', 'This list'],
@@ -259,7 +259,7 @@ describe('HomePage keyboard shortcuts', () => {
   });
 
   describe('tab selection by position', () => {
-    it('maps 1/2/3 to Join/Admin/Help for an admin', () => {
+    it('maps 1/2/3 to Home/Admin/Help for an admin', () => {
       renderHomePage();
 
       pressKey('2');
@@ -269,7 +269,7 @@ describe('HomePage keyboard shortcuts', () => {
       expect(screen.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
 
       pressKey('1');
-      expect(screen.getByRole('tab', { name: 'Join Meeting' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
     });
 
     it('maps 2 to Help for a non-admin, who has no Admin tab', () => {
@@ -286,7 +286,7 @@ describe('HomePage keyboard shortcuts', () => {
       mockAuthState.isAdmin = false;
       renderHomePage();
       // Move off the default tab first, so a passing assertion below can't be
-      // explained by 'join' simply never having changed.
+      // explained by 'home' simply never having changed.
       pressKey('2');
       expect(screen.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
 

@@ -13,14 +13,14 @@ import {
   startMeeting,
   advanceAgenda,
   addQueueEntry,
+  openNewMeeting,
 } from './helpers.js';
 
 test.describe('Creating a Meeting', () => {
-  test('clicking "Start a New Meeting" creates a meeting with a word-based ID and redirects to it', async ({
-    page,
-  }) => {
+  test('clicking "Start meeting" creates a meeting with a word-based ID and redirects to it', async ({ page }) => {
     await waitForHomePage(page);
-    await page.getByRole('button', { name: 'Start a New Meeting' }).click();
+    const popover = await openNewMeeting(page);
+    await popover.getByRole('button', { name: 'Start meeting' }).click();
 
     await page.waitForURL(/\/meeting\//);
 
@@ -60,7 +60,7 @@ test.describe('Joining a Meeting', () => {
     // Clicking "Back to home" navigates to the home page
     await page.getByText('Back to home').click();
     await page.waitForURL('/');
-    await expect(page.getByRole('heading', { name: 'Join Meeting' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Meeting link or ID' })).toBeVisible();
   });
 });
 
@@ -371,7 +371,7 @@ test.describe('Navigation', () => {
     // Clicking the logo navigates to home
     await logoLink.click();
     await page.waitForURL('/');
-    await expect(page.getByRole('heading', { name: 'Join Meeting' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Meeting link or ID' })).toBeVisible();
   });
 
   test('the Help tab is available on the home page', async ({ page }) => {
@@ -388,7 +388,7 @@ test.describe('Navigation', () => {
     // Each tab click is a real history entry (pushState), so the browser
     // back button steps backwards through the tabs the user visited and
     // only leaves the meeting page once the tab stack is exhausted.
-    // "Start a New Meeting" navigates to `/meeting/:id#agenda`, so the
+    // "Start meeting" navigates to `/meeting/:id#agenda`, so the
     // first meeting-page history entry already carries the #agenda hash.
     const meetingId = await createMeeting(page);
     // Meeting IDs are `[a-z]+(-[a-z]+)+` and encodeURIComponent is a
@@ -426,7 +426,7 @@ test.describe('Navigation', () => {
     await page.goBack();
     await page.goBack();
     await page.waitForURL('/');
-    await expect(page.getByRole('heading', { name: 'Join Meeting' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Meeting link or ID' })).toBeVisible();
   });
 
   // Tabs render as <a href="#…"> so that the browser's "open in new tab"

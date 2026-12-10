@@ -36,8 +36,9 @@ beforeEach(() => {
   mockResponses.clear();
 });
 
-// Mock useNavigate
+// Mock useNavigate, cleared before each test like fetch.
 const mockNavigate = vi.fn();
+beforeEach(() => mockNavigate.mockClear());
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
   return {
@@ -201,16 +202,34 @@ describe('LoginPage', () => {
 });
 
 describe('HomePage', () => {
-  it('renders Join Meeting and New Meeting cards', async () => {
+  /** Opens the New meeting popover once the page has rendered, and returns it. */
+  async function openNewMeeting() {
+    fireEvent.click(await screen.findByRole('button', { name: 'New meeting' }));
+    return screen.getByRole('dialog', { name: 'New meeting' });
+  }
+
+  /** The popover's submit button, once the signed-in user has loaded and enabled it. */
+  async function startMeetingButton() {
+    const button = screen.getByRole('button', { name: 'Start meeting' });
+    await waitFor(() => expect(button).toBeEnabled());
+    return button;
+  }
+
+  it('joins or starts a meeting from one row, without cards', async () => {
     renderHomePage();
-    // Wait for auth to resolve — check for the card headings (h2)
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Join Meeting' })).toBeInTheDocument();
-    });
-    expect(screen.getByRole('heading', { name: 'New Meeting' })).toBeInTheDocument();
+    const newMeeting = await screen.findByRole('button', { name: 'New meeting' });
+    expect(screen.getByRole('textbox', { name: 'Meeting link or ID' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Join' })).toBeInTheDocument();
+    expect(newMeeting).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(newMeeting).toHaveAttribute('aria-expanded', 'false');
+    // The title is asked for only once New meeting is pressed.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Title/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Join Meeting' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'New Meeting' })).not.toBeInTheDocument();
   });
 
-  // -- Join Meeting --
+  // -- Join --
 
   it('has a field for a meeting link or ID, and a Join button', async () => {
     renderHomePage();
@@ -219,7 +238,7 @@ describe('HomePage', () => {
     });
     const input = screen.getByLabelText('Meeting link or ID');
     expect(input).toHaveAttribute('placeholder', 'Paste a meeting link or ID');
-    // No form-history dropdown, which would cover the button below.
+    // No form-history dropdown, which would cover the buttons beside it.
     expect(input).toHaveAttribute('autocomplete', 'off');
     expect(screen.getByRole('button', { name: 'Join' })).toBeInTheDocument();
   });
@@ -279,20 +298,32 @@ describe('HomePage', () => {
     });
   });
 
-  // -- New Meeting --
+  // -- New meeting --
+
+  it('opens a popover asking for an optional title, focused', async () => {
+    renderHomePage();
+    const dialog = await openNewMeeting();
+    expect(screen.getByRole('button', { name: 'New meeting' })).toHaveAttribute('aria-expanded', 'true');
+
+    const titleInput = screen.getByLabelText(/Title/);
+    expect(dialog).toContainElement(titleInput);
+    expect(titleInput).toHaveFocus();
+    expect(titleInput).toHaveAttribute('maxLength', String(MAX_MEETING_TITLE_LENGTH));
+    // No form-history dropdown, which would cover the buttons below.
+    expect(titleInput).toHaveAttribute('autocomplete', 'off');
+    expect(titleInput).toHaveAccessibleDescription("You'll be its first chair, and can rename it later.");
+  });
 
   it('creates a meeting with the current user as chair and navigates to it', async () => {
     renderHomePage();
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Start a New Meeting' })).toBeInTheDocument();
-    });
+    await openNewMeeting();
 
     queueResponse('/api/meetings', {
       ok: true,
       json: () => Promise.resolve({ id: 'calm-wave-fox' }),
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start a New Meeting' }));
+    fireEvent.click(await startMeetingButton());
 
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledWith('/api/meetings', {
@@ -304,23 +335,17 @@ describe('HomePage', () => {
     });
   });
 
-  it('sends the meeting title when one is entered', async () => {
+  it('sends the meeting title, trimmed, when one is entered', async () => {
     renderHomePage();
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Start a New Meeting' })).toBeInTheDocument();
-    });
+    await openNewMeeting();
 
     queueResponse('/api/meetings', {
       ok: true,
       json: () => Promise.resolve({ id: 'calm-wave-fox' }),
     });
 
-    const titleInput = screen.getByLabelText(/Meeting title/);
-    expect(titleInput).toHaveAttribute('maxLength', String(MAX_MEETING_TITLE_LENGTH));
-    // No form-history dropdown, which would cover the button below.
-    expect(titleInput).toHaveAttribute('autocomplete', 'off');
-    fireEvent.change(titleInput, { target: { value: '  TC39 plenary ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Start a New Meeting' }));
+    fireEvent.change(screen.getByLabelText(/Title/), { target: { value: '  TC39 plenary ' } });
+    fireEvent.click(await startMeetingButton());
 
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledWith('/api/meetings', {
@@ -331,21 +356,74 @@ describe('HomePage', () => {
     });
   });
 
-  it('shows an error when meeting creation fails', async () => {
+  it('creates the meeting when the title field submits its form, as Enter does', async () => {
     renderHomePage();
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Start a New Meeting' })).toBeInTheDocument();
+    await openNewMeeting();
+    await startMeetingButton();
+
+    queueResponse('/api/meetings', {
+      ok: true,
+      json: () => Promise.resolve({ id: 'calm-wave-fox' }),
     });
+
+    const titleInput = screen.getByLabelText<HTMLInputElement>(/Title/);
+    fireEvent.change(titleInput, { target: { value: 'TC39 plenary' } });
+    fireEvent.submit(titleInput.form!);
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith('/meeting/calm-wave-fox#agenda');
+    });
+  });
+
+  it('closes on Cancel and returns focus to New meeting', async () => {
+    renderHomePage();
+    await openNewMeeting();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const newMeeting = screen.getByRole('button', { name: 'New meeting' });
+    expect(newMeeting).toHaveFocus();
+    expect(newMeeting).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('closes on Esc and returns focus to New meeting', async () => {
+    renderHomePage();
+    await openNewMeeting();
+
+    fireEvent.keyDown(screen.getByLabelText(/Title/), { key: 'Escape' });
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New meeting' })).toHaveFocus();
+  });
+
+  it('closes when New meeting is pressed again', async () => {
+    renderHomePage();
+    await openNewMeeting();
+
+    fireEvent.click(screen.getByRole('button', { name: 'New meeting' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('shows an error and stays open when meeting creation fails', async () => {
+    renderHomePage();
+    await openNewMeeting();
 
     queueResponse('/api/meetings', {
       ok: false,
       json: () => Promise.resolve({ error: 'Something went wrong' }),
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start a New Meeting' }));
+    fireEvent.change(screen.getByLabelText(/Title/), { target: { value: 'TC39 plenary' } });
+    fireEvent.click(await startMeetingButton());
 
     await waitFor(() => {
       expect(screen.getByText('Something went wrong')).toBeInTheDocument();
     });
+    // Still open, with the title kept, so the user can try again.
+    expect(screen.getByRole('dialog', { name: 'New meeting' })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Title/)).toHaveValue('TC39 plenary');
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 });

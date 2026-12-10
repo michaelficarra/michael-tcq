@@ -19,9 +19,9 @@ test.describe('Multi-tab auth sync (same browser context)', () => {
     const tabB = await context.newPage();
 
     await tabA.goto('/');
-    await expect(tabA.getByRole('heading', { name: 'Join Meeting' })).toBeVisible();
+    await expect(tabA.getByRole('textbox', { name: 'Meeting link or ID' })).toBeVisible();
     await tabB.goto('/');
-    await expect(tabB.getByRole('heading', { name: 'Join Meeting' })).toBeVisible();
+    await expect(tabB.getByRole('textbox', { name: 'Meeting link or ID' })).toBeVisible();
 
     // Both tabs should show the default mock user "admin".
     await expect(tabA.getByRole('navigation')).toContainText('Admin');
@@ -43,9 +43,9 @@ test.describe('Multi-tab auth sync (same browser context)', () => {
     const tabB = await context.newPage();
 
     await tabA.goto('/');
-    await expect(tabA.getByRole('heading', { name: 'Join Meeting' })).toBeVisible();
+    await expect(tabA.getByRole('textbox', { name: 'Meeting link or ID' })).toBeVisible();
     await tabB.goto('/');
-    await expect(tabB.getByRole('heading', { name: 'Join Meeting' })).toBeVisible();
+    await expect(tabB.getByRole('textbox', { name: 'Meeting link or ID' })).toBeVisible();
 
     // Log out in tab A.
     await tabA.goto('/auth/logout');

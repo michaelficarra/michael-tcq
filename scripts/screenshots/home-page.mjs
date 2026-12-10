@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// home-page.png — the home page: the Join Meeting and New Meeting cards,
-// then the viewer's meetings. One is under "Live now", started on its
-// first agenda item with 3 people connected; 2 are under "Recent",
-// created over REST so nobody has ever connected, one of them titled with
-// its ID. The viewer is `chicoxyzzy`, deliberately chosen because they
+// home-page.png — the home page: the row for joining a meeting by link or
+// ID or starting a new one, then the viewer's meetings. One is under "Live
+// now", started on its first agenda item with 3 people connected; 2 are
+// under "Recent", created over REST so nobody has ever connected, one of
+// them titled with its ID. The viewer is `chicoxyzzy`, deliberately chosen because they
 // aren't a chair or participant on any other screenshot's seeded meeting
 // — so /api/my-meetings returns exactly these 3 meetings even in a full
 // regen run where multiple meetings are created across the suite.
 //
-// Height ~760: fits the two cards and both lists, with minimal empty
+// Height ~500: fits the row and both lists, with minimal empty
 // space below. Standalone-runnable against the default dev server on
 // localhost:3000/5173.
 
@@ -35,7 +35,7 @@ const participantSockets = await Promise.all(
 );
 
 try {
-  await runScreenshot('home-page', { viewport: { width: 800, height: 760 } }, async ({ page, switchUser }) => {
+  await runScreenshot('home-page', { viewport: { width: 800, height: 500 } }, async ({ page, switchUser }) => {
     await page.goto(`${clientUrl}/`);
     await switchUser('chicoxyzzy');
     // The lists stay hidden until /api/my-meetings resolves, so wait for

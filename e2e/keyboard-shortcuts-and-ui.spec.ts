@@ -350,7 +350,7 @@ test.describe('Keyboard Shortcuts outside a meeting', () => {
     // the meeting-specific ones, which don't apply here.
     await expect(dialog.getByText('This list', { exact: true })).toBeVisible();
     await expect(dialog.getByText('Preferences', { exact: true })).toBeVisible();
-    await expect(dialog.getByText('Join Meeting tab', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('Home tab', { exact: true })).toBeVisible();
     await expect(dialog.getByText('New Topic', { exact: true })).toHaveCount(0);
   });
 
@@ -363,7 +363,7 @@ test.describe('Keyboard Shortcuts outside a meeting', () => {
   // The number keys select home-page tabs by position, so the Admin tab being
   // admin-only shifts what `2` and `3` do.
 
-  test('1/2/3 select Join/Admin/Help for an admin', async ({ page }) => {
+  test('1/2/3 select Home/Admin/Help for an admin', async ({ page }) => {
     await waitForHomePage(page);
 
     await page.locator('body').press('2');
@@ -373,7 +373,7 @@ test.describe('Keyboard Shortcuts outside a meeting', () => {
     await expect(page.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
 
     await page.locator('body').press('1');
-    await expect(page.getByRole('tab', { name: 'Join Meeting' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
   });
 
   test('2 selects Help for a non-admin, and 3 is unbound', async ({ page }) => {
@@ -396,7 +396,7 @@ test.describe('Keyboard Shortcuts outside a meeting', () => {
     await page.locator('body').press('?');
 
     const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
-    await expect(dialog.getByText('Join Meeting tab', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('Home tab', { exact: true })).toBeVisible();
     await expect(dialog.getByText('Help tab', { exact: true })).toBeVisible();
     await expect(dialog.getByText('Admin tab', { exact: true })).toHaveCount(0);
   });
@@ -422,7 +422,7 @@ test.describe('Error Handling', () => {
     // The link navigates back to the home page
     await page.getByText('Back to home').click();
     await page.waitForURL('/');
-    await expect(page.getByRole('heading', { name: 'Join Meeting' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Meeting link or ID' })).toBeVisible();
   });
 
   test('error banner is not visible when there is no error', async ({ page }) => {

@@ -1,7 +1,7 @@
 /**
- * Admin panel — shown on the home page below the join/create cards
- * for users with admin privileges. Lists all active meetings with
- * connection and activity statistics and a delete button for each.
+ * Admin panel — shown on the home page's Admin tab for users with admin
+ * privileges. Lists all active meetings with connection and activity
+ * statistics and a delete button for each.
  */
 
 import { useState, useEffect, useCallback, type ReactNode } from 'react';
