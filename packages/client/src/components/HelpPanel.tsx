@@ -43,8 +43,8 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
           page and click <strong>Join</strong>. To return to a meeting you've been part of, choose it on the home page
           under <strong>Live now</strong> or <strong>Recent</strong>. Once joined, you'll see the meeting's agenda and
           speaker queue in real time. The navigation bar shows your connection status: <strong>Live</strong> while
-          you're connected, or <strong>Disconnected</strong> if the connection is lost and what you see may be out of
-          date.
+          you're connected, followed by the number of connections to the meeting in parentheses, or{' '}
+          <strong>Disconnected</strong> if the connection is lost and what you see may be out of date.
         </p>
 
         <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Inviting People</h4>

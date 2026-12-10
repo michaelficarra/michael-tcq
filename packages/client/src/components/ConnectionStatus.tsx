@@ -4,15 +4,19 @@
  * meaning, so it reads the same to colour-blind and screen-reader users.
  *
  * Shown in the nav, and in the bottom-right corner during presentation mode,
- * where the nav is hidden. While connected, the tooltip and a screen-reader
- * suffix give the number of active connections to the meeting. Only the word
- * is a live region, so a lost connection is announced but people joining
- * and leaving are not.
+ * where the nav is hidden. While connected, the number of active connections
+ * to the meeting follows the word in parentheses; the tooltip and a
+ * screen-reader suffix say what the number counts. Only the word is a live
+ * region, so a lost connection is announced but people joining and leaving
+ * are not.
  */
 
 interface ConnectionStatusProps {
   connected: boolean;
-  /** Number of active socket connections in the meeting room. */
+  /**
+   * Number of active socket connections in the meeting room, this one
+   * included; 0 until the server first sends it, when no count is shown.
+   */
   activeConnections: number;
   /**
    * True until the meeting first loads. A missing connection then means it
@@ -23,6 +27,7 @@ interface ConnectionStatusProps {
 }
 
 export function ConnectionStatus({ connected, activeConnections, connecting = false }: ConnectionStatusProps) {
+  const showCount = connected && activeConnections > 0;
   const count = `${activeConnections} active participant connection${activeConnections === 1 ? '' : 's'}`;
 
   let word: string;
@@ -31,7 +36,7 @@ export function ConnectionStatus({ connected, activeConnections, connecting = fa
   let dot: string;
   if (connected) {
     word = 'Live';
-    title = `Connected — ${count}`;
+    title = showCount ? `Connected — ${count}` : 'Connected';
     tone = 'text-green-700 dark:text-green-400';
     dot = 'bg-green-500';
   } else if (connecting) {
@@ -50,7 +55,16 @@ export function ConnectionStatus({ connected, activeConnections, connecting = fa
     <span title={title} className={`inline-flex items-center gap-1.5 text-sm font-medium cursor-default ${tone}`}>
       <span aria-hidden="true" className={`w-2 h-2 rounded-full transition-colors ${dot}`} />
       <span role="status">{word}</span>
-      {connected && <span className="sr-only"> — {count}</span>}
+      {showCount && (
+        <>
+          {/* Digits of equal width, so that the status changes width only when the count gains or loses a digit.
+              The margin narrows the row's gap to about a word space, so that the count reads as part of the label. */}
+          <span aria-hidden="true" className="-ml-0.5 tabular-nums">
+            ({activeConnections})
+          </span>
+          <span className="sr-only"> — {count}</span>
+        </>
+      )}
     </span>
   );
 }

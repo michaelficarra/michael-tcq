@@ -209,28 +209,33 @@ test.describe('broadcast convergence', () => {
 // ---------------------------------------------------------------------------
 
 test.describe('presence and identity', () => {
-  test('connection-count badge ticks up when a second context joins and back down on close', async ({
+  test("the nav's connection count ticks up when a second context joins and back down on close", async ({
     browser,
     page,
   }) => {
     const meetingId = await createMeeting(page);
 
-    // The nav's connection status gives its connection count in its
-    // tooltip, which updates whenever the server emits an
-    // `activeConnections` event.
-    const status = page.getByTitle(/active participant connection/i);
+    // The nav's connection status shows its connection count in
+    // parentheses, and spells it out in its tooltip. Both update whenever
+    // the server emits an `activeConnections` event.
+    const status = page
+      .getByRole('navigation', { name: 'Main navigation' })
+      .getByTitle(/ \d+ active participant connections?$/);
 
     // First context, alone — exactly 1 active connection.
+    await expect(status.getByText('(1)', { exact: true })).toBeVisible();
     await expect(status).toHaveAttribute('title', / 1 active participant connection$/);
 
     const second = await openSecondContext(browser, meetingId);
     try {
+      await expect(status.getByText('(2)', { exact: true })).toBeVisible();
       await expect(status).toHaveAttribute('title', / 2 active participant connections$/);
     } finally {
       await second.context.close();
     }
 
     // After the second context closes, the count returns to 1.
+    await expect(status.getByText('(1)', { exact: true })).toBeVisible();
     await expect(status).toHaveAttribute('title', / 1 active participant connection$/);
   });
 

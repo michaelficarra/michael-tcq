@@ -155,7 +155,7 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
 
     // The server broadcasts the current socket-connection count for
     // this meeting after each join/disconnect so the connection status
-    // can show the count in its tooltip.
+    // can show it.
     socket.on('activeConnections', (count) => {
       dispatch({ type: 'setActiveConnections', count });
     });

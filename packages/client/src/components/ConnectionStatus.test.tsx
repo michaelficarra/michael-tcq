@@ -8,13 +8,28 @@ describe('ConnectionStatus', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/^Live$/);
   });
 
-  it('gives the connection count in its tooltip and to screen readers, outside the live region', () => {
-    const { container } = render(<ConnectionStatus connected={true} activeConnections={3} />);
-    const label = container.firstElementChild!;
-    expect(label).toHaveAttribute('title', 'Connected — 3 active participant connections');
-    expect(label).toHaveTextContent('Live — 3 active participant connections');
+  it('shows the connection count in parentheses after the word, outside the live region', () => {
+    const { rerender } = render(<ConnectionStatus connected={true} activeConnections={3} />);
+    expect(screen.getByRole('status').nextElementSibling).toHaveTextContent(/^\(3\)$/);
     // The live region holds only the word, so joins and leaves aren't announced.
-    expect(screen.getByRole('status')).not.toHaveTextContent(/connections/);
+    expect(screen.getByRole('status')).toHaveTextContent(/^Live$/);
+
+    rerender(<ConnectionStatus connected={true} activeConnections={4} />);
+    expect(screen.getByText('(4)')).toBeInTheDocument();
+    expect(screen.queryByText('(3)')).not.toBeInTheDocument();
+  });
+
+  it('says what the count means in its tooltip and, in place of the bare number, to screen readers', () => {
+    const { container } = render(<ConnectionStatus connected={true} activeConnections={3} />);
+    expect(container.firstElementChild).toHaveAttribute('title', 'Connected — 3 active participant connections');
+    expect(screen.getByText('(3)')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByText('— 3 active participant connections')).toHaveClass('sr-only');
+  });
+
+  it('gives no count until the server has sent one', () => {
+    const { container } = render(<ConnectionStatus connected={true} activeConnections={0} />);
+    expect(container).toHaveTextContent(/^Live$/);
+    expect(container.firstElementChild).toHaveAttribute('title', 'Connected');
   });
 
   it('uses the singular for one connection', () => {
@@ -28,7 +43,7 @@ describe('ConnectionStatus', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent(/^Disconnected$/);
     expect(container.firstElementChild).toHaveAttribute('title', 'Disconnected from server');
-    expect(container).not.toHaveTextContent(/connections?$/);
+    expect(container).toHaveTextContent(/^Disconnected$/);
   });
 
   it('says "Connecting…" before the first connection', () => {
