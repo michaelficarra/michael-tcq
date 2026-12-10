@@ -3,8 +3,8 @@
  * one; it is the meeting's ID until a chair gives it another.
  *
  * Participants see the title as plain text. Chairs see it as a button that
- * opens the Rename dialog. Hidden below `sm`, where the nav has no room for
- * it.
+ * opens the Rename dialog. It truncates when the nav runs out of room, as on
+ * a phone.
  */
 
 import { useState } from 'react';
@@ -29,7 +29,7 @@ export function MeetingTitle() {
     return (
       <span
         title={title}
-        className="hidden sm:block min-w-0 max-w-64 truncate text-base font-semibold text-stone-800 dark:text-stone-200"
+        className="block min-w-0 max-w-64 truncate text-base font-semibold text-stone-800 dark:text-stone-200"
       >
         {title}
       </span>
@@ -51,7 +51,7 @@ export function MeetingTitle() {
         // after it don't move for chairs: the negative margins cancel the
         // padding that holds the hover background, and the cap is
         // `max-w-64` plus that padding (the 3 in 67).
-        className="hidden sm:inline-flex min-w-0 max-w-67 items-center rounded px-1.5 py-1 -mx-1.5
+        className="inline-flex min-w-0 max-w-67 items-center rounded px-1.5 py-1 -mx-1.5
                    text-base font-semibold text-stone-800 dark:text-stone-200
                    cursor-pointer transition-colors hover:bg-stone-100 dark:hover:bg-stone-800
                    focus-visible:bg-stone-100 dark:focus-visible:bg-stone-800"

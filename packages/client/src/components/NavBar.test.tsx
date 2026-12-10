@@ -149,27 +149,16 @@ describe('NavBar', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Connecting…');
   });
 
-  it('opens the Invite people dialog from Share in the menu', () => {
-    renderNav(
-      <TestMeetingProvider meeting={makeMeeting({ id: 'brave-otters-swim-quickly', title: 'TC39 plenary' })}>
-        <NavBar activeTab="queue" onTabChange={() => {}} />
-      </TestMeetingProvider>,
-    );
+  it('offers Share in the menu when the page provides it', () => {
+    const onShare = vi.fn();
+    renderNav(<NavBar activeTab="queue" onTabChange={() => {}} onShare={onShare} />);
     fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Share' }));
-
-    expect(screen.getByRole('dialog', { name: 'Invite people' })).toHaveAttribute('open');
-    expect(screen.getByLabelText('Meeting link')).toHaveValue(
-      `${window.location.origin}/meeting/brave-otters-swim-quickly`,
-    );
+    expect(onShare).toHaveBeenCalledTimes(1);
   });
 
-  it('offers no Share while the meeting is still loading', () => {
-    renderNav(
-      <TestMeetingProvider meeting={null}>
-        <NavBar activeTab="queue" onTabChange={() => {}} />
-      </TestMeetingProvider>,
-    );
+  it('offers no Share when the page provides none', () => {
+    renderNav(<NavBar activeTab="queue" onTabChange={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
     expect(screen.queryByRole('menuitem', { name: 'Share' })).not.toBeInTheDocument();
   });
@@ -186,5 +175,43 @@ describe('NavBar', () => {
     const tablist = screen.getByRole('tablist', { name: 'Meeting views' });
     const indicator = tablist.querySelector('[aria-hidden="true"]');
     expect(indicator).toBeInTheDocument();
+  });
+});
+
+describe('NavBar on a phone (compact)', () => {
+  it('leaves the meeting views and the menu to the bottom tab bar', () => {
+    renderNav(<NavBar activeTab="queue" onTabChange={() => {}} compact />);
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open menu' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the logo, the meeting title, and the connection status', () => {
+    renderNav(
+      <TestMeetingProvider meeting={makeMeeting({ title: 'TC39 plenary' })}>
+        <NavBar activeTab="queue" onTabChange={() => {}} compact />
+      </TestMeetingProvider>,
+    );
+    expect(screen.getByRole('link', { name: 'TCQ' })).toHaveAttribute('href', '/');
+    expect(screen.getByText('TC39 plenary')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Live');
+  });
+
+  it('shows who is signed in by their avatar, keeping their name for screen readers', () => {
+    renderNav(<NavBar activeTab="queue" onTabChange={() => {}} compact />);
+    expect(screen.getByText('Alice').closest('.sr-only')).toBeInTheDocument();
+  });
+
+  it('draws the tab underline again once the window widens', () => {
+    const { rerender } = renderNav(<NavBar activeTab="queue" onTabChange={() => {}} compact />);
+    rerender(
+      <PreferencesProvider>
+        <MemoryRouter>
+          <NavBar activeTab="queue" onTabChange={() => {}} />
+        </MemoryRouter>
+      </PreferencesProvider>,
+    );
+    const tablist = screen.getByRole('tablist', { name: 'Meeting views' });
+    expect(tablist.querySelector<HTMLElement>('[aria-hidden="true"]')).toHaveStyle({ opacity: '1' });
   });
 });

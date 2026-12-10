@@ -10,6 +10,12 @@
  * panel, which holds every chair action: Start Meeting / Next Agenda Item,
  * Next Speaker, Create Poll, and the queue's Close, Copy, and Restore.
  *
+ * On a phone (see `usePhoneLayout`), the entry type buttons move to the foot
+ * of the panel too, docked in one row above the chair dock, which is itself
+ * one row there (`compact`), so that both stay in reach however far down the
+ * queue the user has scrolled. Once the now card has scrolled away, a strip
+ * summarising it (`NowStrip`) is pinned over the top of the content.
+ *
  * In presentation mode the tab is drawn for a projector instead: the now
  * card and the head of the queue (see PresentedQueue), large, with no
  * controls.
@@ -76,12 +82,15 @@ import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/Mee
 import { useSocket } from '../contexts/SocketContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { useAdvanceAction } from '../hooks/useAdvanceAction.js';
+import { useOutOfView } from '../hooks/useOutOfView.js';
+import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { useNativeDialog, dialogAutoFocus } from '../hooks/useNativeDialog.js';
 import { usePollRequestGuard, POLL_REQUEST_COOLDOWN_REASON } from '../hooks/usePollRequestGuard.js';
 import { ChairDock } from './ChairDock.js';
 import { ENTRY_TYPE_STYLES, EntryTypeIcon, QueueGroupLabel } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { NowCard } from './NowCard.js';
+import { NOW_STRIP_HEIGHT_PX, NowStrip } from './NowStrip.js';
 import { PresentedQueue } from './PresentedQueue.js';
 import { QueueEntryMenu } from './QueueEntryMenu.js';
 import { QueueEntryRow } from './QueueEntryRow.js';
@@ -205,6 +214,15 @@ export function QueuePanel({
   const dispatch = useMeetingDispatch();
   const isChair = useIsChair();
   const socket = useSocket();
+  const phone = usePhoneLayout();
+  // The tab laid out for a phone, which presentation mode replaces with its
+  // stage, as it does the wider layout.
+  const phoneTab = phone && !presenting;
+
+  // The scrolling content, in which a phone watches for the now card to
+  // scroll away, to show the now strip in its place.
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const nowCardAway = useOutOfView(phoneTab ? scroller : null, '[data-now-card]', NOW_STRIP_HEIGHT_PX);
 
   // Derive the current agenda item from the ID reference
   const currentAgendaItem = meeting?.agenda.find(
@@ -538,7 +556,7 @@ export function QueuePanel({
   // re-rendering the whole panel on every state broadcast while the user is
   // on another tab.
   if (hidden || !meeting) {
-    return <div id="panel-queue" role="tabpanel" aria-label="Queue" hidden={hidden} className="p-6 space-y-6" />;
+    return <div id="panel-queue" role="tabpanel" aria-label="Queue" hidden={hidden} className="p-4 sm:p-6 space-y-6" />;
   }
 
   /**
@@ -679,15 +697,27 @@ export function QueuePanel({
       // content instead, above the chair dock. The dock is a row of its own
       // rather than sticky inside the scrolling content, so nothing ever
       // scrolls behind it: a focused or scrolled-to queue row can't end up
-      // hidden under the dock.
-      className="h-full flex flex-col"
+      // hidden under the dock. Positioned, for the now strip to sit over the
+      // top of the scrolling content.
+      className="relative h-full flex flex-col"
       data-interaction-locked={interactionLocked || undefined}
       aria-busy={interactionLocked || undefined}
       onClickCapture={swallowWhileLocked}
       onPointerDownCapture={swallowWhileLocked}
       onKeyDownCapture={swallowWhileLocked}
     >
-      <div className={presenting ? 'flex-1 min-h-0 overflow-hidden' : 'flex-1 min-h-0 overflow-y-auto p-6 space-y-6'}>
+      {phoneTab && nowCardAway && <NowStrip />}
+
+      {/* On a phone, the scroll padding keeps a row scrolled into view (as one
+          being edited is) clear of the now strip, which may cover the top. */}
+      <div
+        ref={setScroller}
+        className={
+          presenting
+            ? 'flex-1 min-h-0 overflow-hidden'
+            : 'flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-6 max-sm:scroll-pt-16'
+        }
+      >
         {presenting ? (
           // --- Presentation mode: the stage ---
           // What a room needs from a projector, at a size it can read: the
@@ -732,8 +762,8 @@ export function QueuePanel({
               </section>
             )}
 
-            {/* --- Speaker Entry Controls --- */}
-            <SpeakerControls onAddEntry={onAddEntry} onSavedTopic={onSavedTopic} />
+            {/* --- Speaker Entry Controls (docked in the footer on a phone) --- */}
+            {!phone && <SpeakerControls onAddEntry={onAddEntry} onSavedTopic={onSavedTopic} />}
 
             {/* --- Speaker Queue Section --- */}
             <section aria-labelledby="queue-heading">
@@ -771,7 +801,8 @@ export function QueuePanel({
                       'New Topic: My discussion point\nClarifying Question: How does this work?\nReply: I agree with the previous speaker\nPoint of Order: We should timebox this'
                     }
                     rows={5}
-                    className="w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm mb-2
+                    // 16px on phones: iOS zooms the page into a smaller field it focuses.
+                    className="w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm max-sm:text-base mb-2
                          dark:bg-stone-700 dark:text-stone-100 font-mono"
                   />
                   <div className="flex items-center gap-3">
@@ -1054,11 +1085,15 @@ export function QueuePanel({
       </div>
 
       {/* Below the scrolling content; see ChairDock for why it must stay
-          inside this tabpanel. */}
+          inside this tabpanel, which holds for the docked entry buttons too.
+          The poll's bar comes first, so that the rows below it stay put as a
+          poll is hidden and shown. */}
       <QueueFooter>
         <PollBar onShow={showPoll} />
+        {phoneTab && <SpeakerControls onAddEntry={onAddEntry} onSavedTopic={onSavedTopic} docked />}
         {isChair && !presenting && (
           <ChairDock
+            compact={phone}
             onNextSpeaker={() => handleNextSpeaker()}
             nextSpeakerDisabled={nextSpeakerDisabled}
             advance={chairAdvance}
@@ -1386,7 +1421,8 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
             // immediately start typing. (For pending entries the input
             // starts empty, so the select is a no-op.)
             ref={editInputRef}
-            className={`border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-sm flex-1 min-w-[100px]
+            // 16px on phones: iOS zooms the page into a smaller field it focuses.
+            className={`border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-sm max-sm:text-base flex-1 min-w-[100px]
                          dark:bg-stone-700 dark:text-stone-100 ${inputValidation}`}
           />
           <button

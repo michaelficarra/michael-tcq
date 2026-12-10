@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import type { MeetingState, User } from '@tcq/shared';
 import {
@@ -17,6 +17,7 @@ import { formatLocalDateTime } from '../lib/timeFormat.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
+import { matchPhone } from '../test/matchPhone.js';
 
 // Mock useAuth so we can control isAdmin flag
 let mockAuthState = {
@@ -2095,5 +2096,72 @@ describe('AgendaPanel limits', () => {
     const dialog = screen.getByRole('dialog', { name: 'Chairs' });
     expect(within(dialog).getByLabelText('New chair username')).toBeDisabled();
     expect(within(dialog).getByText(`A meeting can have at most ${MAX_CHAIRS} chairs`)).toBeInTheDocument();
+  });
+});
+
+describe('AgendaPanel on a phone', () => {
+  let restorePhone: () => void;
+  beforeEach(() => {
+    restorePhone = matchPhone(true);
+  });
+  afterEach(() => {
+    restorePhone();
+  });
+
+  const presenter: User = { ...chairUser, accountId: 'bob', handle: 'bob', name: 'Bob', organisation: 'Corp' };
+
+  const meeting = () =>
+    makeMeeting({
+      users: { 'github:alice': chairUser, 'github:bob': presenter },
+      chairIds: ['github:alice'],
+      agenda: [
+        { kind: 'session', id: 's1', name: 'Morning session: proposals seeking advancement', capacity: 60 },
+        {
+          kind: 'item',
+          id: 'a',
+          name: 'Iterator helpers',
+          presenterIds: ['github:bob'],
+          durationMs: 30 * MS_PER_MINUTE,
+        },
+      ],
+    });
+
+  it('leaves reordering to Move to…, with no drag handles', () => {
+    const emit = vi.fn();
+    renderAgenda(meeting(), chairUser, { emit } as unknown as TypedSocket);
+    expect(screen.queryByLabelText(/^Drag to reorder/)).not.toBeInTheDocument();
+    // The session row is no longer a drag handle, so it isn't a button.
+    const sessionRow = screen.getByText('Morning session: proposals seeking advancement').closest('li');
+    expect(sessionRow).not.toHaveAttribute('role');
+    expect(sessionRow).not.toHaveAttribute('tabindex');
+
+    chooseRowAction('Iterator helpers', 'Move to…');
+    const dialog = screen.getByRole('dialog', { name: 'Move Iterator helpers' });
+    fireEvent.change(within(dialog).getByLabelText('Position'), { target: { value: '' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
+    expect(emit).toHaveBeenCalledWith('agenda:reorder', { id: 'a', afterId: null });
+  });
+
+  it('keeps the drag handles on a wider screen', () => {
+    restorePhone();
+    restorePhone = () => {};
+    renderAgenda(meeting(), chairUser);
+    expect(screen.getByLabelText('Drag to reorder item 1')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Drag to reorder session Morning session: proposals seeking advancement' }),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the presenters, with their organisations, and the estimate together, after the name', () => {
+    renderAgenda(meeting(), chairUser);
+    const name = screen.getByText('Iterator helpers');
+    const bob = screen.getByText('Bob');
+    const estimate = screen.getByText('30m');
+    expect(screen.getByText('Corp')).toBeInTheDocument();
+    // One element holds the presenters and the estimate, for a phone to set
+    // on a line of its own; the name is outside it.
+    const meta = estimate.parentElement!;
+    expect(meta).toContainElement(bob);
+    expect(meta).not.toContainElement(name);
   });
 });

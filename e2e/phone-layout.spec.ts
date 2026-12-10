@@ -1,0 +1,382 @@
+/**
+ * The meeting page on a phone, below Tailwind's `sm` breakpoint (40rem): a
+ * one-row header and a tab bar along the bottom (UI review 7A); the entry
+ * buttons docked in one row above a one-row chair dock, and a strip that
+ * stands in for the now card once it scrolls away (7B); and agenda rows that
+ * fit the width (7C). See the PRD's Navigation, Entering the Queue, Chair
+ * Dock, and Agenda sections.
+ */
+
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import {
+  addAgendaItem,
+  addSession,
+  agendaRows,
+  chairDock,
+  chooseMenuAction,
+  createMeeting,
+  goToAgendaTab,
+  goToLogTab,
+  goToQueueTab,
+  startMeeting,
+  switchUser,
+} from './helpers.js';
+
+/** The bottom tab bar. */
+function tabBar(page: Page): Locator {
+  return page.getByRole('navigation', { name: 'Meeting sections' });
+}
+
+/** The entry type buttons, docked at the foot of the Queue tab. */
+function entryButtons(page: Page): Locator {
+  return page.getByRole('group', { name: 'Queue entry types' });
+}
+
+/** The compact chair dock's ⋯ button. */
+function chairActions(page: Page): Locator {
+  return chairDock(page).getByRole('button', { name: /^Chair actions/ });
+}
+
+/** Open the compact chair dock's ⋯ menu, returning it. */
+async function openChairActions(page: Page): Promise<Locator> {
+  await chairActions(page).click();
+  const menu = page.getByRole('menu', { name: 'Chair actions' });
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+async function box(locator: Locator) {
+  const rect = await locator.boundingBox();
+  if (!rect) throw new Error('not laid out');
+  return rect;
+}
+
+/**
+ * Whether every button in `locator` sits on one row: their centres share a
+ * line. Call it while no menu is open, as a menu's items are buttons too.
+ *
+ * It measures in one `evaluate` on the row, not `evaluateAll` on its
+ * buttons: in Playwright's Firefox, the page crashes on the next query after
+ * an `evaluateAll` on the chair dock's buttons.
+ */
+async function expectOneRow(locator: Locator) {
+  const centres = await locator.evaluate((row) =>
+    Array.from(row.querySelectorAll('button'), (b) => Math.round(b.getBoundingClientRect().top + b.offsetHeight / 2)),
+  );
+  expect(new Set(centres).size).toBe(1);
+}
+
+/** Whether `upper` ends where `lower` starts. */
+async function expectDirectlyAbove(upper: Locator, lower: Locator) {
+  const a = await box(upper);
+  const b = await box(lower);
+  expect(a.y + a.height).toBeCloseTo(b.y, 0);
+}
+
+async function expectNoSidewaysOverflow(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+/**
+ * Fill the queue with `count` entries through Restore Queue, from the chair
+ * dock's ⋯ menu, so a long queue takes one round trip to make.
+ */
+async function fillQueue(page: Page, count: number) {
+  const menu = await openChairActions(page);
+  await menu.getByRole('menuitem', { name: 'Restore Queue' }).click();
+  const lines = Array.from({ length: count }, (_, i) => `New Topic: Point number ${i + 1}`);
+  await page.getByLabel(/Paste queue items/).fill(lines.join('\n'));
+  await page.getByRole('button', { name: 'Add to Queue' }).click();
+  await expect(page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem')).toHaveCount(count);
+}
+
+/** Create a meeting with one item and start it, leaving the chair on the Queue tab. */
+async function startedMeeting(page: Page) {
+  await createMeeting(page);
+  await addAgendaItem(page, 'Iterator helpers', 'admin', 30);
+  await startMeeting(page);
+}
+
+test.describe('Phone layout', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test.describe('7A: the header and the bottom tab bar', () => {
+    test('the header is one row of logo, title, status, and avatar, and the views move to a bar along the bottom', async ({
+      page,
+    }) => {
+      await createMeeting(page, { title: 'TC39 plenary' });
+      const header = page.getByRole('navigation', { name: 'Main navigation' });
+      await expect(header.getByText('TC39 plenary')).toBeVisible();
+      await expect(header.getByRole('status')).toHaveText(/Live/);
+      await expect(header.getByRole('tablist')).toHaveCount(0);
+      await expect(header.getByRole('button', { name: 'Open menu' })).toHaveCount(0);
+      expect((await box(header)).height).toBeLessThan(60);
+
+      await expect(tabBar(page).getByRole('tab')).toHaveText(['Agenda', 'Queue', 'Log']);
+      const bar = await box(tabBar(page));
+      expect(bar.y + bar.height).toBeCloseTo(844, 0);
+
+      await tabBar(page).getByRole('tab', { name: 'Log' }).click();
+      await expect(page).toHaveURL(/#log$/);
+      await expect(page.locator('#panel-log')).toBeVisible();
+    });
+
+    test('a long meeting title truncates between the logo and the status', async ({ page }) => {
+      await createMeeting(page, { title: 'The 112th meeting of Ecma TC39, hosted remotely across many time zones' });
+      const header = page.getByRole('navigation', { name: 'Main navigation' });
+      const logo = await box(header.getByRole('link', { name: 'TCQ' }));
+      const title = await box(header.getByText(/^The 112th meeting/));
+      const status = await box(header.getByRole('status'));
+      expect(logo.x).toBeGreaterThanOrEqual(0);
+      expect(title.x).toBeGreaterThanOrEqual(logo.x + logo.width);
+      expect(title.x + title.width).toBeLessThanOrEqual(status.x);
+      await expectNoSidewaysOverflow(page);
+    });
+
+    test('More opens upwards, holding Help and the menu', async ({ page }) => {
+      await createMeeting(page);
+      const more = tabBar(page).getByRole('button', { name: 'More' });
+      await more.click();
+      const menu = page.getByRole('menu', { name: 'More' });
+      await expect(menu.getByRole('menuitem')).toHaveText([
+        'Help',
+        'Share',
+        'Preferences',
+        'Report an issue',
+        'Log out',
+      ]);
+      const menuBox = await box(menu);
+      expect(menuBox.y + menuBox.height).toBeLessThanOrEqual((await box(tabBar(page))).y);
+
+      await menu.getByRole('menuitem', { name: 'Help' }).click();
+      await expect(page.locator('#panel-help')).toBeVisible();
+      await expect(more).toHaveAttribute('data-active', 'true');
+
+      await more.click();
+      await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: 'Share' }).click();
+      await expect(page.getByRole('dialog', { name: 'Invite people' })).toBeVisible();
+    });
+
+    test('a participant’s entry buttons share one row, directly above the tab bar', async ({ page }) => {
+      await startedMeeting(page);
+      await switchUser(page, 'bob');
+      await goToQueueTab(page);
+      await expect(chairDock(page)).toHaveCount(0);
+      await expect(entryButtons(page).getByRole('button')).toHaveCount(5);
+      await expectOneRow(entryButtons(page));
+      await expectDirectlyAbove(entryButtons(page), tabBar(page));
+    });
+
+    test('a chair’s entry buttons sit directly above the one-row dock, directly above the tab bar', async ({
+      page,
+    }) => {
+      await startedMeeting(page);
+      await expectOneRow(entryButtons(page));
+      await expectOneRow(chairDock(page));
+      await expectDirectlyAbove(entryButtons(page), chairDock(page));
+      await expectDirectlyAbove(chairDock(page), tabBar(page));
+    });
+
+    test('the last entry of a long queue scrolls clear of the bars', async ({ page }) => {
+      await startedMeeting(page);
+      await fillQueue(page, 15);
+      const last = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').last();
+      await last.scrollIntoViewIfNeeded();
+      const lastBox = await box(last);
+      expect(lastBox.y + lastBox.height).toBeLessThanOrEqual((await box(entryButtons(page))).y);
+    });
+
+    test('nothing overflows sideways on the Queue, Agenda, and Log tabs', async ({ page }) => {
+      await createMeeting(page);
+      await addSession(page, 'Morning session: proposals seeking stage advancement', 60);
+      await addAgendaItem(page, 'Iterator helpers for Stage 4', ['admin', 'bob'], 30);
+      await startMeeting(page);
+      await fillQueue(page, 3);
+      await expectNoSidewaysOverflow(page);
+      await goToAgendaTab(page);
+      await expectNoSidewaysOverflow(page);
+      await goToLogTab(page);
+      await expectNoSidewaysOverflow(page);
+    });
+
+    test('a wider window brings the tabs back to the top bar, the current one underlined', async ({ page }) => {
+      await createMeeting(page);
+      await goToQueueTab(page);
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await expect(tabBar(page)).toHaveCount(0);
+
+      const header = page.getByRole('navigation', { name: 'Main navigation' });
+      const queueTab = header.getByRole('tab', { name: 'Queue' });
+      await expect(queueTab).toHaveAttribute('aria-selected', 'true');
+      const underline = header.getByRole('tablist').locator('[aria-hidden="true"]');
+      await expect(underline).toHaveCSS('opacity', '1');
+      const tab = await box(queueTab);
+      const line = await box(underline);
+      expect(line.x).toBeGreaterThanOrEqual(tab.x);
+      expect(line.x + line.width).toBeLessThanOrEqual(tab.x + tab.width);
+    });
+  });
+
+  test.describe('7B: the chair dock and the now strip', () => {
+    test('Next Speaker says who is up next, and calls them', async ({ page }) => {
+      await startedMeeting(page);
+      await fillQueue(page, 1);
+      const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next Speaker' });
+      await expect(nextSpeaker).toHaveAccessibleDescription(/^Up next: /);
+      await nextSpeaker.click();
+      await expect(page.getByRole('region', { name: 'Speaking' })).toContainText('Point number 1');
+    });
+
+    test('the ⋯ holds the agenda step, Create Poll, and the queue’s actions, and says when the queue is closed', async ({
+      page,
+    }) => {
+      await startedMeeting(page);
+      let menu = await openChairActions(page);
+      await expect(menu.getByRole('menuitem')).toHaveText([
+        'Conclude meeting',
+        'Create Poll',
+        'Close Queue',
+        'Copy Queue',
+        'Restore Queue',
+      ]);
+
+      await menu.getByRole('menuitem', { name: 'Close Queue' }).click();
+      await expect(chairActions(page)).toHaveAccessibleName('Chair actions, queue closed');
+      await expect(chairActions(page)).toHaveText('Closed');
+      await expectOneRow(chairDock(page));
+
+      menu = await openChairActions(page);
+      await menu.getByRole('menuitem', { name: 'Open Queue' }).click();
+      await expect(chairActions(page)).toHaveAccessibleName('Chair actions');
+
+      menu = await openChairActions(page);
+      await menu.getByRole('menuitem', { name: 'Conclude meeting' }).click();
+      await expect(page.getByRole('dialog', { name: /confirm agenda advancement/i })).toBeVisible();
+    });
+
+    test('Start Meeting is the main action before the meeting starts', async ({ page }) => {
+      await createMeeting(page);
+      await addAgendaItem(page, 'Iterator helpers');
+      await goToQueueTab(page);
+      const buttons = chairDock(page).getByRole('button');
+      await expect(buttons).toHaveCount(2);
+      await expect(buttons.first()).toHaveText('Start Meeting');
+      await buttons.first().click();
+      await expect(chairDock(page).getByRole('button', { name: 'Next Speaker' })).toBeVisible();
+    });
+
+    test('a strip stands in for the now card once it scrolls away', async ({ page }) => {
+      await startedMeeting(page);
+      await fillQueue(page, 15);
+      const strip = page.locator('[data-now-strip]');
+      await expect(strip).toHaveCount(0);
+
+      await page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').last().scrollIntoViewIfNeeded();
+      await expect(strip).toBeVisible();
+      await expect(strip).toHaveAttribute('aria-hidden', 'true');
+      await expect(strip).toContainText('Iterator helpers');
+
+      await page.getByRole('region', { name: 'Agenda Item' }).scrollIntoViewIfNeeded();
+      await expect(strip).toHaveCount(0);
+    });
+
+    test('an entry opened for editing at the top of a scrolled queue sits below the strip', async ({ page }) => {
+      await startedMeeting(page);
+      await fillQueue(page, 15);
+      await page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').last().scrollIntoViewIfNeeded();
+      await expect(page.locator('[data-now-strip]')).toBeVisible();
+
+      // A Point of Order goes to the head of the queue, far above.
+      await entryButtons(page).getByRole('button', { name: 'Point of Order' }).click();
+      const input = page.getByLabel('Topic description');
+      await expect(input).toBeFocused();
+      const strip = page.locator('[data-now-strip]');
+      await expect
+        .poll(async () => {
+          const field = await box(input);
+          if ((await strip.count()) === 0) return true;
+          const stripBox = await box(strip);
+          return field.y >= stripBox.y + stripBox.height;
+        })
+        .toBe(true);
+    });
+
+    test('a toast sits above the entry buttons, the dock, and the tab bar', async ({ page }) => {
+      await startedMeeting(page);
+      // A restore too big to send in one message is refused with a toast
+      // before anything is sent, leaving the chair on the Queue tab.
+      const menu = await openChairActions(page);
+      await menu.getByRole('menuitem', { name: 'Restore Queue' }).click();
+      await page.getByLabel(/Paste queue items/).fill(`New Topic: ${'a'.repeat(70_000)}`);
+      await page.getByRole('button', { name: 'Add to Queue' }).click();
+
+      const toast = page.getByRole('alert').filter({ hasText: 'There is too much to restore at once' });
+      await expect(toast).toBeVisible();
+      await expect
+        .poll(async () => {
+          const rect = await box(toast);
+          return rect.y + rect.height;
+        })
+        .toBeLessThanOrEqual((await box(entryButtons(page))).y);
+    });
+  });
+
+  test.describe('7C: agenda rows that fit', () => {
+    test.beforeEach(async ({ page }) => {
+      await createMeeting(page);
+      await addSession(page, 'Morning session: proposals seeking stage advancement', 60);
+      await addAgendaItem(page, 'Iterator helpers for Stage 4', 'admin', 30);
+      await addAgendaItem(page, 'Pattern matching');
+    });
+
+    test('a long session name wraps, with the time left and the bar beneath it', async ({ page }) => {
+      const session = agendaRows(page).first();
+      const name = session.getByText('Morning session: proposals seeking stage advancement');
+      const status = session.getByText(/remaining/);
+      const nameBox = await box(name);
+      // Wrapped onto a second line, rather than truncated.
+      expect(nameBox.height).toBeGreaterThan(30);
+      expect((await box(status)).y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height - 1);
+    });
+
+    test('items aren’t indented, have no drag handles, and show their presenters beneath their names', async ({
+      page,
+    }) => {
+      await expect(page.getByLabel(/^Drag to reorder/)).toHaveCount(0);
+      const session = await box(agendaRows(page).first());
+      const item = agendaRows(page).nth(1);
+      expect((await box(item)).x).toBeCloseTo(session.x, 0);
+      const name = await box(item.getByText('Iterator helpers for Stage 4'));
+      const estimate = await box(item.getByText('30m'));
+      expect(estimate.y).toBeGreaterThanOrEqual(name.y + name.height - 1);
+    });
+
+    test('Move to… reorders a row', async ({ page }) => {
+      await chooseMenuAction(page, 'Actions for Pattern matching', 'Move to…');
+      const dialog = page.getByRole('dialog', { name: 'Move Pattern matching' });
+      await dialog.getByLabel('Position').selectOption({ label: 'At the start' });
+      await dialog.getByRole('button', { name: 'Move' }).click();
+      await expect(agendaRows(page).first()).toContainText('Pattern matching');
+    });
+  });
+});
+
+test.describe('Phone layout at 360px', () => {
+  test.use({ viewport: { width: 360, height: 780 } });
+
+  test('a chair’s entry buttons and dock each fit one row, with nothing overflowing', async ({ page }) => {
+    await startedMeeting(page);
+    await fillQueue(page, 2);
+    await expectOneRow(entryButtons(page));
+    await expectOneRow(chairDock(page));
+    await expectNoSidewaysOverflow(page);
+
+    // "Closed" takes room from Next Speaker's preview, not from the row.
+    const menu = await openChairActions(page);
+    await menu.getByRole('menuitem', { name: 'Close Queue' }).click();
+    await expect(chairActions(page)).toHaveText('Closed');
+    await expectOneRow(chairDock(page));
+    await expectNoSidewaysOverflow(page);
+  });
+});

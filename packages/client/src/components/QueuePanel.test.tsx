@@ -25,6 +25,7 @@ import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import { makeMeeting as buildMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
+import { matchPhone } from '../test/matchPhone.js';
 
 const chairUser: User = {
   provider: 'github',
@@ -2399,5 +2400,207 @@ describe('QueuePanel chair dock', () => {
     expect(item('Copy Queue')).toHaveAttribute('title', 'The queue is empty');
     expect(item('Restore Queue')).toBeDisabled();
     expect(item('Restore Queue')).toHaveAttribute('title', 'The meeting has not started');
+  });
+});
+
+describe('QueuePanel on a phone', () => {
+  let restorePhone: (() => void) | undefined;
+  afterEach(() => {
+    restorePhone?.();
+    restorePhone = undefined;
+    vi.unstubAllGlobals();
+  });
+
+  const bobsTopic: QueueEntry = { id: 'q1', type: 'topic', topic: 'Bob’s point', userId: 'github:bob' };
+
+  /** A meeting under way, Bob speaking on item 1 with an entry of his queued, and maybe a poll. */
+  const running = (overrides: Partial<MeetingState> = {}): MeetingState =>
+    makeMeeting({
+      users: { 'github:alice': chairUser, 'github:bob': otherUser },
+      chairIds: ['github:alice'],
+      agenda: [{ kind: 'item', id: '1', name: 'Iterator helpers', presenterIds: ['github:alice'] }],
+      current: currentOf({
+        agendaItemId: '1',
+        startedAt: TEST_TIME,
+        agendaItemStartTime: TEST_TIME,
+        speaker: speakerOf({ ...bobsTopic, id: 's1', topic: 'Opening remarks' }),
+      }),
+      queue: queueOf({ q1: bobsTopic }, ['q1']),
+      ...overrides,
+    });
+
+  const runningPoll = {
+    options: [
+      { id: 'yes', emoji: '👍', label: 'Yes' },
+      { id: 'no', emoji: '👎', label: 'No' },
+    ],
+    reactions: [],
+    startTime: TEST_TIME,
+    startChairId: 'github:alice' as UserKey,
+    multiSelect: true,
+  };
+
+  /** The Queue tab for `meeting` as `user` sees it, presented on a projector if `presenting`. */
+  const scene = (
+    meeting: MeetingState,
+    user: User,
+    { onAddEntry = vi.fn(), presenting = false }: { onAddEntry?: () => void; presenting?: boolean } = {},
+  ) => (
+    <TestMeetingProvider meeting={meeting} user={user}>
+      <PreferencesProvider>
+        <SocketContext value={null}>
+          <QueuePanel
+            presenting={presenting}
+            autoEditEntryId={null}
+            onAddEntry={onAddEntry}
+            onSavedTopic={() => {}}
+            onAutoEditConsumed={() => {}}
+          />
+        </SocketContext>
+      </PreferencesProvider>
+    </TestMeetingProvider>
+  );
+
+  const follows = (earlier: Element, later: Element) =>
+    Boolean(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it('docks the entry buttons at the foot of the tab, between the poll’s bar and the chair dock', () => {
+    restorePhone = matchPhone(true);
+    render(scene(running({ poll: runningPoll }), chairUser));
+
+    const queue = screen.getByRole('region', { name: 'Speaker Queue' });
+    const pollBar = screen.getByRole('region', { name: 'Poll' });
+    const entries = screen.getByRole('group', { name: 'Queue entry types' });
+    const dock = screen.getByRole('region', { name: 'Chair controls' });
+    expect(follows(queue, pollBar)).toBe(true);
+    expect(follows(pollBar, entries)).toBe(true);
+    expect(follows(entries, dock)).toBe(true);
+    // Docked: one row, its labels shortened, and no compact dock's Queue menu.
+    expect(within(entries).getByRole('button', { name: 'New Topic' })).toHaveTextContent(/^Topic$/);
+    expect(within(dock).getByRole('button', { name: /^Chair actions/ })).toBeInTheDocument();
+    expect(within(dock).queryByRole('button', { name: 'Queue: open' })).not.toBeInTheDocument();
+  });
+
+  it('docks the entry buttons for participants too', () => {
+    restorePhone = matchPhone(true);
+    render(scene(running(), otherUser));
+    const entries = screen.getByRole('group', { name: 'Queue entry types' });
+    expect(follows(screen.getByRole('region', { name: 'Speaker Queue' }), entries)).toBe(true);
+    expect(screen.queryByRole('region', { name: 'Chair controls' })).not.toBeInTheDocument();
+  });
+
+  it('leaves the docked entry buttons and the chair dock out of presentation mode', () => {
+    restorePhone = matchPhone(true);
+    render(scene(running(), chairUser, { presenting: true }));
+    expect(screen.queryByRole('group', { name: 'Queue entry types' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Chair controls' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the entry buttons above the queue on a wider screen', () => {
+    render(scene(running(), chairUser));
+    const entries = screen.getByRole('group', { name: 'Queue entry types' });
+    expect(follows(entries, screen.getByRole('region', { name: 'Speaker Queue' }))).toBe(true);
+    expect(within(entries).getByRole('button', { name: 'New Topic' })).toHaveTextContent(/^New Topic/);
+  });
+
+  it('holds the docked entry buttons with the rest of the tab while the layout shifts', () => {
+    vi.useFakeTimers();
+    restorePhone = matchPhone(true);
+    const onAddEntry = vi.fn();
+    const request = {
+      id: 'r1',
+      requesterId: 'github:bob',
+      multiSelect: true,
+      options: [
+        { id: 'a', emoji: '👍', label: 'Yes' },
+        { id: 'b', emoji: '👎', label: 'No' },
+      ],
+      requestedAt: TEST_TIME,
+    };
+    const { rerender } = render(scene(running(), chairUser, { onAddEntry }));
+    rerender(scene(running({ pollRequests: [request] }), chairUser, { onAddEntry }));
+
+    const panel = screen.getByRole('tabpanel', { name: 'Queue' });
+    const topic = screen.getByRole('button', { name: 'New Topic' });
+    expect(topic.closest('[data-interaction-locked]')).toBe(panel);
+    fireEvent.click(topic);
+    expect(onAddEntry).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    fireEvent.click(topic);
+    expect(onAddEntry).toHaveBeenCalledWith('topic');
+  });
+
+  describe('the now strip', () => {
+    /** The IntersectionObserver callbacks made, to report the now card's position with. */
+    let callbacks: IntersectionObserverCallback[];
+
+    function stubIntersectionObserver() {
+      callbacks = [];
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          constructor(callback: IntersectionObserverCallback) {
+            callbacks.push(callback);
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+    }
+
+    /** Report the now card as scrolled out of view above, or back in view. */
+    function scrollCard(outOfView: boolean) {
+      act(() => {
+        for (const callback of callbacks) {
+          callback(
+            [
+              {
+                isIntersecting: !outOfView,
+                boundingClientRect: { bottom: outOfView ? -100 : 300 } as DOMRectReadOnly,
+                rootBounds: { top: 0 } as DOMRectReadOnly,
+              } as IntersectionObserverEntry,
+            ],
+            {} as IntersectionObserver,
+          );
+        }
+      });
+    }
+
+    const strip = () => document.querySelector('[data-now-strip]');
+
+    it('shows a strip of what is happening now, hidden from assistive technology, once the card scrolls away', () => {
+      stubIntersectionObserver();
+      restorePhone = matchPhone(true);
+      render(scene(running(), otherUser));
+      expect(strip()).toBeNull();
+
+      scrollCard(true);
+      expect(strip()).toHaveAttribute('aria-hidden', 'true');
+      expect(strip()).toHaveTextContent('Bob (Corp)');
+      expect(strip()).toHaveTextContent('Opening remarks');
+      expect(strip()).toHaveTextContent('Iterator helpers');
+      expect(strip()!.querySelector('button, a, [tabindex]')).toBeNull();
+
+      scrollCard(false);
+      expect(strip()).toBeNull();
+    });
+
+    it('is never shown on a wider screen', () => {
+      stubIntersectionObserver();
+      render(scene(running(), otherUser));
+      expect(callbacks).toHaveLength(0);
+      expect(strip()).toBeNull();
+    });
+
+    it('is never shown in presentation mode', () => {
+      stubIntersectionObserver();
+      restorePhone = matchPhone(true);
+      render(scene(running(), otherUser, { presenting: true }));
+      expect(callbacks).toHaveLength(0);
+      expect(strip()).toBeNull();
+    });
   });
 });

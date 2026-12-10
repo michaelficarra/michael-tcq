@@ -94,7 +94,8 @@ interface UserNameProps {
 /**
  * A user's display name, followed by their premium mark and organisation:
  * the part of `UserBadge` beside the avatar. Used on its own where the
- * avatar is drawn apart from the name, as in the now card's speaker hero.
+ * avatar is drawn apart from the name, as in the now card's speaker hero and
+ * the now strip.
  */
 export function UserName({ user, markSize = 20, className = '', organisationClassName = '' }: UserNameProps) {
   if (!user) {
@@ -151,13 +152,18 @@ interface UserBadgeProps {
   size?: ImageSize;
   /** Additional CSS classes for the wrapper. */
   className?: string;
+  /**
+   * Additional CSS classes for the name, premium mark, and organisation beside
+   * the avatar, as when `sr-only` leaves the avatar to stand for the user.
+   */
+  nameClassName?: string;
 }
 
-export function UserBadge({ user, size = 20, className = '' }: UserBadgeProps) {
+export function UserBadge({ user, size = 20, className = '', nameClassName = '' }: UserBadgeProps) {
   return (
     <span className={`inline-flex items-center align-middle gap-1.5 ${className}`}>
       <UserAvatar user={user} size={size} />
-      <UserName user={user} markSize={size} />
+      <UserName user={user} markSize={size} className={nameClassName} />
     </span>
   );
 }

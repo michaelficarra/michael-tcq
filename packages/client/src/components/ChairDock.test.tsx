@@ -1,0 +1,211 @@
+/**
+ * The chair dock's compact layout, for a phone. The full dock is covered
+ * through QueuePanel, which renders it (QueuePanel.test.tsx); the compact one
+ * is rendered here directly, so each test can set the props QueuePanel
+ * derives from the meeting.
+ */
+
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
+import type { MeetingState, QueueEntry, User } from '@tcq/shared';
+import { asUserKey } from '@tcq/shared';
+import { ChairDock } from './ChairDock.js';
+import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
+import { PreferencesProvider } from '../contexts/PreferencesContext.js';
+import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
+import { makeMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
+
+const chair: User = {
+  provider: 'github',
+  accountId: 'alice',
+  handle: 'alice',
+  name: 'Alice',
+  organisation: 'ACME',
+  avatarUrl: 'https://github.com/alice.png?size=80',
+};
+const bob: User = { ...chair, accountId: 'bob', handle: 'bob', name: 'Bob', organisation: '' };
+
+function bobsEntry(id: string): QueueEntry {
+  return { id, type: 'topic', topic: `Topic ${id}`, userId: asUserKey('github:bob') };
+}
+
+/** A meeting under way, with `entries` queued. */
+function meetingWith(entries: QueueEntry[] = [], overrides: Partial<MeetingState> = {}): MeetingState {
+  return makeMeeting(
+    {
+      current: RUNNING_CURRENT,
+      queue: {
+        entries: Object.fromEntries(entries.map((entry) => [entry.id, entry])),
+        orderedIds: entries.map((entry) => entry.id),
+        closed: false,
+      },
+      ...overrides,
+    },
+    {
+      users: { 'github:alice': chair, 'github:bob': bob },
+      chairIds: [asUserKey('github:alice')],
+      agenda: [{ kind: 'item', id: 'item-1', name: 'First', presenterIds: [] }],
+    },
+  );
+}
+
+interface DockOptions {
+  advance?: { label: string; primary: boolean; onClick: () => void } | null;
+  onCreatePoll?: (() => void) | null;
+  onNextSpeaker?: () => void;
+  onOpenRestore?: () => void;
+  socket?: TypedSocket | null;
+}
+
+function renderDock(meeting: MeetingState, options: DockOptions = {}) {
+  const props = {
+    onNextSpeaker: options.onNextSpeaker ?? vi.fn(),
+    advance:
+      options.advance === undefined ? { label: 'Next Agenda Item', primary: false, onClick: vi.fn() } : options.advance,
+    onCreatePoll: options.onCreatePoll === undefined ? vi.fn() : options.onCreatePoll,
+    onOpenRestore: options.onOpenRestore ?? vi.fn(),
+  };
+  render(
+    <TestMeetingProvider meeting={meeting} user={chair}>
+      <PreferencesProvider>
+        <SocketContext value={options.socket ?? null}>
+          <ChairDock {...props} nextSpeakerDisabled={false} getQueueText={() => 'New Topic: Topic q1 (bob)'} compact />
+        </SocketContext>
+      </PreferencesProvider>
+    </TestMeetingProvider>,
+  );
+  return props;
+}
+
+const dock = () => screen.getByRole('region', { name: 'Chair controls' });
+const chairActions = () => within(dock()).getByRole('button', { name: /^Chair actions/ });
+
+function openChairActions() {
+  fireEvent.click(chairActions());
+  return screen.getByRole('menu', { name: 'Chair actions' });
+}
+
+const itemNames = (menu: HTMLElement) =>
+  within(menu)
+    .getAllByRole('menuitem')
+    .map((item) => item.textContent);
+
+afterEach(() => {
+  localStorage.removeItem('tcq-keyboard-shortcuts-enabled');
+});
+
+describe('ChairDock — compact', () => {
+  it('is one button for the main action and one for the rest', () => {
+    renderDock(meetingWith([bobsEntry('q1')]));
+    const buttons = within(dock()).getAllByRole('button');
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]).toHaveAccessibleName('Next Speaker');
+    expect(buttons[1]).toHaveAccessibleName('Chair actions');
+  });
+
+  it('shows whom Next Speaker will call inside the button, as its description', () => {
+    const { onNextSpeaker } = renderDock(meetingWith([bobsEntry('q1')]));
+    const nextSpeaker = within(dock()).getByRole('button', { name: 'Next Speaker' });
+    expect(nextSpeaker).toHaveTextContent(/^Next Speaker.*Bob$/);
+    expect(nextSpeaker).toHaveAccessibleDescription('Up next: Bob');
+
+    fireEvent.click(nextSpeaker);
+    expect(onNextSpeaker).toHaveBeenCalledTimes(1);
+  });
+
+  it('says why Next Speaker has nothing to do', () => {
+    renderDock(meetingWith());
+    const nextSpeaker = within(dock()).getByRole('button', { name: 'Next Speaker' });
+    expect(nextSpeaker).toBeDisabled();
+    expect(nextSpeaker).toHaveAccessibleDescription('The queue is empty');
+  });
+
+  it('keeps the s shortcut, without showing its key', () => {
+    renderDock(meetingWith([bobsEntry('q1')]));
+    const nextSpeaker = within(dock()).getByRole('button', { name: 'Next Speaker' });
+    expect(nextSpeaker).toHaveAttribute('aria-keyshortcuts', 's');
+    expect(dock().querySelector('kbd')).toBeNull();
+  });
+
+  it('holds the agenda step, Create Poll, and the queue’s actions under Chair actions', () => {
+    const { advance, onCreatePoll } = renderDock(meetingWith([bobsEntry('q1')]));
+    const menu = openChairActions();
+    expect(itemNames(menu)).toEqual(['Next Agenda Item', 'Create Poll', 'Close Queue', 'Copy Queue', 'Restore Queue']);
+    expect(within(menu).getByRole('separator')).toBeInTheDocument();
+
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Next Agenda Item' }));
+    expect(advance!.onClick).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(chairActions()).toHaveFocus();
+
+    fireEvent.click(within(openChairActions()).getByRole('menuitem', { name: 'Create Poll' }));
+    expect(onCreatePoll).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves out what the dock would leave out', () => {
+    renderDock(meetingWith(), { advance: null, onCreatePoll: null });
+    expect(itemNames(openChairActions())).toEqual(['Close Queue', 'Copy Queue', 'Restore Queue']);
+  });
+
+  it('makes Start Meeting the main action before the meeting starts, moving Next Speaker into the menu', () => {
+    const onClick = vi.fn();
+    renderDock(makeMeeting({}, { users: { 'github:alice': chair }, chairIds: [asUserKey('github:alice')] }), {
+      advance: { label: 'Start Meeting', primary: true, onClick },
+      onCreatePoll: null,
+    });
+    const start = within(dock()).getByRole('button', { name: 'Start Meeting' });
+    expect(within(dock()).queryByRole('button', { name: 'Next Speaker' })).not.toBeInTheDocument();
+    fireEvent.click(start);
+    expect(onClick).toHaveBeenCalledTimes(1);
+
+    const menu = openChairActions();
+    expect(itemNames(menu)).toEqual(['Next Speaker', 'Close Queue', 'Copy Queue', 'Restore Queue']);
+    const nextSpeaker = within(menu).getByRole('menuitem', { name: 'Next Speaker' });
+    expect(nextSpeaker).toBeDisabled();
+    expect(nextSpeaker).toHaveAttribute('title', 'The queue is empty');
+  });
+
+  it('shows "Closed" on the button while the queue is closed, and reopens it from the menu', () => {
+    const emit = vi.fn();
+    const meeting = meetingWith();
+    renderDock(
+      { ...meeting, queue: { ...meeting.queue, closed: true } },
+      { socket: { emit } as unknown as TypedSocket },
+    );
+    const button = chairActions();
+    expect(button).toHaveTextContent('Closed');
+    expect(button).toHaveAccessibleName('Chair actions, queue closed');
+
+    fireEvent.click(within(openChairActions()).getByRole('menuitem', { name: 'Open Queue' }));
+    expect(emit).toHaveBeenCalledWith('queue:setClosed', { closed: false });
+  });
+
+  it('says nothing of the queue’s state while the meeting isn’t running', () => {
+    renderDock(makeMeeting({}, { users: { 'github:alice': chair }, chairIds: [asUserKey('github:alice')] }), {
+      advance: null,
+      onCreatePoll: null,
+    });
+    expect(chairActions()).toHaveAccessibleName('Chair actions');
+    expect(chairActions()).toHaveTextContent(/^$/);
+  });
+
+  it('copies the queue, confirming above the button', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    renderDock(meetingWith([bobsEntry('q1')]));
+
+    const menu = openChairActions();
+    await act(async () => {
+      fireEvent.click(within(menu).getByRole('menuitem', { name: 'Copy Queue' }));
+    });
+    expect(writeText).toHaveBeenCalledWith('New Topic: Topic q1 (bob)');
+    expect(screen.getByText('Copied').closest('[popover]')).toHaveAttribute('role', 'status');
+  });
+
+  it('opens the restore panel from the menu', () => {
+    const { onOpenRestore } = renderDock(meetingWith());
+    fireEvent.click(within(openChairActions()).getByRole('menuitem', { name: 'Restore Queue' }));
+    expect(onOpenRestore).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+});

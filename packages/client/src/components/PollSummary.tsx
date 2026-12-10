@@ -81,7 +81,7 @@ export function PollBar({ onShow }: PollSummaryProps) {
       aria-label="Poll"
       {...swipe}
       className="relative touch-none border-t border-stone-200 bg-white px-4 pt-1.5 pb-2.5 select-none
-                 shadow-[0_-4px_6px_-2px_rgb(0_0_0/0.06)] sm:hidden dark:border-stone-700 dark:bg-stone-900"
+                 sm:hidden dark:border-stone-700 dark:bg-stone-900"
     >
       <SheetHandle />
       <div className="mt-1.5 flex items-center gap-2">

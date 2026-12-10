@@ -27,13 +27,7 @@
  */
 
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
-
-/**
- * Matches the viewports on which the running poll is a sheet: narrower than
- * Tailwind's `sm` breakpoint (40rem), which the phone layout's `sm:` and
- * `max-sm:` classes and the `.tcq-sheet` media query in index.css also use.
- */
-export const PHONE_MEDIA_QUERY = '(width < 40rem)';
+import { PHONE_MEDIA_QUERY } from './usePhoneLayout.js';
 
 /** How far, in CSS pixels, a swipe must travel to count. */
 export const SWIPE_THRESHOLD_PX = 64;

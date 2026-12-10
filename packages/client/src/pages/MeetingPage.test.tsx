@@ -7,6 +7,7 @@ import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import type { TypedSocket } from '../contexts/SocketContext.js';
 import { ToastProvider } from '../contexts/ToastContext.js';
 import { createMockSocket } from '../test/mockSocket.js';
+import { matchPhone } from '../test/matchPhone.js';
 
 // -- Mocks --
 
@@ -257,6 +258,105 @@ describe('MeetingPage loading → loaded transition', () => {
     expect(screen.getByText('Loading meeting…')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+
+    mockMeetingState.meeting = makeMeeting();
+    rerender(meetingPageTree(''));
+    expect(screen.getByRole('tabpanel', { name: 'Queue' })).toBeInTheDocument();
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+  });
+});
+
+describe('MeetingPage sharing', () => {
+  it('opens the Invite people dialog from Share in the menu', () => {
+    mockMeetingState.meeting = makeMeeting({ title: 'TC39 plenary' });
+    renderMeetingPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Share' }));
+
+    expect(screen.getByRole('dialog', { name: 'Invite people' })).toHaveAttribute('open');
+    expect(screen.getByLabelText('Meeting link')).toHaveValue(`${window.location.origin}/meeting/test-meeting`);
+  });
+
+  it('offers no Share while the meeting is still loading', () => {
+    mockMeetingState.meeting = null;
+    renderMeetingPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    expect(screen.queryByRole('menuitem', { name: 'Share' })).not.toBeInTheDocument();
+  });
+});
+
+describe('MeetingPage on a wider screen', () => {
+  it('keeps the meeting views in the top bar, with no bar along the bottom', () => {
+    renderMeetingPage();
+    const topBar = screen.getByRole('navigation', { name: 'Main navigation' });
+    expect(within(topBar).getByRole('tab', { name: 'Help' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Meeting sections' })).not.toBeInTheDocument();
+  });
+});
+
+describe('MeetingPage on a phone', () => {
+  let restorePhone: () => void;
+  beforeEach(() => {
+    restorePhone = matchPhone(true);
+  });
+  afterEach(() => {
+    restorePhone();
+  });
+
+  it('moves the meeting views from the top bar to a tab bar along the bottom', () => {
+    renderMeetingPage();
+    const topBar = screen.getByRole('navigation', { name: 'Main navigation' });
+    expect(within(topBar).queryByRole('tablist')).not.toBeInTheDocument();
+    const bottomBar = screen.getByRole('navigation', { name: 'Meeting sections' });
+    expect(within(bottomBar).getByRole('tab', { name: 'Queue' })).toHaveAttribute('aria-selected', 'true');
+    // After the page's content, so it sits along the bottom.
+    expect(screen.getByRole('main').compareDocumentPosition(bottomBar)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('switches tab from the bottom bar, updating the hash', () => {
+    renderMeetingPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'Agenda' }));
+    expect(window.location.hash).toBe('#agenda');
+    expect(screen.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('opens the Invite people dialog from Share under More', () => {
+    renderMeetingPage();
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Share' }));
+    expect(screen.getByRole('dialog', { name: 'Invite people' })).toHaveAttribute('open');
+  });
+
+  it('opens Help from More, and marks More while it is open', () => {
+    renderMeetingPage();
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Help' }));
+    expect(window.location.hash).toBe('#help');
+    expect(screen.getByRole('tabpanel', { name: 'Help' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'More' })).toHaveAttribute('data-active');
+  });
+
+  it('marks More when the 4 key opens Help', () => {
+    renderMeetingPage();
+    act(() => {
+      fireEvent.keyDown(document, { key: '4' });
+    });
+    expect(screen.getByRole('button', { name: 'More' })).toHaveAttribute('data-active');
+  });
+
+  it('hides the bottom bar in presentation mode', () => {
+    renderMeetingPage();
+    act(() => {
+      fireEvent.keyDown(document, { key: 'f' });
+    });
+    expect(screen.queryByRole('navigation', { name: 'Meeting sections' })).not.toBeInTheDocument();
+  });
+
+  it('keeps More open when the meeting finishes loading', () => {
+    mockMeetingState.meeting = null;
+    const { rerender } = renderMeetingPage();
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.getByRole('menu')).toBeInTheDocument();
 
     mockMeetingState.meeting = makeMeeting();

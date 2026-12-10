@@ -61,6 +61,7 @@ import {
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useToast } from '../contexts/ToastContext.js';
+import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { serializeAgenda } from '../lib/agendaExport.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { computeContainment, computePastSessions } from '../lib/containment.js';
@@ -133,6 +134,9 @@ export function AgendaPanel({ hidden = false }: { hidden?: boolean } = {}) {
   const dispatch = useMeetingDispatch();
   const isChair = useIsChair();
   const socket = useSocket();
+  // A phone has no room for drag handles, and a drag there would fight the
+  // page's scrolling, so rows are moved with Move to… instead.
+  const reorderable = !usePhoneLayout();
   const [insertion, setInsertion] = useState<Insertion | null>(null);
   // The entry the Move dialog is open for.
   const [movingId, setMovingId] = useState<string | null>(null);
@@ -232,7 +236,7 @@ export function AgendaPanel({ hidden = false }: { hidden?: boolean } = {}) {
   // the inner content avoids re-rendering the whole panel on every state
   // broadcast for tabs the user isn't looking at.
   if (hidden || !meeting) {
-    return <div id="panel-agenda" role="tabpanel" aria-label="Agenda" hidden={hidden} className="p-6" />;
+    return <div id="panel-agenda" role="tabpanel" aria-label="Agenda" hidden={hidden} className="p-4 sm:p-6" />;
   }
 
   // The Move dialog closes if another chair deletes its entry.
@@ -326,7 +330,7 @@ export function AgendaPanel({ hidden = false }: { hidden?: boolean } = {}) {
       <li
         key="insert-form"
         className={`my-1 rounded border-l-4 border-teal-500 bg-white dark:bg-stone-900 pl-3 pr-2 py-2 ${
-          joinsRun ? 'ml-4 md:ml-6' : ''
+          joinsRun ? 'sm:ml-4 md:ml-6' : ''
         }`}
       >
         {insertion.kind === 'item' ? (
@@ -347,6 +351,7 @@ export function AgendaPanel({ hidden = false }: { hidden?: boolean } = {}) {
           key={entry.id}
           session={entry}
           isChair={isChair}
+          reorderable={reorderable}
           runTotal={containment.runTotal.get(entry.id) ?? 0}
           runItems={runItems}
           // Containment's fitting items are a prefix of the run.
@@ -386,6 +391,7 @@ export function AgendaPanel({ hidden = false }: { hidden?: boolean } = {}) {
           index={index}
           displayNumber={itemNumbers.get(entry.id) ?? 0}
           isChair={isChair}
+          reorderable={reorderable}
           isOwnItem={!!user && entry.presenterIds.includes(userKey(user))}
           isPast={isPastFinal || index < currentIndex}
           isCurrent={index === currentIndex}
@@ -404,7 +410,7 @@ export function AgendaPanel({ hidden = false }: { hidden?: boolean } = {}) {
   pushInsertionAt(undefined);
 
   return (
-    <div id="panel-agenda" role="tabpanel" aria-label="Agenda" className="p-6">
+    <div id="panel-agenda" role="tabpanel" aria-label="Agenda" className="p-4 sm:p-6">
       {/* Export shares the chairs' row, as the Log's shares its heading's. */}
       <div className="mb-4 flex items-center justify-between gap-4">
         <ChairsSection />
@@ -565,6 +571,11 @@ interface SortableAgendaItemProps {
    */
   isIndented: boolean;
   /**
+   * Whether a chair can drag the row to reorder it: not on a phone, where
+   * Move to… in its ⋯ menu does instead.
+   */
+  reorderable: boolean;
+  /**
    * True when this item sits in the overflow tail of a session that isn't
    * past; its duration is drawn in red.
    */
@@ -592,6 +603,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
   isPast,
   isCurrent,
   isIndented,
+  reorderable,
   pastCapacity,
   currentItemStartedAt,
   agendaFull,
@@ -616,7 +628,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
     // and the in-progress form state survives because the component is keyed
     // by item.id in the parent list, so React keeps the instance across the
     // reorder.
-    disabled: !isChair,
+    disabled: !isChair || !reorderable,
   });
 
   const style = {
@@ -630,16 +642,17 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
   // Shared drag handle used in both display and editing modes. Mirrors the
   // queue's ⠿ handle (QueuePanel's SortableQueueEntry), but with a fixed
   // ns-resize cursor — agenda items have no per-direction restriction logic.
-  const dragHandle = isChair ? (
-    <span
-      className="text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300 cursor-ns-resize select-none text-sm leading-none presentation-hidden"
-      aria-label={`Drag to reorder item ${displayNumber}`}
-      {...attributes}
-      {...listeners}
-    >
-      ⠿
-    </span>
-  ) : null;
+  const dragHandle =
+    isChair && reorderable ? (
+      <span
+        className="text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300 cursor-ns-resize select-none text-sm leading-none presentation-hidden"
+        aria-label={`Drag to reorder item ${displayNumber}`}
+        {...attributes}
+        {...listeners}
+      >
+        ⠿
+      </span>
+    ) : null;
 
   /** Open the inline edit form, pre-populated with current values. */
   function startEditing() {
@@ -690,7 +703,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
   // so the session visually "contains" them. Overflow items stay indented
   // alongside contained items; the boundary between them is signalled by
   // the auto-inserted overflow subsection header rendered above.
-  const containedClasses = isIndented ? 'ml-4 md:ml-6' : '';
+  const containedClasses = isIndented ? 'sm:ml-4 md:ml-6' : '';
   // Dedicated marker class on the current row. Used as the JS query hook
   // for the auto-scroll-into-view effect in AgendaPanel — kept separate
   // from the Tailwind utility classes so visual restyling can't break the
@@ -776,6 +789,8 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
       : 'bg-stone-200 text-stone-700 dark:bg-stone-700 dark:text-stone-200';
 
   // --- Display mode ---
+  const estimateMs = item.durationMs != null && item.durationMs > 0 ? item.durationMs : undefined;
+  const elapsedSince = isCurrent ? currentItemStartedAt : undefined;
   return (
     <li
       ref={setNodeRef}
@@ -800,32 +815,39 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
           {item.name}
         </InlineMarkdown>
 
-        {/* Presenter badges — one per presenter */}
-        {item.presenterIds.map((pid) => (
-          <UserBadge
-            key={pid}
-            user={meeting?.users[pid]}
-            size={16}
-            className="ml-2 text-sm text-stone-500 dark:text-stone-400"
-          />
-        ))}
+        {/* The presenters, the estimate, and the time elapsed: inline after
+            the name on wider screens, and on a phone a line of their own
+            beneath it, which they wrap within. */}
+        {(item.presenterIds.length > 0 || estimateMs !== undefined || elapsedSince !== undefined) && (
+          <span className="max-sm:mt-0.5 max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-0.5">
+            {/* Presenter badges — one per presenter */}
+            {item.presenterIds.map((pid) => (
+              <UserBadge
+                key={pid}
+                user={meeting?.users[pid]}
+                size={16}
+                className="sm:ml-2 text-sm text-stone-500 dark:text-stone-400"
+              />
+            ))}
 
-        {item.durationMs != null && item.durationMs > 0 && (
-          <span
-            className={`ml-2 inline-block rounded-full px-2 text-xs leading-5 font-medium tabular-nums align-middle ${durationPillColours}`}
-            title={durationDescription}
-            aria-label={`${durationKind}: ${formatShortDuration(roundToMinutes(item.durationMs))}${
-              pastCapacity ? ", past the session's capacity" : ''
-            }`}
-          >
-            {formatShortDuration(roundToMinutes(item.durationMs))}
+            {estimateMs !== undefined && (
+              <span
+                className={`sm:ml-2 inline-block rounded-full px-2 text-xs leading-5 font-medium tabular-nums align-middle ${durationPillColours}`}
+                title={durationDescription}
+                aria-label={`${durationKind}: ${formatShortDuration(roundToMinutes(estimateMs))}${
+                  pastCapacity ? ", past the session's capacity" : ''
+                }`}
+              >
+                {formatShortDuration(roundToMinutes(estimateMs))}
+              </span>
+            )}
+
+            {/* Live elapsed readout for the current row only. Mounted
+                conditionally so non-current rows don't subscribe to the
+                1-second clock. */}
+            {elapsedSince !== undefined && <CurrentItemElapsed startedAt={elapsedSince} />}
           </span>
         )}
-
-        {/* Live elapsed readout for the current row only. Mounted
-            conditionally so non-current rows don't subscribe to the
-            1-second clock. */}
-        {isCurrent && currentItemStartedAt && <CurrentItemElapsed startedAt={currentItemStartedAt} />}
 
         {/* Conclusion — only shown for past items that have one. Authored
             by the chair via the next-agenda confirmation dialog. */}
@@ -861,6 +883,11 @@ interface SortableSessionProps {
   session: Session;
   isChair: boolean;
   /**
+   * Whether a chair can drag the header to reorder it: not on a phone, where
+   * Move to… in its ⋯ menu does instead.
+   */
+  reorderable: boolean;
+  /**
    * Sum of durations across the full contiguous run that follows this
    * session, including items past capacity, in milliseconds.
    */
@@ -885,6 +912,7 @@ interface SortableSessionProps {
 const SortableSession = memo(function SortableSession({
   session,
   isChair,
+  reorderable,
   runTotal,
   runItems,
   containedCount,
@@ -901,9 +929,10 @@ const SortableSession = memo(function SortableSession({
   const [editName, setEditName] = useState('');
   const [editCapacity, setEditCapacity] = useState('');
 
+  const draggable = isChair && reorderable;
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: session.id,
-    disabled: !isChair || editing,
+    disabled: !draggable || editing,
   });
   // The whole row is the drag handle. Naming it the activator too means a
   // key pressed on a control inside it, such as its ⋯ menu, doesn't start
@@ -997,14 +1026,17 @@ const SortableSession = memo(function SortableSession({
       ref={setRowRef}
       style={style}
       className={`tcq-row ${baseClasses} ${isDragging ? 'opacity-50' : ''} ${
-        isChair ? 'cursor-grab active:cursor-grabbing' : ''
+        draggable ? 'cursor-grab active:cursor-grabbing' : ''
       }`}
-      aria-label={isChair ? `Drag to reorder session ${plainName}` : undefined}
-      {...(isChair ? { ...attributes, ...listeners } : {})}
+      aria-label={draggable ? `Drag to reorder session ${plainName}` : undefined}
+      {...(draggable ? { ...attributes, ...listeners } : {})}
     >
+      {/* On a phone, the name wraps beside the ⋯ menu rather than truncating,
+          and the time left takes a line of its own beneath them. */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
         <span
-          className="text-base font-bold uppercase tracking-wide text-stone-700 dark:text-stone-200 flex-1 min-w-0 truncate"
+          className="text-base font-bold uppercase tracking-wide text-stone-700 dark:text-stone-200 flex-1 min-w-0 truncate
+                     max-sm:whitespace-normal max-sm:break-words"
           title={plainName}
         >
           <InlineMarkdown>{session.name}</InlineMarkdown>
@@ -1015,16 +1047,16 @@ const SortableSession = memo(function SortableSession({
             capacity or, all in red, the time over it; the time the run
             takes follows from those two, and the bar shows it. */}
         {isPast ? (
-          <span className="text-sm tabular-nums text-stone-600 dark:text-stone-300">
+          <span className="text-sm tabular-nums text-stone-600 max-sm:order-last max-sm:basis-full dark:text-stone-300">
             {formatShortDuration(totalMinutes)} used
           </span>
         ) : overflowing ? (
-          <span className="text-sm tabular-nums text-red-700 dark:text-red-400">
+          <span className="text-sm tabular-nums text-red-700 max-sm:order-last max-sm:basis-full dark:text-red-400">
             <span className="font-semibold">{formatShortDuration(totalMinutes - session.capacity)} over</span>{' '}
             {formatShortDuration(session.capacity)}
           </span>
         ) : (
-          <span className="text-sm tabular-nums text-stone-600 dark:text-stone-300">
+          <span className="text-sm tabular-nums text-stone-600 max-sm:order-last max-sm:basis-full dark:text-stone-300">
             <span className="font-medium text-teal-700 dark:text-teal-400">
               {formatShortDuration(session.capacity - totalMinutes)} remaining
             </span>{' '}
@@ -1075,7 +1107,7 @@ function CurrentItemElapsed({ startedAt }: CurrentItemElapsedProps) {
   const elapsedMs = Math.max(0, now - new Date(startedAt).getTime());
   return (
     <span
-      className="ml-2 text-sm text-stone-700 dark:text-stone-200 align-middle tabular-nums"
+      className="sm:ml-2 text-sm text-stone-700 dark:text-stone-200 align-middle tabular-nums"
       title={`Started ${new Date(startedAt).toLocaleString(displayLocale())}`}
       aria-label={`Elapsed: ${formatElapsed(elapsedMs)}`}
     >
@@ -1104,7 +1136,7 @@ function OverflowHeader() {
       // Inline divider: ── overflow ──. Two flex-grown rules flank the
       // label so it reads as a section break that *belongs to* the items
       // below it, not as a heavy banner.
-      className="ml-4 md:ml-6 flex items-center gap-2 px-2"
+      className="sm:ml-4 md:ml-6 flex items-center gap-2 px-2"
     >
       <span aria-hidden="true" className="flex-1 border-t border-red-300 dark:border-red-900/60" />
       <span

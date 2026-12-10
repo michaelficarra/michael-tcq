@@ -1,0 +1,39 @@
+/**
+ * Whether an element has scrolled up out of view within a scroll container,
+ * found in it by `selector`. QueuePanel uses it on a phone to show the now
+ * strip (`NowStrip`) once the now card has scrolled away.
+ *
+ * `topInset` is how far, in CSS pixels, something overlaying the top of the
+ * container reaches down it, as the strip does; an element hidden under it
+ * counts as out of view, so the strip takes over from the card as the card
+ * slides under where the strip will be. An element out of view below the
+ * container doesn't count: it hasn't been scrolled past.
+ *
+ * It watches nothing while `root` is null, which turns it off, or while the
+ * container holds no match for `selector` when the root is set; nor without
+ * `IntersectionObserver`, as in jsdom.
+ */
+
+import { useEffect, useState } from 'react';
+
+export function useOutOfView(root: HTMLElement | null, selector: string, topInset = 0): boolean {
+  // Tagged with the root it was measured in, so that a root that goes, or
+  // changes, doesn't carry the last one's answer with it.
+  const [state, setState] = useState<{ root: HTMLElement; out: boolean } | null>(null);
+
+  useEffect(() => {
+    const target = root?.querySelector(selector);
+    if (!root || !target || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        const above = entry.rootBounds !== null && entry.boundingClientRect.bottom <= entry.rootBounds.top;
+        setState({ root, out: !entry.isIntersecting && above });
+      },
+      { root, rootMargin: `-${topInset}px 0px 0px 0px` },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [root, selector, topInset]);
+
+  return state !== null && state.root === root && state.out;
+}

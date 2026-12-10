@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // mobile-poll.png — a running poll on a phone, where it rises from the
 // bottom edge as a sheet no taller than about two thirds of the screen,
-// leaving the speaker in view above it. The narrow navigation bar, without
-// the meeting's title, shows above the now card.
+// leaving the speaker in view above it, below the phone's one-row
+// navigation bar.
 //
 // The viewport is a 390×844 phone with touch, so the page lays itself out
 // as it does on a phone: keycaps hidden, and the poll as a sheet rather

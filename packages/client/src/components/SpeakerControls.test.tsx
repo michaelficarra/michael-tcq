@@ -413,3 +413,67 @@ describe('SpeakerControls — saved topics dropdown', () => {
   // Playwright e2e suite (saved-topics.spec.ts) where a real browser drives
   // the platform light dismiss.
 });
+
+// ----- Docked, at the foot of the Queue tab on a phone -----
+
+function renderDocked(meeting: MeetingState, onAddEntry = vi.fn()) {
+  return {
+    onAddEntry,
+    ...render(
+      <TestMeetingProvider meeting={meeting} user={testUser}>
+        <PreferencesProvider>
+          <SpeakerControls onAddEntry={onAddEntry} onSavedTopic={vi.fn()} docked />
+        </PreferencesProvider>
+      </TestMeetingProvider>,
+    ),
+  };
+}
+
+describe('SpeakerControls — docked', () => {
+  it('keeps the group, its buttons’ names, and their order', () => {
+    renderDocked(makeMeeting());
+    const group = screen.getByRole('group', { name: 'Queue entry types' });
+    expect(
+      within(group)
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['New Topic', 'Reply', 'Clarifying Question', 'Saved topics', 'Point of Order']);
+  });
+
+  it('shortens the entry types’ labels to words within their names', () => {
+    renderDocked(makeMeeting());
+    expect(screen.getByRole('button', { name: 'New Topic' })).toHaveTextContent(/^Topic$/);
+    expect(screen.getByRole('button', { name: 'Reply' })).toHaveTextContent(/^Reply$/);
+    expect(screen.getByRole('button', { name: 'Clarifying Question' })).toHaveTextContent(/^Question$/);
+  });
+
+  it('shows Saved and Point of Order as icons, named by their tooltips', () => {
+    renderDocked(makeMeeting());
+    for (const name of ['Saved topics', 'Point of Order']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toHaveTextContent(/^$/);
+      expect(button).toHaveAttribute('title', name);
+    }
+  });
+
+  it('shows no key hints, though the keys still work', () => {
+    renderDocked(makeMeeting());
+    const group = screen.getByRole('group', { name: 'Queue entry types' });
+    expect(group.querySelector('kbd')).toBeNull();
+    expect(screen.getByRole('button', { name: 'New Topic' })).toHaveAttribute('aria-keyshortcuts', 'n');
+  });
+
+  it('adds an entry on click', () => {
+    const { onAddEntry } = renderDocked(makeMeeting());
+    fireEvent.click(screen.getByRole('button', { name: 'Clarifying Question' }));
+    expect(onAddEntry).toHaveBeenCalledWith('question');
+  });
+
+  it('disables what can’t be added, with the reason, as the row does', () => {
+    renderDocked(makeMeeting({ queue: { entries: {}, orderedIds: [], closed: true } }));
+    const topic = screen.getByRole('button', { name: 'New Topic' });
+    expect(topic).toBeDisabled();
+    expect(topic).toHaveAttribute('title', 'The queue is closed');
+    expect(screen.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
+  });
+});

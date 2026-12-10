@@ -20,10 +20,13 @@ import { useStaleVersionCheck } from '../hooks/useStaleVersionCheck.js';
 import { type Shortcut } from '../hooks/useKeyboardShortcuts.js';
 import { useMeetingNotifications } from '../hooks/useMeetingNotifications.js';
 import { useAdvanceAction } from '../hooks/useAdvanceAction.js';
+import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
+import { TABS, type Tab } from '../lib/meetingTabs.js';
 import { NEXT_SPEAKER_SHORTCUT_KEY, QUEUE_ENTRY_SHORTCUT_KEYS } from '../lib/shortcutKeys.js';
-import { NavBar, type Tab } from '../components/NavBar.js';
+import { NavBar } from '../components/NavBar.js';
+import { BottomTabBar } from '../components/BottomTabBar.js';
+import { ShareMeetingDialog } from '../components/ShareMeetingDialog.js';
 
-const TABS: readonly Tab[] = ['agenda', 'queue', 'log', 'help'];
 import { AgendaPanel } from '../components/AgendaPanel.js';
 import { QueuePanel } from '../components/QueuePanel.js';
 import { HelpPanel } from '../components/HelpPanel.js';
@@ -303,6 +306,10 @@ function MeetingPageInner() {
 
   // Presentation mode applies only once there is a meeting to present.
   const presenting = presentationMode && meeting !== null;
+  const phone = usePhoneLayout();
+  // Whether the Share dialog is open. The page owns it, rather than the menu
+  // that offers Share, as on a phone the menu is More in the bottom tab bar.
+  const [sharing, setSharing] = useState(false);
 
   // The error, loading, and loaded states differ only in what sits below the
   // NavBar, so they branch into `content` while the page shell around it —
@@ -377,12 +384,18 @@ function MeetingPageInner() {
     );
   }
 
+  // Share is offered, in the top bar's ≡ or the bottom bar's More, once there
+  // is a meeting to share.
+  const share = meeting ? () => setSharing(true) : undefined;
+
   return (
     <>
       <div className={`h-dvh flex flex-col bg-stone-50 dark:bg-stone-900 ${presenting ? 'presentation-mode' : ''}`}>
-        {/* Navigation and controls are hidden in presentation mode */}
-        {!presenting && <NavBar activeTab={activeTab} onTabChange={setActiveTab} />}
+        {/* Navigation and controls are hidden in presentation mode. On a
+            phone, the tabs and the ≡ menu move to a bar along the bottom. */}
+        {!presenting && <NavBar activeTab={activeTab} onTabChange={setActiveTab} onShare={share} compact={phone} />}
         {content}
+        {!presenting && phone && <BottomTabBar activeTab={activeTab} onTabChange={setActiveTab} onShare={share} />}
         {/* The nav carries the connection status; while it's hidden, the
             status moves to the bottom-right corner so a stale projector is
             noticeable: on the Queue tab, to the end of the presented queue
@@ -397,6 +410,14 @@ function MeetingPageInner() {
       {/* Registers the meeting shortcuts plus the app-wide General group, and
           renders the help dialogue. */}
       <KeyboardShortcuts pageShortcuts={shortcuts} isChair={isChair} />
+      {meeting && (
+        <ShareMeetingDialog
+          open={sharing}
+          meetingId={meeting.id}
+          title={meeting.title}
+          onClose={() => setSharing(false)}
+        />
+      )}
     </>
   );
 }

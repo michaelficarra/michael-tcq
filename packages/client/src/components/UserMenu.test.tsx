@@ -157,3 +157,17 @@ describe('UserMenu (logout hamburger dropdown)', () => {
     expect(hamburger).toHaveFocus();
   });
 });
+
+describe('UserMenu (compact, on a phone)', () => {
+  it('leaves out the hamburger, whose items the bottom tab bar holds', () => {
+    renderWithPrefs(<UserMenu onShare={() => {}} compact />);
+    expect(screen.queryByRole('button', { name: 'Open menu' })).not.toBeInTheDocument();
+  });
+
+  it('shows the user by their avatar, keeping the switcher button named by their name', () => {
+    renderWithPrefs(<UserMenu compact />);
+    expect(screen.getByText('Admin').closest('.sr-only')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /admin/i }));
+    expect(screen.getByRole('combobox')).toHaveValue('admin');
+  });
+});

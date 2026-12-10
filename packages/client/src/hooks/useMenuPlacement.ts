@@ -1,8 +1,9 @@
 /**
  * Places an open dropdown menu beside the button that opened it, inside the
  * window (see `menuPosition`). Used with {@link usePopover} by the
- * saved-topics menu, the queue entries' ⋯ menus, the chair dock's Queue menu,
- * `DropdownMenu`, and the home page's New meeting popover.
+ * saved-topics menu, the queue entries' ⋯ menus, the chair dock's menu (Queue,
+ * or Chair actions on a phone), the bottom tab bar's More, `DropdownMenu`,
+ * and the home page's New meeting popover.
  *
  * The menu's size is only known once it is laid out, and a closed popover
  * isn't, so this shows the popover itself (usePopover's own later

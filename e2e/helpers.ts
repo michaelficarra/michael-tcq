@@ -64,7 +64,9 @@ export async function createMeeting(page: Page, { title = 'E2E plenary' }: { tit
  * connects.
  */
 export async function switchUser(page: Page, username: string) {
-  const nav = page.getByRole('navigation');
+  // The page's top bar. On a phone, a meeting's bottom tab bar is a second
+  // navigation landmark, holding buttons of its own.
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
   // The dev user-switcher input is now a `UserCombobox` (role=combobox)
   // rather than a plain text input, so we locate it by combobox role.
   const userMenu = nav.getByRole('combobox');
@@ -302,6 +304,20 @@ export async function addQueueEntry(
 /** The chair dock, where every chair action on the Queue tab lives. */
 export function chairDock(page: Page): Locator {
   return page.getByRole('region', { name: 'Chair controls' });
+}
+
+/**
+ * Take a chair action that the dock shows as a button of its own on wider
+ * screens and, on a phone, holds in its ⋯ menu, Chair actions.
+ */
+export async function chooseChairAction(page: Page, name: 'Next Agenda Item' | 'Conclude meeting' | 'Create Poll') {
+  const chairActions = chairDock(page).getByRole('button', { name: /^Chair actions/ });
+  if (await chairActions.isVisible()) {
+    await chairActions.click();
+    await page.getByRole('menu', { name: 'Chair actions' }).getByRole('menuitem', { name }).click();
+  } else {
+    await chairDock(page).getByRole('button', { name }).click();
+  }
 }
 
 /**

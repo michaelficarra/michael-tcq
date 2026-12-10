@@ -18,10 +18,13 @@
  * audible to screen readers, mirroring the toast convention in ToastRegion.
  */
 
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefCallback } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefCallback } from 'react';
 
 /** How long the confirmation stays up before it disappears, in ms. */
 const CONFIRM_DURATION_MS = 1500;
+
+/** How close, in CSS pixels, the confirmation may come to the window's sides. */
+const VIEWPORT_MARGIN_PX = 8;
 
 /**
  * Which side of its anchor the confirmation appears on. Above suits most
@@ -59,20 +62,39 @@ export function useCopyConfirmation(placement: CopyConfirmationPlacement = 'abov
 
   // Track the popover node as state via a callback ref, so the showPopover
   // effect runs once the element actually mounts — the same callback-ref →
-  // state → effect dance as usePopover / ToastItem.
+  // state → effect dance as usePopover / ToastItem. The same node is kept in
+  // a ref too, through which the effect adjusts its style, as state mustn't
+  // be written to.
   const [popoverEl, setPopoverEl] = useState<HTMLElement | null>(null);
-  const popoverRef = useCallback<RefCallback<HTMLElement>>((node) => setPopoverEl(node), []);
+  const popoverNodeRef = useRef<HTMLElement | null>(null);
+  const popoverRef = useCallback<RefCallback<HTMLElement>>((node) => {
+    popoverNodeRef.current = node;
+    setPopoverEl(node);
+  }, []);
 
   // Promote to the top layer on mount. Positioning is already applied inline,
   // so there's no flicker. try/catch: showPopover throws if the element isn't
   // connected yet or is already showing — both harmless here.
-  useEffect(() => {
+  //
+  // Then, before it paints, move it sideways into the window if, centred on
+  // an anchor near one of its sides, it would overhang it — as it would above
+  // the phone layout's chair dock ⋯, flush with the right edge. `translate`
+  // composes with the `transform` that centres it. A box without a size
+  // hasn't been laid out (as in jsdom), so is left as it is.
+  useLayoutEffect(() => {
     if (!popoverEl) return;
     try {
       popoverEl.showPopover();
     } catch {
       /* not connected yet, or already shown */
     }
+    const node = popoverNodeRef.current;
+    const { left, right, width } = popoverEl.getBoundingClientRect();
+    if (!node || width === 0) return;
+    const overRight = right - (window.innerWidth - VIEWPORT_MARGIN_PX);
+    const overLeft = VIEWPORT_MARGIN_PX - left;
+    const shift = overRight > 0 ? -overRight : overLeft > 0 ? overLeft : 0;
+    node.style.translate = shift ? `${shift}px` : '';
   }, [popoverEl]);
 
   // The element the current confirmation is anchored above.
