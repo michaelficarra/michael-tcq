@@ -93,9 +93,16 @@ export function NavBar({ activeTab, onTabChange }: NavBarProps) {
       aria-label="Main navigation"
     >
       {/* The logo's icon, then the meeting title. The title is the one item
-          that shrinks (truncating) when the nav runs out of room. */}
-      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-        <Link to="/" className="shrink-0 flex items-center py-3">
+          that shrinks (truncating) when the nav runs out of room, and it can
+          shrink to nothing, but the logo can't. This is a grid because the
+          title's `minmax(0,auto)` column says exactly that. Were this box a
+          flex row, it could either shrink past the logo, leaving the logo
+          under the tabs, or not shrink below the title's full width at all,
+          so the title would never truncate. The title is hidden below `sm`,
+          but its empty column would still get a gap, so the gap starts at
+          `sm`. */}
+      <div className="grid grid-cols-[auto_minmax(0,auto)] items-center sm:gap-3">
+        <Link to="/" className="flex items-center py-3">
           <Logo hideText />
         </Link>
         <MeetingTitle />
