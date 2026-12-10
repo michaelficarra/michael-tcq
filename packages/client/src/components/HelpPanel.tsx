@@ -13,11 +13,11 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
   // the stable DOM root is enough to avoid tab-switch mount/unmount races
   // without paying the cost of rendering the full help tree.
   if (hidden) {
-    return <div id="panel-help" role="tabpanel" aria-label="Help" hidden className="p-6 max-w-3xl" />;
+    return <div id="panel-help" role="tabpanel" aria-label="Help" hidden className="p-6 max-w-3xl mx-auto" />;
   }
 
   return (
-    <div id="panel-help" role="tabpanel" aria-label="Help" className="p-6 max-w-3xl">
+    <div id="panel-help" role="tabpanel" aria-label="Help" className="p-6 max-w-3xl mx-auto">
       <h2 className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-4">How to Use TCQ</h2>
 
       <p className="text-stone-600 dark:text-stone-400 mb-6">
