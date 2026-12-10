@@ -17,6 +17,7 @@ import {
   dragAndDrop,
   readDownloadedFile,
 } from './helpers.js';
+import { getClipboard, installClipboardMock } from './mocks.js';
 
 test.describe('Agenda tab', () => {
   test.describe('Chair Management', () => {
@@ -480,6 +481,47 @@ test.describe('Agenda tab', () => {
       // Dismissing does not advance — the first item is still current.
       const queuePanel = page.getByRole('tabpanel', { name: 'Queue' });
       await expect(queuePanel.getByRole('region', { name: 'Agenda Item' })).toContainText('First Item');
+    });
+
+    test('the dialog names both items, and offers to copy the queue it will clear', async ({ page }) => {
+      await installClipboardMock(page);
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addAgendaItem(page, 'First Item', 'admin');
+      await addAgendaItem(page, 'Second Item', 'admin');
+      await startMeeting(page);
+      await addQueueEntry(page, 'New Topic', 'First point');
+      await addQueueEntry(page, 'New Topic', 'Second point');
+
+      await page.getByRole('button', { name: 'Next Agenda Item' }).click();
+      const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
+      await expect(dialog.getByRole('heading', { name: 'Next Agenda Item' })).toBeVisible();
+      await expect(dialog.getByRole('term')).toHaveText(['Ending', 'Starting']);
+      // Each item's name, over its presenters.
+      await expect(dialog.getByRole('definition')).toHaveText([/^First Item\s*Admin$/, /^Second Item\s*Admin$/]);
+
+      const warning = '2 entries will be cleared from the queue';
+      await expect(dialog.getByText(warning)).toBeVisible();
+      await expect(dialog.getByRole('button', { name: 'Advance' })).toHaveAccessibleDescription(warning);
+
+      // Copying keeps the dialog open, so the chair can go on to advance.
+      await dialog.getByRole('button', { name: 'Copy Queue' }).click();
+      await expect(page.getByRole('status').filter({ hasText: 'Copied' })).toBeVisible();
+      expect(await getClipboard(page)).toEqual(['New Topic: First point (admin)\nNew Topic: Second point (admin)']);
+      await expect(dialog).toBeVisible();
+
+      await dialog.getByRole('button', { name: 'Advance' }).click();
+      await expect(dialog).not.toBeVisible();
+      const queuePanel = page.getByRole('tabpanel', { name: 'Queue' });
+      await expect(queuePanel.getByRole('region', { name: 'Agenda Item' })).toContainText('Second Item');
+
+      // On the last item nothing starts, and the step concludes the meeting.
+      await page.getByRole('button', { name: 'Conclude meeting' }).click();
+      await expect(dialog.getByRole('heading', { name: 'Conclude meeting' })).toBeVisible();
+      await expect(dialog.getByRole('term')).toHaveText(['Ending']);
+      await expect(dialog.getByText(/will be cleared/)).toHaveCount(0);
+      await dialog.getByRole('button', { name: 'Conclude meeting' }).click();
+      await expect(queuePanel.getByText(/Meeting concluded/)).toBeVisible();
     });
 
     test('chair can record a conclusion when advancing past an agenda item, and it shows in the log and agenda', async ({

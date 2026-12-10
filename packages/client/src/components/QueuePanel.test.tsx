@@ -78,9 +78,9 @@ function makeMeeting(overrides?: Partial<MeetingState>): MeetingState {
   return buildMeeting(overrides);
 }
 
-/** Render the QueuePanel with meeting context and optional socket. */
-function renderQueue(meeting: MeetingState, user: User | null = null, socket: TypedSocket | null = null) {
-  return render(
+/** The QueuePanel with meeting context and optional socket, for `render` or `rerender`. */
+function queueTree(meeting: MeetingState, user: User | null = null, socket: TypedSocket | null = null) {
+  return (
     <TestMeetingProvider meeting={meeting} user={user}>
       <PreferencesProvider>
         <SocketContext value={socket}>
@@ -92,8 +92,13 @@ function renderQueue(meeting: MeetingState, user: User | null = null, socket: Ty
           />
         </SocketContext>
       </PreferencesProvider>
-    </TestMeetingProvider>,
+    </TestMeetingProvider>
   );
+}
+
+/** Render the QueuePanel with meeting context and optional socket. */
+function renderQueue(meeting: MeetingState, user: User | null = null, socket: TypedSocket | null = null) {
+  return render(queueTree(meeting, user, socket));
 }
 
 /** Open the ⋯ menu of the queue entry with the given plain topic, returning the menu. */
@@ -329,7 +334,8 @@ describe('QueuePanel', () => {
     renderQueue(meeting, chairUser);
 
     fireEvent.click(screen.getByRole('button', { name: 'Next Agenda Item' }));
-    expect(screen.queryByText(/clear the speaker queue/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/will be cleared/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy Queue' })).not.toBeInTheDocument();
   });
 
   it('shows the queue-clearing warning when the queue is non-empty', () => {
@@ -346,7 +352,7 @@ describe('QueuePanel', () => {
     renderQueue(meeting, chairUser);
 
     fireEvent.click(screen.getByRole('button', { name: 'Next Agenda Item' }));
-    expect(screen.getByText(/clear the speaker queue/i)).toBeInTheDocument();
+    expect(screen.getByText('1 entry will be cleared from the queue')).toBeInTheDocument();
   });
 
   it('auto-focuses the conclusion textarea when the dialog opens', () => {
@@ -500,6 +506,179 @@ describe('QueuePanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     expect(emit).not.toHaveBeenCalled();
+  });
+
+  /** Open the agenda step's dialog from the dock button named `label`, returning the dialog. */
+  function openAdvanceDialog(label = 'Next Agenda Item'): HTMLElement {
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    return screen.getByRole('dialog', { name: /confirm agenda advancement/i });
+  }
+
+  it('names the item ending and the item starting, each with its presenters', () => {
+    const meeting = makeMeeting({
+      users: { 'github:alice': chairUser, 'github:bob': otherUser },
+      chairIds: ['github:alice'],
+      agenda: [
+        { kind: 'item', id: '1', name: 'First', presenterIds: ['github:alice'] },
+        // Advancing skips session headers, so the item after it starts.
+        { kind: 'session', id: 's1', name: 'Afternoon', capacity: 60 },
+        { kind: 'item', id: '2', name: 'Second', presenterIds: ['github:alice', 'github:bob'] },
+      ],
+      current: currentOf({ agendaItemId: '1' }),
+    });
+    renderQueue(meeting, chairUser);
+
+    const dialog = openAdvanceDialog();
+    expect(within(dialog).getByRole('heading', { name: 'Next Agenda Item' })).toBeInTheDocument();
+    expect(
+      within(dialog)
+        .getAllByRole('term')
+        .map((t) => t.textContent),
+    ).toEqual(['Ending', 'Starting']);
+    const [ending, starting] = within(dialog).getAllByRole('definition');
+    expect(within(ending).getByText('First')).toBeInTheDocument();
+    expect(within(ending).getByText('Alice')).toBeInTheDocument();
+    expect(within(starting).getByText('Second')).toBeInTheDocument();
+    expect(within(starting).getByText('Alice, Bob')).toBeInTheDocument();
+  });
+
+  it('names an item without presenters by its name alone', () => {
+    const meeting = makeMeeting({
+      users: { 'github:alice': chairUser },
+      chairIds: ['github:alice'],
+      agenda: [
+        { kind: 'item', id: '1', name: 'First', presenterIds: ['github:alice'] },
+        { kind: 'item', id: '2', name: 'Second', presenterIds: [] },
+      ],
+      current: currentOf({ agendaItemId: '1' }),
+    });
+    renderQueue(meeting, chairUser);
+
+    const [, starting] = within(openAdvanceDialog()).getAllByRole('definition');
+    expect(starting).toHaveTextContent(/^Second$/);
+  });
+
+  it('titles the dialog and its button "Conclude meeting" on the last item, naming only the item ending', () => {
+    const emit = vi.fn();
+    const meeting = makeMeeting({
+      users: { 'github:alice': chairUser },
+      chairIds: ['github:alice'],
+      agenda: [{ kind: 'item', id: '1', name: 'Only', presenterIds: ['github:alice'] }],
+      current: currentOf({ agendaItemId: '1' }),
+    });
+    renderQueue(meeting, chairUser, { emit } as unknown as TypedSocket);
+
+    const dialog = openAdvanceDialog('Conclude meeting');
+    expect(within(dialog).getByRole('heading', { name: 'Conclude meeting' })).toBeInTheDocument();
+    expect(
+      within(dialog)
+        .getAllByRole('term')
+        .map((t) => t.textContent),
+    ).toEqual(['Ending']);
+    expect(within(dialog).queryByRole('button', { name: 'Advance' })).not.toBeInTheDocument();
+
+    fireEvent.change(within(dialog).getByLabelText(/conclusion/i), { target: { value: 'all done' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Conclude meeting' }));
+    expect(emit).toHaveBeenCalledWith(
+      'meeting:nextAgendaItem',
+      { currentAgendaItemId: '1', conclusion: 'all done' },
+      expect.any(Function),
+    );
+  });
+
+  describe('as the agenda changes under it', () => {
+    const names: Record<string, string> = { '1': 'First', '2': 'Second', '3': 'Third' };
+    /** A fresh meeting state with the items in `order` and `agendaItemId` current, as a delta would bring. */
+    const meetingOn = (agendaItemId: string, order = ['1', '2', '3']) =>
+      makeMeeting({
+        users: { 'github:alice': chairUser },
+        chairIds: ['github:alice'],
+        agenda: order.map((id) => ({ kind: 'item' as const, id, name: names[id], presenterIds: [] })),
+        current: currentOf({ agendaItemId }),
+      });
+    /** The names in the dialog's summary, read from a closing dialog too, which leaves the accessibility tree first. */
+    const namedItems = (dialog: HTMLElement) =>
+      within(dialog)
+        .getAllByRole('definition', { hidden: true })
+        .map((d) => d.textContent);
+
+    it('follows a change to the item that would start', () => {
+      const { rerender } = renderQueue(meetingOn('1'), chairUser);
+      const dialog = openAdvanceDialog();
+      expect(namedItems(dialog)).toEqual(['First', 'Second']);
+
+      rerender(queueTree(meetingOn('1', ['1', '3', '2']), chairUser));
+      expect(dialog).toHaveAttribute('open');
+      expect(namedItems(dialog)).toEqual(['First', 'Third']);
+    });
+
+    it('closes when another chair advances past the item it names', () => {
+      const { rerender } = renderQueue(meetingOn('1'), chairUser);
+      const dialog = openAdvanceDialog();
+
+      rerender(queueTree(meetingOn('2'), chairUser));
+      expect(dialog).not.toHaveAttribute('open');
+      // Reopening names the item now current.
+      expect(namedItems(openAdvanceDialog())).toEqual(['Second', 'Third']);
+    });
+
+    it('still names the items it advanced between while it animates closed', () => {
+      const { rerender } = renderQueue(meetingOn('1'), chairUser, { emit: vi.fn() } as unknown as TypedSocket);
+      const dialog = openAdvanceDialog();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Advance' }));
+
+      // The server's advance can arrive before the exit animation ends.
+      rerender(queueTree(meetingOn('2'), chairUser, { emit: vi.fn() } as unknown as TypedSocket));
+      expect(dialog).not.toHaveAttribute('open');
+      expect(namedItems(dialog)).toEqual(['First', 'Second']);
+    });
+  });
+
+  describe('with entries queued', () => {
+    const queuedMeeting = () =>
+      makeMeeting({
+        users: { 'github:alice': chairUser, 'github:bob': otherUser },
+        chairIds: ['github:alice'],
+        agenda: [
+          { kind: 'item', id: '1', name: 'First', presenterIds: ['github:alice'] },
+          { kind: 'item', id: '2', name: 'Second', presenterIds: ['github:alice'] },
+        ],
+        current: currentOf({ agendaItemId: '1' }),
+        queue: queueOf(
+          {
+            q1: { id: 'q1', type: 'topic', topic: 'First point', userId: 'github:bob' },
+            q2: { id: 'q2', type: 'topic', topic: 'Second point', userId: 'github:bob' },
+          },
+          ['q1', 'q2'],
+        ),
+      });
+
+    it('warns how many entries advancing clears, and describes Advance by the warning', () => {
+      renderQueue(queuedMeeting(), chairUser);
+
+      const dialog = openAdvanceDialog();
+      expect(within(dialog).getByText('2 entries will be cleared from the queue')).toBeInTheDocument();
+      expect(within(dialog).getByRole('button', { name: 'Advance' })).toHaveAccessibleDescription(
+        '2 entries will be cleared from the queue',
+      );
+    });
+
+    it('copies the queue from the warning without closing the dialog or advancing', async () => {
+      const writeText = vi.fn(() => Promise.resolve());
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+      const emit = vi.fn();
+      renderQueue(queuedMeeting(), chairUser, { emit } as unknown as TypedSocket);
+
+      const dialog = openAdvanceDialog();
+      await act(async () => {
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Copy Queue' }));
+      });
+
+      expect(writeText).toHaveBeenCalledWith('New Topic: First point (bob)\nNew Topic: Second point (bob)');
+      expect(screen.getByText('Copied')).toBeInTheDocument();
+      expect(dialog).toHaveAttribute('open');
+      expect(emit).not.toHaveBeenCalled();
+    });
   });
 
   // -- Current speaker section --
