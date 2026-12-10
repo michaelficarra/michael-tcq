@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // home-page.png — the home page: the row for joining a meeting by link or
-// ID or starting a new one, then the viewer's meetings. One is under "Live
-// now", started on its first agenda item with 3 people connected; 2 are
-// under "Recent", created over REST so nobody has ever connected, one of
-// them titled with its ID, last active 2 hours and 5 days ago. The viewer is
-// `chicoxyzzy`, deliberately chosen because they aren't a chair or
-// participant on any other screenshot's seeded meeting — so
-// /api/my-meetings returns exactly these 3 meetings even in a full regen
-// run where multiple meetings are created across the suite.
+// ID or starting a new one, then the viewer's meetings: one they chair, one
+// they present in, and one they only joined. Under "Live now" is the one the
+// viewer chairs, tagged "Chair", started on its first agenda item with 3
+// people connected. Under "Recent", last active 2 hours and 5 days ago, are
+// the one they present in, tagged "Presenter", and the one they only joined,
+// titled with its ID and untagged. The viewer is `chicoxyzzy`, deliberately
+// chosen because they aren't a chair or participant on any other
+// screenshot's seeded meeting — so /api/my-meetings returns exactly these 3
+// meetings even in a full regen run where multiple meetings are created
+// across the suite.
 //
 // Height ~500: fits the row and both lists, with minimal empty
 // space below. Standalone-runnable against the default dev server on
@@ -20,9 +22,17 @@ const { serverUrl, clientUrl } = getUrls();
 
 await assertServerRunning(serverUrl);
 // Created in this order so the titled meeting is the more recently active
-// of the 2, and leads the Recent list.
-const untitledId = await createMeeting(serverUrl, { chairs: ['chicoxyzzy'] });
-const titledId = await createMeeting(serverUrl, { chairs: ['chicoxyzzy'], title: 'ECMA-262 editors’ call' });
+// of the 2, and leads the Recent list: populating its agenda is activity,
+// but joining a meeting isn't. Each socket closes before the shot, leaving
+// both meetings with nobody connected.
+const untitledId = await createMeeting(serverUrl, { chairs: ['ljharb'] });
+await (await openMeetingSocket(serverUrl, untitledId, 'chicoxyzzy')).close();
+const { meetingId: titledId, chairSocket: titledChairSocket } = await populate(serverUrl, {
+  title: 'ECMA-262 editors’ call',
+  chairs: ['bakkot'],
+  agenda: [{ name: 'Editorial PRs', presenters: ['chicoxyzzy'] }],
+});
+await titledChairSocket.close();
 
 // How long before the shot each Recent meeting was last active. The server
 // stamps a meeting's last activity as it happens, so both would read "just
@@ -66,7 +76,7 @@ try {
     // The lists stay hidden until /api/my-meetings resolves, so wait for
     // both, with the live meeting's count and the Recent meetings' backdated
     // activity, before capturing.
-    await page.getByRole('region', { name: 'Live now' }).getByText('Live · 3').waitFor();
+    await page.getByRole('region', { name: 'Live now' }).getByText('Live · 3 connected').waitFor();
     const recent = page.getByRole('region', { name: 'Recent' });
     await recent.getByText('2 hr ago').waitFor();
     await recent.getByText('5d ago').waitFor();

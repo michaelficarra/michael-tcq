@@ -286,7 +286,14 @@ describe('Meeting REST routes', () => {
       const body = await res.json();
       // Creating the meeting is its first activity.
       expect(body).toEqual([
-        { id: meeting.id, title: meeting.id, lastActivity: meeting.createdAt, currentConnections: 0, concluded: false },
+        {
+          id: meeting.id,
+          title: meeting.id,
+          lastActivity: meeting.createdAt,
+          currentConnections: 0,
+          concluded: false,
+          role: 'chair',
+        },
       ]);
     });
 
@@ -342,6 +349,7 @@ describe('Meeting REST routes', () => {
           lastActivity: '2026-01-02T03:04:05.000Z',
           currentConnections: 3,
           concluded: false,
+          role: 'chair',
         },
       ]);
     });
@@ -360,6 +368,7 @@ describe('Meeting REST routes', () => {
           lastActivity: '2026-01-02T03:04:05.000Z',
           currentConnections: 0,
           concluded: false,
+          role: 'chair',
         },
       ]);
     });
@@ -383,8 +392,35 @@ describe('Meeting REST routes', () => {
           currentConnections: 0,
           concluded: false,
           currentAgendaItemName: '**Decimal** for Stage 2',
+          role: 'chair',
         },
       ]);
+    });
+
+    it("reports the caller's role: chair over presenter, and none for anyone who only joined", async () => {
+      const key = userKey(TEST_USER);
+      const other: User = githubUser({ id: 2, login: 'other', name: 'Other', organisation: '' });
+      const presentedByCaller = (): AgendaItem => ({
+        kind: 'item',
+        id: 'item-1',
+        name: 'Iterator helpers',
+        presenterIds: [key],
+      });
+      // Chaired by the caller, who also presents its item.
+      const chaired = manager.create([TEST_USER]);
+      chaired.agenda.push(presentedByCaller());
+      const presented = manager.create([other]);
+      presented.users[key] = TEST_USER;
+      presented.agenda.push(presentedByCaller());
+      const joined = manager.create([other]);
+      joined.participantIds.push(key);
+
+      const res = await fetch(`${baseUrl}/api/my-meetings`);
+      const body: { id: string; role?: string }[] = await res.json();
+      const byId = new Map(body.map((m) => [m.id, m]));
+      expect(byId.get(chaired.id)?.role).toBe('chair');
+      expect(byId.get(presented.id)?.role).toBe('presenter');
+      expect(byId.get(joined.id)).not.toHaveProperty('role');
     });
 
     it('reports a meeting advanced past its final agenda item as concluded', async () => {
@@ -396,7 +432,14 @@ describe('Meeting REST routes', () => {
       const res = await fetch(`${baseUrl}/api/my-meetings`);
       const body = await res.json();
       expect(body).toEqual([
-        { id: meeting.id, title: meeting.id, lastActivity: meeting.createdAt, currentConnections: 0, concluded: true },
+        {
+          id: meeting.id,
+          title: meeting.id,
+          lastActivity: meeting.createdAt,
+          currentConnections: 0,
+          concluded: true,
+          role: 'chair',
+        },
       ]);
     });
 
