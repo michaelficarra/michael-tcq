@@ -15,6 +15,16 @@ export const TABS: readonly Tab[] = ['agenda', 'queue', 'log', 'help'];
 export const TAB_LABELS: Record<Tab, string> = { agenda: 'Agenda', queue: 'Queue', log: 'Log', help: 'Help' };
 
 /**
+ * The tab a URL fragment names, with or without its `#`: all of it up to any
+ * `/`, after which a fragment names a place within the tab, as `#help/now`
+ * names a section of the Help tab's guide. Both the meeting page and the home
+ * page read their tab this way. The result may name no tab at all.
+ */
+export function tabOfFragment(fragment: string): string {
+  return fragment.replace(/^#/, '').split('/', 1)[0];
+}
+
+/**
  * The click handler of a tab that links to its own fragment (`#queue`), which
  * a tab is so that a middle click or a modified click (Ctrl, Cmd, Shift, or
  * Alt) opens the view in a new browser tab or window. Those are left to the

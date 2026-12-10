@@ -54,7 +54,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Joining and rejoining** — the home page takes a pasted link or an ID, and lists the meetings you're live in or have recently been part of.
 - **Presentation mode** ([bterlson/tcq#22](https://github.com/bterlson/tcq/issues/22)) — press `f` to project the meeting, with the Queue tab laid out as a full-screen slide.
 - **Keyboard shortcuts** — press `?` for the list, covering entering the queue, advancing the speaker, and switching tabs.
-- **In-app help page** — a Help tab explains the tool for participants and chairs.
+- **In-app user guide** — a Help tab guides participants and chairs through the tool, in numbered sections with a contents list that follows the reader and links to every section.
 - **Preferences** — keyboard shortcuts, notifications, theme, and saved topics, in one modal.
 - **Browser notifications** — opt in to alerts for events such as your turn coming up or a poll starting.
 - **Dark mode** — a full dark palette, following the system setting unless you choose otherwise.
@@ -152,7 +152,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 </figure>
 
 <figure>
-<figcaption>Built-in help page explaining the tool for participants and chairs.</figcaption>
+<figcaption>The built-in user guide for participants and chairs, with a contents list that marks the section being read.</figcaption>
 <img src="docs/screenshots/help.png" alt="Help tab">
 </figure>
 

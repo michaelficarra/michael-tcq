@@ -37,6 +37,7 @@ import { usePopover } from '../hooks/usePopover.js';
 import { useSlidingTabUnderline } from '../hooks/useSlidingTabUnderline.js';
 import { inputValidation } from '../lib/inputStyles.js';
 import { meetingIdFromInput } from '../lib/meetingLink.js';
+import { tabOfFragment } from '../lib/meetingTabs.js';
 
 type HomeTab = 'home' | 'admin' | 'help';
 const HOME_TABS: readonly HomeTab[] = ['home', 'admin', 'help'];
@@ -111,10 +112,11 @@ function HomeTabLink({
 export function HomePage() {
   const { isAdmin } = useAuth();
   // Initialise from the URL fragment so /#admin or /#help link directly into
-  // a tab. Falls through to 'home' for missing/invalid hashes.
+  // a tab, as does /#help/now, which names a section of the guide. Falls
+  // through to 'home' for missing/invalid hashes.
   const [activeTab, setActiveTab] = useState<HomeTab>(() => {
-    const hash = window.location.hash.slice(1);
-    return HOME_TABS.includes(hash as HomeTab) ? (hash as HomeTab) : 'home';
+    const tab = tabOfFragment(window.location.hash);
+    return HOME_TABS.includes(tab as HomeTab) ? (tab as HomeTab) : 'home';
   });
 
   // The Admin tab is admin-gated. Derive the displayed tab so that if the user
@@ -137,20 +139,24 @@ export function HomePage() {
   // StrictMode's double-invoke of effects in dev is also a no-op (the ref
   // and the current value match the second time round). An in-session
   // hashchange to #admin by a non-admin still flips activeTab and trips
-  // the comparison, so the URL gets corrected back to #home.
+  // the comparison, so the URL gets corrected back to #home. A fragment
+  // that already names the visible tab is left alone, so that a hashchange
+  // to a section of the guide (#help/now) keeps the section.
   const prevActiveTabRef = useRef<HomeTab>(activeTab);
   useEffect(() => {
     if (prevActiveTabRef.current === activeTab) return;
     prevActiveTabRef.current = activeTab;
+    if (tabOfFragment(window.location.hash) === visibleTab) return;
     window.history.replaceState(null, '', `#${visibleTab}`);
   }, [activeTab, visibleTab]);
 
-  // Listen for hashchange events so browser back/forward updates the tab.
+  // Listen for hashchange events so browser back/forward, and links to a
+  // section of the guide, update the tab.
   useEffect(() => {
     function handleHashChange() {
-      const hash = window.location.hash.slice(1);
-      if (HOME_TABS.includes(hash as HomeTab)) {
-        setActiveTab(hash as HomeTab);
+      const tab = tabOfFragment(window.location.hash);
+      if (HOME_TABS.includes(tab as HomeTab)) {
+        setActiveTab(tab as HomeTab);
       }
     }
     window.addEventListener('hashchange', handleHashChange);

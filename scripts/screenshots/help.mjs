@@ -1,11 +1,10 @@
 #!/usr/bin/env node
-// help.png — the Help tab showing the participant/chair guidance.
-// Viewed as `bakkot`, who is the meeting's chair, so the additional
-// "For Chairs" sections render (HelpPanel passes
-// `showChairHelp={useIsChair()}` on the meeting page).
+// help.png — the Help tab's user guide. Viewed as `bakkot`, who is the
+// meeting's chair, so the guide's part for chairs renders too (HelpPanel
+// passes `showChairHelp={useIsChair()}` on the meeting page).
 //
-// Height ~900 — enough to show the top of the participant section
-// and the start of the chair section.
+// Height ~900 — enough for the contents list, with both parts, beside
+// the guide's title, introduction, and first sections.
 
 import { getUrls, runScreenshot } from './lib.mjs';
 import { populate } from './seed.mjs';

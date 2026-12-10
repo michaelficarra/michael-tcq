@@ -65,6 +65,7 @@ tcq/
 │   ├── client/                  # React + Vite frontend
 │   │   └── src/
 │   │       ├── App.tsx
+│   │       ├── assets/help/     # The Help tab's pictures, from scripts/screenshots
 │   │       ├── contexts/        # MeetingContext, AuthContext, PreferencesContext, etc.
 │   │       ├── components/      # NavBar, AgendaPanel, QueuePanel, HelpPanel, etc.
 │   │       ├── hooks/           # useSocketConnection, useNativeDialog, usePopover, etc.
@@ -93,8 +94,8 @@ tcq/
 ├── e2e/                         # Playwright end-to-end tests
 ├── scripts/
 │   ├── seed-meeting.mjs         # Populate a meeting with sample data
-│   ├── regenerate-screenshots.mjs # Regenerate the README screenshots
-│   ├── screenshots/             # One Playwright script per README screenshot
+│   ├── regenerate-screenshots.mjs # Regenerate the README screenshots and Help pictures
+│   ├── screenshots/             # One Playwright script per README screenshot or set of Help pictures
 │   ├── load-test/               # Load-test harness
 │   ├── setup.sh                 # Provision GCP and apply configuration changes
 │   ├── deploy.sh                # Deploy a commit on main to the Compute Engine VM
