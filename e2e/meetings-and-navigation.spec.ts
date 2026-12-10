@@ -318,6 +318,22 @@ test.describe('Navigation', () => {
     expect(helpX).toBeGreaterThan(agendaX);
   });
 
+  test('the Log and Help panels occupy the same centred column', async ({ page }) => {
+    await createMeeting(page);
+
+    // The default viewport is wider than either panel's maximum width, so a
+    // panel pinned to the left edge rather than centred would sit at a
+    // different x, and switching tabs would shift the content sideways.
+    await goToLogTab(page);
+    const logBox = (await page.getByRole('tabpanel', { name: 'Log' }).boundingBox())!;
+    await goToHelpTab(page);
+    const helpBox = (await page.getByRole('tabpanel', { name: 'Help' }).boundingBox())!;
+
+    expect(logBox.x).toBeGreaterThan(0);
+    expect(helpBox.x).toBeCloseTo(logBox.x, 0);
+    expect(helpBox.width).toBeCloseTo(logBox.width, 0);
+  });
+
   test('top navigation bar shows the TCQ logo linking to home, tabs, and user menu', async ({ page }) => {
     await createMeeting(page);
 
