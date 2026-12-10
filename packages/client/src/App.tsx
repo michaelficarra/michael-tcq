@@ -18,7 +18,7 @@ const MeetingPage = lazy(() => import('./pages/MeetingPage.js').then((m) => ({ d
 function LoadingScreen() {
   return (
     <div className="h-dvh bg-stone-50 dark:bg-stone-900 flex items-center justify-center">
-      <p className="text-stone-400">Loading&hellip;</p>
+      <p className="text-stone-600 dark:text-stone-400">Loading&hellip;</p>
     </div>
   );
 }

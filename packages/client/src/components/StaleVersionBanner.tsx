@@ -56,7 +56,12 @@ export function StaleVersionBanner() {
     >
       A new version of TCQ is available. Reloading in {displayed} second{displayed === 1 ? '' : 's'}
       &hellip;{' '}
-      <button onClick={() => window.location.reload()} className="underline font-medium cursor-pointer">
+      <button
+        onClick={() => window.location.reload()}
+        // The focus ring takes the text's colour, as its usual teal barely
+        // shows on the banner's amber.
+        className="underline font-medium cursor-pointer outline-current"
+      >
         Reload now
       </button>
     </div>

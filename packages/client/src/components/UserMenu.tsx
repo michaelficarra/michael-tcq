@@ -285,7 +285,7 @@ function DevUserSwitcher({ user, switchUser, onShare, compact }: DevUserSwitcher
         ariaLabel="Switch to GitHub username"
         onCommit={handleCommit}
         onCancel={() => setOpen(false)}
-        inputClassName="border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-sm w-32
+        inputClassName="border border-field rounded px-2 py-0.5 text-sm w-32
                         dark:bg-stone-700 dark:text-stone-100"
       />
       <button

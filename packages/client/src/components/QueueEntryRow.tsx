@@ -15,6 +15,7 @@
 import type { ReactNode } from 'react';
 import type { QueueEntry, User, UserKey } from '@tcq/shared';
 import { QUEUE_ENTRY_LABELS } from '@tcq/shared';
+import { liftedRow } from '../lib/rowStyles.js';
 import { spacing } from '../lib/spacing.js';
 import { EomPill } from './EomPill.js';
 import { EomSupport } from './EomSupport.js';
@@ -79,11 +80,11 @@ export function QueueEntryRow({
     <div
       className={`flex items-center gap-2 pb-2 pt-1 px-2 rounded-sm ${
         lifted
-          ? 'bg-white dark:bg-stone-800 shadow-lg ring-1 ring-stone-300 dark:ring-stone-600'
+          ? `bg-white dark:bg-stone-800 ${liftedRow}`
           : entry.type === 'point-of-order'
             ? `${pointOfOrderBg} border border-red-300 dark:border-red-700 mb-2`
             : `border-b border-stone-100 dark:border-stone-700 ${index % 2 === 0 ? 'bg-white dark:bg-stone-900' : 'bg-stone-100 dark:bg-stone-800'}`
-      } ${entry.type !== 'point-of-order' && isOwnEntry ? 'border-l-3 border-l-teal-500 dark:border-l-teal-500' : ''}`}
+      } ${entry.type !== 'point-of-order' && isOwnEntry ? 'border-l-3 border-l-teal-600 dark:border-l-teal-500' : ''}`}
     >
       {leading}
 

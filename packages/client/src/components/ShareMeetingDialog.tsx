@@ -72,7 +72,7 @@ export function ShareMeetingDialog({ open, meetingId, title, onClose }: ShareMee
               aria-label="Meeting link"
               // Selected on focus, so the link is ready to copy by hand too.
               onFocus={(e) => e.currentTarget.select()}
-              className="flex-1 min-w-0 border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm
+              className="flex-1 min-w-0 border border-field rounded px-3 py-2 text-sm
                          bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-100"
             />
             <CopyButton

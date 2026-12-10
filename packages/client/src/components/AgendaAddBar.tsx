@@ -228,7 +228,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen, onAddEpilogue }: AgendaAdd
             maxLength={MAX_IMPORT_URL_LENGTH}
             autoFocus
             aria-label="Agenda markdown URL"
-            className={`border border-stone-300 dark:border-stone-600 rounded px-2 py-1 text-sm flex-1 min-w-[200px]
+            className={`border border-field rounded px-2 py-1 text-sm flex-1 min-w-[200px]
                        dark:bg-stone-700 dark:text-stone-100 ${inputValidation}`}
           />
           <button

@@ -149,8 +149,8 @@ function ToastItem({ toast, offset, onDismiss, onMeasure }: ToastItemProps) {
       : 'bg-amber-50 dark:bg-amber-900/30 border-amber-300 dark:border-amber-500/60 text-amber-900 dark:text-amber-200';
   const closeStyles =
     toast.variant === 'error'
-      ? 'text-red-400 hover:text-red-600 dark:text-red-500 dark:hover:text-red-300'
-      : 'text-amber-500 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-200';
+      ? 'text-red-700 hover:text-red-900 dark:text-red-500 dark:hover:text-red-300'
+      : 'text-amber-700 hover:text-amber-900 dark:text-amber-400 dark:hover:text-amber-200';
 
   return (
     <div

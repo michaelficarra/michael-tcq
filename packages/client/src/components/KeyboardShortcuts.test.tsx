@@ -127,7 +127,7 @@ describe('KeyboardShortcuts', () => {
       expect(shortcutsDialog()).toHaveTextContent('Keyboard shortcuts: On');
     });
 
-    it('turns shortcuts off, persisting the choice and dimming the list', () => {
+    it('turns shortcuts off, persisting the choice', () => {
       renderShortcuts();
       pressKey('?');
 
@@ -136,9 +136,6 @@ describe('KeyboardShortcuts', () => {
       expect(shortcutsSwitch()).not.toBeChecked();
       expect(localStorage.getItem('tcq-keyboard-shortcuts-enabled')).toBe('false');
       expect(shortcutsDialog()).toHaveTextContent('Keyboard shortcuts: Off');
-      expect(within(shortcutsDialog()!).getByRole('region', { name: 'General' }).parentElement).toHaveClass(
-        'opacity-40',
-      );
     });
   });
 

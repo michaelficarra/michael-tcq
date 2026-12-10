@@ -175,7 +175,7 @@ export function PremiumUsersPanel({ refreshTick }: { refreshTick: number }) {
           // Fill the panel width so the full placeholder is readable — the
           // combobox wrapper is content-width (inline-block) by default.
           wrapperClassName="w-full"
-          inputClassName="w-full px-3 py-1.5 text-sm rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200"
+          inputClassName="w-full px-3 py-1.5 text-sm rounded border border-field bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200"
         />
 
         {entries.length === 0 ? (
@@ -195,7 +195,7 @@ export function PremiumUsersPanel({ refreshTick }: { refreshTick: number }) {
                   type="button"
                   onClick={() => handleRemove(ref)}
                   aria-label={`Remove ${ref}`}
-                  className="text-red-400 hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer"
+                  className="text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300 transition-colors cursor-pointer"
                 >
                   <CircleXIcon />
                 </button>

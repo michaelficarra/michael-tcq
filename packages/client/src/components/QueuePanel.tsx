@@ -666,7 +666,7 @@ export function QueuePanel({
                     }
                     rows={5}
                     // 16px on phones: iOS zooms the page into a smaller field it focuses.
-                    className="w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm max-sm:text-base mb-2
+                    className="w-full border border-field rounded px-3 py-2 text-sm max-sm:text-base mb-2
                          dark:bg-stone-700 dark:text-stone-100 font-mono"
                   />
                   <div className="flex items-center gap-3">
@@ -770,7 +770,7 @@ export function QueuePanel({
                    shadow-lg dark:shadow-stone-950/50"
         >
           {showReviewContents && reviewRequest && (
-            <Suspense fallback={<div className="p-6 text-stone-400">Loading&hellip;</div>}>
+            <Suspense fallback={<div className="p-6 text-stone-600 dark:text-stone-400">Loading&hellip;</div>}>
               <LazyPollSetup
                 // Keyed on the snapshot so the form re-seeds only when a
                 // different request (or a loaded revision) is opened.
@@ -1026,7 +1026,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   // when no move is legal, the handle is omitted.
   const dragHandle = canDrag ? (
     <span
-      className={`text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300 ${
+      className={`text-stone-500 dark:text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 ${
         canMoveUp && canMoveDown ? 'cursor-ns-resize' : canMoveUp ? 'cursor-n-resize' : 'cursor-s-resize'
       } select-none text-sm leading-none`}
       aria-label={`Drag to reorder: ${plainTopic}`}
@@ -1145,7 +1145,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
             // starts empty, so the select is a no-op.)
             ref={editInputRef}
             // 16px on phones: iOS zooms the page into a smaller field it focuses.
-            className={`border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-sm max-sm:text-base flex-1 min-w-[100px]
+            className={`border border-field rounded px-2 py-0.5 text-sm max-sm:text-base flex-1 min-w-[100px]
                          dark:bg-stone-700 dark:text-stone-100 ${inputValidation}`}
           />
           <button
@@ -1372,7 +1372,7 @@ function PollRequestRow({
         {request.topic ? (
           <InlineMarkdown>{request.topic}</InlineMarkdown>
         ) : (
-          <span className="italic text-stone-500 dark:text-stone-400">No topic</span>
+          <span className="italic text-stone-600 dark:text-stone-300">No topic</span>
         )}
       </span>
       <span
@@ -1381,7 +1381,7 @@ function PollRequestRow({
       >
         {request.options.map((o) => o.emoji).join(' ')}
       </span>
-      <RelativeTime timestamp={request.requestedAt} className="shrink-0 text-xs text-stone-500 dark:text-stone-400" />
+      <RelativeTime timestamp={request.requestedAt} className="shrink-0 text-xs text-stone-600 dark:text-stone-300" />
       <div className="flex shrink-0 gap-2 max-sm:basis-full">
         <button
           type="button"

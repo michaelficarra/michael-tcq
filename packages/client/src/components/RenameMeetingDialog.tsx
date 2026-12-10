@@ -76,7 +76,7 @@ export function RenameMeetingDialog({ open, meetingId, currentTitle, onSave, onC
             // covers the buttons below, swallowing a click meant for them.
             autoComplete="off"
             placeholder={meetingId}
-            className="w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm
+            className="w-full border border-field rounded px-3 py-2 text-sm
                        dark:bg-stone-700 dark:text-stone-100"
           />
           <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">Leave empty to use the meeting ID.</p>

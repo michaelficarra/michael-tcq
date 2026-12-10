@@ -154,7 +154,7 @@ export function MeetingBody({
                    shadow-lg dark:shadow-stone-950/50"
       >
         {showPollSetupContents && (
-          <Suspense fallback={<div className="p-6 text-stone-400">Loading&hellip;</div>}>
+          <Suspense fallback={<div className="p-6 text-stone-600 dark:text-stone-400">Loading&hellip;</div>}>
             <LazyPollSetup
               mode={pollSetupMode}
               onCancel={() => setShowPollSetup(false)}

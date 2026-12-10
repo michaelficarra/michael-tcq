@@ -348,7 +348,7 @@ In the presenters input, each committed user is a chip showing their avatar and 
 
 The Agenda tab shows the meeting's chairs at the top (see **Chair Management**), followed by a numbered list of agenda items. Each item shows its name, a badge per presenter (each with avatar, display name, and organisation), and its duration, if set, labelled as an "Estimate" for current and future items and as a "Duration" for past items (see the **Duration** field above). Items the current user presents are marked as theirs.
 
-The current agenda item — the one actively being discussed — is labelled **Now** and highlighted, along with its duration, so that it stands out from the rest of the list. Items that have already been covered (those above the current item) are dimmed. Before the meeting starts, no item is labelled, highlighted, or dimmed. Dimmed past items remain fully interactable: chairs can still edit them, delete them, or drag them to reorder. Past items that have a saved conclusion show it underneath the item name.
+The current agenda item — the one actively being discussed — is labelled **Now** and highlighted, along with its duration, so that it stands out from the rest of the list. Items that have already been covered (those above the current item) are dimmed, except while being edited or dragged, so that they can be read. Before the meeting starts, no item is labelled, highlighted, or dimmed. Dimmed past items remain fully interactable: chairs can still edit them, delete them, or drag them to reorder. Past items that have a saved conclusion show it underneath the item name.
 
 Whenever the Agenda tab becomes visible — switching to it from another tab, or landing on it via the URL fragment — the current agenda item is automatically scrolled into the centre of the viewport, so a participant returning to the agenda doesn't have to hunt for the actively-discussed row. The scroll is a no-op when there is no current item (e.g. before the meeting starts or after it has concluded).
 
@@ -830,7 +830,7 @@ The choice is persisted to `localStorage` and re-applied before the first paint 
 
 ## Accessibility
 
-UI elements should meet the WCAG 2 AA minimum contrast ratio thresholds (4.5:1 for normal text, 3:1 for large text) in both the light and dark palettes so that users with low vision can read the interface without strain.
+UI elements should meet the WCAG 2 AA minimum contrast ratio thresholds (4.5:1 for normal text; 3:1 for large text, icons that act as controls, and the borders of form fields) in both the light and dark palettes so that users with low vision can read the interface without strain.
 
 Every focusable control shows keyboard focus the same way, in place of the browser's own indicator: an outline set slightly apart from the control, with at least 3:1 contrast against the page in both palettes. It appears when focus arrives from the keyboard, and on a text field whenever it has focus, but not when a button is clicked. A selected state, such as a chosen poll option, is never shown by an outline alone, so focus can't be mistaken for a choice. The outline stays visible in the operating system's forced-colours (high-contrast) modes.
 

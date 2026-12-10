@@ -62,8 +62,14 @@ export function KeyboardShortcutsDialog({
           <DialogHeader title="Keyboard shortcuts" onClose={onClose} />
 
           {/* A container rather than the viewport decides the column count,
-              since the dialog is narrower than the window it sits in. */}
-          <div className={`@container flex flex-col gap-4 select-none ${enabled ? '' : 'opacity-40'}`}>
+              since the dialog is narrower than the window it sits in. The
+              keys and labels take their colour from here, which mutes them
+              while shortcuts are off. */}
+          <div
+            className={`@container flex flex-col gap-4 select-none ${
+              enabled ? 'text-stone-700 dark:text-stone-300' : 'text-stone-500 dark:text-stone-400'
+            }`}
+          >
             {groups.map(([category, groupShortcuts]) => (
               <ShortcutGroup key={category} category={category} shortcuts={groupShortcuts} />
             ))}
@@ -91,12 +97,12 @@ function ShortcutGroup({ category, shortcuts }: { category: string; shortcuts: S
           <dt>
             <kbd
               className="inline-flex min-w-6 justify-center rounded border border-stone-300 dark:border-stone-600 px-1.5
-                         font-mono text-xs leading-5 uppercase text-stone-700 dark:text-stone-300"
+                         font-mono text-xs leading-5 uppercase"
             >
               {shortcut.key === ' ' ? '␣' : shortcut.key}
             </kbd>
           </dt>
-          <dd className="text-sm text-stone-700 dark:text-stone-300">{shortcut.description}</dd>
+          <dd className="text-sm">{shortcut.description}</dd>
         </div>
       ))}
     </dl>

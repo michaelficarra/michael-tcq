@@ -139,7 +139,7 @@ export function PreferencesModal() {
                 <select
                   value={theme}
                   onChange={(e) => setTheme(e.target.value as Theme)}
-                  className="border border-stone-300 dark:border-stone-600 rounded px-2 py-1 text-sm
+                  className="border border-field rounded px-2 py-1 text-sm
                            bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 cursor-pointer"
                 >
                   {THEMES.map((value) => (
@@ -344,7 +344,7 @@ function SortableSavedTopicRow({
       className="flex items-center gap-1 bg-white dark:bg-stone-900 rounded px-1 py-0.5"
     >
       <span
-        className="text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300 cursor-ns-resize select-none text-sm leading-none px-1"
+        className="text-stone-500 dark:text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 cursor-ns-resize select-none text-sm leading-none px-1"
         aria-label="Drag to reorder"
         {...attributes}
         {...listeners}
@@ -361,7 +361,7 @@ function SortableSavedTopicRow({
         aria-label="Saved topic text"
         placeholder="Saved topic text"
         maxLength={MAX_QUEUE_TOPIC_LENGTH}
-        className="flex-1 min-w-0 border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-sm
+        className="flex-1 min-w-0 border border-field rounded px-2 py-0.5 text-sm
                    bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200"
       />
       {/* Priority selector. Shows the entry-type emoji only to stay compact;
@@ -371,7 +371,7 @@ function SortableSavedTopicRow({
         onChange={(e) => onTypeChange(e.target.value as QueueEntryType)}
         aria-label="Saved topic priority"
         title={QUEUE_ENTRY_LABELS[topic.type]}
-        className="shrink-0 border border-stone-300 dark:border-stone-600 rounded px-1 py-0.5 text-sm
+        className="shrink-0 border border-field rounded px-1 py-0.5 text-sm
                    bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200
                    cursor-pointer"
       >
@@ -386,7 +386,7 @@ function SortableSavedTopicRow({
         type="button"
         onClick={onDelete}
         aria-label="Delete saved topic"
-        className="text-stone-400 hover:text-red-600 dark:text-stone-500 dark:hover:text-red-400 cursor-pointer px-1 text-sm"
+        className="text-stone-500 hover:text-red-600 dark:hover:text-red-400 cursor-pointer px-1 text-sm"
       >
         ✕
       </button>

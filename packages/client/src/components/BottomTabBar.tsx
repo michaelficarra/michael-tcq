@@ -47,8 +47,10 @@ const ITEM_CLASSES =
   '-outline-offset-2 ' +
   'text-xs font-medium text-stone-500 transition-colors cursor-pointer ' +
   'hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-100 ' +
-  'aria-selected:border-teal-500 aria-selected:text-teal-700 dark:aria-selected:text-teal-300 ' +
-  'data-active:border-teal-500 data-active:text-teal-700 dark:data-active:text-teal-300';
+  'aria-selected:border-teal-600 aria-selected:text-teal-700 ' +
+  'dark:aria-selected:border-teal-500 dark:aria-selected:text-teal-300 ' +
+  'data-active:border-teal-600 data-active:text-teal-700 ' +
+  'dark:data-active:border-teal-500 dark:data-active:text-teal-300';
 
 interface BottomTabBarProps {
   activeTab: Tab;

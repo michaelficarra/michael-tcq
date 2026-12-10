@@ -346,7 +346,7 @@ function JoinMeetingForm() {
           // Firefox would otherwise offer past entries in a dropdown that
           // covers the buttons beside it, swallowing a click meant for them.
           autoComplete="off"
-          className={`w-full border border-stone-300 dark:border-stone-600 rounded pl-9 pr-3 py-2 text-sm
+          className={`w-full border border-field rounded pl-9 pr-3 py-2 text-sm
                      bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100 ${inputValidation}`}
         />
       </div>
@@ -511,7 +511,7 @@ function NewMeetingButton() {
               autoComplete="off"
               placeholder="e.g. TC39 112th plenary"
               aria-describedby={noteId}
-              className="w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm
+              className="w-full border border-field rounded px-3 py-2 text-sm
                          bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100"
             />
             <p id={noteId} className="mt-2 text-sm text-balance text-stone-500 dark:text-stone-400">
