@@ -349,28 +349,26 @@ test.describe('prologue conflict banner', () => {
       await second.page.getByRole('textbox', { name: 'Agenda prologue' }).fill("Bob's overwrite");
       await second.page.getByRole('button', { name: 'Save', exact: true }).click();
 
-      // Chair A's editor is still open; the conflict banner appears.
-      await expect(page.getByText(/Another chair has updated the prologue/i)).toBeVisible();
+      // Chair A's editor is still open; the conflict warning appears. The
+      // warning is the toast carrying the conflict text, which the overwrite
+      // confirmation's body repeats, and which can't collide with any other
+      // role="status" region on the page.
+      const warning = page.getByRole('status').filter({ hasText: /Another chair has updated the prologue/i });
+      await expect(warning).toBeVisible();
 
-      // Saving while the banner is showing opens the overwrite confirmation.
+      // Saving while the warning is showing opens the overwrite confirmation.
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       const overwrite = page.getByRole('dialog', { name: /Overwrite Prologue/i });
       await expect(overwrite).toBeVisible();
 
-      // Cancelling keeps the banner around and the editor open.
+      // Cancelling keeps the warning around and the editor open.
       await overwrite.getByRole('button', { name: 'Cancel' }).click();
       await expect(overwrite).not.toBeVisible();
-      await expect(page.getByText(/Another chair has updated the prologue/i)).toBeVisible();
+      await expect(warning).toBeVisible();
 
-      // Dismissing the toast via the × clears it. Scope the dismiss control to
-      // the warning toast (which carries the conflict text) so it can't collide
-      // with any other role="status" region on the page.
-      await page
-        .getByRole('status')
-        .filter({ hasText: /Another chair has updated/i })
-        .getByLabel('Dismiss notification')
-        .click();
-      await expect(page.getByText(/Another chair has updated the prologue/i)).not.toBeVisible();
+      // Dismissing the toast via the × clears it.
+      await warning.getByLabel('Dismiss notification').click();
+      await expect(warning).not.toBeVisible();
     } finally {
       await second.context.close();
     }

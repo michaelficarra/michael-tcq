@@ -29,6 +29,7 @@ import {
 } from '@tcq/shared';
 import type { PollRequest, User } from '@tcq/shared';
 import { useSocket } from '../contexts/SocketContext.js';
+import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
 import { usePopover } from '../hooks/usePopover.js';
 import { EMOJI_PICKER_HEIGHT, EmojiPicker } from './EmojiPicker.js';
 import { UserBadge } from './UserBadge.js';
@@ -302,9 +303,13 @@ export function PollSetup({
   return (
     <form onSubmit={handleSubmit} className="p-6">
       {/* Header: title + close (✕). Cancel lives here, not in the footer,
-          so the footer's rightmost button is always the "continue" action. */}
+          so the footer's rightmost button is always the "continue" action.
+          Focus starts on the title, which a stray Enter can't press, as
+          it would the ✕ (see dialogTitleFocus). */}
       <div className="flex items-start justify-between gap-4 mb-3">
-        <h3 className="text-lg font-semibold text-stone-800 dark:text-stone-200">{heading}</h3>
+        <h3 {...dialogTitleFocus} className="text-lg font-semibold text-stone-800 outline-none dark:text-stone-200">
+          {heading}
+        </h3>
         <button
           type="button"
           onClick={onCancel}

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
-import { useNativeDialog } from './useNativeDialog.js';
+import { dialogTitleFocus, useNativeDialog } from './useNativeDialog.js';
 
 /**
  * Renders an always-mounted <dialog> driven by the hook, mirroring how real
@@ -56,5 +56,32 @@ describe('useNativeDialog', () => {
   it('enables declarative light dismiss with closedby="any"', () => {
     render(<Harness open onClose={vi.fn()} />);
     expect(screen.getByRole('dialog', { name: 'Test' })).toHaveAttribute('closedby', 'any');
+  });
+});
+
+describe('dialogTitleFocus', () => {
+  /** A dialog whose title mounts once `loaded`, as lazily loaded contents do. */
+  function LateTitle({ open, loaded }: { open: boolean; loaded: boolean }) {
+    const { dialogRef, renderContents } = useNativeDialog(open, () => {});
+    return (
+      <dialog ref={dialogRef} aria-label="Test">
+        {renderContents && (loaded ? <h2 {...dialogTitleFocus}>Title</h2> : <p>Loading…</p>)}
+      </dialog>
+    );
+  }
+
+  it('leaves the focusing to showModal, which focuses the title as the dialog opens', () => {
+    const { rerender } = render(<LateTitle open={false} loaded />);
+
+    act(() => rerender(<LateTitle open loaded />));
+    expect(screen.getByRole('heading', { name: 'Title' })).toHaveFocus();
+  });
+
+  it('focuses a title that mounts after its dialog has opened', () => {
+    const { rerender } = render(<LateTitle open loaded={false} />);
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+
+    act(() => rerender(<LateTitle open loaded />));
+    expect(screen.getByRole('heading', { name: 'Title' })).toHaveFocus();
   });
 });
