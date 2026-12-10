@@ -18,17 +18,17 @@ interface SessionCapacityBarProps {
 }
 
 /**
- * The orange of the current item's duration pill (`durationPillColours` in
- * `AgendaPanel`), so its piece reads as that item. Opaque in dark mode,
- * where the pill's orange is translucent, so the bar's track doesn't show
- * through it.
+ * The current item's piece: the teal that stands out most against the track
+ * in each theme, darker than the other pieces in light mode and lighter in
+ * dark mode. That sets it apart from the teal of the items to come as well
+ * as from the past items, whose teal is faded towards the track.
  */
-const CURRENT_ITEM_FILL = 'bg-orange-200 dark:bg-orange-800';
+const CURRENT_ITEM_FILL = 'bg-teal-800 dark:bg-teal-300';
 
 /**
  * The fill of a piece: red and striped past the capacity, so the overflow
- * shows without telling colours apart, else the current item's orange or
- * teal.
+ * shows without telling colours apart, else the current item's teal or the
+ * teal of the rest.
  */
 function pieceFill(overflow: boolean, current: boolean): string {
   if (overflow) return 'bg-red-600 dark:bg-red-500 tcq-hatch';
@@ -38,9 +38,9 @@ function pieceFill(overflow: boolean, current: boolean): string {
 /**
  * A session's capacity as a bar under its header, as wide as the capacity:
  * a piece for each item that fits, past items lighter and the current one
- * in the orange of its duration pill, then, when the run overflows, a red,
- * striped piece for the start of the first item that doesn't (see
- * `capacityBarPieces`). Each piece names its item and duration on hover.
+ * in a teal of its own, then, when the run overflows, a red, striped piece
+ * for the start of the first item that doesn't (see `capacityBarPieces`).
+ * Each piece names its item and duration on hover.
  *
  * Hidden from assistive technology: the header's text says in words what
  * matters of it, which for a past session is only the time its run took.

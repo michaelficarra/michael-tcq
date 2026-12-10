@@ -79,7 +79,8 @@ export function QueueGroupLabel({ type, count }: { type: QueueEntryType; count: 
 
 /**
  * The shape of a chip that names the role a speaker's turn plays, such as
- * its entry type. Callers add the colours.
+ * its entry type, or marks the current agenda item (`NowChip`). Callers add
+ * the colours.
  */
 export const CHIP_CLASSES = 'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold';
 

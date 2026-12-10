@@ -804,12 +804,16 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
         // A handle-less suggestion shows its account id only when its
         // (name, organisation) pair collides with another row.
         const ambiguous = !user.handle && (nameOrgCounts.get(`${user.name} ${user.organisation}`) ?? 0) > 1;
+        const isHighlighted = i === highlighted;
+        // Stone-500 falls short of 4.5:1 on the highlight's teal, so the
+        // highlighted row's secondary text takes stone-600.
+        const secondaryText = `${isHighlighted ? 'text-stone-600' : 'text-stone-500'} dark:text-stone-400`;
         return (
           <li
             key={userKey(user)}
             id={`${id}-${i}`}
             role="option"
-            aria-selected={i === highlighted}
+            aria-selected={isHighlighted}
             // mousedown rather than click so the input's onBlur (which
             // closes the dropdown) doesn't fire first and remove this <li>
             // from the DOM before its click handler runs. Restricted to the
@@ -821,14 +825,14 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
               onPick(suggestion);
             }}
             onMouseEnter={() => onHover(i)}
-            // Same orange palette as the current-agenda-item highlight in
-            // AgendaPanel so the "selected" affordance is consistent across
-            // the app, including the dimmed dark-mode variant. Text colour
-            // matches the standard dark-mode body pairing so rows don't
-            // inherit the browser default and lose contrast against the
-            // dark dropdown background.
+            // The same teal as the current agenda item's row in AgendaPanel,
+            // so the "selected" affordance is consistent across the app,
+            // including the dimmed dark-mode variant. Text colour matches
+            // the standard dark-mode body pairing so rows don't inherit the
+            // browser default and lose contrast against the dark dropdown
+            // background.
             className={`flex items-center gap-2 px-2 py-1 cursor-pointer text-sm text-stone-700 dark:text-stone-300 ${
-              i === highlighted ? 'bg-orange-100 dark:bg-orange-900/50' : ''
+              isHighlighted ? 'bg-teal-100 dark:bg-teal-900/50' : ''
             }`}
           >
             <img
@@ -844,9 +848,7 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
               // display name follows when it differs.
               <>
                 <span>{user.handle}</span>
-                {user.name && user.name !== user.handle && (
-                  <span className="text-stone-500 dark:text-stone-400">{user.name}</span>
-                )}
+                {user.name && user.name !== user.handle && <span className={secondaryText}>{user.name}</span>}
               </>
             ) : (
               // Handle-less provider (ORCID): name is primary; the account id
@@ -854,7 +856,7 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
               <>
                 <span>{user.name}</span>
                 {ambiguous && user.name !== user.accountId && (
-                  <span className="text-stone-500 dark:text-stone-400 text-xs">{user.accountId}</span>
+                  <span className={`${secondaryText} text-xs`}>{user.accountId}</span>
                 )}
               </>
             )}

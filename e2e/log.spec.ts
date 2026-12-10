@@ -44,6 +44,7 @@ test.describe('Log Tab', () => {
     const logPanel = page.getByRole('tabpanel', { name: 'Log' });
     const section = logPanel.getByRole('region', { name: /My Agenda Item/ });
     await expect(section.getByRole('heading', { level: 3 })).toHaveText(/1\s*·\s*My Agenda Item/);
+    await expect(section.getByRole('heading', { level: 3 }).getByText('Now', { exact: true })).toBeVisible();
     await expect(section).toContainText(/\d{1,2}:\d{2}.*–now/);
     // The presenter's opening turn is the item's introduction.
     await expect(section.getByText('Introduction')).toBeVisible();
