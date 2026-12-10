@@ -155,7 +155,7 @@ The meeting view has four tabs:
 
 - **Agenda** — displays the chairs list, the ordered list of agenda items with management controls for chairs, and the new agenda item form.
 - **Queue** — displays a card showing what is happening now (the current agenda item, with a **Request Poll** button for participants; the current speaker; the current topic; and who is up next), the speaker entry controls, and the speaker queue, and for chairs, the chair dock with every chair action (see **Queue → Chair Dock**).
-- **Log** — displays a reverse-chronological timeline of meeting events (agenda changes, speaker topics, polls).
+- **Log** — the meeting's minutes: a section per agenda item, newest first, recording its conclusion, the topics discussed, and the polls run.
 - **Help** — explains how to use TCQ, with separate participant and chair sections. The participant section covers joining a meeting, inviting people, reading the agenda, the speaker queue and its entry types, polls, the meeting log and export, presentation mode, and keyboard shortcuts. The chair section adds: creating and renaming a meeting, managing chairs and agenda items (including agenda import and grouping items into sessions), running the meeting (Start Meeting, Next Speaker, Next Agenda Item), copying and restoring the queue, closing and reopening the queue, and running polls. The chair section is shown to chairs in a meeting and to everyone on the home page.
 
 The active tab is indicated with a teal underline. A top navigation bar shows the TCQ logo, the meeting's title (see **Meetings → Meeting Title**), the tab toggles, the connection status (see **Real-Time Updates**), and the user menu (user badge and a hamburger menu button in OAuth mode, or a clickable user badge with user-switcher form alongside the hamburger menu in mock auth mode). The hamburger menu opens a dropdown with Share (inside a meeting, once it has loaded; see **Meetings → Sharing a Meeting**), Preferences, Report an issue, and Log out entries; the Report an issue entry opens the project's GitHub repository in a new tab. Clicking anywhere outside the dropdown dismisses it. The Help tab is also available on the home page.
@@ -209,7 +209,7 @@ The agenda is an ordered list of entries. Most entries are **agenda items**; int
 - **Name** — the title of the item.
 - **Presenters** — zero or more users who will introduce/present it (each shown with their avatar). When the meeting advances to the item, the first presenter, if any, becomes the current speaker; if the item has no presenters, advancement leaves the floor open and no current speaker is set until someone enters the queue.
 - **Duration** (optional) — how long the item takes. Before an item is reached, this is an estimate, entered in whole minutes, of how long it will take; once the chair advances past the item, the estimate is automatically replaced with the exact elapsed time, so the agenda's estimates self-correct as the meeting progresses. Durations are always displayed rounded to the nearest minute, but the exact elapsed time is kept so that totals (such as a session's used time) don't accumulate rounding error. The agenda list labels the value as "Estimate" for current and future items and as "Duration" for past items.
-- **Conclusion** (optional) — free-form text recording what was decided or concluded for the item. It is set or edited only via the Next Agenda Item confirmation dialogue (see **Meeting Flow**); it is shown in the meeting log under the corresponding "Finished" entry and underneath the item in the agenda list once the item has been advanced past. If an item that already has a conclusion becomes the current item again (e.g. via reorder), the dialogue's textarea is pre-populated with the previously stored conclusion so the chair can edit or replace it.
+- **Conclusion** (optional) — free-form text recording what was decided or concluded for the item. It is set or edited only via the Next Agenda Item confirmation dialogue (see **Meeting Flow**); it is shown at the top of the item's section in the meeting log and underneath the item in the agenda list once the item has been advanced past. If an item that already has a conclusion becomes the current item again (e.g. via reorder), the dialogue's textarea is pre-populated with the previously stored conclusion so the chair can edit or replace it.
 
 ### Chair Management
 
@@ -585,17 +585,17 @@ Each user may be associated with at most one pending request per meeting at any 
 
 All pending requests are cleared automatically when the chair advances to the next agenda item (or concludes the meeting), since a request is only applicable to the item that was current when it was made. Pending requests are part of the persisted meeting state and are sent in real time only to chairs and to the requester. Other participants never receive them, so pending requests cannot be used as a communication channel between participants.
 
-A poll started from an approved request records the requester on the resulting **Poll ran** log entry, shown as "requested by _name_" after the chair badge(s) and included in the Markdown export. Chairs can opt in to a browser notification when a request arrives (see **Notifications**).
+A poll started from an approved request records the requester on the resulting **Poll ran** log entry, shown as "requested by _name_" on the poll's card in the log and included in the Markdown export. Chairs can opt in to a browser notification when a request arrives (see **Notifications**).
 
 ## Log
 
-The Log tab provides a chronological record of meeting events, giving participants a timeline of what has happened during the meeting. It is part of the persisted meeting state and updated for all clients in real time (see **Persistence**).
+The Log tab records what has happened during the meeting, giving participants its minutes as it goes. It is part of the persisted meeting state and updated for all clients in real time (see **Persistence**).
 
 ### Log Entries
 
 Each log entry records:
 
-- **Event type** — determines the description format.
+- **Event type** — determines how the entry is shown.
 - **Timestamp** — ISO 8601, set by the server when the event occurs.
 - **Event-specific data** — varies by event type (see below).
 
@@ -603,33 +603,40 @@ Each log entry records:
 
 The following events are logged:
 
-| Event                    | Logged when                                                                                                            | Description format                                              | Additional data                                                                                                                                                                                                                                                                      |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Meeting started**      | Chair advances to the first agenda item                                                                                | "Meeting started"                                               | —                                                                                                                                                                                                                                                                                    |
-| **Agenda item started**  | Chair advances to a new agenda item                                                                                    | "Started: _item name_"                                          | Item presenters (the first presenter is the initial speaker; may be empty for items with no presenters, in which case no initial speaker is set)                                                                                                                                     |
-| **Agenda item finished** | Chair advances past an agenda item (i.e. the next item starts, completing the previous one)                            | "Finished: _item name_"                                         | Duration, participant summary (all distinct users who spoke during the item, excluding any Point of Order speakers), remaining queue (text serialisation of any entries left in the queue when the item was advanced, shown in a collapsible disclosure)                             |
-| **Topic discussed**      | Chair advances the speaker, and the new speaker's entry type is "New Topic" or the first presenter's introductory turn | Topic name with speaker's user badge inline                     | Total topic duration, list of reply/clarification speakers with their durations (see Speaker Grouping below)                                                                                                                                                                         |
-| **Poll ran**             | Chair stops a poll                                                                                                     | "Ran a poll" (or "Ran a poll: _topic_" if a topic was provided) | Chair who ran it (or both chairs if different people started and stopped), the requester ("requested by _name_") if the poll came from an approved poll request, poll topic (if provided), duration, total number of voters, results summary (each option's emoji, label, and count) |
+| Event                    | Logged when                                                                                                            | Shown as                                                          | Additional data                                                                                                                                                                                                                                                                      |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Meeting started**      | Chair advances to the first agenda item                                                                                | "Meeting started at _time_"                                       | —                                                                                                                                                                                                                                                                                    |
+| **Agenda item started**  | Chair advances to a new agenda item                                                                                    | Opens the item's section, headed by its number and name           | The item's identity, so the section shows the item's current number on the agenda; item presenters (the first presenter is the initial speaker; may be empty for items with no presenters, in which case no initial speaker is set)                                                  |
+| **Agenda item finished** | Chair advances past an agenda item (i.e. the next item starts, completing the previous one)                            | Closes the item's section, giving its end time and duration       | Duration, conclusion, participant summary (all distinct users who spoke during the item, excluding any Point of Order speakers), remaining queue (text serialisation of any entries left in the queue when the item was advanced, shown in a collapsible disclosure)                 |
+| **Topic discussed**      | Chair advances the speaker, and the new speaker's entry type is "New Topic" or the first presenter's introductory turn | The topic's turn, with any responses nested below it              | Total topic duration, list of reply/clarification speakers with their durations (see Speaker Grouping below)                                                                                                                                                                         |
+| **Poll ran**             | Chair stops a poll                                                                                                     | A card headed "Poll" (or "Poll: _topic_" if a topic was provided) | Chair who ran it (or both chairs if different people started and stopped), the requester ("requested by _name_") if the poll came from an approved poll request, poll topic (if provided), duration, total number of voters, results summary (each option's emoji, label, and count) |
 
 ### Speaker Grouping
 
-Speaker changes are not logged as individual top-level events. Instead, they are grouped under the topic they relate to. Each **Topic discussed** log entry has two display formats:
+Speaker changes are not logged as individual top-level events. Instead, they are grouped under the topic they relate to. Each **Topic discussed** log entry shows the turn that raised the topic, with the replies and clarifying questions it drew nested below it in the order they were given. Every turn shows the speaker's user badge, the turn's type ("Topic", "Reply", or "Clarifying Question"), what they queued to say, and how long they spoke.
 
-**Compact format** (single speaker, no replies or clarifications): the topic name, total duration, and speaker's user badge are shown on a single line. The speaker's entry is not repeated as a nested row.
-
-**Expanded format** (multiple speakers): the topic name, total duration, and the first speaker's user badge are shown on the heading line. Replies and clarifying questions appear as nested rows below, each showing their entry type badge, topic/question text, individual duration, and user badge. The first speaker is not duplicated as a nested row since it already appears in the heading.
+The opening turn an item's first presenter is given when the item starts is shown as the item's **Introduction**, with no type, since its topic only restates the item's name.
 
 Point of Order entries are excluded from the log entirely — they are procedural interruptions and not part of the discussion record.
 
-The current (ongoing) topic group remains open — its last speaker has no duration yet and is labelled "ongoing".
+The current (ongoing) topic group appears in the current item's section as soon as its first speaker takes the floor; its last speaker has no duration yet, and shows a live timer instead.
 
 ### Durations
 
-The "Agenda item finished" entry's duration covers the full time from when the item started to when it was advanced. Each topic discussed entry shows the total time for that topic group. Within an expanded topic group, each individual speaker has their own duration.
+An item's duration covers the full time from when it started to when it was advanced; the current item's counts up from its start. Each turn shows its speaker's own duration. Each poll's duration, the chairs who ran it, and each item's participant summary appear only in the Markdown export.
 
 ### Log Display
 
-The Log tab shows log entries in reverse chronological order (most recent first). Each entry displays a relative time (e.g. "5 minutes ago") that updates live, with the full timestamp shown on hover (see **Dates and Times**). Entries are visually grouped by agenda item. Item names and topics render inline markdown.
+The Log tab reads as the meeting's minutes. Each agenda item has a section, and the sections are listed in reverse chronological order (most recent first). Within a section, everything is listed in the order it happened.
+
+- **Heading** — the item's number as the agenda currently numbers it (omitted when the item has since been deleted, and for items started before the log recorded which item was started), its name, and the clock times it ran between, with its duration: e.g. "10:05–10:20 · 15m". The current item runs "until now", in a highlight colour, with its time so far. Clock times are in the viewer's time zone and format (see **Dates and Times**), and hovering over one shows the full date and time.
+- **Conclusion** — the item's conclusion, if the chair recorded one, as a highlighted callout directly below the heading.
+- **Topics and polls** — the topics discussed (see **Speaker Grouping**) and the polls run, in the order they started. A poll is shown as a card with its topic, the number of voters, and a row per option giving its emoji, label, count, and a bar for its count, scaled so that the option with the most votes fills its bar.
+- **Remaining queue** — the queue left when the item was advanced, in a collapsible disclosure at the end of the section.
+
+Topics and polls from before the first agenda item started, or from between one item finishing and the next starting (as when a chair runs a poll after the meeting has concluded), are grouped under a heading of their own.
+
+The sections are grouped under a heading naming the day they started on (e.g. "Tuesday 8 December"), with the year when it isn't the current one, so the clock times of a meeting that runs over several days are unambiguous. The log ends with a line saying when the meeting started. Item names, topics, and conclusions render inline markdown.
 
 ### Export
 

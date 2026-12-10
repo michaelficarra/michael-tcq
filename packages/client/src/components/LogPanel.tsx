@@ -1,68 +1,139 @@
 /**
- * Logs tab panel — displays a reverse-chronological timeline of meeting
- * events: agenda item changes, speaker topic groups, and polls.
+ * Log tab panel: the meeting's minutes.
  *
- * Speaker changes are grouped by topic: replies and clarifying questions
- * appear nested under the topic they relate to. Topics with a single
- * speaker (no replies/clarifications) use a compact inline format.
+ * Each agenda item is a section, newest first, headed by the item's number
+ * (as the agenda numbers it now), its name, and the clock times it ran
+ * between. Its conclusion follows as a callout, then what happened during
+ * the item, oldest first, as minutes read: each topic discussed, with the
+ * replies and clarifying questions it drew nested under it, and each poll
+ * run, with its results. Sections are grouped under a heading for the day
+ * they started on, since a meeting can run for several days.
+ *
+ * `lib/logSections.ts` works out the sections from the log. The Markdown
+ * export below writes the log out in full, oldest first.
  */
 
-import { useMemo } from 'react';
-import type { LogEntry, MeetingState, TopicSpeaker, User } from '@tcq/shared';
-import { QUEUE_ENTRY_LABELS, formatDuration as formatDurationParts, withEomMarker } from '@tcq/shared';
+import { Fragment, useId, useMemo } from 'react';
+import type {
+  DurationStyle,
+  LogEntry,
+  MeetingState,
+  PollRanLog,
+  QueueEntryType,
+  TopicSpeaker,
+  User,
+} from '@tcq/shared';
+import {
+  QUEUE_ENTRY_LABELS,
+  formatDuration as formatDurationParts,
+  introductionTopic,
+  withEomMarker,
+} from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useMeetingLog } from '../hooks/useMeetingLog.js';
-import { UserBadge } from './UserBadge.js';
+import { agendaItemNumbers } from '../lib/agendaNumbers.js';
+import { downloadFile } from '../lib/download.js';
+import type { LogSection, SectionEvent } from '../lib/logSections.js';
+import { buildLogSections, groupSectionsByDay, sectionStartTime } from '../lib/logSections.js';
+import { formatClockTime, formatDayHeading, formatFullTimestamp, useNow } from '../lib/timeFormat.js';
+import { CountUpTimer } from './CountUpTimer.js';
 import { EomPill } from './EomPill.js';
 import { EomSupport } from './EomSupport.js';
+import { ENTRY_TYPE_STYLES } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { LocalisedText } from './LocalisedText.js';
-import { RelativeTime as SharedRelativeTime } from '../lib/RelativeTime.js';
-import { downloadFile } from '../lib/download.js';
+import { UserBadge } from './UserBadge.js';
 
-// -- Time formatting helpers --
+// -- Formatting --
 
 /**
- * Format a duration in ms as a human-readable string (e.g. "45 sec", "12 min",
- * "1 hr, 5 min"). Sub-minute durations show seconds; from a minute up, seconds
- * are dropped. Delegates display to the shared `Intl.DurationFormat` helper.
+ * Format a duration in ms for reading. Sub-minute durations show seconds;
+ * from a minute up, seconds are dropped: "45s", "12m", "1h 5m" in the
+ * narrow style the panel uses, or "45 sec", "12 min", "1 hr, 5 min" in the
+ * short style the export uses. Delegates display to the shared
+ * `Intl.DurationFormat` helper.
  */
-function formatDuration(ms: number): string {
-  const totalSeconds = Math.round(ms / 1000);
-  if (totalSeconds < 60) return formatDurationParts({ seconds: totalSeconds }, 'short');
+function formatDuration(ms: number, style: DurationStyle): string {
+  const totalSeconds = Math.max(0, Math.round(ms / 1000));
+  if (totalSeconds < 60) return formatDurationParts({ seconds: totalSeconds }, style);
   const minutes = Math.floor(totalSeconds / 60);
   const hours = Math.floor(minutes / 60);
   const remainingMinutes = minutes % 60;
   const parts = hours === 0 ? { minutes } : remainingMinutes === 0 ? { hours } : { hours, minutes: remainingMinutes };
-  return formatDurationParts(parts, 'short');
+  return formatDurationParts(parts, style);
 }
 
-// -- Relative time component --
-// Thin wrapper around the shared <RelativeTime> so log entries get the
-// consistent muted styling used throughout this panel without every call
-// site having to repeat the className.
+/**
+ * The labels for the types of turn the log records. A topic was new when it
+ * was raised; in the minutes it's simply the topic.
+ */
+const TURN_LABELS: Record<QueueEntryType, string> = { ...QUEUE_ENTRY_LABELS, topic: 'Topic' };
 
-function RelativeTime({ timestamp }: { timestamp: string }) {
+/** Muted text for times, durations, and other annotations. */
+const MUTED = 'text-stone-600 dark:text-stone-300';
+
+/** Text for what is still running: the current item's times and the current speaker's timer. */
+const LIVE = 'font-medium text-orange-700 dark:text-orange-400';
+
+/** The small uppercase label that heads each day. */
+const DAY_HEADING_CLASSES = 'text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400';
+
+/** The headings of sections that aren't an agenda item (see `LogSection`). */
+const GAP_HEADINGS = {
+  before: 'Before the first agenda item',
+  between: 'Between agenda items',
+} as const;
+
+/** An instant's wall-clock time, with the full date and time on hover. */
+function ClockTime({ iso }: { iso: string }) {
   return (
-    <SharedRelativeTime
-      timestamp={timestamp}
-      className="text-xs text-stone-600 dark:text-stone-300 whitespace-nowrap"
-    />
+    <time dateTime={iso} title={formatFullTimestamp(iso)}>
+      {formatClockTime(iso)}
+    </time>
   );
 }
 
-// -- Participant avatars row --
+// -- Day headings --
 
-function ParticipantList({ participantIds, users }: { participantIds: string[]; users: Record<string, User> }) {
-  if (participantIds.length === 0) return null;
+/** The heading over the sections that started on the day of `date`. */
+function DayHeading({ date }: { date: string }) {
+  // Only the year depends on the time, so the 15-second clock is plenty.
+  const now = useNow();
+  return <h2 className={DAY_HEADING_CLASSES}>{formatDayHeading(date, now)}</h2>;
+}
 
+// -- Section headings --
+
+/**
+ * When a section's stretch of the meeting ran. A finished item gives its
+ * start and end times and how long it took. The running item runs until
+ * now, counting up. Anything else gives only when it started: a gap between
+ * items, or an item still open in a log that is behind the meeting.
+ */
+function SectionTimes({ section }: { section: LogSection }) {
+  const start = sectionStartTime(section);
+  if (section.live) return <LiveSectionTimes start={start} />;
   return (
-    <div className="flex flex-wrap items-center gap-1 mt-1.5">
-      <span className="text-xs text-stone-600 dark:text-stone-300 mr-1">Participants:</span>
-      {participantIds.map((id) => (
-        <UserBadge key={id} user={users[id]} size={18} className="text-xs text-stone-600 dark:text-stone-300" />
-      ))}
-    </div>
+    <p className={`shrink-0 text-sm tabular-nums ${MUTED}`}>
+      <ClockTime iso={start} />
+      {section.finished && (
+        <>
+          –<ClockTime iso={section.finished.timestamp} /> · {formatDuration(section.finished.duration, 'narrow')}
+        </>
+      )}
+    </p>
+  );
+}
+
+function LiveSectionTimes({ start }: { start: string }) {
+  // The elapsed time is shown in whole minutes once past the first, so the
+  // 15-second clock is fine enough.
+  const now = useNow();
+  return (
+    <p className={`shrink-0 text-sm tabular-nums ${LIVE}`}>
+      <ClockTime iso={start} />
+      –now · {formatDuration(now - Date.parse(start), 'narrow')}
+    </p>
   );
 }
 
@@ -70,328 +141,249 @@ function ParticipantList({ participantIds, users }: { participantIds: string[]; 
 
 /**
  * The +1s an EOM speaker's entry had when it was advanced, after their
- * badge. Read-only, and in the order they were given: the log is a record,
+ * topic. Read-only, and in the order they were given: the log is a record,
  * so it doesn't single out the viewer.
  */
 function LoggedSupport({ speaker, users }: { speaker: TopicSpeaker; users: Record<string, User> }) {
   if (!speaker.eom) return null;
-  return <EomSupport supporters={speaker.supporters} users={users} viewerKey={null} className="shrink-0" />;
+  return <EomSupport supporters={speaker.supporters} users={users} viewerKey={null} className="ml-2" />;
 }
 
-// -- Speaker row within a topic group --
+// -- Topic groups --
 
-function SpeakerRow({ speaker, users }: { speaker: TopicSpeaker; users: Record<string, User> }) {
-  const label = QUEUE_ENTRY_LABELS[speaker.type] ?? speaker.type;
-
-  return (
-    <div className="flex items-start gap-2 py-1 pl-4 border-l-2 border-stone-200 dark:border-stone-700">
-      <span className="text-xs text-stone-600 dark:text-stone-300 shrink-0">{label}:</span>
-      <span className="text-sm text-stone-600 dark:text-stone-300">
-        {speaker.eom && <EomPill className="mr-1.5" />}
-        <InlineMarkdown>{speaker.topic}</InlineMarkdown>
-      </span>
-      {speaker.duration !== undefined && (
-        <span className="text-xs text-stone-600 dark:text-stone-300 shrink-0">{formatDuration(speaker.duration)}</span>
-      )}
-      <UserBadge
-        user={users[speaker.userId]}
-        size={18}
-        className="text-sm text-stone-700 dark:text-stone-200 shrink-0"
-      />
-      <LoggedSupport speaker={speaker} users={users} />
-    </div>
-  );
-}
-
-// -- Individual log entry renderers --
-
-function MeetingStartedEntry({
-  entry,
-  users,
-}: {
-  entry: LogEntry & { type: 'meeting-started' };
+interface TurnRowProps {
+  speaker: TopicSpeaker;
   users: Record<string, User>;
-}) {
-  return (
-    <div className="flex items-center gap-2">
-      <RelativeTime timestamp={entry.timestamp} />
-      <span className="text-sm font-medium text-stone-800 dark:text-stone-200">Meeting started</span>
-      <UserBadge
-        user={users[entry.chairId]}
-        size={18}
-        className="text-xs text-stone-500 dark:text-stone-400 shrink-0"
-      />
-    </div>
-  );
+  /**
+   * Whether this is the opening turn the item's first presenter is given
+   * when it starts. Its topic only restates the item's name, which heads
+   * the section, so it's shown as the item's introduction instead.
+   */
+  introduction: boolean;
+  /** Whether the speaker still has the floor. */
+  live: boolean;
 }
 
-function AgendaItemStartedEntry({
-  entry,
-  users,
-}: {
-  entry: LogEntry & { type: 'agenda-item-started' };
-  users: Record<string, User>;
-}) {
+/** One turn on the floor: who spoke, in what role, about what, and for how long. */
+function TurnRow({ speaker, users, introduction, live }: TurnRowProps) {
   return (
-    <div>
-      <div className="flex items-center gap-2 flex-wrap">
-        <RelativeTime timestamp={entry.timestamp} />
-        <span className="text-sm text-stone-800 dark:text-stone-200">
-          <span className="font-medium">Started:</span> <InlineMarkdown>{entry.itemName}</InlineMarkdown>
-        </span>
+    <div className="flex min-w-0 flex-1 items-start gap-3">
+      <div className="min-w-0 flex-1 text-sm text-stone-700 dark:text-stone-200">
         <UserBadge
-          user={users[entry.chairId]}
-          size={18}
-          className="text-xs text-stone-500 dark:text-stone-400 shrink-0"
+          user={users[speaker.userId]}
+          size={20}
+          className="mr-2 font-medium text-stone-800 dark:text-stone-100"
         />
-      </div>
-    </div>
-  );
-}
-
-function AgendaItemFinishedEntry({
-  entry,
-  users,
-}: {
-  entry: LogEntry & { type: 'agenda-item-finished' };
-  users: Record<string, User>;
-}) {
-  return (
-    <div className="flex items-start gap-2">
-      <RelativeTime timestamp={entry.timestamp} />
-      <div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-sm text-stone-800 dark:text-stone-200">
-            <span className="font-medium">Finished:</span> <InlineMarkdown>{entry.itemName}</InlineMarkdown>
-          </span>
-          <span className="text-xs text-stone-600 dark:text-stone-300">{formatDuration(entry.duration)}</span>
-          <UserBadge
-            user={users[entry.chairId]}
-            size={18}
-            className="text-xs text-stone-500 dark:text-stone-400 shrink-0"
-          />
-        </div>
-        <ParticipantList participantIds={entry.participantIds} users={users} />
-        {entry.conclusion && (
-          <div className="mt-1.5 text-sm text-stone-700 dark:text-stone-300">
-            <span className="text-xs text-stone-600 dark:text-stone-300 mr-1">Conclusion:</span>
-            <InlineMarkdown>{entry.conclusion}</InlineMarkdown>
-          </div>
-        )}
-        {entry.remainingQueue && (
-          <details className="mt-1.5">
-            <summary className="text-xs text-stone-600 dark:text-stone-300 cursor-pointer hover:text-stone-600 dark:hover:text-stone-300">
-              Remaining queue
-            </summary>
-            <pre className="text-xs text-stone-500 dark:text-stone-400 mt-1 whitespace-pre-wrap font-mono bg-stone-100 dark:bg-stone-800 rounded p-2">
-              {entry.remainingQueue}
-            </pre>
-          </details>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function TopicDiscussedEntry({
-  entry,
-  users,
-}: {
-  entry: LogEntry & { type: 'topic-discussed' };
-  users: Record<string, User>;
-}) {
-  const isSingleSpeaker = entry.speakers.length === 1;
-  const speaker = entry.speakers[0];
-
-  // Compact format: single speaker with no replies/clarifications
-  if (isSingleSpeaker) {
-    return (
-      <div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <RelativeTime timestamp={entry.timestamp} />
-          <span className="text-sm text-stone-600 dark:text-stone-300">
-            {speaker.eom && <EomPill className="mr-1.5" />}
-            <InlineMarkdown>{entry.topicName}</InlineMarkdown>
-          </span>
-          <span className="text-xs text-stone-600 dark:text-stone-300">{formatDuration(entry.duration)}</span>
-          <UserBadge
-            user={users[speaker.userId]}
-            size={18}
-            className="text-sm text-stone-700 dark:text-stone-200 shrink-0"
-          />
-          <LoggedSupport speaker={speaker} users={users} />
-        </div>
-      </div>
-    );
-  }
-
-  // Expanded format: heading from the first speaker, remaining speakers nested below
-  const firstSpeaker = entry.speakers[0];
-  const remainingSpeakers = entry.speakers.slice(1);
-
-  return (
-    <div>
-      <div className="flex items-center gap-2 flex-wrap">
-        <RelativeTime timestamp={entry.timestamp} />
-        <span className="text-sm text-stone-600 dark:text-stone-300">
-          {firstSpeaker.eom && <EomPill className="mr-1.5" />}
-          <InlineMarkdown>{entry.topicName}</InlineMarkdown>
-        </span>
-        <span className="text-xs text-stone-600 dark:text-stone-300">{formatDuration(entry.duration)}</span>
-        <UserBadge
-          user={users[firstSpeaker.userId]}
-          size={18}
-          className="text-sm text-stone-700 dark:text-stone-200 shrink-0"
-        />
-        <LoggedSupport speaker={firstSpeaker} users={users} />
-      </div>
-      <div className="mt-1 space-y-0.5">
-        {remainingSpeakers.map((s, i) => (
-          <SpeakerRow key={i} speaker={s} users={users} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function PollRanEntry({ entry, users }: { entry: LogEntry & { type: 'poll-ran' }; users: Record<string, User> }) {
-  const sameChair = entry.startChairId === entry.endChairId;
-
-  return (
-    <div className="flex items-start gap-2">
-      <RelativeTime timestamp={entry.timestamp} />
-      <div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-sm text-stone-800 dark:text-stone-200">
-            {entry.topic ? (
-              <>
-                Ran a poll: <InlineMarkdown>{entry.topic}</InlineMarkdown>
-              </>
-            ) : (
-              'Ran a poll'
-            )}
-          </span>
-          <span className="text-xs text-stone-600 dark:text-stone-300">{formatDuration(entry.duration)}</span>
-          <span className="text-xs text-stone-500 dark:text-stone-400">
-            {entry.totalVoters} voter{entry.totalVoters !== 1 ? 's' : ''}
-          </span>
-          {sameChair ? (
-            <UserBadge
-              user={users[entry.startChairId]}
-              size={18}
-              className="text-sm text-stone-700 dark:text-stone-200 shrink-0"
-            />
-          ) : (
-            <>
-              <UserBadge
-                user={users[entry.startChairId]}
-                size={18}
-                className="text-sm text-stone-700 dark:text-stone-200 shrink-0"
-              />
-              <UserBadge
-                user={users[entry.endChairId]}
-                size={18}
-                className="text-sm text-stone-700 dark:text-stone-200 shrink-0"
-              />
-            </>
-          )}
-          {entry.requesterId && (
-            <span className="inline-flex items-center gap-1 text-xs text-stone-500 dark:text-stone-400">
-              requested by
-              <UserBadge
-                user={users[entry.requesterId]}
-                size={16}
-                className="text-xs text-stone-700 dark:text-stone-200 shrink-0"
-              />
+        {introduction ? (
+          <span>Introduction</span>
+        ) : (
+          <>
+            <span className={`mr-1 font-semibold ${ENTRY_TYPE_STYLES[speaker.type].text}`}>
+              {TURN_LABELS[speaker.type]}:
             </span>
-          )}
-        </div>
-
-        <div className="mt-1.5 space-y-0.5">
-          {entry.results.map((r) => (
-            <div key={r.label} className="text-sm text-stone-600 dark:text-stone-300">
-              {r.emoji} <LocalisedText>{r.label}</LocalisedText>: {r.count}
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// -- Current topic group (not yet finalised) --
-
-function CurrentTopicGroup({ speakers, users }: { speakers: TopicSpeaker[]; users: Record<string, User> }) {
-  if (speakers.length === 0) return null;
-
-  const isSingleSpeaker = speakers.length === 1;
-  const speaker = speakers[0];
-
-  // Compact format for a single ongoing speaker
-  if (isSingleSpeaker) {
-    return (
-      <div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <RelativeTime timestamp={speaker.startTime} />
-          <span className="text-sm text-stone-600 dark:text-stone-300">
             {speaker.eom && <EomPill className="mr-1.5" />}
             <InlineMarkdown>{speaker.topic}</InlineMarkdown>
-          </span>
-          <span className="text-xs text-teal-500 font-medium">ongoing</span>
-          <UserBadge
-            user={users[speaker.userId]}
-            size={18}
-            className="text-sm text-stone-700 dark:text-stone-200 shrink-0"
-          />
-          <LoggedSupport speaker={speaker} users={users} />
-        </div>
+          </>
+        )}
+        <LoggedSupport speaker={speaker} users={users} />
       </div>
-    );
-  }
-
-  // Expanded format: heading from the first speaker, remaining speakers nested below
-  const remainingSpeakers = speakers.slice(1);
-
-  return (
-    <div>
-      <div className="flex items-center gap-2 flex-wrap">
-        <RelativeTime timestamp={speakers[0].startTime} />
-        <span className="text-sm text-stone-600 dark:text-stone-300">
-          {speakers[0].eom && <EomPill className="mr-1.5" />}
-          <InlineMarkdown>{speakers[0].topic}</InlineMarkdown>
-        </span>
-        <span className="text-xs text-teal-500 font-medium">ongoing</span>
-        <UserBadge
-          user={users[speakers[0].userId]}
-          size={18}
-          className="text-sm text-stone-700 dark:text-stone-200 shrink-0"
-        />
-        <LoggedSupport speaker={speakers[0]} users={users} />
-      </div>
-      <div className="mt-1 space-y-0.5">
-        {remainingSpeakers.map((s, i) => (
-          <SpeakerRow key={i} speaker={s} users={users} />
-        ))}
-      </div>
+      {live ? (
+        <CountUpTimer since={speaker.startTime} className={`shrink-0 text-xs ${LIVE}`} />
+      ) : (
+        speaker.duration !== undefined && (
+          <span className={`shrink-0 text-xs tabular-nums ${MUTED}`}>{formatDuration(speaker.duration, 'narrow')}</span>
+        )
+      )}
     </div>
   );
 }
 
-// -- Log entry dispatcher --
+/**
+ * A topic and the responses it drew: the first speaker's turn, then each
+ * reply or clarifying question nested below it, in the order they spoke.
+ */
+function TopicGroup({
+  event,
+  itemName,
+  users,
+}: {
+  event: SectionEvent & { kind: 'topic' };
+  itemName: string | undefined;
+  users: Record<string, User>;
+}) {
+  const [first, ...responses] = event.speakers;
+  if (!first) return null;
+  // Only the current group's last speaker can still have the floor.
+  const isLive = (speaker: TopicSpeaker) => event.ongoing && speaker.duration === undefined;
 
-function LogEntryRow({ entry, users }: { entry: LogEntry; users: Record<string, User> }) {
-  switch (entry.type) {
-    case 'meeting-started':
-      return <MeetingStartedEntry entry={entry} users={users} />;
-    case 'agenda-item-started':
-      return <AgendaItemStartedEntry entry={entry} users={users} />;
-    case 'agenda-item-finished':
-      return <AgendaItemFinishedEntry entry={entry} users={users} />;
-    case 'topic-discussed':
-      return <TopicDiscussedEntry entry={entry} users={users} />;
-    case 'poll-ran':
-      return <PollRanEntry entry={entry} users={users} />;
-  }
+  return (
+    <li>
+      <TurnRow
+        speaker={first}
+        users={users}
+        introduction={itemName !== undefined && first.topic === introductionTopic(itemName)}
+        live={isLive(first)}
+      />
+      {responses.length > 0 && (
+        <ol className="mt-1 space-y-1">
+          {responses.map((speaker, i) => (
+            <li key={i} className="flex gap-2 pl-1">
+              <span aria-hidden="true" className="text-sm text-stone-400 dark:text-stone-500">
+                ↳
+              </span>
+              <TurnRow speaker={speaker} users={users} introduction={false} live={isLive(speaker)} />
+            </li>
+          ))}
+        </ol>
+      )}
+    </li>
+  );
+}
+
+// -- Polls --
+
+/**
+ * A poll's results as a card: its topic and how many voted, then a row per
+ * option with a bar for its count. The bars are scaled so the option with the
+ * most votes fills its bar, so they use the card's full width even when the
+ * votes are spread thinly. The bars are decorative; the counts beside them
+ * carry the same information.
+ */
+function PollCard({ entry, users }: { entry: PollRanLog; users: Record<string, User> }) {
+  const mostVotes = Math.max(0, ...entry.results.map((result) => result.count));
+  return (
+    <li className="rounded-lg border border-stone-200 bg-white p-3 dark:border-stone-700 dark:bg-stone-900">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <p className="min-w-0 text-sm font-semibold text-stone-800 dark:text-stone-100">
+          {entry.topic ? (
+            <>
+              <span className={MUTED}>Poll:</span> <InlineMarkdown>{entry.topic}</InlineMarkdown>
+            </>
+          ) : (
+            'Poll'
+          )}
+        </p>
+        <span className={`shrink-0 text-xs ${MUTED}`}>
+          {entry.totalVoters} voter{entry.totalVoters !== 1 ? 's' : ''}
+        </span>
+      </div>
+      {entry.requesterId && (
+        <p className={`mt-1 text-xs ${MUTED}`}>
+          requested by <UserBadge user={users[entry.requesterId]} size={16} className="ml-1" />
+        </p>
+      )}
+      {/* The rows share one grid, so the bars all start where the longest
+          label ends, which is at most 60% of the way across the card. */}
+      <ul className="mt-2 grid grid-cols-[fit-content(60%)_1fr_auto] items-center gap-x-3 gap-y-1">
+        {entry.results.map((result, i) => {
+          const fill = mostVotes > 0 ? result.count / mostVotes : 0;
+          return (
+            <li
+              key={i}
+              className="col-span-full grid grid-cols-subgrid items-center text-sm text-stone-700 dark:text-stone-200"
+            >
+              <span className="flex gap-1.5">
+                <span className="shrink-0">{result.emoji}</span>{' '}
+                <span className="min-w-0 wrap-break-word">
+                  <LocalisedText>{result.label}</LocalisedText>
+                </span>
+              </span>
+              <span aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700">
+                <span
+                  className="block h-full rounded-full bg-teal-600 dark:bg-teal-400"
+                  style={{ width: `${Math.round(fill * 1000) / 10}%` }}
+                />
+              </span>
+              <span className="min-w-8 text-right tabular-nums">
+                {result.count}
+                <span className="sr-only"> vote{result.count !== 1 ? 's' : ''}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </li>
+  );
+}
+
+// -- Sections --
+
+interface LogSectionViewProps {
+  section: LogSection;
+  itemNumbers: Map<string, number>;
+  users: Record<string, User>;
+}
+
+/**
+ * A section of the minutes: its heading and times, the item's conclusion,
+ * what happened during it, and the queue that was left when it finished.
+ */
+function LogSectionView({ section, itemNumbers, users }: LogSectionViewProps) {
+  const headingId = useId();
+  const itemName = section.started?.itemName ?? section.finished?.itemName;
+  const itemId = section.started?.itemId;
+  const itemNumber = itemId !== undefined ? itemNumbers.get(itemId) : undefined;
+  const conclusion = section.finished?.conclusion;
+  const remainingQueue = section.finished?.remainingQueue;
+
+  return (
+    <section aria-labelledby={headingId}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h3 id={headingId} className="min-w-0 font-semibold text-stone-900 dark:text-stone-50">
+          {section.kind !== 'item' ? (
+            GAP_HEADINGS[section.kind]
+          ) : (
+            <>
+              {itemNumber !== undefined && (
+                <>
+                  <span className="font-normal tabular-nums text-stone-500 dark:text-stone-400">
+                    <span className="sr-only">Item </span>
+                    {itemNumber}
+                  </span>
+                  <span aria-hidden="true" className="mx-1.5 font-normal text-stone-400 dark:text-stone-500">
+                    ·
+                  </span>
+                </>
+              )}
+              <InlineMarkdown>{itemName ?? ''}</InlineMarkdown>
+            </>
+          )}
+        </h3>
+        <SectionTimes section={section} />
+      </div>
+
+      {conclusion && (
+        <p
+          className="mt-2 rounded-r-md border-l-4 border-teal-600 bg-teal-50 px-3 py-2 text-sm text-stone-800
+                     dark:border-teal-400 dark:bg-teal-950/50 dark:text-stone-100"
+        >
+          <span className="sr-only">Conclusion: </span>
+          <InlineMarkdown>{conclusion}</InlineMarkdown>
+        </p>
+      )}
+
+      {section.events.length > 0 && (
+        <ol className="mt-3 space-y-2">
+          {section.events.map((event) =>
+            event.kind === 'topic' ? (
+              <TopicGroup key={event.key} event={event} itemName={itemName} users={users} />
+            ) : (
+              <PollCard key={event.key} entry={event.entry} users={users} />
+            ),
+          )}
+        </ol>
+      )}
+
+      {remainingQueue && (
+        <details className="mt-3">
+          <summary className={`cursor-pointer text-xs ${MUTED}`}>Remaining queue</summary>
+          <pre className="mt-1 whitespace-pre-wrap rounded bg-stone-100 p-2 font-mono text-xs text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+            {remainingQueue}
+          </pre>
+        </details>
+      )}
+    </section>
+  );
 }
 
 // -- Plain-text export --
@@ -423,12 +415,12 @@ function supportersSuffix(speaker: TopicSpeaker, users: Record<string, User>): s
 function serialiseSpeakers(speakers: TopicSpeaker[], users: Record<string, User>): string {
   const lines: string[] = [];
   const first = speakers[0];
-  const durationStr = first.duration !== undefined ? ` (${formatDuration(first.duration)})` : ' (ongoing)';
+  const durationStr = first.duration !== undefined ? ` (${formatDuration(first.duration, 'short')})` : ' (ongoing)';
   lines.push(
     `- **${QUEUE_ENTRY_LABELS[first.type]}:** ${withEomMarker(first.topic, first.eom)}${durationStr} — ${userName(users, first.userId)}${supportersSuffix(first, users)}`,
   );
   for (const s of speakers.slice(1)) {
-    const dur = s.duration !== undefined ? ` (${formatDuration(s.duration)})` : ' (ongoing)';
+    const dur = s.duration !== undefined ? ` (${formatDuration(s.duration, 'short')})` : ' (ongoing)';
     lines.push(
       `  - **${QUEUE_ENTRY_LABELS[s.type]}:** ${withEomMarker(s.topic, s.eom)}${dur} — ${userName(users, s.userId)}${supportersSuffix(s, users)}`,
     );
@@ -468,7 +460,7 @@ function serialiseLog(meeting: MeetingState, log: LogEntry[]): string {
       case 'agenda-item-finished': {
         const parts = entry.participantIds.map((id) => userName(users, id)).join(', ');
         lines.push(
-          `**Finished** (${formatDuration(entry.duration)}, ${entry.participantIds.length} participant${entry.participantIds.length !== 1 ? 's' : ''}) — ${userName(users, entry.chairId)}`,
+          `**Finished** (${formatDuration(entry.duration, 'short')}, ${entry.participantIds.length} participant${entry.participantIds.length !== 1 ? 's' : ''}) — ${userName(users, entry.chairId)}`,
         );
         if (entry.participantIds.length > 0) {
           lines.push(`Participants: ${parts}`);
@@ -504,7 +496,7 @@ function serialiseLog(meeting: MeetingState, log: LogEntry[]): string {
             : `${userName(users, entry.startChairId)} / ${userName(users, entry.endChairId)}`;
         const requester = entry.requesterId ? `, requested by ${userName(users, entry.requesterId)}` : '';
         lines.push(
-          `${topic} (${formatDuration(entry.duration)}, ${entry.totalVoters} voter${entry.totalVoters !== 1 ? 's' : ''}) — ${chair}${requester}`,
+          `${topic} (${formatDuration(entry.duration, 'short')}, ${entry.totalVoters} voter${entry.totalVoters !== 1 ? 's' : ''}) — ${chair}${requester}`,
         );
 
         lines.push('');
@@ -549,7 +541,7 @@ function serialiseLog(meeting: MeetingState, log: LogEntry[]): string {
     lines.push('| Speaker | Time |');
     lines.push('| --- | --- |');
     for (const [id, total] of sorted) {
-      const dur = formatDuration(total);
+      const dur = formatDuration(total, 'short');
       lines.push(`| ${userName(users, id)} | ${dur} |`);
     }
     lines.push('');
@@ -566,31 +558,44 @@ export function LogPanel({ hidden = false }: { hidden?: boolean } = {}) {
   // broadcasts small. The hook handles initial fetch + push-driven
   // refresh in response to `log:dirty` socket events.
   const { entries: log } = useMeetingLog(meeting?.id);
-  const reversedLog = useMemo(() => [...log].reverse(), [log]);
 
   // When hidden (not the active tab) or meeting state not yet loaded, render
   // only the empty tabpanel shell. Keeping the shell in the DOM avoids the
   // mount/unmount race on tab switch that motivated this refactor; skipping
   // the inner content avoids re-rendering every log entry on every state
   // broadcast for tabs the user isn't currently looking at.
-  if (hidden || !meeting) {
+  return (
+    <div id="panel-log" role="tabpanel" aria-label="Log" hidden={hidden} className="p-4 sm:p-6 max-w-3xl mx-auto">
+      {!hidden && meeting && <Minutes meeting={meeting} log={log} />}
+    </div>
+  );
+}
+
+/** The panel's content: the log as minutes, with the Export button. */
+function Minutes({ meeting, log }: { meeting: MeetingState; log: LogEntry[] }) {
+  const { agenda, current, users } = meeting;
+  const { agendaItemId, topicSpeakers } = current;
+  const { sections, meetingStarted } = useMemo(
+    () => buildLogSections(log, { agendaItemId, topicSpeakers }),
+    [log, agendaItemId, topicSpeakers],
+  );
+  const days = useMemo(() => groupSectionsByDay([...sections].reverse()), [sections]);
+  const itemNumbers = useMemo(() => agendaItemNumbers(agenda), [agenda]);
+
+  if (sections.length === 0 && !meetingStarted) {
     return (
-      <div id="panel-log" role="tabpanel" aria-label="Log" hidden={hidden} className="p-4 sm:p-6 max-w-3xl mx-auto" />
+      <p className="text-stone-500 dark:text-stone-400 text-sm">
+        No events yet. The log will populate as the meeting progresses.
+      </p>
     );
   }
 
-  const hasCurrentTopic = meeting.current.topicSpeakers.length > 0;
-  const isEmpty = reversedLog.length === 0 && !hasCurrentTopic;
-
+  // The newest day's heading shares a row with the Export button; each
+  // older day is headed above its sections.
   return (
-    <div id="panel-log" role="tabpanel" aria-label="Log" className="p-4 sm:p-6 max-w-3xl mx-auto">
-      {isEmpty && (
-        <p className="text-stone-500 dark:text-stone-400 text-sm">
-          No events yet. The log will populate as the meeting progresses.
-        </p>
-      )}
-
-      {!isEmpty && (
+    <>
+      <div className="mb-4 flex items-center justify-between gap-4">
+        {days.length > 0 ? <DayHeading date={days[0].date} /> : <span />}
         <button
           onClick={() =>
             downloadFile(
@@ -599,27 +604,35 @@ export function LogPanel({ hidden = false }: { hidden?: boolean } = {}) {
               'text/markdown',
             )
           }
-          className="float-right ml-4 mb-2 text-xs border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5
+          className="shrink-0 text-xs border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5
                      text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer presentation-hidden"
         >
           Export
         </button>
-      )}
-
-      <div className="space-y-4">
-        {/* Current (ongoing) topic group at the top */}
-        {hasCurrentTopic && <CurrentTopicGroup speakers={meeting.current.topicSpeakers} users={meeting.users} />}
-
-        {/* Finalised log entries in reverse chronological order */}
-        {reversedLog.map((entry, i) => (
-          <div key={i}>
-            <LogEntryRow entry={entry} users={meeting.users} />
-            {entry.type === 'agenda-item-started' && i < reversedLog.length - 1 && (
-              <hr className="border-stone-200 dark:border-stone-700 mt-4" />
-            )}
-          </div>
-        ))}
       </div>
-    </div>
+
+      {days.map((day, i) => (
+        <Fragment key={day.key}>
+          {i > 0 && (
+            <div className="mt-8 mb-4">
+              <DayHeading date={day.date} />
+            </div>
+          )}
+          {/* Padding rather than margins, so each rule falls midway between
+              the sections it separates. */}
+          <div className="divide-y divide-stone-200 dark:divide-stone-700 *:py-5 *:first:pt-0 *:last:pb-0">
+            {day.sections.map((section) => (
+              <LogSectionView key={section.key} section={section} itemNumbers={itemNumbers} users={users} />
+            ))}
+          </div>
+        </Fragment>
+      ))}
+
+      {meetingStarted && (
+        <p className={`mt-6 text-xs ${MUTED}`}>
+          Meeting started at <ClockTime iso={meetingStarted.timestamp} />
+        </p>
+      )}
+    </>
   );
 }

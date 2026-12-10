@@ -58,6 +58,33 @@ export function formatFullTimestamp(iso: string): string {
 }
 
 /**
+ * Format the wall-clock time of an instant as hours and minutes, in the
+ * viewer's time zone and {@link displayLocale}: e.g. "14:32" or "02:32 PM".
+ */
+export function formatClockTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString(displayLocale(), {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+/**
+ * Format the local calendar day of an instant as a heading, in the viewer's
+ * time zone and {@link displayLocale}: e.g. "Thursday 1 January" or
+ * "Thursday, January 1". The year appears only when it isn't the year of
+ * `nowMs`.
+ */
+export function formatDayHeading(iso: string, nowMs: number): string {
+  const date = new Date(iso);
+  return date.toLocaleDateString(displayLocale(), {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: date.getFullYear() === new Date(nowMs).getFullYear() ? undefined : 'numeric',
+  });
+}
+
+/**
  * Format the wall-clock time of a future deadline, with a calendar-day
  * suffix when the deadline isn't on the same local day as `nowMs`:
  *   - same day:     "06:32"
@@ -69,10 +96,7 @@ export function formatFullTimestamp(iso: string): string {
  */
 export function formatDeadline(deadlineIso: string, nowMs: number): string {
   const deadline = new Date(deadlineIso);
-  const time = deadline.toLocaleTimeString(displayLocale(), {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const time = formatClockTime(deadlineIso);
   const dayDiff = localDayDiff(new Date(nowMs), deadline);
   if (dayDiff <= 0) return time;
   if (dayDiff === 1) return `${time} tomorrow`;

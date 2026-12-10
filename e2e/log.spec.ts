@@ -22,7 +22,7 @@ test.describe('Log Tab', () => {
     await expect(logPanel.getByText('No events yet')).toBeVisible();
   });
 
-  test('"Meeting started" entry appears when meeting starts', async ({ page }) => {
+  test('notes when the meeting started', async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);
     await addAgendaItem(page, 'First Item', 'admin');
@@ -31,10 +31,10 @@ test.describe('Log Tab', () => {
     await goToLogTab(page);
     const logPanel = page.getByRole('tabpanel', { name: 'Log' });
     await expect(logPanel).toBeVisible();
-    await expect(logPanel.getByText('Meeting started')).toBeVisible();
+    await expect(logPanel.getByText(/Meeting started at \d{1,2}:\d{2}/)).toBeVisible();
   });
 
-  test('"Started: Item Name" appears when an agenda item begins', async ({ page }) => {
+  test('a section headed by the agenda item appears when it begins, running until now', async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);
     await addAgendaItem(page, 'My Agenda Item', 'admin');
@@ -42,12 +42,14 @@ test.describe('Log Tab', () => {
 
     await goToLogTab(page);
     const logPanel = page.getByRole('tabpanel', { name: 'Log' });
-    await expect(logPanel).toBeVisible();
-    await expect(logPanel.getByText('Started:')).toBeVisible();
-    await expect(logPanel.getByText('My Agenda Item').first()).toBeVisible();
+    const section = logPanel.getByRole('region', { name: /My Agenda Item/ });
+    await expect(section.getByRole('heading', { level: 3 })).toHaveText(/1\s*·\s*My Agenda Item/);
+    await expect(section).toContainText(/\d{1,2}:\d{2}.*–now/);
+    // The presenter's opening turn is the item's introduction.
+    await expect(section.getByText('Introduction')).toBeVisible();
   });
 
-  test('entries are in reverse chronological order', async ({ page }) => {
+  test('agenda items are listed newest first', async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);
     await addAgendaItem(page, 'Alpha Item', 'admin');
@@ -64,59 +66,56 @@ test.describe('Log Tab', () => {
     const logPanel = page.getByRole('tabpanel', { name: 'Log' });
     await expect(logPanel).toBeVisible();
 
-    // Both "Started:" entries should be visible
-    await expect(logPanel.getByText('Started:').first()).toBeVisible();
-
-    // Verify order by checking the full text — most recent (Beta) should appear first
-    const fullText = await logPanel.textContent();
-    const betaIndex = fullText!.indexOf('Beta Item');
-    const alphaIndex = fullText!.lastIndexOf('Alpha Item');
-    expect(betaIndex).toBeLessThan(alphaIndex);
+    const headings = logPanel.getByRole('heading', { level: 3 });
+    await expect(headings).toHaveText([/Beta Item/, /Alpha Item/]);
   });
 
-  test('each entry shows a relative time with a full timestamp on hover', async ({ page }) => {
+  test('items show the clock time they started, with the full timestamp on hover, under a day heading', async ({
+    page,
+  }) => {
     await createMeeting(page);
     await goToAgendaTab(page);
     await addAgendaItem(page, 'Timed Item', 'admin');
     await startMeeting(page);
 
     await goToLogTab(page);
-
-    // Find time elements — they show relative text and have a title with the full timestamp
     const logPanel = page.getByRole('tabpanel', { name: 'Log' });
-    await expect(logPanel).toBeVisible();
-    const timeElements = logPanel.locator('time');
-    await expect(timeElements.first()).toBeVisible();
+    await expect(logPanel.getByRole('heading', { level: 2 })).toHaveText(
+      /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/i,
+    );
 
-    // The relative time should be something like "just now" or "Xs ago"
-    const relativeText = await timeElements.first().textContent();
-    expect(relativeText).toBeTruthy();
-
-    // The title attribute (shown on hover) should contain a full date string with a year
-    const titleAttr = await timeElements.first().getAttribute('title');
-    expect(titleAttr).toBeTruthy();
-    expect(titleAttr).toMatch(/\d{4}/);
+    const startTime = logPanel
+      .getByRole('region', { name: /Timed Item/ })
+      .locator('time')
+      .first();
+    await expect(startTime).toHaveText(/^\d{1,2}:\d{2}(\s?[AP]M)?$/i);
+    // The title attribute (shown on hover) gives the full date, with its year.
+    await expect(startTime).toHaveAttribute('title', /\d{4}/);
   });
 
-  test('entries are grouped by agenda item with separators', async ({ page }) => {
+  test("each item's topics appear in that item's section", async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);
     await addAgendaItem(page, 'Group One', 'admin');
     await addAgendaItem(page, 'Group Two', 'admin');
     await startMeeting(page);
 
+    await addQueueEntry(page, 'New Topic', 'Topic for one');
+    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await expect(queueSection(page, 'Speaking')).toContainText('Topic for one');
+
     // Advance to second item; scope the wait to the queue's agenda region
     await advanceAgenda(page);
     await expect(queueSection(page, 'Agenda Item')).toContainText('Group Two');
 
     await goToLogTab(page);
-
     const logPanel = page.getByRole('tabpanel', { name: 'Log' });
-    await expect(logPanel).toBeVisible();
-
-    // Both agenda items should appear in the log panel
-    await expect(logPanel.getByText('Group One', { exact: true }).first()).toBeVisible();
-    await expect(logPanel.getByText('Group Two', { exact: true }).first()).toBeVisible();
+    const one = logPanel.getByRole('region', { name: /Group One/ });
+    const two = logPanel.getByRole('region', { name: /Group Two/ });
+    await expect(one.getByText('Topic for one')).toBeVisible();
+    await expect(two.getByText('Topic for one')).toHaveCount(0);
+    // The finished item gives its start and end times.
+    await expect(one.locator('time')).toHaveCount(2);
   });
 
   test('"topic discussed" entries appear when advancing past a speaker with a new topic', async ({ page }) => {
@@ -189,9 +188,7 @@ test.describe('Log Tab', () => {
     expect(content).toContain('@admin');
   });
 
-  test('"Finished" entry records duration, participants, and a collapsible remaining-queue disclosure', async ({
-    page,
-  }) => {
+  test("a finished item's section shows who spoke and a collapsible remaining-queue disclosure", async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);
     await addAgendaItem(page, 'First', 'admin');
@@ -222,19 +219,17 @@ test.describe('Log Tab', () => {
 
     await goToLogTab(page);
     const logPanel = page.getByRole('tabpanel', { name: 'Log' });
-
-    // Finished entry shows up — its duration span sits inside the same
-    // entry block; we look for a duration formatted by formatDuration.
-    await expect(logPanel.getByText(/Finished:/)).toBeVisible();
+    const first = logPanel.getByRole('region', { name: /First/ });
+    await expect(first.getByRole('listitem').filter({ hasText: "Bob's topic" })).toContainText('Bob');
 
     // The remaining-queue <details> disclosure is present and expandable.
-    const remainingSummary = logPanel.getByText('Remaining queue');
+    const remainingSummary = first.getByText('Remaining queue');
     await expect(remainingSummary).toBeVisible();
     await remainingSummary.click();
-    await expect(logPanel.getByText(/Carol unsaid/)).toBeVisible();
+    await expect(first.getByText(/Carol unsaid/)).toBeVisible();
   });
 
-  test('Topic-discussed entry uses compact format for a single speaker', async ({ page }) => {
+  test('a topic with a single speaker has no nested responses', async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);
     await addAgendaItem(page, 'Solo', 'admin');
@@ -248,17 +243,12 @@ test.describe('Log Tab', () => {
 
     await goToLogTab(page);
     const logPanel = page.getByRole('tabpanel', { name: 'Log' });
-    // Compact layout: no nested rows under the topic entry.
-    // We assert presence of the topic and absence of the inner pl-4 nested
-    // row container that the expanded format adds.
-    const topicLine = logPanel.getByText('Solo topic');
-    await expect(topicLine).toBeVisible();
-    // No nested SpeakerRow (those have a `pl-4 border-l-2` left-border style).
-    const nested = logPanel.locator('div.pl-4');
-    await expect(nested).toHaveCount(0);
+    const topic = logPanel.getByRole('listitem').filter({ hasText: 'Solo topic' });
+    await expect(topic).toBeVisible();
+    await expect(topic.getByRole('list')).toHaveCount(0);
   });
 
-  test('Topic-discussed entry uses expanded format for a topic with replies', async ({ page }) => {
+  test('replies are nested under the topic they respond to', async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);
     await addAgendaItem(page, 'Many speakers', 'admin');
@@ -280,11 +270,9 @@ test.describe('Log Tab', () => {
 
     await goToLogTab(page);
     const logPanel = page.getByRole('tabpanel', { name: 'Log' });
-    await expect(logPanel.getByText('Discussion topic')).toBeVisible();
-    // Expanded format: the reply renders as a nested row.
-    await expect(logPanel.getByText('A reply')).toBeVisible();
-    // The expanded format uses a `pl-4 border-l-2` indent on nested rows.
-    await expect(logPanel.locator('div.pl-4').first()).toBeVisible();
+    const topic = logPanel.getByRole('listitem').filter({ hasText: 'Discussion topic' });
+    await expect(topic.getByRole('list').getByText('A reply')).toBeVisible();
+    await expect(topic.getByRole('list')).toContainText('Reply:');
   });
 
   test('Point of Order entries are excluded from the log', async ({ page }) => {

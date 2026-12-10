@@ -28,6 +28,7 @@
 import type { AgendaItem, User } from '@tcq/shared';
 import { formatShortDuration, isAgendaItem, roundToMinutes, userDisplayName, userKey, userLabel } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
+import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { useNow } from '../lib/secondClock.js';
 import { formatDeadline } from '../lib/timeFormat.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
@@ -63,18 +64,11 @@ export function NowCard({ onRequestPoll }: NowCardProps) {
   const { current, users } = meeting;
   const viewerKey = user ? userKey(user) : null;
 
-  // The current item, and its number as the Agenda tab shows it: its
-  // position among the agenda's items, sessions not counted.
-  let agendaItem: AgendaItem | undefined;
-  let itemNumber = 0;
-  for (const entry of meeting.agenda) {
-    if (!isAgendaItem(entry)) continue;
-    itemNumber++;
-    if (entry.id === current.agendaItemId) {
-      agendaItem = entry;
-      break;
-    }
-  }
+  // The current item, and its number as the Agenda tab shows it.
+  const agendaItem = meeting.agenda.find(
+    (entry): entry is AgendaItem => isAgendaItem(entry) && entry.id === current.agendaItemId,
+  );
+  const itemNumber = agendaItem && agendaItemNumbers(meeting.agenda).get(agendaItem.id);
 
   // The topic's timer runs from the topic group's first turn, and the
   // speaker's from its latest turn while that turn is still open (its

@@ -545,11 +545,11 @@ test.describe('Copy Results', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Log — "Ran a poll" entry surfaces after Stop Poll
+// Log — the poll's results surface after Stop Poll
 // ---------------------------------------------------------------------------
 
 test.describe('Poll log entry', () => {
-  test('stopping a poll records a "Ran a poll" entry in the meeting log', async ({ page }) => {
+  test('stopping a poll records its results in the meeting log', async ({ page }) => {
     await setupStartedMeeting(page);
 
     await page.getByRole('button', { name: 'Create Poll' }).click();
@@ -569,11 +569,11 @@ test.describe('Poll log entry', () => {
     await goToLogTab(page);
     const logPanel = page.getByRole('tabpanel', { name: 'Log' });
 
-    // The log includes a poll-ran entry with the topic, voter count, and
-    // results summary.
-    await expect(logPanel.getByText(/Ran a poll: Approve this proposal\?/)).toBeVisible();
+    // The log includes a poll card with the topic, voter count, and
+    // each option's count.
+    await expect(logPanel.getByText(/Poll: Approve this proposal\?/)).toBeVisible();
     await expect(logPanel.getByText(/1 voter/)).toBeVisible();
-    await expect(logPanel.getByText(/Strongly support:\s*1/)).toBeVisible();
+    await expect(logPanel.getByText(/Strongly support\s*1 vote\b/)).toBeVisible();
   });
 });
 
@@ -702,7 +702,7 @@ test.describe('Poll requests', () => {
       await expect(chairPoll).not.toBeVisible();
       await goToLogTab(page);
       const logPanel = page.getByRole('tabpanel', { name: 'Log' });
-      await expect(logPanel.getByText(/Ran a poll: Temp check: ship it\? \(chair-edited\)/)).toBeVisible();
+      await expect(logPanel.getByText(/Poll: Temp check: ship it\? \(chair-edited\)/)).toBeVisible();
       await expect(logPanel.getByText('requested by')).toBeVisible();
     } finally {
       await second.context.close();

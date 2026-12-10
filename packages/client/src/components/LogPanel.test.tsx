@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import type { MeetingState, User, LogEntry, TopicSpeaker } from '@tcq/shared';
+import type { AgendaEntry, MeetingState, User, LogEntry, TopicSpeaker } from '@tcq/shared';
 import { LogPanel } from './LogPanel.js';
-import { formatLocalDateTime } from '../lib/timeFormat.js';
+import { formatClockTime, formatDayHeading, formatFullTimestamp, formatLocalDateTime } from '../lib/timeFormat.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
 
@@ -55,12 +55,15 @@ function makeMeeting(overrides?: Partial<MeetingState>): MeetingState {
   });
 }
 
+/** `Omit` applied to each member of a union, so the members stay distinct. */
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
 /**
  * `log` is supplied without `id`s — the helper assigns sequential ids
  * so tests don't have to. The values themselves are not asserted on,
  * just used for React keys.
  */
-type LogFixture = Omit<LogEntry, 'id'>;
+type LogFixture = DistributiveOmit<LogEntry, 'id'>;
 
 function renderLog(meeting: MeetingState, log: LogFixture[] = []) {
   const entries = log.map((entry, i) => ({ ...entry, id: `e${i}` }) as LogEntry);
@@ -72,254 +75,314 @@ function renderLog(meeting: MeetingState, log: LogFixture[] = []) {
   );
 }
 
+/** An ISO timestamp `minutes` after 10:00 UTC on 1 January 2026. */
+function at(minutes: number): string {
+  return new Date(Date.UTC(2026, 0, 1, 10, minutes)).toISOString();
+}
+
+function started(timestamp: string, itemName: string, itemId?: string): LogFixture {
+  return {
+    type: 'agenda-item-started',
+    timestamp,
+    chairId: 'github:alice',
+    itemName,
+    itemPresenterIds: [],
+    ...(itemId ? { itemId } : {}),
+  };
+}
+
+function finished(timestamp: string, itemName: string, durationMs: number, extra?: object): LogFixture {
+  return {
+    type: 'agenda-item-finished',
+    timestamp,
+    chairId: 'github:alice',
+    itemName,
+    duration: durationMs,
+    participantIds: [],
+    ...extra,
+  };
+}
+
+/** A topic-discussed log entry for `speakers`, named after the first. */
+function discussed(speakers: TopicSpeaker[]): LogFixture {
+  return {
+    type: 'topic-discussed',
+    timestamp: speakers[0].startTime,
+    chairId: 'github:alice',
+    topicName: speakers[0].topic,
+    speakers,
+    duration: speakers.reduce((total, s) => total + (s.duration ?? 0), 0),
+  };
+}
+
+function pollRan(timestamp: string, extra?: object): LogFixture {
+  return {
+    type: 'poll-ran',
+    timestamp,
+    startChairId: 'github:alice',
+    endChairId: 'github:alice',
+    duration: 60_000,
+    totalVoters: 5,
+    results: [
+      { emoji: '👍', label: 'Yes', count: 4 },
+      { emoji: '👎', label: 'No', count: 1 },
+    ],
+    ...extra,
+  };
+}
+
+function agendaItem(id: string, name: string): AgendaEntry {
+  return { kind: 'item', id, name, presenterIds: [] };
+}
+
+/** Whether `a` comes before `b` in document order. */
+function precedes(a: Element, b: Element): boolean {
+  return (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+}
+
+/** The section for the agenda item named `name`. */
+function itemSection(name: RegExp): HTMLElement {
+  return screen.getByRole('region', { name });
+}
+
 describe('LogPanel', () => {
   it('shows empty state message when there are no log entries', () => {
     renderLog(makeMeeting());
     expect(screen.getByText(/no events yet/i)).toBeTruthy();
   });
 
-  it('renders a meeting-started entry', () => {
-    renderLog(makeMeeting(), [
-      {
-        type: 'meeting-started',
-        timestamp: new Date().toISOString(),
-        chairId: 'github:alice',
-      },
-    ]);
-    expect(screen.getByText('Meeting started')).toBeTruthy();
-    expect(screen.getByText('Alice')).toBeTruthy();
+  it("heads each item with its agenda number, name, and clock times, but not its chair's badge", () => {
+    renderLog(
+      makeMeeting({
+        agenda: [agendaItem('item-a', 'Proposal A'), agendaItem('item-b', 'Proposal B')],
+      }),
+      [started(at(0), 'Proposal B', 'item-b'), finished(at(15), 'Proposal B', 15 * 60_000)],
+    );
+
+    const section = itemSection(/Proposal B/);
+    const heading = within(section).getByRole('heading', { level: 3 });
+    expect(heading.textContent).toMatch(/^Item 2\s*·\s*Proposal B$/);
+
+    const times = within(section).getAllByText((_, el) => el?.tagName === 'TIME');
+    expect(times.map((t) => t.textContent)).toEqual([formatClockTime(at(0)), formatClockTime(at(15))]);
+    expect(times[0].getAttribute('title')).toBe(formatFullTimestamp(at(0)));
+    expect(within(section).getByText(/15m/)).toBeTruthy();
+    expect(screen.queryByText('Alice')).toBeNull();
   });
 
-  it('renders an agenda-item-started entry with "Started:" prefix', () => {
-    renderLog(makeMeeting(), [
-      {
-        type: 'agenda-item-started',
-        timestamp: new Date().toISOString(),
-        chairId: 'github:alice',
-        itemName: 'Proposal A',
-        itemPresenterIds: ['github:bob'],
-      },
+  it('leaves the number out for an item the log does not identify or that has left the agenda', () => {
+    renderLog(makeMeeting({ agenda: [agendaItem('item-a', 'Proposal A')] }), [
+      started(at(0), 'Old entry'),
+      finished(at(5), 'Old entry', 5 * 60_000),
+      started(at(5), 'Deleted item', 'item-gone'),
     ]);
-    expect(screen.getByText('Started:')).toBeTruthy();
-    expect(screen.getByText('Proposal A')).toBeTruthy();
-    // Chair badge should be shown (not the item presenter)
-    expect(screen.getByText('Alice')).toBeTruthy();
+
+    expect(within(itemSection(/Old entry/)).getByRole('heading').textContent).toBe('Old entry');
+    expect(within(itemSection(/Deleted item/)).getByRole('heading').textContent).toBe('Deleted item');
   });
 
-  it('renders an agenda-item-finished entry with duration, chair, and participants', () => {
-    renderLog(makeMeeting(), [
-      {
-        type: 'agenda-item-finished',
-        timestamp: new Date().toISOString(),
-        chairId: 'github:carol',
-        itemName: 'Proposal A',
-        duration: 15 * 60 * 1000, // 15 min
-        participantIds: ['github:alice', 'github:bob'],
-      },
+  it('shows the running item as running until now, with its elapsed time', () => {
+    // Half a minute past 13 minutes, so the 15-second clock can't round it
+    // to another minute.
+    const start = new Date(Date.now() - 13.5 * 60_000).toISOString();
+    renderLog(makeMeeting({ current: { agendaItemId: 'item-a', topicSpeakers: [] } }), [
+      started(start, 'Running item', 'item-a'),
     ]);
-    expect(screen.getByText('Finished:')).toBeTruthy();
-    expect(screen.getByText('Proposal A')).toBeTruthy();
-    expect(screen.getByText('15 min')).toBeTruthy();
-    // Chair badge
-    expect(screen.getByText('Carol')).toBeTruthy();
-    // Participants
-    expect(screen.getByText('Alice')).toBeTruthy();
-    expect(screen.getByText('Bob')).toBeTruthy();
+
+    const section = itemSection(/Running item/);
+    expect(within(section).getByText(formatClockTime(start))).toBeTruthy();
+    expect(section.textContent).toMatch(/–now\s*·\s*13m/);
   });
 
-  it('renders remaining queue in a disclosure on agenda-item-finished', () => {
+  it("lists items newest first, and each item's events in the order they happened", () => {
+    const topicA = { userId: 'github:bob', type: 'topic' as const, startTime: at(1), duration: 60_000 };
     renderLog(makeMeeting(), [
-      {
-        type: 'agenda-item-finished',
-        timestamp: new Date().toISOString(),
-        chairId: 'github:alice',
-        itemName: 'Proposal A',
-        duration: 5 * 60 * 1000,
-        participantIds: [],
-        remainingQueue: 'New Topic: Leftover (bob)',
-      },
+      started(at(0), 'Earlier item'),
+      discussed([{ ...topicA, topic: 'First topic' }]),
+      discussed([{ ...topicA, topic: 'Second topic', startTime: at(2) }]),
+      finished(at(5), 'Earlier item', 5 * 60_000),
+      started(at(5), 'Later item'),
     ]);
-    expect(screen.getByText('Remaining queue')).toBeTruthy();
-    expect(screen.getByText('New Topic: Leftover (bob)')).toBeTruthy();
+
+    const later = itemSection(/Later item/);
+    const earlier = itemSection(/Earlier item/);
+    expect(precedes(later, earlier)).toBe(true);
+    expect(precedes(screen.getByText('First topic'), screen.getByText('Second topic'))).toBe(true);
+  });
+
+  it('shows the conclusion at the top of its item', () => {
+    renderLog(makeMeeting(), [
+      started(at(0), 'Proposal A'),
+      discussed([{ userId: 'github:bob', type: 'topic', topic: 'A topic', startTime: at(1), duration: 60_000 }]),
+      finished(at(5), 'Proposal A', 5 * 60_000, { conclusion: 'Decided to advance to stage 3' }),
+    ]);
+
+    const conclusion = screen.getByText('Decided to advance to stage 3');
+    // Labelled for assistive technology; the callout's styling marks it visually.
+    expect(conclusion.closest('p')?.textContent).toBe('Conclusion: Decided to advance to stage 3');
+    expect(precedes(conclusion, screen.getByText('A topic'))).toBe(true);
+  });
+
+  it('shows no conclusion callout when the item has none', () => {
+    renderLog(makeMeeting(), [started(at(0), 'Proposal A'), finished(at(5), 'Proposal A', 5 * 60_000)]);
+    expect(screen.queryByText(/Conclusion:/)).toBeNull();
+  });
+
+  it('renders remaining queue in a disclosure at the end of its item', () => {
+    renderLog(makeMeeting(), [
+      started(at(0), 'Proposal A'),
+      finished(at(5), 'Proposal A', 5 * 60_000, { remainingQueue: 'New Topic: Leftover (bob)' }),
+    ]);
+    const section = itemSection(/Proposal A/);
+    expect(within(section).getByText('Remaining queue')).toBeTruthy();
+    expect(within(section).getByText('New Topic: Leftover (bob)')).toBeTruthy();
   });
 
   it('does not show remaining queue when absent', () => {
-    renderLog(makeMeeting(), [
-      {
-        type: 'agenda-item-finished',
-        timestamp: new Date().toISOString(),
-        chairId: 'github:alice',
-        itemName: 'Proposal A',
-        duration: 5 * 60 * 1000,
-        participantIds: [],
-      },
-    ]);
+    renderLog(makeMeeting(), [started(at(0), 'Proposal A'), finished(at(5), 'Proposal A', 5 * 60_000)]);
     expect(screen.queryByText('Remaining queue')).toBeNull();
   });
 
-  it('renders the conclusion on agenda-item-finished when present', () => {
+  it('labels each turn with its type, speaker, and own duration, nesting responses under their topic', () => {
     renderLog(makeMeeting(), [
-      {
-        type: 'agenda-item-finished',
-        timestamp: new Date().toISOString(),
-        chairId: 'github:alice',
-        itemName: 'Proposal A',
-        duration: 5 * 60 * 1000,
-        participantIds: [],
-        conclusion: 'Decided to advance to stage 3',
-      },
+      started(at(0), 'Proposal A'),
+      discussed([
+        { userId: 'github:bob', type: 'topic', topic: 'Main point', startTime: at(1), duration: 2 * 60_000 },
+        { userId: 'github:carol', type: 'reply', topic: 'I agree', startTime: at(3), duration: 45_000 },
+        { userId: 'github:alice', type: 'question', topic: 'What about B?', startTime: at(4), duration: 60_000 },
+      ]),
     ]);
-    expect(screen.getByText('Conclusion:')).toBeTruthy();
-    expect(screen.getByText('Decided to advance to stage 3')).toBeTruthy();
+
+    // The topic is named once, on its own turn.
+    expect(screen.getAllByText('Main point')).toHaveLength(1);
+    const topicTurn = screen.getByText('Main point').closest('li')!;
+    expect(within(topicTurn).getByText('Topic:')).toBeTruthy();
+    expect(within(topicTurn).getByText('Bob')).toBeTruthy();
+    expect(within(topicTurn).getByText('2m')).toBeTruthy();
+
+    const responses = within(topicTurn).getByRole('list');
+    const [reply, question] = within(responses).getAllByRole('listitem');
+    expect(within(reply).getByText('Reply:')).toBeTruthy();
+    expect(within(reply).getByText('I agree')).toBeTruthy();
+    expect(within(reply).getByText('Carol')).toBeTruthy();
+    expect(within(reply).getByText('45s')).toBeTruthy();
+    expect(within(question).getByText('Clarifying Question:')).toBeTruthy();
+    expect(within(question).getByText('What about B?')).toBeTruthy();
   });
 
-  it('does not render Conclusion label when conclusion is absent', () => {
+  it("shows the presenter's opening turn as the item's introduction", () => {
     renderLog(makeMeeting(), [
-      {
-        type: 'agenda-item-finished',
-        timestamp: new Date().toISOString(),
-        chairId: 'github:alice',
-        itemName: 'Proposal A',
-        duration: 5 * 60 * 1000,
-        participantIds: [],
-      },
+      started(at(0), 'Proposal A'),
+      discussed([
+        { userId: 'github:bob', type: 'topic', topic: 'Introducing: Proposal A', startTime: at(0), duration: 60_000 },
+      ]),
     ]);
-    expect(screen.queryByText('Conclusion:')).toBeNull();
+
+    const turn = screen.getByText('Introduction').closest('li')!;
+    expect(within(turn).getByText('Bob')).toBeTruthy();
+    expect(within(turn).queryByText('Topic:')).toBeNull();
+    expect(screen.queryByText(/Introducing:/)).toBeNull();
   });
 
-  it('renders a compact topic-discussed entry for a single speaker', () => {
-    const speakers: TopicSpeaker[] = [
-      {
-        userId: 'github:bob',
-        type: 'topic',
-        topic: 'My discussion point',
-        startTime: new Date().toISOString(),
-        duration: 3 * 60 * 1000,
-      },
-    ];
-    renderLog(makeMeeting(), [
-      {
-        type: 'topic-discussed',
-        timestamp: speakers[0].startTime,
-        chairId: 'github:alice',
-        topicName: 'My discussion point',
-        speakers,
-        duration: 3 * 60 * 1000,
-      },
-    ]);
-    // Topic text shown once (compact format, no nested rows)
-    const matches = screen.getAllByText('My discussion point');
-    expect(matches).toHaveLength(1);
-    expect(screen.getByText('Bob')).toBeTruthy();
-    expect(screen.getByText('3 min')).toBeTruthy();
+  it('shows the ongoing turn in the running item with a live timer', () => {
+    const now = new Date().toISOString();
+    renderLog(
+      makeMeeting({
+        current: {
+          agendaItemId: 'item-a',
+          topicSpeakers: [{ userId: 'github:bob', type: 'topic', topic: 'Active discussion', startTime: now }],
+        },
+      }),
+      [started(now, 'Proposal A', 'item-a')],
+    );
+
+    const turn = screen.getByText('Active discussion').closest('li')!;
+    expect(within(turn).getByTitle(/^Since /).textContent).toMatch(/^\d+:\d{2}$/);
   });
 
-  it('renders an expanded topic-discussed entry without duplicating the first speaker', () => {
-    const now = new Date();
-    const speakers: TopicSpeaker[] = [
-      {
-        userId: 'github:bob',
-        type: 'topic',
-        topic: 'Main point',
-        startTime: now.toISOString(),
-        duration: 2 * 60 * 1000,
-      },
-      {
-        userId: 'github:carol',
-        type: 'reply',
-        topic: 'I agree',
-        startTime: new Date(now.getTime() + 120000).toISOString(),
-        duration: 60 * 1000,
-      },
-    ];
-    renderLog(makeMeeting(), [
-      {
-        type: 'topic-discussed',
-        timestamp: speakers[0].startTime,
-        chairId: 'github:alice',
-        topicName: 'Main point',
-        speakers,
-        duration: 3 * 60 * 1000,
-      },
-    ]);
-    // Topic name appears once in the heading, not duplicated as a nested row
-    const topicMatches = screen.getAllByText('Main point');
-    expect(topicMatches).toHaveLength(1);
-    // First speaker's badge is in the heading
-    expect(screen.getByText('Bob')).toBeTruthy();
-    // Reply appears as a nested row
-    expect(screen.getByText('I agree')).toBeTruthy();
-    expect(screen.getByText('Carol')).toBeTruthy();
-    expect(screen.getByText('Reply:')).toBeTruthy();
+  it('leaves out the ongoing turn until the log has the item it belongs to', () => {
+    renderLog(
+      makeMeeting({
+        current: {
+          agendaItemId: 'item-b',
+          topicSpeakers: [{ userId: 'github:bob', type: 'topic', topic: 'Introducing: Next', startTime: at(5) }],
+        },
+      }),
+      [started(at(0), 'Proposal A'), finished(at(5), 'Proposal A', 5 * 60_000)],
+    );
+
+    expect(screen.queryByText('Introduction')).toBeNull();
+    expect(screen.queryByText('Bob')).toBeNull();
   });
 
-  it('renders a poll-ran entry with chair, voters, and results', () => {
+  it("shows a poll as a card with each option's count and a bar beside it, without the chairs", () => {
     renderLog(makeMeeting(), [
-      {
-        type: 'poll-ran',
-        timestamp: new Date().toISOString(),
-        startChairId: 'github:alice',
-        endChairId: 'github:alice',
-        duration: 2 * 60 * 1000,
-        totalVoters: 5,
+      started(at(0), 'Proposal A'),
+      pollRan(at(1), { topic: 'Should we advance?', endChairId: 'github:carol' }),
+    ]);
+
+    expect(screen.getByText('Should we advance?')).toBeTruthy();
+    expect(screen.getByText('5 voters')).toBeTruthy();
+    const yes = screen.getByText('Yes').closest('li')!;
+    expect(within(yes).getByText('4')).toBeTruthy();
+    const no = screen.getByText('No').closest('li')!;
+    expect(within(no).getByText('1')).toBeTruthy();
+    expect(screen.queryByText('Alice')).toBeNull();
+    expect(screen.queryByText('Carol')).toBeNull();
+  });
+
+  it("scales a poll's bars so the option with the most votes fills its bar", () => {
+    renderLog(makeMeeting(), [
+      started(at(0), 'Proposal A'),
+      pollRan(at(1), {
+        totalVoters: 9,
         results: [
           { emoji: '👍', label: 'Yes', count: 4 },
           { emoji: '👎', label: 'No', count: 1 },
+          { emoji: '🤷', label: 'Indifferent', count: 3 },
+          { emoji: '❓', label: 'Confused', count: 0 },
         ],
-      },
+      }),
     ]);
-    expect(screen.getByText('Ran a poll')).toBeTruthy();
-    expect(screen.getByText('2 min')).toBeTruthy();
-    expect(screen.getByText('5 voters')).toBeTruthy();
-    expect(screen.getByText('Alice')).toBeTruthy();
-    expect(screen.getByText(/Yes: 4/)).toBeTruthy();
-    expect(screen.getByText(/No: 1/)).toBeTruthy();
+
+    const barWidth = (label: string) =>
+      screen.getByText(label).closest('li')!.querySelector<HTMLElement>('[style]')?.style.width;
+    expect(barWidth('Yes')).toBe('100%');
+    expect(barWidth('No')).toBe('25%');
+    expect(barWidth('Indifferent')).toBe('75%');
+    expect(barWidth('Confused')).toBe('0%');
   });
 
-  it('shows both chairs on poll-ran when start and end chairs differ', () => {
+  it('leaves every bar empty for a poll nobody voted in', () => {
     renderLog(makeMeeting(), [
-      {
-        type: 'poll-ran',
-        timestamp: new Date().toISOString(),
-        startChairId: 'github:alice',
-        endChairId: 'github:bob',
-        duration: 60 * 1000,
-        totalVoters: 1,
-        results: [{ emoji: '👍', label: 'Yes', count: 1 }],
-      },
+      started(at(0), 'Proposal A'),
+      pollRan(at(1), {
+        totalVoters: 0,
+        results: [
+          { emoji: '👍', label: 'Yes', count: 0 },
+          { emoji: '👎', label: 'No', count: 0 },
+        ],
+      }),
     ]);
-    expect(screen.getByText('Alice')).toBeTruthy();
-    expect(screen.getByText('Bob')).toBeTruthy();
+
+    for (const label of ['Yes', 'No']) {
+      expect(screen.getByText(label).closest('li')!.querySelector<HTMLElement>('[style]')?.style.width).toBe('0%');
+    }
   });
 
-  it('renders a poll-ran entry with topic when provided', () => {
-    renderLog(makeMeeting(), [
-      {
-        type: 'poll-ran',
-        timestamp: new Date().toISOString(),
-        startChairId: 'github:alice',
-        endChairId: 'github:alice',
-        topic: 'Should we advance?',
-        duration: 60 * 1000,
-        totalVoters: 3,
-        results: [{ emoji: '👍', label: 'Yes', count: 3 }],
-      },
-    ]);
-    expect(screen.getByText(/Should we advance\?/)).toBeTruthy();
+  it('heads a poll without a topic as a poll', () => {
+    renderLog(makeMeeting(), [started(at(0), 'Proposal A'), pollRan(at(1))]);
+    expect(screen.getByText('Poll')).toBeTruthy();
   });
 
-  it('renders a poll-ran topic as markdown and its date-times in local time', () => {
+  it('renders a poll topic as markdown and its date-times in local time', () => {
     const { container } = renderLog(makeMeeting(), [
-      {
-        type: 'poll-ran',
-        timestamp: new Date().toISOString(),
-        startChairId: 'github:alice',
-        endChairId: 'github:alice',
+      started(at(0), 'Proposal A'),
+      pollRan(at(1), {
         topic: '**Break** until 2026-12-08T15:00Z?',
-        duration: 60 * 1000,
         totalVoters: 3,
         results: [{ emoji: '👍', label: 'Back at 2026-12-08T16:00Z', count: 3 }],
-      },
+      }),
     ]);
     expect(screen.getByText('Break').tagName).toBe('STRONG');
     expect(container.querySelector('time[datetime="2026-12-08T15:00:00.000Z"]')?.textContent).toBe(
@@ -330,100 +393,56 @@ describe('LogPanel', () => {
     );
   });
 
-  it('renders the current topic group as ongoing', () => {
-    const speakers: TopicSpeaker[] = [
-      {
-        userId: 'github:bob',
-        type: 'topic',
-        topic: 'Active discussion',
-        startTime: new Date().toISOString(),
-      },
-    ];
-    renderLog(makeMeeting({ current: { topicSpeakers: speakers } }));
-    expect(screen.getByText('Active discussion')).toBeTruthy();
-    expect(screen.getByText('ongoing')).toBeTruthy();
-  });
-
-  it('renders entries in reverse chronological order', () => {
-    const t1 = '2026-01-01T10:00:00Z';
-    const t2 = '2026-01-01T10:05:00Z';
-    renderLog(makeMeeting(), [
-      { type: 'meeting-started', timestamp: t1, chairId: 'github:alice' },
-      {
-        type: 'agenda-item-started',
-        timestamp: t2,
-        chairId: 'github:alice',
-        itemName: 'Item 1',
-        itemPresenterIds: ['github:alice'],
-      },
-    ]);
-    const started = screen.getByText('Meeting started');
-    const item = screen.getByText('Started:');
-    // In the DOM, the agenda-item-started (later timestamp) should come before meeting-started
-    expect(item.compareDocumentPosition(started) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it('renders a separator after agenda-item-started entries', () => {
-    const { container } = renderLog(makeMeeting(), [
-      { type: 'meeting-started', timestamp: '2026-01-01T10:00:00Z', chairId: 'github:alice' },
-      {
-        type: 'agenda-item-started',
-        timestamp: '2026-01-01T10:00:00Z',
-        chairId: 'github:alice',
-        itemName: 'Item 1',
-        itemPresenterIds: ['github:alice'],
-      },
-      {
-        type: 'agenda-item-finished',
-        timestamp: '2026-01-01T10:10:00Z',
-        chairId: 'github:alice',
-        itemName: 'Item 1',
-        duration: 600000,
-        participantIds: ['github:alice'],
-      },
-      {
-        type: 'agenda-item-started',
-        timestamp: '2026-01-01T10:10:00Z',
-        chairId: 'github:alice',
-        itemName: 'Item 2',
-        itemPresenterIds: ['github:bob'],
-      },
-    ]);
-    const separators = container.querySelectorAll('hr');
-    // Separator after each agenda-item-started except the last in the reversed list
-    expect(separators.length).toBeGreaterThanOrEqual(1);
-  });
-
   it('shows who requested a poll that was started from an approved request', () => {
-    renderLog(makeMeeting(), [
-      {
-        type: 'poll-ran',
-        timestamp: new Date().toISOString(),
-        startChairId: 'github:alice',
-        endChairId: 'github:alice',
-        requesterId: 'github:bob',
-        duration: 60 * 1000,
-        totalVoters: 2,
-        results: [{ emoji: '👍', label: 'Yes', count: 2 }],
-      },
-    ]);
+    renderLog(makeMeeting(), [started(at(0), 'Proposal A'), pollRan(at(1), { requesterId: 'github:bob' })]);
     expect(screen.getByText('requested by')).toBeTruthy();
     expect(screen.getByText('Bob')).toBeTruthy();
   });
 
   it('uses singular "voter" for a single voter', () => {
     renderLog(makeMeeting(), [
-      {
-        type: 'poll-ran',
-        timestamp: new Date().toISOString(),
-        startChairId: 'github:alice',
-        endChairId: 'github:alice',
-        duration: 60 * 1000,
-        totalVoters: 1,
-        results: [{ emoji: '👍', label: 'Yes', count: 1 }],
-      },
+      started(at(0), 'Proposal A'),
+      pollRan(at(1), { totalVoters: 1, results: [{ emoji: '👍', label: 'Yes', count: 1 }] }),
     ]);
     expect(screen.getByText('1 voter')).toBeTruthy();
+  });
+
+  it('puts events from before the first item under a heading of their own', () => {
+    renderLog(makeMeeting(), [pollRan(at(0), { topic: 'Early poll' }), started(at(5), 'Proposal A')]);
+
+    const early = screen.getByRole('region', { name: 'Before the first agenda item' });
+    expect(within(early).getByText('Early poll')).toBeTruthy();
+  });
+
+  it('groups items under a heading for each day, newest first', () => {
+    // Local-time constructors keep the days apart in any time zone.
+    const day1 = new Date(2026, 0, 1, 9, 0).toISOString();
+    const day2 = new Date(2026, 0, 2, 9, 0).toISOString();
+    renderLog(makeMeeting(), [
+      started(day1, 'Day one item'),
+      finished(day2, 'Day one item', 24 * 60 * 60_000),
+      started(day2, 'Day two item'),
+    ]);
+
+    const dayHeadings = screen.getAllByRole('heading', { level: 2 });
+    expect(dayHeadings.map((h) => h.textContent)).toEqual([
+      formatDayHeading(day2, Date.now()),
+      formatDayHeading(day1, Date.now()),
+    ]);
+    expect(precedes(dayHeadings[1], itemSection(/Day one item/))).toBe(true);
+    expect(precedes(itemSection(/Day two item/), dayHeadings[1])).toBe(true);
+  });
+
+  it('notes when the meeting started after all its items, without the chair', () => {
+    renderLog(makeMeeting(), [
+      { type: 'meeting-started', timestamp: at(0), chairId: 'github:alice' },
+      started(at(0), 'Proposal A'),
+    ]);
+
+    const note = screen.getByText(/Meeting started/);
+    expect(note.textContent).toBe(`Meeting started at ${formatClockTime(at(0))}`);
+    expect(precedes(itemSection(/Proposal A/), note)).toBe(true);
+    expect(screen.queryByText('Alice')).toBeNull();
   });
 });
 
@@ -452,33 +471,22 @@ describe('LogPanel EOM speakers', () => {
     startTime: start,
     duration: 60_000,
   };
+  const itemStarted = started(start, 'Proposal A', 'item-a');
 
-  /** A topic-discussed log entry for `speakers`, named after the first. */
-  function topicDiscussed(speakers: TopicSpeaker[]): LogFixture {
-    return {
-      type: 'topic-discussed',
-      timestamp: start,
-      chairId: 'github:alice',
-      topicName: speakers[0].topic,
-      speakers,
-      duration: 60_000,
-    };
+  /** The log for an item in which `speakers` discussed a topic. */
+  function topicDiscussed(speakers: TopicSpeaker[]): LogFixture[] {
+    return [itemStarted, discussed(speakers)];
   }
 
-  /** Whether `a` comes before `b` in document order. */
-  function precedes(a: Element, b: Element): boolean {
-    return (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-  }
-
-  it('shows an EOM pill before the topic of a compact EOM entry', () => {
-    renderLog(makeMeeting(), [topicDiscussed([eomSpeaker])]);
+  it('shows an EOM pill before the topic of a single-speaker EOM entry', () => {
+    renderLog(makeMeeting(), topicDiscussed([eomSpeaker]));
 
     const pill = screen.getByTitle(/end of message/i);
     expect(precedes(pill, screen.getByText('+1 for Stage 1'))).toBe(true);
   });
 
   it('shows an EOM pill on a nested EOM reply only', () => {
-    renderLog(makeMeeting(), [topicDiscussed([plainSpeaker, eomReply])]);
+    renderLog(makeMeeting(), topicDiscussed([plainSpeaker, eomReply]));
 
     const pills = screen.getAllByTitle(/end of message/i);
     expect(pills).toHaveLength(1);
@@ -488,23 +496,23 @@ describe('LogPanel EOM speakers', () => {
 
   it('shows an EOM pill on the ongoing topic group', () => {
     const { duration: _ongoing, ...ongoing } = eomSpeaker;
-    renderLog(makeMeeting({ current: { topicSpeakers: [ongoing] } }));
+    renderLog(makeMeeting({ current: { agendaItemId: 'item-a', topicSpeakers: [ongoing] } }), [itemStarted]);
 
     expect(screen.getByTitle(/end of message/i)).toBeTruthy();
   });
 
   it('writes the standard marker into the Markdown export', () => {
-    renderLog(makeMeeting(), [topicDiscussed([eomSpeaker, eomReply])]);
+    renderLog(makeMeeting(), topicDiscussed([eomSpeaker, eomReply]));
 
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
 
     const markdown = vi.mocked(downloadFile).mock.calls.at(-1)![0];
-    expect(markdown).toMatch(/^- \*\*New Topic:\*\* \+1 for Stage 1 \(EOM\) \([^)]+\) — @bob$/m);
-    expect(markdown).toMatch(/^ {2}- \*\*Reply:\*\* Agreed \(EOM\) \([^)]+\) — @carol$/m);
+    expect(markdown).toMatch(/^- \*\*New Topic:\*\* \+1 for Stage 1 \(EOM\) \(2 sec\) — @bob$/m);
+    expect(markdown).toMatch(/^ {2}- \*\*Reply:\*\* Agreed \(EOM\) \(1 sec\) — @carol$/m);
   });
 
-  it("shows an EOM speaker's +1s on a compact entry", () => {
-    renderLog(makeMeeting(), [topicDiscussed([{ ...eomSpeaker, supporters: ['github:alice', 'github:carol'] }])]);
+  it("shows an EOM speaker's +1s on a single-speaker entry", () => {
+    renderLog(makeMeeting(), topicDiscussed([{ ...eomSpeaker, supporters: ['github:alice', 'github:carol'] }]));
 
     const stack = screen.getByRole('group', { name: '+1s' });
     expect(
@@ -516,7 +524,7 @@ describe('LogPanel EOM speakers', () => {
   });
 
   it("shows a nested EOM reply's +1s on that reply only", () => {
-    renderLog(makeMeeting(), [topicDiscussed([plainSpeaker, { ...eomReply, supporters: ['github:bob'] }])]);
+    renderLog(makeMeeting(), topicDiscussed([plainSpeaker, { ...eomReply, supporters: ['github:bob'] }]));
 
     const stack = screen.getByRole('group', { name: '+1s' });
     expect(within(stack).getByRole('img').getAttribute('title')).toBe('Bob (@bob · github)');
@@ -524,19 +532,20 @@ describe('LogPanel EOM speakers', () => {
   });
 
   it("lists an EOM speaker's +1s in the Markdown export", () => {
-    renderLog(makeMeeting(), [
+    renderLog(
+      makeMeeting(),
       topicDiscussed([
         { ...eomSpeaker, supporters: ['github:alice', 'github:carol'] },
         { ...eomReply, supporters: ['github:bob'] },
       ]),
-    ]);
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
 
     const markdown = vi.mocked(downloadFile).mock.calls.at(-1)![0];
     expect(markdown).toMatch(
-      /^- \*\*New Topic:\*\* \+1 for Stage 1 \(EOM\) \([^)]+\) — @bob \(\+1: @alice, @carol\)$/m,
+      /^- \*\*New Topic:\*\* \+1 for Stage 1 \(EOM\) \(2 sec\) — @bob \(\+1: @alice, @carol\)$/m,
     );
-    expect(markdown).toMatch(/^ {2}- \*\*Reply:\*\* Agreed \(EOM\) \([^)]+\) — @carol \(\+1: @bob\)$/m);
+    expect(markdown).toMatch(/^ {2}- \*\*Reply:\*\* Agreed \(EOM\) \(1 sec\) — @carol \(\+1: @bob\)$/m);
   });
 });

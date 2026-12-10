@@ -1,13 +1,15 @@
 #!/usr/bin/env node
-// meeting-log.png — the Log tab showing a chronological timeline of
-// meeting events. To produce varied content we:
-//   - start the meeting
-//   - add a few queue entries and advance through one as speaker
-//   - run a poll, then stop it (so the stopped result is in the log)
-//   - advance past one agenda item with a conclusion
+// meeting-log.png — the Log tab, which reads as the meeting's minutes. To
+// fill in a finished item's section and the running item's, we:
+//   - start the meeting, so the first presenter introduces the first item
+//   - call one queued topic, then a reply to it, which nests under it
+//   - run a poll, then stop it, so its results are logged under the item
+//   - advance past the item with a conclusion, leaving two topics queued
+// The second item is then running, with its presenter's introduction
+// still under way.
 //
-// Height ~650 fits all seven log entries plus the ongoing topic
-// group at the top, with minimal empty space below.
+// Height ~720 fits both sections, from the day heading down to the line
+// saying when the meeting started.
 
 import { DEFAULT_POLL_OPTIONS } from '@tcq/shared';
 import { getUrls, runScreenshot } from './lib.mjs';
@@ -37,8 +39,8 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
     { as: 'ljharb', topic: 'Web compatibility risk with the proposed method names' },
     { as: 'domenic', topic: 'Coordination with the HTML spec for integration points' },
   ],
-  // One speaker spoken, then a poll, then advance past the item.
   advancePastSpeakers: 1,
+  responses: [{ as: 'michaelficarra', topic: 'Each step allocates no more than a hand-written generator would' }],
   runPoll: {
     topic: 'Should iterator helpers advance to Stage 4?',
     multiSelect: false,
@@ -56,7 +58,7 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
 });
 
 try {
-  await runScreenshot('meeting-log', { viewport: { width: 800, height: 650 } }, async ({ page, switchUser }) => {
+  await runScreenshot('meeting-log', { viewport: { width: 800, height: 720 } }, async ({ page, switchUser }) => {
     await page.goto(`${clientUrl}/`);
     await switchUser('bakkot');
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#log`);

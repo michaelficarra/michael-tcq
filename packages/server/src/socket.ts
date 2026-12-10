@@ -882,6 +882,7 @@ export function registerSocketHandlers(
           type: 'agenda-item-started',
           timestamp: meetingAfter.current.agendaItemStartTime ?? new Date().toISOString(),
           chairId,
+          itemId: entry.id,
           itemName: entry.name,
           itemPresenterIds: entry.presenterIds,
         });
@@ -2021,6 +2022,7 @@ export function registerSocketHandlers(
           type: 'agenda-item-started',
           timestamp: now,
           chairId,
+          itemId: advanceResult.item.id,
           itemName: advanceResult.item.name,
           itemPresenterIds: advanceResult.item.presenterIds,
         });

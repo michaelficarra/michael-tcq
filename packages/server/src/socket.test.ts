@@ -651,6 +651,7 @@ describe('Socket.IO integration', () => {
       const lastStarted = log.filter((e) => e.type === 'agenda-item-started').at(-1) as
         Extract<(typeof log)[number], { type: 'agenda-item-started' }> | undefined;
       expect(lastStarted?.itemName).toBe('Follow-up');
+      expect(lastStarted?.itemId).toBe(delta.entry.id);
     });
 
     it('does not auto-activate when adding a session header', async () => {
@@ -3057,6 +3058,27 @@ describe('Socket.IO integration', () => {
       // Should still be on First (Chair A's advance), not skipped to Second
       const updated = ctx.meetingManager.get(meeting.id)!;
       expect(updated.agenda.find((i) => i.id === updated.current.agendaItemId)?.name).toBe('First');
+    });
+
+    it("records each started item's id on its agenda-item-started log entry", async () => {
+      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
+      const meeting = ctx.meetingManager.create([owner]);
+      const first = ctx.meetingManager.addAgendaItem(meeting.id, 'First', [owner])!;
+      const second = ctx.meetingManager.addAgendaItem(meeting.id, 'Second', [owner])!;
+
+      const client = await joinMeeting(meeting.id);
+
+      let statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('meeting:nextAgendaItem', { currentAgendaItemId: null }, () => {});
+      await statePromise;
+      statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('meeting:nextAgendaItem', { currentAgendaItemId: first.id }, () => {});
+      await statePromise;
+
+      const startedIds = ctx.meetingManager
+        .getLog(meeting.id)
+        .flatMap((e) => (e.type === 'agenda-item-started' ? [e.itemId] : []));
+      expect(startedIds).toEqual([first.id, second.id]);
     });
 
     it("replaces the completed item's duration with the exact elapsed time", async () => {
