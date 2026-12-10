@@ -749,9 +749,7 @@ export function QueuePanel({
                 }
                 rows={5}
                 className="w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm mb-2
-                         dark:bg-stone-700 dark:text-stone-100
-                         focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500
-                         font-mono"
+                         dark:bg-stone-700 dark:text-stone-100 font-mono"
               />
               <div className="flex items-center gap-3">
                 <button
@@ -759,8 +757,7 @@ export function QueuePanel({
                   disabled={!restoreText.trim() || restoring}
                   className="bg-teal-700 text-white px-4 py-1.5 rounded text-sm font-medium
                            enabled:hover:bg-teal-800 transition-colors cursor-pointer
-                           disabled:opacity-50 disabled:cursor-not-allowed
-                           focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 dark:focus:ring-offset-stone-900"
+                           disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Add to Queue
                 </button>
@@ -897,8 +894,7 @@ export function QueuePanel({
                 placeholder="What was decided or concluded for this item?"
                 rows={4}
                 className="w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm mb-3
-                         dark:bg-stone-700 dark:text-stone-100
-                         focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
+                         dark:bg-stone-700 dark:text-stone-100"
               />
               {queuedSpeakers.length > 0 && (
                 <p className="text-sm text-stone-600 dark:text-stone-400 mb-4">
@@ -917,8 +913,7 @@ export function QueuePanel({
                 <button
                   onClick={confirmAdvance}
                   className="bg-red-600 text-white px-4 py-1.5 rounded text-sm font-medium
-                           hover:bg-red-700 transition-colors cursor-pointer
-                           focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 dark:focus:ring-offset-stone-900"
+                           hover:bg-red-700 transition-colors cursor-pointer"
                 >
                   Advance
                 </button>
@@ -1381,8 +1376,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
             // starts empty, so the select is a no-op.)
             ref={editInputRef}
             className={`border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-sm flex-1 min-w-[100px]
-                         dark:bg-stone-700 dark:text-stone-100
-                         focus:outline-none focus:ring-1 focus:ring-teal-500 ${inputValidation}`}
+                         dark:bg-stone-700 dark:text-stone-100 ${inputValidation}`}
           />
           <button
             type="submit"
@@ -1679,8 +1673,7 @@ function PollRequestRow({
         title={isChair ? 'Review, edit and approve this request' : 'View or edit your request'}
         className="group flex min-w-0 flex-1 items-center gap-3 rounded-md border border-stone-200 dark:border-stone-700
                    bg-stone-50 dark:bg-stone-800 px-3 py-1.5 text-left text-sm cursor-pointer
-                   hover:border-teal-500/60 hover:bg-stone-100 dark:hover:bg-stone-700/70 transition-colors
-                   focus:outline-none focus:ring-2 focus:ring-teal-500"
+                   hover:border-teal-500/60 hover:bg-stone-100 dark:hover:bg-stone-700/70 transition-colors"
       >
         <UserBadge user={requester} size={18} className="shrink-0 text-stone-700 dark:text-stone-200" />
         <span className="min-w-0 flex-1 truncate text-stone-800 dark:text-stone-100">

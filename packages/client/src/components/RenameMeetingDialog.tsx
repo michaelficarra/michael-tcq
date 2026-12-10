@@ -77,8 +77,7 @@ export function RenameMeetingDialog({ open, meetingId, currentTitle, onSave, onC
             autoComplete="off"
             placeholder={meetingId}
             className="w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm
-                       dark:bg-stone-700 dark:text-stone-100
-                       focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
+                       dark:bg-stone-700 dark:text-stone-100"
           />
           <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">Leave empty to use the meeting ID.</p>
           <div className="flex gap-3 justify-end mt-4">
@@ -93,8 +92,7 @@ export function RenameMeetingDialog({ open, meetingId, currentTitle, onSave, onC
             <button
               type="submit"
               className="bg-teal-700 text-white px-4 py-1.5 rounded text-sm font-medium
-                         hover:bg-teal-800 transition-colors cursor-pointer
-                         focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 dark:focus:ring-offset-stone-900"
+                         hover:bg-teal-800 transition-colors cursor-pointer"
             >
               Save
             </button>

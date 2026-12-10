@@ -13,15 +13,64 @@
  * progress) — teal-500 reads better on dark surfaces than teal-600. Scrollbars
  * are intentionally left to `color-scheme`: setting `scrollbar-color` would
  * flicker on WebKit and is ignored by default on macOS overlay scrollbars.
+ *
+ * `--tcq-focus-ring` colours the focus ring (see `focus-ring` below) with the
+ * same pair, for the 3:1 against the page that WCAG 1.4.11 asks of it:
+ * teal-500 would make only about 2.5:1 on white.
  */
 :root {
   color-scheme: light;
   accent-color: var(--color-teal-600);
+  --tcq-focus-ring: var(--color-teal-600);
 }
 
 .dark {
   color-scheme: dark;
   accent-color: var(--color-teal-500);
+  --tcq-focus-ring: var(--color-teal-500);
+}
+
+/*
+ * The focus ring: a 2px teal outline, 2px clear of the control. Every
+ * focusable element draws it at `:focus-visible` (that is, when it was
+ * reached from the keyboard, or is a text field), in place of the browser's
+ * own ring, so a button, a text field, and a poll option all show focus the
+ * same way, and never as a fill that could pass for a selected state.
+ *
+ * Components don't style focus themselves. The rule is in `@layer base` so
+ * that a utility still overrides it where a control needs something else: an
+ * inset ring (`-outline-offset-2`) where the outset one would be clipped, or
+ * the `focus-ring` utility on a wrapper that draws the ring for a control
+ * inside it. An outline, unlike a `box-shadow` ring, survives forced-colours
+ * mode. The `<dialog>` itself is left out: when a dialog has nothing
+ * focusable to start on, it takes focus itself, and a ring around the whole
+ * dialog would mark nothing.
+ *
+ * Every element carries the ring's colour while unfocused too. Tailwind's
+ * `transition-colors` animates `outline-color`, so on the many controls that
+ * use it, a ring given its colour only on focus would fade in from the text
+ * colour.
+ */
+@utility focus-ring {
+  outline: 2px solid var(--tcq-focus-ring);
+  outline-offset: 2px;
+}
+
+@layer base {
+  *,
+  ::before,
+  ::after {
+    outline-color: var(--tcq-focus-ring);
+  }
+
+  :focus-visible:not(dialog) {
+    @apply focus-ring;
+  }
+
+  /* A menu item spans its menu, whose edges would clip an outset ring. */
+  [role^='menuitem']:focus-visible {
+    outline-offset: -2px;
+  }
 }
 
 /*
@@ -414,11 +463,6 @@ abbr {
 .tcq-switch:checked {
   background-color: var(--color-teal-600);
   background-position: right center;
-}
-
-.tcq-switch:focus-visible {
-  outline: 2px solid var(--color-teal-600);
-  outline-offset: 2px;
 }
 
 .tcq-switch:disabled {

@@ -57,9 +57,7 @@ export function PollPill({ onShow, className = '' }: PollSummaryProps & { classN
         onClick={onShow}
         aria-describedby={summaryId}
         className="cursor-pointer rounded-full bg-teal-700 px-2.5 py-0.5 font-semibold text-white
-                   after:absolute after:inset-0 after:rounded-full
-                   focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2
-                   dark:focus-visible:ring-offset-stone-900"
+                   after:absolute after:inset-0 after:rounded-full"
       >
         Vote
       </button>
@@ -99,9 +97,7 @@ export function PollBar({ onShow }: PollSummaryProps) {
           onClick={onShow}
           aria-describedby={summaryId}
           className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded bg-teal-700 px-3 py-1.5 text-sm
-                     font-semibold text-white transition-colors after:absolute after:inset-0 hover:bg-teal-800
-                     focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2
-                     dark:focus-visible:ring-offset-stone-900"
+                     font-semibold text-white transition-colors after:absolute after:inset-0 hover:bg-teal-800"
         >
           Vote
           {/* Points up: the poll rises from here. */}

@@ -12,8 +12,7 @@ export function InlineFormActions({ onCancel }: InlineFormActionsProps) {
       <button
         type="submit"
         className="bg-teal-700 text-white px-4 py-1.5 rounded text-sm font-medium
-                   hover:bg-teal-800 transition-colors cursor-pointer
-                   focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 dark:focus:ring-offset-stone-900"
+                   hover:bg-teal-800 transition-colors cursor-pointer"
       >
         Create
       </button>

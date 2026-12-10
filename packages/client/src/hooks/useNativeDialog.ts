@@ -39,6 +39,19 @@ export function dialogAutoFocus(el: HTMLElement | null): void {
   el?.setAttribute('autofocus', '');
 }
 
+/**
+ * Props, to spread onto a modal dialog's title, that make it where focus
+ * starts as the dialog opens: for a dialog without a text field to start in,
+ * whose first control would otherwise take focus. A screen reader then
+ * announces the dialog by its title, no control is ringed as if chosen, a
+ * stray Space or Enter does nothing, and the first Tab reaches the first
+ * control. `tabIndex: -1` makes the title focusable from script alone.
+ *
+ * Give the title `outline-none` too. It isn't a control, so it shouldn't draw
+ * the focus ring, which browsers show on a dialog opened from the keyboard.
+ */
+export const dialogTitleFocus = { ref: dialogAutoFocus, tabIndex: -1 } as const;
+
 export interface UseNativeDialog {
   /** Attach to the `<dialog>` element's `ref`. */
   dialogRef: RefCallback<HTMLDialogElement>;

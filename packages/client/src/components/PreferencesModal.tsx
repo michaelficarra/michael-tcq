@@ -140,8 +140,7 @@ export function PreferencesModal() {
                   value={theme}
                   onChange={(e) => setTheme(e.target.value as Theme)}
                   className="border border-stone-300 dark:border-stone-600 rounded px-2 py-1 text-sm
-                           bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 cursor-pointer
-                           focus:outline-none focus:ring-1 focus:ring-teal-500"
+                           bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 cursor-pointer"
                 >
                   {THEMES.map((value) => (
                     <option key={value} value={value}>
@@ -363,8 +362,7 @@ function SortableSavedTopicRow({
         placeholder="Saved topic text"
         maxLength={MAX_QUEUE_TOPIC_LENGTH}
         className="flex-1 min-w-0 border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-sm
-                   bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200
-                   focus:outline-none focus:ring-1 focus:ring-teal-500"
+                   bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200"
       />
       {/* Priority selector. Shows the entry-type emoji only to stay compact;
           the human label rides along as each option's accessible name/title. */}
@@ -375,7 +373,7 @@ function SortableSavedTopicRow({
         title={QUEUE_ENTRY_LABELS[topic.type]}
         className="shrink-0 border border-stone-300 dark:border-stone-600 rounded px-1 py-0.5 text-sm
                    bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200
-                   focus:outline-none focus:ring-1 focus:ring-teal-500 cursor-pointer"
+                   cursor-pointer"
       >
         {/* Reversed so the dropdown reads New Topic → … → Point of Order. */}
         {[...QUEUE_ENTRY_TYPES].reverse().map((type) => (

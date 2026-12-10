@@ -82,8 +82,7 @@ export function MoveEntryDialog({ entryId, agenda, itemNumbers, onMove, onClose 
             value={afterId}
             onChange={(e) => setAfterId(e.target.value)}
             className="w-full border border-stone-300 dark:border-stone-600 rounded px-2 py-1.5 text-sm
-                       bg-white dark:bg-stone-800 dark:text-stone-100
-                       focus:outline-none focus:ring-2 focus:ring-teal-500"
+                       bg-white dark:bg-stone-800 dark:text-stone-100"
           >
             <option value={AT_START}>At the start</option>
             {others.map((e) => (

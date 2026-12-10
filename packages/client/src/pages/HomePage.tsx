@@ -73,7 +73,7 @@ function HomeTabLink({
       role="tab"
       href={`#${tab}`}
       aria-selected={isActive}
-      className={`group flex items-center py-3 text-base font-medium cursor-pointer transition-colors ${
+      className={`group flex items-center py-3 text-base font-medium cursor-pointer transition-colors focus-visible:outline-none ${
         isActive
           ? 'text-stone-900 dark:text-stone-100'
           : 'text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100'
@@ -90,10 +90,12 @@ function HomeTabLink({
         The active tab's teal underline is drawn by the single sliding indicator in the nav
         (so it can animate between tabs), not by this border. All tabs keep a transparent
         border-b-2 to reserve the space and to host the faint hover hint on inactive tabs.
+        The span also draws the tab's focus ring, which the nav would clip around the
+        full-height anchor.
       */}
       <span
         ref={onSpanRef}
-        className={`pb-1 border-b-2 transition-colors ${
+        className={`pb-1 border-b-2 transition-colors group-focus-visible:focus-ring ${
           isActive
             ? 'border-transparent'
             : 'border-transparent group-hover:border-stone-300 dark:group-hover:border-stone-600'
@@ -338,17 +340,14 @@ function JoinMeetingForm() {
           // covers the buttons beside it, swallowing a click meant for them.
           autoComplete="off"
           className={`w-full border border-stone-300 dark:border-stone-600 rounded pl-9 pr-3 py-2 text-sm
-                     bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100
-                     focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 ${inputValidation}`}
+                     bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100 ${inputValidation}`}
         />
       </div>
 
       <button
         type="submit"
         className="bg-teal-700 text-white px-4 py-2 rounded text-sm font-medium
-                   hover:bg-teal-800 transition-colors cursor-pointer
-                   focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2
-                   dark:focus-visible:ring-offset-stone-900"
+                   hover:bg-teal-800 transition-colors cursor-pointer"
       >
         Join
       </button>
@@ -467,9 +466,7 @@ function NewMeetingButton() {
         className="inline-flex items-center justify-center gap-1.5 rounded border px-4 py-2 text-sm font-medium
                    transition-colors cursor-pointer border-teal-700 bg-white text-teal-700
                    hover:bg-teal-50 aria-expanded:bg-teal-50
-                   dark:border-teal-400 dark:bg-stone-800 dark:text-teal-300 dark:hover:bg-stone-700 dark:aria-expanded:bg-stone-700
-                   focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2
-                   dark:focus-visible:ring-offset-stone-900"
+                   dark:border-teal-400 dark:bg-stone-800 dark:text-teal-300 dark:hover:bg-stone-700 dark:aria-expanded:bg-stone-700"
       >
         <PlusIcon className="h-4 w-4" />
         New meeting
@@ -508,8 +505,7 @@ function NewMeetingButton() {
               placeholder="e.g. TC39 112th plenary"
               aria-describedby={noteId}
               className="w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm
-                         bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100
-                         focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
+                         bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100"
             />
             <p id={noteId} className="mt-2 text-sm text-balance text-stone-500 dark:text-stone-400">
               You'll be its first chair, and can rename it later.
@@ -520,9 +516,7 @@ function NewMeetingButton() {
                 onClick={close}
                 className="rounded border px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer
                            border-stone-300 bg-white text-stone-700 hover:bg-stone-100
-                           dark:border-stone-600 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700
-                           focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2
-                           dark:focus-visible:ring-offset-stone-800"
+                           dark:border-stone-600 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700"
               >
                 Cancel
               </button>
@@ -530,9 +524,7 @@ function NewMeetingButton() {
                 type="submit"
                 disabled={loading || !user}
                 className="rounded bg-teal-700 px-4 py-1.5 text-sm font-medium text-white transition-colors
-                           enabled:cursor-pointer enabled:hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50
-                           focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2
-                           dark:focus-visible:ring-offset-stone-800"
+                           enabled:cursor-pointer enabled:hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {loading ? 'Creating…' : 'Start meeting'}
               </button>

@@ -227,8 +227,7 @@ describe('PollReactions', () => {
     const onHide = vi.fn();
     renderPoll(makeMeeting({ poll: makePoll({ topic: 'Ship it?' }) }), alice, null, onHide);
 
-    // showModal() focuses the first focusable element, which must not be an
-    // option: a focus ring on one reads as a vote already cast.
+    // The first Tab from the heading, where the dialog opens, reaches Hide.
     const hide = screen.getByRole('button', { name: 'Hide' });
     expect(screen.getAllByRole('button')[0]).toBe(hide);
     fireEvent.click(hide);

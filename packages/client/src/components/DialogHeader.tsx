@@ -1,3 +1,5 @@
+import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
+
 interface DialogHeaderProps {
   title: string;
   onClose: () => void;
@@ -7,14 +9,16 @@ interface DialogHeaderProps {
  * The title row of the settings dialogs (Preferences and the keyboard
  * shortcuts list): the dialog's heading, and a ✕ that closes it.
  *
- * Render it first in the dialog. The ✕ is then the dialog's first focusable
- * element, which showModal() focuses on open, so focus never starts on a
- * setting that a stray Space or Enter would change.
+ * The heading is where focus starts as the dialog opens (see
+ * `dialogTitleFocus`), so it never starts on a setting that a stray Space or
+ * Enter would change.
  */
 export function DialogHeader({ title, onClose }: DialogHeaderProps) {
   return (
     <div className="flex items-center justify-between gap-4 mb-2">
-      <h2 className="text-lg font-semibold text-stone-800 dark:text-stone-200">{title}</h2>
+      <h2 {...dialogTitleFocus} className="text-lg font-semibold text-stone-800 outline-none dark:text-stone-200">
+        {title}
+      </h2>
       <button
         type="button"
         onClick={onClose}

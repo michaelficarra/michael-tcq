@@ -5,10 +5,11 @@
  *
  * The poll's topic heads it ("Poll" if it has none), beside **Hide**, which
  * puts the poll away for this viewer until they bring it back with the Vote
- * in `PollPill` or `PollBar`. Hide comes first in the dialog, so it is what
- * opening the dialog focuses: a focus ring on an option would look like a
- * vote already cast. On phones a grab handle tops the sheet, and a swipe down
- * on the handle or the heading hides the poll too.
+ * in `PollPill` or `PollBar`. The heading is where focus starts as the dialog
+ * opens (see `dialogTitleFocus`): a focus ring on an option would look like a
+ * vote already cast, and a stray Space would cast one, or hide the poll. On
+ * phones a grab handle tops the sheet, and a swipe down on the handle or the
+ * heading hides the poll too.
  *
  * Below are how long the poll has been open and how many people have voted,
  * with the chair's Copy Results and Stop Poll at the end of the line, where
@@ -17,14 +18,16 @@
  * are scaled to the leading option (see `PollResultBar`), so they don't show
  * how much of the room voted; the voter count does.
  *
- * Clicking a row toggles the user's reaction to that option, and the rows
- * the user has chosen are highlighted and ticked. Hovering a row shows the
- * names of the users who chose it.
+ * Clicking a row toggles the user's reaction to that option. A row the user
+ * has chosen is filled teal, ticked, and labelled in bold, so that it never
+ * looks like a row that only has focus, which is drawn with the app's focus
+ * ring alone. Hovering a row shows the names of the users who chose it.
  */
 
 import { userKey, type UserKey } from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
+import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
 import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
 import { countVoters } from '../lib/poll.js';
 import { CountUpTimer } from './CountUpTimer.js';
@@ -36,7 +39,7 @@ import { SheetHandle } from './PollSummary.js';
 import { PollResultBar } from './PollResultBar.js';
 import { localiseDateTimes } from '../lib/zonedDateTime.js';
 
-const SELECTED_ROW = 'border-teal-400 dark:border-teal-600 bg-teal-50 dark:bg-teal-900/30';
+const SELECTED_ROW = 'border-teal-600 dark:border-teal-500 bg-teal-50 dark:bg-teal-900/30';
 const UNSELECTED_ROW =
   'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-50 dark:hover:bg-stone-800';
 
@@ -91,7 +94,10 @@ export function PollReactions({ onHide }: PollReactionsProps) {
       <div {...swipe} className="max-sm:touch-none max-sm:select-none">
         <SheetHandle className="mb-3 sm:hidden" />
         <div className="flex items-start gap-3">
-          <h2 className="min-w-0 flex-1 text-lg font-semibold text-stone-800 dark:text-stone-200">
+          <h2
+            {...dialogTitleFocus}
+            className="min-w-0 flex-1 text-lg font-semibold text-stone-800 outline-none dark:text-stone-200"
+          >
             {poll.topic ? <InlineMarkdown>{poll.topic}</InlineMarkdown> : 'Poll'}
           </h2>
           <button
@@ -99,8 +105,7 @@ export function PollReactions({ onHide }: PollReactionsProps) {
             onClick={onHide}
             className="mt-0.5 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-stone-300 px-2 py-0.5
                        text-sm text-stone-600 transition-colors hover:bg-stone-100 dark:border-stone-600 dark:text-stone-300
-                       dark:hover:bg-stone-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500
-                       focus-visible:ring-offset-2 dark:focus-visible:ring-offset-stone-900"
+                       dark:hover:bg-stone-800"
           >
             <MinusIcon className="h-4 w-4" />
             Hide
@@ -163,15 +168,26 @@ export function PollReactions({ onHide }: PollReactionsProps) {
             >
               <span className="flex gap-2 text-stone-800 dark:text-stone-100">
                 <span className="shrink-0">{option.emoji}</span>
-                <span className="min-w-0 wrap-break-word">
+                {/* The hidden `::after`, a bold copy of the label, keeps the
+                    label as wide as it is in bold, so choosing the longest
+                    option doesn't widen the label column and move every bar. */}
+                <span
+                  data-label={label}
+                  className={`min-w-0 wrap-break-word after:invisible after:block after:h-0 after:overflow-hidden
+                              after:font-semibold after:content-[attr(data-label)] ${isSelected ? 'font-semibold' : ''}`}
+                >
                   <LocalisedText>{option.label}</LocalisedText>
                 </span>
               </span>
               <PollResultBar count={count} mostVotes={mostVotes} />
-              <span className="flex items-center justify-end gap-1.5 font-semibold tabular-nums text-stone-700 dark:text-stone-200">
+              <span
+                className={`flex items-center justify-end gap-1.5 font-semibold tabular-nums ${
+                  isSelected ? 'text-teal-700 dark:text-teal-300' : 'text-stone-700 dark:text-stone-200'
+                }`}
+              >
                 {/* Always laid out, so ticking a row doesn't widen the count
                     column and shorten every bar. */}
-                <span aria-hidden="true" className={isSelected ? 'text-teal-700 dark:text-teal-300' : 'invisible'}>
+                <span aria-hidden="true" className={isSelected ? undefined : 'invisible'}>
                   ✓
                 </span>
                 <span className="min-w-[2ch] text-right">{count}</span>

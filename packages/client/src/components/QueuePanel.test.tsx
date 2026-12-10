@@ -1339,6 +1339,11 @@ describe('QueuePanel', () => {
       expect(pollDialog(container).open).toBe(true);
     });
 
+    it('opens with its title focused, rather than Hide or an option', () => {
+      const { container } = render(panel(pollStartedAt(TEST_TIME)));
+      expect(within(pollDialog(container)).getByRole('heading', { name: 'Poll' })).toHaveFocus();
+    });
+
     it('can be hidden, and reopened from the pill or the bar', () => {
       const { container } = render(panel(pollStartedAt(TEST_TIME)));
       const dialog = pollDialog(container);

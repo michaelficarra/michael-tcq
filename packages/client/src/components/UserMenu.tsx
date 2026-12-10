@@ -100,13 +100,16 @@ function HamburgerMenu({ onShare }: UserMenuProps) {
         aria-label="Open menu"
         aria-haspopup="menu"
         aria-expanded={open}
-        className="group self-stretch inline-flex items-center text-3xl leading-none cursor-pointer"
+        // Its icon draws the focus ring: the nav clips what overflows it,
+        // which would cut off the top and bottom of a ring around the button,
+        // the full height of the nav.
+        className="group self-stretch inline-flex items-center text-3xl leading-none cursor-pointer focus-visible:outline-none"
       >
         {mockAuth ? (
           <span
             ref={iconRef}
             aria-hidden="true"
-            className={`inline-block transition duration-300 ease-out ${
+            className={`inline-block rounded transition duration-300 ease-out group-focus-visible:focus-ring ${
               open ? 'saturate-100' : 'saturate-[.5] group-hover:saturate-100'
             }`}
           >
@@ -116,7 +119,7 @@ function HamburgerMenu({ onShare }: UserMenuProps) {
           <span
             ref={iconRef}
             aria-hidden="true"
-            className={`inline-flex items-center transition-colors duration-200 ease-out ${
+            className={`inline-flex items-center rounded transition-colors duration-200 ease-out group-focus-visible:focus-ring ${
               open
                 ? 'text-teal-500 dark:text-teal-400'
                 : 'text-stone-500 dark:text-stone-400 group-hover:text-stone-900 dark:group-hover:text-stone-100'
@@ -250,8 +253,7 @@ function DevUserSwitcher({ user, switchUser, onShare }: DevUserSwitcherProps) {
         onCommit={handleCommit}
         onCancel={() => setOpen(false)}
         inputClassName="border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-sm w-32
-                        dark:bg-stone-700 dark:text-stone-100
-                        focus:outline-none focus:ring-1 focus:ring-teal-500"
+                        dark:bg-stone-700 dark:text-stone-100"
       />
       <button
         type="button"

@@ -39,21 +39,18 @@ interface Brand {
  */
 const PROVIDER_BRAND: Record<string, Brand> = {
   github: {
-    className:
-      'bg-[#24292f] text-white border border-[#8c8c8c] hover:bg-[#2b3137] focus-visible:ring-[#24292f] focus-visible:ring-offset-stone-50 dark:focus-visible:ring-offset-stone-900',
+    className: 'bg-[#24292f] text-white border border-[#8c8c8c] hover:bg-[#2b3137]',
     logo: <GitHubMark />,
   },
   orcid: {
-    className:
-      'bg-[#a6ce39] text-[#1f2328] border border-[#8c8c8c] hover:bg-[#99be33] focus-visible:ring-[#a6ce39] focus-visible:ring-offset-stone-50 dark:focus-visible:ring-offset-stone-900',
+    className: 'bg-[#a6ce39] text-[#1f2328] border border-[#8c8c8c] hover:bg-[#99be33]',
     logo: <OrcidMark />,
   },
   discord: {
     // Discord's Blurple (#5865F2) brand button: white text and white Clyde
     // mark (via currentColor), sharing the common neutral border. White-on-
     // Blurple is a sanctioned Discord logo variant, so no hard-coded fill.
-    className:
-      'bg-[#5865F2] text-white border border-[#8c8c8c] hover:bg-[#4752c4] focus-visible:ring-[#5865F2] focus-visible:ring-offset-stone-50 dark:focus-visible:ring-offset-stone-900',
+    className: 'bg-[#5865F2] text-white border border-[#8c8c8c] hover:bg-[#4752c4]',
     logo: <DiscordMark />,
   },
   google: {
@@ -61,8 +58,7 @@ const PROVIDER_BRAND: Record<string, Brand> = {
     // text, thin grey border (#747775). Permitted in both light and dark mode;
     // the text and the multi-colour "G" mark are mandated by the branding
     // guidelines, so the text is set here and the mark is never recoloured.
-    className:
-      'bg-white text-[#1f1f1f] border border-[#747775] hover:bg-[#f8f9fa] focus-visible:ring-[#dadce0] focus-visible:ring-offset-stone-50 dark:focus-visible:ring-offset-stone-900',
+    className: 'bg-white text-[#1f1f1f] border border-[#747775] hover:bg-[#f8f9fa]',
     logo: <GoogleMark />,
     text: 'Sign in with Google',
   },
@@ -71,14 +67,12 @@ const PROVIDER_BRAND: Record<string, Brand> = {
     // grey border (#8c8c8c) and text (#5e5e5e). Both the text and the
     // four-colour squares mark are mandated by the branding guidelines, so the
     // text is set here and the mark is never recoloured.
-    className:
-      'bg-white text-[#5e5e5e] border border-[#8c8c8c] hover:bg-[#f3f3f3] focus-visible:ring-[#8c8c8c] focus-visible:ring-offset-stone-50 dark:focus-visible:ring-offset-stone-900',
+    className: 'bg-white text-[#5e5e5e] border border-[#8c8c8c] hover:bg-[#f3f3f3]',
     logo: <MicrosoftMark />,
     text: 'Sign in with Microsoft',
   },
   mock: {
-    className:
-      'bg-teal-700 text-white hover:bg-teal-800 focus-visible:ring-teal-500 focus-visible:ring-offset-stone-50 dark:focus-visible:ring-offset-stone-900',
+    className: 'bg-teal-700 text-white hover:bg-teal-800',
     logo: <DevMark />,
     text: 'Enter dev mode',
     caption: 'Mock authentication — no OAuth provider is configured.',
@@ -86,8 +80,7 @@ const PROVIDER_BRAND: Record<string, Brand> = {
 };
 
 const NEUTRAL_BRAND: Brand = {
-  className:
-    'bg-stone-800 text-white hover:bg-stone-900 focus-visible:ring-stone-800 focus-visible:ring-offset-2 dark:bg-stone-200 dark:text-stone-900 dark:hover:bg-stone-300 dark:focus-visible:ring-stone-200 dark:focus-visible:ring-offset-stone-900',
+  className: 'bg-stone-800 text-white hover:bg-stone-900 dark:bg-stone-200 dark:text-stone-900 dark:hover:bg-stone-300',
   logo: null,
 };
 
@@ -142,7 +135,7 @@ export function LoginPage() {
                   <a
                     href={`/auth/${provider.id}${returnToQuery}`}
                     className={`inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-lg font-medium
-                               transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${brand.className}`}
+                               transition-colors ${brand.className}`}
                   >
                     {brand.logo}
                     {brand.text ?? `Sign in with ${provider.label}`}

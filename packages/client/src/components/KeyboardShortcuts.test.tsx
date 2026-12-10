@@ -42,6 +42,13 @@ describe('KeyboardShortcuts', () => {
       expect(shortcutsDialog()).toBeInTheDocument();
     });
 
+    it('opens the shortcuts dialogue with its title focused, rather than a control', () => {
+      renderShortcuts();
+      pressKey('?');
+
+      expect(within(shortcutsDialog()!).getByRole('heading', { name: 'Keyboard shortcuts' })).toHaveFocus();
+    });
+
     it('opens the preferences modal on ","', () => {
       renderShortcuts();
       expect(preferencesDialog()).not.toBeInTheDocument();
