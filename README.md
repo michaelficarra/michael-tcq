@@ -60,7 +60,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Dark mode** — a full dark palette, following the system setting unless you choose otherwise.
 - **Phone layout** — on a phone, the tabs move to the bottom of the screen, and the queue's entry buttons and chair controls stay in reach.
 - **Sticky navigation** ([bterlson/tcq#23](https://github.com/bterlson/tcq/issues/23)) — the navigation bar stays at the top of the page while you scroll.
-- **Connection status** — the navigation bar says whether you're live, connecting, or disconnected.
+- **Connection status** — the navigation bar says whether you're live, connecting, or disconnected, and how many connections the meeting has.
 - **Error display** — errors appear as dismissible toasts, or as a full page when a meeting can't load, rather than failing silently.
 
 ### Technical and developer experience

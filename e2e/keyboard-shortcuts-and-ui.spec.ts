@@ -481,13 +481,13 @@ test.describe('Real-Time Updates', () => {
     await expect(status).toHaveText('Live');
   });
 
-  test('the connection status gives the connection count on hover and to screen readers', async ({ page }) => {
+  test('the connection status shows the connection count, and says what it counts', async ({ page }) => {
     await createMeeting(page);
 
-    const label = page.getByTitle(/^Connected — \d+ active participant connection/);
-    await expect(label).toBeVisible();
-    // The screen-reader suffix repeats the tooltip's count after the word.
-    await expect(label).toContainText(/Live — \d+ active participant connection/);
+    // The tooltip and the screen-reader suffix spell out the number shown in parentheses.
+    const label = page.getByTitle('Connected — 1 active participant connection', { exact: true });
+    await expect(label.getByText('(1)', { exact: true })).toBeVisible();
+    await expect(label).toContainText('— 1 active participant connection');
   });
 });
 

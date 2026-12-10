@@ -2179,7 +2179,8 @@ function decrementClientCount(
 
 /**
  * Emit the current active-connection count to all sockets in a meeting's room.
- * Called after every increment/decrement so hover tooltips stay up to date.
+ * Called after every increment/decrement so the count each client shows
+ * beside its connection status stays up to date.
  * Safe to call after the room has been emptied — socket.io silently
  * no-ops when the room has no members.
  */
