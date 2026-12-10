@@ -285,7 +285,9 @@ describe('Meeting REST routes', () => {
       expect(res.status).toBe(200);
       const body = await res.json();
       // Creating the meeting is its first activity.
-      expect(body).toEqual([{ id: meeting.id, lastActivity: meeting.createdAt, currentConnections: 0 }]);
+      expect(body).toEqual([
+        { id: meeting.id, title: meeting.id, lastActivity: meeting.createdAt, currentConnections: 0, concluded: false },
+      ]);
     });
 
     it('returns meetings where the caller appears only in meeting.users (e.g. as a presenter)', async () => {
@@ -297,7 +299,9 @@ describe('Meeting REST routes', () => {
 
       const res = await fetch(`${baseUrl}/api/my-meetings`);
       const body = await res.json();
-      expect(body).toEqual([{ id: meeting.id, lastActivity: meeting.createdAt, currentConnections: 0 }]);
+      expect(body).toEqual([
+        { id: meeting.id, title: meeting.id, lastActivity: meeting.createdAt, currentConnections: 0, concluded: false },
+      ]);
     });
 
     it('returns meetings where the caller appears only in participantIds', async () => {
@@ -310,7 +314,9 @@ describe('Meeting REST routes', () => {
 
       const res = await fetch(`${baseUrl}/api/my-meetings`);
       const body = await res.json();
-      expect(body).toEqual([{ id: meeting.id, lastActivity: meeting.createdAt, currentConnections: 0 }]);
+      expect(body).toEqual([
+        { id: meeting.id, title: meeting.id, lastActivity: meeting.createdAt, currentConnections: 0, concluded: false },
+      ]);
     });
 
     it('excludes meetings where the caller is unrelated', async () => {
@@ -329,7 +335,15 @@ describe('Meeting REST routes', () => {
 
       const res = await fetch(`${baseUrl}/api/my-meetings`);
       const body = await res.json();
-      expect(body).toEqual([{ id: meeting.id, lastActivity: '2026-01-02T03:04:05.000Z', currentConnections: 3 }]);
+      expect(body).toEqual([
+        {
+          id: meeting.id,
+          title: meeting.id,
+          lastActivity: '2026-01-02T03:04:05.000Z',
+          currentConnections: 3,
+          concluded: false,
+        },
+      ]);
     });
 
     it('reports the last activity rather than the last connection', async () => {
@@ -339,7 +353,51 @@ describe('Meeting REST routes', () => {
 
       const res = await fetch(`${baseUrl}/api/my-meetings`);
       const body = await res.json();
-      expect(body).toEqual([{ id: meeting.id, lastActivity: '2026-01-02T03:04:05.000Z', currentConnections: 0 }]);
+      expect(body).toEqual([
+        {
+          id: meeting.id,
+          title: meeting.id,
+          lastActivity: '2026-01-02T03:04:05.000Z',
+          currentConnections: 0,
+          concluded: false,
+        },
+      ]);
+    });
+
+    it("reports the meeting's title and the name of the agenda item under discussion", async () => {
+      const meeting = manager.create([TEST_USER], 'TC39 plenary');
+      meeting.agenda.push(
+        { kind: 'item', id: 'item-1', name: 'Iterator helpers', presenterIds: [] },
+        { kind: 'item', id: 'item-2', name: '**Decimal** for Stage 2', presenterIds: [] },
+      );
+      meeting.current.startedAt = '2026-01-02T03:04:05.000Z';
+      meeting.current.agendaItemId = 'item-2';
+
+      const res = await fetch(`${baseUrl}/api/my-meetings`);
+      const body = await res.json();
+      expect(body).toEqual([
+        {
+          id: meeting.id,
+          title: 'TC39 plenary',
+          lastActivity: meeting.createdAt,
+          currentConnections: 0,
+          concluded: false,
+          currentAgendaItemName: '**Decimal** for Stage 2',
+        },
+      ]);
+    });
+
+    it('reports a meeting advanced past its final agenda item as concluded', async () => {
+      const meeting = manager.create([TEST_USER]);
+      meeting.agenda.push({ kind: 'item', id: 'item-1', name: 'Iterator helpers', presenterIds: [] });
+      // Started, but with no item current: past the final one.
+      meeting.current.startedAt = '2026-01-02T03:04:05.000Z';
+
+      const res = await fetch(`${baseUrl}/api/my-meetings`);
+      const body = await res.json();
+      expect(body).toEqual([
+        { id: meeting.id, title: meeting.id, lastActivity: meeting.createdAt, currentConnections: 0, concluded: true },
+      ]);
     });
 
     it('hides soft-deleted meetings even when the caller is associated with them', async () => {

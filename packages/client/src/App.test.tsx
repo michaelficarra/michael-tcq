@@ -15,7 +15,7 @@ const mockResponses = new Map<string, unknown[]>();
 const mockFetch = vi.fn(async (url: string, _init?: unknown) => {
   const queue = mockResponses.get(url);
   if (queue && queue.length > 0) return queue.shift();
-  // Default: empty list for the home page's My Meetings panel so it stays
+  // Default: no meetings for the home page's meeting lists, so they stay
   // hidden in tests that don't care; everything else explicitly opts in.
   if (url === '/api/my-meetings') return { ok: true, json: () => Promise.resolve([]) };
   return undefined;
@@ -212,25 +212,47 @@ describe('HomePage', () => {
 
   // -- Join Meeting --
 
-  it('has a meeting ID input and Join button', async () => {
+  it('has a field for a meeting link or ID, and a Join button', async () => {
     renderHomePage();
     await waitFor(() => {
-      expect(screen.getByLabelText('Meeting ID')).toBeInTheDocument();
+      expect(screen.getByLabelText('Meeting link or ID')).toBeInTheDocument();
     });
+    const input = screen.getByLabelText('Meeting link or ID');
+    expect(input).toHaveAttribute('placeholder', 'Paste a meeting link or ID');
+    // No form-history dropdown, which would cover the button below.
+    expect(input).toHaveAttribute('autocomplete', 'off');
     expect(screen.getByRole('button', { name: 'Join' })).toBeInTheDocument();
   });
 
   it('navigates to the meeting page on successful join', async () => {
     renderHomePage();
     await waitFor(() => {
-      expect(screen.getByLabelText('Meeting ID')).toBeInTheDocument();
+      expect(screen.getByLabelText('Meeting link or ID')).toBeInTheDocument();
     });
 
     // Mock the meeting lookup
     queueResponse('/api/meetings/bright-pine-lake', { ok: true, json: () => Promise.resolve({}) });
 
-    fireEvent.change(screen.getByLabelText('Meeting ID'), {
+    fireEvent.change(screen.getByLabelText('Meeting link or ID'), {
       target: { value: 'bright-pine-lake' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Join' }));
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith('/meeting/bright-pine-lake');
+    });
+  });
+
+  it('joins the meeting a pasted link points to', async () => {
+    renderHomePage();
+    await waitFor(() => {
+      expect(screen.getByLabelText('Meeting link or ID')).toBeInTheDocument();
+    });
+
+    queueResponse('/api/meetings/bright-pine-lake', { ok: true, json: () => Promise.resolve({}) });
+
+    fireEvent.change(screen.getByLabelText('Meeting link or ID'), {
+      target: { value: ' https://tcq.example.com/meeting/bright-pine-lake#agenda ' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Join' }));
 
@@ -242,12 +264,12 @@ describe('HomePage', () => {
   it('shows an error when meeting is not found', async () => {
     renderHomePage();
     await waitFor(() => {
-      expect(screen.getByLabelText('Meeting ID')).toBeInTheDocument();
+      expect(screen.getByLabelText('Meeting link or ID')).toBeInTheDocument();
     });
 
     queueResponse('/api/meetings/no-such-meeting', { ok: false });
 
-    fireEvent.change(screen.getByLabelText('Meeting ID'), {
+    fireEvent.change(screen.getByLabelText('Meeting link or ID'), {
       target: { value: 'no-such-meeting' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Join' }));

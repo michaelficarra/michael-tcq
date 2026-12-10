@@ -104,10 +104,15 @@ The home page is organised into tabs: **Join Meeting**, an admin-only **Admin** 
 
 The **Join Meeting** tab shows two cards side by side:
 
-- **Join Meeting** — a text input for the meeting ID and a "Join" button. Validates that the meeting exists before navigating to it.
+- **Join Meeting** — a field that takes a pasted meeting link or a meeting ID, and a "Join" button. A link is any address with a `/meeting/{id}` path, from any host and with or without its scheme, query, or fragment; the ID is read from that path. Anything else is taken as an ID. Validates that the meeting exists before navigating to it.
 - **New Meeting** — an optional "Meeting title" input and a "Start a New Meeting" button that creates a meeting with the current user as the sole chair and redirects to it (see **Creating a Meeting**). Pressing Enter in the title input also creates the meeting.
 
-Below the two cards, a **My Meetings** panel lists every meeting the current user is associated with — as a chair, an agenda-item presenter, a queue speaker, or anyone who has joined via socket. Each row shows the meeting ID (linked to that meeting) and the meeting's last activity: a relative duration since anyone last interacted with the meeting (e.g. "5 min ago"; see **Persistence** for what counts as an interaction), followed by `(N active)` while at least one client is connected, where N is the current count of connected sockets. Meetings are listed most-recently-active first. The panel is hidden for users with no associated meetings, and refreshes every 10 seconds while the home page is open.
+Below the two cards, the home page lists every meeting the current user is associated with — as a chair, an agenda-item presenter, a queue speaker, or anyone who has joined via socket — in 2 lists, each ordered most-recently-active first. Each meeting is shown by its title, and clicking anywhere on its entry opens it.
+
+- **Live now** — meetings at least one client is connected to, unless the meeting has concluded (see **Meetings → Meeting Flow**). Each row leads its title with a green dot, and shows "Live · N", where N is the current count of connected sockets; what is being discussed, as "Now:" and the current agenda item's name, while an item is current; and a "Rejoin" button.
+- **Recent** — every other meeting. Each row shows the meeting's ID beneath its title, unless the title is the ID; its last activity: a relative duration since anyone last interacted with the meeting (e.g. "5 min ago"; see **Persistence** for what counts as an interaction); and a "Rejoin" button, drawn less prominently than a live meeting's.
+
+A list with no meetings is hidden, so a user with no associated meetings sees neither. The lists refresh every 10 seconds while the home page is open, moving meetings between them as clients connect and disconnect and as meetings conclude or resume.
 
 The **Help** tab is available on the home page as well as inside a meeting (see **Navigation**).
 
@@ -658,9 +663,9 @@ A diagnostics panel (alongside the meetings list) summarises server health: wall
 
 ### Soft-Delete and Restore
 
-Admins can **soft-delete** any meeting (with a confirmation dialogue). A soft-deleted meeting is no longer joinable — attempting to join (by URL or otherwise) responds as if the meeting did not exist, any clients currently connected to the meeting are disconnected, and the meeting is hidden from every user's **My Meetings** panel. Soft-deleted meetings remain visible on the admin active-meetings list, rendered with a strikethrough and with the meeting ID no longer linked. A soft-deleted meeting is still subject to the normal 90-day inactivity retention (see **Persistence**), so it is eventually purged outright.
+Admins can **soft-delete** any meeting (with a confirmation dialogue). A soft-deleted meeting is no longer joinable — attempting to join (by URL or otherwise) responds as if the meeting did not exist, any clients currently connected to the meeting are disconnected, and the meeting is hidden from every user's home-page meeting lists. Soft-deleted meetings remain visible on the admin active-meetings list, rendered with a strikethrough and with the meeting ID no longer linked. A soft-deleted meeting is still subject to the normal 90-day inactivity retention (see **Persistence**), so it is eventually purged outright.
 
-Admins can **restore** a soft-deleted meeting. The Delete button on each admin row is replaced by a **Restore** button on rows in the soft-deleted state; clicking it returns the meeting to the live set immediately, with no confirmation prompt. Restored meetings become joinable again and reappear in associated users' **My Meetings**.
+Admins can **restore** a soft-deleted meeting. The Delete button on each admin row is replaced by a **Restore** button on rows in the soft-deleted state; clicking it returns the meeting to the live set immediately, with no confirmation prompt. Restored meetings become joinable again and reappear in associated users' home-page meeting lists.
 
 ### Premium Users
 

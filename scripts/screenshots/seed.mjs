@@ -285,7 +285,7 @@ export function supportQueueEntryAs(serverUrl, meetingId, chairSocket, username,
  *   {
  *     chairs: string[],
  *     primaryChair?: string,          // defaults to chairs[0]
- *     title?: string,                 // shown in the nav; omitted = untitled
+ *     title?: string,                 // shown in the nav; omitted = the meeting ID
  *     prologue?: string,
  *     epilogue?: string,
  *     agenda?: Array<{ name, presenters: string[], duration?: number }>,

@@ -8,6 +8,7 @@ import { Fragment, type ReactNode } from 'react';
 import { useNativeDialog, dialogAutoFocus } from '../hooks/useNativeDialog.js';
 import { CopyButton } from './CopyButton.js';
 import { QrCode } from './QrCode.js';
+import { meetingUrl } from '../lib/meetingLink.js';
 
 interface ShareMeetingDialogProps {
   open: boolean;
@@ -36,7 +37,7 @@ function breakableId(id: string): ReactNode {
 export function ShareMeetingDialog({ open, meetingId, title, onClose }: ShareMeetingDialogProps) {
   const { dialogRef, renderContents } = useNativeDialog(open, onClose);
 
-  const link = `${window.location.origin}/meeting/${encodeURIComponent(meetingId)}`;
+  const link = meetingUrl(meetingId);
 
   return (
     <dialog

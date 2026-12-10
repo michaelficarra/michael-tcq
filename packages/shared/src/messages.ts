@@ -806,6 +806,24 @@ export interface PremiumUsersResponse {
   users: PremiumUser[];
 }
 
+/**
+ * One entry in the `GET /api/my-meetings` response: a meeting the caller is
+ * associated with, which the home page lists under **Live now** while anyone
+ * is connected to it and it hasn't concluded, and under **Recent** otherwise.
+ */
+export interface MyMeetingSummary {
+  id: string;
+  title: string;
+  /** ISO timestamp of the meeting's most recent interaction. */
+  lastActivity: string;
+  /** Number of sockets connected to the meeting right now. */
+  currentConnections: number;
+  /** Whether the chair has advanced past the final agenda item (see `meetingConcluded`). */
+  concluded: boolean;
+  /** Name (inline markdown) of the agenda item under discussion; absent while none is. */
+  currentAgendaItemName?: string;
+}
+
 // -- Event interfaces --
 
 /** Events the server sends to connected clients. */

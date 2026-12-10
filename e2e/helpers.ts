@@ -278,8 +278,23 @@ export function queueSection(page: Page, headingText: string) {
 }
 
 /**
+ * Navigate straight to an existing meeting and wait for it to load.
+ *
+ * The nav's tabs are clickable while the meeting is still connecting,
+ * but they shift sideways when it loads and the meeting's title appears
+ * before them, so a click sent at that moment can miss its tab. Waiting
+ * for the visible tab panel, which renders in the same commit as the
+ * title, settles the nav first. The panel is found by CSS rather than
+ * by role for the reason given at `switchToTab`.
+ */
+export async function openMeeting(page: Page, meetingId: string) {
+  await page.goto(`/meeting/${encodeURIComponent(meetingId)}`);
+  await expect(page.locator('[role="tabpanel"]:not([hidden])')).toBeVisible();
+}
+
+/**
  * Open a second browser context with its own cookies and storage,
- * navigate it directly to an existing meeting, and (optionally)
+ * open an existing meeting in it (see `openMeeting`), and (optionally)
  * switch to a different mock user. Returns the new context and page
  * so the caller can drive both sides of a multi-client interaction
  * and clean up both contexts at the end of the test.
@@ -301,7 +316,7 @@ export async function openSecondContext(
     await waitForHomePage(page);
     await switchUser(page, options.asUser);
   }
-  await page.goto(`/meeting/${encodeURIComponent(meetingId)}`);
+  await openMeeting(page, meetingId);
   return { context, page };
 }
 

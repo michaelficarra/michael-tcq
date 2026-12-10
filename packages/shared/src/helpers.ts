@@ -321,9 +321,17 @@ export function introductionTopic(itemName: string): string {
  */
 export function meetingNotRunningReason(current: CurrentContext): string | undefined {
   if (current.agendaItemId !== undefined) return undefined;
+  return meetingConcluded(current) ? 'The meeting has concluded' : 'The meeting has not started';
+}
+
+/**
+ * Whether the chair has advanced past the final agenda item, leaving no item
+ * current after the meeting started. Adding an agenda item resumes it.
+ */
+export function meetingConcluded(current: CurrentContext): boolean {
   // `startedAt` is never cleared once stamped, so it's what separates the
-  // pre-start state from the concluded (past-final) one.
-  return current.startedAt === undefined ? 'The meeting has not started' : 'The meeting has concluded';
+  // concluded (past-final) state from the pre-start one.
+  return current.agendaItemId === undefined && current.startedAt !== undefined;
 }
 
 export type DurationStyle = 'long' | 'short' | 'narrow';

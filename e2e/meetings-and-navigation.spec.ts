@@ -34,7 +34,7 @@ test.describe('Joining a Meeting', () => {
 
     // Go back to the home page and join via the form
     await waitForHomePage(page);
-    await page.getByLabel('Meeting ID').fill(meetingId);
+    await page.getByLabel('Meeting link or ID').fill(meetingId);
     await page.getByRole('button', { name: 'Join' }).click();
 
     await page.waitForURL(/\/meeting\//);
