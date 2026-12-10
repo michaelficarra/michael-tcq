@@ -48,6 +48,8 @@ The README's "Screenshots" section embeds images from `docs/screenshots/`. Whene
 npm run screenshots
 ```
 
+The same command regenerates the pictures in the Help tab's user guide, in `packages/client/src/assets/help/`, so regenerate those too when a change alters what they show: the Queue tab's now card and queue, or the entry buttons along the bottom of the page (`--filter=help-pictures`).
+
 The master script spawns its own isolated server on ports 3002 / 5175 (clear of `npm run dev`'s and the e2e suite's), runs every per-screenshot Playwright script in `scripts/screenshots/`, and finishes with a lossless `oxipng` pass. Use `--filter=<name>` to regenerate just the affected shots when iterating; do a full run before committing.
 
 If either port is taken, for example by a screenshot run in another worktree, the script exits; pass `--server-port=<port>` and `--client-port=<port>` to pick a free pair. The script's Vite keeps its own cache, so it starts alongside `npm run dev` or an e2e run in the same checkout, but its rebuild of `packages/shared` restarts their servers, which can fail the e2e tests running at that moment. Pass `--skip-shared-build` to leave a running e2e suite undisturbed; it uses the build the e2e run made as it started.
@@ -64,6 +66,7 @@ Keep these up to date alongside code changes:
 
 - **`README.md`** — notable new features. Also update the **Tech Stack** section whenever a significant dependency changes — not just application dependencies (a swapped framework, real-time transport, validation library, test runner, etc.) but also infrastructure ones (host/VM, container OS, reverse proxy, TLS provider, datastore, registry, process manager, deploy tooling). Keep it terse and high-level; omit incidental libraries. The section annotates each dependency with its major version (e.g. "React 19", "Vite 8", "Caddy 2") — when a dependency crosses a major version boundary (in a `package.json`, the `Dockerfile`, or the deploy config), bump the number in the prose to match.
 - **`docs/PRD.md`** — any user-facing functionality change, described in enough detail to reproduce. Do not be overly prescriptive about incidental things like styling, size, or positioning.
+- **`packages/client/src/components/HelpPanel.tsx`** — the Help tab's user guide, which newcomers read in full before their first meeting. When a user-facing change alters something the guide describes, update the guide in the same change, so that it never tells readers something the app no longer does. It covers what most users need to know, or would learn after a couple of days of use, not every detail, so a new feature needs a mention only at that level. Its picture of the Queue tab has numbered badges that its numbered list explains: when the controls in the picture change, regenerate the picture (see **Screenshots**), then check that the list still matches it.
 - **`docs/ARCHITECTURE.md`** — architectural changes.
 - **`docs/CONTRIBUTING.md`** — development process changes.
 - **`docs/TESTING.md`** — when adding/removing a test suite or changing a runner, environment, or test-file location.

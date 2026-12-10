@@ -92,6 +92,11 @@ describe('HomePage tab–hash sync', () => {
       expect(screen.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
     });
 
+    it('selects the Help tab when the hash names a section of the guide', () => {
+      renderHomePage('#help/now');
+      expect(screen.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
+    });
+
     it('falls back to Home for an invalid hash', () => {
       renderHomePage('#nonsense');
       expect(screen.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
@@ -145,6 +150,19 @@ describe('HomePage tab–hash sync', () => {
       });
 
       expect(screen.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('switches to Help when the hash names a section of the guide', () => {
+      renderHomePage('#home');
+
+      act(() => {
+        window.location.hash = '#help/polls';
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      });
+
+      expect(screen.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
+      // The fragment keeps the section, rather than being rewritten to #help.
+      expect(window.location.hash).toBe('#help/polls');
     });
 
     it('ignores invalid hash values', () => {

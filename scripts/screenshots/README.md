@@ -2,6 +2,8 @@
 
 Playwright-driven scripts that regenerate every image referenced from the project [`README.md`](../../README.md) "Screenshots" section. Each script seeds a fresh meeting via the same REST + Socket.IO protocol as [`scripts/seed-meeting.mjs`](../seed-meeting.mjs), drives the browser to the relevant page or modal, and writes the resulting PNG to [`docs/screenshots/`](../../docs/screenshots/).
 
+One script, `help-pictures.mjs`, instead regenerates the pictures in the Help tab's user guide (see [The Help tab's pictures](#the-help-tabs-pictures)).
+
 ## Running
 
 Regenerate every screenshot in one go (spawns an isolated server + client on ports 3002 / 5175):
@@ -70,7 +72,17 @@ scripts/
     <name>.mjs                        # one per screenshot
 ```
 
-Output: `docs/screenshots/<name>.png`.
+Output: `docs/screenshots/<name>.png`, except for `help-pictures.mjs` (see [The Help tab's pictures](#the-help-tabs-pictures)).
+
+## The Help tab's pictures
+
+`help-pictures.mjs` writes the pictures in the Help tab's user guide (`packages/client/src/components/HelpPanel.tsx`) to `packages/client/src/assets/help/`, which the client bundles. The guide has 1 picture, of the Queue tab, in each theme: `queue-light.png` and `queue-dark.png`. Each pictures the now card, a short queue, and the entry buttons along the bottom, taken at twice its size in CSS pixels so that it stays sharp on high-density screens.
+
+Before taking each picture, the script draws numbered badges on the edges of the parts that the guide's “What's Happening Now” section explains in a numbered list: the agenda item, the speaker, who is up next, and the entry buttons. The badges are placed from where those parts are drawn, so they follow the layout, but their order is the list's: if you change one, change the other.
+
+It also writes `sizes.json` beside the pictures, holding their size in CSS pixels, which the guide gives its images as their width and height, so that the page doesn't shift as they load. Both themes' pictures must be the same size, and the script fails if they aren't.
+
+Each picture costs upkeep whenever the controls it shows change, so add one only where the guide can't do without it.
 
 ## How to add a new screenshot
 
@@ -132,8 +144,9 @@ For modal captures, set `scenarioTakesShot: true`, compute the dialog's clip rec
 
 - `getUrls()` — reads `TCQ_SERVER_URL` / `TCQ_CLIENT_URL`, falling back to the dev-server defaults.
 - `switchUser(page, username)` — drives the dev user-switcher UI to change the mock-auth identity. Same as `e2e/helpers.ts`'s `switchUser`.
-- `runScreenshot(name, options, scenario)` — launches Chromium, applies the viewport, runs the scenario, takes the screenshot. Options: `viewport`, `theme` (`'dark'` writes the localStorage key before the first navigation), `locale` and `timezoneId` (forwarded to the browser context, so times in a shot don't depend on the machine), `isMobile` and `hasTouch` (forwarded to the browser context, for phone shots), `fixedTime` (freezes the browser's clock at that time before the first navigation, so that live timers read as if the seeded meeting had been running for a while; times the server recorded, such as the log's durations, don't change), `scenarioTakesShot`, `clip`.
+- `runScreenshot(name, options, scenario)` — launches Chromium, applies the viewport, runs the scenario, takes the screenshot. Options: `viewport`, `theme` (`'dark'` writes the localStorage key before the first navigation), `locale` and `timezoneId` (forwarded to the browser context, so times in a shot don't depend on the machine), `isMobile` and `hasTouch` (forwarded to the browser context, for phone shots), `deviceScaleFactor` (forwarded to the browser context; `2` takes a shot at twice its size in CSS pixels), `outDir` (where to write `<name>.png`, in place of `docs/screenshots/`), `fixedTime` (freezes the browser's clock at that time before the first navigation, so that live timers read as if the seeded meeting had been running for a while; times the server recorded, such as the log's durations, don't change), `scenarioTakesShot`, `clip`.
 - `clipFor(locator, padding)` — returns a clip rectangle covering the locator's bounding box plus `padding` on each side.
+- `HELP_PICTURES_DIR` — `packages/client/src/assets/help/`, where `help-pictures.mjs` writes.
 
 ## Keep in sync
 

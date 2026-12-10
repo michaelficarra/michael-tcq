@@ -126,6 +126,11 @@ describe('MeetingPage tab–hash sync', () => {
       expect(screen.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
     });
 
+    it('selects the help tab when the hash names a section of the guide', () => {
+      renderMeetingPage('#help/now');
+      expect(screen.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
+    });
+
     it('falls back to queue for an invalid hash', () => {
       renderMeetingPage('#nonsense');
       expect(screen.getByRole('tab', { name: 'Queue' })).toHaveAttribute('aria-selected', 'true');
@@ -175,6 +180,29 @@ describe('MeetingPage tab–hash sync', () => {
 
       // Should remain on queue
       expect(screen.getByRole('tab', { name: 'Queue' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('stays on Help when the hash moves to a section of the guide', () => {
+      renderMeetingPage('#help');
+
+      act(() => {
+        window.location.hash = '#help/polls';
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      });
+
+      expect(screen.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('still records the next tab switch after the hash moves within a tab', () => {
+      renderMeetingPage('#help');
+
+      act(() => {
+        window.location.hash = '#help/polls';
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      });
+      fireEvent.click(screen.getByRole('tab', { name: 'Queue' }));
+
+      expect(window.location.hash).toBe('#queue');
     });
   });
 

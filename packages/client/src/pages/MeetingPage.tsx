@@ -22,7 +22,7 @@ import { type Shortcut } from '../hooks/useKeyboardShortcuts.js';
 import { useMeetingNotifications } from '../hooks/useMeetingNotifications.js';
 import { useAdvanceAction } from '../hooks/useAdvanceAction.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
-import { TABS, type Tab } from '../lib/meetingTabs.js';
+import { TABS, tabOfFragment, type Tab } from '../lib/meetingTabs.js';
 import { NEXT_SPEAKER_SHORTCUT_KEY, QUEUE_ENTRY_SHORTCUT_KEYS } from '../lib/shortcutKeys.js';
 import { NavBar } from '../components/NavBar.js';
 import { BottomTabBar } from '../components/BottomTabBar.js';
@@ -48,8 +48,8 @@ function MeetingSocketProvider({ children }: { children: ReactNode }) {
 /** Inner component that uses the MeetingContext (must be inside MeetingProvider). */
 function MeetingPageInner() {
   const [activeTab, setActiveTab] = useState<Tab>(() => {
-    const hash = window.location.hash.slice(1);
-    return TABS.includes(hash as Tab) ? (hash as Tab) : 'queue';
+    const tab = tabOfFragment(window.location.hash);
+    return TABS.includes(tab as Tab) ? (tab as Tab) : 'queue';
   });
 
   // Sync tab state → URL fragment via `pushState` so each tab change is a
@@ -70,14 +70,17 @@ function MeetingPageInner() {
     window.history.pushState(null, '', `#${activeTab}`);
   }, [activeTab]);
 
-  // Listen for hashchange events (browser back/forward). An empty/unknown
-  // hash maps to the default tab so navigating back to the bare URL still
-  // resolves to a real tab. The skip flag prevents the resulting state
-  // change from being treated as a fresh tab click and re-pushed.
+  // Listen for hashchange events (browser back/forward, and links within a
+  // tab, such as the guide's contents). An empty/unknown hash maps to the
+  // default tab so navigating back to the bare URL still resolves to a real
+  // tab. The skip flag prevents the resulting state change from being
+  // treated as a fresh tab click and re-pushed. Only a change of tab clears
+  // the flag, so it is set only when the tab changes.
   useEffect(() => {
     function handleHashChange() {
-      const hash = window.location.hash.slice(1);
-      const next: Tab = TABS.includes(hash as Tab) ? (hash as Tab) : 'queue';
+      const tab = tabOfFragment(window.location.hash);
+      const next: Tab = TABS.includes(tab as Tab) ? (tab as Tab) : 'queue';
+      if (next === prevActiveTabRef.current) return;
       skipNextPushRef.current = true;
       setActiveTab(next);
     }

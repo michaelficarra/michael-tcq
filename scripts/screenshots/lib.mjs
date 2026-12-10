@@ -3,7 +3,8 @@
 // `runScreenshot(name, options, scenario)` launches a headless Chromium
 // browser at a fixed viewport, calls the supplied scenario with the
 // page and ambient context, and writes the resulting PNG to
-// `docs/screenshots/<name>.png`. Scenarios that need to manage their
+// `docs/screenshots/<name>.png`, or to another directory given as
+// `outDir`, as the Help tab's pictures are. Scenarios that need to manage their
 // own screenshot timing (e.g. modal captures using a computed clip
 // rect) can opt out of the automatic shot via `scenarioTakesShot: true`
 // and call `page.screenshot({ path: outPath, clip })` themselves.
@@ -20,6 +21,12 @@ import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const OUTPUT_DIR = resolve(REPO_ROOT, 'docs/screenshots');
+
+/**
+ * Where `help-pictures.mjs` writes the pictures in the Help tab's guide,
+ * which the client bundles, rather than the README's screenshots.
+ */
+export const HELP_PICTURES_DIR = resolve(REPO_ROOT, 'packages/client/src/assets/help');
 
 export function getUrls() {
   return {
@@ -66,6 +73,9 @@ export async function switchUser(page, username) {
  *  - isMobile, hasTouch: forwarded to the browser context, for phone shots;
  *                        with touch the primary pointer is coarse, so the
  *                        page lays itself out as it does on a phone
+ *  - deviceScaleFactor:  forwarded to the browser context; 2 draws every
+ *                        CSS pixel as 2×2, for pictures shown on high-density
+ *                        screens at half their size in pixels
  *  - fixedTime:          freeze the browser's clock at this time (ms since
  *                        the epoch) before the first navigation. A seeded
  *                        meeting is only a second or so old, so live timers
@@ -77,6 +87,8 @@ export async function switchUser(page, username) {
  *  - scenarioTakesShot:  true if the scenario calls page.screenshot itself
  *  - clip:               forwarded to page.screenshot (not used when
  *                        scenarioTakesShot is true)
+ *  - outDir:             the directory to write `<name>.png` to; defaults to
+ *                        `docs/screenshots`
  *
  * The scenario receives `{ page, context, browser, serverUrl, clientUrl,
  * outPath, switchUser, dryRun }`.
@@ -91,7 +103,8 @@ export async function switchUser(page, username) {
  */
 export async function runScreenshot(name, options, scenario) {
   const dryRun = process.env.TCQ_SCREENSHOTS_DRY_RUN === '1';
-  if (!dryRun) mkdirSync(OUTPUT_DIR, { recursive: true });
+  const outDir = options.outDir ?? OUTPUT_DIR;
+  if (!dryRun) mkdirSync(outDir, { recursive: true });
   const { serverUrl, clientUrl } = getUrls();
   const browser = await chromium.launch();
   const context = await browser.newContext({
@@ -104,6 +117,7 @@ export async function runScreenshot(name, options, scenario) {
     timezoneId: options.timezoneId,
     isMobile: options.isMobile,
     hasTouch: options.hasTouch,
+    deviceScaleFactor: options.deviceScaleFactor,
   });
   try {
     if (options.fixedTime !== undefined) {
@@ -126,7 +140,7 @@ export async function runScreenshot(name, options, scenario) {
       }, options.theme);
     }
     const page = await context.newPage();
-    const outPath = resolve(OUTPUT_DIR, `${name}.png`);
+    const outPath = resolve(outDir, `${name}.png`);
     await scenario({
       page,
       context,

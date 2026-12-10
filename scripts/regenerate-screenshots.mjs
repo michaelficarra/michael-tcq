@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 //
-// Regenerate every README screenshot.
+// Regenerate every README screenshot, and the Help tab's pictures.
 //
 // Default mode spawns its own isolated server + client on ports
 // 3002 / 5175, runs each per-screenshot script in `scripts/screenshots/`
@@ -49,6 +49,7 @@ import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { resolve, join, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { HELP_PICTURES_DIR } from './screenshots/lib.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SCREENSHOTS_SCRIPT_DIR = resolve(REPO_ROOT, 'scripts/screenshots');
@@ -340,8 +341,10 @@ if (!skipCompress && !dryRun && results.some((r) => r.code === 0)) {
     await new Promise((resolveExit, reject) => {
       // -o 4 is a good speed/size tradeoff for screenshots of this scale.
       // --strip safe removes non-critical metadata chunks (tEXt, tIME,
-      // etc.) without altering pixels — lossless.
-      const child = spawn('npx', ['oxipng', '-o', '4', '--strip', 'safe', join(SCREENSHOTS_OUTPUT_DIR, '*.png')], {
+      // etc.) without altering pixels — lossless. The Help tab's pictures
+      // are compressed alongside the README's screenshots.
+      const pngs = [join(SCREENSHOTS_OUTPUT_DIR, '*.png'), join(HELP_PICTURES_DIR, '*.png')];
+      const child = spawn('npx', ['oxipng', '-o', '4', '--strip', 'safe', ...pngs], {
         cwd: REPO_ROOT,
         stdio: 'inherit',
         shell: true,
