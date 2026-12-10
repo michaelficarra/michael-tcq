@@ -73,7 +73,7 @@ function HomeTabLink({
       role="tab"
       href={`#${tab}`}
       aria-selected={isActive}
-      className={`group flex items-center py-3 text-base font-medium cursor-pointer transition-colors focus-visible:outline-none ${
+      className={`group flex items-center py-2.25 text-base font-medium cursor-pointer transition-colors focus-visible:outline-none ${
         isActive
           ? 'text-stone-900 dark:text-stone-100'
           : 'text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100'
@@ -90,12 +90,13 @@ function HomeTabLink({
         The active tab's teal underline is drawn by the single sliding indicator in the nav
         (so it can animate between tabs), not by this border. All tabs keep a transparent
         border-b-2 to reserve the space and to host the faint hover hint on inactive tabs.
-        The span also draws the tab's focus ring, which the nav would clip around the
-        full-height anchor.
+        The top padding matches the bottom padding and border, so the label is centred in
+        the nav, level with the logo and the user's name. The span also draws the tab's
+        focus ring, which the nav would clip around the full-height anchor.
       */}
       <span
         ref={onSpanRef}
-        className={`pb-1 border-b-2 transition-colors group-focus-visible:focus-ring ${
+        className={`pt-1.5 pb-1 border-b-2 transition-colors group-focus-visible:focus-ring ${
           isActive
             ? 'border-transparent'
             : 'border-transparent group-hover:border-stone-300 dark:group-hover:border-stone-600'

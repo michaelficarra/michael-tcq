@@ -11,6 +11,7 @@ import {
   openManageChairs,
   openNewMeeting,
   openSecondContext,
+  expectNavTabsLevelWith,
 } from './helpers.js';
 
 test.describe('Authentication / Login', () => {
@@ -352,6 +353,16 @@ test.describe('Home Page', () => {
 
     // It actually moved (slid) rightward, rather than staying put.
     expect(helpX).toBeGreaterThan(homeX);
+  });
+
+  test('the tab labels sit level with the logo and the user name', async ({ page }) => {
+    await waitForHomePage(page);
+
+    const nav = page.getByRole('navigation', { name: 'Main navigation' });
+    await expectNavTabsLevelWith(page, [
+      nav.getByText('TCQ', { exact: true }),
+      nav.getByRole('button', { name: 'Admin', exact: true }),
+    ]);
   });
 
   // Tabs are rendered as <a href="#…"> so that the browser's "open in new

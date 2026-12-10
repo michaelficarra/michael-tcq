@@ -15,6 +15,7 @@ import {
   addQueueEntry,
   openNewMeeting,
   switchUser,
+  expectNavTabsLevelWith,
 } from './helpers.js';
 
 test.describe('Creating a Meeting', () => {
@@ -415,6 +416,18 @@ test.describe('Navigation', () => {
     await logoLink.click();
     await page.waitForURL('/');
     await expect(page.getByRole('textbox', { name: 'Meeting link or ID' })).toBeVisible();
+  });
+
+  test('the tab labels sit level with the meeting title and the user name', async ({ page }) => {
+    await createMeeting(page);
+
+    // As the meeting's creator, the default mock user (Admin) is its chair,
+    // so the title is the button that renames the meeting.
+    const nav = page.getByRole('navigation', { name: 'Main navigation' });
+    await expectNavTabsLevelWith(page, [
+      nav.getByRole('button', { name: /rename meeting/ }),
+      nav.getByRole('button', { name: 'Admin', exact: true }),
+    ]);
   });
 
   test('the tabs start after the logo when the nav is too narrow for everything', async ({ page }) => {
