@@ -832,6 +832,12 @@ export interface MyMeetingSummary {
   concluded: boolean;
   /** Name (inline markdown) of the agenda item under discussion; absent while none is. */
   currentAgendaItemName?: string;
+  /**
+   * The caller's role in the meeting: `'chair'` if they chair it, otherwise
+   * `'presenter'` if they present any of its agenda items. Absent for anyone
+   * else, such as someone who only joined or queued.
+   */
+  role?: 'chair' | 'presenter';
 }
 
 // -- Event interfaces --

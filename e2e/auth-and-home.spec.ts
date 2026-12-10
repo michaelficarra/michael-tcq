@@ -390,7 +390,6 @@ function liveNow(page: Page) {
 function recent(page: Page) {
   return page.getByRole('region', { name: 'Recent' });
 }
-
 test.describe('Live now and Recent meetings', () => {
   test('are hidden for a user with no associated meetings', async ({ page }) => {
     await waitForHomePage(page);
@@ -462,7 +461,8 @@ test.describe('Live now and Recent meetings', () => {
       const row = liveNow(page)
         .getByRole('listitem')
         .filter({ has: page.getByRole('link', { name: id }) });
-      await expect(row.getByTitle('1 active participant connection')).toHaveText(/^Live · 1/);
+      await expect(row).toContainText('Live · 1 connected');
+      await expect(row.getByText('Chair', { exact: true })).toBeVisible();
       await expect(row).toContainText('Rejoin');
       await expect(row).not.toContainText('Now:');
       await expect(recent(page).getByRole('link', { name: id })).toHaveCount(0);
@@ -487,6 +487,94 @@ test.describe('Live now and Recent meetings', () => {
       await expect(row).toContainText('Now: Iterator helpers for Stage 4');
     } finally {
       await second.context.close();
+    }
+  });
+
+  test("give a live meeting's title the whole row on a phone, with its status beside Rejoin", async ({
+    page,
+    browser,
+  }) => {
+    const id = await createMeeting(page, { title: '' });
+    await goToAgendaTab(page);
+    await addAgendaItem(page, 'Iterator helpers');
+    await startMeeting(page);
+    const second = await openSecondContext(browser, id);
+    try {
+      await expect(second.page.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      await waitForHomePage(page);
+      const row = liveNow(page)
+        .getByRole('listitem')
+        .filter({ has: page.getByRole('link', { name: id }) });
+      const title = row.getByRole('link', { name: id });
+      const status = row.getByText('Live · 1 connected');
+      const now = row.getByText('Now: Iterator helpers');
+      const rejoin = row.getByText('Rejoin');
+      await expect(status).toBeVisible();
+
+      const [statusBox, nowBox, rejoinBox] = await Promise.all(
+        [status, now, rejoin].map((locator) => locator.boundingBox()),
+      );
+      const middle = (box: typeof statusBox) => box!.y + box!.height / 2;
+      expect(statusBox!.y).toBeGreaterThanOrEqual(nowBox!.y + nowBox!.height);
+      expect(Math.abs(middle(statusBox) - middle(rejoinBox))).toBeLessThanOrEqual(1);
+
+      // A wider window moves the status up beside the title.
+      await page.setViewportSize({ width: 1024, height: 768 });
+      const [wideStatus, wideTitle, wideNow] = await Promise.all(
+        [status, title, now].map((locator) => locator.boundingBox()),
+      );
+      expect(wideStatus!.y + wideStatus!.height).toBeLessThanOrEqual(wideNow!.y);
+      expect(wideStatus!.y).toBeLessThan(wideTitle!.y + wideTitle!.height);
+      expect(wideStatus!.y + wideStatus!.height).toBeGreaterThan(wideTitle!.y);
+    } finally {
+      await second.context.close();
+    }
+  });
+
+  test('tag a meeting Presenter for whoever presents in it, and leave it untagged for someone who only joined', async ({
+    page,
+    browser,
+  }) => {
+    // Long enough that, on a phone, its tag may not fit beside it. The
+    // browser projects share a server, so each finds its own row by link.
+    const id = await createMeeting(page, { title: 'ECMA-262 editors’ call' });
+    const linkTo = (p: Page) => p.locator(`a[href="/meeting/${id}"]`);
+    await goToAgendaTab(page);
+    await addAgendaItem(page, 'Iterator helpers', 'homepresenter');
+    const attendee = await openSecondContext(browser, id, { asUser: 'homeattendee' });
+    try {
+      await expect(attendee.page.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
+
+      // The chair still has the meeting open, so it's live.
+      await waitForHomePage(attendee.page);
+      const row = liveNow(attendee.page)
+        .getByRole('listitem')
+        .filter({ has: linkTo(attendee.page) });
+      await expect(row).toContainText('Live · 1 connected');
+      await expect(row.getByText(/^(Chair|Presenter)$/)).toHaveCount(0);
+    } finally {
+      await attendee.context.close();
+    }
+
+    await waitForHomePage(page);
+    await switchUser(page, 'homepresenter');
+    const row = recent(page)
+      .getByRole('listitem')
+      .filter({ has: linkTo(page) });
+    const tag = row.getByText('Presenter', { exact: true });
+    await expect(tag).toBeVisible();
+    await expect(row.getByText('Chair', { exact: true })).toHaveCount(0);
+
+    // On a phone the tag sits beside the title or, when it doesn't fit, on a
+    // line of its own, flush with the title.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const [titleBox, tagBox] = await Promise.all([linkTo(page).boundingBox(), tag.boundingBox()]);
+    if (tagBox!.y >= titleBox!.y + titleBox!.height) {
+      expect(tagBox!.x).toBeCloseTo(titleBox!.x, 0);
+    } else {
+      expect(tagBox!.x).toBeGreaterThan(titleBox!.x + titleBox!.width);
     }
   });
 

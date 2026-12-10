@@ -267,8 +267,8 @@ export function createMeetingRoutes(
   // `MyMeetingSummary`): the title; `lastActivity`, the ISO timestamp of the
   // meeting's most recent interaction (`operational.lastActivityTime`);
   // `currentConnections`, the number of sockets connected right now; whether
-  // the meeting has concluded; and the name of the agenda item under
-  // discussion, if any.
+  // the meeting has concluded; the name of the agenda item under discussion,
+  // if any; and the caller's role, if they chair the meeting or present in it.
   router.get('/my-meetings', (req, res) => {
     const user = req.session.user;
     if (!user) {
@@ -289,6 +289,11 @@ export function createMeetingRoutes(
           agendaItemId === undefined
             ? undefined
             : meeting.agenda.find((entry) => isAgendaItem(entry) && entry.id === agendaItemId);
+        const role = meeting.chairIds.includes(key)
+          ? 'chair'
+          : meeting.agenda.some((entry) => isAgendaItem(entry) && entry.presenterIds.includes(key))
+            ? 'presenter'
+            : undefined;
         matches.push({
           id: meeting.id,
           title: meeting.title,
@@ -296,6 +301,7 @@ export function createMeetingRoutes(
           currentConnections: getActiveConnectionCount(meeting.id),
           concluded: meetingConcluded(meeting.current),
           ...(currentItem ? { currentAgendaItemName: currentItem.name } : {}),
+          ...(role ? { role } : {}),
         });
       }
     }

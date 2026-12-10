@@ -27,6 +27,7 @@ const plenary: MyMeetingSummary = {
   currentConnections: 42,
   concluded: false,
   currentAgendaItemName: '**Iterator helpers** for Stage 4',
+  role: 'chair',
 };
 const editorsCall: MyMeetingSummary = {
   id: 'calm-wave-fox',
@@ -34,8 +35,10 @@ const editorsCall: MyMeetingSummary = {
   lastActivity: '2026-04-20T09:00:00.000Z',
   currentConnections: 0,
   concluded: false,
+  role: 'presenter',
 };
 // Created without a title, so titled with its ID; nothing is under discussion.
+// The caller only joined it, as they did the other untitled meeting.
 const untitledLive: MyMeetingSummary = {
   id: 'quiet-river-otter',
   title: 'quiet-river-otter',
@@ -95,15 +98,36 @@ describe('MyMeetingsPanel', () => {
     expect(within(row).getByText('Rejoin')).toHaveAttribute('aria-hidden', 'true');
   });
 
-  it("shows a live meeting's connection count beside the word Live", async () => {
+  it('says in words that a live meeting is live and how many are connected, with nothing left to hover', async () => {
     renderPanel();
 
-    const many = within(await screen.findByRole('region', { name: 'Live now' })).getByTitle(
-      '42 active participant connections',
+    await screen.findByRole('region', { name: 'Live now' });
+    const many = itemFor('TC39 112th plenary');
+    expect(within(many).getByText('Live · 42 connected')).toBeInTheDocument();
+    expect(within(itemFor('quiet-river-otter')).getByText('Live · 1 connected')).toBeInTheDocument();
+    expect(many.querySelector('[title]')).toBeNull();
+  });
+
+  it('leads a live row with its title, with no status marker before it', async () => {
+    renderPanel();
+
+    const link = await screen.findByRole('link', { name: 'TC39 112th plenary' });
+    // The first element that isn't one of the link's ancestors.
+    const first = Array.from(itemFor('TC39 112th plenary').querySelectorAll('*')).find(
+      (element) => element === link || !element.contains(link),
     );
-    expect(many).toHaveTextContent(/^Live · 42, 42 active participant connections$/);
-    expect(within(many).getByText(', 42 active participant connections')).toHaveClass('sr-only');
-    expect(within(itemFor('quiet-river-otter')).getByTitle('1 active participant connection')).toBeInTheDocument();
+    expect(first).toBe(link);
+  });
+
+  it('tags a meeting the caller chairs or presents in, and leaves the rest untagged', async () => {
+    renderPanel();
+
+    await screen.findByRole('region', { name: 'Live now' });
+    expect(within(itemFor('TC39 112th plenary')).getByText('Chair', { exact: true })).toBeInTheDocument();
+    expect(within(itemFor('ECMA-262 editors’ call')).getByText('Presenter', { exact: true })).toBeInTheDocument();
+    for (const title of ['quiet-river-otter', 'slow-dune-hare']) {
+      expect(within(itemFor(title)).queryByText(/^(Chair|Presenter)$/)).not.toBeInTheDocument();
+    }
   });
 
   it('leaves out the Now line while no agenda item is under discussion', async () => {
