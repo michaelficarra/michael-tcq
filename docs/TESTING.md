@@ -41,7 +41,7 @@ Three things are worth calling out because they aren't visible from the file lay
 
 Playwright spins up a fresh server (port 3001) and Vite client (port 5174) against a temporary data directory and drives Chromium, Firefox, and WebKit at the live URL. Each spec aligns with a claim from `PRD.md`; the project convention (see `CLAUDE.md`) is that any PRD-affecting change comes with an e2e spec.
 
-This is the only suite that exercises real cross-client propagation. `multi-context.spec.ts` opens a second `BrowserContext` and verifies broadcast convergence (one context mutates, the other observes), the connection-count badge, mock-user identity propagation, and the disconnected indicator.
+This is the only suite that exercises real cross-client propagation. `multi-context.spec.ts` opens a second `BrowserContext` and verifies broadcast convergence (one context mutates, the other observes), the connection count, mock-user identity propagation, and the disconnected indicator.
 
 Two distributed scenarios are intentionally **not** tested here, and are documented inline in the spec:
 
