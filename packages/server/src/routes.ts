@@ -1,12 +1,14 @@
 import { Router, type Response } from 'express';
 import type { Server } from 'socket.io';
-import type { PremiumUsersResponse, ClientToServerEvents, ServerToClientEvents } from '@tcq/shared';
+import type { MyMeetingSummary, PremiumUsersResponse, ClientToServerEvents, ServerToClientEvents } from '@tcq/shared';
 import {
   CreateMeetingBodySchema,
   ImportAgendaBodySchema,
   ImportAgendaFileBodySchema,
   PremiumUserBodySchema,
   SwitchUserBodySchema,
+  isAgendaItem,
+  meetingConcluded,
   userKey,
   MAX_USER_HANDLE_LENGTH,
 } from '@tcq/shared';
@@ -261,9 +263,12 @@ export function createMeetingRoutes(
   // via socket). The participantIds branch is a near-subset of the users
   // branch in normal flows, but checking both is cheap and protects against
   // any code path that adds a participant without populating the users map.
-  // `lastActivity` is the ISO timestamp of the meeting's most recent
-  // interaction (`operational.lastActivityTime`), and `currentConnections`
-  // the number of sockets connected right now.
+  // Each entry carries what the home page needs to tell meetings apart (see
+  // `MyMeetingSummary`): the title; `lastActivity`, the ISO timestamp of the
+  // meeting's most recent interaction (`operational.lastActivityTime`);
+  // `currentConnections`, the number of sockets connected right now; whether
+  // the meeting has concluded; and the name of the agenda item under
+  // discussion, if any.
   router.get('/my-meetings', (req, res) => {
     const user = req.session.user;
     if (!user) {
@@ -272,17 +277,25 @@ export function createMeetingRoutes(
     }
 
     const key = userKey(user);
-    const matches: { id: string; lastActivity: string; currentConnections: number }[] = [];
+    const matches: MyMeetingSummary[] = [];
     for (const meeting of meetingManager.listAll()) {
       // Hide soft-deleted meetings — once an admin deletes a meeting it
       // should disappear from every non-admin surface, including the
       // home-page rediscovery list.
       if (meeting.deletedAt !== undefined) continue;
       if (key in meeting.users || meeting.participantIds.includes(key)) {
+        const { agendaItemId } = meeting.current;
+        const currentItem =
+          agendaItemId === undefined
+            ? undefined
+            : meeting.agenda.find((entry) => isAgendaItem(entry) && entry.id === agendaItemId);
         matches.push({
           id: meeting.id,
+          title: meeting.title,
           lastActivity: meeting.operational.lastActivityTime,
           currentConnections: getActiveConnectionCount(meeting.id),
+          concluded: meetingConcluded(meeting.current),
+          ...(currentItem ? { currentAgendaItemName: currentItem.name } : {}),
         });
       }
     }

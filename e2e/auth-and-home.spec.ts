@@ -1,5 +1,15 @@
 import { test, expect, type Page } from '@playwright/test';
-import { waitForHomePage, createMeeting, switchUser, goToAgendaTab, openSecondContext } from './helpers.js';
+import {
+  waitForHomePage,
+  createMeeting,
+  switchUser,
+  goToAgendaTab,
+  addAgendaItem,
+  startMeeting,
+  advanceAgenda,
+  openMeeting,
+  openSecondContext,
+} from './helpers.js';
 
 test.describe('Authentication / Login', () => {
   test('mock auth auto-logs in as default user', async ({ page }) => {
@@ -158,8 +168,8 @@ test.describe('Home Page', () => {
     await waitForHomePage(page);
     await expect(page.getByRole('heading', { name: 'Join Meeting' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'New Meeting' })).toBeVisible();
-    // Join Meeting card has a text input and Join button
-    await expect(page.getByRole('textbox', { name: 'Meeting ID' })).toBeVisible();
+    // Join Meeting card has a field for a link or ID, and a Join button
+    await expect(page.getByRole('textbox', { name: 'Meeting link or ID' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Join' })).toBeVisible();
     // New Meeting card has a Start button
     await expect(page.getByRole('button', { name: 'Start a New Meeting' })).toBeVisible();
@@ -167,9 +177,20 @@ test.describe('Home Page', () => {
 
   test('Join Meeting shows error for non-existent meeting ID', async ({ page }) => {
     await waitForHomePage(page);
-    await page.getByRole('textbox', { name: 'Meeting ID' }).fill('nonexistent-meeting-id');
+    await page.getByRole('textbox', { name: 'Meeting link or ID' }).fill('nonexistent-meeting-id');
     await page.getByRole('button', { name: 'Join' }).click();
     await expect(page.getByText('Meeting not found')).toBeVisible();
+  });
+
+  test('Join Meeting opens the meeting a pasted link points to', async ({ page, baseURL }) => {
+    const id = await createMeeting(page);
+    await waitForHomePage(page);
+    await page
+      .getByRole('textbox', { name: 'Meeting link or ID' })
+      .fill(`${baseURL}/meeting/${encodeURIComponent(id)}#agenda`);
+    await page.getByRole('button', { name: 'Join' }).click();
+    await page.waitForURL(`**/meeting/${encodeURIComponent(id)}`);
+    await expect(page.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
   });
 
   test('"Start a New Meeting" creates a meeting and redirects', async ({ page }) => {
@@ -263,32 +284,59 @@ test.describe('Home Page', () => {
   });
 });
 
-test.describe('My Meetings panel', () => {
-  test('is hidden for a user with no associated meetings', async ({ page }) => {
+/** The home page's list of live meetings. */
+function liveNow(page: Page) {
+  return page.getByRole('region', { name: 'Live now' });
+}
+
+/** The home page's list of meetings nobody is connected to. */
+function recent(page: Page) {
+  return page.getByRole('region', { name: 'Recent' });
+}
+
+test.describe('Live now and Recent meetings', () => {
+  test('are hidden for a user with no associated meetings', async ({ page }) => {
     await waitForHomePage(page);
     // Switch to a fresh login that has never appeared in any meeting on this
     // server, so the caller's UserKey is not in any `meeting.users` map and
-    // not in any `meeting.participantIds`. The panel renders nothing in
-    // that state.
+    // not in any `meeting.participantIds`. Neither list renders in that
+    // state.
     await switchUser(page, 'mymeetings-fresh-noone');
-    await expect(page.getByRole('heading', { name: 'My Meetings' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Live now' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Recent' })).toHaveCount(0);
   });
 
-  test('lists a meeting the user just created and links into it', async ({ page }) => {
+  test('list a meeting the user just left under Recent, linked to it', async ({ page }) => {
     // Default mock auth user ('admin') is the chair of the new meeting, so
-    // their UserKey lands in `meeting.users` and the panel surfaces it.
-    const id = await createMeeting(page);
+    // their UserKey lands in `meeting.users` and the lists surface it. Left
+    // untitled, the meeting's link is named by its unique ID.
+    const id = await createMeeting(page, { title: '' });
     await waitForHomePage(page);
-    const panel = page.getByRole('heading', { name: 'My Meetings' }).locator('..');
-    await expect(panel).toBeVisible();
-    const link = panel.getByRole('link', { name: id });
+    const link = recent(page).getByRole('link', { name: id });
     await expect(link).toBeVisible();
     await link.click();
     await page.waitForURL(`**/meeting/${encodeURIComponent(id)}`);
     expect(page.url()).toContain(`/meeting/${encodeURIComponent(id)}`);
   });
 
-  test('shows only the last activity for a meeting nobody has open', async ({ page }) => {
+  test("open a recent meeting from its row's Rejoin button", async ({ page }, testInfo) => {
+    // A user of this test's own, in each browser, so meetings that parallel
+    // tests create don't join the lists and shift the row as it's clicked.
+    await waitForHomePage(page);
+    await switchUser(page, `rejoin-button-${testInfo.project.name}`);
+    const id = await createMeeting(page, { title: '' });
+    await waitForHomePage(page);
+    const rejoin = recent(page)
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('link', { name: id }) })
+      .getByText('Rejoin');
+    // The button is drawn under the title link's overlay, which takes the
+    // click; forcing skips Playwright's refusal to click a covered element.
+    await rejoin.click({ force: true });
+    await page.waitForURL(`**/meeting/${encodeURIComponent(id)}`);
+  });
+
+  test('show when a meeting nobody has open was last active', async ({ page }) => {
     await waitForHomePage(page);
     // Created over REST, so nobody ever joins it.
     const res = await page.request.post('/api/meetings', { data: { chairs: [{ handle: 'admin' }] } });
@@ -296,22 +344,69 @@ test.describe('My Meetings panel', () => {
     const { id } = await res.json();
 
     await waitForHomePage(page);
-    const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: id }) });
+    const row = recent(page)
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('link', { name: id }) });
     await expect(row.locator('time')).toBeVisible();
-    await expect(row).not.toContainText('active');
+    await expect(liveNow(page).getByRole('link', { name: id })).toHaveCount(0);
   });
 
-  test('shows the live connection count after the last activity while a meeting is open', async ({ page, browser }) => {
-    const id = await createMeeting(page);
+  test('list a meeting under Live now, with its connection count, while anyone has it open', async ({
+    page,
+    browser,
+  }) => {
+    const id = await createMeeting(page, { title: '' });
     const second = await openSecondContext(browser, id);
     try {
       await expect(second.page.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
 
       // Leaving the meeting leaves the second context as its only connection.
       await waitForHomePage(page);
-      const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: id }) });
-      await expect(row.locator('time')).toBeVisible();
-      await expect(row).toContainText('(1 active)');
+      const row = liveNow(page)
+        .getByRole('listitem')
+        .filter({ has: page.getByRole('link', { name: id }) });
+      await expect(row.getByTitle('1 active participant connection')).toHaveText(/^Live · 1/);
+      await expect(row).toContainText('Rejoin');
+      await expect(row).not.toContainText('Now:');
+      await expect(recent(page).getByRole('link', { name: id })).toHaveCount(0);
+    } finally {
+      await second.context.close();
+    }
+  });
+
+  test("show a live meeting's agenda item under discussion", async ({ page, browser }) => {
+    const id = await createMeeting(page, { title: '' });
+    await goToAgendaTab(page);
+    await addAgendaItem(page, 'Iterator helpers for **Stage 4**');
+    await startMeeting(page);
+    const second = await openSecondContext(browser, id);
+    try {
+      await expect(second.page.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
+
+      await waitForHomePage(page);
+      const row = liveNow(page)
+        .getByRole('listitem')
+        .filter({ has: page.getByRole('link', { name: id }) });
+      await expect(row).toContainText('Now: Iterator helpers for Stage 4');
+    } finally {
+      await second.context.close();
+    }
+  });
+
+  test('list a concluded meeting under Recent, even while someone has it open', async ({ page, browser }) => {
+    const id = await createMeeting(page, { title: '' });
+    await goToAgendaTab(page);
+    await addAgendaItem(page, 'Closing remarks');
+    await startMeeting(page);
+    await advanceAgenda(page);
+    await expect(page.getByText(/Meeting concluded/)).toBeVisible();
+    const second = await openSecondContext(browser, id);
+    try {
+      await expect(second.page.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
+
+      await waitForHomePage(page);
+      await expect(recent(page).getByRole('link', { name: id })).toBeVisible();
+      await expect(liveNow(page).getByRole('link', { name: id })).toHaveCount(0);
     } finally {
       await second.context.close();
     }
@@ -463,13 +558,16 @@ test.describe('Admin soft-delete and restore', () => {
     await expect(page.getByRole('link', { name: 'Back to home' })).toBeVisible();
   });
 
-  test('soft-deleted meeting disappears from My Meetings on the home page', async ({ page }) => {
-    const id = await createMeeting(page);
+  test("soft-deleted meeting disappears from the home page's meeting lists", async ({ page }) => {
+    // Left untitled, the meeting's link is named by its unique ID.
+    const id = await createMeeting(page, { title: '' });
+    // A meeting that stays, whose link shows that the lists have loaded.
+    const res = await page.request.post('/api/meetings', { data: { chairs: [{ handle: 'admin' }] } });
+    const { id: keptId } = await res.json();
 
-    // The newly-created meeting surfaces in My Meetings while live.
+    // The newly-created meeting surfaces in the lists while live.
     await waitForHomePage(page);
-    const myMeetings = page.getByRole('heading', { name: 'My Meetings' }).locator('..');
-    await expect(myMeetings.getByRole('link', { name: id })).toBeVisible();
+    await expect(recent(page).getByRole('link', { name: id })).toBeVisible();
 
     // Soft-delete via the admin panel.
     await page.getByRole('tab', { name: 'Admin' }).click();
@@ -478,9 +576,10 @@ test.describe('Admin soft-delete and restore', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
     await expect(adminRow.getByRole('button', { name: 'Restore' })).toBeVisible();
 
-    // Back on Join Meeting, the deleted meeting is gone from My Meetings.
+    // Back on Join Meeting, the deleted meeting is gone from the lists.
     await page.getByRole('tab', { name: 'Join Meeting' }).click();
-    await expect(myMeetings.getByRole('link', { name: id })).toHaveCount(0);
+    await expect(recent(page).getByRole('link', { name: keptId })).toBeVisible();
+    await expect(page.getByRole('link', { name: id })).toHaveCount(0);
   });
 
   test('Restore brings a soft-deleted meeting back to live state', async ({ page }) => {
@@ -567,7 +666,7 @@ test.describe('Admin chair-list bypass and diagnostics', () => {
     // Switch back to admin (default ADMIN_USERNAMES entry).
     await waitForHomePage(page);
     await switchUser(page, 'admin');
-    await page.goto(`/meeting/${encodeURIComponent(meetingId)}`);
+    await openMeeting(page, meetingId);
     await goToAgendaTab(page);
     const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
 
@@ -584,7 +683,7 @@ test.describe('Admin chair-list bypass and diagnostics', () => {
     await waitForHomePage(page);
     // Admin creates the meeting, so admin starts as the sole chair.
     const meetingId = await createMeeting(page);
-    await page.goto(`/meeting/${encodeURIComponent(meetingId)}`);
+    await openMeeting(page, meetingId);
     await goToAgendaTab(page);
 
     // Admins are allowed to remove themselves even when they are the last
@@ -609,31 +708,6 @@ test.describe('Admin chair-list bypass and diagnostics', () => {
     await expect(adminTabPanel.getByText(/RSS/)).toBeVisible();
     // Persistence section.
     await expect(adminTabPanel.getByText(/Persistence|dirty|sync/i).first()).toBeVisible();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Home — My Meetings activity display
-// ---------------------------------------------------------------------------
-
-test.describe('My Meetings activity display', () => {
-  test('shows "now (N active)" when at least one client is connected', async ({ page, browser }) => {
-    const id = await createMeeting(page);
-    // Admin is still connected to /meeting/:id. Open a second context so the
-    // home-page poll surfaces an active connection on this row regardless
-    // of any other rows that may exist in admin's panel from earlier work
-    // in the same worker.
-    const { context } = await openSecondContext(browser, id);
-    try {
-      await waitForHomePage(page);
-      const panel = page.getByRole('heading', { name: 'My Meetings' }).locator('..');
-      await expect(panel).toBeVisible();
-      // Find the row for our just-created meeting and assert its activity cell.
-      const row = panel.getByRole('row').filter({ hasText: id });
-      await expect(row.getByText(/now\s*\(\d+ active\)/)).toBeVisible({ timeout: 15_000 });
-    } finally {
-      await context.close();
-    }
   });
 });
 

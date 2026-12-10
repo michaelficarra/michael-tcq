@@ -39,10 +39,12 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
 
         <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Joining a Meeting</h4>
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
-          Enter the meeting ID on the home page, follow a direct link, or scan the meeting's QR code. Once joined,
-          you'll see the meeting's agenda and speaker queue in real time. The navigation bar shows your connection
-          status: <strong>Live</strong> while you're connected, or <strong>Disconnected</strong> if the connection is
-          lost and what you see may be out of date.
+          Follow a link to the meeting, scan its QR code, or paste its link or ID into the home page's{' '}
+          <strong>Join Meeting</strong> field. To return to a meeting you've been part of, choose it on the home page
+          under <strong>Live now</strong> or <strong>Recent</strong>. Once joined, you'll see the meeting's agenda and
+          speaker queue in real time. The navigation bar shows your connection status: <strong>Live</strong> while
+          you're connected, or <strong>Disconnected</strong> if the connection is lost and what you see may be out of
+          date.
         </p>
 
         <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Inviting People</h4>

@@ -17,12 +17,14 @@ import { DiagnosticsPanel } from '../components/DiagnosticsPanel.js';
 import { PremiumUsersPanel } from '../components/PremiumUsersPanel.js';
 import { HelpPanel } from '../components/HelpPanel.js';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts.js';
+import { LinkIcon } from '../components/icons.js';
 import { Logo } from '../components/Logo.js';
 import { MyMeetingsPanel } from '../components/MyMeetingsPanel.js';
 import { UserMenu } from '../components/UserMenu.js';
 import { type Shortcut } from '../hooks/useKeyboardShortcuts.js';
 import { useSlidingTabUnderline } from '../hooks/useSlidingTabUnderline.js';
 import { inputValidation } from '../lib/inputStyles.js';
+import { meetingIdFromInput } from '../lib/meetingLink.js';
 
 type HomeTab = 'join' | 'admin' | 'help';
 const HOME_TABS: readonly HomeTab[] = ['join', 'admin', 'help'];
@@ -270,25 +272,26 @@ function AdminSection() {
 
 // -- Join Meeting card --
 
+/** Joins the meeting named by a pasted meeting link or a typed meeting ID. */
 function JoinMeetingCard() {
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const [meetingId, setMeetingId] = useState('');
+  const [input, setInput] = useState('');
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
 
-    const trimmed = meetingId.trim();
-    if (!trimmed) return;
+    const meetingId = meetingIdFromInput(input);
+    if (!meetingId) return;
 
     // Check the meeting exists before navigating
-    const res = await fetch(`/api/meetings/${encodeURIComponent(trimmed)}`);
+    const res = await fetch(`/api/meetings/${encodeURIComponent(meetingId)}`);
     if (!res.ok) {
       showToast({ message: 'Meeting not found' });
       return;
     }
 
-    navigate(`/meeting/${encodeURIComponent(trimmed)}`);
+    navigate(`/meeting/${encodeURIComponent(meetingId)}`);
   }
 
   return (
@@ -296,20 +299,33 @@ function JoinMeetingCard() {
       <h2 className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-4">Join Meeting</h2>
 
       <form onSubmit={handleSubmit}>
-        <label htmlFor="meeting-id" className="block text-sm font-medium text-stone-700 dark:text-stone-300 mb-1">
-          Meeting ID
+        {/* The heading and the placeholder say what the field takes, so its
+            label is for screen readers only. */}
+        <label htmlFor="meeting-id" className="sr-only">
+          Meeting link or ID
         </label>
-        <input
-          id="meeting-id"
-          type="text"
-          value={meetingId}
-          onChange={(e) => setMeetingId(e.target.value)}
-          placeholder="e.g. brave-otters-swim-quickly"
-          required
-          className={`w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm mb-1
-                     bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100
-                     focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 ${inputValidation}`}
-        />
+        <div className="relative mb-1">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-stone-400 dark:text-stone-500"
+          >
+            <LinkIcon className="h-4 w-4" />
+          </span>
+          <input
+            id="meeting-id"
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Paste a meeting link or ID"
+            required
+            // Firefox would otherwise offer past entries in a dropdown that
+            // covers the button below, swallowing a click meant for it.
+            autoComplete="off"
+            className={`w-full border border-stone-300 dark:border-stone-600 rounded pl-9 pr-3 py-2 text-sm
+                       bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100
+                       focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 ${inputValidation}`}
+          />
+        </div>
 
         <button
           type="submit"

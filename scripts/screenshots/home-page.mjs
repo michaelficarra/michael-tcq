@@ -1,34 +1,48 @@
 #!/usr/bin/env node
-// home-page.png — the home page showing the Join/New Meeting cards and
-// the populated "My Meetings" panel with a single active meeting
-// chaired by `chicoxyzzy`. The viewer is `chicoxyzzy`, deliberately
-// chosen because they aren't a chair or participant on any other
-// screenshot's seeded meeting — so /api/my-meetings returns exactly
-// one row even in a full regen run where multiple meetings are
-// created across the suite.
+// home-page.png — the home page: the Join Meeting and New Meeting cards,
+// then the viewer's meetings. One is under "Live now", started on its
+// first agenda item with 3 people connected; 2 are under "Recent",
+// created over REST so nobody has ever connected, one of them titled with
+// its ID. The viewer is `chicoxyzzy`, deliberately chosen because they
+// aren't a chair or participant on any other screenshot's seeded meeting
+// — so /api/my-meetings returns exactly these 3 meetings even in a full
+// regen run where multiple meetings are created across the suite.
 //
-// Height ~500: fits the heading, the two large cards, and the My
-// Meetings table with one row, with minimal empty space below.
-// Standalone-runnable against the default dev server on
+// Height ~760: fits the two cards and both lists, with minimal empty
+// space below. Standalone-runnable against the default dev server on
 // localhost:3000/5173.
 
 import { getUrls, runScreenshot } from './lib.mjs';
-import { populate } from './seed.mjs';
+import { assertServerRunning, createMeeting, openMeetingSocket, populate } from './seed.mjs';
 
 const { serverUrl, clientUrl } = getUrls();
 
-const { chairSocket } = await populate(serverUrl, { chairs: ['chicoxyzzy'] });
+await assertServerRunning(serverUrl);
+// Created in this order so the titled meeting is the more recently active
+// of the 2, and leads the Recent list.
+await createMeeting(serverUrl, { chairs: ['chicoxyzzy'] });
+await createMeeting(serverUrl, { chairs: ['chicoxyzzy'], title: 'ECMA-262 editors’ call' });
+
+const { meetingId, chairSocket } = await populate(serverUrl, {
+  title: 'TC39 112th plenary',
+  chairs: ['chicoxyzzy'],
+  agenda: [{ name: 'Iterator helpers for Stage 4', presenters: ['michaelficarra'], duration: 30 }],
+  start: true,
+});
+// The chair's socket and these 2 make the 3 connections the Live now row counts.
+const participantSockets = await Promise.all(
+  ['bakkot', 'ljharb'].map((username) => openMeetingSocket(serverUrl, meetingId, username)),
+);
 
 try {
-  await runScreenshot('home-page', { viewport: { width: 800, height: 500 } }, async ({ page, switchUser }) => {
+  await runScreenshot('home-page', { viewport: { width: 800, height: 760 } }, async ({ page, switchUser }) => {
     await page.goto(`${clientUrl}/`);
     await switchUser('chicoxyzzy');
-    // Wait until the My Meetings table has at least one row — the
-    // panel hides itself while loading or when empty, so this guards
-    // against capturing the home page before /api/my-meetings resolves.
-    await page.getByRole('heading', { name: 'My Meetings' }).waitFor();
-    await page.locator('table tbody tr').first().waitFor();
+    // The lists stay hidden until /api/my-meetings resolves, so wait for
+    // both, with the live meeting's count, before capturing.
+    await page.getByRole('region', { name: 'Live now' }).getByText('Live · 3').waitFor();
+    await page.getByRole('region', { name: 'Recent' }).getByRole('link').nth(1).waitFor();
   });
 } finally {
-  await chairSocket.close();
+  await Promise.all([chairSocket, ...participantSockets].map((socket) => socket.close()));
 }

@@ -13,7 +13,7 @@
 //                          running on localhost:3000 / 5173. For
 //                          fast iteration only; the persistent dev
 //                          data store may include prior meetings that
-//                          contaminate the "My Meetings" list on
+//                          contaminate the meeting lists on
 //                          home-page.png. Commit-ready runs must
 //                          omit this flag so the harness uses its
 //                          isolated fresh-data store.
@@ -210,7 +210,7 @@ if (!useRunningServer) {
   // The server's file-based persistence is rooted at `DATA_DIR`, so a
   // fresh dir means zero meetings, zero users, zero log entries from any
   // prior run. Without this, persistent state would bleed across runs
-  // (notably into the "My Meetings" list on the home page) and the
+  // (notably into the meeting lists on the home page) and the
   // committed screenshots would drift over time.
   //
   // The Vite client likewise gets its own cache directory, where Vite
