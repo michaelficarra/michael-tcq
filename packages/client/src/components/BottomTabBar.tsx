@@ -19,13 +19,13 @@ import { useMenuPlacement } from '../hooks/useMenuPlacement.js';
 import { usePublishedHeight } from '../hooks/usePublishedHeight.js';
 import { TAB_LABELS, tabLinkClick, type Tab } from '../lib/meetingTabs.js';
 import { AppMenuItems } from './UserMenu.js';
-import { DocumentTextIcon, EllipsisHorizontalIcon, ListBulletIcon, QueueListIcon } from './icons.js';
+import { CalendarDaysIcon, ChatBubbleLeftRightIcon, EllipsisHorizontalIcon, NotepadIcon } from './icons.js';
 
 /** The views with a tab of their own, and each one's icon. */
 const TABS = [
-  ['agenda', ListBulletIcon],
-  ['queue', QueueListIcon],
-  ['log', DocumentTextIcon],
+  ['agenda', CalendarDaysIcon],
+  ['queue', ChatBubbleLeftRightIcon],
+  ['log', NotepadIcon],
 ] as const;
 
 /**
