@@ -144,8 +144,8 @@ test.describe('Keyboard Shortcuts', () => {
     await createMeeting(page);
     await goToAgendaTab(page);
 
-    // Click "New Agenda Item" to show the form
-    await page.getByRole('button', { name: /New Agenda Item/i }).click();
+    // Click "Add item" to show the form
+    await page.getByRole('button', { name: 'Add item', exact: true }).click();
     const nameInput = page.getByLabel('Agenda Item Name');
     await nameInput.focus();
 

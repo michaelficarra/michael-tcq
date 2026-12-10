@@ -59,6 +59,26 @@ test.describe('Presentation Mode', () => {
     await expect(page.getByRole('status').filter({ hasText: /^Live$/ })).toBeVisible();
   });
 
+  test("hides the agenda's chair controls but not the chairs or the items", async ({ page }) => {
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    await addAgendaItem(page, 'Shown item', 'admin');
+    const panel = page.getByRole('tabpanel', { name: 'Agenda' });
+    // A row's menu button is transparent until its row is hovered, which
+    // still counts as visible here.
+    const rowMenu = panel.getByRole('button', { name: 'Actions for Shown item' });
+    await expect(rowMenu).toBeVisible();
+
+    await page.locator('body').press('f');
+
+    await expect(page.getByLabel('Open menu')).not.toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Add item', exact: true })).not.toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Manage chairs' })).not.toBeVisible();
+    await expect(rowMenu).not.toBeVisible();
+    await expect(panel.getByRole('group', { name: 'Chairs' })).toBeVisible();
+    await expect(panel.getByText('Shown item')).toBeVisible();
+  });
+
   test('agenda content, current speaker, and queue items remain visible in presentation mode', async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);

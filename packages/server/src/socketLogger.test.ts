@@ -85,6 +85,14 @@ describe('denormalisePayload', () => {
     expect(out.id).toMatchObject({ name: 'Item one' });
   });
 
+  it('replaces the afterId of agenda:add and session:add with the agenda entry', () => {
+    const meeting = makeMeeting();
+    const item = denormalisePayload('agenda:add', { name: 'New', presenters: [], afterId: 'session-1' }, meeting);
+    const session = denormalisePayload('session:add', { name: 'New', capacity: 30, afterId: 'item-1' }, meeting);
+    expect(item).toMatchObject({ afterId: { kind: 'session', name: 'Morning session' } });
+    expect(session).toMatchObject({ afterId: { kind: 'item', name: 'Item one' } });
+  });
+
   it('replaces queue:remove id with the queue entry', () => {
     const meeting = makeMeeting();
     const out = denormalisePayload('queue:remove', { id: 'qe-1' }, meeting);

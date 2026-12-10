@@ -3,7 +3,12 @@ import {
   createMeeting,
   goToAgendaTab,
   addAgendaItem,
+  addChair,
   addQueueEntry,
+  addSession,
+  agendaRows,
+  chooseMenuAction,
+  openManageChairs,
   switchUser,
   startMeeting,
   goToQueueTab,
@@ -15,96 +20,66 @@ import {
 
 test.describe('Agenda tab', () => {
   test.describe('Chair Management', () => {
-    test('shows chairs as pill-shaped badges with the current user', async ({ page }) => {
+    test('shows the chairs as avatars, including the current user', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);
 
-      // The chairs section should show the heading and the current user.
       // Scoped to the Agenda tabpanel because other panels (e.g. Help) also
       // contain the word "Chairs" in prose.
       const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
       await expect(agendaPanel.getByRole('heading', { name: 'Chairs' })).toBeVisible();
-      // The meeting creator (Admin) is shown as a chair
-      await expect(agendaPanel).toContainText('Admin');
+      // The meeting creator (Admin) is shown as a chair, named by their avatar.
+      const chairs = agendaPanel.getByRole('group', { name: 'Chairs' });
+      await expect(chairs.getByRole('img', { name: 'Admin' })).toBeVisible();
     });
 
-    test('add chair button opens inline username input', async ({ page }) => {
+    test('adding a chair in the Manage dialog lists them and adds their avatar', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);
 
-      // Click the "+" add chair button
-      await page.getByLabel('Add chair').click();
-
-      // An inline input should appear
-      const input = page.getByPlaceholder('username');
-      await expect(input).toBeVisible();
-      await expect(input).toBeFocused();
-    });
-
-    test('adding a chair shows them in the list', async ({ page }) => {
-      await createMeeting(page);
-      await goToAgendaTab(page);
-
-      await page.getByLabel('Add chair').click();
-      const input = page.getByPlaceholder('username');
+      const dialog = await openManageChairs(page);
+      const input = dialog.getByLabel('New chair username');
       await input.fill('newchair');
       await input.press('Enter');
 
-      // The new chair should appear
-      await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toContainText('newchair');
+      await expect(dialog.getByRole('button', { name: 'Remove chair newchair' })).toBeVisible();
+      // The input clears, ready for another chair.
+      await expect(input).toHaveValue('');
+      await dialog.getByRole('button', { name: 'Done' }).click();
+      await expect(dialog).not.toBeVisible();
+      await expect(page.getByRole('group', { name: 'Chairs' }).getByRole('img')).toHaveCount(2);
     });
 
-    test('removing a chair shows confirmation dialogue', async ({ page }) => {
+    test('removing a chair asks for confirmation on their row', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);
+      await addChair(page, 'removeme');
 
-      // First add another chair so we can remove them
-      await page.getByLabel('Add chair').click();
-      const input = page.getByPlaceholder('username');
-      await input.fill('removeme');
-      await input.press('Enter');
+      const dialog = await openManageChairs(page);
+      await dialog.getByRole('button', { name: 'Remove chair removeme' }).click();
+      await expect(dialog.getByText(/^Remove .+ as a chair\?$/)).toBeVisible();
+      await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
 
-      await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toContainText('removeme');
-
-      // Click the remove button on the new chair
-      await page.getByLabel('Remove chair removeme').click();
-
-      // Confirmation dialogue should appear
-      const dialog = page.getByRole('dialog');
-      await expect(dialog).toBeVisible();
-      await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible();
-      await expect(dialog.getByRole('button', { name: 'Remove' })).toBeVisible();
-
-      // Confirm the removal
-      await dialog.getByRole('button', { name: 'Remove' }).click();
-
-      // The chair should be gone
-      await expect(page.getByRole('tabpanel', { name: 'Agenda' })).not.toContainText('removeme');
+      await expect(dialog.getByRole('button', { name: 'Remove chair removeme' })).toHaveCount(0);
+      await expect(page.getByRole('group', { name: 'Chairs' }).getByRole('img')).toHaveCount(1);
     });
 
-    test('regular chairs cannot remove themselves (no remove button on own pill)', async ({ page }) => {
+    test('regular chairs cannot remove themselves', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);
 
       // The admin user is a chair — admin IS an admin so they CAN remove themselves.
       // We need to add another chair, switch to that user, and verify they cannot
       // remove themselves.
-      await page.getByLabel('Add chair').click();
-      const input = page.getByPlaceholder('username');
-      await input.fill('regularchair');
-      await input.press('Enter');
-
-      await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toContainText('regularchair');
-
-      // Switch to the regular chair user
+      await addChair(page, 'regularchair');
       await switchUser(page, 'regularchair');
       await goToAgendaTab(page);
 
-      // The regular chair should NOT have a remove button on their own pill
-      await expect(page.getByLabel('Remove chair regularchair')).not.toBeVisible();
-
-      // But they should still see the remove button for other chairs
-      await expect(page.getByLabel('Remove chair admin')).toBeVisible();
+      const dialog = await openManageChairs(page);
+      // The regular chair has no Remove button on their own row…
+      await expect(dialog.getByRole('button', { name: 'Remove chair regularchair' })).toHaveCount(0);
+      // …but still has one for other chairs.
+      await expect(dialog.getByRole('button', { name: 'Remove chair admin' })).toBeVisible();
     });
   });
 
@@ -114,7 +89,7 @@ test.describe('Agenda tab', () => {
       await goToAgendaTab(page);
 
       // Click to reveal the form
-      await page.getByRole('button', { name: /New Agenda Item/i }).click();
+      await page.getByRole('button', { name: 'Add item', exact: true }).click();
 
       // Verify form fields are visible
       await expect(page.getByLabel('Agenda Item Name')).toBeVisible();
@@ -151,7 +126,7 @@ test.describe('Agenda tab', () => {
       await expect(page.getByText('Timed item')).toBeVisible();
       await expect(page.getByText('15m', { exact: true })).toBeVisible();
       // Presenter avatar (an img element) should be present
-      await expect(page.getByRole('tabpanel', { name: 'Agenda' }).locator('img').first()).toBeVisible();
+      await expect(agendaRows(page).first().locator('img')).toBeVisible();
     });
 
     test('adding an item with multiple comma-separated presenters renders a badge each', async ({ page }) => {
@@ -160,20 +135,18 @@ test.describe('Agenda tab', () => {
 
       await addAgendaItem(page, 'Joint item', ['admin', 'otheruser']);
 
-      const panel = page.getByRole('tabpanel', { name: 'Agenda' });
       // Two avatar images should be present on the item row.
-      const avatars = panel.locator('li').first().locator('img');
+      const avatars = agendaRows(page).first().locator('img');
       await expect(avatars).toHaveCount(2);
     });
 
-    test('clicking edit on an item opens inline edit form', async ({ page }) => {
+    test("choosing Edit from an item's menu opens inline edit form", async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);
 
       await addAgendaItem(page, 'Editable item');
 
-      // Click edit (button with accessible label; Help prose also contains "edit")
-      await page.getByRole('button', { name: 'Edit Editable item' }).click();
+      await chooseMenuAction(page, 'Actions for Editable item', 'Edit');
 
       // Inline edit fields should appear
       await expect(page.getByLabel('Agenda item name')).toBeVisible();
@@ -194,9 +167,8 @@ test.describe('Agenda tab', () => {
 
       await addAgendaItem(page, 'Original name');
 
-      // Edit the item (button with accessible label; Help prose also contains "edit")
       const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
-      await page.getByRole('button', { name: 'Edit Original name' }).click();
+      await chooseMenuAction(page, 'Actions for Original name', 'Edit');
       await page.getByLabel('Agenda item name').fill('Updated name');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
 
@@ -205,7 +177,7 @@ test.describe('Agenda tab', () => {
       await expect(agendaPanel.getByText('Original name')).not.toBeVisible();
     });
 
-    test('clicking delete removes the item', async ({ page }) => {
+    test("choosing Delete from an item's menu removes the item", async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);
 
@@ -214,31 +186,86 @@ test.describe('Agenda tab', () => {
       const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
       await expect(agendaPanel.getByText('Delete me')).toBeVisible();
 
-      // Delete the item (button with accessible label; Help prose also contains "delete")
-      await page.getByRole('button', { name: 'Delete Delete me' }).click();
+      await chooseMenuAction(page, 'Actions for Delete me', 'Delete');
 
       // The item should be removed
       await expect(agendaPanel.getByText('Delete me')).not.toBeVisible();
     });
 
-    test('empty agenda shows import buttons for chairs', async ({ page }) => {
+    test('the menu beside Add item offers both imports, with the agenda empty or not', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);
+      await expect(page.getByText('No agenda items yet.')).toBeVisible();
 
-      // The agenda is empty by default, so the import buttons should be visible
-      await expect(page.getByRole('button', { name: 'Import Agenda from URL' })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Import from File' })).toBeVisible();
+      for (const step of ['empty', 'one item']) {
+        if (step === 'one item') await addAgendaItem(page, 'First item');
+        await page.getByRole('button', { name: 'More ways to add' }).click();
+        const menu = page.getByRole('menu', { name: 'More ways to add' });
+        await expect(menu.getByRole('menuitem', { name: 'Import from URL…' })).toBeVisible();
+        await expect(menu.getByRole('menuitem', { name: 'Import from file…' })).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(menu).not.toBeVisible();
+      }
+    });
+  });
+
+  test.describe('Adding in place and moving', () => {
+    test("a row's menu works from the keyboard, and adds an item below the row", async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addAgendaItem(page, 'Alpha');
+      await addAgendaItem(page, 'Bravo');
+
+      const menuButton = page.getByRole('button', { name: 'Actions for Alpha' });
+      const menu = page.getByRole('menu', { name: 'Actions for Alpha' });
+      await menuButton.focus();
+      await page.keyboard.press('Enter');
+      await expect(menu.getByRole('menuitem', { name: 'Edit' })).toBeFocused();
+      // Esc closes the menu, returning focus to its button.
+      await page.keyboard.press('Escape');
+      await expect(menu).not.toBeVisible();
+      await expect(menuButton).toBeFocused();
+
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('ArrowDown');
+      await expect(menu.getByRole('menuitem', { name: 'Add item below' })).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.getByLabel('Agenda Item Name')).toBeFocused();
+      await page.keyboard.type('Between');
+      await page.keyboard.press('Enter');
+
+      await expect(agendaRows(page)).toHaveCount(3);
+      const rows = await agendaRows(page).allTextContents();
+      expect(rows[1]).toContain('Between');
+    });
+
+    test('Esc cancels the form for a new entry', async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await page.getByRole('button', { name: 'Add item', exact: true }).click();
+      await page.getByLabel('Agenda Item Name').fill('Never mind');
+      await page.keyboard.press('Escape');
+      await expect(page.getByLabel('Agenda Item Name')).toHaveCount(0);
       await expect(page.getByText('No agenda items yet.')).toBeVisible();
     });
 
-    test('import buttons remain visible after adding an item', async ({ page }) => {
+    test('Move to… moves a row to the position chosen', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);
+      await addAgendaItem(page, 'Alpha');
+      await addAgendaItem(page, 'Bravo');
+      await addAgendaItem(page, 'Charlie');
 
-      await addAgendaItem(page, 'First item');
+      await chooseMenuAction(page, 'Actions for Charlie', 'Move to…');
+      const dialog = page.getByRole('dialog', { name: 'Move Charlie' });
+      const position = dialog.getByLabel('Position');
+      // The row's current position is chosen to begin with.
+      await expect(position.locator('option:checked')).toHaveText('After 2. Bravo');
+      await position.selectOption({ label: 'At the start' });
+      await dialog.getByRole('button', { name: 'Move' }).click();
 
-      await expect(page.getByRole('button', { name: 'Import Agenda from URL' })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Import from File' })).toBeVisible();
+      await expect(dialog).not.toBeVisible();
+      await expect(agendaRows(page).first()).toContainText('Charlie');
     });
   });
 
@@ -281,8 +308,7 @@ test.describe('Agenda tab', () => {
       // Add an item presented by the current user (admin)
       await addAgendaItem(page, 'My item');
 
-      const panel = page.getByRole('tabpanel', { name: 'Agenda' });
-      const item = panel.locator('li').first();
+      const item = agendaRows(page).first();
       // The item should have a non-zero left border width (visual distinction)
       await expect(item).toHaveCSS('border-left-width', '3px');
     });
@@ -294,8 +320,7 @@ test.describe('Agenda tab', () => {
       // Add an item presented by someone else
       await addAgendaItem(page, 'Their item', 'otheruser');
 
-      const panel = page.getByRole('tabpanel', { name: 'Agenda' });
-      const item = panel.locator('li').first();
+      const item = agendaRows(page).first();
       // The item should NOT have a left border
       await expect(item).toHaveCSS('border-left-width', '0px');
     });
@@ -307,8 +332,7 @@ test.describe('Agenda tab', () => {
       // admin is one of two presenters
       await addAgendaItem(page, 'Joint item', ['otheruser', 'admin']);
 
-      const panel = page.getByRole('tabpanel', { name: 'Agenda' });
-      const item = panel.locator('li').first();
+      const item = agendaRows(page).first();
       await expect(item).toHaveCSS('border-left-width', '3px');
     });
 
@@ -338,10 +362,7 @@ test.describe('Agenda tab', () => {
     async function addSessionAt10InNewYork(page: Page) {
       await createMeeting(page);
       await goToAgendaTab(page);
-      await page.getByRole('button', { name: 'New Session' }).click();
-      await page.getByLabel('Session Name').fill('Day 1 2026-12-08T10:00[America/New_York]');
-      await page.getByLabel('Capacity').fill('90');
-      await page.getByRole('button', { name: 'Create' }).click();
+      await addSession(page, 'Day 1 2026-12-08T10:00[America/New_York]', 90);
       return page.getByRole('tabpanel', { name: 'Agenda' }).locator('time[datetime="2026-12-08T15:00:00.000Z"]');
     }
 
@@ -379,73 +400,50 @@ test.describe('Agenda tab', () => {
       await createMeeting(page);
       await goToAgendaTab(page);
 
-      // Open the New Session form and submit it.
-      await page.getByRole('button', { name: 'New Session' }).click();
-      await page.getByLabel('Session Name').fill('Morning block');
-      await page.getByLabel('Capacity').fill('90');
-      await page.getByRole('button', { name: 'Create' }).click();
+      await addSession(page, 'Morning block', 90);
 
       const panel = page.getByRole('tabpanel', { name: 'Agenda' });
       await expect(panel.getByText('Morning block')).toBeVisible();
-      // Capacity 1h 30m, no items yet — remaining equals capacity.
-      await expect(panel.getByText(/remaining/i)).toBeVisible();
-      // 1h 30m appears in the capacity label and the remaining label.
-      await expect(panel.getByText('1h 30m').first()).toBeVisible();
+      // No items yet, so the whole capacity remains.
+      await expect(agendaRows(page).first()).toContainText('1h 30m remaining of 1h 30m');
     });
 
-    test('updates used and remaining live as items are added below', async ({ page }) => {
+    test('updates the time remaining live as items are added below', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);
 
-      await page.getByRole('button', { name: 'New Session' }).click();
-      await page.getByLabel('Session Name').fill('Block');
-      await page.getByLabel('Capacity').fill('60');
-      await page.getByRole('button', { name: 'Create' }).click();
-
+      await addSession(page, 'Block', 60);
       await addAgendaItem(page, 'First', undefined, 15);
       await addAgendaItem(page, 'Second', undefined, 20);
 
-      const panel = page.getByRole('tabpanel', { name: 'Agenda' });
-      // used = 35m, remaining = 25m
-      await expect(panel.getByText('35m', { exact: true })).toBeVisible();
-      await expect(panel.getByText('25m', { exact: true })).toBeVisible();
+      await expect(agendaRows(page).first()).toContainText('25m remaining of 1h');
     });
 
-    test('flips to "overflow" label when items exceed capacity', async ({ page }) => {
+    test('says how far over capacity the run is when items exceed it', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);
 
-      await page.getByRole('button', { name: 'New Session' }).click();
-      await page.getByLabel('Session Name').fill('Tight');
-      await page.getByLabel('Capacity').fill('30');
-      await page.getByRole('button', { name: 'Create' }).click();
-
+      await addSession(page, 'Tight', 30);
       await addAgendaItem(page, 'A', undefined, 15);
       await addAgendaItem(page, 'B', undefined, 15);
       await addAgendaItem(page, 'C', undefined, 10);
 
       const panel = page.getByRole('tabpanel', { name: 'Agenda' });
-      // Three things now signal overflow: the session-header pill, the
-      // auto-inserted overflow subheader li, and the "(overflows Xm)"
-      // annotation on the first overflow row. A bare `getByText(/overflow/i)`
-      // matches all three (strict-mode violation), so we target the
-      // subheader's unique `aria-label="Overflow"`.
+      await expect(agendaRows(page).first()).toContainText('10m over 30m');
+      // The auto-inserted overflow divider, and the red duration of the item past the capacity.
       await expect(panel.getByLabel('Overflow', { exact: true })).toBeVisible();
-      await expect(panel.getByText(/remaining/i)).not.toBeVisible();
+      await expect(panel.getByLabel("Estimate: 10m, past the session's capacity")).toBeVisible();
+      await expect(panel.getByText(/left/)).not.toBeVisible();
     });
 
     test('deleting a session keeps the agenda items in place', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);
 
-      await page.getByRole('button', { name: 'New Session' }).click();
-      await page.getByLabel('Session Name').fill('Block');
-      await page.getByLabel('Capacity').fill('30');
-      await page.getByRole('button', { name: 'Create' }).click();
-
+      await addSession(page, 'Block', 30);
       await addAgendaItem(page, 'Kept item', undefined, 10);
 
-      await page.getByRole('button', { name: 'Delete session Block' }).click();
+      await chooseMenuAction(page, 'Actions for session Block', 'Delete');
 
       const panel = page.getByRole('tabpanel', { name: 'Agenda' });
       await expect(panel.getByText('Block')).not.toBeVisible();
@@ -546,7 +544,7 @@ test.describe('Agenda tab', () => {
       // the Next-Agenda-Item button (which is gated on currentAgendaItem
       // and is therefore the first downstream casualty if the reorder
       // silently no-ops).
-      await expect(agendaPanel.locator('ol[aria-label="Agenda items"] > li').first()).toContainText('Second Item');
+      await expect(agendaRows(page).first()).toContainText('Second Item');
 
       // Advance past Second Item. The dialog seeds its textarea from whichever
       // item the page shows as current when it opens, so wait for First Item
@@ -575,7 +573,7 @@ test.describe('Agenda tab', () => {
       // Sanity: starting order is Alpha, Bravo, Charlie.
       // Use textContent comparisons on the ordered list children rather than
       // numeric badges because session interpolation can affect numbering.
-      const initialNames = await agendaPanel.locator('ol[aria-label="Agenda items"] > li').allTextContents();
+      const initialNames = await agendaRows(page).allTextContents();
       expect(initialNames[0]).toContain('Alpha');
       expect(initialNames[1]).toContain('Bravo');
       expect(initialNames[2]).toContain('Charlie');
@@ -589,7 +587,7 @@ test.describe('Agenda tab', () => {
       // Order should now be Bravo, Charlie, Alpha (or at minimum Alpha sits
       // after both originals — the optimistic update settles to the server's
       // resolved order). We assert Alpha is no longer first.
-      await expect(agendaPanel.locator('ol[aria-label="Agenda items"] > li').first()).not.toContainText('Alpha');
+      await expect(agendaRows(page).first()).not.toContainText('Alpha');
     });
 
     test('chair drags a session header to a new position; contained items are recomputed', async ({ page }) => {
@@ -597,26 +595,23 @@ test.describe('Agenda tab', () => {
       await goToAgendaTab(page);
 
       // Layout: [Block (60m)] [Alpha 10m] [Bravo 10m] [Charlie 10m]
-      await page.getByRole('button', { name: 'New Session' }).click();
-      await page.getByLabel('Session Name').fill('Block');
-      await page.getByLabel('Capacity').fill('60');
-      await page.getByRole('button', { name: 'Create' }).click();
+      await addSession(page, 'Block', 60);
       await addAgendaItem(page, 'Alpha', undefined, 10);
       await addAgendaItem(page, 'Bravo', undefined, 10);
       await addAgendaItem(page, 'Charlie', undefined, 10);
 
       const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
       const sessionRow = agendaPanel.locator('li', { hasText: 'Block' });
-      // Before drag: all three items fit inside Block — used 30m.
-      await expect(sessionRow).toContainText('used 30m');
+      // Before drag: all three items fit inside Block.
+      await expect(sessionRow).toContainText('30m remaining of 1h');
 
       // Drag the session below Bravo so it contains only Charlie afterwards.
       const session = agendaPanel.locator('li', { hasText: 'Block' });
       const bravo = agendaPanel.locator('li', { hasText: 'Bravo' });
       await dragAndDrop(page, session, bravo);
 
-      // After drag: only Charlie sits under Block → used 10m.
-      await expect(agendaPanel.locator('li', { hasText: 'Block' })).toContainText('used 10m');
+      // After drag: only Charlie sits under Block.
+      await expect(agendaPanel.locator('li', { hasText: 'Block' })).toContainText('50m remaining of 1h');
     });
   });
 
@@ -625,24 +620,21 @@ test.describe('Agenda tab', () => {
       await createMeeting(page);
       await goToAgendaTab(page);
 
-      await page.getByRole('button', { name: 'New Session' }).click();
-      await page.getByLabel('Session Name').fill('Morning');
-      await page.getByLabel('Capacity').fill('45');
-      await page.getByRole('button', { name: 'Create' }).click();
+      await addSession(page, 'Morning', 45);
 
       const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
       // The session header carries its name and capacity. We assert on the
       // composite text so we don't care about strict-mode duplicates.
-      await expect(agendaPanel.locator('li', { hasText: 'Morning' })).toContainText('capacity 45m');
+      await expect(agendaPanel.locator('li', { hasText: 'Morning' })).toContainText('45m remaining of 45m');
 
       // Open the inline edit form for the session.
-      await page.getByRole('button', { name: 'Edit session Morning' }).click();
+      await chooseMenuAction(page, 'Actions for session Morning', 'Edit');
       await page.getByLabel('Session name').fill('Afternoon');
       await page.getByLabel('Session capacity in minutes').fill('90');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
 
       // Name updates, capacity updates.
-      await expect(agendaPanel.locator('li', { hasText: 'Afternoon' })).toContainText('capacity 1h 30m');
+      await expect(agendaPanel.locator('li', { hasText: 'Afternoon' })).toContainText('1h 30m remaining of 1h 30m');
       await expect(agendaPanel.getByText('Morning')).not.toBeVisible();
     });
   });
@@ -661,7 +653,7 @@ test.describe('Agenda tab', () => {
       await createMeeting(page);
       await goToAgendaTab(page);
 
-      await page.getByRole('button', { name: 'Import Agenda from URL' }).click();
+      await chooseMenuAction(page, 'More ways to add', 'Import from URL…');
 
       // Form fields visible
       const urlInput = page.getByLabel('Agenda markdown URL');
@@ -684,12 +676,12 @@ test.describe('Agenda tab', () => {
       await createMeeting(page);
       await goToAgendaTab(page);
 
-      await page.getByRole('button', { name: 'Import Agenda from URL' }).click();
+      await chooseMenuAction(page, 'More ways to add', 'Import from URL…');
       await page.getByLabel('Agenda markdown URL').fill('https://github.com/tc39/agendas/blob/main/2026/03.md');
       await page.getByRole('button', { name: 'Cancel' }).click();
 
-      // Back to the empty state with the trigger button visible.
-      await expect(page.getByRole('button', { name: 'Import Agenda from URL' })).toBeVisible();
+      // Back to the empty state.
+      await expect(page.getByLabel('Agenda markdown URL')).toHaveCount(0);
       await expect(page.getByText('No agenda items yet.')).toBeVisible();
     });
 
@@ -733,10 +725,10 @@ test.describe('Agenda tab', () => {
       const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
       await expect(agendaPanel.getByText('Welcome')).toBeVisible({ timeout: 15_000 });
 
-      // Clicking "Export to File" triggers a browser download; capture it and
-      // assert the payload is the flat session/topic array we imported.
+      // Exporting triggers a browser download; capture it and assert the
+      // payload is the flat session/topic array we imported.
       const downloadPromise = page.waitForEvent('download');
-      await page.getByRole('button', { name: 'Export to File' }).click();
+      await page.getByRole('tabpanel', { name: 'Agenda' }).getByRole('button', { name: 'Export' }).click();
       const download = await downloadPromise;
       expect(download.suggestedFilename()).toBe('agenda.json');
 
@@ -771,7 +763,7 @@ test.describe('Agenda tab', () => {
       const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
       await expect(agendaPanel.getByLabel('Duration: 0m')).toBeVisible();
       const downloadPromise = page.waitForEvent('download');
-      await page.getByRole('button', { name: 'Export to File' }).click();
+      await page.getByRole('tabpanel', { name: 'Agenda' }).getByRole('button', { name: 'Export' }).click();
       const exportedText = await readDownloadedFile(await downloadPromise);
       const finished = JSON.parse(exportedText).find((entry: { name: string }) => entry.name === 'Finished item');
       expect(finished.duration).toBeGreaterThan(0);
@@ -796,7 +788,7 @@ test.describe('Agenda tab', () => {
       await createMeeting(page);
       await goToAgendaTab(page);
 
-      // Setup at the default viewport so the New Agenda Item / Create
+      // Setup at the default viewport so the Add item / Create
       // buttons stay easily reachable for the helpers; we shrink the
       // viewport afterwards so the current row sits well below the fold
       // when the agenda tab is revealed.

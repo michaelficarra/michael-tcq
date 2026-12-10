@@ -292,25 +292,25 @@ describe('Presentation mode', () => {
   });
 
   describe('AgendaPanel', () => {
-    it('hides the + New Agenda Item button', () => {
-      const meeting = makeMeeting();
-      renderInPresentationMode(wrapWithProviders(<AgendaPanel />, meeting));
-
-      // The button should exist but have presentation-hidden
-      const btn = screen.queryByText('+ New Agenda Item');
-      if (btn) {
-        expect(btn.className).toContain('presentation-hidden');
-      }
-    });
-
-    it('hides edit/delete buttons on agenda items', () => {
+    it('hides the controls for adding to and exporting the agenda', () => {
       const meeting = makeMeeting({
         agenda: [{ kind: 'item', id: '1', name: 'Test Item', presenterIds: ['github:alice'] }],
       });
       renderInPresentationMode(wrapWithProviders(<AgendaPanel />, meeting));
 
-      const deleteBtn = screen.getByLabelText(/delete test item/i);
-      expect(deleteBtn.closest('.presentation-hidden')).not.toBeNull();
+      for (const name of ['Add item', 'Add prologue', 'Add epilogue', 'Export']) {
+        expect(screen.getByRole('button', { name }).closest('.presentation-hidden')).not.toBeNull();
+      }
+    });
+
+    it('hides the menus on agenda items', () => {
+      const meeting = makeMeeting({
+        agenda: [{ kind: 'item', id: '1', name: 'Test Item', presenterIds: ['github:alice'] }],
+      });
+      renderInPresentationMode(wrapWithProviders(<AgendaPanel />, meeting));
+
+      const menu = screen.getByRole('button', { name: 'Actions for Test Item' });
+      expect(menu.closest('.presentation-hidden')).not.toBeNull();
     });
 
     it('keeps agenda item content visible', () => {
@@ -331,8 +331,9 @@ describe('Presentation mode', () => {
       const meeting = makeMeeting();
       renderInPresentationMode(wrapWithProviders(<AgendaPanel />, meeting));
 
-      expect(screen.getByText('Chairs')).toBeInTheDocument();
-      expect(screen.getByText('Alice')).toBeInTheDocument();
+      const chairs = screen.getByRole('group', { name: 'Chairs' });
+      expect(chairs.closest('.presentation-hidden')).toBeNull();
+      expect(within(chairs).getByAltText('Alice')).toBeInTheDocument();
     });
   });
 

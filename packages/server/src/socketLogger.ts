@@ -63,10 +63,12 @@ export function denormalisePayload(event: string, payload: unknown, meeting: Mee
   }
   const p: Record<string, unknown> = { ...(payload as Record<string, unknown>) };
 
-  // Agenda item/session edits, deletes, and reorders — id and afterId
-  // reference entries in meeting.agenda (items and sessions share the
-  // same id-space).
+  // Agenda item/session adds, edits, deletes, and reorders — id and
+  // afterId reference entries in meeting.agenda (items and sessions share
+  // the same id-space).
   if (
+    event === 'agenda:add' ||
+    event === 'session:add' ||
     event === 'agenda:edit' ||
     event === 'agenda:delete' ||
     event === 'agenda:reorder' ||

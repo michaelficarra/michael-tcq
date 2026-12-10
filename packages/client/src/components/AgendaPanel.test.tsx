@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import type { MeetingState, User } from '@tcq/shared';
 import {
   MS_PER_MINUTE,
+  MAX_AGENDA_ENTRIES,
   MAX_AGENDA_FILE_BYTES,
   MAX_AGENDA_ITEM_NAME_LENGTH,
   MAX_CHAIRS,
@@ -54,6 +55,35 @@ function renderAgenda(meeting: MeetingState, user: User | null = null, socket: T
   );
 }
 
+/** Choose `action` from the menu whose trigger is labelled `menuLabel`. */
+function chooseMenuAction(menuLabel: string, action: string) {
+  fireEvent.click(screen.getByRole('button', { name: menuLabel }));
+  fireEvent.click(screen.getByRole('menuitem', { name: action }));
+}
+
+/** Choose `action` from the ⋯ menu of the agenda item named `rowName`. */
+function chooseRowAction(rowName: string, action: string) {
+  chooseMenuAction(`Actions for ${rowName}`, action);
+}
+
+/** The actions offered by the menu whose trigger is labelled `menuLabel`. */
+function menuActions(menuLabel: string): string[] {
+  fireEvent.click(screen.getByRole('button', { name: menuLabel }));
+  const items = screen.getAllByRole('menuitem');
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+  return items.map((item) => item.textContent ?? '');
+}
+
+/** Choose `action` from the menu of further ways to add to the agenda, beside Add item. */
+function chooseAddAction(action: string) {
+  chooseMenuAction('More ways to add', action);
+}
+
+/** Whether `a` comes before `b` in the document. */
+function precedes(a: Element, b: Element): boolean {
+  return (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+}
+
 describe('AgendaPanel', () => {
   it('shows "No agenda items yet" when the agenda is empty', () => {
     renderAgenda(makeMeeting());
@@ -77,14 +107,22 @@ describe('AgendaPanel', () => {
     expect(screen.getByText('Second item')).toBeInTheDocument();
   });
 
-  it('shows the "New Agenda Item" button for chairs', () => {
-    const meeting = makeMeeting({ users: { 'github:alice': chairUser }, chairIds: ['github:alice'] });
+  it("puts chairs' controls for adding where what they add appears", () => {
+    const meeting = makeMeeting({
+      users: { 'github:alice': chairUser },
+      chairIds: ['github:alice'],
+      agenda: [{ kind: 'item', id: '1', name: 'Existing', presenterIds: [] }],
+    });
     renderAgenda(meeting, chairUser);
 
-    expect(screen.getByText('New Agenda Item')).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'Agenda items' });
+    expect(precedes(screen.getByRole('button', { name: 'Add prologue' }), list)).toBe(true);
+    expect(precedes(list, screen.getByRole('button', { name: 'Add item' }))).toBe(true);
+    expect(precedes(list, screen.getByRole('button', { name: 'Add epilogue' }))).toBe(true);
+    expect(menuActions('More ways to add')).toEqual(['Add session', 'Import from URL…', 'Import from file…']);
   });
 
-  it('hides the "New Agenda Item" button for non-chairs', () => {
+  it('hides the controls for adding from non-chairs', () => {
     const meeting = makeMeeting({
       users: {
         'github:other': {
@@ -100,32 +138,57 @@ describe('AgendaPanel', () => {
     });
     renderAgenda(meeting, chairUser);
 
-    expect(screen.queryByText('New Agenda Item')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add item' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More ways to add' })).not.toBeInTheDocument();
   });
 
-  it('shows the agenda form when "New Agenda Item" is clicked', () => {
-    const meeting = makeMeeting({ users: { 'github:alice': chairUser }, chairIds: ['github:alice'] });
-    renderAgenda(meeting, chairUser);
-
-    fireEvent.click(screen.getByText('New Agenda Item'));
-
-    expect(screen.getByLabelText('Agenda Item Name')).toBeInTheDocument();
-    expect(screen.getByLabelText('Presenters')).toBeInTheDocument();
-    expect(screen.getByLabelText('Estimate')).toBeInTheDocument();
-  });
-
-  it('shows delete buttons for chairs', () => {
+  it('opens the agenda form at the end of the agenda when "Add item" is clicked', () => {
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
       chairIds: ['github:alice'],
-      agenda: [{ kind: 'item', id: '1', name: 'Deletable item', presenterIds: ['github:alice'] }],
+      agenda: [{ kind: 'item', id: '1', name: 'Existing', presenterIds: [] }],
     });
     renderAgenda(meeting, chairUser);
 
-    expect(screen.getByRole('button', { name: /delete deletable item/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
+
+    const name = screen.getByLabelText('Agenda Item Name');
+    expect(name).toHaveFocus();
+    expect(screen.getByLabelText('Presenters')).toBeInTheDocument();
+    expect(screen.getByLabelText('Estimate')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Agenda items' }).lastElementChild).toContainElement(name);
   });
 
-  it('hides delete buttons for non-chairs', () => {
+  it('hides "Add item" while the form it opened is open, as the form takes its place', () => {
+    const meeting = makeMeeting({ users: { 'github:alice': chairUser }, chairIds: ['github:alice'] });
+    renderAgenda(meeting, chairUser);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
+    expect(screen.queryByRole('button', { name: 'Add item' })).not.toBeInTheDocument();
+    fireEvent.keyDown(screen.getByLabelText('Agenda Item Name'), { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Add item' })).toBeInTheDocument();
+
+    chooseAddAction('Add session');
+    expect(screen.queryByRole('button', { name: 'Add item' })).not.toBeInTheDocument();
+  });
+
+  it('gives each row a menu of actions for chairs', () => {
+    const meeting = makeMeeting({
+      users: { 'github:alice': chairUser },
+      chairIds: ['github:alice'],
+      agenda: [
+        { kind: 'session', id: 's1', name: 'Morning', capacity: 60 },
+        { kind: 'item', id: '1', name: 'Deletable item', presenterIds: ['github:alice'] },
+      ],
+    });
+    renderAgenda(meeting, chairUser);
+
+    const actions = ['Edit', 'Add item below', 'Add session below', 'Move to…', 'Delete'];
+    expect(menuActions('Actions for Deletable item')).toEqual(actions);
+    expect(menuActions('Actions for session Morning')).toEqual(actions);
+  });
+
+  it('hides row menus from non-chairs', () => {
     const meeting = makeMeeting({
       users: {
         'github:other': {
@@ -143,10 +206,10 @@ describe('AgendaPanel', () => {
     });
     renderAgenda(meeting, chairUser);
 
-    expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Actions for/ })).not.toBeInTheDocument();
   });
 
-  it('hides the delete button for the current agenda item', () => {
+  it("leaves Delete out of the current agenda item's menu", () => {
     // The chair must advance off an item (Next Agenda Item) before it can
     // be deleted — discussion is in progress.
     const meeting = makeMeeting({
@@ -160,14 +223,18 @@ describe('AgendaPanel', () => {
     });
     renderAgenda(meeting, chairUser);
 
-    // Edit button stays available for the current item; delete does not.
-    expect(screen.getByRole('button', { name: /edit currently discussing/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /delete currently discussing/i })).not.toBeInTheDocument();
-    // Other items (not current) still have the delete button.
-    expect(screen.getByRole('button', { name: /delete next up/i })).toBeInTheDocument();
+    // Edit stays available for the current item; Delete does not.
+    expect(menuActions('Actions for Currently discussing')).toEqual([
+      'Edit',
+      'Add item below',
+      'Add session below',
+      'Move to…',
+    ]);
+    // Other items (not current) still offer Delete.
+    expect(menuActions('Actions for Next up')).toContain('Delete');
   });
 
-  it('emits agenda:delete when delete button is clicked', () => {
+  it('emits agenda:delete when Delete is chosen', () => {
     const emit = vi.fn();
     const mockSocket = { emit } as unknown as TypedSocket;
 
@@ -178,8 +245,190 @@ describe('AgendaPanel', () => {
     });
     renderAgenda(meeting, chairUser, mockSocket);
 
-    fireEvent.click(screen.getByRole('button', { name: /delete to delete/i }));
+    chooseRowAction('To delete', 'Delete');
     expect(emit).toHaveBeenCalledWith('agenda:delete', { id: 'item-1' });
+  });
+
+  it(`stops offering to add entries at ${MAX_AGENDA_ENTRIES}`, () => {
+    const agenda: MeetingState['agenda'] = Array.from({ length: MAX_AGENDA_ENTRIES }, (_, i) => ({
+      kind: 'item',
+      id: `item-${i}`,
+      name: `Item ${i}`,
+      presenterIds: [],
+    }));
+    renderAgenda(makeMeeting({ users: { 'github:alice': chairUser }, chairIds: ['github:alice'], agenda }), chairUser);
+
+    const why = `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries`;
+    const add = screen.getByRole('button', { name: 'Add item' });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAttribute('title', why);
+    fireEvent.click(screen.getByRole('button', { name: 'More ways to add' }));
+    expect(screen.getByRole('menuitem', { name: 'Add session' })).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Item 0' }));
+    expect(screen.getByRole('menuitem', { name: 'Add item below' })).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: 'Add session below' })).toHaveAttribute('title', why);
+    expect(screen.queryByRole('button', { name: /^Insert /, hidden: true })).not.toBeInTheDocument();
+  });
+
+  describe('adding in place', () => {
+    const chairMeeting = (overrides: Partial<MeetingState> = {}) =>
+      makeMeeting({
+        users: { 'github:alice': chairUser },
+        chairIds: ['github:alice'],
+        agenda: [
+          { kind: 'item', id: 'a', name: 'First', presenterIds: [] },
+          { kind: 'item', id: 'b', name: 'Second', presenterIds: [] },
+          { kind: 'item', id: 'c', name: 'Third', presenterIds: [] },
+        ],
+        ...overrides,
+      });
+
+    /** The row of the inline form for a new item or session. */
+    const formRow = (label: string) => screen.getByLabelText(label).closest('li')!;
+
+    it("opens the item form right after a row from the row's menu, and adds the item there", () => {
+      const emit = vi.fn();
+      renderAgenda(chairMeeting(), chairUser, { emit } as unknown as TypedSocket);
+
+      chooseRowAction('First', 'Add item below');
+      const form = formRow('Agenda Item Name');
+      expect(precedes(screen.getByText('First'), form)).toBe(true);
+      expect(precedes(form, screen.getByText('Second'))).toBe(true);
+
+      fireEvent.change(screen.getByLabelText('Agenda Item Name'), { target: { value: 'Inserted' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+      expect(emit).toHaveBeenCalledWith('agenda:add', expect.objectContaining({ name: 'Inserted', afterId: 'a' }));
+    });
+
+    it('opens the session form below a row, focused, and moves the form to wherever is chosen next', () => {
+      renderAgenda(chairMeeting(), chairUser);
+
+      chooseRowAction('Second', 'Add session below');
+      const form = formRow('Session Name');
+      expect(precedes(screen.getByText('Second'), form)).toBe(true);
+      expect(precedes(form, screen.getByText('Third'))).toBe(true);
+      expect(screen.getByLabelText('Session Name')).toHaveFocus();
+
+      chooseRowAction('Third', 'Add item below');
+      expect(screen.queryByLabelText('Session Name')).not.toBeInTheDocument();
+      expect(precedes(screen.getByText('Third'), formRow('Agenda Item Name'))).toBe(true);
+    });
+
+    it('cancels the form on Escape', () => {
+      renderAgenda(chairMeeting(), chairUser);
+      chooseRowAction('First', 'Add item below');
+      fireEvent.keyDown(screen.getByLabelText('Agenda Item Name'), { key: 'Escape' });
+      expect(screen.queryByLabelText('Agenda Item Name')).not.toBeInTheDocument();
+    });
+
+    it('keeps the form and its draft in place when another chair deletes the row it follows', () => {
+      const emit = vi.fn();
+      const socket = { emit } as unknown as TypedSocket;
+      const { rerender } = renderAgenda(chairMeeting(), chairUser, socket);
+
+      chooseRowAction('Second', 'Add item below');
+      fireEvent.change(screen.getByLabelText('Agenda Item Name'), { target: { value: 'Draft' } });
+
+      const withoutSecond = chairMeeting({
+        agenda: [
+          { kind: 'item', id: 'a', name: 'First', presenterIds: [] },
+          { kind: 'item', id: 'c', name: 'Third', presenterIds: [] },
+        ],
+      });
+      rerender(
+        <TestMeetingProvider meeting={withoutSecond} user={chairUser}>
+          <SocketContext value={socket}>
+            <AgendaPanel />
+          </SocketContext>
+        </TestMeetingProvider>,
+      );
+
+      expect(screen.getByLabelText('Agenda Item Name')).toHaveValue('Draft');
+      const form = formRow('Agenda Item Name');
+      expect(precedes(screen.getByText('First'), form)).toBe(true);
+      expect(precedes(form, screen.getByText('Third'))).toBe(true);
+      fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+      expect(emit).toHaveBeenCalledWith('agenda:add', expect.objectContaining({ name: 'Draft', afterId: 'a' }));
+    });
+
+    it('moves the form to the start of the agenda when another chair deletes the first row, which it followed', () => {
+      const emit = vi.fn();
+      const socket = { emit } as unknown as TypedSocket;
+      const { rerender } = renderAgenda(chairMeeting(), chairUser, socket);
+
+      chooseRowAction('First', 'Add session below');
+      fireEvent.change(screen.getByLabelText('Session Name'), { target: { value: 'Morning' } });
+      fireEvent.change(screen.getByLabelText('Capacity'), { target: { value: '90' } });
+
+      const withoutFirst = chairMeeting({
+        agenda: [
+          { kind: 'item', id: 'b', name: 'Second', presenterIds: [] },
+          { kind: 'item', id: 'c', name: 'Third', presenterIds: [] },
+        ],
+      });
+      rerender(
+        <TestMeetingProvider meeting={withoutFirst} user={chairUser}>
+          <SocketContext value={socket}>
+            <AgendaPanel />
+          </SocketContext>
+        </TestMeetingProvider>,
+      );
+
+      expect(precedes(formRow('Session Name'), screen.getByText('Second'))).toBe(true);
+      fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+      expect(emit).toHaveBeenCalledWith('session:add', { name: 'Morning', capacity: 90, afterId: null });
+    });
+  });
+
+  describe('moving', () => {
+    it('moves a row to the position chosen in the Move dialog', () => {
+      const emit = vi.fn();
+      const meeting = makeMeeting({
+        users: { 'github:alice': chairUser },
+        chairIds: ['github:alice'],
+        agenda: [
+          { kind: 'session', id: 's1', name: 'Morning', capacity: 60 },
+          { kind: 'item', id: 'a', name: 'First', presenterIds: [] },
+          { kind: 'item', id: 'b', name: 'Second', presenterIds: [] },
+        ],
+      });
+      renderAgenda(meeting, chairUser, { emit } as unknown as TypedSocket);
+
+      chooseRowAction('Second', 'Move to…');
+      const dialog = screen.getByRole('dialog', { name: 'Move Second' });
+      const position = within(dialog).getByLabelText('Position');
+      // Every place the row could go, with where it is now chosen.
+      expect(
+        within(position)
+          .getAllByRole('option')
+          .map((o) => o.textContent),
+      ).toEqual(['At the start', 'After session Morning', 'After 1. First']);
+      expect(position).toHaveDisplayValue('After 1. First');
+
+      fireEvent.change(position, { target: { value: 's1' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
+      expect(emit).toHaveBeenCalledWith('agenda:reorder', { id: 'b', afterId: 's1' });
+    });
+
+    it('moves a row to the start', () => {
+      const emit = vi.fn();
+      const meeting = makeMeeting({
+        users: { 'github:alice': chairUser },
+        chairIds: ['github:alice'],
+        agenda: [
+          { kind: 'item', id: 'a', name: 'First', presenterIds: [] },
+          { kind: 'session', id: 's1', name: 'Morning', capacity: 60 },
+        ],
+      });
+      renderAgenda(meeting, chairUser, { emit } as unknown as TypedSocket);
+
+      chooseMenuAction('Actions for session Morning', 'Move to…');
+      const dialog = screen.getByRole('dialog', { name: 'Move Morning' });
+      fireEvent.change(within(dialog).getByLabelText('Position'), { target: { value: '' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
+      expect(emit).toHaveBeenCalledWith('agenda:reorder', { id: 's1', afterId: null });
+    });
   });
 
   it('renders a badge per presenter when an item has multiple', () => {
@@ -531,7 +780,28 @@ describe('AgendaPanel', () => {
       avatarUrl: 'https://github.com/bob.png?size=80',
     };
 
-    it('shows remove buttons for chairs on other chairs', () => {
+    /** Open the dialog for managing the chairs. */
+    function openManageChairs() {
+      fireEvent.click(screen.getByRole('button', { name: 'Manage chairs' }));
+      return screen.getByRole('dialog', { name: 'Chairs' });
+    }
+
+    it('shows everyone the chairs as avatars named for each chair', () => {
+      mockAuthState = { ...mockAuthState, user: null, isAdmin: false };
+      const meeting = makeMeeting({
+        users: { 'github:alice': chairUser, 'github:bob': otherChair },
+        chairIds: ['github:alice', 'github:bob'],
+      });
+      renderAgenda(meeting);
+
+      const chairs = screen.getByRole('group', { name: 'Chairs' });
+      const avatars = within(chairs).getAllByRole('img');
+      expect(avatars.map((a) => a.getAttribute('alt'))).toEqual(['Alice', 'Bob']);
+      expect(avatars[0]).toHaveAttribute('title', 'Alice (@alice · github)');
+      expect(screen.queryByRole('button', { name: 'Manage chairs' })).not.toBeInTheDocument();
+    });
+
+    it('lists the chairs in the Manage dialog, with Remove on other chairs but not on oneself', () => {
       mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser, 'github:bob': otherChair },
@@ -539,23 +809,14 @@ describe('AgendaPanel', () => {
       });
       renderAgenda(meeting, chairUser);
 
-      // Should see remove button for bob but not for alice (self)
-      expect(screen.getByRole('button', { name: /remove chair bob/i })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /remove chair alice/i })).not.toBeInTheDocument();
+      const dialog = openManageChairs();
+      expect(within(dialog).getByText('Alice')).toBeInTheDocument();
+      expect(within(dialog).getByText('Bob')).toBeInTheDocument();
+      expect(within(dialog).getByRole('button', { name: 'Remove chair bob' })).toBeInTheDocument();
+      expect(within(dialog).queryByRole('button', { name: 'Remove chair alice' })).not.toBeInTheDocument();
     });
 
-    it('non-chairs do not see remove buttons', () => {
-      mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };
-      const meeting = makeMeeting({
-        users: { 'github:bob': otherChair },
-        chairIds: ['github:bob'],
-      });
-      renderAgenda(meeting, chairUser);
-
-      expect(screen.queryByRole('button', { name: /remove chair/i })).not.toBeInTheDocument();
-    });
-
-    it('admins see remove buttons on all chairs including themselves', () => {
+    it('admins can remove any chair, including themselves', () => {
       mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: true };
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser, 'github:bob': otherChair },
@@ -563,24 +824,35 @@ describe('AgendaPanel', () => {
       });
       renderAgenda(meeting, chairUser);
 
-      expect(screen.getByRole('button', { name: /remove chair alice/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /remove chair bob/i })).toBeInTheDocument();
+      const dialog = openManageChairs();
+      expect(within(dialog).getByRole('button', { name: 'Remove chair alice' })).toBeInTheDocument();
+      expect(within(dialog).getByRole('button', { name: 'Remove chair bob' })).toBeInTheDocument();
     });
 
-    it('shows confirmation modal before removing a chair', () => {
+    it('admins who are not chairs can manage the chairs too', () => {
+      mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: true };
+      renderAgenda(makeMeeting({ users: { 'github:bob': otherChair }, chairIds: ['github:bob'] }), chairUser);
+
+      expect(screen.getByRole('button', { name: 'Manage chairs' })).toBeInTheDocument();
+    });
+
+    it('asks for confirmation before removing a chair', () => {
+      const emit = vi.fn();
       mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser, 'github:bob': otherChair },
         chairIds: ['github:alice', 'github:bob'],
       });
-      renderAgenda(meeting, chairUser);
+      renderAgenda(meeting, chairUser, { emit } as unknown as TypedSocket);
 
-      fireEvent.click(screen.getByRole('button', { name: /remove chair bob/i }));
+      const dialog = openManageChairs();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Remove chair bob' }));
+      expect(within(dialog).getByText('Remove Bob as a chair?')).toBeInTheDocument();
+      expect(emit).not.toHaveBeenCalled();
 
-      expect(screen.getByText(/remove chair/i)).toBeInTheDocument();
-      expect(screen.getByText(/bob/)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /^remove$/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /cancel/i })).toBeInTheDocument();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Keep' }));
+      expect(within(dialog).queryByText('Remove Bob as a chair?')).not.toBeInTheDocument();
+      expect(emit).not.toHaveBeenCalled();
     });
 
     it('emits meeting:updateChairs without the removed chair', () => {
@@ -593,40 +865,15 @@ describe('AgendaPanel', () => {
       });
       renderAgenda(meeting, chairUser, mockSocket);
 
-      fireEvent.click(screen.getByRole('button', { name: /remove chair bob/i }));
-      fireEvent.click(screen.getByRole('button', { name: /^remove$/i }));
+      const dialog = openManageChairs();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Remove chair bob' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
 
       // The remaining chair is re-emitted as its concrete account identity
       // (provider + accountId), not a handle.
       expect(emit).toHaveBeenCalledWith('meeting:updateChairs', {
         chairs: [{ provider: 'github', accountId: 'alice' }],
       });
-    });
-
-    it('shows add chair button for chairs', () => {
-      mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };
-      const meeting = makeMeeting({ users: { 'github:alice': chairUser }, chairIds: ['github:alice'] });
-      renderAgenda(meeting, chairUser);
-
-      expect(screen.getByRole('button', { name: /add chair/i })).toBeInTheDocument();
-    });
-
-    it('hides add chair button for non-chairs', () => {
-      mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };
-      const meeting = makeMeeting({ users: { 'github:bob': otherChair }, chairIds: ['github:bob'] });
-      renderAgenda(meeting, chairUser);
-
-      expect(screen.queryByRole('button', { name: /add chair/i })).not.toBeInTheDocument();
-    });
-
-    it('shows username input when add button is clicked', () => {
-      mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };
-      const meeting = makeMeeting({ users: { 'github:alice': chairUser }, chairIds: ['github:alice'] });
-      renderAgenda(meeting, chairUser);
-
-      fireEvent.click(screen.getByRole('button', { name: /add chair/i }));
-
-      expect(screen.getByLabelText(/new chair username/i)).toBeInTheDocument();
     });
 
     it('emits meeting:updateChairs with new chair added', () => {
@@ -636,7 +883,7 @@ describe('AgendaPanel', () => {
       const meeting = makeMeeting({ users: { 'github:alice': chairUser }, chairIds: ['github:alice'] });
       renderAgenda(meeting, chairUser, mockSocket);
 
-      fireEvent.click(screen.getByRole('button', { name: /add chair/i }));
+      openManageChairs();
       const input = screen.getByLabelText(/new chair username/i);
       fireEvent.change(input, { target: { value: 'newperson' } });
       fireEvent.keyDown(input, { key: 'Enter' });
@@ -668,7 +915,7 @@ describe('AgendaPanel', () => {
       try {
         renderAgenda(meeting, chairUser, mockSocket);
 
-        fireEvent.click(screen.getByRole('button', { name: /add chair/i }));
+        openManageChairs();
         const input = screen.getByLabelText(/new chair username/i);
         fireEvent.change(input, { target: { value: 'alice' } });
 
@@ -696,7 +943,7 @@ describe('AgendaPanel', () => {
       const meeting = makeMeeting({ users: { 'github:alice': chairUser }, chairIds: ['github:alice'] });
       renderAgenda(meeting, chairUser, mockSocket);
 
-      fireEvent.click(screen.getByRole('button', { name: /add chair/i }));
+      openManageChairs();
       const input = screen.getByLabelText(/new chair username/i);
       fireEvent.change(input, { target: { value: ' @newperson ' } });
       fireEvent.keyDown(input, { key: 'Enter' });
@@ -722,7 +969,7 @@ describe('AgendaPanel', () => {
       renderAgenda(meeting, chairUser, mockSocket);
 
       // Open the inline edit form on the only item
-      fireEvent.click(screen.getByRole('button', { name: /^edit topic$/i }));
+      chooseRowAction('Topic', 'Edit');
 
       // Drop the auto-prefilled 'alice' chip, then add three new ones.
       fireEvent.click(screen.getByLabelText('Remove alice'));
@@ -762,7 +1009,7 @@ describe('AgendaPanel', () => {
         current: { agendaItemId: '2', topicSpeakers: [] },
       });
       renderAgenda(meeting, chairUser, mockSocket);
-      fireEvent.click(screen.getByRole('button', { name: /^edit done$/i }));
+      chooseRowAction('Done', 'Edit');
       return emit;
     }
 
@@ -849,17 +1096,19 @@ describe('AgendaPanel', () => {
       });
       const { container } = renderAgenda(meeting);
 
-      expect(screen.queryByText(/overflow/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/over/i)).not.toBeInTheDocument();
       expect(container.querySelector('[aria-label="Overflow"]')).toBeNull();
+      for (const name of ['First', 'Second', 'Third']) {
+        expect(screen.getByTitle(`${name} · 10m`)).not.toHaveClass('bg-red-600');
+      }
       const header = screen.getByText('Block').closest('li');
-      expect(header).toHaveTextContent('used 31m');
-      expect(header).toHaveTextContent('remaining 0m');
+      expect(header).toHaveTextContent('0m remaining of 31m');
     });
 
     it('computes overflow from the exact sum of realised durations', () => {
       // Three completed items of 10m 40s each (32m exactly) in a 30m
       // session, with the current item still inside the run. Rounding each
-      // item up to 11m would have reported used 22m and overflow 3m.
+      // item up to 11m would have reported 33m and an overflow of 3m.
       const tenMinutesForty = 10 * MS_PER_MINUTE + 40_000;
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser },
@@ -875,9 +1124,10 @@ describe('AgendaPanel', () => {
       renderAgenda(meeting);
 
       const header = screen.getByText('Block').closest('li');
-      expect(header).toHaveTextContent('used 21m');
-      expect(header).toHaveTextContent('overflow 2m');
-      expect(screen.getByLabelText('Overflows by 2m')).toBeInTheDocument();
+      expect(header).toHaveTextContent('2m over 30m');
+      // Only the third item runs past the capacity.
+      expect(screen.getByLabelText("Duration: 11m, past the session's capacity")).toBeInTheDocument();
+      expect(screen.getAllByLabelText('Duration: 11m')).toHaveLength(2);
     });
   });
 
@@ -891,71 +1141,105 @@ describe('AgendaPanel', () => {
       agenda: [{ kind: 'item', id: 'a', name: '**Break** until 2026-12-08T15:00Z', presenterIds: [] }],
     });
     renderAgenda(meeting, chairUser);
-    expect(screen.getByRole('button', { name: `Edit Break until ${local}` })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: `Delete Break until ${local}` })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Actions for Break until ${local}` })).toBeInTheDocument();
   });
 
   describe('sessions', () => {
-    it('shows the "New Session" button for chairs alongside "New Agenda Item"', () => {
-      const meeting = makeMeeting({ users: { 'github:alice': chairUser }, chairIds: ['github:alice'] });
-      renderAgenda(meeting, chairUser);
-
-      expect(screen.getByText('New Agenda Item')).toBeInTheDocument();
-      expect(screen.getByText('New Session')).toBeInTheDocument();
-    });
-
-    it('hides the "New Session" button for non-chairs', () => {
-      const meeting = makeMeeting({
-        users: {
-          'github:other': {
-            provider: 'github',
-            accountId: 'other',
-            handle: 'other',
-            name: 'Other',
-            organisation: '',
-            avatarUrl: 'https://github.com/other.png?size=80',
-          },
-        },
-        chairIds: ['github:other'],
-      });
-      renderAgenda(meeting, chairUser);
-
-      expect(screen.queryByText('New Session')).not.toBeInTheDocument();
-    });
-
-    it('opens a session form and emits session:add on submit', () => {
+    it('opens a session form at the end of the agenda and emits session:add on submit', () => {
       const emit = vi.fn();
       const mockSocket = { emit } as unknown as TypedSocket;
       const meeting = makeMeeting({ users: { 'github:alice': chairUser }, chairIds: ['github:alice'] });
       renderAgenda(meeting, chairUser, mockSocket);
 
-      fireEvent.click(screen.getByText('New Session'));
+      chooseAddAction('Add session');
+      expect(screen.getByLabelText(/session name/i)).toHaveFocus();
       fireEvent.change(screen.getByLabelText(/session name/i), { target: { value: 'Morning block' } });
       fireEvent.change(screen.getByLabelText(/^capacity$/i), { target: { value: '90' } });
       fireEvent.submit(screen.getByLabelText(/session name/i));
 
       expect(emit).toHaveBeenCalledWith('session:add', { name: 'Morning block', capacity: 90 });
+      expect(emit.mock.calls[0][1]).not.toHaveProperty('afterId');
     });
 
-    it('renders a session header with capacity / used / remaining', () => {
+    it('renders a session header with the time remaining of its capacity', () => {
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser },
         agenda: [
           { kind: 'session', id: 's1', name: 'Morning', capacity: 90 },
           { kind: 'item', id: 'a', name: 'First', presenterIds: ['github:alice'], durationMs: 15 * MS_PER_MINUTE },
-          { kind: 'item', id: 'b', name: 'Second', presenterIds: ['github:alice'], durationMs: 30 * MS_PER_MINUTE },
+          { kind: 'item', id: 'b', name: 'Second', presenterIds: ['github:alice'], durationMs: 45 * MS_PER_MINUTE },
         ],
       });
       renderAgenda(meeting);
 
       // "Morning" session header present (rendered in upper case by Tailwind
       // but the text node itself preserves the original casing).
-      expect(screen.getByText('Morning')).toBeInTheDocument();
-      // Capacity 1h 30m, used 45m, remaining 45m.
-      expect(screen.getByText('1h 30m')).toBeInTheDocument();
-      // Two "45m" elements: one for used, one for remaining.
-      expect(screen.getAllByText('45m').length).toBeGreaterThanOrEqual(2);
-      expect(screen.getByText(/remaining/i)).toBeInTheDocument();
+      const header = screen.getByText('Morning').closest('li');
+      expect(header).toHaveTextContent('30m remaining of 1h 30m');
+      // The time the run takes follows from those two, so isn't given.
+      expect(header).not.toHaveTextContent('1h of');
+    });
+
+    it('draws a capacity bar with a piece per item, lighter for past items', () => {
+      const meeting = makeMeeting({
+        users: { 'github:alice': chairUser },
+        agenda: [
+          { kind: 'session', id: 's1', name: 'Morning', capacity: 90 },
+          { kind: 'item', id: 'a', name: 'First', presenterIds: [], durationMs: 15 * MS_PER_MINUTE },
+          { kind: 'item', id: 'b', name: 'Second', presenterIds: [], durationMs: 30 * MS_PER_MINUTE },
+        ],
+        current: { agendaItemId: 'b', topicSpeakers: [] },
+      });
+      renderAgenda(meeting);
+
+      const first = screen.getByTitle('First · 15m');
+      const second = screen.getByTitle('Second · 30m');
+      expect(parseFloat(first.style.width)).toBeCloseTo((15 / 90) * 100);
+      expect(parseFloat(second.style.left)).toBeCloseTo((15 / 90) * 100);
+      expect(first.className).toMatch(/opacity/);
+      expect(second.className).not.toMatch(/opacity/);
+    });
+
+    it("draws the current item's piece of the capacity bar in the orange of its duration pill", () => {
+      const meeting = makeMeeting({
+        users: { 'github:alice': chairUser },
+        agenda: [
+          { kind: 'session', id: 's1', name: 'Morning', capacity: 90 },
+          { kind: 'item', id: 'a', name: 'First', presenterIds: [], durationMs: 15 * MS_PER_MINUTE },
+          { kind: 'item', id: 'b', name: 'Second', presenterIds: [], durationMs: 30 * MS_PER_MINUTE },
+          { kind: 'item', id: 'c', name: 'Third', presenterIds: [], durationMs: 10 * MS_PER_MINUTE },
+          { kind: 'session', id: 's2', name: 'Afternoon', capacity: 90 },
+          { kind: 'item', id: 'd', name: 'Fourth', presenterIds: [], durationMs: 20 * MS_PER_MINUTE },
+        ],
+        current: { agendaItemId: 'b', topicSpeakers: [] },
+      });
+      const { container } = renderAgenda(meeting);
+
+      const currentRow = container.querySelector<HTMLElement>('.tcq-agenda-current-item')!;
+      expect(within(currentRow).getByText('30m')).toHaveClass('bg-orange-200');
+      expect(screen.getByTitle('Second · 30m')).toHaveClass('bg-orange-200');
+      expect(screen.getByTitle('Second · 30m')).not.toHaveClass('bg-teal-600');
+      // The items around it, including the first of a session yet to come,
+      // stay teal.
+      for (const title of ['First · 15m', 'Third · 10m', 'Fourth · 20m']) {
+        expect(screen.getByTitle(title)).toHaveClass('bg-teal-600');
+      }
+    });
+
+    it("keeps an overflowing current item's piece red, as its duration is", () => {
+      const meeting = makeMeeting({
+        users: { 'github:alice': chairUser },
+        agenda: [
+          { kind: 'session', id: 's1', name: 'Tight', capacity: 30 },
+          { kind: 'item', id: 'a', name: 'First', presenterIds: [], durationMs: 15 * MS_PER_MINUTE },
+          { kind: 'item', id: 'b', name: 'Second', presenterIds: [], durationMs: 20 * MS_PER_MINUTE },
+        ],
+        current: { agendaItemId: 'b', topicSpeakers: [] },
+      });
+      renderAgenda(meeting);
+
+      expect(screen.getByTitle('Second · 20m')).toHaveClass('bg-red-600');
+      expect(screen.getByTitle('Second · 20m')).not.toHaveClass('bg-orange-200');
     });
 
     it('renders a session name as markdown, with date-times in local time', () => {
@@ -979,11 +1263,10 @@ describe('AgendaPanel', () => {
       // some locales put before AM or PM.
       const plainLocal = local.replace(/\s+/g, ' ');
       expect(time?.closest('[title^="Day 1"]')).toHaveAttribute('title', `Day 1 ${plainLocal}`);
-      expect(screen.getByRole('button', { name: `Edit session Day 1 ${plainLocal}` })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: `Delete session Day 1 ${plainLocal}` })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: `Actions for session Day 1 ${plainLocal}` })).toBeInTheDocument();
     });
 
-    it('flips to "overflow" label when the run exceeds capacity', () => {
+    it('says how far over capacity an overflowing run is', () => {
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser },
         agenda: [
@@ -995,14 +1278,38 @@ describe('AgendaPanel', () => {
       });
       renderAgenda(meeting);
 
-      // Capacity 30m, used 30m (first two fit exactly), overflow = 40 - 30 = 10m.
-      // Two "overflow" labels render: the session header's status and the
-      // auto-inserted overflow subsection divider above the third item.
-      expect(screen.getAllByText(/overflow/i).length).toBeGreaterThanOrEqual(2);
-      expect(screen.queryByText(/remaining/i)).not.toBeInTheDocument();
-      // Both the session overflow amount and the "Third" item render as "10m".
-      // Presence of at least two matching nodes confirms the overflow amount is shown.
-      expect(screen.getAllByText('10m').length).toBeGreaterThanOrEqual(2);
+      // The first two items fill the 30m capacity exactly; the third runs 10m over.
+      expect(screen.getByText('Tight').closest('li')).toHaveTextContent('10m over 30m');
+      expect(screen.queryByText(/left/)).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Estimate: 10m, past the session's capacity")).toBeInTheDocument();
+      expect(screen.getAllByLabelText('Estimate: 15m')).toHaveLength(2);
+      // The first two fill the bar, which leaves the third no room on it.
+      expect(screen.getByTitle('Second · 15m')).not.toHaveClass('bg-red-600');
+      expect(screen.queryByTitle('Third · 10m')).not.toBeInTheDocument();
+    });
+
+    it('ends the capacity bar with the start of the first overflowing item, in striped red', () => {
+      const meeting = makeMeeting({
+        users: { 'github:alice': chairUser },
+        agenda: [
+          { kind: 'session', id: 's1', name: 'Tight', capacity: 30 },
+          { kind: 'item', id: 'a', name: 'First', presenterIds: ['github:alice'], durationMs: 15 * MS_PER_MINUTE },
+          { kind: 'item', id: 'b', name: 'Second', presenterIds: ['github:alice'], durationMs: 20 * MS_PER_MINUTE },
+          { kind: 'item', id: 'c', name: 'Third', presenterIds: ['github:alice'], durationMs: 10 * MS_PER_MINUTE },
+        ],
+      });
+      renderAgenda(meeting);
+
+      // The first item fits; the second overflows, so its first 15 minutes
+      // fill the rest of the bar, and the third isn't drawn.
+      expect(screen.getByTitle('First · 15m')).not.toHaveClass('bg-red-600');
+      expect(screen.getByTitle('First · 15m')).not.toHaveClass('tcq-hatch');
+      const second = screen.getByTitle('Second · 20m');
+      // Striped as well as red, so it doesn't depend on telling colours apart.
+      expect(second).toHaveClass('bg-red-600', 'tcq-hatch');
+      expect(parseFloat(second.style.left)).toBeCloseTo(50);
+      expect(parseFloat(second.style.width)).toBeCloseTo(50);
+      expect(screen.queryByTitle('Third · 10m')).not.toBeInTheDocument();
     });
 
     it('renders an "overflow" subsection divider before the first overflowing item', () => {
@@ -1045,7 +1352,7 @@ describe('AgendaPanel', () => {
       expect(container.querySelector('[aria-label="Overflow"]')).toBeNull();
     });
 
-    it('hides the in-list overflow indicators for a concluded (past-final) session but keeps the header count', () => {
+    it('hides the overflow indicators for a concluded (past-final) session, whose header gives only the time it took', () => {
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser },
         agenda: [
@@ -1059,14 +1366,18 @@ describe('AgendaPanel', () => {
       });
       const { container } = renderAgenda(meeting);
 
-      // The session-header overflow count still summarises the excess…
-      expect(screen.getByText(/overflow/i)).toBeInTheDocument();
-      // …but the auto-inserted divider and the per-item badge are gone.
+      // The header gives the time the run took, in plain text: a past
+      // session's capacity no longer matters.
+      const header = screen.getByText('Tight').closest('li');
+      expect(header).toHaveTextContent('40m used');
+      expect(header).not.toHaveTextContent(/over|remaining|30m/);
+      expect(screen.getByText('40m used')).not.toHaveClass('text-red-700');
+      // The auto-inserted divider and the red duration are gone too.
       expect(container.querySelector('[aria-label="Overflow"]')).toBeNull();
-      expect(screen.queryByLabelText(/overflows by/i)).toBeNull();
+      expect(screen.queryByLabelText(/past the session's capacity/)).toBeNull();
     });
 
-    it('hides the in-list overflow indicators once the meeting advances past the session run', () => {
+    it('hides the overflow indicators once the meeting advances past the session run', () => {
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser },
         agenda: [
@@ -1082,9 +1393,12 @@ describe('AgendaPanel', () => {
       });
       const { container } = renderAgenda(meeting);
 
-      expect(screen.getByText(/overflow/i)).toBeInTheDocument();
+      expect(screen.getByText('Tight').closest('li')).toHaveTextContent('40m used');
+      expect(screen.getByText('Tight').closest('li')).not.toHaveTextContent('over');
+      // The session it's in now is current, so it still counts down.
+      expect(screen.getByText('Later').closest('li')).toHaveTextContent('55m remaining of 1h');
       expect(container.querySelector('[aria-label="Overflow"]')).toBeNull();
-      expect(screen.queryByLabelText(/overflows by/i)).toBeNull();
+      expect(screen.queryByLabelText(/past the session's capacity/)).toBeNull();
     });
 
     it('keeps the in-list overflow indicators while the session is current', () => {
@@ -1102,7 +1416,7 @@ describe('AgendaPanel', () => {
       const { container } = renderAgenda(meeting);
 
       expect(container.querySelector('[aria-label="Overflow"]')).not.toBeNull();
-      expect(screen.getByLabelText(/overflows by/i)).toBeInTheDocument();
+      expect(screen.getByLabelText("Estimate: 10m, past the session's capacity")).toBeInTheDocument();
     });
 
     it('numbers agenda items sequentially, skipping session headers', () => {
@@ -1123,7 +1437,7 @@ describe('AgendaPanel', () => {
       expect(screen.queryByText('3')).not.toBeInTheDocument();
     });
 
-    it('emits session:delete when the chair clicks the session delete button', () => {
+    it('emits session:delete when the chair chooses Delete from the session menu', () => {
       const emit = vi.fn();
       const mockSocket = { emit } as unknown as TypedSocket;
       const meeting = makeMeeting({
@@ -1133,7 +1447,7 @@ describe('AgendaPanel', () => {
       });
       renderAgenda(meeting, chairUser, mockSocket);
 
-      fireEvent.click(screen.getByRole('button', { name: /delete session block/i }));
+      chooseMenuAction('Actions for session Block', 'Delete');
       expect(emit).toHaveBeenCalledWith('session:delete', { id: 's1' });
     });
   });
@@ -1142,7 +1456,7 @@ describe('AgendaPanel', () => {
     const chairMeeting = () =>
       makeMeeting({ id: 'meet-123', users: { 'github:alice': chairUser }, chairIds: ['github:alice'] });
 
-    it('shows import controls when the agenda already has items', () => {
+    it('offers both imports when the agenda already has items', () => {
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser },
         chairIds: ['github:alice'],
@@ -1150,8 +1464,16 @@ describe('AgendaPanel', () => {
       });
       renderAgenda(meeting, chairUser);
 
-      expect(screen.getByRole('button', { name: 'Import Agenda from URL' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Import from File' })).toBeInTheDocument();
+      expect(menuActions('More ways to add')).toEqual(
+        expect.arrayContaining(['Import from URL…', 'Import from file…']),
+      );
+    });
+
+    it('opens the file picker from the menu', () => {
+      renderAgenda(chairMeeting(), chairUser);
+      const click = vi.spyOn(screen.getByLabelText('Agenda file'), 'click').mockImplementation(() => {});
+      chooseAddAction('Import from file…');
+      expect(click).toHaveBeenCalledOnce();
     });
 
     it('posts file source to import-agenda-file on success', async () => {
@@ -1213,7 +1535,8 @@ describe('AgendaPanel', () => {
 
       try {
         renderAgenda(chairMeeting(), chairUser);
-        fireEvent.click(screen.getByRole('button', { name: 'Import Agenda from URL' }));
+        chooseAddAction('Import from URL…');
+        expect(screen.getByLabelText('Agenda markdown URL')).toHaveFocus();
         fireEvent.change(screen.getByLabelText('Agenda markdown URL'), {
           target: { value: 'https://github.com/tc39/agendas/blob/main/2026/03.md' },
         });
@@ -1243,7 +1566,7 @@ describe('AgendaPanel', () => {
 
       try {
         renderAgenda(chairMeeting(), chairUser);
-        fireEvent.click(screen.getByRole('button', { name: 'Import Agenda from URL' }));
+        chooseAddAction('Import from URL…');
         fireEvent.change(screen.getByLabelText('Agenda markdown URL'), {
           target: { value: 'https://github.com/tc39/agendas/blob/main/2026/03.md' },
         });
@@ -1275,19 +1598,19 @@ describe('AgendaPanel', () => {
         ],
       });
 
-    it('does not show Export to File when the agenda is empty', () => {
+    it('does not offer export when the agenda is empty', () => {
       renderAgenda(makeMeeting({ users: { 'github:alice': chairUser }, chairIds: ['github:alice'] }), chairUser);
-      expect(screen.queryByRole('button', { name: 'Export to File' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Export' })).not.toBeInTheDocument();
     });
 
-    it('does not show Export to File to non-chairs', () => {
+    it('does not offer export to non-chairs', () => {
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser },
         chairIds: [],
         agenda: [{ kind: 'item', id: 'a', name: 'Welcome', presenterIds: ['github:alice'] }],
       });
       renderAgenda(meeting, chairUser);
-      expect(screen.queryByRole('button', { name: 'Export to File' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Export' })).not.toBeInTheDocument();
     });
 
     it('downloads the current agenda as a flat JSON document', async () => {
@@ -1305,7 +1628,7 @@ describe('AgendaPanel', () => {
 
       try {
         renderAgenda(chairMeetingWithAgenda(), chairUser);
-        fireEvent.click(screen.getByRole('button', { name: 'Export to File' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Export' }));
 
         expect(clickSpy).toHaveBeenCalledTimes(1);
         expect(captured).toBeInstanceOf(Blob);
@@ -1355,26 +1678,37 @@ describe('AgendaPanel', () => {
         avatarUrl: 'https://github.com/other.png?size=80',
       });
 
-      expect(screen.queryByRole('button', { name: /add an agenda prologue/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /add an agenda epilogue/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Add prologue' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Add epilogue' })).not.toBeInTheDocument();
     });
 
-    it('shows both dashed placeholders to chairs when unset', () => {
+    it('offers chairs buttons to add each section while it is unset', () => {
+      const meeting = makeChairMeeting({ epilogue: 'set' });
+      renderAgenda(meeting, chairUser);
+
+      expect(screen.getByRole('button', { name: 'Add prologue' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Add epilogue' })).not.toBeInTheDocument();
+    });
+
+    it('opens an auto-focused textarea from the Add prologue button, which hides while it is open', () => {
       const meeting = makeChairMeeting();
       renderAgenda(meeting, chairUser);
 
-      expect(screen.getByRole('button', { name: /add an agenda prologue/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /add an agenda epilogue/i })).toBeInTheDocument();
-    });
-
-    it('clicking the prologue placeholder reveals an auto-focused textarea', () => {
-      const meeting = makeChairMeeting();
-      renderAgenda(meeting, chairUser);
-
-      fireEvent.click(screen.getByRole('button', { name: /add an agenda prologue/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add prologue' }));
       const textarea = screen.getByRole('textbox', { name: /agenda prologue/i });
       expect(textarea).toBeInTheDocument();
       expect(textarea).toHaveFocus();
+      expect(screen.queryByRole('button', { name: 'Add prologue' })).not.toBeInTheDocument();
+    });
+
+    it('places the epilogue editor after the agenda', () => {
+      const meeting = makeChairMeeting({ agenda: [{ kind: 'item', id: 'a', name: 'Only item', presenterIds: [] }] });
+      renderAgenda(meeting, chairUser);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Add epilogue' }));
+      expect(precedes(screen.getByText('Only item'), screen.getByRole('textbox', { name: /agenda epilogue/i }))).toBe(
+        true,
+      );
     });
 
     it('Save emits agenda:setPrologue with the entered text', () => {
@@ -1383,7 +1717,7 @@ describe('AgendaPanel', () => {
       const meeting = makeChairMeeting();
       renderAgenda(meeting, chairUser, mockSocket);
 
-      fireEvent.click(screen.getByRole('button', { name: /add an agenda prologue/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add prologue' }));
       const textarea = screen.getByRole('textbox', { name: /agenda prologue/i });
       fireEvent.change(textarea, { target: { value: 'welcome **everyone**' } });
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -1397,7 +1731,7 @@ describe('AgendaPanel', () => {
       const meeting = makeChairMeeting();
       renderAgenda(meeting, chairUser, mockSocket);
 
-      fireEvent.click(screen.getByRole('button', { name: /add an agenda prologue/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add prologue' }));
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
       expect(emit).toHaveBeenCalledWith('agenda:setPrologue', { prologue: '' });
@@ -1409,7 +1743,7 @@ describe('AgendaPanel', () => {
       const meeting = makeChairMeeting();
       renderAgenda(meeting, chairUser, mockSocket);
 
-      fireEvent.click(screen.getByRole('button', { name: /add an agenda prologue/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add prologue' }));
       const textarea = screen.getByRole('textbox', { name: /agenda prologue/i });
       fireEvent.change(textarea, { target: { value: 'hi' } });
       fireEvent.keyDown(textarea, { key: 'Enter', ctrlKey: true });
@@ -1417,22 +1751,22 @@ describe('AgendaPanel', () => {
       expect(emit).toHaveBeenCalledWith('agenda:setPrologue', { prologue: 'hi' });
     });
 
-    it('Cancel discards the draft and returns to the placeholder', () => {
+    it('Cancel discards the draft and offers the Add prologue button again', () => {
       const emit = vi.fn();
       const mockSocket = { emit } as unknown as TypedSocket;
       const meeting = makeChairMeeting();
       renderAgenda(meeting, chairUser, mockSocket);
 
-      fireEvent.click(screen.getByRole('button', { name: /add an agenda prologue/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add prologue' }));
       const textarea = screen.getByRole('textbox', { name: /agenda prologue/i });
       fireEvent.change(textarea, { target: { value: 'never sent' } });
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
       expect(emit).not.toHaveBeenCalled();
-      expect(screen.getByRole('button', { name: /add an agenda prologue/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Add prologue' })).toBeInTheDocument();
     });
 
-    it('renders populated content via BlockMarkdown and shows chair-only edit/delete', () => {
+    it('renders populated content via BlockMarkdown with a chair-only menu of actions', () => {
       const meeting = makeChairMeeting({ prologue: '# heading\n\nbody text', epilogue: 'see you later' });
       renderAgenda(meeting, chairUser);
 
@@ -1441,14 +1775,12 @@ describe('AgendaPanel', () => {
       expect(screen.getByText('body text')).toBeInTheDocument();
       expect(screen.getByText('see you later')).toBeInTheDocument();
 
-      // Chair sees edit/delete on each populated section.
-      expect(screen.getByRole('button', { name: /edit prologue/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /delete prologue/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /edit epilogue/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /delete epilogue/i })).toBeInTheDocument();
+      // Chair sees Edit and Delete for each populated section.
+      expect(menuActions('Prologue actions')).toEqual(['Edit', 'Delete…']);
+      expect(menuActions('Epilogue actions')).toEqual(['Edit', 'Delete…']);
     });
 
-    it('non-chairs see populated content but no edit/delete buttons', () => {
+    it('non-chairs see populated content but no menu of actions', () => {
       const other: User = {
         provider: 'github',
         accountId: 'other',
@@ -1465,17 +1797,16 @@ describe('AgendaPanel', () => {
       renderAgenda(meeting, other);
 
       expect(screen.getByText('visible to all')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /edit prologue/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /delete prologue/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Prologue actions' })).not.toBeInTheDocument();
     });
 
-    it('clicking the prologue delete button opens a confirmation dialogue', () => {
+    it('choosing Delete… for the prologue opens a confirmation dialogue', () => {
       const emit = vi.fn();
       const mockSocket = { emit } as unknown as TypedSocket;
       const meeting = makeChairMeeting({ prologue: 'to be deleted' });
       renderAgenda(meeting, chairUser, mockSocket);
 
-      fireEvent.click(screen.getByRole('button', { name: /delete prologue/i }));
+      chooseMenuAction('Prologue actions', 'Delete…');
       // The delete is gated behind a confirmation — no emit yet.
       expect(emit).not.toHaveBeenCalled();
       expect(screen.getByRole('dialog', { name: /delete prologue/i })).toBeInTheDocument();
@@ -1487,7 +1818,7 @@ describe('AgendaPanel', () => {
       const meeting = makeChairMeeting({ prologue: 'to be deleted' });
       renderAgenda(meeting, chairUser, mockSocket);
 
-      fireEvent.click(screen.getByRole('button', { name: /delete prologue/i }));
+      chooseMenuAction('Prologue actions', 'Delete…');
       const dialog = screen.getByRole('dialog', { name: /delete prologue/i });
       fireEvent.click(dialog.querySelector('button[autofocus]') ?? dialog.querySelectorAll('button')[1]);
 
@@ -1500,13 +1831,14 @@ describe('AgendaPanel', () => {
       const meeting = makeChairMeeting({ prologue: 'to be deleted' });
       renderAgenda(meeting, chairUser, mockSocket);
 
-      fireEvent.click(screen.getByRole('button', { name: /delete prologue/i }));
+      chooseMenuAction('Prologue actions', 'Delete…');
       const dialog = screen.getByRole('dialog', { name: /delete prologue/i });
       fireEvent.click(dialog.querySelector('button:not([autofocus])') ?? dialog.querySelectorAll('button')[0]);
 
       expect(emit).not.toHaveBeenCalled();
-      // The populated content + edit/delete controls are still visible.
+      // The populated content and its menu are still there.
       expect(screen.getByText('to be deleted')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Prologue actions' })).toBeInTheDocument();
     });
 
     it('Save with the conflict toast up opens an overwrite confirmation', () => {
@@ -1522,7 +1854,7 @@ describe('AgendaPanel', () => {
       );
 
       // Open the editor.
-      fireEvent.click(screen.getByRole('button', { name: /edit prologue/i }));
+      chooseMenuAction('Prologue actions', 'Edit');
 
       // Make a local change so the draft differs from the incoming value.
       const textarea = screen.getByRole('textbox', { name: /agenda prologue/i });
@@ -1556,7 +1888,7 @@ describe('AgendaPanel', () => {
           </SocketContext>
         </TestMeetingProvider>,
       );
-      fireEvent.click(screen.getByRole('button', { name: /edit prologue/i }));
+      chooseMenuAction('Prologue actions', 'Edit');
       fireEvent.change(screen.getByRole('textbox', { name: /agenda prologue/i }), {
         target: { value: 'local change' },
       });
@@ -1585,7 +1917,7 @@ describe('AgendaPanel', () => {
           </SocketContext>
         </TestMeetingProvider>,
       );
-      fireEvent.click(screen.getByRole('button', { name: /edit prologue/i }));
+      chooseMenuAction('Prologue actions', 'Edit');
       const textarea = screen.getByRole('textbox', { name: /agenda prologue/i });
       fireEvent.change(textarea, { target: { value: 'local change' } });
       rerender(
@@ -1609,7 +1941,7 @@ describe('AgendaPanel', () => {
       const meeting = makeChairMeeting({ prologue: 'original' });
       renderAgenda(meeting, chairUser, mockSocket);
 
-      fireEvent.click(screen.getByRole('button', { name: /edit prologue/i }));
+      chooseMenuAction('Prologue actions', 'Edit');
       fireEvent.change(screen.getByRole('textbox', { name: /agenda prologue/i }), {
         target: { value: 'updated by me' },
       });
@@ -1624,7 +1956,7 @@ describe('AgendaPanel', () => {
       const { rerender } = renderAgenda(meeting, chairUser);
 
       // Open the editor on the populated section.
-      fireEvent.click(screen.getByRole('button', { name: /edit prologue/i }));
+      chooseMenuAction('Prologue actions', 'Edit');
       expect(screen.queryByText(/another chair has updated the prologue/i)).not.toBeInTheDocument();
 
       // Simulate another chair's update arriving — rerender with new state.
@@ -1670,14 +2002,14 @@ describe('AgendaPanel limits', () => {
 
   it('caps the new agenda item and session names', () => {
     renderAgenda(chairMeeting(), chairUser, socket());
-    fireEvent.click(screen.getByText('New Agenda Item'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
     expect(screen.getByLabelText('Agenda Item Name')).toHaveAttribute('maxLength', String(MAX_AGENDA_ITEM_NAME_LENGTH));
     expect(screen.getByLabelText('Presenters')).toHaveAttribute('maxLength', String(MAX_USER_HANDLE_LENGTH));
   });
 
   it('caps the new session name', () => {
     renderAgenda(chairMeeting(), chairUser, socket());
-    fireEvent.click(screen.getByText('New Session'));
+    chooseAddAction('Add session');
     expect(screen.getByLabelText('Session Name')).toHaveAttribute('maxLength', String(MAX_SESSION_NAME_LENGTH));
   });
 
@@ -1692,15 +2024,15 @@ describe('AgendaPanel limits', () => {
       chairUser,
       socket(),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Item' }));
+    chooseRowAction('Item', 'Edit');
     expect(screen.getByLabelText('Agenda item name')).toHaveAttribute('maxLength', String(MAX_AGENDA_ITEM_NAME_LENGTH));
-    fireEvent.click(screen.getByRole('button', { name: 'Edit session Morning' }));
+    chooseMenuAction('Actions for session Morning', 'Edit');
     expect(screen.getByLabelText('Session name')).toHaveAttribute('maxLength', String(MAX_SESSION_NAME_LENGTH));
   });
 
   it('caps the prologue', () => {
     renderAgenda(chairMeeting(), chairUser, socket());
-    fireEvent.click(screen.getByRole('button', { name: /add an agenda prologue/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add prologue' }));
     expect(screen.getByRole('textbox', { name: /agenda prologue/i })).toHaveAttribute(
       'maxLength',
       String(MAX_PROLOGUE_EPILOGUE_LENGTH),
@@ -1709,7 +2041,7 @@ describe('AgendaPanel limits', () => {
 
   it('caps the import URL', () => {
     renderAgenda(chairMeeting(), chairUser, socket());
-    fireEvent.click(screen.getByRole('button', { name: 'Import Agenda from URL' }));
+    chooseAddAction('Import from URL…');
     expect(screen.getByLabelText('Agenda markdown URL')).toHaveAttribute('maxLength', String(MAX_IMPORT_URL_LENGTH));
   });
 
@@ -1736,9 +2068,11 @@ describe('AgendaPanel limits', () => {
       users[`github:c${i}`] = { ...chairUser, accountId: `c${i}`, handle: `c${i}`, name: `C${i}` };
       chairIds.push(`github:c${i}`);
     }
+    mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };
     renderAgenda(chairMeeting({ users, chairIds }), chairUser, socket());
-    const add = screen.getByRole('button', { name: 'Add chair' });
-    expect(add).toBeDisabled();
-    expect(add).toHaveAttribute('title', `A meeting can have at most ${MAX_CHAIRS} chairs`);
+    fireEvent.click(screen.getByRole('button', { name: 'Manage chairs' }));
+    const dialog = screen.getByRole('dialog', { name: 'Chairs' });
+    expect(within(dialog).getByLabelText('New chair username')).toBeDisabled();
+    expect(within(dialog).getByText(`A meeting can have at most ${MAX_CHAIRS} chairs`)).toBeInTheDocument();
   });
 });

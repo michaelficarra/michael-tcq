@@ -1,7 +1,8 @@
 /**
  * Places an open dropdown menu beside the button that opened it, inside the
  * window (see `menuPosition`). Used with {@link usePopover} by the
- * saved-topics menu and the queue entries' ⋯ menus.
+ * saved-topics menu, the queue entries' ⋯ menus, the chair dock's Queue menu,
+ * and `DropdownMenu`.
  *
  * The menu's size is only known once it is laid out, and a closed popover
  * isn't, so this shows the popover itself (usePopover's own later

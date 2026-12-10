@@ -22,11 +22,16 @@ const baseMeeting: MeetingState = buildMeeting(undefined, {
   chairIds: ['github:alice'],
 });
 
-function renderForm(socket: TypedSocket | null = null, onCancel = () => {}, onSubmit = () => {}) {
+function renderForm(
+  socket: TypedSocket | null = null,
+  onCancel = () => {},
+  onSubmit = () => {},
+  afterId?: string | null,
+) {
   return render(
     <TestMeetingProvider meeting={baseMeeting} user={chairUser}>
       <SocketContext value={socket}>
-        <AgendaForm onCancel={onCancel} onSubmit={onSubmit} />
+        <AgendaForm afterId={afterId} onCancel={onCancel} onSubmit={onSubmit} />
       </SocketContext>
     </TestMeetingProvider>,
   );
@@ -55,6 +60,63 @@ describe('AgendaForm', () => {
   it('focuses the name input on mount', () => {
     renderForm();
     expect(screen.getByLabelText('Agenda Item Name')).toHaveFocus();
+  });
+
+  it('places the new item after the entry it was opened after, or first', () => {
+    const emit = vi.fn();
+    const mockSocket = { emit } as unknown as TypedSocket;
+
+    for (const afterId of ['entry-1', null]) {
+      const { unmount } = renderForm(
+        mockSocket,
+        () => {},
+        () => {},
+        afterId,
+      );
+      fireEvent.change(screen.getByLabelText('Agenda Item Name'), { target: { value: 'Placed' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+      expect(emit).toHaveBeenLastCalledWith('agenda:add', expect.objectContaining({ name: 'Placed', afterId }));
+      unmount();
+    }
+  });
+
+  it('leaves afterId out when appending', () => {
+    const emit = vi.fn();
+    renderForm({ emit } as unknown as TypedSocket);
+
+    fireEvent.change(screen.getByLabelText('Agenda Item Name'), { target: { value: 'Appended' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    expect(emit.mock.calls[0][1]).not.toHaveProperty('afterId');
+  });
+
+  it('cancels on Escape', () => {
+    const onCancel = vi.fn();
+    renderForm(null, onCancel);
+
+    fireEvent.keyDown(screen.getByLabelText('Agenda Item Name'), { key: 'Escape' });
+    expect(onCancel).toHaveBeenCalled();
+  });
+
+  it('only closes the presenter suggestions on Escape while they are open', async () => {
+    const onCancel = vi.fn();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ suggestions: [{ user: chairUser }] })),
+    );
+    try {
+      renderForm(null, onCancel);
+      const presentersInput = screen.getByLabelText('Presenters');
+      fireEvent.change(presentersInput, { target: { value: 'ali' } });
+      await screen.findByRole('option', { name: /alice/i });
+
+      fireEvent.keyDown(presentersInput, { key: 'Escape' });
+
+      expect(screen.queryByRole('option')).not.toBeInTheDocument();
+      expect(onCancel).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('calls onCancel when Cancel is clicked', () => {

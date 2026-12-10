@@ -7,6 +7,9 @@ import {
   goToLogTab,
   goToHelpTab,
   addAgendaItem,
+  addSession,
+  agendaRows,
+  chooseMenuAction,
   startMeeting,
   advanceAgenda,
   addQueueEntry,
@@ -179,13 +182,34 @@ test.describe('Meeting Flow', () => {
     // Add a session header — should NOT auto-activate (sessions never
     // become the current item).
     await goToAgendaTab(page);
-    await page.getByRole('button', { name: 'New Session' }).click();
-    await page.getByLabel('Session Name').fill('Wrap up');
-    await page.getByLabel('Capacity').fill('30');
-    await page.getByRole('button', { name: 'Create' }).click();
+    await addSession(page, 'Wrap up', 30);
 
     await goToQueueTab(page);
     // Meeting still concluded; no current item picked up from the session.
+    await expect(page.getByText(/Meeting concluded/i)).toBeVisible();
+  });
+
+  test('adding an item before a completed item while concluded does NOT auto-activate it', async ({ page }) => {
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    await addAgendaItem(page, 'First', 'admin');
+    await addAgendaItem(page, 'Second', 'admin');
+    await startMeeting(page);
+    await advanceAgenda(page);
+    await advanceAgenda(page); // conclude the last item
+
+    await goToQueueTab(page);
+    await expect(page.getByText(/Meeting concluded/i)).toBeVisible();
+
+    // Add an item between the two. Making it current would leave the
+    // completed item after it upcoming again.
+    await goToAgendaTab(page);
+    await chooseMenuAction(page, 'Actions for First', 'Add item below');
+    await page.getByLabel('Agenda Item Name').fill('Between');
+    await page.getByRole('button', { name: 'Create' }).click();
+    await expect(agendaRows(page).nth(1)).toContainText('Between');
+
+    await goToQueueTab(page);
     await expect(page.getByText(/Meeting concluded/i)).toBeVisible();
   });
 

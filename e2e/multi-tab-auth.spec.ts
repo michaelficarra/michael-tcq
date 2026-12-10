@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { createMeeting, switchUser, goToAgendaTab } from './helpers.js';
+import { addChair, createMeeting, switchUser, goToAgendaTab } from './helpers.js';
 
 /**
  * Multi-tab session sync (PRD § Authentication):
@@ -67,14 +67,12 @@ test.describe('Multi-tab auth sync (same browser context)', () => {
     await tabA.goto('/');
     const meetingId = await createMeeting(tabB);
 
-    // In tab B, open the New Agenda Item form and partly fill it.
+    // In tab B, open the form for a new agenda item and partly fill it.
     // Add 'bob' as a co-chair so the form is still available to bob after
     // switching users.
     await goToAgendaTab(tabB);
-    await tabB.getByLabel('Add chair').click();
-    await tabB.getByPlaceholder('username').fill('bob');
-    await tabB.getByPlaceholder('username').press('Enter');
-    await tabB.getByRole('button', { name: /New Agenda Item/i }).click();
+    await addChair(tabB, 'bob');
+    await tabB.getByRole('button', { name: 'Add item', exact: true }).click();
     await tabB.getByLabel('Agenda Item Name').fill('In-progress draft');
 
     await tabA.goto('/');

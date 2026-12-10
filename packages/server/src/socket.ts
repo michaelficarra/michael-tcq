@@ -73,6 +73,9 @@ const REMAINING_QUEUE_SNAPSHOT_LIMIT = 100;
 const MEETING_FULL_MESSAGE =
   'This meeting has reached its size limit. Delete agenda items, queue entries, or other content to make room.';
 
+/** Why an agenda item or session wasn't added: another chair deleted the entry it was to follow. */
+const ADDED_AFTER_MISSING_MESSAGE = 'The agenda entry to add after no longer exists';
+
 /**
  * Events that add content to a meeting, and so are refused once it is over
  * its size budget (see `MeetingManager.isOverSizeBudget`). Everything else —
@@ -862,8 +865,11 @@ export function registerSocketHandlers(
 
       // The schema already constrains duration to a positive whole number of
       // minutes; undefined = no estimate.
-      const entry = meetingManager.addAgendaItem(joinedMeetingId, name, presenters, parsed.duration);
-      if (!entry) return;
+      const entry = meetingManager.addAgendaItem(joinedMeetingId, name, presenters, parsed.duration, parsed.afterId);
+      if (!entry) {
+        socket.emit('error', ADDED_AFTER_MISSING_MESSAGE);
+        return;
+      }
 
       // Past-final auto-activation: the manager mutates `current`/`queue`
       // atomically with the add when the meeting was past-final. Detect
@@ -899,6 +905,7 @@ export function registerSocketHandlers(
 
       emitDelta(io, meetingManager, joinedMeetingId, 'agenda:added', {
         entry,
+        afterId: parsed.afterId,
         current: autoActivated ? meetingAfter.current : undefined,
         queue: autoActivated ? meetingAfter.queue : undefined,
         lastAdvancementBy: autoActivated ? chairId : undefined,
@@ -1063,8 +1070,7 @@ export function registerSocketHandlers(
     });
 
     // --- session:add ---
-    // Chair adds a new session header. Appended to the end of the agenda;
-    // the chair reorders it into position via `agenda:reorder`.
+    // Chair adds a new session header, appended or placed by `afterId`.
     socket.on('session:add', (payload) => {
       if (!joinedMeetingId) return;
       if (!meetingManager.isChair(joinedMeetingId, user)) {
@@ -1081,10 +1087,13 @@ export function registerSocketHandlers(
         return;
       }
 
-      const session = meetingManager.addSession(joinedMeetingId, parsed.name, parsed.capacity);
-      if (!session) return;
+      const session = meetingManager.addSession(joinedMeetingId, parsed.name, parsed.capacity, parsed.afterId);
+      if (!session) {
+        socket.emit('error', ADDED_AFTER_MISSING_MESSAGE);
+        return;
+      }
       // Sessions are agenda entries — they share the `agenda:added` channel.
-      emitDelta(io, meetingManager, joinedMeetingId, 'agenda:added', { entry: session });
+      emitDelta(io, meetingManager, joinedMeetingId, 'agenda:added', { entry: session, afterId: parsed.afterId });
     });
 
     // --- session:edit ---

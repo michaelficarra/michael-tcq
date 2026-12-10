@@ -4,7 +4,7 @@ import { isSession, MS_PER_MINUTE } from '@tcq/shared';
 /**
  * One entry in an exported agenda document. Mirrors the flat format the
  * server's file import accepts (see `packages/server/src/parseAgendaImport.ts`),
- * so an exported file round-trips back through "Import from File".
+ * so an exported file round-trips back through "Import from file…".
  */
 export type AgendaExportEntry =
   | { type: 'session'; name: string; capacity: number }

@@ -669,6 +669,35 @@ describe('Socket.IO integration', () => {
       expect(post.current.agendaItemId).toBeUndefined();
       expect(post.current.startedAt).toBeDefined();
     });
+
+    it('inserts after the entry afterId names, and says where in the delta', async () => {
+      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
+      const meeting = ctx.meetingManager.create([owner]);
+      const first = ctx.meetingManager.addAgendaItem(meeting.id, 'First', [owner])!;
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Second', [owner]);
+
+      const client = await joinMeeting(meeting.id);
+      const deltaPromise = waitForEvent<{ entry: { name: string }; afterId?: string | null }>(client, 'agenda:added');
+      client.emit('agenda:add', { name: 'Inserted', presenters: [], afterId: first.id });
+      const delta = await deltaPromise;
+
+      expect(delta.entry.name).toBe('Inserted');
+      expect(delta.afterId).toBe(first.id);
+      expect(ctx.meetingManager.get(meeting.id)!.agenda.map((e) => e.name)).toEqual(['First', 'Inserted', 'Second']);
+    });
+
+    it('refuses an afterId that names no entry', async () => {
+      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
+      const meeting = ctx.meetingManager.create([owner]);
+
+      const client = await joinMeeting(meeting.id);
+      const errorPromise = waitForEvent<string>(client, 'error');
+      client.emit('agenda:add', { name: 'Orphan', presenters: [], afterId: 'no-such-entry' });
+      const error = await errorPromise;
+
+      expect(error).toMatch(/no longer exists/i);
+      expect(ctx.meetingManager.get(meeting.id)!.agenda).toHaveLength(0);
+    });
   });
 
   describe('agenda:delete', () => {
@@ -850,6 +879,33 @@ describe('Socket.IO integration', () => {
       const error = await errorPromise;
 
       expect(error).toMatch(/only chairs/i);
+      expect(ctx.meetingManager.get(meeting.id)!.agenda).toHaveLength(0);
+    });
+
+    it('inserts at the start when afterId is null, and says so in the delta', async () => {
+      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
+      const meeting = ctx.meetingManager.create([owner]);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Item', [owner]);
+
+      const client = await joinMeeting(meeting.id);
+      const deltaPromise = waitForEvent<{ entry: { name: string }; afterId?: string | null }>(client, 'agenda:added');
+      client.emit('session:add', { name: 'Morning', capacity: 90, afterId: null });
+      const delta = await deltaPromise;
+
+      expect(delta.afterId).toBeNull();
+      expect(ctx.meetingManager.get(meeting.id)!.agenda.map((e) => e.name)).toEqual(['Morning', 'Item']);
+    });
+
+    it('refuses an afterId that names no entry', async () => {
+      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
+      const meeting = ctx.meetingManager.create([owner]);
+
+      const client = await joinMeeting(meeting.id);
+      const errorPromise = waitForEvent<string>(client, 'error');
+      client.emit('session:add', { name: 'Morning', capacity: 90, afterId: 'no-such-entry' });
+      const error = await errorPromise;
+
+      expect(error).toMatch(/no longer exists/i);
       expect(ctx.meetingManager.get(meeting.id)!.agenda).toHaveLength(0);
     });
   });
@@ -4391,6 +4447,28 @@ describe('Socket.IO integration', () => {
         driver.emit('queue:next', { currentSpeakerEntryId }, () => {});
       });
       expect(surrogate.state!.current.speaker?.supporters).toEqual([userKey(owner)]);
+    });
+
+    // Kept apart from the sequence below, which already sends close to the
+    // per-user event rate limit's worth of events from its one driver.
+    it('surrogate state matches server state through positioned agenda adds', async () => {
+      const meeting = ctx.meetingManager.create([owner]);
+      const first = ctx.meetingManager.addAgendaItem(meeting.id, 'First', [])!;
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Second', []);
+      const driver = await joinMeeting(meeting.id);
+      const observerSocket = makeClient();
+      await new Promise<void>((r) => observerSocket.on('connect', r));
+      const surrogate = createClientSurrogate(observerSocket);
+      observerSocket.emit('join', meeting.id);
+      await surrogate.waitForVersion(ctx.meetingManager.get(meeting.id)!.operational.version);
+
+      await runStep('agenda:added (item at the start)', driver, surrogate, meeting.id, () => {
+        driver.emit('agenda:add', { name: 'Zeroth', presenters: [], afterId: null });
+      });
+      await runStep('agenda:added (session after an item)', driver, surrogate, meeting.id, () => {
+        driver.emit('session:add', { name: 'Afternoon Session', capacity: 30, afterId: first.id });
+      });
+      expect(surrogate.state!.agenda.map((e) => e.name)).toEqual(['Zeroth', 'First', 'Afternoon Session', 'Second']);
     });
 
     it('surrogate state matches server state byte-for-byte after every mutation type', async () => {

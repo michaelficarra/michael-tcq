@@ -294,7 +294,10 @@ function SingleCombobox(props: SingleProps) {
       }
     } else if (e.key === 'Escape') {
       // Close the suggestion dropdown and bubble cancel to the parent in one
-      // press — matches the "Escape dismisses" pattern across the app.
+      // press — matches the "Escape dismisses" pattern across the app. A
+      // press that closes the dropdown is marked handled, so it doesn't also
+      // close a dialog around the input.
+      if (open) e.preventDefault();
       setOpen(false);
       onCancel?.();
     }
@@ -445,7 +448,10 @@ function MultiCombobox(props: MultiProps) {
     } else if (e.key === 'Backspace' && draft === '' && values.length > 0) {
       // Delete the last token when backspacing into an empty input.
       removeAt(values.length - 1);
-    } else if (e.key === 'Escape') {
+    } else if (e.key === 'Escape' && open) {
+      // Marked handled so that closing the dropdown doesn't also cancel the
+      // form or dialog around the input; the next Escape does that.
+      e.preventDefault();
       setOpen(false);
     }
   }

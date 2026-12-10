@@ -186,11 +186,6 @@ export function PremiumUsersPanel({ refreshTick }: { refreshTick: number }) {
           // grows beyond that, swap in a virtualised renderer.
           <ul aria-label="Premium users" className="flex flex-wrap gap-2 max-h-64 overflow-y-auto">
             {entries.map(({ ref, user }) => (
-              // Pill styling intentionally matches the chair-list pill in
-              // `AgendaPanel.tsx` (ChairsSection) — same rounded shape,
-              // background, and remove-icon affordance, so admin users see
-              // a single consistent "removable user pill" look across
-              // the app.
               <li
                 key={ref}
                 className="inline-flex items-center gap-1 bg-stone-200 dark:bg-stone-700 rounded-full pl-1 py-1 pr-1"

@@ -39,6 +39,7 @@ import { formatClockTime, formatDayHeading, formatFullTimestamp, useNow } from '
 import { CountUpTimer } from './CountUpTimer.js';
 import { EomPill } from './EomPill.js';
 import { EomSupport } from './EomSupport.js';
+import { ExportButton } from './ExportButton.js';
 import { ENTRY_TYPE_STYLES } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { LocalisedText } from './LocalisedText.js';
@@ -586,7 +587,7 @@ function Minutes({ meeting, log }: { meeting: MeetingState; log: LogEntry[] }) {
     <>
       <div className="mb-4 flex items-center justify-between gap-4">
         {days.length > 0 ? <DayHeading date={days[0].date} /> : <span />}
-        <button
+        <ExportButton
           onClick={() =>
             downloadFile(
               serialiseLog(meeting, log),
@@ -594,11 +595,7 @@ function Minutes({ meeting, log }: { meeting: MeetingState; log: LogEntry[] }) {
               'text/markdown',
             )
           }
-          className="shrink-0 text-xs border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5
-                     text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer presentation-hidden"
-        >
-          Export
-        </button>
+        />
       </div>
 
       {days.map((day, i) => (

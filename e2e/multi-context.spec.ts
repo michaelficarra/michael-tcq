@@ -14,7 +14,9 @@
 import { expect, test } from '@playwright/test';
 import {
   addAgendaItem,
+  addChair,
   addQueueEntry,
+  chooseMenuAction,
   createMeeting,
   goToAgendaTab,
   goToQueueTab,
@@ -324,30 +326,26 @@ test.describe('prologue conflict banner', () => {
     await goToAgendaTab(page);
 
     // First populate the section so the test can edit (not add-new).
-    const placeholder = page.getByRole('button', { name: 'Add an agenda prologue' });
-    await placeholder.click();
+    await page.getByRole('button', { name: 'Add prologue' }).click();
     await page.getByRole('textbox', { name: 'Agenda prologue' }).fill('Original');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Original')).toBeVisible();
 
     // Open a second chair context. The default mock user "admin" is the
     // sole chair on this meeting, so we add a new chair "bob" first.
-    await page.getByLabel('Add chair').click();
-    await page.getByPlaceholder('username').fill('bob');
-    await page.getByPlaceholder('username').press('Enter');
-    await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toContainText('bob');
+    await addChair(page, 'bob');
 
     const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
     try {
       // Chair A (admin) opens the prologue editor.
-      await page.getByRole('button', { name: 'Edit prologue' }).click();
+      await chooseMenuAction(page, 'Prologue actions', 'Edit');
       const editor = page.getByRole('textbox', { name: 'Agenda prologue' });
       await expect(editor).toBeVisible();
       await editor.fill('My edits in progress');
 
       // Chair B (bob) saves a different prologue in the second context.
       await goToAgendaTab(second.page);
-      await second.page.getByRole('button', { name: 'Edit prologue' }).click();
+      await chooseMenuAction(second.page, 'Prologue actions', 'Edit');
       await second.page.getByRole('textbox', { name: 'Agenda prologue' }).fill("Bob's overwrite");
       await second.page.getByRole('button', { name: 'Save', exact: true }).click();
 

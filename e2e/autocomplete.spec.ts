@@ -15,7 +15,7 @@ test.describe('Username autocomplete', () => {
     await createMeeting(page);
     await goToAgendaTab(page);
 
-    await page.getByRole('button', { name: /New Agenda Item/i }).click();
+    await page.getByRole('button', { name: 'Add item', exact: true }).click();
 
     const presenters = page.getByLabel('Presenters');
     // Type a substring that should match at least one TC39 seed user.
@@ -43,7 +43,7 @@ test.describe('Username autocomplete', () => {
     await createMeeting(page);
     await goToAgendaTab(page);
 
-    await page.getByRole('button', { name: /New Agenda Item/i }).click();
+    await page.getByRole('button', { name: 'Add item', exact: true }).click();
 
     const presenters = page.getByLabel('Presenters');
     await presenters.fill('mich');
@@ -69,7 +69,7 @@ test.describe('Username autocomplete', () => {
     await createMeeting(page);
     await goToAgendaTab(page);
 
-    await page.getByRole('button', { name: /New Agenda Item/i }).click();
+    await page.getByRole('button', { name: 'Add item', exact: true }).click();
 
     const presenters = page.getByLabel('Presenters');
     // A name guaranteed not to match the seed list.

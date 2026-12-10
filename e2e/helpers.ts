@@ -121,10 +121,10 @@ export async function goToHelpTab(page: Page) {
  * would otherwise silently block submission.
  */
 export async function addAgendaItem(page: Page, name: string, presenters?: string | string[], estimate?: number) {
-  // Open the form. Playwright's click auto-waits for the button to be actionable,
-  // so this handles the race where the meeting state hasn't finished syncing yet
-  // when the helper is called.
-  await page.getByRole('button', { name: /New Agenda Item/i }).click();
+  // Open the form, at the end of the agenda. Playwright's click auto-waits for
+  // the button to be actionable, so this handles the race where the meeting
+  // state hasn't finished syncing yet when the helper is called.
+  await page.getByRole('button', { name: 'Add item', exact: true }).click();
 
   // Fill in the form
   await page.getByLabel('Agenda Item Name').fill(name);
@@ -142,8 +142,8 @@ export async function addAgendaItem(page: Page, name: string, presenters?: strin
   }
 
   // Wait for the new item to appear in the list by counting the chair-only
-  // per-row "Edit …" buttons (addAgendaItem is chair-only), which sidesteps
-  // two ambiguity pitfalls of a `li`-based check:
+  // per-row "Actions for …" menu buttons (addAgendaItem is chair-only), which
+  // sidesteps two ambiguity pitfalls of a `li`-based check:
   //   - The auto-inserted `<li aria-label="Overflow">` subheader appears
   //     once a session's run exceeds capacity, throwing off `li` counts.
   //   - `hasText: name` matches substrings (e.g. `'A'` matches `'Agenda'`
@@ -151,12 +151,70 @@ export async function addAgendaItem(page: Page, name: string, presenters?: strin
   // The button's name can't be matched directly: it repeats the item name
   // as plain text, with markdown stripped and date-times localised.
   const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
-  const editButtons = agendaPanel.getByRole('button', { name: /^Edit / });
-  const before = await editButtons.count();
+  const menuButtons = agendaPanel.getByRole('button', { name: /^Actions for / });
+  const before = await menuButtons.count();
 
   await page.getByRole('button', { name: 'Create' }).click();
 
-  await expect(editButtons).toHaveCount(before + 1);
+  await expect(menuButtons).toHaveCount(before + 1);
+}
+
+/**
+ * Add a session at the end of the agenda (must be on the Agenda tab as a
+ * chair), waiting for its header to appear.
+ */
+export async function addSession(page: Page, name: string, capacity: number) {
+  // Counted rather than found by name, as in `addAgendaItem`.
+  const menuButtons = page
+    .getByRole('tabpanel', { name: 'Agenda' })
+    .getByRole('button', { name: /^Actions for session / });
+  const before = await menuButtons.count();
+  await chooseMenuAction(page, 'More ways to add', 'Add session');
+  await page.getByLabel('Session Name').fill(name);
+  await page.getByLabel('Capacity', { exact: true }).fill(String(capacity));
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(menuButtons).toHaveCount(before + 1);
+}
+
+/**
+ * Choose `action` from the menu that the button labelled `menuLabel` opens:
+ * an agenda row's "Actions for …" menu, or the one beside Add item. A
+ * row's menu button shows only while the row is hovered or focused, which
+ * clicking it does.
+ */
+export async function chooseMenuAction(page: Page, menuLabel: string, action: string) {
+  await page.getByRole('button', { name: menuLabel, exact: true }).click();
+  await page.getByRole('menuitem', { name: action, exact: true }).click();
+}
+
+/** The agenda list's rows: items, session headers, and overflow dividers. */
+export function agendaRows(page: Page): Locator {
+  return page.getByRole('list', { name: 'Agenda items' }).locator(':scope > li');
+}
+
+/**
+ * Open the Manage chairs dialog (must be on the Agenda tab as a chair or
+ * admin), returning it.
+ */
+export async function openManageChairs(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'Manage chairs' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Chairs' });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/**
+ * Add `username` as a chair through the Manage chairs dialog, waiting for
+ * them to be listed, then close the dialog.
+ */
+export async function addChair(page: Page, username: string) {
+  const dialog = await openManageChairs(page);
+  const input = dialog.getByLabel('New chair username');
+  await input.fill(username);
+  await input.press('Enter');
+  await expect(dialog.getByRole('button', { name: `Remove chair ${username}` })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(dialog).not.toBeVisible();
 }
 
 /** Start the meeting (clicks Start Meeting on the Queue tab). */

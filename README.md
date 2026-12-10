@@ -26,11 +26,12 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 ### Agenda and meeting structure
 
 - **Agenda import / export** — chairs can import an agenda from a URL to a markdown document (e.g. a TC39 meeting agenda on GitHub) or from a local `.json` file, and export the current agenda back out to a `.json` file. Imports append to the existing agenda. URL import can optionally slot items into sessions that still have capacity; file import always appends in source order. The markdown parser extracts items from both numbered lists and markdown tables, preserving markdown formatting in item names. Export produces the same flat JSON format the file import accepts, so an exported agenda re-imports cleanly.
-- **Sessions** — chairs can interleave named session headers (with a capacity in minutes) among agenda items. Each session visually groups the contiguous run of items that follow it and shows used / remaining capacity, flipping to an "overflow" indicator when the run exceeds its budget.
-- **Editable chair list** — chairs can edit the list of chairs from the Agenda tab during a meeting, adding or removing others (but not themselves).
+- **Sessions** — chairs can interleave named session headers (with a capacity in minutes) among agenda items. Each session visually groups the contiguous run of items that follow it, says tersely how much of its capacity remains ("40m remaining of 1h 30m", or "1h 15m over 2h" in red) or, once it's past, how long it took, and draws the items that fit as a bar with a piece per item, ending in striped red where the first item that doesn't fit begins.
+- **Adding in place** — chairs add items and sessions below any row from its ⋯ menu, and at the end from the **Add item** button below the agenda; either way, the new entry's form opens right where it will go. The same menus edit, move, and delete rows, so everyday agenda work needs neither scrolling nor dragging.
+- **Editable chair list** — chairs can edit the list of chairs from the Agenda tab during a meeting, adding or removing others (but not themselves), in a dialog opened beside the chairs' avatars.
 - **Agenda item conclusions** — when advancing past an agenda item, chairs are prompted to record a free-form conclusion describing what was decided. Conclusions are saved on the item, snapshotted into the meeting log, and shown under past items in the agenda list. Revisiting a previously-concluded item pre-populates the dialogue with the saved conclusion so it can be edited or replaced.
 - **Agenda prologue and epilogue** — chairs can attach free-form, sanitised-markdown sections above and below the agenda list for welcome notes, links, action items, or post-meeting reminders.
-- **Agenda file format (JSON)** — used by both **Import from File** and **Export to File** on the Agenda tab. The document is a flat, top-level JSON array of entries that mirrors the flat agenda data model. Each entry is a `session` (with a `capacity` in minutes) or a `topic` (with optional `presenters` names and a `duration` in minutes, fractional for completed items so an export re-imports exactly); every entry needs a `name`. There are no field aliases and no nesting — unknown fields are rejected.
+- **Agenda file format (JSON)** — used by both **Import from file…** and **Export** on the Agenda tab. The document is a flat, top-level JSON array of entries that mirrors the flat agenda data model. Each entry is a `session` (with a `capacity` in minutes) or a `topic` (with optional `presenters` names and a `duration` in minutes, fractional for completed items so an export re-imports exactly); every entry needs a `name`. There are no field aliases and no nesting — unknown fields are rejected.
 
   ```json
   [
@@ -109,12 +110,12 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 </figure>
 
 <figure>
-<figcaption>The agenda tab with chairs, numbered items, and drag-to-reorder.</figcaption>
+<figcaption>The agenda tab with the chairs' avatars, numbered items, and drag-to-reorder.</figcaption>
 <img src="docs/screenshots/agenda.png" alt="Agenda tab">
 </figure>
 
 <figure>
-<figcaption>Sessions group a contiguous run of agenda items by capacity. Each session header shows capacity, used, and remaining (or overflow when the run exceeds its budget).</figcaption>
+<figcaption>Sessions group a contiguous run of agenda items by capacity. Each session header says how much of its capacity remains, or how far over it the run goes, above a bar with a piece per item.</figcaption>
 <img src="docs/screenshots/sessions.png" alt="Agenda with sessions">
 </figure>
 
