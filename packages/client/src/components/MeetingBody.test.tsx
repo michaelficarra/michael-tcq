@@ -1,0 +1,251 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
+import type { MeetingState, PollRequest, QueueEntryType, User } from '@tcq/shared';
+import { asUserKey } from '@tcq/shared';
+import { MeetingBody } from './MeetingBody.js';
+import { PreferencesProvider } from '../contexts/PreferencesContext.js';
+import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
+import { TABS, TAB_LABELS, type Tab } from '../lib/meetingTabs.js';
+import { makeMeeting as buildMeeting, makePoll, RUNNING_CURRENT } from '../test/makeMeeting.js';
+import { matchPhone } from '../test/matchPhone.js';
+import { createMockSocket } from '../test/mockSocket.js';
+import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
+
+const chairUser: User = {
+  provider: 'github',
+  accountId: 'alice',
+  handle: 'alice',
+  name: 'Alice',
+  organisation: 'ACME',
+  avatarUrl: 'https://github.com/alice.png?size=80',
+};
+
+const otherUser: User = {
+  provider: 'github',
+  accountId: 'bob',
+  handle: 'bob',
+  name: 'Bob',
+  organisation: 'Corp',
+  avatarUrl: 'https://github.com/bob.png?size=80',
+};
+
+/** A meeting under way on the first of 2 agenda items, with an entry of Bob's queued. */
+function makeMeeting(overrides?: Partial<MeetingState>): MeetingState {
+  return buildMeeting(
+    {
+      agenda: [
+        { kind: 'item', id: 'item-1', name: 'First', presenterIds: ['github:alice'] },
+        { kind: 'item', id: 'item-2', name: 'Second', presenterIds: ['github:alice'] },
+      ],
+      current: RUNNING_CURRENT,
+      queue: {
+        entries: { q1: { id: 'q1', type: 'topic', topic: 'Bob’s point', userId: 'github:bob' } },
+        orderedIds: ['q1'],
+        closed: false,
+      },
+      ...overrides,
+    },
+    { users: { 'github:alice': chairUser, 'github:bob': otherUser }, chairIds: ['github:alice'] },
+  );
+}
+
+/** A running poll with 2 options. */
+const poll = makePoll({
+  options: [
+    { id: 'yes', emoji: '👍', label: 'Yes' },
+    { id: 'no', emoji: '👎', label: 'No' },
+  ],
+  startChairId: asUserKey('github:alice'),
+});
+
+/** A pending poll request of Carol's, which arriving changes the Queue tab's layout. */
+const carolsRequest: PollRequest = {
+  id: 'r1',
+  requesterId: asUserKey('github:carol'),
+  topic: 'Temp check',
+  multiSelect: true,
+  options: [
+    { id: 'a', emoji: '👍', label: 'Yes' },
+    { id: 'b', emoji: '👎', label: 'No' },
+  ],
+  requestedAt: '2026-01-01T00:00:00.000Z',
+};
+
+interface BodyProps {
+  /** The tab open at first, which the body may switch as the page would. */
+  tab: Tab;
+  presenting?: boolean;
+  onAddEntry?: (type: QueueEntryType) => void;
+}
+
+/** The meeting's tabs and footer, holding the open tab as the meeting page does. */
+function Body({ tab, presenting = false, onAddEntry = () => {} }: BodyProps) {
+  const [activeTab, setActiveTab] = useState(tab);
+  return (
+    <MeetingBody
+      activeTab={activeTab}
+      onTabChange={setActiveTab}
+      presenting={presenting}
+      autoEditEntryId={null}
+      onAddEntry={onAddEntry}
+      onSavedTopic={() => {}}
+      onAutoEditConsumed={() => {}}
+    />
+  );
+}
+
+/** `meeting` as `user` sees it, as an element that `rerender` can update. */
+function scene(
+  meeting: MeetingState,
+  { user = chairUser, socket = null, ...body }: BodyProps & { user?: User; socket?: TypedSocket | null },
+) {
+  return (
+    <TestMeetingProvider meeting={meeting} user={user}>
+      <PreferencesProvider>
+        <SocketContext value={socket}>
+          <Body {...body} />
+        </SocketContext>
+      </PreferencesProvider>
+    </TestMeetingProvider>
+  );
+}
+
+/** The tab on show: role queries leave out the hidden ones. */
+const openTab = () => screen.getByRole('tabpanel');
+const entryButtons = () => screen.getByRole('group', { name: 'Queue entry types' });
+const chairDock = () => screen.getByRole('region', { name: 'Chair controls' });
+const follows = (earlier: Element, later: Element) =>
+  Boolean(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('MeetingBody footer', () => {
+  it.each(TABS)('gives a chair the entry buttons, then the chair dock, below the %s tab', (tab) => {
+    render(scene(makeMeeting(), { tab }));
+    expect(openTab()).toHaveAccessibleName(TAB_LABELS[tab]);
+    expect(follows(openTab(), entryButtons())).toBe(true);
+    expect(follows(entryButtons(), chairDock())).toBe(true);
+  });
+
+  it.each(TABS)('gives a participant the entry buttons, without the chair dock, below the %s tab', (tab) => {
+    render(scene(makeMeeting(), { tab, user: otherUser }));
+    expect(follows(openTab(), entryButtons())).toBe(true);
+    expect(screen.queryByRole('region', { name: 'Chair controls' })).not.toBeInTheDocument();
+  });
+
+  it.each(TABS)('leaves the entry buttons and the chair dock out of presentation mode on the %s tab', (tab) => {
+    render(scene(makeMeeting(), { tab, presenting: true }));
+    expect(screen.queryByRole('group', { name: 'Queue entry types' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Chair controls' })).not.toBeInTheDocument();
+  });
+
+  it('adds an entry from another tab, leaving it to the page to show the Queue tab', () => {
+    const onAddEntry = vi.fn();
+    render(scene(makeMeeting(), { tab: 'log', user: otherUser, onAddEntry }));
+    fireEvent.click(within(entryButtons()).getByRole('button', { name: 'New Topic' }));
+    expect(onAddEntry).toHaveBeenCalledWith('topic');
+  });
+
+  it('calls the next speaker from the Agenda tab without leaving it', () => {
+    const harness = createMockSocket();
+    render(scene(makeMeeting(), { tab: 'agenda', socket: harness.socket }));
+
+    fireEvent.click(within(chairDock()).getByRole('button', { name: 'Next Speaker' }));
+    expect(harness.emitted.map((e) => e.event)).toContain('queue:next');
+    expect(openTab()).toHaveAccessibleName('Agenda');
+  });
+
+  it('confirms the next agenda item over the Log tab, without leaving it', () => {
+    const { container } = render(scene(makeMeeting(), { tab: 'log' }));
+
+    fireEvent.click(within(chairDock()).getByRole('button', { name: 'Next Agenda Item' }));
+    expect(container.querySelector('dialog[aria-label="Confirm agenda advancement"]')).toHaveAttribute('open');
+    expect(openTab()).toHaveAccessibleName('Log');
+  });
+
+  it('opens Create Poll over the Agenda tab, without leaving it', async () => {
+    render(scene(makeMeeting(), { tab: 'agenda' }));
+
+    fireEvent.click(within(chairDock()).getByRole('button', { name: 'Create Poll' }));
+    expect(await screen.findByRole('heading', { name: 'Create Poll' })).toHaveFocus();
+    expect(openTab()).toHaveAccessibleName('Agenda');
+  });
+
+  it('opens the Queue tab for Restore Queue, with its paste box focused', () => {
+    render(scene(makeMeeting(), { tab: 'agenda' }));
+
+    fireEvent.click(within(chairDock()).getByRole('button', { name: 'Queue: open' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Restore Queue' }));
+    expect(openTab()).toHaveAccessibleName('Queue');
+    expect(screen.getByLabelText(/Paste queue items/)).toHaveFocus();
+  });
+});
+
+describe('MeetingBody running poll', () => {
+  let restorePhone: (() => void) | undefined;
+  afterEach(() => {
+    restorePhone?.();
+    restorePhone = undefined;
+  });
+
+  const pollDialog = (container: HTMLElement) =>
+    container.querySelector<HTMLDialogElement>('dialog[aria-label="Active poll"]')!;
+
+  it.each(TABS)('opens over the %s tab as it starts', (tab) => {
+    const { container } = render(scene(makeMeeting({ poll }), { tab, user: otherUser }));
+    expect(pollDialog(container).open).toBe(true);
+    expect(openTab()).toHaveAccessibleName(TAB_LABELS[tab]);
+  });
+
+  it('on a phone, comes back from the bar below another tab once hidden', () => {
+    restorePhone = matchPhone(true);
+    const { container } = render(scene(makeMeeting({ poll }), { tab: 'log', user: otherUser }));
+    const dialog = pollDialog(container);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hide' }));
+    expect(dialog.open).toBe(false);
+    const bar = screen.getByRole('region', { name: 'Poll' });
+    expect(follows(openTab(), bar)).toBe(true);
+
+    fireEvent.click(within(bar).getByRole('button', { name: 'Vote' }));
+    expect(dialog.open).toBe(true);
+    expect(openTab()).toHaveAccessibleName('Log');
+  });
+});
+
+describe('MeetingBody interaction lock', () => {
+  it('holds the footer while poll requests shift the open Queue tab', () => {
+    vi.useFakeTimers();
+    const onAddEntry = vi.fn();
+    const { rerender } = render(scene(makeMeeting(), { tab: 'queue', onAddEntry }));
+    rerender(scene(makeMeeting({ pollRequests: [carolsRequest] }), { tab: 'queue', onAddEntry }));
+
+    const topic = within(entryButtons()).getByRole('button', { name: 'New Topic' });
+    expect(topic.closest('[data-interaction-locked]')).not.toBeNull();
+    expect(chairDock().closest('[data-interaction-locked]')).not.toBeNull();
+    fireEvent.click(topic);
+    expect(onAddEntry).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(topic.closest('[data-interaction-locked]')).toBeNull();
+    fireEvent.click(topic);
+    expect(onAddEntry).toHaveBeenCalledWith('topic');
+  });
+
+  it('leaves the footer alone on another tab, where nothing shifts', () => {
+    vi.useFakeTimers();
+    const onAddEntry = vi.fn();
+    const { rerender } = render(scene(makeMeeting(), { tab: 'agenda', onAddEntry }));
+    rerender(scene(makeMeeting({ pollRequests: [carolsRequest] }), { tab: 'agenda', onAddEntry }));
+
+    const topic = within(entryButtons()).getByRole('button', { name: 'New Topic' });
+    expect(topic.closest('[data-interaction-locked]')).toBeNull();
+    fireEvent.click(topic);
+    expect(onAddEntry).toHaveBeenCalledWith('topic');
+  });
+});

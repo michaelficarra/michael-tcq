@@ -12,8 +12,10 @@
 // Viewed as `bakkot`, a chair whose short name leaves the nav room for the
 // meeting's title, but seeded as `michaelficarra`, as every event as
 // `bakkot`, who seeds most other scripts' meetings back to back, brings
-// later scripts closer to the server's per-user rate limit. Height ~690
-// fits the chairs, the 7 agenda items, and the open form.
+// later scripts closer to the server's per-user rate limit. Height ~795
+// fits the chairs, the 7 agenda items, and the open form, above the
+// footer of entry buttons and chair dock that runs below every tab.
+// Before the meeting starts, the entry buttons give way to a notice.
 
 import { getUrls, runScreenshot } from './lib.mjs';
 import { populate } from './seed.mjs';
@@ -36,7 +38,7 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
 });
 
 try {
-  await runScreenshot('agenda', { viewport: { width: 800, height: 690 } }, async ({ page, switchUser }) => {
+  await runScreenshot('agenda', { viewport: { width: 800, height: 795 } }, async ({ page, switchUser }) => {
     await page.goto(`${clientUrl}/`);
     await switchUser('bakkot');
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#agenda`);
@@ -51,9 +53,9 @@ try {
     await page.getByLabel('Estimate', { exact: true }).fill('20');
     // Filled last, so the form is left as it opens: with its name focused.
     await page.getByLabel('Agenda Item Name').fill('Pattern matching: continuation');
-    // Park the pointer in the empty margin, where it reveals no row's ⋯
-    // button.
-    await page.mouse.move(795, 685);
+    // Park the pointer in the empty margin beside the rows, where it
+    // reveals no row's ⋯ button.
+    await page.mouse.move(795, 300);
   });
 } finally {
   await chairSocket.close();

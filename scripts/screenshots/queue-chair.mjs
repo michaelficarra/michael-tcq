@@ -4,16 +4,17 @@
 // and who is up next), a participant's poll request waiting for a chair
 // below it, the speaker queue with chair controls (drag handles, an
 // actions menu on every entry), a populated queue with priority-ordered
-// entries, and the chair dock along the bottom (Next Speaker and its
-// preview, the agenda step, Create Poll, and the Queue menu).
+// entries, and, along the bottom, the entry buttons above the chair dock
+// (Next Speaker and its preview, the agenda step, Create Poll, and the
+// Queue menu).
 //
 // The browser's clock is set 12 minutes into the item, so its timers and
 // progress bar read as a meeting under way rather than one a second old.
 //
 // Viewed as `bakkot`, who is a chair on this meeting — switching off
 // the default `admin` mock user so the nav avatar shows a real
-// identity. Height ~990 fits the now card, the poll request, the
-// speaker-controls toolbar, and every entry in the queue above the dock.
+// identity. Height ~990 fits the now card, the poll request, and every
+// entry in the queue above the entry buttons and the dock.
 
 import { getUrls, runScreenshot } from './lib.mjs';
 import { populate } from './seed.mjs';

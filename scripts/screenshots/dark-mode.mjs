@@ -8,8 +8,8 @@
 //
 // The theme is set via an addInitScript before the first navigation
 // so the dark class is applied on the very first paint — no flash of
-// light mode to race against. Height ~690 fits the now card, speaker
-// controls, and the queue snugly.
+// light mode to race against. Height ~690 fits the now card and the head
+// of the queue above the footer of entry buttons and chair dock.
 
 import { getUrls, runScreenshot } from './lib.mjs';
 import { populate } from './seed.mjs';

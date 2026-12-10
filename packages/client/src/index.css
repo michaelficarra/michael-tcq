@@ -732,8 +732,8 @@ abbr {
  * `allow-discrete` for a layered exit as `.tcq-dialog`.
  *
  * Anchored bottom-right, above whichever bars run along the bottom of the
- * screen: the Queue tab's footer (the chair dock and, on a phone, the poll's
- * bar and the entry buttons) and the phone layout's bottom tab bar. Each
+ * screen: the meeting's footer (the entry buttons, the chair dock, and, on a
+ * phone, the poll's bar) and the phone layout's bottom tab bar. Each
  * publishes its height while it is showing, as `--tcq-dock-height` and
  * `--tcq-tab-bar-height` (see usePublishedHeight). Each toast is translated
  * up by `--toast-offset` (set inline from JS-measured heights) to stack the
@@ -836,9 +836,10 @@ abbr {
 /*
  * Queue tab interaction lock: while `data-interaction-locked` is set (a
  * brief cooldown after the layout changed by someone else's hand), every
- * interactive element on the panel is greyed out and non-interactive.
- * Activation is blocked in JS (see QueuePanel); this is the visual half.
- * Open dialogs are exempt — they sit in the top layer and don't move.
+ * interactive element on the Queue tab and in the meeting's footer is greyed
+ * out and non-interactive. Activation is blocked in JS (see
+ * useInteractionLock); this is the visual half. Open dialogs are exempt —
+ * they sit in the top layer and don't move.
  */
 [data-interaction-locked]
   :is(button, a[href], [role='button'], select, summary, input[type='checkbox'], input[type='radio']):not(dialog *) {

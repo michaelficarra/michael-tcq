@@ -104,7 +104,12 @@ export async function switchUser(page: Page, username: string) {
  * directly and is not subject to that timing.
  */
 async function switchToTab(page: Page, name: string) {
-  await page.getByRole('tab', { name }).click();
+  const tab = page.getByRole('tab', { name });
+  // On a phone, the tab bar stows away once a tab has scrolled down, as a
+  // test's clicks and `scrollIntoViewIfNeeded` calls can make it do. Focus
+  // brings it back, as it would for a keyboard user.
+  if ((await page.locator('[data-stowed]').count()) > 0) await tab.focus();
+  await tab.click();
   await expect(page.locator('[role="tab"]').filter({ hasText: name })).toHaveAttribute('aria-selected', 'true');
 }
 
@@ -290,7 +295,7 @@ export async function addChair(page: Page, username: string) {
   await expect(dialog).not.toBeVisible();
 }
 
-/** Start the meeting (clicks Start Meeting on the Queue tab). */
+/** Start the meeting from the Queue tab, whose now card says when it has started. */
 export async function startMeeting(page: Page) {
   await goToQueueTab(page);
   await page.getByRole('button', { name: 'Start Meeting' }).click();
@@ -299,10 +304,10 @@ export async function startMeeting(page: Page) {
 }
 
 /**
- * Advance past the current agenda item via the "Next Agenda Item" button.
- * Always opens the confirmation dialog (so the chair can record a
- * conclusion); this helper fills the conclusion if one is provided and
- * then confirms. Caller must already be on the Queue tab.
+ * Advance past the current agenda item via the "Next Agenda Item" button,
+ * from whichever tab is open. Always opens the confirmation dialog (so the
+ * chair can record a conclusion); this helper fills the conclusion if one is
+ * provided and then confirms.
  */
 export async function advanceAgenda(page: Page, conclusion?: string) {
   // On the last item the button is relabelled "Conclude meeting"; either
@@ -358,22 +363,24 @@ export async function addQueueEntry(
   }
 }
 
-/** The chair dock, where every chair action on the Queue tab lives. */
+/** The chair dock, where every chair action lives, along the bottom of every tab. */
 export function chairDock(page: Page): Locator {
   return page.getByRole('region', { name: 'Chair controls' });
 }
 
 /**
- * Take a chair action that the dock shows as a button of its own on wider
- * screens and, on a phone, holds in its ⋯ menu, Chair actions.
+ * Take a chair action that the dock shows as a button of its own where there
+ * is room and otherwise, as on a phone, holds in its ⋯ menu, Chair actions.
  */
 export async function chooseChairAction(page: Page, name: 'Next Agenda Item' | 'Conclude meeting' | 'Create Poll') {
+  const button = chairDock(page).getByRole('button', { name });
   const chairActions = chairDock(page).getByRole('button', { name: /^Chair actions/ });
-  if (await chairActions.isVisible()) {
+  await expect(button.or(chairActions).first()).toBeVisible();
+  if (await button.isVisible()) {
+    await button.click();
+  } else {
     await chairActions.click();
     await page.getByRole('menu', { name: 'Chair actions' }).getByRole('menuitem', { name }).click();
-  } else {
-    await chairDock(page).getByRole('button', { name }).click();
   }
 }
 

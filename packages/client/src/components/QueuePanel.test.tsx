@@ -8,6 +8,7 @@ import type {
   MeetingQueueState,
   MeetingState,
   QueueEntry,
+  QueueEntryType,
   User,
   UserKey,
 } from '@tcq/shared';
@@ -19,7 +20,7 @@ import {
   MAX_QUEUE_TOPIC_LENGTH,
   MAX_SOCKET_MESSAGE_BYTES,
 } from '@tcq/shared';
-import { QueuePanel } from './QueuePanel.js';
+import { MeetingBody } from './MeetingBody.js';
 import { formatLocalDateTime } from '../lib/timeFormat.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
@@ -81,25 +82,56 @@ function makeMeeting(overrides?: Partial<MeetingState>): MeetingState {
 /** An agenda with an item to start on, which a meeting needs before it can start. */
 const STARTABLE_AGENDA: MeetingState['agenda'] = [{ kind: 'item', id: 'item-1', name: 'Opening', presenterIds: [] }];
 
-/** The QueuePanel with meeting context and optional socket, for `render` or `rerender`. */
+/**
+ * The Queue tab as the meeting page lays it out: the panel, the footer below
+ * it with the entry buttons and the chair dock, and the dialogs the two share
+ * (see MeetingBody).
+ */
+function QueueTab({
+  autoEditEntryId = null,
+  onAddEntry = () => {},
+  presenting = false,
+}: {
+  autoEditEntryId?: string | null;
+  onAddEntry?: (type: QueueEntryType) => void;
+  presenting?: boolean;
+}) {
+  return (
+    <MeetingBody
+      activeTab="queue"
+      onTabChange={() => {}}
+      presenting={presenting}
+      autoEditEntryId={autoEditEntryId}
+      onAddEntry={onAddEntry}
+      onSavedTopic={() => {}}
+      onAutoEditConsumed={() => {}}
+    />
+  );
+}
+
+/**
+ * A socket whose emits go to `emit`. The meeting's other tabs, rendered
+ * hidden beside the Queue tab, subscribe to events on it, which it accepts
+ * and never delivers.
+ */
+function socketWith(emit: (...args: never[]) => unknown): TypedSocket {
+  return { emit, on: () => {}, off: () => {} } as unknown as TypedSocket;
+}
+
+/** The Queue tab with meeting context and optional socket, for `render` or `rerender`. */
 function queueTree(meeting: MeetingState, user: User | null = null, socket: TypedSocket | null = null) {
   return (
     <TestMeetingProvider meeting={meeting} user={user}>
       <PreferencesProvider>
         <SocketContext value={socket}>
-          <QueuePanel
-            autoEditEntryId={null}
-            onAddEntry={() => {}}
-            onSavedTopic={() => {}}
-            onAutoEditConsumed={() => {}}
-          />
+          <QueueTab />
         </SocketContext>
       </PreferencesProvider>
     </TestMeetingProvider>
   );
 }
 
-/** Render the QueuePanel with meeting context and optional socket. */
+/** Render the Queue tab with meeting context and optional socket. */
 function renderQueue(meeting: MeetingState, user: User | null = null, socket: TypedSocket | null = null) {
   return render(queueTree(meeting, user, socket));
 }
@@ -239,7 +271,7 @@ describe('QueuePanel', () => {
 
   it('emits meeting:nextAgendaItem with version and ack when Start Meeting is clicked', () => {
     const emit = vi.fn();
-    const mockSocket = { emit } as unknown as TypedSocket;
+    const mockSocket = socketWith(emit);
 
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
@@ -304,7 +336,7 @@ describe('QueuePanel', () => {
 
   it('opens the advance dialog with an empty queue (always-show)', () => {
     const emit = vi.fn();
-    const mockSocket = { emit } as unknown as TypedSocket;
+    const mockSocket = socketWith(emit);
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
       chairIds: ['github:alice'],
@@ -393,7 +425,7 @@ describe('QueuePanel', () => {
 
   it('emits meeting:nextAgendaItem with the conclusion when Advance is clicked', () => {
     const emit = vi.fn();
-    const mockSocket = { emit } as unknown as TypedSocket;
+    const mockSocket = socketWith(emit);
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
       chairIds: ['github:alice'],
@@ -419,7 +451,7 @@ describe('QueuePanel', () => {
 
   it('advances on Ctrl+Enter in the conclusion textarea', () => {
     const emit = vi.fn();
-    const mockSocket = { emit } as unknown as TypedSocket;
+    const mockSocket = socketWith(emit);
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
       chairIds: ['github:alice'],
@@ -445,7 +477,7 @@ describe('QueuePanel', () => {
 
   it('advances on Cmd+Enter in the conclusion textarea', () => {
     const emit = vi.fn();
-    const mockSocket = { emit } as unknown as TypedSocket;
+    const mockSocket = socketWith(emit);
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
       chairIds: ['github:alice'],
@@ -471,7 +503,7 @@ describe('QueuePanel', () => {
 
   it('does not advance on bare Enter in the conclusion textarea', () => {
     const emit = vi.fn();
-    const mockSocket = { emit } as unknown as TypedSocket;
+    const mockSocket = socketWith(emit);
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
       chairIds: ['github:alice'],
@@ -492,7 +524,7 @@ describe('QueuePanel', () => {
 
   it('does not emit when Cancel is clicked', () => {
     const emit = vi.fn();
-    const mockSocket = { emit } as unknown as TypedSocket;
+    const mockSocket = socketWith(emit);
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
       chairIds: ['github:alice'],
@@ -569,7 +601,7 @@ describe('QueuePanel', () => {
       agenda: [{ kind: 'item', id: '1', name: 'Only', presenterIds: ['github:alice'] }],
       current: currentOf({ agendaItemId: '1' }),
     });
-    renderQueue(meeting, chairUser, { emit } as unknown as TypedSocket);
+    renderQueue(meeting, chairUser, socketWith(emit));
 
     const dialog = openAdvanceDialog('Conclude meeting');
     expect(within(dialog).getByRole('heading', { name: 'Conclude meeting' })).toBeInTheDocument();
@@ -626,12 +658,12 @@ describe('QueuePanel', () => {
     });
 
     it('still names the items it advanced between while it animates closed', () => {
-      const { rerender } = renderQueue(meetingOn('1'), chairUser, { emit: vi.fn() } as unknown as TypedSocket);
+      const { rerender } = renderQueue(meetingOn('1'), chairUser, socketWith(vi.fn()));
       const dialog = openAdvanceDialog();
       fireEvent.click(within(dialog).getByRole('button', { name: 'Advance' }));
 
       // The server's advance can arrive before the exit animation ends.
-      rerender(queueTree(meetingOn('2'), chairUser, { emit: vi.fn() } as unknown as TypedSocket));
+      rerender(queueTree(meetingOn('2'), chairUser, socketWith(vi.fn())));
       expect(dialog).not.toHaveAttribute('open');
       expect(namedItems(dialog)).toEqual(['First', 'Second']);
     });
@@ -670,7 +702,7 @@ describe('QueuePanel', () => {
       const writeText = vi.fn(() => Promise.resolve());
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
       const emit = vi.fn();
-      renderQueue(queuedMeeting(), chairUser, { emit } as unknown as TypedSocket);
+      renderQueue(queuedMeeting(), chairUser, socketWith(emit));
 
       const dialog = openAdvanceDialog();
       await act(async () => {
@@ -824,12 +856,7 @@ describe('QueuePanel', () => {
     rerender(
       <TestMeetingProvider meeting={makeMeeting({ queue: queueOf({ a: entry('a'), b: entry('b') }, ['a', 'b']) })}>
         <PreferencesProvider>
-          <QueuePanel
-            autoEditEntryId={null}
-            onAddEntry={() => {}}
-            onSavedTopic={() => {}}
-            onAutoEditConsumed={() => {}}
-          />
+          <QueueTab />
         </PreferencesProvider>
       </TestMeetingProvider>,
     );
@@ -873,7 +900,7 @@ describe('QueuePanel', () => {
 
   it('emits queue:next with version and ack when Next Speaker is clicked', () => {
     const emit = vi.fn();
-    const mockSocket = { emit } as unknown as TypedSocket;
+    const mockSocket = socketWith(emit);
 
     const speakerEntry: QueueEntry = { id: 's1', type: 'topic', topic: 'Topic', userId: 'github:bob' };
     const topicEntry: QueueEntry = { id: 'topic-123', type: 'topic', topic: 'Topic', userId: 'github:bob' };
@@ -993,7 +1020,7 @@ describe('QueuePanel', () => {
       current: RUNNING_CURRENT,
       queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'Retype me', userId: 'github:bob' } }, ['q1']),
     });
-    renderQueue(meeting, chairUser, { emit } as unknown as TypedSocket);
+    renderQueue(meeting, chairUser, socketWith(emit));
     const menu = openEntryMenu('Retype me');
     fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Clarifying Question' }));
     expect(emit).toHaveBeenCalledWith('queue:edit', { id: 'q1', type: 'question' });
@@ -1045,7 +1072,7 @@ describe('QueuePanel', () => {
 
   it('emits queue:remove when Delete is chosen', () => {
     const emit = vi.fn();
-    const mockSocket = { emit } as unknown as TypedSocket;
+    const mockSocket = socketWith(emit);
 
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
@@ -1063,7 +1090,7 @@ describe('QueuePanel', () => {
 
   it('removes new entry when Cancel is clicked with unmodified text', () => {
     const emit = vi.fn();
-    const mockSocket = { emit } as unknown as TypedSocket;
+    const mockSocket = socketWith(emit);
 
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
@@ -1080,12 +1107,7 @@ describe('QueuePanel', () => {
       <TestMeetingProvider meeting={meeting} user={chairUser}>
         <PreferencesProvider>
           <SocketContext value={mockSocket}>
-            <QueuePanel
-              autoEditEntryId="q1"
-              onAddEntry={() => {}}
-              onSavedTopic={() => {}}
-              onAutoEditConsumed={() => {}}
-            />
+            <QueueTab autoEditEntryId="q1" />
           </SocketContext>
         </PreferencesProvider>
       </TestMeetingProvider>,
@@ -1105,7 +1127,7 @@ describe('QueuePanel', () => {
 
   it('removes new entry when Cancel is clicked even after modifying text', () => {
     const emit = vi.fn();
-    const mockSocket = { emit } as unknown as TypedSocket;
+    const mockSocket = socketWith(emit);
 
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
@@ -1118,12 +1140,7 @@ describe('QueuePanel', () => {
       <TestMeetingProvider meeting={meeting} user={chairUser}>
         <PreferencesProvider>
           <SocketContext value={mockSocket}>
-            <QueuePanel
-              autoEditEntryId="q1"
-              onAddEntry={() => {}}
-              onSavedTopic={() => {}}
-              onAutoEditConsumed={() => {}}
-            />
+            <QueueTab autoEditEntryId="q1" />
           </SocketContext>
         </PreferencesProvider>
       </TestMeetingProvider>,
@@ -1140,7 +1157,7 @@ describe('QueuePanel', () => {
 
   it('removes new entry when Escape is pressed with unmodified text', () => {
     const emit = vi.fn();
-    const mockSocket = { emit } as unknown as TypedSocket;
+    const mockSocket = socketWith(emit);
 
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
@@ -1153,12 +1170,7 @@ describe('QueuePanel', () => {
       <TestMeetingProvider meeting={meeting} user={chairUser}>
         <PreferencesProvider>
           <SocketContext value={mockSocket}>
-            <QueuePanel
-              autoEditEntryId="q1"
-              onAddEntry={() => {}}
-              onSavedTopic={() => {}}
-              onAutoEditConsumed={() => {}}
-            />
+            <QueueTab autoEditEntryId="q1" />
           </SocketContext>
         </PreferencesProvider>
       </TestMeetingProvider>,
@@ -1382,17 +1394,27 @@ describe('QueuePanel', () => {
     expect(screen.getByText('Speaker Queue')).toBeInTheDocument();
   });
 
-  // -- Queue closed message --
+  // -- Why the queue can't be joined --
   //
+  // The reason replaces the entry type buttons in the footer, where people
+  // look for them, rather than trailing the queue.
+
+  /** The line in the entry buttons' row saying why the queue can't be joined, if any. */
+  const blockedNotice = () =>
+    within(screen.getByRole('group', { name: 'Queue entry types' })).queryByText(
+      /You can still raise a Point of Order/,
+    );
+
   // These run against a started meeting: with no agenda item current the
   // no-agenda-item notice takes precedence, so a pre-start fixture would
   // exercise the wrong rule (see the "no current agenda item" tests below).
 
   const runningCurrent = currentOf({ startedAt: TEST_TIME, agendaItemId: 'item-1' });
 
-  it('shows the queue-closed message at the bottom of the speaker queue for non-chairs', () => {
+  it('says the queue is closed to non-chairs in the entry buttons’ row, not below the queue', () => {
     renderQueue(makeMeeting({ queue: queueOf({}, [], true), current: runningCurrent }), otherUser);
-    expect(screen.getByText('The queue is closed. You can still raise a Point of Order.')).toBeInTheDocument();
+    expect(blockedNotice()).toHaveTextContent('The queue is closed. You can still raise a Point of Order.');
+    expect(within(screen.getByRole('region', { name: 'Speaker Queue' })).queryByText(/Point of Order/)).toBeNull();
   });
 
   it('does not show closed message when user is a chair', () => {
@@ -1412,19 +1434,19 @@ describe('QueuePanel', () => {
   it('shows the not-started message to a non-chair, superseding the queue-closed one', () => {
     // Queue closed too, so this also pins the precedence between the two.
     renderQueue(makeMeeting({ queue: queueOf({}, [], true) }), otherUser);
-    expect(screen.getByText('The meeting has not started. You can still raise a Point of Order.')).toBeInTheDocument();
+    expect(blockedNotice()).toHaveTextContent('The meeting has not started. You can still raise a Point of Order.');
     expect(screen.queryByText(/queue is closed/i)).not.toBeInTheDocument();
   });
 
   it('shows the not-started message to a chair as well', () => {
     // Unlike the queue-closed notice, this rule binds chairs, so they see it.
     renderQueue(makeMeeting({ chairIds: ['github:alice'] }), chairUser);
-    expect(screen.getByText('The meeting has not started. You can still raise a Point of Order.')).toBeInTheDocument();
+    expect(blockedNotice()).toHaveTextContent('The meeting has not started. You can still raise a Point of Order.');
   });
 
   it('shows the concluded message once the meeting has been advanced past its last item', () => {
     renderQueue(makeMeeting({ current: currentOf({ startedAt: TEST_TIME }) }), otherUser);
-    expect(screen.getByText('The meeting has concluded. You can still raise a Point of Order.')).toBeInTheDocument();
+    expect(blockedNotice()).toHaveTextContent('The meeting has concluded. You can still raise a Point of Order.');
   });
 
   it('shows neither message while an agenda item is current and the queue is open', () => {
@@ -1503,12 +1525,7 @@ describe('QueuePanel', () => {
       <TestMeetingProvider meeting={meeting} user={otherUser}>
         <PreferencesProvider>
           <SocketContext value={null}>
-            <QueuePanel
-              autoEditEntryId={null}
-              onAddEntry={() => {}}
-              onSavedTopic={() => {}}
-              onAutoEditConsumed={() => {}}
-            />
+            <QueueTab />
           </SocketContext>
         </PreferencesProvider>
       </TestMeetingProvider>
@@ -1535,7 +1552,7 @@ describe('QueuePanel', () => {
       expect(dialog.open).toBe(false);
 
       // The pill in the now card (wide screens) and the bar at the foot of
-      // the tab (phones) are both rendered; CSS shows one of them.
+      // the page (phones) are both rendered; CSS shows one of them.
       const [pill, bar] = screen.getAllByRole('button', { name: 'Vote' });
       expect(within(screen.getByRole('region', { name: 'Agenda Item' })).getByRole('button', { name: 'Vote' })).toBe(
         pill,
@@ -1624,7 +1641,7 @@ describe('QueuePanel', () => {
 
     it('lists every pending request for chairs, each with its own Review and Dismiss', () => {
       const emit = vi.fn();
-      const socket = { emit } as unknown as TypedSocket;
+      const socket = socketWith(emit);
       const meeting = runningWithItem({
         pollRequests: [requestFrom('r1', 'github:bob', 'Ship it?'), requestFrom('r2', 'github:alice')],
       });
@@ -1697,7 +1714,7 @@ describe('QueuePanel', () => {
 
     it('shows a participant only their own request, with Edit and Withdraw', () => {
       const emit = vi.fn();
-      const socket = { emit } as unknown as TypedSocket;
+      const socket = socketWith(emit);
       const meeting = runningWithItem({
         pollRequests: [requestFrom('r1', 'github:bob', 'Mine'), requestFrom('r2', 'github:alice', 'Not mine')],
       });
@@ -1722,7 +1739,7 @@ describe('QueuePanel', () => {
       vi.useFakeTimers();
       try {
         const emit = vi.fn();
-        const socket = { emit } as unknown as TypedSocket;
+        const socket = socketWith(emit);
         const { rerender } = render(
           <TestMeetingProvider
             meeting={runningWithItem({ pollRequests: [requestFrom('r1', 'github:bob', 'One')] })}
@@ -1730,12 +1747,7 @@ describe('QueuePanel', () => {
           >
             <PreferencesProvider>
               <SocketContext value={socket}>
-                <QueuePanel
-                  autoEditEntryId={null}
-                  onAddEntry={() => {}}
-                  onSavedTopic={() => {}}
-                  onAutoEditConsumed={() => {}}
-                />
+                <QueueTab />
               </SocketContext>
             </PreferencesProvider>
           </TestMeetingProvider>,
@@ -1752,12 +1764,7 @@ describe('QueuePanel', () => {
           >
             <PreferencesProvider>
               <SocketContext value={socket}>
-                <QueuePanel
-                  autoEditEntryId={null}
-                  onAddEntry={() => {}}
-                  onSavedTopic={() => {}}
-                  onAutoEditConsumed={() => {}}
-                />
+                <QueueTab />
               </SocketContext>
             </PreferencesProvider>
           </TestMeetingProvider>,
@@ -1789,12 +1796,7 @@ describe('QueuePanel', () => {
         <TestMeetingProvider meeting={runningWithItem({ pollRequests: requests })} user={chairUser}>
           <PreferencesProvider>
             <SocketContext value={null}>
-              <QueuePanel
-                autoEditEntryId={null}
-                onAddEntry={() => {}}
-                onSavedTopic={() => {}}
-                onAutoEditConsumed={() => {}}
-              />
+              <QueueTab />
             </SocketContext>
           </PreferencesProvider>
         </TestMeetingProvider>
@@ -1828,12 +1830,7 @@ describe('QueuePanel', () => {
       >
         <PreferencesProvider>
           <SocketContext value={socket}>
-            <QueuePanel
-              autoEditEntryId={null}
-              onAddEntry={() => {}}
-              onSavedTopic={() => {}}
-              onAutoEditConsumed={() => {}}
-            />
+            <QueueTab />
           </SocketContext>
         </PreferencesProvider>
       </TestMeetingProvider>
@@ -1843,7 +1840,7 @@ describe('QueuePanel', () => {
       vi.useFakeTimers();
       try {
         const emit = vi.fn();
-        const socket = { emit } as unknown as TypedSocket;
+        const socket = socketWith(emit);
         const { rerender, container } = render(lockScene(socket));
         const panel = screen.getByRole('tabpanel', { name: 'Queue' });
         expect(panel).not.toHaveAttribute('data-interaction-locked');
@@ -1858,16 +1855,16 @@ describe('QueuePanel', () => {
         expect(screen.getByText('Temp check')).toBeInTheDocument();
         expect(panel).toHaveAttribute('data-interaction-locked');
 
-        // One lock for everything on the tab, the chair dock included, even
-        // though the dock itself stays put while the layout above it shifts.
-        // Each control sits inside the locked panel, which is also what the
-        // dimming CSS keys on.
+        // One lock for everything on the tab, the footer's chair dock
+        // included, even though the dock itself stays put while the layout
+        // above it shifts. Each control sits inside a locked element, the
+        // panel or the footer, which is also what the dimming CSS keys on.
         const dock = screen.getByRole('region', { name: 'Chair controls' });
         const dockControls = ['Next Speaker', 'Conclude meeting', 'Create Poll', 'Queue: open'].map((name) =>
           within(dock).getByRole('button', { name }),
         );
         for (const control of dockControls) {
-          expect(control.closest('[data-interaction-locked]')).toBe(panel);
+          expect(control.closest('[data-interaction-locked]')).not.toBeNull();
           fireEvent.click(control);
         }
         fireEvent.click(screen.getByRole('button', { name: 'Actions for: Mine' }));
@@ -1906,7 +1903,7 @@ describe('QueuePanel', () => {
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
       try {
         const emit = vi.fn();
-        const socket = { emit } as unknown as TypedSocket;
+        const socket = socketWith(emit);
         const { rerender } = render(lockScene(socket));
         fireEvent.click(screen.getByRole('button', { name: 'Queue: open' }));
         const menu = screen.getByRole('menu', { name: 'Queue' });
@@ -1917,7 +1914,7 @@ describe('QueuePanel', () => {
 
         for (const name of ['Close Queue', 'Copy Queue', 'Restore Queue']) {
           const item = within(menu).getByRole('menuitem', { name });
-          expect(item.closest('[data-interaction-locked]')).toBe(panel);
+          expect(item.closest('[data-interaction-locked]')).not.toBeNull();
           fireEvent.click(item);
         }
         expect(emit).not.toHaveBeenCalled();
@@ -1994,7 +1991,7 @@ describe('QueuePanel limits', () => {
 
   it('restores the whole paste in one queue:restore, closing once the server accepts it', () => {
     const emit = vi.fn();
-    renderQueue(chairMeeting(), chairUser, { emit } as unknown as TypedSocket);
+    renderQueue(chairMeeting(), chairUser, socketWith(emit));
 
     restore('New Topic: First (Bob)\nNot a queue line\nReply: Second (google:123)\nPoint of Order: Mine');
 
@@ -2016,7 +2013,7 @@ describe('QueuePanel limits', () => {
 
   it('keeps the paste and shows why when the server refuses it', () => {
     const emit = vi.fn();
-    renderQueue(chairMeeting(), chairUser, { emit } as unknown as TypedSocket);
+    renderQueue(chairMeeting(), chairUser, socketWith(emit));
 
     restore('New Topic: First (bob)');
     act(() => emit.mock.calls[0][2]({ ok: false, error: 'This meeting has reached its size limit.' }));
@@ -2027,7 +2024,7 @@ describe('QueuePanel limits', () => {
 
   it('restores only as many entries as the queue has room for, saying so', () => {
     const emit = vi.fn();
-    renderQueue(chairMeeting(MAX_QUEUE_ENTRIES - 2), chairUser, { emit } as unknown as TypedSocket);
+    renderQueue(chairMeeting(MAX_QUEUE_ENTRIES - 2), chairUser, socketWith(emit));
 
     restore('New Topic: One\nNew Topic: Two\nNew Topic: Three\nNew Topic: Four');
 
@@ -2039,7 +2036,7 @@ describe('QueuePanel limits', () => {
 
   it('refuses a paste too large to send in one message', () => {
     const emit = vi.fn();
-    renderQueue(chairMeeting(), chairUser, { emit } as unknown as TypedSocket);
+    renderQueue(chairMeeting(), chairUser, socketWith(emit));
 
     const line = `New Topic: ${'x'.repeat(MAX_QUEUE_TOPIC_LENGTH - 10)}`;
     restore(Array.from({ length: Math.ceil(MAX_SOCKET_MESSAGE_BYTES / line.length) + 1 }, () => line).join('\n'));
@@ -2059,7 +2056,7 @@ describe('QueuePanel limits', () => {
       queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'Mine', userId: 'github:alice' } }, ['q1']),
       current: running,
     });
-    renderQueue(meeting, chairUser, { emit: vi.fn() } as unknown as TypedSocket);
+    renderQueue(meeting, chairUser, socketWith(vi.fn()));
 
     fireEvent.click(within(openEntryMenu('Mine')).getByRole('menuitem', { name: 'Edit' }));
     expect(screen.getByLabelText('Topic description')).toHaveAttribute('maxLength', String(MAX_QUEUE_TOPIC_LENGTH));
@@ -2088,7 +2085,7 @@ describe('QueuePanel zoned date-times', () => {
       ),
       current: running,
     });
-    const { container } = renderQueue(meeting, chairUser, { emit: vi.fn() } as unknown as TypedSocket);
+    const { container } = renderQueue(meeting, chairUser, socketWith(vi.fn()));
 
     expect(container.querySelector('time[datetime="2026-12-08T15:00:00.000Z"]')?.textContent).toBe(local);
     // Plain text collapses whitespace, including the narrow no-break space
@@ -2151,7 +2148,7 @@ describe('QueuePanel EOM entries', () => {
   it('pre-fills the editor with the standard marker, so removing it clears EOM', () => {
     const emit = vi.fn();
     const own = { ...eomEntry, userId: 'github:alice' as QueueEntry['userId'] };
-    renderQueue(chairMeeting([own]), chairUser, { emit } as unknown as TypedSocket);
+    renderQueue(chairMeeting([own]), chairUser, socketWith(emit));
 
     fireEvent.click(within(openEntryMenu('+1 for Stage 1')).getByRole('menuitem', { name: 'Edit' }));
     const input = screen.getByLabelText('Topic description');
@@ -2177,7 +2174,7 @@ describe('QueuePanel EOM entries', () => {
 
   it('does not mistake a trailing EOM marker for the author when restoring', () => {
     const emit = vi.fn();
-    renderQueue(chairMeeting([]), chairUser, { emit } as unknown as TypedSocket);
+    renderQueue(chairMeeting([]), chairUser, socketWith(emit));
 
     fireEvent.click(screen.getByRole('button', { name: 'Queue: open' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Restore Queue' }));
@@ -2255,7 +2252,7 @@ describe('QueuePanel +1s on EOM entries', () => {
 
   it("offers an unpressed +1 on an EOM entry nobody has +1'd, which gives one", () => {
     const emit = vi.fn();
-    renderQueue(meetingWith([eomEntry('q1')]), chairUser, { emit } as unknown as TypedSocket);
+    renderQueue(meetingWith([eomEntry('q1')]), chairUser, socketWith(emit));
 
     const button = screen.getByRole('button', { name: '+1 entry: Support q1' });
     expect(button).toHaveAttribute('aria-pressed', 'false');
@@ -2288,7 +2285,7 @@ describe('QueuePanel +1s on EOM entries', () => {
 
   it("draws the viewer's own +1 first and pressed, and withdraws it when pressed", () => {
     const emit = vi.fn();
-    renderQueue(meetingWith([eomEntry('q1', ['carol', 'alice'])]), chairUser, { emit } as unknown as TypedSocket);
+    renderQueue(meetingWith([eomEntry('q1', ['carol', 'alice'])]), chairUser, socketWith(emit));
 
     const button = screen.getByRole('button', { name: '+1 entry: Support q1' });
     expect(button).toHaveAttribute('aria-pressed', 'true');
@@ -2395,12 +2392,7 @@ describe('QueuePanel chair dock', () => {
     <TestMeetingProvider meeting={meeting} user={chairUser}>
       <PreferencesProvider>
         <SocketContext value={socket}>
-          <QueuePanel
-            autoEditEntryId={null}
-            onAddEntry={() => {}}
-            onSavedTopic={() => {}}
-            onAutoEditConsumed={() => {}}
-          />
+          <QueueTab />
         </SocketContext>
       </PreferencesProvider>
     </TestMeetingProvider>
@@ -2481,7 +2473,7 @@ describe('QueuePanel chair dock', () => {
   it('disables Next Speaker for a beat after the chair uses it', () => {
     vi.useFakeTimers();
     const emit = vi.fn();
-    renderQueue(chairMeeting({ entries: [bobsEntry('q1')] }), chairUser, { emit } as unknown as TypedSocket);
+    renderQueue(chairMeeting({ entries: [bobsEntry('q1')] }), chairUser, socketWith(emit));
 
     fireEvent.click(nextSpeaker());
     expect(emit).toHaveBeenCalledTimes(1);
@@ -2498,7 +2490,7 @@ describe('QueuePanel chair dock', () => {
   it('disables Next Speaker for a beat after another chair advances the speaker', () => {
     vi.useFakeTimers();
     const emit = vi.fn();
-    const socket = { emit } as unknown as TypedSocket;
+    const socket = socketWith(emit);
     const { rerender } = render(
       scene(chairMeeting({ entries: [bobsEntry('q1'), bobsEntry('q2')], current: { ...running } }), socket),
     );
@@ -2530,7 +2522,7 @@ describe('QueuePanel chair dock', () => {
   it('disables Next Speaker for a beat when the next-up entry is deleted', () => {
     vi.useFakeTimers();
     const emit = vi.fn();
-    const socket = { emit } as unknown as TypedSocket;
+    const socket = socketWith(emit);
     const { rerender } = render(scene(chairMeeting({ entries: [bobsEntry('q1'), bobsEntry('q2')] }), socket));
     expect(nextSpeaker()).toBeEnabled();
 
@@ -2568,7 +2560,7 @@ describe('QueuePanel chair dock', () => {
 
   it('says when the queue is closed, and reopens it from the menu', () => {
     const emit = vi.fn();
-    renderQueue(chairMeeting({ closed: true }), chairUser, { emit } as unknown as TypedSocket);
+    renderQueue(chairMeeting({ closed: true }), chairUser, socketWith(emit));
     const trigger = within(dock()).getByRole('button', { name: 'Queue: closed' });
 
     fireEvent.click(trigger);
@@ -2669,13 +2661,7 @@ describe('QueuePanel on a phone', () => {
     <TestMeetingProvider meeting={meeting} user={user}>
       <PreferencesProvider>
         <SocketContext value={null}>
-          <QueuePanel
-            presenting={presenting}
-            autoEditEntryId={null}
-            onAddEntry={onAddEntry}
-            onSavedTopic={() => {}}
-            onAutoEditConsumed={() => {}}
-          />
+          <QueueTab presenting={presenting} onAddEntry={onAddEntry} />
         </SocketContext>
       </PreferencesProvider>
     </TestMeetingProvider>
@@ -2716,11 +2702,14 @@ describe('QueuePanel on a phone', () => {
     expect(screen.queryByRole('region', { name: 'Chair controls' })).not.toBeInTheDocument();
   });
 
-  it('keeps the entry buttons above the queue on a wider screen', () => {
+  it('docks the entry buttons at the foot on a wider screen too, keeping their full labels and keys', () => {
     render(scene(running(), chairUser));
     const entries = screen.getByRole('group', { name: 'Queue entry types' });
-    expect(follows(entries, screen.getByRole('region', { name: 'Speaker Queue' }))).toBe(true);
-    expect(within(entries).getByRole('button', { name: 'New Topic' })).toHaveTextContent(/^New Topic/);
+    expect(follows(screen.getByRole('region', { name: 'Speaker Queue' }), entries)).toBe(true);
+    expect(follows(entries, screen.getByRole('region', { name: 'Chair controls' }))).toBe(true);
+    const topic = within(entries).getByRole('button', { name: 'New Topic' });
+    expect(topic).toHaveTextContent(/^New Topic/);
+    expect(topic.querySelector('kbd')).toHaveTextContent('N');
   });
 
   it('holds the docked entry buttons with the rest of the tab while the layout shifts', () => {
@@ -2742,7 +2731,8 @@ describe('QueuePanel on a phone', () => {
 
     const panel = screen.getByRole('tabpanel', { name: 'Queue' });
     const topic = screen.getByRole('button', { name: 'New Topic' });
-    expect(topic.closest('[data-interaction-locked]')).toBe(panel);
+    expect(panel).toHaveAttribute('data-interaction-locked');
+    expect(topic.closest('[data-interaction-locked]')).not.toBeNull();
     fireEvent.click(topic);
     expect(onAddEntry).not.toHaveBeenCalled();
 

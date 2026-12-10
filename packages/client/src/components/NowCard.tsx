@@ -106,7 +106,7 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
   const headId = meeting.queue.orderedIds[0];
   const head = headId ? meeting.queue.entries[headId] : undefined;
 
-  // Start Meeting needs an item to start on (see QueuePanel), so until the
+  // Start Meeting needs an item to start on (see MeetingFooter), so until the
   // agenda has one, the card says what has to happen first.
   const awaitingAgenda = !current.startedAt && !meeting.agenda.some(isAgendaItem);
 

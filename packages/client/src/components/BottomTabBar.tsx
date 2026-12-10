@@ -9,7 +9,13 @@
  * ≡ menu (`AppMenuItems`), which on a phone has no room of its own. As no
  * tab is selected while Help is open, More is marked instead.
  *
- * The bar publishes its height as `--tcq-tab-bar-height` (see
+ * While the reader scrolls a tab down, the bar stows away to give the
+ * content its room, and it comes back as they scroll up (see
+ * `useStowOnScroll`). Its row collapses, and the bar goes with the row's top
+ * edge, off the bottom of the screen. It stays in the tab order, and shows
+ * while it holds keyboard focus, so that a keyboard can always reach it.
+ *
+ * The bar publishes the height it takes up as `--tcq-tab-bar-height` (see
  * `usePublishedHeight`), which the toasts read to sit above it.
  */
 
@@ -17,6 +23,7 @@ import { useRef, useState } from 'react';
 import { usePopover } from '../hooks/usePopover.js';
 import { useMenuPlacement } from '../hooks/useMenuPlacement.js';
 import { usePublishedHeight } from '../hooks/usePublishedHeight.js';
+import { useStowOnScroll } from '../hooks/useStowOnScroll.js';
 import { TAB_LABELS, tabLinkClick, type Tab } from '../lib/meetingTabs.js';
 import { AppMenuItems } from './UserMenu.js';
 import { CalendarDaysIcon, ChatBubbleLeftRightIcon, EllipsisHorizontalIcon, NotepadIcon } from './icons.js';
@@ -52,33 +59,46 @@ interface BottomTabBarProps {
 
 export function BottomTabBar({ activeTab, onTabChange, onShare }: BottomTabBarProps) {
   const barRef = useRef<HTMLElement>(null);
-  usePublishedHeight(barRef, '--tcq-tab-bar-height');
+  const shownRef = useRef<HTMLDivElement>(null);
+  usePublishedHeight(shownRef, '--tcq-tab-bar-height');
+  const stowed = useStowOnScroll(activeTab, barRef);
 
   return (
-    <nav
-      ref={barRef}
-      aria-label="Meeting sections"
-      className="shrink-0 flex border-t border-stone-200 bg-white dark:border-stone-700 dark:bg-stone-900"
+    // The row the bar takes, which collapses (grid-template-rows: 0fr)
+    // while the bar is stowed and doesn't hold focus. The element inside it
+    // clips the bar, and is the part of it in view.
+    <div
+      data-stowed={stowed || undefined}
+      className="shrink-0 grid grid-rows-[1fr] transition-[grid-template-rows] duration-200 ease-out
+                 motion-reduce:transition-none data-stowed:not-focus-within:grid-rows-[0fr]"
     >
-      {/* Named as the top bar's tablist is: only one of the two renders. */}
-      <div role="tablist" aria-label="Meeting views" className="flex flex-3">
-        {TABS.map(([tab, Icon]) => (
-          <a
-            key={tab}
-            role="tab"
-            href={`#${tab}`}
-            aria-selected={activeTab === tab}
-            aria-controls={`panel-${tab}`}
-            onClick={tabLinkClick(tab, onTabChange)}
-            className={ITEM_CLASSES}
-          >
-            <Icon className="h-5 w-5" />
-            {TAB_LABELS[tab]}
-          </a>
-        ))}
+      <div ref={shownRef} className="min-h-0 overflow-hidden">
+        <nav
+          ref={barRef}
+          aria-label="Meeting sections"
+          className="flex border-t border-stone-200 bg-white dark:border-stone-700 dark:bg-stone-900"
+        >
+          {/* Named as the top bar's tablist is: only one of the two renders. */}
+          <div role="tablist" aria-label="Meeting views" className="flex flex-3">
+            {TABS.map(([tab, Icon]) => (
+              <a
+                key={tab}
+                role="tab"
+                href={`#${tab}`}
+                aria-selected={activeTab === tab}
+                aria-controls={`panel-${tab}`}
+                onClick={tabLinkClick(tab, onTabChange)}
+                className={ITEM_CLASSES}
+              >
+                <Icon className="h-5 w-5" />
+                {TAB_LABELS[tab]}
+              </a>
+            ))}
+          </div>
+          <MoreMenu helpOpen={activeTab === 'help'} onHelp={() => onTabChange('help')} onShare={onShare} />
+        </nav>
       </div>
-      <MoreMenu helpOpen={activeTab === 'help'} onHelp={() => onTabChange('help')} onShare={onShare} />
-    </nav>
+    </div>
   );
 }
 

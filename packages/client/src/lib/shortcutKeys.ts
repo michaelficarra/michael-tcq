@@ -1,7 +1,7 @@
 /**
  * The keys of the meeting page's single-key shortcuts that mirror a button
- * on the Queue tab. MeetingPage binds them and the buttons show them as key
- * hints (`KeyHint`), so both read from here and can't drift apart.
+ * in the meeting's footer. MeetingPage binds them and the buttons show them
+ * as key hints (`KeyHint`), so both read from here and can't drift apart.
  */
 
 import type { QueueEntryType } from '@tcq/shared';

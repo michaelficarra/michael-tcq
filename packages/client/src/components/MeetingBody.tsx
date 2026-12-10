@@ -1,0 +1,184 @@
+/**
+ * The meeting page below its top bar, once the meeting has loaded: the four
+ * tab panels in the page's scroller, the footer below whichever tab is open
+ * (see MeetingFooter), and the dialogs the two share.
+ *
+ * The footer — the entry type buttons, the chair dock, and on phones the
+ * running poll's bar — is on every tab, so a participant can queue and a
+ * chair can run the meeting from the Agenda, Log, or Help tab too. What its
+ * controls open therefore can't live in the Queue tab, whose panel renders
+ * nothing while hidden. This component holds what the panel and the footer
+ * share:
+ *
+ * - The poll setup form, which the now card's Request Poll and the dock's
+ *   Create Poll both open. It starts a poll for a chair and requests one for
+ *   anyone else (see PollSetup's `mode`).
+ * - The running poll's dialog, which opens for everyone as a poll starts,
+ *   over whichever tab is open, and which the now card's pill and the
+ *   footer's bar each bring back once hidden.
+ * - The meeting's one poll-request guard (`usePollRequestGuard`), whose
+ *   cooldown locks the Queue tab while its Poll Requests section shifts the
+ *   layout, and the footer with it while that tab is open (on another tab,
+ *   nothing shifts).
+ * - Restore Queue: the dock's menu item opens the Queue tab, then its
+ *   restore panel (see `QueuePanelHandle`).
+ */
+
+import { Suspense, useCallback, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import type { QueueEntryType } from '@tcq/shared';
+import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
+import { useNativeDialog } from '../hooks/useNativeDialog.js';
+import { usePollRequestGuard } from '../hooks/usePollRequestGuard.js';
+import type { Tab } from '../lib/meetingTabs.js';
+import { AgendaPanel } from './AgendaPanel.js';
+import { HelpPanel } from './HelpPanel.js';
+import { LazyPollSetup } from './LazyPollSetup.js';
+import { LogPanel } from './LogPanel.js';
+import { MeetingFooter } from './MeetingFooter.js';
+import { PollReactions } from './PollReactions.js';
+import { QueuePanel, type QueuePanelHandle } from './QueuePanel.js';
+
+interface MeetingBodyProps {
+  /** The tab on show. */
+  activeTab: Tab;
+  /** Switch tab, as the tab bars do. */
+  onTabChange: (tab: Tab) => void;
+  /** Lay the page out for a projector (presentation mode). */
+  presenting: boolean;
+  /** ID of a newly added queue entry that should open in edit mode. */
+  autoEditEntryId: string | null;
+  /** Add a queue entry with placeholder text and trigger auto-edit (see MeetingPage). */
+  onAddEntry: (type: QueueEntryType) => void;
+  /** Add one of the user's saved topics, finished, at its priority (see MeetingPage). */
+  onSavedTopic: (text: string, type: QueueEntryType) => void;
+  /** Called when the auto-edit has been consumed by the entry component. */
+  onAutoEditConsumed: () => void;
+}
+
+export function MeetingBody({
+  activeTab,
+  onTabChange,
+  presenting,
+  autoEditEntryId,
+  onAddEntry,
+  onSavedTopic,
+  onAutoEditConsumed,
+}: MeetingBodyProps) {
+  const { meeting } = useMeetingState();
+  const isChair = useIsChair();
+  const pollRequestGuard = usePollRequestGuard();
+  const queuePanelRef = useRef<QueuePanelHandle>(null);
+
+  // Whether the poll setup form is open. Chairs use it to start a poll;
+  // everyone else uses the same form to *request* one, so the dialog's label
+  // and the submit action follow `isChair`.
+  const [showPollSetup, setShowPollSetup] = useState(false);
+  const openPollSetup = useCallback(() => setShowPollSetup(true), []);
+  const pollSetupMode: 'start' | 'request' = isChair ? 'start' : 'request';
+  const { dialogRef: pollSetupDialogRef, renderContents: showPollSetupContents } = useNativeDialog(showPollSetup, () =>
+    setShowPollSetup(false),
+  );
+
+  // The start time of the running poll if this viewer has hidden it. Each
+  // poll has its own start time, so the next poll opens for everyone, even
+  // for someone who hid the last one.
+  const [hiddenPollStart, setHiddenPollStart] = useState<string | null>(null);
+  const runningPoll = meeting?.poll;
+  const pollShown = runningPoll !== undefined && runningPoll.startTime !== hiddenPollStart;
+  const showPoll = useCallback(() => setHiddenPollStart(null), []);
+  // The dialog closes when the server stops the poll as well as when the
+  // viewer hides it, so hiding notes the poll that is still running, if any.
+  const hidePoll = () => setHiddenPollStart(runningPoll?.startTime ?? null);
+  const { dialogRef: activePollDialogRef, renderContents: showActivePollContents } = useNativeDialog(
+    pollShown,
+    hidePoll,
+  );
+
+  /**
+   * Open the Queue tab's restore panel, from the chair dock on any tab. The
+   * tab is shown first, synchronously, so that its textarea is there to take
+   * focus.
+   */
+  const openRestore = useCallback(() => {
+    flushSync(() => onTabChange('queue'));
+    queuePanelRef.current?.openRestore();
+  }, [onTabChange]);
+
+  return (
+    <>
+      {/*
+        All four tab panels are always rendered; the inactive ones carry the
+        `hidden` attribute, which both visually hides them and excludes them
+        from the accessibility tree. Rendering them unconditionally avoids a
+        mount/unmount race on tab switch that caused `getByRole('tabpanel',
+        { name: 'Log' })` to intermittently fail to resolve in Firefox CI —
+        see the `log updates in real time as events occur` e2e test.
+
+        Every tab but Queue, which scrolls within its panel, scrolls here.
+        Scrolling either down stows the phone's tab bar (see useStowOnScroll).
+      */}
+      <main data-tab-scroller="" className="flex-1 overflow-y-auto min-h-0">
+        <AgendaPanel hidden={activeTab !== 'agenda'} />
+        <QueuePanel
+          ref={queuePanelRef}
+          hidden={activeTab !== 'queue'}
+          presenting={presenting}
+          autoEditEntryId={autoEditEntryId}
+          onAutoEditConsumed={onAutoEditConsumed}
+          pollRequestGuard={pollRequestGuard}
+          onRequestPoll={openPollSetup}
+          onShowPoll={showPoll}
+        />
+        <LogPanel hidden={activeTab !== 'log'} />
+        <HelpPanel hidden={activeTab !== 'help'} showChairHelp={isChair} />
+      </main>
+
+      <MeetingFooter
+        presenting={presenting}
+        locked={activeTab === 'queue' && pollRequestGuard.coolingDown}
+        onAddEntry={onAddEntry}
+        onSavedTopic={onSavedTopic}
+        onShowPoll={showPoll}
+        onCreatePoll={openPollSetup}
+        onOpenRestore={openRestore}
+      />
+
+      {/* Poll setup modal — "Create poll" for chairs, "Request poll" for
+          participants */}
+      <dialog
+        ref={pollSetupDialogRef}
+        aria-label={pollSetupMode === 'request' ? 'Request poll' : 'Create poll'}
+        className="tcq-dialog w-[min(28rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
+                   border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-left
+                   shadow-lg dark:shadow-stone-950/50"
+      >
+        {showPollSetupContents && (
+          <Suspense fallback={<div className="p-6 text-stone-400">Loading&hellip;</div>}>
+            <LazyPollSetup
+              mode={pollSetupMode}
+              onCancel={() => setShowPollSetup(false)}
+              onSubmitted={() => setShowPollSetup(false)}
+            />
+          </Suspense>
+        )}
+      </dialog>
+
+      {/* Active poll modal — opens for everyone as a poll starts, centred
+          on wider screens and a sheet along the bottom edge on phones
+          (.tcq-sheet). Each viewer can hide it until they choose to vote. */}
+      <dialog
+        ref={activePollDialogRef}
+        aria-label="Active poll"
+        // In presentation mode the poll is a stage of its own, drawn at the
+        // scale of the Queue tab's stage so the room can read it; its width
+        // is on the spacing scale (36rem elsewhere) to grow with it.
+        className={`tcq-dialog tcq-sheet w-[min(calc(var(--spacing)*144),calc(100vw-2rem))] max-h-[calc(100dvh-6rem)]
+                   overflow-y-auto rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900
+                   p-4 pt-2 sm:p-6 text-left shadow-lg dark:shadow-stone-950/50 ${presenting ? 'tcq-stage' : ''}`}
+      >
+        {showActivePollContents && <PollReactions onHide={hidePoll} />}
+      </dialog>
+    </>
+  );
+}

@@ -8,7 +8,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 
 ### Queue interaction
 
-- **Instant queue entry** ([bterlson/tcq#65](https://github.com/bterlson/tcq/issues/65)) — clicking an entry type adds you to the queue at once and opens your topic for editing, with no form to fill in first.
+- **Instant queue entry** ([bterlson/tcq#65](https://github.com/bterlson/tcq/issues/65)) — clicking an entry type, in a bar along the bottom of every tab, adds you to the queue at once and opens your topic for editing, with no form to fill in first.
 - **Grouped queue** — entries sit under a header for each type, in priority order, with Points of Order and your own entries highlighted.
 - **Inline editing** — agenda items and queue entries are edited in place.
 - **Participant queue self-management** ([bterlson/tcq#69](https://github.com/bterlson/tcq/issues/69)) — participants can edit their own topics and drag their own entries down to defer.
@@ -17,7 +17,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **EOM entries** — topics marked "end of message" are recognised however they're written and labelled for chairs to read out, and others can +1 them instead of queuing the same thing.
 - **Now card** — the top of the Queue tab shows the current agenda item, speaker, and topic, and who is up next, large enough to read across a room.
 - **Live timers** — the current agenda item, topic, speaker, and poll count up, and the item's timer shows how it is doing against its estimate.
-- **Chair dock** — every chair action sits in one bar along the bottom of the Queue tab, led by a **Next Speaker** that names who it will call.
+- **Chair dock** — every chair action sits in one bar along the bottom of every tab, led by a **Next Speaker** that names who it will call.
 - **Queue copy and restore** — chairs can copy the queue as text and paste it back later, keeping each entry's author.
 - **Queue close/open** — chairs can close the queue to new entries, though anyone can still raise a Point of Order.
 
@@ -33,7 +33,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 ### Polls and meeting log
 
 - **Customisable polls** ([bterlson/tcq#67](https://github.com/bterlson/tcq/pull/67)) — chairs choose each poll's options, emoji and label alike, and can copy the results.
-- **Polls that step aside** — anyone can hide a running poll to follow the meeting and bring it back from the Queue tab; on phones it is a swipeable sheet.
+- **Polls that step aside** — anyone can hide a running poll to follow the meeting and bring it back later; on phones it is a swipeable sheet, with a bar on every tab to bring it back.
 - **Poll requests** — participants can propose a poll for a chair to review and start.
 - **Meeting log** — the Log tab reads as the meeting's minutes: each agenda item with its conclusion, the topics discussed, and poll results.
 - **Log export** — download the log as Markdown, with a summary of who spoke for how long.
@@ -58,7 +58,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Preferences** — keyboard shortcuts, notifications, theme, and saved topics, in one modal.
 - **Browser notifications** — opt in to alerts for events such as your turn coming up or a poll starting.
 - **Dark mode** — a full dark palette, following the system setting unless you choose otherwise.
-- **Phone layout** — on a phone, the tabs move to the bottom of the screen, and the queue's entry buttons and chair controls stay in reach.
+- **Phone layout** — on a phone, the tabs move to the bottom of the screen and slide out of the way while you scroll down, and the queue's entry buttons and chair controls stay in reach.
 - **Sticky navigation** ([bterlson/tcq#23](https://github.com/bterlson/tcq/issues/23)) — the navigation bar stays at the top of the page while you scroll.
 - **Connection status** — the navigation bar says whether you're live, connecting, or disconnected, and how many connections the meeting has.
 - **Error display** — errors appear as dismissible toasts, or as a full page when a meeting can't load, rather than failing silently.
@@ -112,7 +112,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 </figure>
 
 <figure>
-<figcaption>The Agenda tab as a chair sees it, with a drag handle and a ⋯ menu on each row. Add item below in a row's menu opens the new item's form in place, beneath that row.</figcaption>
+<figcaption>The Agenda tab as a chair sees it, with a drag handle and a ⋯ menu on each row. Add item below in a row's menu opens the new item's form in place, beneath that row. Along the bottom, as on every tab, sit the entry buttons, which say why only a Point of Order can be raised before the meeting starts, and the chair dock.</figcaption>
 <img src="docs/screenshots/agenda.png" alt="Agenda tab">
 </figure>
 

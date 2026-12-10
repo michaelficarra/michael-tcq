@@ -2,9 +2,10 @@
 // queue-phone.png — the Queue tab on a phone, from a chair's perspective.
 // Shows the one-row header (logo, meeting title, connection status, and
 // avatar), the condensed now card, the start of the speaker queue, and,
-// stacked at the foot of the screen, the docked entry buttons, the
-// one-row chair dock (Next Speaker with its preview, and the ⋯ menu), and
-// the bottom tab bar (Agenda · Queue · Log · More).
+// stacked at the foot of the screen, the entry buttons, the one-row chair
+// dock (Next Speaker with its preview, and the ⋯ menu), and the bottom tab
+// bar (Agenda · Queue · Log · More), which is in view while the queue
+// hasn't been scrolled.
 //
 // The viewport is a 390×844 phone with touch, the width the phone layout
 // is designed around, and the browser's clock is set 12 minutes into the

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import type { MeetingState, User } from '@tcq/shared';
 import { MS_PER_MINUTE } from '@tcq/shared';
-import { QueuePanel } from './QueuePanel.js';
+import { MeetingBody } from './MeetingBody.js';
 import { AgendaPanel } from './AgendaPanel.js';
 import { PollReactions } from './PollReactions.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
@@ -58,13 +58,16 @@ function wrapWithProviders(
 describe('Presentation mode', () => {
   describe('QueuePanel', () => {
     /**
-     * Render the Queue tab as presentation mode does: laid out for a
-     * projector (`presenting`) inside the `.presentation-mode` wrapper.
+     * Render the Queue tab, with the footer below it, as presentation mode
+     * does: laid out for a projector (`presenting`) inside the
+     * `.presentation-mode` wrapper.
      */
     function renderPresentingQueue(meeting: MeetingState, user: User = chairUser, presenting = true) {
       return renderInPresentationMode(
         wrapWithProviders(
-          <QueuePanel
+          <MeetingBody
+            activeTab="queue"
+            onTabChange={() => {}}
             presenting={presenting}
             autoEditEntryId={null}
             onAddEntry={() => {}}

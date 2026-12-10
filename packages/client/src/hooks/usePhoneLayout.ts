@@ -6,17 +6,17 @@
  * kind has one mechanism:
  *
  * - **What renders where** follows this hook. On a phone the meeting views
- *   move from the top nav to a bottom tab bar, and the entry buttons from the
- *   Queue tab's scrolling content to its foot. Rendering only the layout in
+ *   move from the top nav to a bottom tab bar, and most of the chair dock's
+ *   actions into its ⋯ menu. Rendering only the layout in
  *   use, rather than both with one hidden by CSS, keeps each control in the
  *   DOM once, so it has one accessible name, one keyboard shortcut, and one
  *   match for a test.
  * - **How a thing looks** on a phone uses Tailwind's `max-sm:` and `sm:`
  *   variants, which test the same condition.
  *
- * Only page-level components (MeetingPage, QueuePanel, AgendaPanel) call the
- * hook; the components they render take a prop instead, which keeps those
- * testable without a stubbed `matchMedia`.
+ * Only page-level components (MeetingPage, MeetingFooter, QueuePanel,
+ * AgendaPanel) call the hook; the components they render take a prop
+ * instead, which keeps those testable without a stubbed `matchMedia`.
  */
 
 import { useSyncExternalStore } from 'react';

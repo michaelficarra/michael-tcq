@@ -169,8 +169,8 @@ test.describe('broadcast convergence', () => {
 
     const second = await openSecondContext(browser, meetingId);
     try {
-      // Both contexts are on the Queue tab and looking at the same
-      // current agenda item, so both will see the poll dialog.
+      // Both contexts are looking at the same current agenda item, so both
+      // will see the poll dialog.
       await goToQueueTab(second.page);
 
       await page.getByRole('button', { name: 'Create Poll' }).click();

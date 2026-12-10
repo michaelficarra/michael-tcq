@@ -6,7 +6,8 @@ import { MeetingPage } from './MeetingPage.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import type { TypedSocket } from '../contexts/SocketContext.js';
 import { ToastProvider } from '../contexts/ToastContext.js';
-import { createMockSocket } from '../test/mockSocket.js';
+import { createMockSocket, type MockSocketHarness } from '../test/mockSocket.js';
+import { __resetSavedTopicsCacheForTests } from '../hooks/useSavedTopics.js';
 import { matchPhone } from '../test/matchPhone.js';
 
 // -- Mocks --
@@ -37,7 +38,7 @@ vi.mock('../hooks/useSocketConnection.js', () => ({
   useSocketConnection: () => mockSocket,
 }));
 
-import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
+import { makeMeeting as buildMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
 
 function makeMeeting(overrides?: Partial<MeetingState>): MeetingState {
   return buildMeeting(overrides, {
@@ -246,6 +247,68 @@ describe('MeetingPage shortcuts that talk to the server', () => {
       fireEvent.keyDown(document, { key: 's' });
     });
     expect(harness.emitted.map((e) => e.event)).toContain('queue:next');
+  });
+});
+
+describe('MeetingPage queue actions on another tab', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    __resetSavedTopicsCacheForTests();
+    mockMeetingState.meeting = makeMeeting({
+      agenda: [{ kind: 'item', id: 'item-1', name: 'First', presenterIds: ['github:alice'] }],
+      current: RUNNING_CURRENT,
+    });
+  });
+  afterEach(() => {
+    mockSocket = null;
+  });
+
+  const emittedEvents = (harness: MockSocketHarness) => harness.emitted.map((e) => e.event);
+
+  it('pressing "s" on the Agenda tab advances without leaving the tab', () => {
+    const harness = createMockSocket();
+    mockSocket = harness.socket;
+    renderMeetingPage('#agenda');
+
+    act(() => {
+      fireEvent.keyDown(document, { key: 's' });
+    });
+    expect(emittedEvents(harness)).toContain('queue:next');
+    expect(screen.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('pressing "n" on the Agenda tab opens the Queue tab, where the new entry is edited', () => {
+    const harness = createMockSocket();
+    // The page listens once for the entry's arrival, to open its editor.
+    Object.assign(harness.socket, { once: vi.fn() });
+    mockSocket = harness.socket;
+    renderMeetingPage('#agenda');
+
+    act(() => {
+      fireEvent.keyDown(document, { key: 'n' });
+    });
+    expect(emittedEvents(harness)).toContain('queue:add');
+    expect(screen.getByRole('tab', { name: 'Queue' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('adds a saved topic, which needs no editing, without leaving the Agenda tab', () => {
+    localStorage.setItem(
+      'tcq:saved-topics:github:alice',
+      JSON.stringify([{ id: 'agree', text: 'I agree', type: 'topic' }]),
+    );
+    const harness = createMockSocket();
+    mockSocket = harness.socket;
+    renderMeetingPage('#agenda');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Saved topics' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /I agree/ }));
+    expect(harness.emitted).toContainEqual(
+      expect.objectContaining({
+        event: 'queue:add',
+        args: [expect.objectContaining({ topic: 'I agree' }), expect.any(Function)],
+      }),
+    );
+    expect(screen.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
   });
 });
 
