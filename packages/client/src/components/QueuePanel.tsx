@@ -71,7 +71,6 @@ import {
   queueMoveError,
   userKey,
   utf8ByteLength,
-  MAX_CONCLUSION_LENGTH,
   MAX_EOM_SUPPORTERS,
   MAX_QUEUE_ENTRIES,
   MAX_QUEUE_TOPIC_LENGTH,
@@ -85,8 +84,9 @@ import { useToast } from '../contexts/ToastContext.js';
 import { useAdvanceAction } from '../hooks/useAdvanceAction.js';
 import { useOutOfView } from '../hooks/useOutOfView.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
-import { useNativeDialog, dialogAutoFocus } from '../hooks/useNativeDialog.js';
+import { useNativeDialog } from '../hooks/useNativeDialog.js';
 import { usePollRequestGuard, POLL_REQUEST_COOLDOWN_REASON } from '../hooks/usePollRequestGuard.js';
+import { AdvanceAgendaConfirm } from './AdvanceAgendaConfirm.js';
 import { ChairDock } from './ChairDock.js';
 import { ENTRY_TYPE_STYLES, EntryTypeIcon, QueueGroupLabel } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
@@ -358,6 +358,15 @@ export function QueuePanel({
   // Whether the "advance agenda item" confirmation modal is open
   const [showAdvanceConfirm, setShowAdvanceConfirm] = useState(false);
 
+  // The items the advance dialog names: the current item, which confirming
+  // finishes, and the one confirming makes current, if any. Captured as the
+  // dialog opens and kept in step with the agenda while it is open (see
+  // below), but held as it animates closed, by which time a confirmed step
+  // has already made the next item current.
+  const [advanceItems, setAdvanceItems] = useState<{ ending: AgendaItem; starting: AgendaItem | undefined } | null>(
+    null,
+  );
+
   // Draft of the conclusion text the chair is authoring in the dialog.
   // Seeded from the outgoing item's existing conclusion at the moment the
   // dialog is opened (see the Next Agenda Item button's onClick), so
@@ -398,9 +407,10 @@ export function QueuePanel({
   const { fire: handleNextAgendaItem } = useAdvanceAction('meeting:nextAgendaItem');
   const { fire: handleNextSpeaker, disabled: nextSpeakerDisabled } = useAdvanceAction('queue:next');
 
-  // Commit the conclusion-dialog draft and advance to the next agenda item.
-  // Shared between the Advance button and the Ctrl/Cmd+Enter shortcut in
-  // the textarea so both paths emit identically.
+  // Commit the conclusion-dialog draft and advance to the next agenda item,
+  // or conclude the meeting on the last. Shared between the dialog's confirm
+  // button and the Ctrl/Cmd+Enter shortcut in its textarea so both paths
+  // emit identically.
   const confirmAdvance = useCallback(() => {
     // Capture the draft before resetting state. The server trims and
     // treats blank as "clear conclusion".
@@ -651,18 +661,26 @@ export function QueuePanel({
     socket?.emit('queue:reorder', { id: entry.id, afterId, type: slot.type });
   }
 
-  // Determine whether there are more agenda items after the current one.
-  // Session headers are skipped — advancement only lands on actual items.
-  const hasMoreAgendaItems = (() => {
-    if (!currentAgendaItem) {
-      return meeting.agenda.some((e) => isAgendaItem(e));
+  // The item that advancing past the current one makes current. Session
+  // headers are skipped — advancement only lands on actual items. Undefined
+  // on the last item, where advancing concludes the meeting instead.
+  const currentIndex = meeting.agenda.findIndex((e) => e.id === currentAgendaItem?.id);
+  const nextAgendaItem = currentAgendaItem && meeting.agenda.slice(currentIndex + 1).find(isAgendaItem);
+
+  // While the advance dialog is open, keep the items it names in step with
+  // the agenda, so that it still names the item confirming makes current if
+  // the agenda is edited or rearranged meanwhile. If the item it finishes
+  // stops being current (another chair advanced past it, or concluded the
+  // meeting), close it instead: confirming would act on an item the
+  // conclusion wasn't written for. Adjusted during render, as
+  // RenameMeetingDialog resets its draft, so no stale pair is ever drawn.
+  if (showAdvanceConfirm) {
+    if (!currentAgendaItem || currentAgendaItem.id !== advanceItems?.ending.id) {
+      setShowAdvanceConfirm(false);
+    } else if (advanceItems.ending !== currentAgendaItem || advanceItems.starting !== nextAgendaItem) {
+      setAdvanceItems({ ending: currentAgendaItem, starting: nextAgendaItem });
     }
-    const currentIndex = meeting.agenda.findIndex((e) => isAgendaItem(e) && e.id === currentAgendaItem.id);
-    for (let i = currentIndex + 1; i < meeting.agenda.length; i++) {
-      if (isAgendaItem(meeting.agenda[i])) return true;
-    }
-    return false;
-  })();
+  }
 
   // The chair dock's agenda step for the current state, if there is one.
   let chairAdvance: { label: string; primary: boolean; onClick: () => void } | null = null;
@@ -671,7 +689,7 @@ export function QueuePanel({
       // On the last item the same dialog is reused to record the final
       // item's conclusion; the label says so, since the action ends the
       // meeting rather than stepping to a next item.
-      label: hasMoreAgendaItems ? 'Next Agenda Item' : 'Conclude meeting',
+      label: nextAgendaItem ? 'Next Agenda Item' : 'Conclude meeting',
       primary: false,
       onClick: () => {
         // Always show the dialog so the chair can record (or edit) a
@@ -679,6 +697,7 @@ export function QueuePanel({
         // has entries that need clearing. Seed the draft from the outgoing
         // item's saved conclusion so revisits show what was last entered.
         setConclusionDraft(currentAgendaItem.conclusion ?? '');
+        setAdvanceItems({ ending: currentAgendaItem, starting: nextAgendaItem });
         setShowAdvanceConfirm(true);
       },
     };
@@ -912,9 +931,10 @@ export function QueuePanel({
           </>
         )}
 
-        {/* Advance agenda item confirmation modal — gives the chair somewhere to
-          record the outgoing item's conclusion. The queue-clearing warning
-          only renders when there are entries to clear. */}
+        {/* The agenda step's confirmation modal: names the item ending and the
+          one starting, gives the chair somewhere to record the ending item's
+          conclusion, and warns of the queue it clears (see
+          AdvanceAgendaConfirm). */}
         <dialog
           ref={advanceDialogRef}
           aria-label="Confirm agenda advancement"
@@ -922,60 +942,17 @@ export function QueuePanel({
                    border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-6 text-left
                    shadow-lg dark:shadow-stone-950/50"
         >
-          {showAdvanceContents && (
-            <>
-              <h3 className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-2">Next Agenda Item</h3>
-              <label
-                htmlFor="agenda-conclusion"
-                className="block text-xs font-medium text-stone-600 dark:text-stone-400 mb-1"
-              >
-                Conclusion (optional)
-              </label>
-              <textarea
-                id="agenda-conclusion"
-                // Focus on open so the chair can start typing immediately
-                // without having to click into the field.
-                ref={dialogAutoFocus}
-                value={conclusionDraft}
-                onChange={(e) => setConclusionDraft(e.target.value)}
-                maxLength={MAX_CONCLUSION_LENGTH}
-                onKeyDown={(e) => {
-                  // Ctrl/Cmd+Enter submits the dialog — the chair can advance
-                  // without leaving the keyboard. A bare Enter keeps inserting
-                  // newlines so multi-line conclusions still work.
-                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                    e.preventDefault();
-                    confirmAdvance();
-                  }
-                }}
-                placeholder="What was decided or concluded for this item?"
-                rows={4}
-                className="w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm mb-3
-                         dark:bg-stone-700 dark:text-stone-100"
-              />
-              {queuedSpeakers.length > 0 && (
-                <p className="text-sm text-stone-600 dark:text-stone-400 mb-4">
-                  Advancing to the next agenda item will clear the speaker queue ({queuedSpeakers.length}{' '}
-                  {queuedSpeakers.length === 1 ? 'entry' : 'entries'}).
-                </p>
-              )}
-              <div className="flex gap-3 justify-end">
-                <button
-                  onClick={() => setShowAdvanceConfirm(false)}
-                  className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100
-                           transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={confirmAdvance}
-                  className="bg-red-600 text-white px-4 py-1.5 rounded text-sm font-medium
-                           hover:bg-red-700 transition-colors cursor-pointer"
-                >
-                  Advance
-                </button>
-              </div>
-            </>
+          {showAdvanceContents && advanceItems && (
+            <AdvanceAgendaConfirm
+              ending={advanceItems.ending}
+              starting={advanceItems.starting}
+              conclusion={conclusionDraft}
+              onConclusionChange={setConclusionDraft}
+              onConfirm={confirmAdvance}
+              onCancel={() => setShowAdvanceConfirm(false)}
+              queueCount={queuedSpeakers.length}
+              getQueueText={queueAsText}
+            />
           )}
         </dialog>
 

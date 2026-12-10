@@ -245,18 +245,18 @@ export async function startMeeting(page: Page) {
  * Advance past the current agenda item via the "Next Agenda Item" button.
  * Always opens the confirmation dialog (so the chair can record a
  * conclusion); this helper fills the conclusion if one is provided and
- * then clicks Advance. Caller must already be on the Queue tab.
+ * then confirms. Caller must already be on the Queue tab.
  */
 export async function advanceAgenda(page: Page, conclusion?: string) {
   // On the last item the button is relabelled "Conclude meeting"; either
-  // form opens the same confirmation dialog.
+  // form opens the same confirmation dialog, whose button follows suit.
   await page.getByRole('button', { name: /^(Next Agenda Item|Conclude meeting)$/ }).click();
   const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
   await expect(dialog).toBeVisible();
   if (conclusion !== undefined) {
     await dialog.getByLabel(/conclusion/i).fill(conclusion);
   }
-  await dialog.getByRole('button', { name: 'Advance' }).click();
+  await dialog.getByRole('button', { name: /^(Advance|Conclude meeting)$/ }).click();
   await expect(dialog).not.toBeVisible();
 }
 

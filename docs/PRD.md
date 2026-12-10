@@ -160,9 +160,11 @@ While no agenda item is current, only Points of Order can be added to the queue 
 
 ### Advancing the Agenda
 
-**Next Agenda Item** always opens a confirmation dialog, whatever the state of the queue, so that the chair can record a free-form conclusion for the outgoing item; if entries remain in the queue, the dialog also warns that they will be cleared and says how many there are. Ctrl/Cmd+Enter in the conclusion field confirms, as **Advance** does, so chairs can advance without leaving the keyboard. On confirming, the conclusion is saved on the outgoing item and recorded in its "Finished" log entry, the queue and current topic are cleared, and the next item's first presenter, if any, becomes the current speaker.
+**Next Agenda Item** always opens a confirmation dialog, whatever the state of the queue, so that the chair can see what the step does and record a free-form conclusion for the outgoing item. The dialog names the item ending and the item starting, each with its presenters. If entries remain in the queue, a warning says how many will be cleared, beside a **Copy Queue** button that copies them in the same format as the chair dock's **Copy Queue** (see **Queue → Copy and Restore Queue**) and leaves the dialog open. Ctrl/Cmd+Enter in the conclusion field confirms, as **Advance** does, so chairs can advance without leaving the keyboard. On confirming, the conclusion is saved on the outgoing item and recorded in its "Finished" log entry, the queue and current topic are cleared, and the next item's first presenter, if any, becomes the current speaker.
 
-**Conclude meeting** opens the same dialog for the final item, so that a conclusion can still be recorded for it, and confirming it concludes the meeting. Adding an agenda item after every existing one while the meeting is concluded makes the new item current, with no separate **Start Meeting** needed. An item added before an existing agenda item is not activated, since the items after it are already complete, and adding a session header never is — sessions are never the current item.
+While the dialog is open, the items it names follow changes to the agenda, so it always names the item that confirming would start. If the item ending stops being current, because another chair has advanced past it or concluded the meeting, the dialog closes, discarding the conclusion typed into it, so that confirming can't act on an item it doesn't name.
+
+**Conclude meeting** opens the same dialog for the final item, titled **Conclude meeting** and naming only the item ending, so that a conclusion can still be recorded for it; its confirm button also reads **Conclude meeting**, and confirming concludes the meeting. Adding an agenda item after every existing one while the meeting is concluded makes the new item current, with no separate **Start Meeting** needed. An item added before an existing agenda item is not activated, since the items after it are already complete, and adding a session header never is — sessions are never the current item.
 
 ## Navigation
 
@@ -187,7 +189,7 @@ Dialogs built around a field (rename meeting, invite people, the agenda-advance 
 
 ## Copying to the Clipboard
 
-Every control that copies to the clipboard — **Copy link** (see **Meetings → Sharing a Meeting**), **Copy Queue** (see **Queue → Copy and Restore Queue**), and **Copy Results** (see **Polls → Results**) — confirms with a brief "Copied" beside the control, which disappears on its own, or "Copy failed" if the browser denies access to the clipboard. **Copy Queue** closes the menu it sits in, so its confirmation appears beside the menu's button instead.
+Every control that copies to the clipboard — **Copy link** (see **Meetings → Sharing a Meeting**), **Copy Queue** in the chair dock (see **Queue → Copy and Restore Queue**) and in the Next Agenda Item dialog (see **Meetings → Advancing the Agenda**), and **Copy Results** (see **Polls → Results**) — confirms with a brief "Copied" beside the control, which disappears on its own, or "Copy failed" if the browser denies access to the clipboard. The dock's **Copy Queue** closes the menu it sits in, so its confirmation appears beside the menu's button instead.
 
 ## Dates and Times
 

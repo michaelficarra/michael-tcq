@@ -229,7 +229,7 @@ test.describe('Meeting Flow', () => {
     const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
     await expect(dialog).toBeVisible();
     // The dialog body warns about queue clearing and includes the count "2".
-    await expect(dialog.getByText(/clear the speaker queue.*2.*entries/i)).toBeVisible();
+    await expect(dialog.getByText('2 entries will be cleared from the queue')).toBeVisible();
   });
 
   test('Ctrl/Cmd+Enter inside the conclusion textarea submits the dialog', async ({ page }) => {
