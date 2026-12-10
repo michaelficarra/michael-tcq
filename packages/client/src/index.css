@@ -31,6 +31,151 @@
 }
 
 /*
+ * The dark palette. Components draw dark mode with `dark:` utilities over
+ * Tailwind's colour ramps: stone for neutrals, teal for the accent, and the
+ * rest for meaning. Tailwind compiles each utility to a read of its ramp's
+ * `--color-*` variable, so redefining the ramps here, on `.dark`, recolours
+ * everything the dark theme draws, while the light theme keeps Tailwind's
+ * own values. Under `.dark`, a class such as `bg-stone-800` names a stop on
+ * these ramps, not Tailwind's stone.
+ *
+ * The neutrals are a near-neutral cool grey, lighter at the dark end than
+ * Tailwind's stone, so the page isn't overly dark and nothing drawn on it
+ * looks harsh: primary text stands at about 12:1 against the page. The
+ * meaning ramps keep Tailwind's hues at 85% of their chroma. Their text
+ * stops (300 and 400) are lifted by 2 points of lightness, to keep their
+ * contrast on the lighter surfaces, and their darkest stops (800–950, which
+ * tint rows, tiles, and badges) by up to 5, so that what they tint doesn't
+ * read as a hole in the surfaces around it.
+ *
+ * Each ramp the client uses is defined in full. A component that starts
+ * using another ramp needs it adding here too, or its dark styles will draw
+ * Tailwind's full-strength colours among these quieter ones.
+ */
+.dark {
+  /* Neutrals: 900 the page, docks, and dialogs; 800 rows, bands, chips,
+     and hover fills; 700 raised controls and most borders; 600 strong
+     borders; 500 icons; 400 secondary text; 300 body text; 100–200
+     primary text. */
+  --color-stone-50: oklch(97.5% 0.002 250);
+  --color-stone-100: oklch(93% 0.003 250);
+  --color-stone-200: oklch(88.5% 0.005 250);
+  --color-stone-300: oklch(83.5% 0.006 250);
+  --color-stone-400: oklch(73% 0.008 250);
+  --color-stone-500: oklch(60% 0.009 250);
+  --color-stone-600: oklch(50% 0.01 250);
+  --color-stone-700: oklch(42% 0.01 250);
+  --color-stone-800: oklch(32.5% 0.01 250);
+  --color-stone-900: oklch(28% 0.009 250);
+  --color-stone-950: oklch(21.5% 0.008 250);
+
+  /* The accent, at 80% of Tailwind's chroma: 700 fills buttons under
+     white labels, 500 draws bars and markers, 400 links and progress. */
+  --color-teal-50: oklch(98.4% 0.011 180.72);
+  --color-teal-100: oklch(95.3% 0.041 180.801);
+  --color-teal-200: oklch(91% 0.077 180.426);
+  --color-teal-300: oklch(85.5% 0.11 181.071);
+  --color-teal-400: oklch(77.7% 0.122 181.912);
+  --color-teal-500: oklch(70.4% 0.112 182.503);
+  --color-teal-600: oklch(60% 0.094 184.704);
+  --color-teal-700: oklch(51.1% 0.077 186.391);
+  --color-teal-800: oklch(43.7% 0.062 188.216);
+  --color-teal-900: oklch(38.6% 0.05 188.416);
+  --color-teal-950: oklch(27.7% 0.037 192.524);
+
+  /* Points of order, overruns, errors, and destructive actions. */
+  --color-red-50: oklch(97.1% 0.011 17.38);
+  --color-red-100: oklch(93.6% 0.027 17.717);
+  --color-red-200: oklch(88.5% 0.053 18.334);
+  --color-red-300: oklch(82.8% 0.097 19.571);
+  --color-red-400: oklch(72.4% 0.162 22.216);
+  --color-red-500: oklch(63.7% 0.201 25.331);
+  --color-red-600: oklch(57.7% 0.208 27.325);
+  --color-red-700: oklch(50.5% 0.181 27.518);
+  --color-red-800: oklch(47.4% 0.15 26.899);
+  --color-red-900: oklch(43.6% 0.12 25.723);
+  --color-red-950: oklch(30.8% 0.078 26.042);
+
+  /* The running agenda item. */
+  --color-orange-50: oklch(98% 0.014 73.684);
+  --color-orange-100: oklch(95.4% 0.032 75.164);
+  --color-orange-200: oklch(90.1% 0.065 70.697);
+  --color-orange-300: oklch(85.7% 0.109 66.29);
+  --color-orange-400: oklch(77% 0.156 55.934);
+  --color-orange-500: oklch(70.5% 0.181 47.604);
+  --color-orange-600: oklch(64.6% 0.189 41.116);
+  --color-orange-700: oklch(55.3% 0.166 38.402);
+  --color-orange-800: oklch(50% 0.133 37.304);
+  --color-orange-900: oklch(44.8% 0.105 38.172);
+  --color-orange-950: oklch(31.6% 0.067 36.259);
+
+  /* Warnings and poll requests awaiting a chair. */
+  --color-amber-50: oklch(98.7% 0.019 95.277);
+  --color-amber-100: oklch(96.2% 0.05 95.617);
+  --color-amber-200: oklch(92.4% 0.102 95.746);
+  --color-amber-300: oklch(89.9% 0.144 91.605);
+  --color-amber-400: oklch(84.8% 0.161 84.429);
+  --color-amber-500: oklch(76.9% 0.16 70.08);
+  --color-amber-600: oklch(66.6% 0.152 58.318);
+  --color-amber-700: oklch(55.5% 0.139 48.998);
+  --color-amber-800: oklch(50.3% 0.116 46.201);
+  --color-amber-900: oklch(45.4% 0.095 45.904);
+  --color-amber-950: oklch(32.9% 0.065 45.635);
+
+  /* Clarifying questions, the live connection, and confirmations. */
+  --color-green-50: oklch(98.2% 0.015 155.826);
+  --color-green-100: oklch(96.2% 0.037 156.743);
+  --color-green-200: oklch(92.5% 0.071 155.995);
+  --color-green-300: oklch(89.1% 0.128 154.449);
+  --color-green-400: oklch(81.2% 0.178 151.711);
+  --color-green-500: oklch(72.3% 0.186 149.579);
+  --color-green-600: oklch(62.7% 0.165 149.214);
+  --color-green-700: oklch(52.7% 0.131 150.069);
+  --color-green-800: oklch(47.8% 0.101 151.328);
+  --color-green-900: oklch(43.3% 0.081 152.535);
+  --color-green-950: oklch(31.6% 0.055 152.934);
+
+  /* Replies. */
+  --color-cyan-50: oklch(98.4% 0.016 200.873);
+  --color-cyan-100: oklch(95.6% 0.038 203.388);
+  --color-cyan-200: oklch(91.7% 0.068 205.041);
+  --color-cyan-300: oklch(88.5% 0.108 207.078);
+  --color-cyan-400: oklch(80.9% 0.131 211.53);
+  --color-cyan-500: oklch(71.5% 0.122 215.221);
+  --color-cyan-600: oklch(60.9% 0.107 221.723);
+  --color-cyan-700: oklch(52% 0.089 223.128);
+  --color-cyan-800: oklch(48% 0.072 224.283);
+  --color-cyan-900: oklch(43.8% 0.06 227.392);
+  --color-cyan-950: oklch(35.2% 0.048 229.695);
+
+  /* New topics. */
+  --color-blue-50: oklch(97% 0.012 254.604);
+  --color-blue-100: oklch(93.2% 0.027 255.585);
+  --color-blue-200: oklch(88.2% 0.05 254.128);
+  --color-blue-300: oklch(82.9% 0.089 251.813);
+  --color-blue-400: oklch(72.7% 0.14 254.624);
+  --color-blue-500: oklch(62.3% 0.182 259.815);
+  --color-blue-600: oklch(54.6% 0.208 262.881);
+  --color-blue-700: oklch(48.8% 0.207 264.376);
+  --color-blue-800: oklch(45.4% 0.169 265.638);
+  --color-blue-900: oklch(41.9% 0.124 265.522);
+  --color-blue-950: oklch(33.2% 0.077 267.935);
+
+  /* The EOM pill. */
+  --color-violet-50: oklch(96.9% 0.014 293.756);
+  --color-violet-100: oklch(94.3% 0.025 294.588);
+  --color-violet-200: oklch(89.4% 0.048 293.283);
+  --color-violet-300: oklch(83.1% 0.094 293.571);
+  --color-violet-400: oklch(72.2% 0.156 293.541);
+  --color-violet-500: oklch(60.6% 0.212 292.717);
+  --color-violet-600: oklch(54.1% 0.239 293.009);
+  --color-violet-700: oklch(49.1% 0.23 292.581);
+  --color-violet-800: oklch(46.2% 0.197 292.759);
+  --color-violet-900: oklch(42% 0.161 293.745);
+  --color-violet-950: oklch(33.3% 0.12 291.089);
+}
+
+/*
  * The focus ring: a 2px teal outline, 2px clear of the control. Every
  * focusable element draws it at `:focus-visible` (that is, when it was
  * reached from the keyboard, or is a text field), in place of the browser's

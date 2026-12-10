@@ -701,14 +701,16 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
   }
 
   // Background for the row: orange highlight for the current item wins
-  // over zebra striping. Dimming (opacity-60 + muted text) applies to
-  // items strictly before the current one, never to the current one.
+  // over zebra striping. Dimming (reduced opacity + muted text) applies to
+  // items strictly before the current one, never to the current one. Dark
+  // mode dims less: its surfaces sit closer to its text, so fading by as
+  // much would take the text below the contrast it needs.
   const rowBackground = isCurrent
     ? 'bg-orange-100 dark:bg-orange-900/50'
     : index % 2 === 0
       ? 'bg-white dark:bg-stone-900'
       : 'bg-stone-100/50 dark:bg-stone-800/50';
-  const dimClasses = isPast ? 'opacity-60 text-stone-500 dark:text-stone-500' : '';
+  const dimClasses = isPast ? 'opacity-60 dark:opacity-70 text-stone-500 dark:text-stone-500' : '';
   // Items belonging to a session run (contained or overflow) are indented
   // so the session visually "contains" them. Overflow items stay indented
   // alongside contained items; the boundary between them is signalled by
