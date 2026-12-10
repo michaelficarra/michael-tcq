@@ -110,7 +110,7 @@ try {
 
 For modal captures, set `scenarioTakesShot: true`, compute the dialog's clip rect via `clipFor(panel)` (the modal's inner panel, not the backdrop), and call `page.screenshot({ path: outPath, clip })` yourself — gated on `!dryRun`. See `create-poll.mjs` for an example.
 
-3. Pick the height to fit the interesting content snugly. Standard widths: **800px** (every screenshot in the README). Heights typically land in the 700–1100px range. Don't use `fullPage`; we want polished, scrollable-page-aware crops.
+3. Pick the height to fit the interesting content snugly. Standard widths: **800px** for every screenshot in the README but the phone shot, `mobile-poll.png`, which is **390px** wide, with `isMobile` and `hasTouch` set, so that the page lays itself out as it does on a phone. Heights typically land in the 700–1100px range. Don't use `fullPage`; we want polished, scrollable-page-aware crops.
 
 4. Run `npm run screenshots -- --filter=<name>` to verify your new shot looks right, then re-run the full set for the final commit.
 
@@ -125,13 +125,14 @@ For modal captures, set `scenarioTakesShot: true`, compute the dialog's clip rec
 - `addQueueEntryAs(serverUrl, meetingId, chairSocket, username, payload)` — adds a queue entry attributed to `username` via a throwaway socket; the chair socket's `queue:added` watcher keeps its local state in sync. Resolves with the `queue:added` delta, whose `entry` carries the new entry's id.
 - `reactToPollAs(serverUrl, meetingId, chairSocket, username, optionId)` — same pattern, for `poll:react`.
 - `supportQueueEntryAs(serverUrl, meetingId, chairSocket, username, entryId)` — same pattern, for a `queue:support` +1 on an EOM entry.
-- `populate(serverUrl, spec)` — high-level meeting builder. Accepts a title, chairs, agenda, sessions, prologue/epilogue, queue entries (each optionally +1'd by a list of `supporters`), replies or clarifying questions to the topic on the floor, advancement counts, and an optional poll, which runs before the agenda advances. Returns `{ meetingId, chairSocket }`.
+- `requestPollAs(serverUrl, meetingId, chairSocket, username, { topic, multiSelect, options })` — same pattern, for a `poll:request` left pending for the chairs. The chair socket applies `poll:requested` and `poll:requestRemoved`, which aren't versioned deltas, with their own reducers from `@tcq/shared`.
+- `populate(serverUrl, spec)` — high-level meeting builder. Accepts a title, chairs, agenda, sessions, prologue/epilogue, queue entries (each optionally +1'd by a list of `supporters`), replies or clarifying questions to the topic on the floor, pending poll requests, advancement counts, and an optional poll, which runs before the agenda advances. Items advanced past can each be given a conclusion (`conclusions`) and the time they took (`tookMinutes`), since in a seeded meeting each takes about a second. Returns `{ meetingId, chairSocket }`.
 
 ### `lib.mjs` (Playwright)
 
 - `getUrls()` — reads `TCQ_SERVER_URL` / `TCQ_CLIENT_URL`, falling back to the dev-server defaults.
 - `switchUser(page, username)` — drives the dev user-switcher UI to change the mock-auth identity. Same as `e2e/helpers.ts`'s `switchUser`.
-- `runScreenshot(name, options, scenario)` — launches Chromium, applies the viewport, runs the scenario, takes the screenshot. Options: `viewport`, `theme` (`'dark'` writes the localStorage key before the first navigation), `locale` and `timezoneId` (forwarded to the browser context, so times in a shot don't depend on the machine), `scenarioTakesShot`, `clip`.
+- `runScreenshot(name, options, scenario)` — launches Chromium, applies the viewport, runs the scenario, takes the screenshot. Options: `viewport`, `theme` (`'dark'` writes the localStorage key before the first navigation), `locale` and `timezoneId` (forwarded to the browser context, so times in a shot don't depend on the machine), `isMobile` and `hasTouch` (forwarded to the browser context, for phone shots), `fixedTime` (freezes the browser's clock at that time before the first navigation, so that live timers read as if the seeded meeting had been running for a while; times the server recorded, such as the log's durations, don't change), `scenarioTakesShot`, `clip`.
 - `clipFor(locator, padding)` — returns a clip rectangle covering the locator's bounding box plus `padding` on each side.
 
 ## Keep in sync
@@ -142,4 +143,4 @@ Like [`scripts/seed-meeting.mjs`](../seed-meeting.mjs), these scripts depend dir
 - Socket.IO event names or payload shapes in [`packages/shared/src/messages.ts`](../../packages/shared/src/messages.ts), or
 - the typed delta stream / `applyDelta` reducer in the shared package,
 
-update `scripts/screenshots/seed.mjs` (especially its `DELTA_EVENTS` list and the emit shapes inside `populate`) alongside the code change. The same advice that's already in `CLAUDE.md`'s "Important Files" entry for `seed-meeting.mjs` applies here verbatim.
+update `scripts/screenshots/seed.mjs` (especially its `DELTA_EVENTS` and `UNVERSIONED_EVENTS` lists and the emit shapes inside `populate`) alongside the code change. The same advice that's already in `CLAUDE.md`'s "Important Files" entry for `seed-meeting.mjs` applies here verbatim.

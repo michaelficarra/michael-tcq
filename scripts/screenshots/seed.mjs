@@ -12,7 +12,7 @@
 
 import { io } from 'socket.io-client';
 import msgpackParser from 'socket.io-msgpack-parser';
-import { applyDelta } from '@tcq/shared';
+import { applyDelta, applyPollRequested, applyPollRequestRemoved } from '@tcq/shared';
 
 // Every typed delta this module's chair socket subscribes to. The chair
 // socket auto-applies each arriving delta to its local `MeetingState`,
@@ -40,6 +40,14 @@ const DELTA_EVENTS = [
   'poll:stopped',
   'poll:reacted',
 ];
+
+// The unversioned events the chair socket also follows, each with the
+// reducer that applies it. Pending poll requests reach only chairs and the
+// requester, so they stay off the versioned delta stream and `applyDelta`.
+const UNVERSIONED_EVENTS = {
+  'poll:requested': applyPollRequested,
+  'poll:requestRemoved': applyPollRequestRemoved,
+};
 
 /**
  * POST /api/dev/switch-user with the given username and return a single
@@ -152,6 +160,12 @@ export async function openMeetingSocket(serverUrl, meetingId, username) {
     socket.on(event, (delta) => {
       if (state) state = applyDelta(state, { type: event, delta });
       deliver(event, delta);
+    });
+  }
+  for (const [event, apply] of Object.entries(UNVERSIONED_EVENTS)) {
+    socket.on(event, (payload) => {
+      if (state) state = apply(state, payload);
+      deliver(event, payload);
     });
   }
 
@@ -275,6 +289,23 @@ export function supportQueueEntryAs(serverUrl, meetingId, chairSocket, username,
 }
 
 /**
+ * Propose a poll for the chairs to approve, as `username`. The request
+ * stays pending after the throwaway socket disconnects, and the chair
+ * socket, as a chair's, is sent it.
+ */
+export function requestPollAs(serverUrl, meetingId, chairSocket, username, { topic, multiSelect, options }) {
+  return emitAs(
+    serverUrl,
+    meetingId,
+    chairSocket,
+    username,
+    'poll:request',
+    { topic: topic ?? '', multiSelect: multiSelect ?? true, options },
+    'poll:requested',
+  );
+}
+
+/**
  * High-level meeting builder. Composes the helpers above to produce a
  * meeting matching the given spec, then returns `{ meetingId, chairSocket }`
  * so the caller can drive any additional ad-hoc actions before screenshotting.
@@ -300,6 +331,8 @@ export function supportQueueEntryAs(serverUrl, meetingId, chairSocket, username,
  *     // replies (the default) or clarifying questions to the topic on the
  *     // floor once the speakers above have been advanced; each is called
  *     // to the floor in turn
+ *     pollRequests?: Array<{ as: string, topic?: string, multiSelect?: boolean, options: Array<{ emoji, label }> }>,
+ *     // polls proposed by participants, left pending for a chair
  *     runPoll?: {
  *       topic?: string, multiSelect?: boolean,
  *       options: Array<{ emoji, label }>,
@@ -307,6 +340,13 @@ export function supportQueueEntryAs(serverUrl, meetingId, chairSocket, username,
  *       stop?: boolean,
  *     },
  *     advancePastAgendaItems?: number,// advance past N agenda items (recording a conclusion each)
+ *     conclusions?: string[],         // the conclusion recorded for each of those
+ *     // items, in order; an item past the end of the list gets a stock one
+ *     tookMinutes?: number[],         // how long each of those items took
+ *     // Advancing past an item replaces its estimate with the time it ran,
+ *     // which in a seeded meeting is about a second, so the agenda would
+ *     // show it as 0m. These durations are set on the items afterwards, as
+ *     // a chair would edit them.
  *   }
  *
  * The steps run in the order listed, so a stopped poll is logged under the
@@ -408,6 +448,10 @@ export async function populate(serverUrl, spec) {
     }
   }
 
+  for (const request of spec.pollRequests ?? []) {
+    await requestPollAs(serverUrl, meetingId, chairSocket, request.as, request);
+  }
+
   if (spec.runPoll) {
     await chairSocket.emitAndWait(
       'poll:start',
@@ -439,11 +483,17 @@ export async function populate(serverUrl, spec) {
         'meeting:nextAgendaItem',
         {
           currentAgendaItemId: state.current?.agendaItemId ?? null,
-          conclusion: `Concluded with general support.`,
+          conclusion: spec.conclusions?.[i] ?? 'Concluded with general support.',
         },
         'agenda:advanced',
       );
     }
+  }
+
+  // The items advanced past are the first ones, as `start` began the
+  // meeting on the first item.
+  for (const [i, minutes] of (spec.tookMinutes ?? []).entries()) {
+    await chairSocket.emitAndWait('agenda:edit', { id: itemIdsInOrder[i], duration: minutes }, 'agenda:edited');
   }
 
   return { meetingId, chairSocket };

@@ -1,16 +1,19 @@
 #!/usr/bin/env node
 // queue-chair.png — the Queue tab from a chair's perspective. Shows
 // the now card (the current agenda item, the presenter's opening turn,
-// and who is up next), the speaker queue with chair controls (drag
-// handles, an actions menu on every entry), a populated queue with
-// priority-ordered entries, and the chair dock along the bottom (Next
-// Speaker and its preview, the agenda step, Create Poll, and the Queue
-// menu).
+// and who is up next), a participant's poll request waiting for a chair
+// below it, the speaker queue with chair controls (drag handles, an
+// actions menu on every entry), a populated queue with priority-ordered
+// entries, and the chair dock along the bottom (Next Speaker and its
+// preview, the agenda step, Create Poll, and the Queue menu).
+//
+// The browser's clock is set 12 minutes into the item, so its timers and
+// progress bar read as a meeting under way rather than one a second old.
 //
 // Viewed as `bakkot`, who is a chair on this meeting — switching off
 // the default `admin` mock user so the nav avatar shows a real
-// identity. Height ~870 fits the now card, the speaker-controls
-// toolbar, and the populated speaker queue.
+// identity. Height ~990 fits the now card, the poll request, the
+// speaker-controls toolbar, and every entry in the queue above the dock.
 
 import { getUrls, runScreenshot } from './lib.mjs';
 import { populate } from './seed.mjs';
@@ -43,20 +46,34 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
       topic: 'Spec text uses « » notation inconsistently here',
       type: 'question',
     },
-    { as: 'domenic', topic: 'Coordination with the HTML spec for integration points' },
-    { as: 'rkirsling', topic: 'Benchmark data from our engine prototype shows a 15% regression' },
     { as: 'hax', topic: 'Web platform tests are failing on the new method', type: 'point-of-order' },
+  ],
+  pollRequests: [
+    {
+      as: 'rkirsling',
+      topic: 'Follow Array.prototype’s naming precedent?',
+      multiSelect: false,
+      options: [
+        { emoji: '👍', label: 'Yes' },
+        { emoji: '👎', label: 'No' },
+        { emoji: '🤔', label: 'Need more time' },
+      ],
+    },
   ],
 });
 
+const itemStart = Date.parse(chairSocket.getState().current.agendaItemStartTime);
+const options = { viewport: { width: 800, height: 990 }, fixedTime: itemStart + (12 * 60 + 41) * 1000 };
+
 try {
-  await runScreenshot('queue-chair', { viewport: { width: 800, height: 870 } }, async ({ page, switchUser }) => {
+  await runScreenshot('queue-chair', options, async ({ page, switchUser }) => {
     await page.goto(`${clientUrl}/`);
     await switchUser('bakkot');
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#queue`);
     // Wait for a chair-only control to render — confirms the page has
     // resolved as a chair before we screenshot.
     await page.getByRole('button', { name: /^(Next Agenda Item|Conclude meeting)$/ }).waitFor();
+    await page.getByRole('region', { name: 'Poll Requests' }).waitFor();
   });
 } finally {
   await chairSocket.close();
