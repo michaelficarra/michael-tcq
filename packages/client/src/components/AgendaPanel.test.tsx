@@ -161,7 +161,11 @@ describe('AgendaPanel', () => {
   });
 
   it('hides "Add item" while the form it opened is open, as the form takes its place', () => {
-    const meeting = makeMeeting({ users: { 'github:alice': chairUser }, chairIds: ['github:alice'] });
+    const meeting = makeMeeting({
+      users: { 'github:alice': chairUser },
+      chairIds: ['github:alice'],
+      agenda: [{ kind: 'item', id: '1', name: 'Existing', presenterIds: [] }],
+    });
     renderAgenda(meeting, chairUser);
 
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
@@ -270,6 +274,83 @@ describe('AgendaPanel', () => {
     expect(screen.getByRole('menuitem', { name: 'Add item below' })).toBeDisabled();
     expect(screen.getByRole('menuitem', { name: 'Add session below' })).toHaveAttribute('title', why);
     expect(screen.queryByRole('button', { name: /^Insert /, hidden: true })).not.toBeInTheDocument();
+  });
+
+  describe('an empty agenda', () => {
+    const emptyMeeting = (overrides: Partial<MeetingState> = {}) =>
+      makeMeeting({ id: 'meet-123', users: { 'github:alice': chairUser }, chairIds: ['github:alice'], ...overrides });
+    const startOptions = () => screen.getByRole('region', { name: 'Start the agenda' });
+
+    it('offers a chair 3 equal ways to begin, each saying what it takes, in place of the usual controls', () => {
+      renderAgenda(emptyMeeting(), chairUser);
+
+      const options = startOptions();
+      expect(
+        within(options)
+          .getAllByRole('heading', { level: 3 })
+          .map((h) => h.textContent),
+      ).toEqual(['Add an item', 'Import a TC39 agenda', 'Import a JSON file']);
+      expect(within(options).getByRole('button', { name: 'Add item' })).toHaveAccessibleDescription(
+        'Type a name, its presenters, and an estimate.',
+      );
+      expect(within(options).getByRole('button', { name: 'Import from URL' })).toHaveAccessibleDescription(
+        "Paste the link to a meeting's agenda on GitHub.",
+      );
+      expect(within(options).getByRole('button', { name: 'Choose file' })).toHaveAccessibleDescription(
+        'Load an agenda exported from another TCQ meeting.',
+      );
+      expect(screen.queryByRole('button', { name: 'More ways to add' })).not.toBeInTheDocument();
+      expect(precedes(options, screen.getByRole('button', { name: 'Add epilogue' }))).toBe(true);
+    });
+
+    it('opens the form for a first item in place of the options, which return when it is cancelled', () => {
+      renderAgenda(emptyMeeting(), chairUser);
+
+      fireEvent.click(within(startOptions()).getByRole('button', { name: 'Add item' }));
+      expect(screen.getByLabelText('Agenda Item Name')).toHaveFocus();
+      expect(screen.queryByRole('region', { name: 'Start the agenda' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Add session' })).not.toBeInTheDocument();
+
+      fireEvent.keyDown(screen.getByLabelText('Agenda Item Name'), { key: 'Escape' });
+      expect(startOptions()).toBeInTheDocument();
+    });
+
+    it('opens the URL import form, marking its button expanded', () => {
+      renderAgenda(emptyMeeting(), chairUser);
+
+      const importFromUrl = within(startOptions()).getByRole('button', { name: 'Import from URL' });
+      expect(importFromUrl).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.click(importFromUrl);
+      expect(screen.getByLabelText('Agenda markdown URL')).toHaveFocus();
+      expect(importFromUrl).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('opens the file picker', () => {
+      renderAgenda(emptyMeeting(), chairUser);
+      const click = vi.spyOn(screen.getByLabelText('Agenda file'), 'click').mockImplementation(() => {});
+      fireEvent.click(within(startOptions()).getByRole('button', { name: 'Choose file' }));
+      expect(click).toHaveBeenCalledOnce();
+    });
+
+    it('still lets a chair begin with a session', () => {
+      renderAgenda(emptyMeeting(), chairUser);
+      fireEvent.click(screen.getByRole('button', { name: 'Add session' }));
+      expect(screen.getByLabelText('Session Name')).toHaveFocus();
+      expect(screen.queryByRole('region', { name: 'Start the agenda' })).not.toBeInTheDocument();
+    });
+
+    it('gives the usual controls back once the agenda has an entry, even a session', () => {
+      renderAgenda(emptyMeeting({ agenda: [{ kind: 'session', id: 's1', name: 'Morning', capacity: 60 }] }), chairUser);
+      expect(screen.queryByRole('region', { name: 'Start the agenda' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'More ways to add' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Add session' })).not.toBeInTheDocument();
+    });
+
+    it('shows a participant only that there are no items yet', () => {
+      renderAgenda(emptyMeeting({ chairIds: [] }), chairUser);
+      expect(screen.getByText(/no agenda items yet/i)).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Start the agenda' })).not.toBeInTheDocument();
+    });
   });
 
   describe('adding in place', () => {
@@ -1164,7 +1245,7 @@ describe('AgendaPanel', () => {
       const meeting = makeMeeting({ users: { 'github:alice': chairUser }, chairIds: ['github:alice'] });
       renderAgenda(meeting, chairUser, mockSocket);
 
-      chooseAddAction('Add session');
+      fireEvent.click(screen.getByRole('button', { name: 'Add session' }));
       expect(screen.getByLabelText(/session name/i)).toHaveFocus();
       fireEvent.change(screen.getByLabelText(/session name/i), { target: { value: 'Morning block' } });
       fireEvent.change(screen.getByLabelText(/^capacity$/i), { target: { value: '90' } });
@@ -1483,7 +1564,14 @@ describe('AgendaPanel', () => {
     });
 
     it('opens the file picker from the menu', () => {
-      renderAgenda(chairMeeting(), chairUser);
+      renderAgenda(
+        makeMeeting({
+          users: { 'github:alice': chairUser },
+          chairIds: ['github:alice'],
+          agenda: [{ kind: 'item', id: '1', name: 'Existing', presenterIds: [] }],
+        }),
+        chairUser,
+      );
       const click = vi.spyOn(screen.getByLabelText('Agenda file'), 'click').mockImplementation(() => {});
       chooseAddAction('Import from file…');
       expect(click).toHaveBeenCalledOnce();
@@ -1542,12 +1630,39 @@ describe('AgendaPanel', () => {
     const chairMeeting = () =>
       makeMeeting({ id: 'meet-123', users: { 'github:alice': chairUser }, chairIds: ['github:alice'] });
 
+    it('offers to slot items into sessions only while the agenda has a session', () => {
+      const slot = 'Slot into sessions with available capacity';
+      const { unmount } = renderAgenda(chairMeeting(), chairUser);
+      fireEvent.click(screen.getByRole('button', { name: 'Import from URL' }));
+      expect(screen.queryByLabelText(slot)).not.toBeInTheDocument();
+      unmount();
+
+      renderAgenda(
+        makeMeeting({
+          users: { 'github:alice': chairUser },
+          chairIds: ['github:alice'],
+          agenda: [{ kind: 'item', id: '1', name: 'Existing', presenterIds: [] }],
+        }),
+        chairUser,
+      );
+      chooseAddAction('Import from URL…');
+      expect(screen.queryByLabelText(slot)).not.toBeInTheDocument();
+    });
+
     it('posts slotIntoSessions when the checkbox is checked', async () => {
       const fetchMock = vi.fn(async () => Response.json({ imported: 1 }, { status: 200 }));
       vi.stubGlobal('fetch', fetchMock);
 
       try {
-        renderAgenda(chairMeeting(), chairUser);
+        renderAgenda(
+          makeMeeting({
+            id: 'meet-123',
+            users: { 'github:alice': chairUser },
+            chairIds: ['github:alice'],
+            agenda: [{ kind: 'session', id: 's1', name: 'Morning', capacity: 60 }],
+          }),
+          chairUser,
+        );
         chooseAddAction('Import from URL…');
         expect(screen.getByLabelText('Agenda markdown URL')).toHaveFocus();
         fireEvent.change(screen.getByLabelText('Agenda markdown URL'), {
@@ -1579,7 +1694,7 @@ describe('AgendaPanel', () => {
 
       try {
         renderAgenda(chairMeeting(), chairUser);
-        chooseAddAction('Import from URL…');
+        fireEvent.click(screen.getByRole('button', { name: 'Import from URL' }));
         fireEvent.change(screen.getByLabelText('Agenda markdown URL'), {
           target: { value: 'https://github.com/tc39/agendas/blob/main/2026/03.md' },
         });
@@ -2119,7 +2234,7 @@ describe('AgendaPanel limits', () => {
 
   it('caps the new session name', () => {
     renderAgenda(chairMeeting(), chairUser, socket());
-    chooseAddAction('Add session');
+    fireEvent.click(screen.getByRole('button', { name: 'Add session' }));
     expect(screen.getByLabelText('Session Name')).toHaveAttribute('maxLength', String(MAX_SESSION_NAME_LENGTH));
   });
 
@@ -2151,7 +2266,7 @@ describe('AgendaPanel limits', () => {
 
   it('caps the import URL', () => {
     renderAgenda(chairMeeting(), chairUser, socket());
-    chooseAddAction('Import from URL…');
+    fireEvent.click(screen.getByRole('button', { name: 'Import from URL' }));
     expect(screen.getByLabelText('Agenda markdown URL')).toHaveAttribute('maxLength', String(MAX_IMPORT_URL_LENGTH));
   });
 

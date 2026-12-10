@@ -50,7 +50,7 @@ test.describe('Joining a Meeting', () => {
 
     // Navigate directly
     await page.goto(`/meeting/${encodeURIComponent(meetingId)}`);
-    await expect(page.getByText('Waiting for the meeting to start')).toBeVisible();
+    await expect(page.getByText('No agenda yet')).toBeVisible();
   });
 
   test('navigating to a non-existent meeting shows an error page with "Back to home" link', async ({ page }) => {
@@ -78,6 +78,47 @@ test.describe('Meeting Flow', () => {
 
     await expect(page.getByText('Waiting for the meeting to start')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Start Meeting' })).toBeVisible();
+  });
+
+  test('before the agenda has an item, the queue view tells the chair what has to happen first', async ({ page }) => {
+    await createMeeting(page);
+    await goToQueueTab(page);
+
+    await expect(page.getByText('No agenda yet')).toBeVisible();
+    await expect(page.getByText('Add agenda items, then start the meeting.')).toBeVisible();
+    await expect(page.getByText('Nobody speaking yet')).not.toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start Meeting' })).toHaveCount(0);
+
+    // The link takes the chair to the Agenda tab, from which they import one.
+    await page.getByRole('link', { name: 'Go to Agenda' }).click();
+    await expect(page.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
+    expect(new URL(page.url()).hash).toBe('#agenda');
+    await page.getByLabel('Agenda file').setInputFiles({
+      name: 'agenda.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify([{ type: 'topic', name: 'Imported topic', duration: 10 }])),
+    });
+    await expect(agendaRows(page)).toHaveCount(1);
+
+    // Back on the Queue tab, the meeting is ready to start.
+    await page.goBack();
+    await expect(page.getByRole('tab', { name: 'Queue' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByText('Waiting for the meeting to start')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start Meeting' })).toBeVisible();
+  });
+
+  test('before the agenda has an item, participants read that the chairs are preparing it', async ({ page }) => {
+    await createMeeting(page);
+    await switchUser(page, 'a-participant');
+    await goToQueueTab(page);
+
+    await expect(page.getByText('No agenda yet')).toBeVisible();
+    await expect(page.getByText('The chairs are preparing the agenda.')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Go to Agenda' })).toHaveCount(0);
+
+    await goToAgendaTab(page);
+    await expect(page.getByText('No agenda items yet.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Start the agenda' })).toHaveCount(0);
   });
 
   test('clicking "Start Meeting" advances to the first agenda item', async ({ page }) => {
@@ -288,24 +329,25 @@ test.describe('Navigation', () => {
     await createMeeting(page);
 
     // Agenda panel is visible by default after creation — verify agenda-specific content
-    await expect(page.getByText('No agenda items yet.')).toBeVisible();
+    const startOptions = page.getByRole('region', { name: 'Start the agenda' });
+    await expect(startOptions).toBeVisible();
 
     // Switch to Queue — verify queue-specific content
     await goToQueueTab(page);
-    await expect(page.getByText('Waiting for the meeting to start')).toBeVisible();
-    await expect(page.getByText('No agenda items yet.')).not.toBeVisible();
+    await expect(page.getByText('No agenda yet')).toBeVisible();
+    await expect(startOptions).not.toBeVisible();
 
     // Switch to Log
     await goToLogTab(page);
-    await expect(page.getByText('Waiting for the meeting to start')).not.toBeVisible();
+    await expect(page.getByText('No agenda yet')).not.toBeVisible();
 
     // Switch to Help
     await goToHelpTab(page);
-    await expect(page.getByText('Waiting for the meeting to start')).not.toBeVisible();
+    await expect(page.getByText('No agenda yet')).not.toBeVisible();
 
     // Switch back to Agenda
     await goToAgendaTab(page);
-    await expect(page.getByText('No agenda items yet.')).toBeVisible();
+    await expect(startOptions).toBeVisible();
   });
 
   test('the active-tab underline slides to align with the selected tab', async ({ page }) => {

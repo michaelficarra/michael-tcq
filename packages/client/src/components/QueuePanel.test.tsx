@@ -78,6 +78,9 @@ function makeMeeting(overrides?: Partial<MeetingState>): MeetingState {
   return buildMeeting(overrides);
 }
 
+/** An agenda with an item to start on, which a meeting needs before it can start. */
+const STARTABLE_AGENDA: MeetingState['agenda'] = [{ kind: 'item', id: 'item-1', name: 'Opening', presenterIds: [] }];
+
 /** The QueuePanel with meeting context and optional socket, for `render` or `rerender`. */
 function queueTree(meeting: MeetingState, user: User | null = null, socket: TypedSocket | null = null) {
   return (
@@ -115,7 +118,7 @@ describe('QueuePanel', () => {
   // -- Agenda item section --
 
   it('shows "Waiting for the meeting to start" when no current agenda item and the meeting has never been started', () => {
-    renderQueue(makeMeeting());
+    renderQueue(makeMeeting({ agenda: STARTABLE_AGENDA }));
     expect(screen.getByText(/waiting for the meeting to start/i)).toBeInTheDocument();
   });
 
@@ -684,7 +687,7 @@ describe('QueuePanel', () => {
   // -- Current speaker section --
 
   it('shows "Nobody speaking yet" when there is no current speaker', () => {
-    renderQueue(makeMeeting());
+    renderQueue(makeMeeting({ agenda: STARTABLE_AGENDA }));
     expect(screen.getByText(/nobody speaking yet/i)).toBeInTheDocument();
   });
 
@@ -1373,7 +1376,7 @@ describe('QueuePanel', () => {
   // -- Accessibility --
 
   it('has accessible section headings', () => {
-    renderQueue(makeMeeting());
+    renderQueue(makeMeeting({ agenda: STARTABLE_AGENDA }));
     expect(screen.getByText('Agenda Item')).toBeInTheDocument();
     expect(screen.getByText('Speaking')).toBeInTheDocument();
     expect(screen.getByText('Speaker Queue')).toBeInTheDocument();

@@ -242,21 +242,23 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
             The <strong>▾</strong> menu beside <strong>Add item</strong> can <strong>import an agenda</strong> from a
             URL to a markdown document (e.g. a TC39 meeting agenda on GitHub) or from a local <code>.json</code> file,
             and the <strong>Export</strong> button beside the chairs <strong>exports</strong> the current agenda to a
-            JSON file you can re-import. Imports append to the existing agenda. URL import can optionally slot each
-            imported item into the first session with enough remaining capacity (existing entries are not reordered);
-            file import always appends in source order. The markdown parser extracts items from both numbered lists and
-            markdown tables; the JSON file format is a flat array of sessions (each with a capacity) and topics (each
-            with optional presenters and a duration).
+            JSON file you can re-import. While the agenda is empty, as it is in a new meeting, both imports sit beside{' '}
+            <strong>Add an item</strong> under <strong>Start the agenda</strong> instead. Imports append to the existing
+            agenda. URL import can optionally slot each imported item into the first session with enough remaining
+            capacity (existing entries are not reordered); file import always appends in source order. The markdown
+            parser extracts items from both numbered lists and markdown tables; the JSON file format is a flat array of
+            sessions (each with a capacity) and topics (each with optional presenters and a duration).
           </p>
 
           <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Grouping Items into Sessions</h4>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
-            Choose <strong>Add session</strong> from the <strong>▾</strong> menu beside <strong>Add item</strong>, or{' '}
-            <strong>Add session below</strong> from a row's <strong>⋯</strong> menu, to add a named time block — for
-            example, "Tuesday morning" with a 90&#8239;minute capacity. Sessions are interleaved with agenda items in
-            the same list and can be dragged to reorder like items. A session visually groups the contiguous run of
-            agenda items that follows it (stopping at the next session header): items whose cumulative durations fit
-            within the session's capacity are indented beneath it. Items without a duration count as 0&#8239;minutes.
+            Choose <strong>Add session</strong> from the <strong>▾</strong> menu beside <strong>Add item</strong> (or{' '}
+            <strong>+ Session</strong> while the agenda is empty), or <strong>Add session below</strong> from a row's{' '}
+            <strong>⋯</strong> menu, to add a named time block — for example, "Tuesday morning" with a 90&#8239;minute
+            capacity. Sessions are interleaved with agenda items in the same list and can be dragged to reorder like
+            items. A session visually groups the contiguous run of agenda items that follows it (stopping at the next
+            session header): items whose cumulative durations fit within the session's capacity are indented beneath it.
+            Items without a duration count as 0&#8239;minutes.
           </p>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
             Each session header shows how much of its capacity remains — for example, "40m remaining of 1h 30m" — over a

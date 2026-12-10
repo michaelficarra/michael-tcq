@@ -136,7 +136,10 @@ export function MinusIcon({ className = 'w-5 h-5' }: IconProps) {
   );
 }
 
-/** Chain links marking the home page's join field as one that takes a pasted meeting link. */
+/**
+ * Chain links marking the home page's join field as one that takes a pasted
+ * meeting link, and an empty agenda's import from a URL (`AgendaAddBar`).
+ */
 export function LinkIcon({ className = 'w-5 h-5' }: IconProps) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className={className}>
@@ -172,7 +175,10 @@ export function QueueListIcon({ className = 'w-5 h-5' }: IconProps) {
   );
 }
 
-/** A page of text, marking the Log tab in the phone layout's bottom tab bar (`BottomTabBar`). */
+/**
+ * A page of text, marking the Log tab in the phone layout's bottom tab bar
+ * (`BottomTabBar`), and an empty agenda's import from a file (`AgendaAddBar`).
+ */
 export function DocumentTextIcon({ className = 'w-5 h-5' }: IconProps) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className={className}>

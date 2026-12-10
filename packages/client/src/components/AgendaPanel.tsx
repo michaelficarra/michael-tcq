@@ -10,7 +10,8 @@
  * - an Export button beside the chairs;
  * - controls for adding, each where what it adds appears: "+ Prologue"
  *   above the agenda, and below it "Add item", with its menu of other
- *   ways to add, and "+ Epilogue" (`AgendaAddBar`);
+ *   ways to add, and "+ Epilogue" (`AgendaAddBar`). An empty agenda offers
+ *   them its ways to begin instead of "No agenda items yet.";
  * - a ⋯ menu on each row to edit, move, or delete it, or to add an item or
  *   session just below it, whose form opens in place;
  * - drag-and-drop reordering.
@@ -446,7 +447,15 @@ export function AgendaPanel({ hidden = false }: { hidden?: boolean } = {}) {
       />
 
       {rows.length === 0 ? (
-        <p className="text-stone-600 dark:text-stone-300 italic mb-4">No agenda items yet.</p>
+        // Chairs see AgendaAddBar's ways to begin instead, except while
+        // presenting, which hides them.
+        <p
+          className={`text-stone-600 dark:text-stone-300 italic mb-4 ${
+            isChair ? 'hidden [.presentation-mode_&]:block' : ''
+          }`}
+        >
+          No agenda items yet.
+        </p>
       ) : (
         <DndContext
           sensors={sensors}

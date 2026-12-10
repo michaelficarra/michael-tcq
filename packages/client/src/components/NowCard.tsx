@@ -31,6 +31,14 @@
  * (and the tests) find "Agenda Item", "Speaking", "Topic", and "Up Next".
  * The agenda strip's heading is visually hidden, as the item's name heads it.
  *
+ * A meeting can't start until its agenda has an item to start on. Until
+ * then, the strip says there is no agenda yet, and in place of the idle
+ * speaker hero the card says what happens next: chairs are told to add items
+ * and then start, with a link to the Agenda tab, and participants that the
+ * chairs are preparing the agenda. Speaking and Up Next are left out while
+ * they would name nobody, since the only entry the queue takes then is a
+ * Point of Order.
+ *
  * On a phone the card condenses, so that the queue starts higher up: the
  * item's name truncates to one line, its presenters and expected end are
  * left out, the bar sits beside the elapsed time, and the "Speaking" heading
@@ -98,6 +106,10 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
   const headId = meeting.queue.orderedIds[0];
   const head = headId ? meeting.queue.entries[headId] : undefined;
 
+  // Start Meeting needs an item to start on (see QueuePanel), so until the
+  // agenda has one, the card says what has to happen first.
+  const awaitingAgenda = !current.startedAt && !meeting.agenda.some(isAgendaItem);
+
   // Participants can't start a poll, but they can propose one for a chair
   // to approve.
   const canRequestPoll = !isChair && user !== null && agendaItem !== undefined && !meeting.poll;
@@ -163,82 +175,108 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
           // Adding an agenda item to a concluded meeting starts it (server-side).
           // A poll can outlast the agenda, so its pill has a place here too.
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <p className="text-stone-500 dark:text-stone-400">
-              {current.startedAt ? (
-                <>Meeting concluded &mdash; add a new agenda item to continue.</>
-              ) : (
-                <>Waiting for the meeting to start&hellip;</>
-              )}
-            </p>
+            {awaitingAgenda ? (
+              <p className="font-semibold text-stone-800 dark:text-stone-100">No agenda yet</p>
+            ) : (
+              <p className="text-stone-500 dark:text-stone-400">
+                {current.startedAt ? (
+                  <>Meeting concluded &mdash; add a new agenda item to continue.</>
+                ) : (
+                  <>Waiting for the meeting to start&hellip;</>
+                )}
+              </p>
+            )}
             <PollPill onShow={onShowPoll} className="ml-auto" />
           </div>
         )}
       </section>
 
       <div className="space-y-3 px-4 py-4">
-        {/* --- Speaker hero --- */}
-        <section aria-labelledby="speaking-heading">
-          {speaker ? (
-            <>
-              <div className="flex items-start gap-3 max-sm:items-center">
-                <UserAvatar user={users[speaker.userId]} size={spacing(12)} />
-                <div className="min-w-0 flex-1">
-                  <h2 id="speaking-heading" className={`${LABEL_CLASSES} max-sm:sr-only`}>
-                    Speaking
-                  </h2>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <UserName
-                      user={users[speaker.userId]}
-                      markSize={spacing(5)}
-                      className="text-lg font-semibold text-stone-900 dark:text-stone-50"
-                      organisationClassName="text-base font-normal"
-                    />
-                    {/* The item's presenters are labelled on every turn they
-                        take. A new topic is the plain reason to hold the
-                        floor, so that type goes unlabelled, and so does the
-                        opening turn the first presenter is given when the
-                        item starts, which is nominally one. */}
-                    {agendaItem?.presenterIds.includes(speaker.userId) && (
-                      <span
-                        className={`${CHIP_CLASSES} bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300`}
-                      >
-                        Presenter
-                      </span>
-                    )}
-                    {speaker.type !== 'topic' && <EntryTypeChip type={speaker.type} />}
-                    {speaker.eom && (
-                      <EomSupport
-                        supporters={speaker.supporters}
-                        users={users}
-                        viewerKey={viewerKey}
-                        avatarSize={spacing(4.5)}
-                      />
-                    )}
-                  </div>
-                </div>
-                {speakerStartTime && (
-                  <CountUpTimer
-                    since={speakerStartTime}
-                    className="shrink-0 text-3xl leading-none font-bold text-stone-900 sm:text-4xl dark:text-stone-50"
-                  />
-                )}
-              </div>
-              <p className="mt-3 text-base text-stone-800 sm:text-xl dark:text-stone-100">
-                {speaker.eom && <EomPill className="mr-1.5" />}
-                <InlineMarkdown>{speaker.topic}</InlineMarkdown>
-              </p>
-            </>
+        {/* --- What happens next, while there is no agenda to start --- */}
+        {awaitingAgenda &&
+          (isChair ? (
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <p className="text-stone-700 dark:text-stone-200">Add agenda items, then start the meeting.</p>
+              {/* A link to the tab's fragment, which MeetingPage follows on
+                  `hashchange`, as it does for the browser's back button,
+                  so this switches tab without being handed a way to. */}
+              <a
+                href="#agenda"
+                className="presentation-hidden inline-flex items-center gap-1.5 rounded bg-teal-700 px-3 py-1.5 text-sm
+                           font-medium text-white transition-colors hover:bg-teal-800"
+              >
+                Go to Agenda <span aria-hidden="true">&rarr;</span>
+              </a>
+            </div>
           ) : (
-            <>
-              <h2 id="speaking-heading" className={LABEL_CLASSES}>
-                Speaking
-              </h2>
-              <p className="text-stone-500 dark:text-stone-400">
-                Nobody speaking yet&hellip; enter the queue to get started
-              </p>
-            </>
-          )}
-        </section>
+            <p className="text-stone-700 dark:text-stone-200">The chairs are preparing the agenda.</p>
+          ))}
+
+        {/* --- Speaker hero --- */}
+        {(speaker || !awaitingAgenda) && (
+          <section aria-labelledby="speaking-heading">
+            {speaker ? (
+              <>
+                <div className="flex items-start gap-3 max-sm:items-center">
+                  <UserAvatar user={users[speaker.userId]} size={spacing(12)} />
+                  <div className="min-w-0 flex-1">
+                    <h2 id="speaking-heading" className={`${LABEL_CLASSES} max-sm:sr-only`}>
+                      Speaking
+                    </h2>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <UserName
+                        user={users[speaker.userId]}
+                        markSize={spacing(5)}
+                        className="text-lg font-semibold text-stone-900 dark:text-stone-50"
+                        organisationClassName="text-base font-normal"
+                      />
+                      {/* The item's presenters are labelled on every turn they
+                          take. A new topic is the plain reason to hold the
+                          floor, so that type goes unlabelled, and so does the
+                          opening turn the first presenter is given when the
+                          item starts, which is nominally one. */}
+                      {agendaItem?.presenterIds.includes(speaker.userId) && (
+                        <span
+                          className={`${CHIP_CLASSES} bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300`}
+                        >
+                          Presenter
+                        </span>
+                      )}
+                      {speaker.type !== 'topic' && <EntryTypeChip type={speaker.type} />}
+                      {speaker.eom && (
+                        <EomSupport
+                          supporters={speaker.supporters}
+                          users={users}
+                          viewerKey={viewerKey}
+                          avatarSize={spacing(4.5)}
+                        />
+                      )}
+                    </div>
+                  </div>
+                  {speakerStartTime && (
+                    <CountUpTimer
+                      since={speakerStartTime}
+                      className="shrink-0 text-3xl leading-none font-bold text-stone-900 sm:text-4xl dark:text-stone-50"
+                    />
+                  )}
+                </div>
+                <p className="mt-3 text-base text-stone-800 sm:text-xl dark:text-stone-100">
+                  {speaker.eom && <EomPill className="mr-1.5" />}
+                  <InlineMarkdown>{speaker.topic}</InlineMarkdown>
+                </p>
+              </>
+            ) : (
+              <>
+                <h2 id="speaking-heading" className={LABEL_CLASSES}>
+                  Speaking
+                </h2>
+                <p className="text-stone-500 dark:text-stone-400">
+                  Nobody speaking yet&hellip; enter the queue to get started
+                </p>
+              </>
+            )}
+          </section>
+        )}
 
         {/* --- Topic line: hidden while the topic's own introducer speaks --- */}
         {topic && topic.speakerId !== speaker?.id && (
@@ -285,23 +323,25 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
       </div>
 
       {/* --- Up next --- */}
-      <section
-        aria-labelledby="up-next-heading"
-        className={`flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-stone-200 px-4 py-2 text-sm
-                    text-stone-700 dark:border-stone-700 dark:text-stone-200 ${BAND_CLASSES}`}
-      >
-        <h2 id="up-next-heading" className={`mr-1 ${LABEL_CLASSES}`}>
-          Up Next
-        </h2>
-        {head ? (
-          <>
-            <EntryTypeChip type={head.type} />
-            <UserBadge user={users[head.userId]} size={spacing(4.5)} />
-          </>
-        ) : (
-          <span className="text-stone-500 dark:text-stone-400">Nobody in the queue</span>
-        )}
-      </section>
+      {(head || !awaitingAgenda) && (
+        <section
+          aria-labelledby="up-next-heading"
+          className={`flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-stone-200 px-4 py-2 text-sm
+                      text-stone-700 dark:border-stone-700 dark:text-stone-200 ${BAND_CLASSES}`}
+        >
+          <h2 id="up-next-heading" className={`mr-1 ${LABEL_CLASSES}`}>
+            Up Next
+          </h2>
+          {head ? (
+            <>
+              <EntryTypeChip type={head.type} />
+              <UserBadge user={users[head.userId]} size={spacing(4.5)} />
+            </>
+          ) : (
+            <span className="text-stone-500 dark:text-stone-400">Nobody in the queue</span>
+          )}
+        </section>
+      )}
     </div>
   );
 }
