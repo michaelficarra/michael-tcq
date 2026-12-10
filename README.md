@@ -48,7 +48,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Poll requests** — any participant can propose a fully-configured poll (topic, options, selection mode) with **Request Poll**. Chairs see pending requests under the current agenda item; clicking one opens it in the poll setup form to review, optionally edit, and **Approve & Start Poll**, or **Dismiss** it. Requesters can revise or withdraw their own.
   Requests are cleared when the agenda advances, and the meeting log records who requested an approved poll.
 
-- **Meeting log** — the Log tab shows a chronological timeline of meeting events: agenda items started and finished (with duration and participant summaries), speaker topics with grouped replies and clarifying questions, and poll results. Timestamps are displayed as relative times with full locale-formatted timestamps on hover.
+- **Meeting log** — the Log tab reads as the meeting's minutes: a section per agenda item, newest first, headed by the item's number, name, and the clock times it ran between, with its conclusion called out at the top, the topics discussed with their replies and clarifying questions nested beneath, and each poll's results as bars. Sections are grouped by day, and every time is shown in the viewer's own time zone, with the full date and time on hover.
 - **Log export** — download the meeting log as a Markdown file with an automatically generated participant summary sorted by total speaking time.
 
 ### Content and display

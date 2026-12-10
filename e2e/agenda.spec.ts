@@ -500,11 +500,11 @@ test.describe('Agenda tab', () => {
       const queuePanel = page.getByRole('tabpanel', { name: 'Queue' });
       await expect(queuePanel.getByRole('region', { name: 'Agenda Item' })).toContainText('Second Item');
 
-      // Log: finished entry shows the conclusion
+      // Log: the finished item's section shows the conclusion
       await goToLogTab(page);
       const logPanel = page.getByRole('tabpanel', { name: 'Log' });
-      await expect(logPanel.getByText('Conclusion:')).toBeVisible();
-      await expect(logPanel.getByText('Decided to revisit next week')).toBeVisible();
+      const firstSection = logPanel.getByRole('region', { name: /First Item/ });
+      await expect(firstSection.getByText('Decided to revisit next week')).toBeVisible();
 
       // Agenda: past item shows the conclusion under its name
       await goToAgendaTab(page);

@@ -21,6 +21,7 @@ import {
   MAX_EOM_SUPPORTERS,
   countSupporters,
   isAgendaItem,
+  introductionTopic,
   userKey,
   isLegacyMeeting,
   upgradeMeeting,
@@ -887,7 +888,7 @@ export class MeetingManager {
         ? {
             id: randomUUID(),
             type: 'topic',
-            topic: `Introducing: ${item.name}`,
+            topic: introductionTopic(item.name),
             userId: firstPresenterId,
             source: 'agenda',
             startTime: now,
@@ -900,7 +901,7 @@ export class MeetingManager {
             {
               userId: firstPresenterId,
               type: 'topic',
-              topic: `Introducing: ${item.name}`,
+              topic: introductionTopic(item.name),
               startTime: now,
             },
           ]

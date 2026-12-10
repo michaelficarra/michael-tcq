@@ -169,6 +169,7 @@ export {
   userMatchesIndex,
   isSession,
   isAgendaItem,
+  introductionTopic,
   meetingNotRunningReason,
   formatDuration,
   formatShortDuration,

@@ -60,6 +60,7 @@ import {
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useToast } from '../contexts/ToastContext.js';
+import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { computeContainment, computePastSessions } from '../lib/containment.js';
 import { inputValidation } from '../lib/inputStyles.js';
 import { serializeAgenda } from '../lib/agendaExport.js';
@@ -139,21 +140,8 @@ export function AgendaPanel({ hidden = false }: { hidden?: boolean } = {}) {
   const agenda = meeting?.agenda;
   const containment = useMemo(() => computeContainment(agenda ?? []), [agenda]);
 
-  // 1-based display number per agenda item — counted across items only so
-  // that session interpolation doesn't create gaps in the numbering.
-  // Memoised for the same reason as `containment`.
-  const itemNumbers = useMemo(() => {
-    const map = new Map<string, number>();
-    if (!agenda) return map;
-    let n = 0;
-    for (const entry of agenda) {
-      if (isAgendaItem(entry)) {
-        n += 1;
-        map.set(entry.id, n);
-      }
-    }
-    return map;
-  }, [agenda]);
+  // Each item's display number. Memoised for the same reason as `containment`.
+  const itemNumbers = useMemo(() => agendaItemNumbers(agenda ?? []), [agenda]);
 
   // Scroll the current agenda item into view whenever the tab becomes
   // visible (including the initial mount when the user lands directly on

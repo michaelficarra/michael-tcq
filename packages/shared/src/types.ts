@@ -236,6 +236,13 @@ export interface MeetingStartedLog extends LogEntryBase {
 export interface AgendaItemStartedLog extends LogEntryBase {
   type: 'agenda-item-started';
   chairId: UserKey;
+  /**
+   * The started item's `AgendaItem.id`, so the Log tab can number the item
+   * as the agenda currently does, and tell whether the item the log last
+   * started is the current one. Absent from entries logged before it was
+   * recorded.
+   */
+  itemId?: string;
   itemName: string;
   itemPresenterIds: UserKey[];
 }

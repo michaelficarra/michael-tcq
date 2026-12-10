@@ -296,14 +296,21 @@ export function supportQueueEntryAs(serverUrl, meetingId, chairSocket, username,
  *     queue?: Array<{ as: string, topic?: string, type?: string, supporters?: string[] }>,
  *     // supporters: logins that +1 the entry, in order (EOM entries only)
  *     advancePastSpeakers?: number,   // pop N speakers off the queue head
- *     advancePastAgendaItems?: number,// advance past N agenda items (recording a conclusion each)
+ *     responses?: Array<{ as: string, topic: string, type?: 'reply' | 'question' }>,
+ *     // replies (the default) or clarifying questions to the topic on the
+ *     // floor once the speakers above have been advanced; each is called
+ *     // to the floor in turn
  *     runPoll?: {
  *       topic?: string, multiSelect?: boolean,
  *       options: Array<{ emoji, label }>,
  *       reactions?: Array<{ as: string, optionIndex: number }>,
  *       stop?: boolean,
  *     },
+ *     advancePastAgendaItems?: number,// advance past N agenda items (recording a conclusion each)
  *   }
+ *
+ * The steps run in the order listed, so a stopped poll is logged under the
+ * item it ran during before the agenda advances past it.
  */
 export async function populate(serverUrl, spec) {
   await assertServerRunning(serverUrl);
@@ -379,16 +386,24 @@ export async function populate(serverUrl, spec) {
     }
   }
 
-  if (spec.advancePastAgendaItems) {
-    for (let i = 0; i < spec.advancePastAgendaItems; i++) {
+  // Replies and clarifying questions need a topic on the floor, so they are
+  // queued only now. Each sorts ahead of any new topics still waiting, so
+  // calling the next speaker calls it.
+  if (spec.responses) {
+    for (const response of spec.responses) {
+      // A reply names the topic it answers, as the client does, so the
+      // server can refuse it if the topic has moved on.
+      const topicSpeakerId = chairSocket.getState().current?.topic?.speakerId ?? null;
+      await addQueueEntryAs(serverUrl, meetingId, chairSocket, response.as, {
+        type: response.type ?? 'reply',
+        topic: response.topic,
+        currentTopicSpeakerId: topicSpeakerId,
+      });
       const state = chairSocket.getState();
       await chairSocket.emitWithAckAndWait(
-        'meeting:nextAgendaItem',
-        {
-          currentAgendaItemId: state.current?.agendaItemId ?? null,
-          conclusion: `Concluded with general support.`,
-        },
-        'agenda:advanced',
+        'queue:next',
+        { currentSpeakerEntryId: state.current?.speaker?.id ?? null },
+        'speaker:advanced',
       );
     }
   }
@@ -414,6 +429,20 @@ export async function populate(serverUrl, spec) {
 
     if (spec.runPoll.stop) {
       await chairSocket.emitAndWait('poll:stop', undefined, 'poll:stopped');
+    }
+  }
+
+  if (spec.advancePastAgendaItems) {
+    for (let i = 0; i < spec.advancePastAgendaItems; i++) {
+      const state = chairSocket.getState();
+      await chairSocket.emitWithAckAndWait(
+        'meeting:nextAgendaItem',
+        {
+          currentAgendaItemId: state.current?.agendaItemId ?? null,
+          conclusion: `Concluded with general support.`,
+        },
+        'agenda:advanced',
+      );
     }
   }
 

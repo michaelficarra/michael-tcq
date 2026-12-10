@@ -297,6 +297,15 @@ export function isAgendaItem(entry: AgendaEntry): entry is AgendaItem {
 }
 
 /**
+ * The topic of the opening turn an agenda item's first presenter is given
+ * when the item starts. The Log tab recognises the turn by it, to show it as
+ * the item's introduction.
+ */
+export function introductionTopic(itemName: string): string {
+  return `Introducing: ${itemName}`;
+}
+
+/**
  * Why the queue is not accepting discussion entries right now, or `undefined`
  * when it is. New Topic / Clarifying Question / Reply all presuppose an agenda
  * item to discuss, so none of them are addable while no item is current —
