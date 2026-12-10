@@ -12,15 +12,24 @@
  * Adding at a particular row is offered by that row's ⋯ menu instead (see
  * `AgendaPanel`). The URL import form and any import error appear just
  * below the bar.
+ *
+ * An empty agenda, as a new meeting has, gets "Start the agenda" in place of
+ * the split button (`StartOptions`): adding an item, importing a TC39 agenda,
+ * and importing a JSON file, side by side, each saying what it takes, so that
+ * a chair with an agenda already written finds the imports at once. They
+ * hide while the form for a first entry is open, as the split button does,
+ * and the import form and any error follow them. A "+ Session" beside
+ * "+ Epilogue" stands in for the ▾ menu's Add session. Once the agenda has an
+ * entry, the split button returns.
  */
 
-import { useRef, useState } from 'react';
-import { MAX_AGENDA_ENTRIES, MAX_AGENDA_FILE_BYTES, MAX_IMPORT_URL_LENGTH } from '@tcq/shared';
+import { useId, useRef, useState, type ReactNode } from 'react';
+import { isSession, MAX_AGENDA_ENTRIES, MAX_AGENDA_FILE_BYTES, MAX_IMPORT_URL_LENGTH } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { inputValidation } from '../lib/inputStyles.js';
-import { AddSectionButton } from './AddSectionButton.js';
+import { ADD_LINK_CLASSES, AddSectionButton } from './AddSectionButton.js';
 import { DropdownMenu } from './DropdownMenu.js';
-import { ChevronDownIcon, PlusIcon } from './icons.js';
+import { ChevronDownIcon, DocumentTextIcon, LinkIcon, PlusIcon } from './icons.js';
 
 /** Why nothing more can be added to the agenda. */
 export const AGENDA_FULL_MESSAGE = `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries`;
@@ -45,6 +54,20 @@ export function AgendaAddBar({ onAdd, appendFormOpen, onAddEpilogue }: AgendaAdd
 
   if (!meeting) return null;
   const agendaFull = meeting.agenda.length >= MAX_AGENDA_ENTRIES;
+  const empty = meeting.agenda.length === 0;
+  const showStartOptions = empty && !appendFormOpen;
+  // Slotting into sessions needs a session to slot into.
+  const hasSessions = meeting.agenda.some(isSession);
+
+  function openUrlImport() {
+    setShowImport(true);
+    setImportError(null);
+  }
+
+  function chooseImportFile() {
+    setImportError(null);
+    fileInputRef.current?.click();
+  }
 
   function closeImport() {
     setShowImport(false);
@@ -63,7 +86,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen, onAddEpilogue }: AgendaAdd
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           url: trimmed,
-          ...(importSlotIntoSessions ? { slotIntoSessions: true } : {}),
+          ...(importSlotIntoSessions && hasSessions ? { slotIntoSessions: true } : {}),
         }),
       });
       const body = await res.json();
@@ -114,81 +137,78 @@ export function AgendaAddBar({ onAdd, appendFormOpen, onAddEpilogue }: AgendaAdd
     }
   }
 
-  return (
-    <div className="mb-4 presentation-hidden">
-      <div role="group" aria-label="Add to the agenda" className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {/* Split button: the common case on the left, the rest behind ▾. */}
-        {!appendFormOpen && (
-          <div className="inline-flex rounded shadow-sm">
-            <button
-              type="button"
-              onClick={() => onAdd('item')}
-              disabled={agendaFull}
-              title={agendaFull ? AGENDA_FULL_MESSAGE : undefined}
-              // Raised while focused, so that its ring isn't painted over by
-              // the ▾ beside it, which comes later.
-              className="inline-flex items-center gap-1.5 bg-teal-700 text-white pl-3 pr-3.5 py-1.5 rounded-l text-sm font-medium
+  const controls = (
+    <div
+      role="group"
+      aria-label="Add to the agenda"
+      className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${showStartOptions ? 'mt-4' : ''}`}
+    >
+      {appendFormOpen ? null : empty ? (
+        <button type="button" onClick={() => onAdd('session')} aria-label="Add session" className={ADD_LINK_CLASSES}>
+          <PlusIcon className="w-4 h-4" />
+          Session
+        </button>
+      ) : (
+        // Split button: the common case on the left, the rest behind ▾.
+        <div className="inline-flex rounded shadow-sm">
+          <button
+            type="button"
+            onClick={() => onAdd('item')}
+            disabled={agendaFull}
+            title={agendaFull ? AGENDA_FULL_MESSAGE : undefined}
+            // Raised while focused, so that its ring isn't painted over by
+            // the ▾ beside it, which comes later.
+            className="inline-flex items-center gap-1.5 bg-teal-700 text-white pl-3 pr-3.5 py-1.5 rounded-l text-sm font-medium
                        enabled:hover:bg-teal-800 transition-colors cursor-pointer
                        disabled:opacity-50 disabled:cursor-not-allowed focus-visible:relative focus-visible:z-10"
-            >
-              <PlusIcon className="w-4 h-4" />
-              Add item
-            </button>
-            <DropdownMenu
-              label="More ways to add"
-              align="start"
-              items={[
-                {
-                  label: 'Add session',
-                  onSelect: () => onAdd('session'),
-                  disabled: agendaFull,
-                  title: agendaFull ? AGENDA_FULL_MESSAGE : undefined,
-                },
-                'separator',
-                {
-                  label: 'Import from URL…',
-                  onSelect: () => {
-                    setShowImport(true);
-                    setImportError(null);
-                  },
-                  disabled: importing,
-                },
-                {
-                  label: 'Import from file…',
-                  onSelect: () => {
-                    setImportError(null);
-                    fileInputRef.current?.click();
-                  },
-                  disabled: importing,
-                },
-              ]}
-              triggerClassName="inline-flex items-center bg-teal-700 text-white px-1.5 rounded-r border-l border-teal-900/40
+          >
+            <PlusIcon className="w-4 h-4" />
+            Add item
+          </button>
+          <DropdownMenu
+            label="More ways to add"
+            align="start"
+            items={[
+              {
+                label: 'Add session',
+                onSelect: () => onAdd('session'),
+                disabled: agendaFull,
+                title: agendaFull ? AGENDA_FULL_MESSAGE : undefined,
+              },
+              'separator',
+              { label: 'Import from URL…', onSelect: openUrlImport, disabled: importing },
+              { label: 'Import from file…', onSelect: chooseImportFile, disabled: importing },
+            ]}
+            triggerClassName="inline-flex items-center bg-teal-700 text-white px-1.5 rounded-r border-l border-teal-900/40
                               hover:bg-teal-800 transition-colors cursor-pointer"
-            >
-              <ChevronDownIcon />
-            </DropdownMenu>
-          </div>
-        )}
+          >
+            <ChevronDownIcon />
+          </DropdownMenu>
+        </div>
+      )}
 
-        {onAddEpilogue && <AddSectionButton kind="epilogue" onClick={onAddEpilogue} />}
+      {onAddEpilogue && <AddSectionButton kind="epilogue" onClick={onAddEpilogue} />}
 
-        <span aria-live="polite" className="text-sm text-stone-600 dark:text-stone-300">
-          {importing ? 'Importing…' : ''}
-        </span>
+      <span aria-live="polite" className="text-sm text-stone-600 dark:text-stone-300">
+        {importing ? 'Importing…' : ''}
+      </span>
 
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".json,application/json"
-          className="sr-only"
-          aria-label="Agenda file"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) void handleFileImport(file);
-          }}
-        />
-      </div>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json,application/json"
+        className="sr-only"
+        aria-label="Agenda file"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) void handleFileImport(file);
+        }}
+      />
+    </div>
+  );
 
+  const importForm = (
+    <>
       {showImport && (
         <form
           onSubmit={(e) => {
@@ -230,15 +250,17 @@ export function AgendaAddBar({ onAdd, appendFormOpen, onAddEpilogue }: AgendaAdd
           >
             Cancel
           </button>
-          <label className="flex items-center gap-2 text-sm text-stone-600 dark:text-stone-300 w-full">
-            <input
-              type="checkbox"
-              checked={importSlotIntoSessions}
-              onChange={(e) => setImportSlotIntoSessions(e.target.checked)}
-              className="rounded border-stone-300 dark:border-stone-600"
-            />
-            Slot into sessions with available capacity
-          </label>
+          {hasSessions && (
+            <label className="flex items-center gap-2 text-sm text-stone-600 dark:text-stone-300 w-full">
+              <input
+                type="checkbox"
+                checked={importSlotIntoSessions}
+                onChange={(e) => setImportSlotIntoSessions(e.target.checked)}
+                className="rounded border-stone-300 dark:border-stone-600"
+              />
+              Slot into sessions with available capacity
+            </label>
+          )}
         </form>
       )}
 
@@ -247,6 +269,136 @@ export function AgendaAddBar({ onAdd, appendFormOpen, onAddEpilogue }: AgendaAdd
           {importError}
         </p>
       )}
+    </>
+  );
+
+  // The import form and any error follow whatever opened the import: an
+  // empty agenda's options, or the controls below the list.
+  return (
+    <div className="mb-4 presentation-hidden">
+      {showStartOptions ? (
+        <>
+          <StartOptions
+            importing={importing}
+            urlImportOpen={showImport}
+            onAddItem={() => onAdd('item')}
+            onImportUrl={openUrlImport}
+            onImportFile={chooseImportFile}
+          />
+          {importForm}
+          {controls}
+        </>
+      ) : (
+        <>
+          {controls}
+          {importForm}
+        </>
+      )}
     </div>
+  );
+}
+
+interface StartOptionsProps {
+  /** Whether an import is under way, which disables starting another. */
+  importing: boolean;
+  /** Whether the URL import form is open. */
+  urlImportOpen: boolean;
+  onAddItem: () => void;
+  onImportUrl: () => void;
+  onImportFile: () => void;
+}
+
+/** "Start the agenda": an empty agenda's 3 ways to begin, side by side, or stacked on a phone. */
+function StartOptions({ importing, urlImportOpen, onAddItem, onImportUrl, onImportFile }: StartOptionsProps) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId}>
+      <h2 id={headingId} className="font-semibold text-stone-800 dark:text-stone-100">
+        Start the agenda
+      </h2>
+      <p className="text-sm text-stone-600 dark:text-stone-300">
+        No items yet. Begin with one, or bring in an agenda you already have.
+      </p>
+      <ul className="mt-3 grid gap-3 sm:grid-cols-3">
+        <StartOption
+          icon={<PlusIcon />}
+          title="Add an item"
+          description="Type a name, its presenters, and an estimate."
+          action="Add item"
+          onClick={onAddItem}
+        />
+        <StartOption
+          icon={<LinkIcon />}
+          title="Import a TC39 agenda"
+          description="Paste the link to a meeting's agenda on GitHub."
+          action="Import from URL"
+          onClick={onImportUrl}
+          disabled={importing}
+          expanded={urlImportOpen}
+        />
+        <StartOption
+          icon={<DocumentTextIcon />}
+          title="Import a JSON file"
+          description="Load an agenda exported from another TCQ meeting."
+          action="Choose file"
+          onClick={onImportFile}
+          disabled={importing}
+        />
+      </ul>
+    </section>
+  );
+}
+
+interface StartOptionProps {
+  icon: ReactNode;
+  title: string;
+  /** What the option takes, which also describes its button to assistive technology. */
+  description: string;
+  /** The button's label. */
+  action: string;
+  onClick: () => void;
+  disabled?: boolean;
+  /** For an option that opens a form in place: whether that form is open. */
+  expanded?: boolean;
+}
+
+/**
+ * One of an empty agenda's ways to begin: a card ending in a button that
+ * takes clicks anywhere on the card, through a pseudo-element stretched over
+ * it, so that the card's title can stay a heading rather than become part of
+ * the button's name. The card draws the button's focus ring.
+ */
+function StartOption({ icon, title, description, action, onClick, disabled, expanded }: StartOptionProps) {
+  const descriptionId = useId();
+  return (
+    <li
+      className="relative flex flex-col rounded-lg border border-stone-200 bg-white p-4 shadow-sm transition-colors
+                 has-enabled:hover:border-teal-600 has-focus-visible:focus-ring has-disabled:opacity-50
+                 dark:border-stone-700 dark:bg-stone-900 dark:has-enabled:hover:border-teal-500"
+    >
+      <span
+        aria-hidden="true"
+        className="mb-3 inline-flex size-9 items-center justify-center rounded-md border border-teal-200 bg-teal-50
+                   text-teal-700 dark:border-teal-800 dark:bg-teal-950 dark:text-teal-300"
+      >
+        {icon}
+      </span>
+      <h3 className="font-semibold text-stone-800 dark:text-stone-100">{title}</h3>
+      <p id={descriptionId} className="mt-1 mb-4 text-sm text-stone-600 dark:text-stone-300">
+        {description}
+      </p>
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled}
+        aria-describedby={descriptionId}
+        aria-expanded={expanded}
+        className="mt-auto self-start text-sm font-medium text-teal-700 enabled:hover:text-teal-800 dark:text-teal-400
+                   dark:enabled:hover:text-teal-300 cursor-pointer disabled:cursor-not-allowed focus-visible:outline-none
+                   after:absolute after:inset-0 after:rounded-lg"
+      >
+        {action} <span aria-hidden="true">→</span>
+      </button>
+    </li>
   );
 }

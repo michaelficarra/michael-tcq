@@ -177,7 +177,8 @@ export async function addAgendaItem(page: Page, name: string, presenters?: strin
 
 /**
  * Add a session at the end of the agenda (must be on the Agenda tab as a
- * chair), waiting for its header to appear.
+ * chair), waiting for its header to appear. An empty agenda offers this as
+ * "+ Session", and one with entries in the menu beside Add item.
  */
 export async function addSession(page: Page, name: string, capacity: number) {
   // Counted rather than found by name, as in `addAgendaItem`.
@@ -185,7 +186,14 @@ export async function addSession(page: Page, name: string, capacity: number) {
     .getByRole('tabpanel', { name: 'Agenda' })
     .getByRole('button', { name: /^Actions for session / });
   const before = await menuButtons.count();
-  await chooseMenuAction(page, 'More ways to add', 'Add session');
+  const plusSession = page.getByRole('button', { name: 'Add session', exact: true });
+  const moreWaysToAdd = page.getByRole('button', { name: 'More ways to add', exact: true });
+  await expect(plusSession.or(moreWaysToAdd)).toBeVisible();
+  if (await plusSession.isVisible()) {
+    await plusSession.click();
+  } else {
+    await chooseMenuAction(page, 'More ways to add', 'Add session');
+  }
   await page.getByLabel('Session Name').fill(name);
   await page.getByLabel('Capacity', { exact: true }).fill(String(capacity));
   await page.getByRole('button', { name: 'Create', exact: true }).click();

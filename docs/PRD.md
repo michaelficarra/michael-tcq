@@ -152,7 +152,7 @@ If a user navigates to a non-existent meeting, a clear error page is shown with 
 
 A meeting therefore passes through 3 states, which the queue view and the chair dock (see **Queue → Chair Dock**) reflect:
 
-- **Not started** — the queue view displays "Waiting for the meeting to start...", and chairs see a **Start Meeting** button.
+- **Not started** — until the agenda has an item to start on, the queue view says "No agenda yet" and what has to happen first: chairs read "Add agenda items, then start the meeting." beside a **Go to Agenda** link to the Agenda tab, and everyone else reads "The chairs are preparing the agenda." Once it has an item, the queue view displays "Waiting for the meeting to start...", and chairs see a **Start Meeting** button.
 - **In progress** — an agenda item is current, and chairs see an advance button instead, reading **Next Agenda Item** while more items remain and **Conclude meeting** on the final item.
 - **Concluded** — no agenda item is current, as before the meeting started, and the queue view shows "Meeting concluded — add a new agenda item to continue."
 
@@ -249,6 +249,8 @@ For regular chairs: they cannot remove themselves from the list (no Remove butto
 
 Chairs' controls for adding sit where what they add appears. Below the agenda, an **Add item** button opens the form for a new item at the end of the agenda, which takes the button's place until it closes; the ▾ menu attached to the button offers **Add session**, **Import from URL…**, and **Import from file…**. A **+ Prologue** button above the agenda and a **+ Epilogue** button beside **Add item** appear while that section is unset (see **Agenda Prologue and Epilogue**). An **Export** button at the end of the chairs' row exports the agenda while it is non-empty (see **Agenda Import & Export**).
 
+An empty agenda, as a new meeting has, offers chairs **Start the agenda** in place of **Add item** and its menu, so that a chair with an agenda already written finds the imports straight away. It sets 3 ways to begin side by side, each saying what it takes: **Add an item** opens the form for a first item, **Import a TC39 agenda** opens the URL import form, and **Import a JSON file** opens the file picker. A **+ Session** button beside **+ Epilogue** adds a session instead. The options give way to the form for a first entry while it is open, and to the usual controls once the agenda has an entry. Everyone else, and chairs in presentation mode, see "No agenda items yet." instead.
+
 Each agenda item and session header has a ⋯ menu offering **Edit**, **Add item below**, **Add session below**, **Move to…**, and **Delete**. The menu is keyboard-operable: it opens with focus on its first action, the arrow keys, Home, and End move between actions, and Esc closes it, returning focus to the ⋯ button.
 
 New entries can also go anywhere after the first row: a row menu's **Add item below** and **Add session below** open the form for that kind of entry just below the row. An entry meant to go first is added and then moved there. The form opens in the agenda list where the entry will go, with its name field focused; Enter saves it and Esc, or its Cancel button, closes it. If another chair deletes the entry the form was opened after, the form keeps its draft and stays where it was, after the nearest entry before it that remains, or at the start of the agenda if none does. Once the agenda reaches its limit of entries (see **Limits**), every control for adding an entry is disabled, saying why on hover. Someone who stops being a chair loses any of these forms they have open, along with the **Move to…** dialog and the prologue and epilogue editors.
@@ -261,13 +263,13 @@ New entries can also go anywhere after the first row: a row menu's **Add item be
 
 ### Agenda Import & Export
 
-Chairs can import an agenda from a **TC39 agenda URL** (a markdown document on the tc39/agendas GitHub repository) or from a **local JSON file**, using the **Import from URL…** and **Import from file…** actions of the menu beside **Add item**, and can **export** the current agenda to a JSON file. Imports add their entries after the existing agenda, unless a URL import slots them into sessions (see below). **Import from URL…** opens a form for the URL just below **Add item**, and any import error is shown there too.
+Chairs can import an agenda from a **TC39 agenda URL** (a markdown document on the tc39/agendas GitHub repository) or from a **local JSON file**, using the **Import from URL…** and **Import from file…** actions of the menu beside **Add item**, or an empty agenda's **Import a TC39 agenda** and **Import a JSON file** options, and can **export** the current agenda to a JSON file. Imports add their entries after the existing agenda, unless a URL import slots them into sessions (see below). A URL import opens a form for the URL just below the control that opened it, and any import error is shown there too.
 
 #### URL import (TC39 agendas)
 
 The server fetches the document and parses its numbered list items and markdown tables to extract item names, presenters, and estimated durations (from the column TC39 agendas label "timebox").
 
-The URL form also offers a **Slot into sessions with available capacity** checkbox. When it is ticked, each imported item, in source order, is inserted into the first existing session whose run still has enough remaining capacity, without reordering any existing agenda entries; items that fit no session are added at the end.
+While the agenda has a session, the URL form also offers a **Slot into sessions with available capacity** checkbox. When it is ticked, each imported item, in source order, is inserted into the first existing session whose run still has enough remaining capacity, without reordering any existing agenda entries; items that fit no session are added at the end.
 
 The server only fetches public HTTP or HTTPS addresses on the standard ports. An address that is, or resolves to, a loopback, private-network, link-local, or other non-public address is refused, as is a redirect to one. Documents larger than 1 MB, or that take longer than 10 seconds to fetch, are refused too.
 
@@ -553,13 +555,13 @@ Restore is only offered while an agenda item is current: before the meeting star
 
 ### Current Agenda Item
 
-The top of the Queue tab is a card showing what is happening now. It opens with the current agenda item: its number (as the Agenda tab numbers it), its name, and its presenters, above a bar that measures how long the item has run against its estimate (see **Timers**). Before the meeting starts, and after it concludes, the card says so in place of an item (see **Meetings → Meeting Flow**).
+The top of the Queue tab is a card showing what is happening now. It opens with the current agenda item: its number (as the Agenda tab numbers it), its name, and its presenters, above a bar that measures how long the item has run against its estimate (see **Timers**). Before the meeting starts, and after it concludes, the card says so in place of an item; before the agenda has an item to start on, it says "No agenda yet", with what has to happen first in place of the current speaker (see **Meetings → Meeting Flow**).
 
 On phones, the card leaves out the item's presenters and its expected end (see **Timers**), so that the queue starts higher up. Once the card has scrolled out of view, a strip at the top of the Queue tab stands in for it, showing the current speaker with their topic and timer, and the current item with the time it has used against its estimate. The strip only repeats the card, so screen readers skip it and it has nothing to focus, and it never covers an entry scrolled into view, such as one whose editor has just opened.
 
 ### Current Speaker
 
-The currently speaking person is the most prominent thing on the Queue tab. The card shows their avatar, name, and organisation; a "Presenter" label on every turn taken by one of the current agenda item's presenters; a label naming the turn's queue entry type, except for a new topic, which goes unlabelled, as does the opening turn an item's first presenter is given when it starts; a large count-up timer of how long they have been speaking (see **Timers**); and the topic or question they queued with. While nobody holds the floor, the card reads "Nobody speaking yet… enter the queue to get started". Only 1 person speaks at a time.
+The currently speaking person is the most prominent thing on the Queue tab. The card shows their avatar, name, and organisation; a "Presenter" label on every turn taken by one of the current agenda item's presenters; a label naming the turn's queue entry type, except for a new topic, which goes unlabelled, as does the opening turn an item's first presenter is given when it starts; a large count-up timer of how long they have been speaking (see **Timers**); and the topic or question they queued with. While nobody holds the floor, the card reads "Nobody speaking yet… enter the queue to get started", unless the agenda has no item to start on yet. Only 1 person speaks at a time.
 
 ### Current Topic
 
@@ -567,7 +569,7 @@ When a speaker introduces a new topic, that topic becomes the "current topic". W
 
 ### Up Next
 
-The card ends with who is up next: the type and author of the entry at the head of the queue, or "Nobody in the queue". Everyone sees it, chairs included, and it remains visible in presentation mode, where the chair dock's own preview of the next speaker is hidden.
+The card ends with who is up next: the type and author of the entry at the head of the queue, or "Nobody in the queue". Before the agenda has an item to start on, the line appears only while someone is queued. Everyone sees it, chairs included, and it remains visible in presentation mode, where the chair dock's own preview of the next speaker is hidden.
 
 ### Timers
 

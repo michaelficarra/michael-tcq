@@ -193,20 +193,26 @@ test.describe('Agenda tab', () => {
       await expect(agendaPanel.getByText('Delete me')).not.toBeVisible();
     });
 
-    test('the menu beside Add item offers both imports, with the agenda empty or not', async ({ page }) => {
+    test('an empty agenda offers both imports directly, and the menu offers them once it has an item', async ({
+      page,
+    }) => {
       await createMeeting(page);
       await goToAgendaTab(page);
-      await expect(page.getByText('No agenda items yet.')).toBeVisible();
 
-      for (const step of ['empty', 'one item']) {
-        if (step === 'one item') await addAgendaItem(page, 'First item');
-        await page.getByRole('button', { name: 'More ways to add' }).click();
-        const menu = page.getByRole('menu', { name: 'More ways to add' });
-        await expect(menu.getByRole('menuitem', { name: 'Import from URL…' })).toBeVisible();
-        await expect(menu.getByRole('menuitem', { name: 'Import from file…' })).toBeVisible();
-        await page.keyboard.press('Escape');
-        await expect(menu).not.toBeVisible();
-      }
+      const startOptions = page.getByRole('region', { name: 'Start the agenda' });
+      await expect(startOptions.getByRole('button', { name: 'Import from URL' })).toBeVisible();
+      await expect(startOptions.getByRole('button', { name: 'Choose file' })).toBeVisible();
+      await expect(page.getByText('No agenda items yet.')).not.toBeVisible();
+      await expect(page.getByRole('button', { name: 'More ways to add' })).toHaveCount(0);
+
+      await addAgendaItem(page, 'First item');
+      await expect(startOptions).toHaveCount(0);
+      await page.getByRole('button', { name: 'More ways to add' }).click();
+      const menu = page.getByRole('menu', { name: 'More ways to add' });
+      await expect(menu.getByRole('menuitem', { name: 'Import from URL…' })).toBeVisible();
+      await expect(menu.getByRole('menuitem', { name: 'Import from file…' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(menu).not.toBeVisible();
     });
   });
 
@@ -247,7 +253,7 @@ test.describe('Agenda tab', () => {
       await page.getByLabel('Agenda Item Name').fill('Never mind');
       await page.keyboard.press('Escape');
       await expect(page.getByLabel('Agenda Item Name')).toHaveCount(0);
-      await expect(page.getByText('No agenda items yet.')).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Start the agenda' })).toBeVisible();
     });
 
     test('Move to… moves a row to the position chosen', async ({ page }) => {
@@ -695,7 +701,7 @@ test.describe('Agenda tab', () => {
       await createMeeting(page);
       await goToAgendaTab(page);
 
-      await chooseMenuAction(page, 'More ways to add', 'Import from URL…');
+      await page.getByRole('button', { name: 'Import from URL' }).click();
 
       // Form fields visible
       const urlInput = page.getByLabel('Agenda markdown URL');
@@ -718,13 +724,13 @@ test.describe('Agenda tab', () => {
       await createMeeting(page);
       await goToAgendaTab(page);
 
-      await chooseMenuAction(page, 'More ways to add', 'Import from URL…');
+      await page.getByRole('button', { name: 'Import from URL' }).click();
       await page.getByLabel('Agenda markdown URL').fill('https://github.com/tc39/agendas/blob/main/2026/03.md');
       await page.getByRole('button', { name: 'Cancel' }).click();
 
       // Back to the empty state.
       await expect(page.getByLabel('Agenda markdown URL')).toHaveCount(0);
-      await expect(page.getByText('No agenda items yet.')).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Start the agenda' })).toBeVisible();
     });
 
     test('chair imports a JSON file and the items appear in the agenda', async ({ page }) => {
