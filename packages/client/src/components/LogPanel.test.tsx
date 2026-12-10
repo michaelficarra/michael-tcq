@@ -194,6 +194,20 @@ describe('LogPanel', () => {
     expect(section.textContent).toMatch(/–now\s*·\s*13m/);
   });
 
+  it("labels the running item's heading Now, and sets its times in the now card's teal", () => {
+    const start = new Date(Date.now() - 5 * 60_000).toISOString();
+    renderLog(makeMeeting({ current: { agendaItemId: 'item-b', topicSpeakers: [] } }), [
+      started(at(0), 'Earlier item', 'item-a'),
+      finished(at(5), 'Earlier item', 5 * 60_000),
+      started(start, 'Running item', 'item-b'),
+    ]);
+
+    const running = itemSection(/Running item/);
+    expect(within(within(running).getByRole('heading', { level: 3 })).getByText('Now')).toBeInTheDocument();
+    expect(within(running).getByText(formatClockTime(start)).closest('p')).toHaveClass('text-teal-700');
+    expect(within(itemSection(/Earlier item/)).queryByText('Now')).toBeNull();
+  });
+
   it("lists items newest first, and each item's events in the order they happened", () => {
     const topicA = { userId: 'github:bob', type: 'topic' as const, startTime: at(1), duration: 60_000 };
     renderLog(makeMeeting(), [

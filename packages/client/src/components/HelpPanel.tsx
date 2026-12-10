@@ -57,7 +57,7 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
         <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Reading the Agenda</h4>
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
           The <strong>Agenda</strong> tab lists the meeting's items in order. The item being discussed right now is
-          highlighted, and already-covered items are dimmed.
+          highlighted and labelled <strong>Now</strong>, and already-covered items are dimmed.
         </p>
 
         <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">The Queue</h4>

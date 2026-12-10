@@ -612,23 +612,43 @@ describe('AgendaPanel', () => {
       const currentLi = screen.getByText('Current item').closest('li')!;
       const upcomingLi = screen.getByText('Upcoming item').closest('li')!;
 
-      // Past: dimmed, NOT orange.
+      // Past: dimmed, NOT highlighted.
       expect(pastLi.className).toMatch(/opacity-60/);
-      expect(pastLi.className).not.toMatch(/bg-orange-100/);
+      expect(pastLi.className).not.toMatch(/bg-teal-100/);
 
-      // Current: orange, NOT dimmed.
-      expect(currentLi.className).toMatch(/bg-orange-100/);
+      // Current: highlighted in the now card's teal, NOT dimmed.
+      expect(currentLi.className).toMatch(/bg-teal-100/);
       expect(currentLi.className).not.toMatch(/opacity-60/);
 
       // Upcoming: neither.
       expect(upcomingLi.className).not.toMatch(/opacity-60/);
-      expect(upcomingLi.className).not.toMatch(/bg-orange-100/);
+      expect(upcomingLi.className).not.toMatch(/bg-teal-100/);
+    });
+
+    it('labels the current item Now in words, and no other item', () => {
+      const meeting = makeMeeting({
+        users: { a },
+        agenda: [
+          { kind: 'item', id: '1', name: 'Past item', presenterIds: ['github:a'] },
+          { kind: 'item', id: '2', name: 'Current item', presenterIds: ['github:a'] },
+          { kind: 'item', id: '3', name: 'Upcoming item', presenterIds: ['github:a'] },
+        ],
+        current: { agendaItemId: '2', topicSpeakers: [] },
+      });
+      renderAgenda(meeting);
+
+      const currentLi = screen.getByText('Current item').closest('li')!;
+      expect(within(currentLi).getByText('Now')).toBeInTheDocument();
+      expect(screen.getAllByText('Now')).toHaveLength(1);
     });
 
     it('gives the current item emphatic, higher-contrast text', () => {
       const meeting = makeMeeting({
-        users: { a },
-        agenda: [{ kind: 'item', id: '1', name: 'The current one', presenterIds: ['github:a'] }],
+        users: { 'github:a': a },
+        agenda: [
+          { kind: 'item', id: '1', name: 'The current one', presenterIds: ['github:a'] },
+          { kind: 'item', id: '2', name: 'The next one', presenterIds: ['github:a'] },
+        ],
         current: { agendaItemId: '1', topicSpeakers: [] },
       });
       renderAgenda(meeting);
@@ -637,6 +657,11 @@ describe('AgendaPanel', () => {
       const nameEl = screen.getByText('The current one');
       expect(nameEl.className).toMatch(/font-semibold/);
       expect(nameEl.className).toMatch(/text-stone-900/);
+
+      // Its presenters are darker than elsewhere, to keep 4.5:1 on the row's tint.
+      const [currentPresenter, nextPresenter] = screen.getAllByText('A').map((el) => el.closest('.inline-flex'));
+      expect(currentPresenter).toHaveClass('text-stone-600');
+      expect(nextPresenter).toHaveClass('text-stone-500');
     });
 
     it('does not dim or highlight anything when no item is current', () => {
@@ -652,8 +677,9 @@ describe('AgendaPanel', () => {
       for (const name of ['Alpha', 'Beta']) {
         const li = screen.getByText(name).closest('li')!;
         expect(li.className).not.toMatch(/opacity-60/);
-        expect(li.className).not.toMatch(/bg-orange-100/);
+        expect(li.className).not.toMatch(/bg-teal-100/);
       }
+      expect(screen.queryByText('Now')).toBeNull();
     });
 
     it('shows the conclusion under a past item that has one', () => {
@@ -1294,7 +1320,7 @@ describe('AgendaPanel', () => {
       expect(second.className).not.toMatch(/opacity/);
     });
 
-    it("draws the current item's piece of the capacity bar in the orange of its duration pill", () => {
+    it("draws the current item's piece of the capacity bar in a deeper teal than the items around it", () => {
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser },
         agenda: [
@@ -1310,8 +1336,8 @@ describe('AgendaPanel', () => {
       const { container } = renderAgenda(meeting);
 
       const currentRow = container.querySelector<HTMLElement>('.tcq-agenda-current-item')!;
-      expect(within(currentRow).getByText('30m')).toHaveClass('bg-orange-200');
-      expect(screen.getByTitle('Second · 30m')).toHaveClass('bg-orange-200');
+      expect(within(currentRow).getByText('30m')).toHaveClass('bg-teal-200');
+      expect(screen.getByTitle('Second · 30m')).toHaveClass('bg-teal-800');
       expect(screen.getByTitle('Second · 30m')).not.toHaveClass('bg-teal-600');
       // The items around it, including the first of a session yet to come,
       // stay teal.
@@ -1333,7 +1359,7 @@ describe('AgendaPanel', () => {
       renderAgenda(meeting);
 
       expect(screen.getByTitle('Second · 20m')).toHaveClass('bg-red-600');
-      expect(screen.getByTitle('Second · 20m')).not.toHaveClass('bg-orange-200');
+      expect(screen.getByTitle('Second · 20m')).not.toHaveClass('bg-teal-800');
     });
 
     it('renders a session name as markdown, with date-times in local time', () => {

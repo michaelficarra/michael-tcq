@@ -308,6 +308,29 @@ test.describe('Agenda tab', () => {
       await expect(page.getByText('Item Gamma')).toBeVisible();
     });
 
+    test('the current item is labelled Now, and the label moves on with the meeting', async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addAgendaItem(page, 'First item');
+      await addAgendaItem(page, 'Second item');
+
+      const rows = agendaRows(page);
+      const nowLabels = rows.getByText('Now', { exact: true });
+      // Before the meeting starts, no item is current.
+      await expect(nowLabels).toHaveCount(0);
+
+      await startMeeting(page);
+      await goToAgendaTab(page);
+      await expect(rows.nth(0).getByText('Now', { exact: true })).toBeVisible();
+      await expect(nowLabels).toHaveCount(1);
+
+      await goToQueueTab(page);
+      await advanceAgenda(page);
+      await goToAgendaTab(page);
+      await expect(rows.nth(1).getByText('Now', { exact: true })).toBeVisible();
+      await expect(nowLabels).toHaveCount(1);
+    });
+
     test('items with the current user as a presenter have a visible left border', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);

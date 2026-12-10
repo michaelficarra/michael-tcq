@@ -83,6 +83,7 @@ import { ExportButton } from './ExportButton.js';
 import { EllipsisHorizontalIcon } from './icons.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { MoveEntryDialog } from './MoveEntryDialog.js';
+import { NowChip } from './NowChip.js';
 import { SessionCapacityBar } from './SessionCapacityBar.js';
 import { SessionForm } from './SessionForm.js';
 import { UserBadge } from './UserBadge.js';
@@ -245,9 +246,9 @@ export function AgendaPanel({ hidden = false }: { hidden?: boolean } = {}) {
   if (movingId !== null && !meeting.agenda.some((e) => e.id === movingId)) setMovingId(null);
 
   // Index of the current agenda item within the full entry array (`-1`
-  // means there isn't one yet). Drives the orange current-row highlight
-  // and the past-row dimming. Only agenda items can be "current" —
-  // sessions are never current.
+  // means there isn't one yet). Drives the current row's teal highlight and
+  // Now chip, and the past-row dimming. Only agenda items can be "current"
+  // — sessions are never current.
   const currentIndex = meeting.current.agendaItemId
     ? meeting.agenda.findIndex((e) => isAgendaItem(e) && e.id === meeting.current.agendaItemId)
     : -1;
@@ -568,9 +569,10 @@ interface SortableAgendaItemProps {
   isPast: boolean;
   /**
    * True when this item is the "current" one — its id equals
-   * `meeting.current.agendaItemId`. The row is painted with an orange
-   * highlight and the item name uses a higher-contrast, bolder colour so
-   * the actively-discussed row stands out from the rest of the list.
+   * `meeting.current.agendaItemId`. The row is painted with a teal
+   * highlight, a Now chip precedes the name, and the name uses a
+   * higher-contrast, bolder colour so the actively-discussed row stands out
+   * from the rest of the list.
    */
   isCurrent: boolean;
   /**
@@ -700,13 +702,13 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
     setEditing(false);
   }
 
-  // Background for the row: orange highlight for the current item wins
-  // over zebra striping. Dimming (reduced opacity + muted text) applies to
-  // items strictly before the current one, never to the current one. Dark
-  // mode dims less: its surfaces sit closer to its text, so fading by as
-  // much would take the text below the contrast it needs.
+  // Background for the row: the current item's highlight, in the now card's
+  // teal, wins over zebra striping. Dimming (reduced opacity + muted text)
+  // applies to items strictly before the current one, never to the current
+  // one. Dark mode dims less: its surfaces sit closer to its text, so fading
+  // by as much would take the text below the contrast it needs.
   const rowBackground = isCurrent
-    ? 'bg-orange-100 dark:bg-orange-900/50'
+    ? 'bg-teal-100 dark:bg-teal-900/50'
     : index % 2 === 0
       ? 'bg-white dark:bg-stone-900'
       : 'bg-stone-100/50 dark:bg-stone-800/50';
@@ -792,12 +794,10 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
   // "estimate" for current and future items. Shown to the nearest minute.
   const durationKind = isPast ? 'Duration' : 'Estimate';
   const durationDescription = `${durationKind}${pastCapacity ? ", past the session's capacity" : ''}`;
-  // The session's capacity bar draws the current item's piece in this
-  // pill's orange (`CURRENT_ITEM_FILL` in `SessionCapacityBar`).
   const durationPillColours = pastCapacity
     ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
     : isCurrent
-      ? 'bg-orange-200 text-orange-900 dark:bg-orange-800/60 dark:text-orange-100'
+      ? 'bg-teal-200 text-teal-900 dark:bg-teal-800/60 dark:text-teal-100'
       : 'bg-stone-200 text-stone-700 dark:bg-stone-700 dark:text-stone-200';
 
   // --- Display mode ---
@@ -819,6 +819,8 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
       </span>
 
       <div className="flex-1 min-w-0">
+        {isCurrent && <NowChip className="mr-2 align-middle" />}
+
         {/* Item name — the current row uses bolder, higher-contrast text
             so the actively-discussed item reads as emphatic. */}
         <InlineMarkdown
@@ -832,13 +834,15 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
             beneath it, which they wrap within. */}
         {(item.presenterIds.length > 0 || estimateMs !== undefined || elapsedSince !== undefined) && (
           <span className="max-sm:mt-0.5 max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-0.5">
-            {/* Presenter badges — one per presenter */}
+            {/* Presenter badges — one per presenter. Stone-500 falls short
+                of 4.5:1 on the current row's teal, so they take the item
+                number's stone-600 there. */}
             {item.presenterIds.map((pid) => (
               <UserBadge
                 key={pid}
                 user={meeting?.users[pid]}
                 size={16}
-                className="sm:ml-2 text-sm text-stone-500 dark:text-stone-400"
+                className={`sm:ml-2 text-sm ${isCurrent ? 'text-stone-600' : 'text-stone-500'} dark:text-stone-400`}
               />
             ))}
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import type { User } from '@tcq/shared';
 import { MAX_USER_HANDLE_LENGTH } from '@tcq/shared';
@@ -198,6 +198,24 @@ describe('UserCombobox (single)', () => {
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onCommit).toHaveBeenCalledWith({ user: ghUser('alice', 'Alice') });
+  });
+
+  it('highlights the suggestion under the keyboard as the Agenda does the current item, keeping its secondary text readable', async () => {
+    vi.useRealTimers();
+    const fetchMock = stubSuggestions([ghUser('alice', 'Alice'), ghUser('allison', 'Allison')]);
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    render(<UserCombobox mode="single" onCommit={vi.fn()} ariaLabel="Username" />);
+    const input = screen.getByRole('combobox');
+    fireEvent.change(input, { target: { value: 'al' } });
+    const [first, second] = await screen.findAllByRole('option');
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+
+    expect(first).toHaveAttribute('aria-selected', 'true');
+    expect(first).toHaveClass('bg-teal-100');
+    expect(second).not.toHaveClass('bg-teal-100');
+    expect(within(first).getByText('Alice')).toHaveClass('text-stone-600');
+    expect(within(second).getByText('Allison')).toHaveClass('text-stone-500');
   });
 });
 

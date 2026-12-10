@@ -43,6 +43,7 @@ import { ExportButton } from './ExportButton.js';
 import { ENTRY_TYPE_STYLES } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { LocalisedText } from './LocalisedText.js';
+import { NowChip } from './NowChip.js';
 import { PollResultBar } from './PollResultBar.js';
 import { UserBadge } from './UserBadge.js';
 
@@ -74,8 +75,12 @@ const TURN_LABELS: Record<QueueEntryType, string> = { ...QUEUE_ENTRY_LABELS, top
 /** Muted text for times, durations, and other annotations. */
 const MUTED = 'text-stone-600 dark:text-stone-300';
 
-/** Text for what is still running: the current item's times and the current speaker's timer. */
-const LIVE = 'font-medium text-orange-700 dark:text-orange-400';
+/**
+ * Text for what is still running: the current item's times and the current
+ * speaker's timer. Teal, as the now card marks progress, so it doesn't read
+ * as the red of a warning.
+ */
+const LIVE = 'font-medium text-teal-700 dark:text-teal-400';
 
 /** The small uppercase label that heads each day. */
 const DAY_HEADING_CLASSES = 'text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400';
@@ -337,6 +342,9 @@ function LogSectionView({ section, itemNumbers, users }: LogSectionViewProps) {
                 </>
               )}
               <InlineMarkdown>{itemName ?? ''}</InlineMarkdown>
+              {/* Raised by 0.1em to centre it on the heading's capitals, as
+                  `EomPill` is beside a topic. */}
+              {section.live && <NowChip className="ml-2 align-[0.1em]" />}
             </>
           )}
         </h3>

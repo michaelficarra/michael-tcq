@@ -69,8 +69,10 @@
   --color-stone-900: oklch(28% 0.009 250);
   --color-stone-950: oklch(21.5% 0.008 250);
 
-  /* The accent, at 80% of Tailwind's chroma: 700 fills buttons under
-     white labels, 500 draws bars and markers, 400 links and progress. */
+  /* The accent, which also marks the running agenda item, at 80% of
+     Tailwind's chroma: 700 fills buttons under white labels, 500 draws
+     bars and markers, 400 links and progress, and 900 tints the running
+     item's row. */
   --color-teal-50: oklch(98.4% 0.011 180.72);
   --color-teal-100: oklch(95.3% 0.041 180.801);
   --color-teal-200: oklch(91% 0.077 180.426);
@@ -95,19 +97,6 @@
   --color-red-800: oklch(47.4% 0.15 26.899);
   --color-red-900: oklch(43.6% 0.12 25.723);
   --color-red-950: oklch(30.8% 0.078 26.042);
-
-  /* The running agenda item. */
-  --color-orange-50: oklch(98% 0.014 73.684);
-  --color-orange-100: oklch(95.4% 0.032 75.164);
-  --color-orange-200: oklch(90.1% 0.065 70.697);
-  --color-orange-300: oklch(85.7% 0.109 66.29);
-  --color-orange-400: oklch(77% 0.156 55.934);
-  --color-orange-500: oklch(70.5% 0.181 47.604);
-  --color-orange-600: oklch(64.6% 0.189 41.116);
-  --color-orange-700: oklch(55.3% 0.166 38.402);
-  --color-orange-800: oklch(50% 0.133 37.304);
-  --color-orange-900: oklch(44.8% 0.105 38.172);
-  --color-orange-950: oklch(31.6% 0.067 36.259);
 
   /* Warnings and poll requests awaiting a chair. */
   --color-amber-50: oklch(98.7% 0.019 95.277);
