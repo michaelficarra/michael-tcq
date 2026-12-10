@@ -755,14 +755,24 @@ This is distinct from the browser-native **Notifications** described above (whic
 
 ## Presentation Mode
 
-Pressing `f` toggles presentation mode. In presentation mode:
+Pressing `f` toggles presentation mode, for showing the meeting on a projector. In presentation mode:
 
 - The browser enters fullscreen.
-- The navigation bar is hidden, and the connection status it carries (see **Real-Time Updates**) moves to the bottom-left corner.
-- All interactive controls are hidden: forms, entry type buttons, drag handles, the queue entries' actions buttons, the chair dock, the agenda's controls for adding and exporting, the agenda rows' ⋯ menus, the **Manage** chairs button, and the 👍 button of any EOM entry nobody has +1'd.
-- The current agenda item and its progress, current speaker, current topic, who is up next, the queue content and its group headers, agenda items, the chairs' avatars, the running poll and its pill, and +1s on EOM entries remain visible.
+- The navigation bar is hidden, and the connection status it carries (see **Real-Time Updates**) moves to the bottom-right corner, below the tab's content rather than over it.
+- All interactive controls are hidden: forms, entry type buttons, drag handles, the queue entries' actions buttons and 👍 buttons, the chair dock, Request Poll, the agenda's controls for adding and exporting, the agenda rows' ⋯ menus, and the **Manage** chairs button.
+- The agenda items, the chairs' avatars, the running poll and its pill, and +1s on EOM entries remain visible, and the Queue tab shows what is happening now and the head of the queue, as below.
 
 Pressing `f` again (or exiting fullscreen via the browser) returns to normal mode.
+
+### The Queue Tab in Presentation Mode
+
+The Queue tab is laid out for a room to read from a distance. It is sized to the screen, as a slide is, so that it fills a projector at any resolution, with what is happening now, the queue's entries, and any running poll in type large enough to read from the back of the room.
+
+- **What is happening now** is the card at the top of the Queue tab (see **Queue → Current Agenda Item**), as it is there but larger, and without **Request Poll**.
+- **The head of the queue** is shown below: up to its first 5 entries, each drawn as on the Queue tab (its position number, then its topic over its author and any +1s), but with nothing to act on: no drag handle, actions button, or 👍 button. They sit under the same group headers as on the Queue tab, each counting all the entries of its group, including any not shown.
+- An entry is shown whole or not at all: those that would be cut off at the bottom of the screen are left out. How many fit depends on how much room what is happening now takes, and on the shape of the screen: the layout is scaled to fill its width, so a 4:3 screen leaves more room below than a 16:9 one.
+- A line along the bottom says how many entries aren't shown ("+ 2 more"), with the connection status at its other end. While the queue is empty, it says so in place of the entries.
+- **The running poll** opens over the tab as it does elsewhere (see **Polls**), but drawn as large as the rest of the tab, so the room can read its question, options, and counts. It keeps its controls, so a chair presenting from their own device can still stop it, and anyone can hide it and bring it back from the pill.
 
 ## Dark Mode
 
@@ -802,7 +812,7 @@ All meeting state changes are broadcast to all connected participants in real ti
 - Pending poll requests (to chairs and the requester only; see **Polls → Poll Requests**)
 - Log entries for significant meeting events
 
-The navigation bar shows the connection status in words, after a coloured dot: **Live** (green) while connected to the server, **Disconnected** (red) once the connection is lost, and **Connecting…** (grey) before the first connection is made. This helps participants know whether they are seeing live state; the word, not the colour, carries the meaning. While connected, hovering the status reveals the current number of active connections to the meeting, which screen readers also announce with it. Changes of status are announced to screen readers; changes in the connection count are not. In presentation mode the status sits in the bottom-left corner instead (see **Presentation Mode**).
+The navigation bar shows the connection status in words, after a coloured dot: **Live** (green) while connected to the server, **Disconnected** (red) once the connection is lost, and **Connecting…** (grey) before the first connection is made. This helps participants know whether they are seeing live state; the word, not the colour, carries the meaning. While connected, hovering the status reveals the current number of active connections to the meeting, which screen readers also announce with it. Changes of status are announced to screen readers; changes in the connection count are not. In presentation mode the status sits in the bottom-right corner instead (see **Presentation Mode**).
 
 If the deployed server version changes while a participant is in a meeting — for example after a redeploy — a banner appears at the top of the meeting page reading "A new version of TCQ is available. Reloading in N seconds…" with a countdown and an immediate "Reload now" button. The page reloads automatically after the countdown. The short grace period lets participants copy anything they were typing before the reload discards in-progress input. The check is scoped to the meeting page (the only surface that pins the participant to a specific server via a long-lived WebSocket); other pages reload naturally on next interaction.
 

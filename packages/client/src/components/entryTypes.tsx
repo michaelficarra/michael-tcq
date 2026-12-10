@@ -59,6 +59,25 @@ export function EntryTypeIcon({ type, className = 'w-4 h-4' }: { type: QueueEntr
 }
 
 /**
+ * What heads a group of queue entries of one type: the type's icon, its
+ * plural name, and how many entries the group holds ("Replies · 2"), then a
+ * rule to the edge of the list, all in the type's colour. Drawn by the
+ * Queue tab's headers and by presentation mode's (PresentedQueue).
+ */
+export function QueueGroupLabel({ type, count }: { type: QueueEntryType; count: number }) {
+  const { Icon, text, plural } = ENTRY_TYPE_STYLES[type];
+  return (
+    <div className={`flex items-center gap-1.5 pt-3 pb-1 px-2 text-sm font-semibold select-none ${text}`}>
+      <Icon className="h-4 w-4 shrink-0" />
+      <span className="tabular-nums">
+        {plural} · {count}
+      </span>
+      <span className="h-px flex-1 bg-current opacity-25" />
+    </div>
+  );
+}
+
+/**
  * The shape of a chip that names the role a speaker's turn plays, such as
  * its entry type. Callers add the colours.
  */

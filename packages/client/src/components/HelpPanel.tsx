@@ -180,8 +180,9 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
           <kbd className="bg-stone-100 dark:bg-stone-800 border border-stone-300 dark:border-stone-600 rounded px-1.5 py-0.5 font-mono text-xs">
             f
           </kbd>{' '}
-          to enter presentation mode — a fullscreen view with all controls hidden, ideal for projecting the queue during
-          a meeting. Press{' '}
+          to enter presentation mode — a fullscreen view with all controls hidden, for projecting the meeting. On the
+          Queue tab it shows what is happening now, the head of the queue, and any running poll in type sized for the
+          screen, so the room can read them. Press{' '}
           <kbd className="bg-stone-100 dark:bg-stone-800 border border-stone-300 dark:border-stone-600 rounded px-1.5 py-0.5 font-mono text-xs">
             f
           </kbd>{' '}

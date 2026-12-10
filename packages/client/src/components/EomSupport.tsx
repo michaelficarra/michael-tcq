@@ -1,6 +1,7 @@
 import type { User, UserKey } from '@tcq/shared';
 import { MAX_EOM_SUPPORTERS } from '@tcq/shared';
 import { AvatarStack } from './AvatarStack.js';
+import type { ImageSize } from './UserBadge.js';
 
 /** The most supporters drawn as avatars; the rest are summarised as "+N". */
 const MAX_VISIBLE_SUPPORTERS = 4;
@@ -26,6 +27,8 @@ interface EomSupportProps {
   topic?: string;
   /** Whether the meeting holds as many +1s as it can, so none can be given (withdrawing still works). */
   atSupportLimit?: boolean;
+  /** Size of the supporters' avatars. Defaults to 18px. */
+  avatarSize?: ImageSize;
   /** Additional CSS classes for the wrapper. */
   className?: string;
 }
@@ -40,8 +43,7 @@ interface EomSupportProps {
  * read-only, a plain 👍) and an `AvatarStack` of the supporters, the
  * viewer's own +1 leading so they can tell at a glance that they gave one.
  *
- * An entry nobody has +1'd shows only the toggle, which presentation mode
- * hides so a projected queue looks as it did before anyone could +1.
+ * An entry nobody has +1'd shows only the toggle, or, read-only, nothing.
  */
 export function EomSupport({
   supporters = [],
@@ -50,6 +52,7 @@ export function EomSupport({
   onToggle,
   topic,
   atSupportLimit = false,
+  avatarSize = 18,
   className = '',
 }: EomSupportProps) {
   if (!onToggle && supporters.length === 0) return null;
@@ -74,9 +77,7 @@ export function EomSupport({
   }
 
   return (
-    <span
-      className={`inline-flex items-center align-middle gap-1.5 ${empty ? 'presentation-hidden' : ''} ${className}`}
-    >
+    <span className={`inline-flex items-center align-middle gap-1.5 ${className}`}>
       <span aria-hidden="true" className="text-stone-400 dark:text-stone-500">
         ·
       </span>
@@ -106,7 +107,7 @@ export function EomSupport({
           users={users}
           viewerKey={viewerKey}
           ariaLabel="+1s"
-          size={18}
+          size={avatarSize}
           maxVisible={MAX_VISIBLE_SUPPORTERS}
         />
       )}

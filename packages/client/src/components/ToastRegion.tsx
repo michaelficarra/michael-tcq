@@ -1,7 +1,8 @@
 /**
  * Renders the toast queue as a stack of `popover="manual"` elements anchored
- * bottom-right (clear of the connection status that presentation mode shows
- * bottom-left).
+ * bottom-right. In presentation mode the connection status sits in that
+ * corner too, so a toast covers it while shown; the toast is the more
+ * urgent of the 2, and it soon goes.
  *
  * `manual` is the right popover state for toasts: it has no light-dismiss, so
  * interacting elsewhere on the page won't close them, and several can coexist.

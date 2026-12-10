@@ -12,6 +12,13 @@ import type { User } from '@tcq/shared';
 import { userDisplayName, userLabel } from '@tcq/shared';
 
 /**
+ * The size of an avatar or premium mark: pixels, or any CSS length, such as
+ * a length on the spacing scale (see `spacing` in lib/spacing.ts), which
+ * grows with the presentation stage.
+ */
+export type ImageSize = number | string;
+
+/**
  * Data URI for a generic person silhouette fallback avatar.
  * Used when the GitHub avatar fails to load (e.g. nonexistent username).
  * Exported so other components rendering avatars (e.g. the username
@@ -30,8 +37,8 @@ export const FALLBACK_AVATAR =
 interface UserAvatarProps {
   /** Whose avatar to draw. Undefined (someone the meeting has no record of) draws the silhouette. */
   user: User | undefined;
-  /** Size in pixels. */
-  size: number;
+  /** Width and height. */
+  size: ImageSize;
   /**
    * Alternative text. Empty, the default, marks the avatar as decorative,
    * which suits an avatar drawn beside the user's name.
@@ -56,9 +63,10 @@ export function UserAvatar({ user, size, alt = '', title, className = '' }: User
       src={user?.avatarUrl || FALLBACK_AVATAR}
       alt={alt}
       title={title}
-      // Fixed dimensions prevent layout reflow during loading
-      width={size}
-      height={size}
+      // Fixed dimensions prevent layout reflow during loading. The
+      // attributes take only pixels; the style takes any length.
+      width={typeof size === 'number' ? size : undefined}
+      height={typeof size === 'number' ? size : undefined}
       style={{ width: size, height: size, minWidth: size, minHeight: size }}
       className={`rounded-full shrink-0 ${className}`}
       // Show a generic fallback avatar on error instead of hiding
@@ -75,8 +83,8 @@ export function UserAvatar({ user, size, alt = '', title, className = '' }: User
 
 interface UserNameProps {
   user: User | undefined;
-  /** Size of the premium mark in pixels: the size of the avatar drawn beside the name. Defaults to 20. */
-  markSize?: number;
+  /** Size of the premium mark: the size of the avatar drawn beside the name. Defaults to 20px. */
+  markSize?: ImageSize;
   /** Additional CSS classes for the wrapper. */
   className?: string;
   /** Additional CSS classes for the organisation, as when the name is set larger than it. */
@@ -110,8 +118,8 @@ export function UserName({ user, markSize = 20, className = '', organisationClas
           src="/premium.svg"
           alt="Premium"
           title="TCQ Premium™"
-          width={markSize}
-          height={markSize}
+          width={typeof markSize === 'number' ? markSize : undefined}
+          height={typeof markSize === 'number' ? markSize : undefined}
           style={{ width: markSize, height: markSize }}
           className="premium-badge inline-block align-text-bottom ml-1 shrink-0"
         />
@@ -129,7 +137,7 @@ export function UserName({ user, markSize = 20, className = '', organisationClas
             className={`whitespace-nowrap text-stone-600 dark:text-stone-300 ${organisationClassName}`}
             title={user.organisation}
           >
-            (<span className="inline-block max-w-[12rem] truncate align-bottom">{user.organisation}</span>)
+            (<span className="inline-block max-w-48 truncate align-bottom">{user.organisation}</span>)
           </span>
         </>
       )}
@@ -139,8 +147,8 @@ export function UserName({ user, markSize = 20, className = '', organisationClas
 
 interface UserBadgeProps {
   user: User | undefined;
-  /** Avatar size in pixels. Defaults to 20. */
-  size?: number;
+  /** Avatar size. Defaults to 20px. */
+  size?: ImageSize;
   /** Additional CSS classes for the wrapper. */
   className?: string;
 }

@@ -218,6 +218,13 @@ describe('MeetingPage tab–hash sync', () => {
       expect(screen.queryByRole('navigation', { name: 'Main navigation' })).not.toBeInTheDocument();
       expect(screen.getAllByText('Live')).toHaveLength(1);
     });
+
+    it('shows the connection status on the other tabs too, once', () => {
+      renderMeetingPage('#agenda');
+      enterPresentationMode();
+      // By role, which leaves out the hidden Queue tab's own status.
+      expect(screen.getAllByRole('status').filter((status) => status.textContent === 'Live')).toHaveLength(1);
+    });
   });
 });
 

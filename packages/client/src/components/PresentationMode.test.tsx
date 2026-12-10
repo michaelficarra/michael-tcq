@@ -57,175 +57,101 @@ function wrapWithProviders(
 
 describe('Presentation mode', () => {
   describe('QueuePanel', () => {
-    it('hides the speaker entry type buttons', () => {
-      const meeting = makeMeeting();
-      renderInPresentationMode(
+    /**
+     * Render the Queue tab as presentation mode does: laid out for a
+     * projector (`presenting`) inside the `.presentation-mode` wrapper.
+     */
+    function renderPresentingQueue(meeting: MeetingState, user: User = chairUser, presenting = true) {
+      return renderInPresentationMode(
         wrapWithProviders(
           <QueuePanel
+            presenting={presenting}
             autoEditEntryId={null}
             onAddEntry={() => {}}
             onSavedTopic={() => {}}
             onAutoEditConsumed={() => {}}
           />,
           meeting,
+          user,
         ),
       );
+    }
 
-      // The group containing New Topic, Clarifying Question, etc. should be hidden
-      const group = screen.getByRole('group', { name: 'Queue entry types' });
-      expect(group.className).toContain('presentation-hidden');
+    it('leaves out the speaker entry type buttons', () => {
+      renderPresentingQueue(makeMeeting());
+      expect(screen.queryByRole('group', { name: 'Queue entry types' })).toBeNull();
     });
 
-    it('hides the Start Meeting button', () => {
-      const meeting = makeMeeting({
-        agenda: [{ kind: 'item', id: '1', name: 'Item', presenterIds: ['github:alice'] }],
-      });
-      renderInPresentationMode(
-        wrapWithProviders(
-          <QueuePanel
-            autoEditEntryId={null}
-            onAddEntry={() => {}}
-            onSavedTopic={() => {}}
-            onAutoEditConsumed={() => {}}
-          />,
-          meeting,
-        ),
+    it('leaves out the Start Meeting button', () => {
+      renderPresentingQueue(
+        makeMeeting({ agenda: [{ kind: 'item', id: '1', name: 'Item', presenterIds: ['github:alice'] }] }),
       );
-
-      const btn = screen.getByRole('button', { name: 'Start Meeting' });
-      expect(btn.closest('.presentation-hidden')).not.toBeNull();
+      expect(screen.queryByRole('button', { name: 'Start Meeting' })).toBeNull();
     });
 
-    it('hides Next Agenda Item button', () => {
-      const meeting = makeMeeting({
-        agenda: [
-          { kind: 'item', id: '1', name: 'First', presenterIds: ['github:alice'] },
-          { kind: 'item', id: '2', name: 'Second', presenterIds: ['github:alice'] },
-        ],
-        current: { topicSpeakers: [], agendaItemId: '1' },
-      });
-      renderInPresentationMode(
-        wrapWithProviders(
-          <QueuePanel
-            autoEditEntryId={null}
-            onAddEntry={() => {}}
-            onSavedTopic={() => {}}
-            onAutoEditConsumed={() => {}}
-          />,
-          meeting,
-        ),
+    it('leaves out the Next Agenda Item button', () => {
+      renderPresentingQueue(
+        makeMeeting({
+          agenda: [
+            { kind: 'item', id: '1', name: 'First', presenterIds: ['github:alice'] },
+            { kind: 'item', id: '2', name: 'Second', presenterIds: ['github:alice'] },
+          ],
+          current: { topicSpeakers: [], agendaItemId: '1' },
+        }),
       );
-
-      const btn = screen.getByRole('button', { name: 'Next Agenda Item' });
-      expect(btn.closest('.presentation-hidden')).not.toBeNull();
+      expect(screen.queryByRole('button', { name: 'Next Agenda Item' })).toBeNull();
     });
 
-    it('hides Next Speaker button', () => {
-      const meeting = makeMeeting({
-        users: { 'github:alice': chairUser, 'github:bob': otherUser },
-        current: {
-          topicSpeakers: [],
-          speaker: {
-            id: 's1',
-            type: 'topic',
-            topic: 'Test',
-            userId: 'github:bob',
-            source: 'queue',
-            startTime: '2026-01-01T00:00:00.000Z',
+    it('leaves out the chair dock and its Next Speaker button', () => {
+      renderPresentingQueue(
+        makeMeeting({
+          users: { 'github:alice': chairUser, 'github:bob': otherUser },
+          current: {
+            topicSpeakers: [],
+            speaker: {
+              id: 's1',
+              type: 'topic',
+              topic: 'Test',
+              userId: 'github:bob',
+              source: 'queue',
+              startTime: '2026-01-01T00:00:00.000Z',
+            },
           },
-        },
-      });
-      renderInPresentationMode(
-        wrapWithProviders(
-          <QueuePanel
-            autoEditEntryId={null}
-            onAddEntry={() => {}}
-            onSavedTopic={() => {}}
-            onAutoEditConsumed={() => {}}
-          />,
-          meeting,
-        ),
+        }),
       );
-
-      const btn = screen.getByRole('button', { name: 'Next Speaker' });
-      expect(btn.closest('.presentation-hidden')).not.toBeNull();
+      expect(screen.queryByRole('region', { name: 'Chair controls' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Next Speaker' })).toBeNull();
     });
 
-    it('hides drag handles on queue entries', () => {
-      // Two entries so the drag handle renders — with a single-entry queue
-      // there are no valid moves and the handle is omitted entirely.
-      const meeting = makeMeeting({
-        queue: {
-          entries: {
-            q1: { id: 'q1', type: 'topic', topic: 'My topic', userId: 'github:alice' },
-            q2: { id: 'q2', type: 'topic', topic: 'Other topic', userId: 'github:alice' },
+    it("leaves out the queue entries' drag handles and actions menus", () => {
+      // Two entries, so that a chair could otherwise drag either.
+      renderPresentingQueue(
+        makeMeeting({
+          queue: {
+            entries: {
+              q1: { id: 'q1', type: 'topic', topic: 'My topic', userId: 'github:alice' },
+              q2: { id: 'q2', type: 'topic', topic: 'Other topic', userId: 'github:alice' },
+            },
+            orderedIds: ['q1', 'q2'],
+            closed: false,
           },
-          orderedIds: ['q1', 'q2'],
-          closed: false,
-        },
-      });
-      renderInPresentationMode(
-        wrapWithProviders(
-          <QueuePanel
-            autoEditEntryId={null}
-            onAddEntry={() => {}}
-            onSavedTopic={() => {}}
-            onAutoEditConsumed={() => {}}
-          />,
-          meeting,
-        ),
+        }),
       );
-
-      const handles = screen.getAllByLabelText(/drag to reorder/i);
-      expect(handles).not.toHaveLength(0);
-      for (const handle of handles) {
-        expect(handle.className).toContain('presentation-hidden');
-      }
-    });
-
-    it('hides the actions menu button on queue entries', () => {
-      const meeting = makeMeeting({
-        queue: {
-          entries: { q1: { id: 'q1', type: 'topic', topic: 'My topic', userId: 'github:alice' } },
-          orderedIds: ['q1'],
-          closed: false,
-        },
-      });
-      renderInPresentationMode(
-        wrapWithProviders(
-          <QueuePanel
-            autoEditEntryId={null}
-            onAddEntry={() => {}}
-            onSavedTopic={() => {}}
-            onAutoEditConsumed={() => {}}
-          />,
-          meeting,
-        ),
-      );
-
-      const menuButton = screen.getByRole('button', { name: 'Actions for: My topic' });
-      expect(menuButton.closest('.presentation-hidden')).not.toBeNull();
+      expect(screen.getByText('My topic')).toBeInTheDocument();
+      expect(screen.queryAllByLabelText(/drag to reorder/i)).toHaveLength(0);
+      expect(screen.queryByRole('button', { name: 'Actions for: My topic' })).toBeNull();
     });
 
     it('keeps queue entry content visible', () => {
-      const meeting = makeMeeting({
-        users: { 'github:alice': chairUser, 'github:bob': otherUser },
-        queue: {
-          entries: { q1: { id: 'q1', type: 'topic', topic: 'Visible topic', userId: 'github:bob' } },
-          orderedIds: ['q1'],
-          closed: false,
-        },
-      });
-      renderInPresentationMode(
-        wrapWithProviders(
-          <QueuePanel
-            autoEditEntryId={null}
-            onAddEntry={() => {}}
-            onSavedTopic={() => {}}
-            onAutoEditConsumed={() => {}}
-          />,
-          meeting,
-        ),
+      renderPresentingQueue(
+        makeMeeting({
+          users: { 'github:alice': chairUser, 'github:bob': otherUser },
+          queue: {
+            entries: { q1: { id: 'q1', type: 'topic', topic: 'Visible topic', userId: 'github:bob' } },
+            orderedIds: ['q1'],
+            closed: false,
+          },
+        }),
       );
 
       const queued = screen.getByRole('list', { name: 'Queued speakers' });
@@ -234,24 +160,15 @@ describe('Presentation mode', () => {
     });
 
     it('keeps the type headers visible above queue entries', () => {
-      const meeting = makeMeeting({
-        users: { 'github:alice': chairUser, 'github:bob': otherUser },
-        queue: {
-          entries: { q1: { id: 'q1', type: 'topic', topic: 'Test', userId: 'github:bob' } },
-          orderedIds: ['q1'],
-          closed: false,
-        },
-      });
-      renderInPresentationMode(
-        wrapWithProviders(
-          <QueuePanel
-            autoEditEntryId={null}
-            onAddEntry={() => {}}
-            onSavedTopic={() => {}}
-            onAutoEditConsumed={() => {}}
-          />,
-          meeting,
-        ),
+      renderPresentingQueue(
+        makeMeeting({
+          users: { 'github:alice': chairUser, 'github:bob': otherUser },
+          queue: {
+            entries: { q1: { id: 'q1', type: 'topic', topic: 'Test', userId: 'github:bob' } },
+            orderedIds: ['q1'],
+            closed: false,
+          },
+        }),
       );
 
       const header = screen.getByText(/New Topics · 1/).closest('[data-queue-group]');
@@ -260,34 +177,85 @@ describe('Presentation mode', () => {
     });
 
     it('keeps current speaker info visible', () => {
-      const meeting = makeMeeting({
-        users: { 'github:alice': chairUser, 'github:bob': otherUser },
-        current: {
-          topicSpeakers: [],
-          speaker: {
-            id: 's1',
-            type: 'topic',
-            topic: 'Speaking about this',
-            userId: 'github:bob',
-            source: 'queue',
-            startTime: '2026-01-01T00:00:00.000Z',
+      renderPresentingQueue(
+        makeMeeting({
+          users: { 'github:alice': chairUser, 'github:bob': otherUser },
+          current: {
+            topicSpeakers: [],
+            speaker: {
+              id: 's1',
+              type: 'topic',
+              topic: 'Speaking about this',
+              userId: 'github:bob',
+              source: 'queue',
+              startTime: '2026-01-01T00:00:00.000Z',
+            },
           },
-        },
-      });
-      renderInPresentationMode(
-        wrapWithProviders(
-          <QueuePanel
-            autoEditEntryId={null}
-            onAddEntry={() => {}}
-            onSavedTopic={() => {}}
-            onAutoEditConsumed={() => {}}
-          />,
-          meeting,
-        ),
+        }),
       );
 
       expect(screen.getByText('Speaking about this')).toBeInTheDocument();
       expect(screen.getByText('Bob')).toBeInTheDocument();
+    });
+
+    it('draws the now card as the Queue tab does: presenters, organisations, and Up Next', () => {
+      const carol: User = { ...otherUser, accountId: 'carol', handle: 'carol', name: 'Carol', organisation: 'ACME' };
+      renderPresentingQueue(
+        makeMeeting({
+          users: { 'github:alice': chairUser, 'github:bob': otherUser, 'github:carol': carol },
+          agenda: [{ kind: 'item', id: '1', name: 'Item', presenterIds: ['github:bob'] }],
+          current: {
+            agendaItemId: '1',
+            topicSpeakers: [],
+            speaker: {
+              id: 's1',
+              type: 'topic',
+              topic: 'Speaking about this',
+              userId: 'github:carol',
+              source: 'queue',
+              startTime: '2026-01-01T00:00:00.000Z',
+            },
+          },
+          queue: {
+            entries: { q1: { id: 'q1', type: 'topic', topic: 'Next topic', userId: 'github:bob' } },
+            orderedIds: ['q1'],
+            closed: false,
+          },
+        }),
+      );
+      expect(within(screen.getByRole('region', { name: 'Agenda Item' })).getByText('Bob')).toBeInTheDocument();
+      expect(within(screen.getByRole('region', { name: 'Speaking' })).getByText('ACME')).toBeInTheDocument();
+      expect(within(screen.getByRole('region', { name: 'Up Next' })).getByText('Bob')).toBeInTheDocument();
+    });
+
+    it("hides the now card's Request Poll button", () => {
+      renderPresentingQueue(
+        makeMeeting({
+          users: { 'github:alice': chairUser, 'github:bob': otherUser },
+          agenda: [{ kind: 'item', id: '1', name: 'Item', presenterIds: ['github:alice'] }],
+          current: { agendaItemId: '1', topicSpeakers: [] },
+        }),
+        otherUser,
+      );
+      expect(screen.getByRole('button', { name: 'Request Poll' }).closest('.presentation-hidden')).not.toBeNull();
+    });
+
+    it('draws the running poll at the scale of the rest of the tab, so the room can read it', () => {
+      const meeting = makeMeeting({
+        poll: {
+          options: [{ id: 'opt-1', emoji: '👍', label: 'Positive' }],
+          reactions: [],
+          startTime: new Date().toISOString(),
+          startChairId: 'github:alice',
+          multiSelect: true,
+        },
+      });
+      const { unmount } = renderPresentingQueue(meeting);
+      expect(screen.getByLabelText('Active poll', { selector: 'dialog' })).toHaveClass('tcq-stage');
+      unmount();
+
+      renderPresentingQueue(meeting, chairUser, false);
+      expect(screen.getByLabelText('Active poll', { selector: 'dialog' })).not.toHaveClass('tcq-stage');
     });
   });
 

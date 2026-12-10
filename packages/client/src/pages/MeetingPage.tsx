@@ -301,6 +301,9 @@ function MeetingPageInner() {
 
   useMeetingNotifications();
 
+  // Presentation mode applies only once there is a meeting to present.
+  const presenting = presentationMode && meeting !== null;
+
   // The error, loading, and loaded states differ only in what sits below the
   // NavBar, so they branch into `content` while the page shell around it —
   // and <KeyboardShortcuts> beside it — is rendered once. The loading state
@@ -353,6 +356,7 @@ function MeetingPageInner() {
           <AgendaPanel hidden={activeTab !== 'agenda'} />
           <QueuePanel
             hidden={activeTab !== 'queue'}
+            presenting={presenting}
             autoEditEntryId={presentationMode ? null : autoEditEntryId}
             onAddEntry={addQueueEntry}
             onSavedTopic={addSavedTopic}
@@ -373,9 +377,6 @@ function MeetingPageInner() {
     );
   }
 
-  // Presentation mode applies only once there is a meeting to present.
-  const presenting = presentationMode && meeting !== null;
-
   return (
     <>
       <div className={`h-dvh flex flex-col bg-stone-50 dark:bg-stone-900 ${presenting ? 'presentation-mode' : ''}`}>
@@ -383,9 +384,12 @@ function MeetingPageInner() {
         {!presenting && <NavBar activeTab={activeTab} onTabChange={setActiveTab} />}
         {content}
         {/* The nav carries the connection status; while it's hidden, the
-            status moves to the corner so a stale projector is noticeable. */}
-        {presenting && (
-          <div className="fixed bottom-2 left-3">
+            status moves to the bottom-right corner so a stale projector is
+            noticeable: on the Queue tab, to the end of the presented queue
+            (see PresentedQueue), and elsewhere, to a strip below the tab,
+            so that it never covers the tab's content. */}
+        {presenting && activeTab !== 'queue' && (
+          <div className="flex shrink-0 justify-end px-4 py-2">
             <ConnectionStatus connected={connected} activeConnections={activeConnections} />
           </div>
         )}

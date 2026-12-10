@@ -42,7 +42,7 @@ Do **not** run e2e tests routinely — only when changing or adding e2e specs.
 
 ## Screenshots
 
-The README's "Screenshots" section embeds images from `docs/screenshots/`. Whenever a task involves a **significant UI change** — visual tweaks to the home page, queue, agenda, log, help tab, polls, dark mode, keyboard-shortcuts dialog, sessions list, or any other surface shown in the README — regenerate the relevant screenshots and commit the updated PNGs alongside the code change:
+The README's "Screenshots" section embeds images from `docs/screenshots/`. Whenever a task involves a **significant UI change** — visual tweaks to the home page, queue, agenda, log, help tab, polls, dark mode, presentation mode, keyboard-shortcuts dialog, sessions list, or any other surface shown in the README — regenerate the relevant screenshots and commit the updated PNGs alongside the code change:
 
 ```
 npm run screenshots

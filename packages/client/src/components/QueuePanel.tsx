@@ -9,6 +9,10 @@
  * Chairs also get the chair dock (see ChairDock) pinned to the bottom of the
  * panel, which holds every chair action: Start Meeting / Next Agenda Item,
  * Next Speaker, Create Poll, and the queue's Close, Copy, and Restore.
+ *
+ * In presentation mode the tab is drawn for a projector instead: the now
+ * card and the head of the queue (see PresentedQueue), large, with no
+ * controls.
  */
 
 import {
@@ -75,12 +79,12 @@ import { useAdvanceAction } from '../hooks/useAdvanceAction.js';
 import { useNativeDialog, dialogAutoFocus } from '../hooks/useNativeDialog.js';
 import { usePollRequestGuard, POLL_REQUEST_COOLDOWN_REASON } from '../hooks/usePollRequestGuard.js';
 import { ChairDock } from './ChairDock.js';
-import { EomPill } from './EomPill.js';
-import { EomSupport } from './EomSupport.js';
-import { ENTRY_TYPE_STYLES, EntryTypeIcon } from './entryTypes.js';
+import { ENTRY_TYPE_STYLES, EntryTypeIcon, QueueGroupLabel } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { NowCard } from './NowCard.js';
+import { PresentedQueue } from './PresentedQueue.js';
 import { QueueEntryMenu } from './QueueEntryMenu.js';
+import { QueueEntryRow } from './QueueEntryRow.js';
 import { SpeakerControls } from './SpeakerControls.js';
 import { UserBadge } from './UserBadge.js';
 import { PollReactions } from './PollReactions.js';
@@ -181,6 +185,12 @@ interface QueuePanelProps {
   onAutoEditConsumed: () => void;
   /** Hide the panel when not the active tab (rendered but excluded from a11y tree). */
   hidden?: boolean;
+  /**
+   * Lay the tab out for a room to read off a projector, as presentation
+   * mode does: the now card and the head of the queue, large, with no
+   * controls.
+   */
+  presenting?: boolean;
 }
 
 export function QueuePanel({
@@ -189,6 +199,7 @@ export function QueuePanel({
   onSavedTopic,
   onAutoEditConsumed,
   hidden = false,
+  presenting = false,
 }: QueuePanelProps) {
   const { meeting, user } = useMeetingState();
   const dispatch = useMeetingDispatch();
@@ -676,123 +687,135 @@ export function QueuePanel({
       onPointerDownCapture={swallowWhileLocked}
       onKeyDownCapture={swallowWhileLocked}
     >
-      <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-6">
-        {/* Participants request a poll from the now card with the same setup
-          form chairs start one with (from the chair dock). */}
-        <NowCard onRequestPoll={() => setShowPollSetup(true)} onShowPoll={showPoll} />
-
-        {/* --- Poll Requests Section --- */}
-        {visiblePollRequests.length > 0 && (
-          <section aria-labelledby="poll-requests-heading" className="presentation-hidden">
-            <h2
-              id="poll-requests-heading"
-              className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none mb-1"
-            >
-              Poll Requests
-            </h2>
-            <ul className="pl-3 space-y-1.5">
-              {visiblePollRequests.map((request) => (
-                <PollRequestRow
-                  key={request.id}
-                  request={request}
-                  requester={meeting.users[request.requesterId]}
-                  isChair={isChair}
-                  onOpen={() => openReview(request)}
-                  dismissDisabled={requestGuard.disabled}
-                  dismissDisabledReason={requestGuard.coolingDown ? POLL_REQUEST_COOLDOWN_REASON : undefined}
-                  onDismiss={() =>
-                    requestGuard.guard(request.id, () => socket?.emit('poll:dismissRequest', { id: request.id }))
-                  }
-                />
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {/* --- Speaker Entry Controls --- */}
-        <SpeakerControls onAddEntry={onAddEntry} onSavedTopic={onSavedTopic} />
-
-        {/* --- Speaker Queue Section --- */}
-        <section aria-labelledby="queue-heading">
-          {/* Wraps on narrow screens rather than squeezing the buttons. */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
-            <h2
-              id="queue-heading"
-              className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none whitespace-nowrap"
-            >
-              Speaker Queue
-            </h2>
-            {queuedSpeakers.length > 0 && (
-              <span className="text-sm text-stone-500 dark:text-stone-400 tabular-nums whitespace-nowrap">
-                {queuedSpeakers.length} {queuedSpeakers.length === 1 ? 'entry' : 'entries'}
-              </span>
-            )}
+      <div className={presenting ? 'flex-1 min-h-0 overflow-hidden' : 'flex-1 min-h-0 overflow-y-auto p-6 space-y-6'}>
+        {presenting ? (
+          // --- Presentation mode: the stage ---
+          // What a room needs from a projector, at a size it can read: the
+          // now card over the head of the queue, filling the screen (see
+          // `.tcq-stage` in index.css). The running poll's dialog, below, is
+          // drawn at the same scale.
+          <div className="tcq-stage flex h-full flex-col gap-3 px-6 pt-4 pb-3">
+            <NowCard onRequestPoll={() => setShowPollSetup(true)} onShowPoll={showPoll} />
+            <PresentedQueue entries={queuedSpeakers} />
           </div>
+        ) : (
+          <>
+            {/* Participants request a poll from the now card with the same setup
+              form chairs start one with (from the chair dock). */}
+            <NowCard onRequestPoll={() => setShowPollSetup(true)} onShowPoll={showPoll} />
 
-          {/* Restore queue textarea — chairs only, opened from the chair dock's
+            {/* --- Poll Requests Section --- */}
+            {visiblePollRequests.length > 0 && (
+              <section aria-labelledby="poll-requests-heading">
+                <h2
+                  id="poll-requests-heading"
+                  className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none mb-1"
+                >
+                  Poll Requests
+                </h2>
+                <ul className="pl-3 space-y-1.5">
+                  {visiblePollRequests.map((request) => (
+                    <PollRequestRow
+                      key={request.id}
+                      request={request}
+                      requester={meeting.users[request.requesterId]}
+                      isChair={isChair}
+                      onOpen={() => openReview(request)}
+                      dismissDisabled={requestGuard.disabled}
+                      dismissDisabledReason={requestGuard.coolingDown ? POLL_REQUEST_COOLDOWN_REASON : undefined}
+                      onDismiss={() =>
+                        requestGuard.guard(request.id, () => socket?.emit('poll:dismissRequest', { id: request.id }))
+                      }
+                    />
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {/* --- Speaker Entry Controls --- */}
+            <SpeakerControls onAddEntry={onAddEntry} onSavedTopic={onSavedTopic} />
+
+            {/* --- Speaker Queue Section --- */}
+            <section aria-labelledby="queue-heading">
+              {/* Wraps on narrow screens rather than squeezing the buttons. */}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
+                <h2
+                  id="queue-heading"
+                  className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none whitespace-nowrap"
+                >
+                  Speaker Queue
+                </h2>
+                {queuedSpeakers.length > 0 && (
+                  <span className="text-sm text-stone-500 dark:text-stone-400 tabular-nums whitespace-nowrap">
+                    {queuedSpeakers.length} {queuedSpeakers.length === 1 ? 'entry' : 'entries'}
+                  </span>
+                )}
+              </div>
+
+              {/* Restore queue textarea — chairs only, opened from the chair dock's
             Queue menu. */}
-          {restoreOpen && (
-            <div className="mb-3 border border-stone-200 dark:border-stone-700 rounded-lg p-3 bg-white dark:bg-stone-900">
-              <label
-                htmlFor="restore-queue"
-                className="block text-xs font-medium text-stone-600 dark:text-stone-400 mb-1"
-              >
-                Paste queue items (one per line: "Type: topic")
-              </label>
-              <textarea
-                id="restore-queue"
-                ref={restoreTextareaRef}
-                value={restoreText}
-                onChange={(e) => setRestoreText(e.target.value)}
-                placeholder={
-                  'New Topic: My discussion point\nClarifying Question: How does this work?\nReply: I agree with the previous speaker\nPoint of Order: We should timebox this'
-                }
-                rows={5}
-                className="w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm mb-2
+              {restoreOpen && (
+                <div className="mb-3 border border-stone-200 dark:border-stone-700 rounded-lg p-3 bg-white dark:bg-stone-900">
+                  <label
+                    htmlFor="restore-queue"
+                    className="block text-xs font-medium text-stone-600 dark:text-stone-400 mb-1"
+                  >
+                    Paste queue items (one per line: "Type: topic")
+                  </label>
+                  <textarea
+                    id="restore-queue"
+                    ref={restoreTextareaRef}
+                    value={restoreText}
+                    onChange={(e) => setRestoreText(e.target.value)}
+                    placeholder={
+                      'New Topic: My discussion point\nClarifying Question: How does this work?\nReply: I agree with the previous speaker\nPoint of Order: We should timebox this'
+                    }
+                    rows={5}
+                    className="w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm mb-2
                          dark:bg-stone-700 dark:text-stone-100 font-mono"
-              />
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={handleRestoreQueue}
-                  disabled={!restoreText.trim() || restoring}
-                  className="bg-teal-700 text-white px-4 py-1.5 rounded text-sm font-medium
+                  />
+                  <div className="flex items-center gap-3">
+                    <button
+                      onClick={handleRestoreQueue}
+                      disabled={!restoreText.trim() || restoring}
+                      className="bg-teal-700 text-white px-4 py-1.5 rounded text-sm font-medium
                            enabled:hover:bg-teal-800 transition-colors cursor-pointer
                            disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  Add to Queue
-                </button>
-                <button
-                  onClick={() => setShowRestore(false)}
-                  className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100
+                    >
+                      Add to Queue
+                    </button>
+                    <button
+                      onClick={() => setShowRestore(false)}
+                      className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100
                            transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
 
-          {queuedSpeakers.length === 0 && !restoreOpen ? (
-            <p className="text-stone-600 dark:text-stone-300 italic text-sm">The queue is empty.</p>
-          ) : (
-            <DndContext
-              sensors={sensors}
-              // Picks the drop slot under the dragged row, and reports the
-              // item it follows as `over` (see lib/queueLayout.ts).
-              collisionDetection={queueSlotCollision}
-              // Order matters: built-ins run first to lock the X axis and keep
-              // the ghost inside the queue list (the parent <ol>), then our
-              // custom modifier clamps Y to the legal range computed at drag
-              // start.
-              modifiers={[restrictToVerticalAxis, restrictToParentElement, restrictDragBounds]}
-              accessibility={{ announcements }}
-              onDragStart={handleDragStart}
-              onDragEnd={handleDragEnd}
-              onDragCancel={noteRelease}
-            >
-              <SortableContext items={itemIds} strategy={sortingStrategy}>
-                <QueueDragPreviewProvider items={items} types={order.types}>
-                  {/* Each run of entries of one type sits under a header naming
+              {queuedSpeakers.length === 0 && !restoreOpen ? (
+                <p className="text-stone-600 dark:text-stone-300 italic text-sm">The queue is empty.</p>
+              ) : (
+                <DndContext
+                  sensors={sensors}
+                  // Picks the drop slot under the dragged row, and reports the
+                  // item it follows as `over` (see lib/queueLayout.ts).
+                  collisionDetection={queueSlotCollision}
+                  // Order matters: built-ins run first to lock the X axis and keep
+                  // the ghost inside the queue list (the parent <ol>), then our
+                  // custom modifier clamps Y to the legal range computed at drag
+                  // start.
+                  modifiers={[restrictToVerticalAxis, restrictToParentElement, restrictDragBounds]}
+                  accessibility={{ announcements }}
+                  onDragStart={handleDragStart}
+                  onDragEnd={handleDragEnd}
+                  onDragCancel={noteRelease}
+                >
+                  <SortableContext items={itemIds} strategy={sortingStrategy}>
+                    <QueueDragPreviewProvider items={items} types={order.types}>
+                      {/* Each run of entries of one type sits under a header naming
                     the type. A drag previews its result by moving rows and
                     headers to where the drop will put them, which
                     `projectQueueLayout` works out on the understanding that
@@ -800,60 +823,62 @@ export function QueuePanel({
                     list runs from its top to its first row's. So no row or
                     header <li> has an outer margin (each is a `flow-root`,
                     which keeps its contents' margins inside it). */}
-                  <ol ref={listRef} aria-label="Queued speakers">
-                    {/* One flat list of headers and rows (not one per run), so
+                      <ol ref={listRef} aria-label="Queued speakers">
+                        {/* One flat list of headers and rows (not one per run), so
                       a row that changes run keeps its element. */}
-                    {runs.flatMap((run, runIndex) => [
-                      // Keyed so that a header survives a drop that moves its run.
-                      <QueueGroupHeader key={`${run.type}-${run.ordinal}`} run={run} runIndex={runIndex} />,
-                      ...queuedSpeakers.slice(run.start, run.start + run.count).map((entry, offset) => {
-                        const index = run.start + offset;
-                        const d = derivationsByEntryId.get(entry.id);
-                        if (!d) return null;
-                        return (
-                          <SortableQueueEntry
-                            key={entry.id}
-                            entry={entry}
-                            index={index}
-                            isChair={isChair}
-                            isOwnEntry={d.isOwnEntry}
-                            canMoveUp={d.canMoveUp}
-                            canMoveDown={d.canMoveDown}
-                            canDrag={d.canDrag}
-                            retypeTypes={retypeTypes}
-                            dragOf={dragOf}
-                            takeRelease={takeRelease}
-                            viewerKey={ownerKey}
-                            atSupportLimit={atSupportLimit}
-                            onDelete={handleRemoveEntry}
-                            initialEditing={autoEditEntryId === entry.id}
-                            onEditingStarted={onAutoEditConsumed}
-                          />
-                        );
-                      }),
-                    ])}
-                  </ol>
-                </QueueDragPreviewProvider>
-              </SortableContext>
-            </DndContext>
-          )}
+                        {runs.flatMap((run, runIndex) => [
+                          // Keyed so that a header survives a drop that moves its run.
+                          <QueueGroupHeader key={`${run.type}-${run.ordinal}`} run={run} runIndex={runIndex} />,
+                          ...queuedSpeakers.slice(run.start, run.start + run.count).map((entry, offset) => {
+                            const index = run.start + offset;
+                            const d = derivationsByEntryId.get(entry.id);
+                            if (!d) return null;
+                            return (
+                              <SortableQueueEntry
+                                key={entry.id}
+                                entry={entry}
+                                index={index}
+                                isChair={isChair}
+                                isOwnEntry={d.isOwnEntry}
+                                canMoveUp={d.canMoveUp}
+                                canMoveDown={d.canMoveDown}
+                                canDrag={d.canDrag}
+                                retypeTypes={retypeTypes}
+                                dragOf={dragOf}
+                                takeRelease={takeRelease}
+                                viewerKey={ownerKey}
+                                atSupportLimit={atSupportLimit}
+                                onDelete={handleRemoveEntry}
+                                initialEditing={autoEditEntryId === entry.id}
+                                onEditingStarted={onAutoEditConsumed}
+                              />
+                            );
+                          }),
+                        ])}
+                      </ol>
+                    </QueueDragPreviewProvider>
+                  </SortableContext>
+                </DndContext>
+              )}
 
-          {/* Why non-Point-of-Order entries are unavailable, when they are. The
+              {/* Why non-Point-of-Order entries are unavailable, when they are. The
             no-agenda-item reason wins: it's the more fundamental one, and it
             applies to chairs too, so it isn't gated on `!isChair`. */}
-          {notRunningReason ? (
-            <p className="text-stone-500 dark:text-stone-400 italic text-sm mt-3">
-              {notRunningReason}. You can still raise a Point of Order.
-            </p>
-          ) : (
-            meeting.queue.closed &&
-            !isChair && (
-              <p className="text-stone-500 dark:text-stone-400 italic text-sm mt-3">
-                The queue is closed. You can still raise a Point of Order.
-              </p>
-            )
-          )}
-        </section>
+              {notRunningReason ? (
+                <p className="text-stone-500 dark:text-stone-400 italic text-sm mt-3">
+                  {notRunningReason}. You can still raise a Point of Order.
+                </p>
+              ) : (
+                meeting.queue.closed &&
+                !isChair && (
+                  <p className="text-stone-500 dark:text-stone-400 italic text-sm mt-3">
+                    The queue is closed. You can still raise a Point of Order.
+                  </p>
+                )
+              )}
+            </section>
+          </>
+        )}
 
         {/* Advance agenda item confirmation modal — gives the chair somewhere to
           record the outgoing item's conclusion. The queue-clearing warning
@@ -1017,9 +1042,12 @@ export function QueuePanel({
         <dialog
           ref={activePollDialogRef}
           aria-label="Active poll"
-          className="tcq-dialog tcq-sheet w-[min(36rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto
-                   rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-4 pt-2 sm:p-6
-                   text-left shadow-lg dark:shadow-stone-950/50"
+          // In presentation mode the poll is a stage of its own, drawn at
+          // the scale of the rest of the tab so the room can read it; its
+          // width is on the spacing scale (36rem elsewhere) to grow with it.
+          className={`tcq-dialog tcq-sheet w-[min(calc(var(--spacing)*144),calc(100vw-2rem))] max-h-[calc(100dvh-6rem)]
+                   overflow-y-auto rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900
+                   p-4 pt-2 sm:p-6 text-left shadow-lg dark:shadow-stone-950/50 ${presenting ? 'tcq-stage' : ''}`}
         >
           {showActivePollContents && <PollReactions onHide={hidePoll} />}
         </dialog>
@@ -1029,7 +1057,7 @@ export function QueuePanel({
           inside this tabpanel. */}
       <QueueFooter>
         <PollBar onShow={showPoll} />
-        {isChair && (
+        {isChair && !presenting && (
           <ChairDock
             onNextSpeaker={() => handleNextSpeaker()}
             nextSpeakerDisabled={nextSpeakerDisabled}
@@ -1242,7 +1270,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
     <span
       className={`text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300 ${
         canMoveUp && canMoveDown ? 'cursor-ns-resize' : canMoveUp ? 'cursor-n-resize' : 'cursor-s-resize'
-      } select-none text-sm leading-none presentation-hidden`}
+      } select-none text-sm leading-none`}
       aria-label={`Drag to reorder: ${plainTopic}`}
       {...attributes}
       {...listeners}
@@ -1259,19 +1287,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   const canEdit = (isOwnEntry || isChair) && !isPending;
   const canDelete = isOwnEntry || isChair;
   const changeableTypes = isChair && !isPending ? retypeTypes : NO_TYPES;
-
-  // Premium-tier owners get an animated gradient/glow border around their
-  // entry. The flag is server-stamped on the user record at broadcast time
-  // (omitted when false), so absence means a regular user.
-  const isPremiumEntry = !!meeting?.users[entry.userId]?.isPremium;
-  // The premium border lives on a wrapper <div> around the row's <div>,
-  // which keeps the visual classes (background, borders, padding), so the
-  // gradient on the wrapper's pseudo-elements peeks out through the 4px
-  // padding instead of being masked by the entry's own background. For
-  // this to work the inner background must be fully opaque — the
-  // point-of-order tint is therefore solid in dark mode for premium
-  // entries (zebra striping is opaque unconditionally; see below).
-  const pointOfOrderBg = isPremiumEntry ? 'bg-red-50 dark:bg-red-900' : 'bg-red-50 dark:bg-red-900/30';
+  const users = meeting?.users ?? {};
 
   /**
    * The row's <li>: the node dnd-kit measures and moves. It has no margin of
@@ -1287,7 +1303,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
       data-queue-item={entry.id}
       className={`flow-root ${isDragging ? 'relative z-10' : ''}`}
     >
-      {isPremiumEntry ? <div className="premium-border my-1">{row}</div> : row}
+      {row}
     </li>
   );
 
@@ -1344,19 +1360,14 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   // --- Editing mode: inline form ---
   if (editing) {
     return rowItem(
-      <div
-        className={`flex items-center gap-2 pb-2 pt-1 px-2 rounded ${
-          entry.type === 'point-of-order'
-            ? `${pointOfOrderBg} border border-red-300 dark:border-red-700 mb-2`
-            : `border-b border-stone-100 dark:border-stone-700 ${index % 2 === 0 ? 'bg-white dark:bg-stone-900' : 'bg-stone-100 dark:bg-stone-800'}`
-        } ${entry.type !== 'point-of-order' && isOwnEntry ? 'border-l-3 border-l-teal-500 dark:border-l-teal-500' : ''}`}
+      <QueueEntryRow
+        entry={entry}
+        index={index}
+        users={users}
+        isOwnEntry={isOwnEntry}
+        viewerKey={viewerKey}
+        leading={dragHandle}
       >
-        {dragHandle}
-
-        <span className="text-lg font-semibold text-stone-600 dark:text-stone-300 tabular-nums min-w-[1.5rem] text-center select-none">
-          {index + 1}
-        </span>
-
         <form onSubmit={handleEditSubmit} className="flex-1 flex items-center gap-2">
           <input
             type="text"
@@ -1392,97 +1403,57 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
             Cancel
           </button>
         </form>
-      </div>,
+      </QueueEntryRow>,
     );
   }
 
   // --- Display mode ---
   return rowItem(
-    <div
-      className={`flex items-center gap-2 pb-2 pt-1 px-2 rounded ${
-        isDragging
-          ? // Lifted above the list it moves through.
-            'bg-white dark:bg-stone-800 shadow-lg ring-1 ring-stone-300 dark:ring-stone-600'
-          : entry.type === 'point-of-order'
-            ? `${pointOfOrderBg} border border-red-300 dark:border-red-700 mb-2`
-            : `border-b border-stone-100 dark:border-stone-700 ${index % 2 === 0 ? 'bg-white dark:bg-stone-900' : 'bg-stone-100 dark:bg-stone-800'}`
-      } ${entry.type !== 'point-of-order' && isOwnEntry ? 'border-l-3 border-l-teal-500 dark:border-l-teal-500' : ''}`}
-    >
-      {/* Drag handle — rendered only when the entry has at least one legal
-          move from its current position. The cursor advertises which
-          directions are legal: ns-resize for both, n-resize for up only,
-          s-resize for down only. The same handle is used in the editing
-          branch above so reorder stays available mid-edit. */}
-      {dragHandle}
+    <QueueEntryRow
+      entry={entry}
+      index={index}
+      users={users}
+      isOwnEntry={isOwnEntry}
+      viewerKey={viewerKey}
+      // Authors don't +1 their own entries.
+      onToggleSupport={viewerKey === null || isOwnEntry ? undefined : handleToggleSupport}
+      plainTopic={plainTopic}
+      atSupportLimit={atSupportLimit}
+      lifted={isDragging}
+      // Rendered only when the entry has at least one legal move from its
+      // current position. The cursor advertises which directions are legal:
+      // ns-resize for both, n-resize for up only, s-resize for down only.
+      // The editing branch above has the same handle, so reordering stays
+      // available mid-edit.
+      leading={dragHandle}
+      trailing={
+        <>
+          {/* While dragged into another type's group: the type it will take. */}
+          {dropType !== entry.type && (
+            <span
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full border border-current/30 px-2 py-0.5
+                          text-xs font-semibold ${ENTRY_TYPE_STYLES[dropType].text}`}
+            >
+              <EntryTypeIcon type={dropType} className="h-3.5 w-3.5" />
+              Becomes {QUEUE_ENTRY_LABELS[dropType]}
+            </span>
+          )}
 
-      {/* Position number */}
-      <span className="text-lg font-semibold text-stone-600 dark:text-stone-300 tabular-nums min-w-[1.5rem] text-center select-none">
-        {index + 1}
-      </span>
-
-      <div className="flex-1 min-w-0">
-        {/* Sighted users read the type from the group's header, which is
-            hidden from assistive technology; this reads it out instead. */}
-        <span className="sr-only">{QUEUE_ENTRY_LABELS[entry.type]}: </span>
-        {isPending ? (
-          <span
-            className="tcq-typing-dots text-stone-500 dark:text-stone-400 align-middle"
-            role="status"
-            aria-label="Composing topic"
-          >
-            <span />
-            <span />
-            <span />
-          </span>
-        ) : (
-          <>
-            {entry.eom && <EomPill className="mr-1.5" />}
-            <InlineMarkdown className="text-stone-800 dark:text-stone-200">{entry.topic}</InlineMarkdown>
-          </>
-        )}
-
-        {/* Speaker info, and the +1s on an EOM entry */}
-        <div className="text-sm text-stone-600 dark:text-stone-300">
-          <UserBadge user={meeting?.users[entry.userId]} size={16} />
-          {entry.eom && !isPending && meeting && (
-            <EomSupport
-              className="ml-1.5"
-              supporters={entry.supporters}
-              users={meeting.users}
-              viewerKey={viewerKey}
-              // Authors don't +1 their own entries.
-              onToggle={viewerKey === null || isOwnEntry ? undefined : handleToggleSupport}
+          {(canEdit || canDelete || changeableTypes.length > 1) && (
+            <QueueEntryMenu
               topic={plainTopic}
-              atSupportLimit={atSupportLimit}
+              type={entry.type}
+              canEdit={canEdit}
+              canDelete={canDelete}
+              types={changeableTypes}
+              onEdit={startEditing}
+              onDelete={() => onDelete(entry.id)}
+              onChangeType={handleChangeType}
             />
           )}
-        </div>
-      </div>
-
-      {/* While dragged into another type's group: the type it will take. */}
-      {dropType !== entry.type && (
-        <span
-          className={`inline-flex shrink-0 items-center gap-1 rounded-full border border-current/30 px-2 py-0.5
-                      text-xs font-semibold ${ENTRY_TYPE_STYLES[dropType].text}`}
-        >
-          <EntryTypeIcon type={dropType} className="h-3.5 w-3.5" />
-          Becomes {QUEUE_ENTRY_LABELS[dropType]}
-        </span>
-      )}
-
-      {(canEdit || canDelete || changeableTypes.length > 1) && (
-        <QueueEntryMenu
-          topic={plainTopic}
-          type={entry.type}
-          canEdit={canEdit}
-          canDelete={canDelete}
-          types={changeableTypes}
-          onEdit={startEditing}
-          onDelete={() => onDelete(entry.id)}
-          onChangeType={handleChangeType}
-        />
-      )}
-    </div>,
+        </>
+      }
+    />,
   );
 });
 
@@ -1585,10 +1556,9 @@ interface QueueGroupHeaderProps {
 }
 
 /**
- * The header above a run of queue entries of one type: its icon, plural
- * name, and count ("Replies · 2"), and a rule to the edge of the list.
- * Hidden from assistive technology, which hears each entry's type with its
- * topic instead.
+ * The header above a run of queue entries of one type (see
+ * `QueueGroupLabel`). Hidden from assistive technology, which hears each
+ * entry's type with its topic instead.
  *
  * It is also a drop target: dropped just after it, an entry starts its
  * group, and just before it, ends the group above (see lib/queueLayout.ts).
@@ -1606,7 +1576,6 @@ const QueueGroupHeader = memo(function QueueGroupHeader({ run, runIndex }: Queue
   const { setNodeRef } = useDroppable({ id });
   // Undefined while there's no projection; null when the header fades out.
   const offset = projection?.headerOffsets[runIndex];
-  const { Icon, text, plural } = ENTRY_TYPE_STYLES[run.type];
 
   return (
     <li
@@ -1614,20 +1583,14 @@ const QueueGroupHeader = memo(function QueueGroupHeader({ run, runIndex }: Queue
       aria-hidden="true"
       data-queue-group={run.type}
       data-queue-item={id}
-      className={`flow-root ${text}`}
+      className="flow-root"
       style={{
         transform: offset ? `translateY(${offset}px)` : undefined,
         opacity: offset === null ? 0 : undefined,
         transition: dragging ? 'transform 200ms ease, opacity 200ms ease' : undefined,
       }}
     >
-      <div className="flex items-center gap-1.5 pt-3 pb-1 px-2 text-sm font-semibold select-none">
-        <Icon className="h-4 w-4 shrink-0" />
-        <span className="tabular-nums">
-          {plural} · {run.count}
-        </span>
-        <span className="h-px flex-1 bg-current opacity-25" />
-      </div>
+      <QueueGroupLabel type={run.type} count={run.count} />
     </li>
   );
 });

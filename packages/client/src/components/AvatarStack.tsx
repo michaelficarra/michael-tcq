@@ -1,6 +1,6 @@
 import type { User, UserKey } from '@tcq/shared';
 import { userDisplayName, userLabel } from '@tcq/shared';
-import { UserAvatar } from './UserBadge.js';
+import { UserAvatar, type ImageSize } from './UserBadge.js';
 
 interface AvatarStackProps {
   /** The people to draw, in order. */
@@ -11,8 +11,8 @@ interface AvatarStackProps {
   viewerKey: UserKey | null;
   /** Accessible name of the group. */
   ariaLabel: string;
-  /** Avatar size in pixels. */
-  size: number;
+  /** Avatar size. */
+  size: ImageSize;
   /** The most avatars drawn; the rest are summarised as "+N". */
   maxVisible: number;
 }

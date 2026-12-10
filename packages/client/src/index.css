@@ -115,10 +115,47 @@ abbr {
 /*
  * Presentation mode: elements tagged with .presentation-hidden are
  * hidden when the .presentation-mode class is on a parent element.
- * Toggled by pressing 'f'.
+ * Toggled by pressing 'f'. The Queue tab goes further, swapping its whole
+ * layout for one drawn on the stage below.
  */
 .presentation-mode .presentation-hidden {
   display: none !important;
+}
+
+/*
+ * The presentation stage: the Queue tab as presentation mode draws it, and
+ * the running poll over it, for a room to read off a projector (see
+ * QueuePanel). It is laid out as on a
+ * 1024×576 screen and scaled to fill the real one, as a slide is: the
+ * spacing, type, and radius scales below are Tailwind's, restated in a rem
+ * that grows with the screen (30px on a 1920×1080 projector). Tailwind's
+ * utilities read these variables (`p-4` is `calc(var(--spacing) * 4)`), so
+ * everything drawn on the stage scales, the components it shares with the
+ * rest of the app included, except lengths written in px, or in rem
+ * directly, as arbitrary values and inline styles are. Avatars, which are
+ * sized inline, are given sizes on the spacing scale to follow it (see
+ * `spacing` in lib/spacing.ts).
+ */
+.tcq-stage {
+  --tcq-stage-rem: min(calc(100vw * 16 / 1024), calc(100vh * 16 / 576));
+  --spacing: calc(var(--tcq-stage-rem) * 0.25);
+  --text-xs: calc(var(--tcq-stage-rem) * 0.75);
+  --text-sm: calc(var(--tcq-stage-rem) * 0.875);
+  --text-base: var(--tcq-stage-rem);
+  --text-lg: calc(var(--tcq-stage-rem) * 1.125);
+  --text-xl: calc(var(--tcq-stage-rem) * 1.25);
+  --text-2xl: calc(var(--tcq-stage-rem) * 1.5);
+  --text-3xl: calc(var(--tcq-stage-rem) * 1.875);
+  --text-4xl: calc(var(--tcq-stage-rem) * 2.25);
+  --text-5xl: calc(var(--tcq-stage-rem) * 3);
+  --text-6xl: calc(var(--tcq-stage-rem) * 3.75);
+  --text-7xl: calc(var(--tcq-stage-rem) * 4.5);
+  --text-8xl: calc(var(--tcq-stage-rem) * 6);
+  --radius-sm: calc(var(--tcq-stage-rem) * 0.25);
+  --radius-md: calc(var(--tcq-stage-rem) * 0.375);
+  --radius-lg: calc(var(--tcq-stage-rem) * 0.5);
+  --radius-xl: calc(var(--tcq-stage-rem) * 0.75);
+  font-size: var(--text-base);
 }
 
 /* Hide scrollbar while allowing scroll */
