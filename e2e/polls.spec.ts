@@ -883,7 +883,7 @@ test.describe('Poll requests', () => {
    * silently.
    *
    * `arrived` must be something that exists only once the change has
-   * reached `page`, such as the new request's summary. Before the change
+   * reached `page`, such as the new request's topic. Before the change
    * arrives the tab is unlocked, so checking any earlier passes at once and
    * the next click lands just as the lock engages. The lock is set in the
    * same commit that renders the change, so once `arrived` is visible the
@@ -934,22 +934,20 @@ test.describe('Poll requests', () => {
       await goToQueueTab(second.page);
       await requestPollAs(second.page, 'Temp check: ship it?');
 
-      // Requester sees their own pending request with a Withdraw button…
+      // Requester sees their own pending request with Edit and Withdraw…
       const participantList = second.page.getByRole('region', { name: 'Poll Requests' });
       await expect(participantList).toBeVisible();
       await expect(participantList.getByText('Temp check: ship it?')).toBeVisible();
-      // The compact row is a clickable summary (title says it can be edited) …
-      await expect(participantList.getByRole('button', { name: /Temp check: ship it\?/ })).toHaveAttribute(
-        'title',
-        /edit/i,
+      await expect(participantList.getByRole('button', { name: 'Edit', exact: true })).toHaveAccessibleDescription(
+        /Temp check: ship it\?/,
       );
       await expect(participantList.getByRole('button', { name: 'Withdraw' })).toBeVisible();
       // …and no poll has started yet.
       await expect(second.page.getByRole('dialog', { name: 'Active poll' })).not.toBeVisible();
 
-      // Chair sees the request summary with the requester's name. Clicking
-      // it opens the review dialog: the full proposal in the editable
-      // setup form, with Approve.
+      // Chair sees the request with the requester's name. Review opens the
+      // review dialog: the full proposal in the editable setup form, with
+      // Approve.
       const chairList = page.getByRole('region', { name: 'Poll Requests' });
       await expect(chairList).toBeVisible();
       await expect(chairList.getByText('Temp check: ship it?')).toBeVisible();
@@ -957,7 +955,7 @@ test.describe('Poll requests', () => {
       // No blind inline approve — approval happens after reviewing.
       await expect(chairList.getByRole('button', { name: 'Approve' })).toHaveCount(0);
       await waitForUnlock(page, chairList.getByText('Temp check: ship it?'));
-      await chairList.getByRole('button', { name: /Temp check: ship it\?/ }).click();
+      await chairList.getByRole('button', { name: 'Review', exact: true }).click();
 
       const review = page.getByRole('dialog', { name: 'Review poll request' });
       await expect(review).toBeVisible();
@@ -992,6 +990,37 @@ test.describe('Poll requests', () => {
       const logPanel = page.getByRole('tabpanel', { name: 'Log' });
       await expect(logPanel.getByText(/Poll: Temp check: ship it\? \(chair-edited\)/)).toBeVisible();
       await expect(logPanel.getByText('requested by')).toBeVisible();
+    } finally {
+      await second.context.close();
+    }
+  });
+
+  test('a request shows Review beside Dismiss, and a click anywhere else on it reviews it too', async ({
+    browser,
+    page,
+  }) => {
+    await setupStartedMeeting(page);
+    const second = await openSecondContext(browser, meetingIdOf(page), { asUser: 'bob' });
+    try {
+      await goToQueueTab(second.page);
+      await requestPollAs(second.page, 'Review me');
+
+      const chairList = page.getByRole('region', { name: 'Poll Requests' });
+      await waitForUnlock(page, chairList.getByText('Review me'));
+      // Shown with the pointer nowhere near, as a touch screen leaves it.
+      await page.mouse.move(0, 0);
+      const review = chairList.getByRole('button', { name: 'Review', exact: true });
+      const dismiss = chairList.getByRole('button', { name: 'Dismiss', exact: true });
+      await expect(review).toHaveCSS('opacity', '1');
+      for (const button of [review, dismiss]) {
+        expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(28);
+      }
+
+      // The topic isn't a button of its own, but a click on it opens the
+      // request as Review does.
+      const topic = (await chairList.getByText('Review me').boundingBox())!;
+      await page.mouse.click(topic.x + topic.width / 2, topic.y + topic.height / 2);
+      await expect(page.getByRole('dialog', { name: 'Review poll request' })).toBeVisible();
     } finally {
       await second.context.close();
     }
@@ -1048,16 +1077,16 @@ test.describe('Poll requests', () => {
       await requestPollAs(second.page, 'First draft');
 
       // Chair opens the review dialog on the first draft.
-      const summary = page.getByRole('region', { name: 'Poll Requests' }).getByRole('button', { name: /First draft/ });
-      await waitForUnlock(page, summary);
-      await summary.click();
+      const chairList = page.getByRole('region', { name: 'Poll Requests' });
+      await waitForUnlock(page, chairList.getByText('First draft'));
+      await chairList.getByRole('button', { name: 'Review', exact: true }).click();
       const review = page.getByRole('dialog', { name: 'Review poll request' });
       await expect(review.getByLabel('Poll topic')).toHaveValue('First draft');
 
       // Bob revises it from his own edit dialog.
       await second.page
         .getByRole('region', { name: 'Poll Requests' })
-        .getByRole('button', { name: /First draft/ })
+        .getByRole('button', { name: 'Edit', exact: true })
         .click();
       const edit = second.page.getByRole('dialog', { name: 'Edit poll request' });
       await edit.getByLabel('Poll topic').fill('Second draft');
@@ -1141,15 +1170,15 @@ test.describe('Poll requests', () => {
       await goToQueueTab(second.page);
       await requestPollAs(second.page, 'First draft');
 
-      const summary = page.getByRole('region', { name: 'Poll Requests' }).getByRole('button', { name: /First draft/ });
-      await waitForUnlock(page, summary);
-      await summary.click();
+      const chairList = page.getByRole('region', { name: 'Poll Requests' });
+      await waitForUnlock(page, chairList.getByText('First draft'));
+      await chairList.getByRole('button', { name: 'Review', exact: true }).click();
       const review = page.getByRole('dialog', { name: 'Review poll request' });
       await review.getByLabel('Poll topic').fill('Chair wording');
 
       await second.page
         .getByRole('region', { name: 'Poll Requests' })
-        .getByRole('button', { name: /First draft/ })
+        .getByRole('button', { name: 'Edit', exact: true })
         .click();
       const edit = second.page.getByRole('dialog', { name: 'Edit poll request' });
       await edit.getByLabel('Poll topic').fill('Second draft');
@@ -1174,19 +1203,18 @@ test.describe('Poll requests', () => {
     try {
       await goToQueueTab(second.page);
       await requestPollAs(second.page, 'Queued behind a running poll');
-      const summary = page
-        .getByRole('region', { name: 'Poll Requests' })
-        .getByRole('button', { name: /Queued behind a running poll/ });
+      const chairList = page.getByRole('region', { name: 'Poll Requests' });
+      const reviewButton = chairList.getByRole('button', { name: 'Review', exact: true });
 
       // Chair starts their own poll directly. With the poll hidden, the
       // request can be reviewed, but not approved until the poll stops.
-      await waitForUnlock(page, summary);
+      await waitForUnlock(page, chairList.getByText('Queued behind a running poll'));
       await page.getByRole('button', { name: 'Create Poll' }).click();
       await page.getByRole('dialog', { name: 'Create poll' }).getByRole('button', { name: 'Start Poll' }).click();
       const active = page.getByRole('dialog', { name: 'Active poll' });
       await expect(active).toBeVisible();
       await active.getByRole('button', { name: 'Hide' }).click();
-      await summary.click();
+      await reviewButton.click();
       const pending = page.getByRole('dialog', { name: 'Review poll request' });
       await expect(pending.getByRole('button', { name: 'Approve & Start Poll' })).toBeDisabled();
       await expect(pending.getByText('Stop the running poll first')).toBeVisible();
@@ -1196,9 +1224,9 @@ test.describe('Poll requests', () => {
       await expect(active).not.toBeVisible();
 
       // Still listed; review and approve now works.
-      await expect(summary).toBeVisible();
-      await waitForUnlock(page, summary);
-      await summary.click();
+      await expect(reviewButton).toBeVisible();
+      await waitForUnlock(page, reviewButton);
+      await reviewButton.click();
       const review = page.getByRole('dialog', { name: 'Review poll request' });
       await review.getByRole('button', { name: 'Approve & Start Poll' }).click();
       await expect(page.getByRole('dialog', { name: 'Active poll' })).toBeVisible();
@@ -1206,5 +1234,66 @@ test.describe('Poll requests', () => {
     } finally {
       await second.context.close();
     }
+  });
+
+  test.describe('on phones', () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test('each request is a card: its topic, then its emoji and age, then its 2 buttons side by side', async ({
+      browser,
+      page,
+    }) => {
+      await setupStartedMeeting(page);
+      const second = await openSecondContext(browser, meetingIdOf(page), { asUser: 'bob' });
+      try {
+        await second.page.setViewportSize({ width: 390, height: 844 });
+        await goToQueueTab(second.page);
+        const requestPoll = second.page.getByRole('button', { name: 'Request Poll' });
+        await expect(requestPoll).toBeVisible();
+        expect((await requestPoll.boundingBox())!.height).toBeGreaterThanOrEqual(28);
+        await requestPollAs(second.page, 'Consensus on Stage 4?');
+
+        // The chair's card, then the requester's own.
+        const box = async (locator: Locator) => (await locator.boundingBox())!;
+        for (const [viewer, open, remove] of [
+          [page, 'Review', 'Dismiss'],
+          [second.page, 'Edit', 'Withdraw'],
+        ] as const) {
+          const card = viewer.getByRole('region', { name: 'Poll Requests' }).getByRole('listitem');
+          const topic = card.getByText('Consensus on Stage 4?');
+          await expect(topic).toBeVisible();
+          const cardBox = await box(card);
+          const topicBox = await box(topic);
+          const emojiBox = await box(card.getByLabel(/options:/));
+          const timeBox = await box(card.locator('time'));
+          const openBox = await box(card.getByRole('button', { name: open, exact: true }));
+          const removeBox = await box(card.getByRole('button', { name: remove, exact: true }));
+
+          // The topic has the first line to itself, so nothing squeezes it out.
+          expect(topicBox.width).toBeGreaterThan(0);
+          expect(topicBox.y + topicBox.height).toBeLessThanOrEqual(Math.min(emojiBox.y, timeBox.y));
+          // The emoji and the request's age follow, clear of the buttons.
+          expect(Math.max(emojiBox.y + emojiBox.height, timeBox.y + timeBox.height)).toBeLessThanOrEqual(
+            Math.min(openBox.y, removeBox.y),
+          );
+          for (const part of [topicBox, emojiBox, timeBox, openBox, removeBox]) {
+            expect(part.x).toBeGreaterThanOrEqual(cardBox.x);
+            expect(part.x + part.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+          }
+          // The buttons share the last line, each big enough to tap.
+          expect(removeBox.y).toBeCloseTo(openBox.y, 0);
+          expect(openBox.height).toBeGreaterThanOrEqual(36);
+          expect(removeBox.height).toBeGreaterThanOrEqual(36);
+        }
+
+        // Withdraw takes its own tap, though Review's tappable area covers
+        // the rest of the card.
+        const ownList = second.page.getByRole('region', { name: 'Poll Requests' });
+        await ownList.getByRole('button', { name: 'Withdraw' }).click();
+        await expect(ownList).toHaveCount(0);
+      } finally {
+        await second.context.close();
+      }
+    });
   });
 });

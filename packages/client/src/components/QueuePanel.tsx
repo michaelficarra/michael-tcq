@@ -30,6 +30,7 @@ import {
   useEffect,
   useCallback,
   useContext,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -743,7 +744,7 @@ export function QueuePanel({
                 >
                   Poll Requests
                 </h2>
-                <ul className="pl-3 space-y-1.5">
+                <ul className="pl-3 space-y-1.5 max-sm:pl-0 max-sm:space-y-2">
                   {visiblePollRequests.map((request) => (
                     <PollRequestRow
                       key={request.id}
@@ -1637,7 +1638,7 @@ interface PollRequestRowProps {
   request: PollRequest;
   requester: import('@tcq/shared').User | undefined;
   isChair: boolean;
-  /** Open the request in the review dialog (full text, editable). */
+  /** Open the request in the review dialog (full text, editable), from Review or Edit. */
   onOpen: () => void;
   /** Dismiss (chair) or withdraw (requester) without opening it. */
   onDismiss: () => void;
@@ -1648,12 +1649,30 @@ interface PollRequestRowProps {
 }
 
 /**
- * One pending poll request as a compact, clickable summary line: who
- * asked, the topic on a single truncated line, the option emoji, and
- * how long ago. Clicking the summary opens the review dialog, which
- * shows the full topic and every option in the editable setup form —
- * that's where a chair reads the whole proposal and approves it. The
- * only inline action is Dismiss / Withdraw.
+ * The shape both of a poll request's buttons share: 28px tall at the end of
+ * its row on wider screens, and on a phone 36px tall, splitting the card's
+ * last line between them.
+ */
+const POLL_REQUEST_BUTTON_CLASSES = `inline-flex h-7 items-center justify-center rounded border bg-white px-2.5 text-xs
+  font-medium transition-colors max-sm:h-9 max-sm:flex-1 max-sm:text-sm dark:bg-stone-900`;
+
+/**
+ * One pending poll request: who asked, the topic on a single truncated
+ * line, the option emoji, how long ago, and 2 buttons. **Review** (**Edit**
+ * on the requester's own) opens the review dialog, which shows the full
+ * topic and every option in the editable setup form — that's where a chair
+ * reads the whole proposal and approves it. **Dismiss** (**Withdraw**)
+ * drops the request without opening it.
+ *
+ * A pseudo-element stretches Review over the whole request, as `PollPill`
+ * stretches Vote, so a click anywhere on the request but Dismiss opens it,
+ * while assistive technology finds one button named Review. Dismiss sits
+ * above the pseudo-element. Both buttons are described by the requester and
+ * topic, which tell one request's buttons from another's.
+ *
+ * Wider screens lay the request out in a row. On a phone, which has no room
+ * for that row, the request becomes a card: the topic on a line of its own,
+ * then the requester, emoji, and age, then the 2 buttons side by side.
  */
 function PollRequestRow({
   request,
@@ -1664,46 +1683,62 @@ function PollRequestRow({
   dismissDisabled = false,
   dismissDisabledReason,
 }: PollRequestRowProps) {
+  const requesterId = useId();
+  const topicId = useId();
+  const describedBy = `${requesterId} ${topicId}`;
   return (
-    <li className="flex items-center gap-2">
-      <button
-        type="button"
-        onClick={onOpen}
-        title={isChair ? 'Review, edit and approve this request' : 'View or edit your request'}
-        className="group flex min-w-0 flex-1 items-center gap-3 rounded-md border border-stone-200 dark:border-stone-700
-                   bg-stone-50 dark:bg-stone-800 px-3 py-1.5 text-left text-sm cursor-pointer
-                   hover:border-teal-500/60 hover:bg-stone-100 dark:hover:bg-stone-700/70 transition-colors"
+    <li
+      className="relative flex items-center gap-3 rounded-md border border-stone-200 bg-stone-50 py-1 pr-1 pl-3 text-sm
+                 transition-colors has-[[data-open-request]:hover]:border-teal-500/60
+                 has-[[data-open-request]:hover]:bg-stone-100 max-sm:flex-wrap max-sm:gap-y-2 max-sm:p-3
+                 dark:border-stone-700 dark:bg-stone-800 dark:has-[[data-open-request]:hover]:bg-stone-700/70"
+    >
+      <span id={requesterId} className="shrink-0">
+        <UserBadge user={requester} size={18} className="text-stone-700 dark:text-stone-200" />
+      </span>
+      <span
+        id={topicId}
+        className="min-w-0 flex-1 truncate text-stone-800 max-sm:order-first max-sm:basis-full max-sm:font-medium
+                   dark:text-stone-100"
       >
-        <UserBadge user={requester} size={18} className="shrink-0 text-stone-700 dark:text-stone-200" />
-        <span className="min-w-0 flex-1 truncate text-stone-800 dark:text-stone-100">
-          {request.topic ? (
-            <InlineMarkdown>{request.topic}</InlineMarkdown>
-          ) : (
-            <span className="italic text-stone-500 dark:text-stone-400">No topic</span>
-          )}
-        </span>
-        <span
-          className="shrink-0 text-stone-500 dark:text-stone-400 tracking-wide"
-          aria-label={`${request.options.length} options: ${request.options.map((o) => localiseDateTimes(o.label)).join(', ')}`}
+        {request.topic ? (
+          <InlineMarkdown>{request.topic}</InlineMarkdown>
+        ) : (
+          <span className="italic text-stone-500 dark:text-stone-400">No topic</span>
+        )}
+      </span>
+      <span
+        className="shrink-0 text-stone-500 dark:text-stone-400 tracking-wide"
+        aria-label={`${request.options.length} options: ${request.options.map((o) => localiseDateTimes(o.label)).join(', ')}`}
+      >
+        {request.options.map((o) => o.emoji).join(' ')}
+      </span>
+      <RelativeTime timestamp={request.requestedAt} className="shrink-0 text-xs text-stone-500 dark:text-stone-400" />
+      <div className="flex shrink-0 gap-2 max-sm:basis-full">
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-describedby={describedBy}
+          data-open-request
+          className={`${POLL_REQUEST_BUTTON_CLASSES} cursor-pointer border-teal-600 text-teal-700 hover:bg-teal-50
+                      after:absolute after:inset-0 after:rounded-md
+                      dark:border-teal-500 dark:text-teal-400 dark:hover:bg-teal-950/40`}
         >
-          {request.options.map((o) => o.emoji).join(' ')}
-        </span>
-        <RelativeTime timestamp={request.requestedAt} className="shrink-0 text-xs text-stone-500 dark:text-stone-400" />
-        <span className="shrink-0 text-xs text-teal-700 dark:text-teal-400 opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity">
-          {isChair ? 'Review' : 'Edit'} →
-        </span>
-      </button>
-      <button
-        type="button"
-        onClick={onDismiss}
-        disabled={dismissDisabled}
-        title={dismissDisabledReason}
-        className="shrink-0 text-xs border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 transition-colors cursor-pointer
-                   text-stone-600 dark:text-stone-400 enabled:hover:bg-stone-100 dark:enabled:hover:bg-stone-800
-                   disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        {isChair ? 'Dismiss' : 'Withdraw'}
-      </button>
+          {isChair ? 'Review' : 'Edit'}
+        </button>
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-describedby={describedBy}
+          disabled={dismissDisabled}
+          title={dismissDisabledReason}
+          className={`${POLL_REQUEST_BUTTON_CLASSES} relative z-10 border-stone-300 text-stone-600
+                      enabled:cursor-pointer enabled:hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50
+                      dark:border-stone-600 dark:text-stone-400 dark:enabled:hover:bg-stone-800`}
+        >
+          {isChair ? 'Dismiss' : 'Withdraw'}
+        </button>
+      </div>
     </li>
   );
 }
