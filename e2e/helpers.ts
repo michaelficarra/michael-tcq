@@ -129,6 +129,55 @@ export async function goToHelpTab(page: Page) {
 }
 
 /**
+ * Where the text inside `locator`'s element sits, in page pixels: the union
+ * of its text nodes' boxes. The padding and borders of the elements around
+ * the text don't count, so two pieces of text compare by where their glyphs
+ * sit, whatever each element adds around them.
+ */
+export function textBox(locator: Locator): Promise<{ top: number; bottom: number; centre: number }> {
+  return locator.evaluate((element) => {
+    const range = document.createRange();
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let top = Infinity;
+    let bottom = -Infinity;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      range.selectNodeContents(node);
+      const box = range.getBoundingClientRect();
+      if (box.height === 0) continue;
+      top = Math.min(top, box.top);
+      bottom = Math.max(bottom, box.bottom);
+    }
+    return { top, bottom, centre: (top + bottom) / 2 };
+  });
+}
+
+/**
+ * Asserts that every tab label in the top bar sits level, within a pixel,
+ * with the text of each of `others`, and that the active tab's underline
+ * sits below its label, nearer the label than the bar's bottom edge.
+ */
+export async function expectNavTabsLevelWith(page: Page, others: Locator[]) {
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  const othersText = await Promise.all(others.map(textBox));
+  for (const tab of await nav.getByRole('tab').all()) {
+    const label = await textBox(tab);
+    for (const other of othersText) {
+      expect(Math.abs(label.centre - other.centre)).toBeLessThanOrEqual(1);
+    }
+  }
+
+  // The underline is the decorative element in the tablist. How far it sits
+  // below the text depends on the font's metrics, so it is measured against
+  // the bar rather than by a fixed distance.
+  const underline = nav.getByRole('tablist').locator('[aria-hidden="true"]');
+  const active = await textBox(nav.getByRole('tab', { selected: true }));
+  const underlineTop = (await underline.boundingBox())!.y;
+  const navBox = (await nav.boundingBox())!;
+  expect(underlineTop).toBeGreaterThan(active.bottom);
+  expect(underlineTop - active.bottom).toBeLessThan(navBox.y + navBox.height - underlineTop);
+}
+
+/**
  * Add an agenda item (must be on the Agenda tab as a chair).
  * `presenters` accepts a single username or an array; the chip combobox
  * commits each entry on Enter. When omitted, the helper adds the default
