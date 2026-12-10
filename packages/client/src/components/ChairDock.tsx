@@ -36,13 +36,11 @@ import { KeyHint } from './KeyHint.js';
 /** The teal primary-button chrome, shared by Next Speaker and Start Meeting. */
 const PRIMARY_BUTTON =
   'inline-flex items-center gap-2 rounded bg-teal-700 px-4 py-1.5 text-sm font-semibold text-white transition-colors ' +
-  'enabled:cursor-pointer enabled:hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50 ' +
-  'focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-stone-900';
+  'enabled:cursor-pointer enabled:hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50';
 
 /** The outlined chrome of the dock's secondary buttons. */
 const SECONDARY_BUTTON =
-  'inline-flex items-center gap-1 rounded border px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer ' +
-  'focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-stone-900';
+  'inline-flex items-center gap-1 rounded border px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer';
 
 /** Neutral colours for a secondary button. */
 const SECONDARY_NEUTRAL =
@@ -295,7 +293,7 @@ function QueueMenuItem({ disabledReason, onClick, children }: QueueMenuItemProps
         disabled
           ? 'cursor-not-allowed opacity-50'
           : 'cursor-pointer hover:bg-stone-100 dark:hover:bg-stone-700 ' +
-            'focus:outline-none focus-visible:bg-stone-100 dark:focus-visible:bg-stone-700'
+            'focus-visible:bg-stone-100 dark:focus-visible:bg-stone-700'
       }`}
     >
       {children}

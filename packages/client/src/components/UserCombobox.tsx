@@ -458,10 +458,13 @@ function MultiCombobox(props: MultiProps) {
 
   return (
     <div className="relative">
+      {/* The field's frame, around the chips and the text input, draws the
+          focus ring for the input, which draws none of its own. A chip's ✕
+          rings only itself. */}
       <div
         ref={anchorRef}
         className={`flex flex-wrap items-center gap-1 border border-stone-300 dark:border-stone-600 rounded
-                    px-2 py-1 dark:bg-stone-700 focus-within:ring-2 focus-within:ring-teal-500 focus-within:border-teal-500`}
+                    px-2 py-1 dark:bg-stone-700 has-[input:focus-visible]:focus-ring`}
       >
         {values.map((v, i) => {
           // Chip label and avatar source depend on the selection shape. A

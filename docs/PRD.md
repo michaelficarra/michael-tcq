@@ -173,6 +173,8 @@ The active tab is reflected in the URL as a hash fragment (`#queue`, `#agenda`, 
 
 The application's dialogs (preferences, the keyboard-shortcuts reference, rename meeting, invite people, the agenda-advance confirmation, poll setup, the running poll, moving an agenda entry, managing chairs, and admin delete-confirmation) are modal: while one is open keyboard focus is trapped inside it, and it can be dismissed by pressing Esc, clicking outside it, the platform back gesture, or its own close/cancel control, with focus returning to whatever opened it, or, if a menu item opened it, to the button that opened the menu.
 
+Dialogs built around a field (rename meeting, invite people, the agenda-advance confirmation, and moving an agenda entry) open with focus in that field. Dialogs whose first control would otherwise be a choice or an action (preferences, the keyboard-shortcuts reference, the running poll, managing chairs, admin delete-confirmation, and the prologue and epilogue confirmations described under **Agenda Prologue and Epilogue**) open with focus on their title instead, so that a screen reader announces the dialog, no control appears selected before the user has chosen it, and a stray Space or Enter changes nothing; the first Tab reaches the dialog's first control.
+
 ## Dates and Times
 
 Every date and time TCQ shows is in the viewer's own time zone. Day and month names are in English, like the rest of the interface, but the order of day and month and the choice of a 12- or 24-hour clock follow the viewer's own locale. A viewer whose browser prefers French sees "Wed, 9 Dec, 00:00" rather than "mer. 9 déc., 00:00", and a viewer in the United States sees "Wed, Dec 9, 12:00 AM". Where English has no regional variant for the viewer's region, international English conventions (day before month) are used, still with the viewer's own clock.
@@ -573,7 +575,7 @@ Chairs can add, remove, and edit options before starting the poll. Each option's
 
 ### Reactions
 
-When a poll starts, it opens for every participant on the Queue tab, in a dialog headed by the poll topic (or "Poll", if it has none) beside a **Hide** button. Below the heading are a count-up timer showing how long the poll has been open and the number of participants who have reacted so far (e.g. "12 voted"); chairs also have **Copy Results** and **Stop Poll** at the end of that line. Below, each option is a row giving its emoji and label, then a bar, then how many participants have selected it. The bars are scaled so that the option with the most reactions fills its bar, and are all empty while nobody has reacted. Clicking a row toggles the user's reaction (adds if not present, removes if already selected). In single-select mode, selecting a new option automatically deselects the previous one. Hovering over a row shows the names of the participants who reacted. The user's own selected reactions are highlighted and marked with a tick. The dialog opens with **Hide** focused rather than an option, so no option looks chosen before the user has chosen it.
+When a poll starts, it opens for every participant on the Queue tab, in a dialog headed by the poll topic (or "Poll", if it has none) beside a **Hide** button. Below the heading are a count-up timer showing how long the poll has been open and the number of participants who have reacted so far (e.g. "12 voted"); chairs also have **Copy Results** and **Stop Poll** at the end of that line. Below, each option is a row giving its emoji and label, then a bar, then how many participants have selected it. The bars are scaled so that the option with the most reactions fills its bar, and are all empty while nobody has reacted. Clicking a row toggles the user's reaction (adds if not present, removes if already selected). In single-select mode, selecting a new option automatically deselects the previous one. Hovering over a row shows the names of the participants who reacted. Each option the user has chosen is filled teal, with its label in bold and a tick beside its count, so that it can't be mistaken for a row that only has keyboard focus (see **Accessibility**). The dialog opens with focus on its heading rather than on **Hide** or an option (see **Dialogs**).
 
 ### Hiding the Poll
 
@@ -780,6 +782,8 @@ The choice is persisted to `localStorage` and re-applied before the first paint 
 ## Accessibility
 
 UI elements should meet the WCAG 2 AA minimum contrast ratio thresholds (4.5:1 for normal text, 3:1 for large text) in both the light and dark palettes so that users with low vision can read the interface without strain.
+
+Every focusable control shows keyboard focus the same way, in place of the browser's own indicator: a teal outline set slightly apart from the control, with at least 3:1 contrast against the page in both palettes. It appears when focus arrives from the keyboard, and on a text field whenever it has focus, but not when a button is clicked. A selected state, such as a chosen poll option, is never shown by an outline alone, so focus can't be mistaken for a choice. The outline stays visible in the operating system's forced-colours (high-contrast) modes.
 
 Any animations should be disabled when the user agent indicates that the user prefers reduced motion (i.e. the CSS `prefers-reduced-motion: reduce` media query matches).
 

@@ -87,16 +87,20 @@ test.describe('Keyboard Shortcuts', () => {
   // The dialog is now a native modal <dialog>: the platform provides focus
   // trapping, focus restoration, and light dismiss.
 
-  test('opening the shortcuts dialog focuses the close button, not the switch', async ({ page }) => {
+  test('opening the shortcuts dialog focuses its title, and Tab then reaches the close button', async ({ page }) => {
     await createMeeting(page);
     await page.locator('body').press('?');
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
 
-    // showModal() focuses the dialog's first focusable element: the close
-    // button in its header, rather than the enable switch below the list.
+    // Opened from the keyboard, so a focused control would be drawn ringed.
+    // The title is no control, and draws no ring.
+    const title = dialog.getByRole('heading', { name: 'Keyboard shortcuts' });
+    await expect(title).toBeFocused();
+    await expect(title).toHaveCSS('outline-style', 'none');
+
+    await page.keyboard.press('Tab');
     await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
-    await expect(dialog.getByRole('switch', { name: 'Keyboard shortcuts' })).not.toBeFocused();
   });
 
   test('clicking outside the shortcuts dialog dismisses it', async ({ page }) => {
@@ -410,6 +414,42 @@ test.describe('Keyboard Shortcuts outside a meeting', () => {
     await page.locator('body').press('?');
 
     await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+});
+
+test.describe('Focus indicators', () => {
+  /** The outline drawn around whichever element has focus. */
+  async function focusRing(page: import('@playwright/test').Page) {
+    return page.evaluate(() => {
+      const style = getComputedStyle(document.activeElement!);
+      return {
+        style: style.outlineStyle,
+        width: style.outlineWidth,
+        colour: style.outlineColor,
+        offset: style.outlineOffset,
+      };
+    });
+  }
+
+  test('a focused text field and a button reached by Tab draw the same 2px ring', async ({ page }) => {
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    await addAgendaItem(page, 'Item 1');
+    await startMeeting(page);
+    await goToQueueTab(page);
+
+    // New Topic opens the entry's editor with its topic field focused.
+    await page
+      .getByRole('group', { name: 'Queue entry types' })
+      .getByRole('button', { name: 'New Topic', exact: true })
+      .click();
+    await expect(page.getByLabel('Topic description')).toBeFocused();
+    const fieldRing = await focusRing(page);
+    expect(fieldRing).toMatchObject({ style: 'solid', width: '2px', offset: '2px' });
+
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => document.activeElement!.tagName)).toBe('BUTTON');
+    expect(await focusRing(page)).toEqual(fieldRing);
   });
 });
 

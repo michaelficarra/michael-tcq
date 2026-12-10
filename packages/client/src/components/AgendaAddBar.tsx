@@ -125,9 +125,11 @@ export function AgendaAddBar({ onAdd, appendFormOpen, onAddEpilogue }: AgendaAdd
               onClick={() => onAdd('item')}
               disabled={agendaFull}
               title={agendaFull ? AGENDA_FULL_MESSAGE : undefined}
+              // Raised while focused, so that its ring isn't painted over by
+              // the ▾ beside it, which comes later.
               className="inline-flex items-center gap-1.5 bg-teal-700 text-white pl-3 pr-3.5 py-1.5 rounded-l text-sm font-medium
                        enabled:hover:bg-teal-800 transition-colors cursor-pointer
-                       disabled:opacity-50 disabled:cursor-not-allowed"
+                       disabled:opacity-50 disabled:cursor-not-allowed focus-visible:relative focus-visible:z-10"
             >
               <PlusIcon className="w-4 h-4" />
               Add item
@@ -207,8 +209,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen, onAddEpilogue }: AgendaAdd
             autoFocus
             aria-label="Agenda markdown URL"
             className={`border border-stone-300 dark:border-stone-600 rounded px-2 py-1 text-sm flex-1 min-w-[200px]
-                       dark:bg-stone-700 dark:text-stone-100
-                       focus:outline-none focus:ring-1 focus:ring-teal-500 ${inputValidation}`}
+                       dark:bg-stone-700 dark:text-stone-100 ${inputValidation}`}
           />
           <button
             type="submit"

@@ -347,8 +347,7 @@ export function PollSetup({
         aria-label="Poll topic"
         maxLength={MAX_POLL_TOPIC_LENGTH}
         className="block w-full border border-stone-300 dark:border-stone-600 rounded px-2 py-1 text-sm mb-3
-                   dark:bg-stone-700 dark:text-stone-100
-                   focus:outline-none focus:ring-1 focus:ring-teal-500"
+                   dark:bg-stone-700 dark:text-stone-100"
       />
 
       {/* Selection mode */}
@@ -382,8 +381,7 @@ export function PollSetup({
               aria-label="Option label"
               maxLength={MAX_POLL_OPTION_LABEL_LENGTH}
               className={`${OPTION_ROW_BOX} border-stone-300 dark:border-stone-600 rounded px-2 text-sm flex-1 min-w-0
-                         dark:bg-stone-700 dark:text-stone-100
-                         focus:outline-none focus:ring-1 focus:ring-teal-500`}
+                         dark:bg-stone-700 dark:text-stone-100`}
             />
 
             {/* Remove button — disabled if we'd go below 2 */}
@@ -468,8 +466,7 @@ export function PollSetup({
           title={submitDisabledReason}
           className={`${submitDisabledReason ? '' : 'ml-auto '}bg-teal-700 text-white px-4 py-1.5 rounded text-sm font-medium
                      enabled:hover:bg-teal-800 transition-colors cursor-pointer
-                     disabled:opacity-50 disabled:cursor-not-allowed
-                     focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 dark:focus:ring-offset-stone-900`}
+                     disabled:opacity-50 disabled:cursor-not-allowed`}
         >
           {submitLabel}
         </button>

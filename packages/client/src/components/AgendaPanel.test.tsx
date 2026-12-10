@@ -816,6 +816,18 @@ describe('AgendaPanel', () => {
       expect(within(dialog).queryByRole('button', { name: 'Remove chair alice' })).not.toBeInTheDocument();
     });
 
+    it('opens the Manage dialog with its title focused, rather than a button', () => {
+      mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };
+      const meeting = makeMeeting({
+        users: { 'github:alice': chairUser, 'github:bob': otherChair },
+        chairIds: ['github:alice', 'github:bob'],
+      });
+      renderAgenda(meeting, chairUser);
+
+      const dialog = openManageChairs();
+      expect(within(dialog).getByRole('heading', { name: 'Chairs' })).toHaveFocus();
+    });
+
     it('admins can remove any chair, including themselves', () => {
       mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: true };
       const meeting = makeMeeting({
@@ -1812,6 +1824,15 @@ describe('AgendaPanel', () => {
       expect(screen.getByRole('dialog', { name: /delete prologue/i })).toBeInTheDocument();
     });
 
+    it('opens the confirmation dialogue with its title focused, rather than Delete', () => {
+      const meeting = makeChairMeeting({ prologue: 'to be deleted' });
+      renderAgenda(meeting, chairUser, { emit: vi.fn() } as unknown as TypedSocket);
+
+      chooseMenuAction('Prologue actions', 'Delete…');
+      const dialog = screen.getByRole('dialog', { name: /delete prologue/i });
+      expect(within(dialog).getByRole('heading', { name: /delete prologue/i })).toHaveFocus();
+    });
+
     it('confirming the deletion emits an empty prologue', () => {
       const emit = vi.fn();
       const mockSocket = { emit } as unknown as TypedSocket;
@@ -1820,7 +1841,7 @@ describe('AgendaPanel', () => {
 
       chooseMenuAction('Prologue actions', 'Delete…');
       const dialog = screen.getByRole('dialog', { name: /delete prologue/i });
-      fireEvent.click(dialog.querySelector('button[autofocus]') ?? dialog.querySelectorAll('button')[1]);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
       expect(emit).toHaveBeenCalledWith('agenda:setPrologue', { prologue: '' });
     });
@@ -1833,7 +1854,7 @@ describe('AgendaPanel', () => {
 
       chooseMenuAction('Prologue actions', 'Delete…');
       const dialog = screen.getByRole('dialog', { name: /delete prologue/i });
-      fireEvent.click(dialog.querySelector('button:not([autofocus])') ?? dialog.querySelectorAll('button')[0]);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
       expect(emit).not.toHaveBeenCalled();
       // The populated content and its menu are still there.
@@ -1901,7 +1922,7 @@ describe('AgendaPanel', () => {
       );
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
       const dialog = screen.getByRole('dialog', { name: /overwrite prologue/i });
-      fireEvent.click(dialog.querySelector('button[autofocus]') ?? dialog.querySelectorAll('button')[1]);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save anyway' }));
 
       expect(emit).toHaveBeenCalledWith('agenda:setPrologue', { prologue: 'local change' });
     });
@@ -1929,7 +1950,7 @@ describe('AgendaPanel', () => {
       );
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
       const dialog = screen.getByRole('dialog', { name: /overwrite prologue/i });
-      fireEvent.click(dialog.querySelector('button:not([autofocus])') ?? dialog.querySelectorAll('button')[0]);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
       expect(emit).not.toHaveBeenCalled();
       expect(screen.getByRole('textbox', { name: /agenda prologue/i })).toHaveValue('local change');

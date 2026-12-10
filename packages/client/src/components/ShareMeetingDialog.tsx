@@ -73,8 +73,7 @@ export function ShareMeetingDialog({ open, meetingId, title, onClose }: ShareMee
               // Selected on focus, so the link is ready to copy by hand too.
               onFocus={(e) => e.currentTarget.select()}
               className="flex-1 min-w-0 border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm
-                         bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-100
-                         focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
+                         bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-100"
             />
             <CopyButton
               getText={() => link}
@@ -82,8 +81,7 @@ export function ShareMeetingDialog({ open, meetingId, title, onClose }: ShareMee
               // close button.
               confirmationPlacement="below"
               className="shrink-0 bg-teal-700 text-white px-4 py-2 rounded text-sm font-medium
-                         hover:bg-teal-800 transition-colors cursor-pointer
-                         focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 dark:focus:ring-offset-stone-900"
+                         hover:bg-teal-800 transition-colors cursor-pointer"
             >
               Copy link
             </CopyButton>

@@ -249,6 +249,62 @@ test.describe('Reactions', () => {
     await expect(undecidedBtn).toHaveAttribute('aria-pressed', 'true');
   });
 
+  test('the poll opens on its title, so a stray key neither votes nor hides it', async ({ page }) => {
+    const dialog = page.getByRole('dialog', { name: 'Active poll' });
+    await expect(dialog.getByRole('heading', { name: 'Poll' })).toBeFocused();
+
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Enter');
+
+    // The server handles a client's events in order, so any vote the keys
+    // cast would be counted by the time this one is.
+    const support = dialog.getByRole('button', { name: /^Support:/ });
+    await support.click();
+    await expect(support).toHaveAccessibleName('Support: 1');
+    await expect(dialog.getByRole('button', { pressed: true })).toHaveCount(1);
+  });
+
+  test('choosing the option with the longest label, which turns it bold, leaves every bar where it was', async ({
+    page,
+  }) => {
+    const dialog = page.getByRole('dialog', { name: 'Active poll' });
+    const longest = dialog.getByRole('button', { name: /^Strongly support:/ });
+    // A row's second cell is its bar's track. Measured once the dialog has
+    // finished scaling in, which moves it.
+    const trackStart = async () => (await longest.locator(':scope > span').nth(1).boundingBox())!.x;
+    await dialog.evaluate((d) => Promise.all(d.getAnimations().map((animation) => animation.finished)));
+    const before = await trackStart();
+
+    await longest.click();
+    await expect(longest.getByText('Strongly support', { exact: true })).toHaveCSS('font-weight', '600');
+    expect(await trackStart()).toBeCloseTo(before, 0);
+  });
+
+  test('a focused option is ringed without a fill, and a chosen one is filled and bold', async ({ page }) => {
+    const dialog = page.getByRole('dialog', { name: 'Active poll' });
+    const support = dialog.getByRole('button', { name: /^Support:/ });
+    const oppose = dialog.getByRole('button', { name: /^Oppose:/ });
+    const background = (row: Locator) => row.evaluate((el) => getComputedStyle(el).backgroundColor);
+    const unchosen = await background(oppose);
+
+    // Reach Support from the keyboard, which is what shows a focus ring.
+    await dialog.getByRole('button', { name: /^Strongly support:/ }).focus();
+    await page.keyboard.press('Tab');
+    await expect(support).toBeFocused();
+    await expect(support).toHaveCSS('outline-style', 'solid');
+    await expect(support).toHaveCSS('outline-width', '2px');
+    await expect(support).toHaveCSS('outline-offset', '2px');
+    expect(await background(support)).toBe(unchosen);
+    await expect(support.getByText('Support', { exact: true })).toHaveCSS('font-weight', '400');
+
+    await page.keyboard.press('Space');
+    await expect(support).toHaveAttribute('aria-pressed', 'true');
+    // Polled, since the fill fades in.
+    await expect.poll(() => background(support)).not.toBe(unchosen);
+    await expect(support.getByText('Support', { exact: true })).toHaveCSS('font-weight', '600');
+    await expect(oppose.getByText('Oppose', { exact: true })).toHaveCSS('font-weight', '400');
+  });
+
   test('each bar sits beside its label, in line with the others, scaled to the most popular option', async ({
     browser,
     page,
@@ -363,13 +419,12 @@ test.describe('Hiding the poll', () => {
     await pollPill(page).focus();
     await page.keyboard.press('Enter');
     await expect(activePoll).toBeVisible();
+    // The poll opens on its title, and Hide is the next stop.
+    await page.keyboard.press('Tab');
+    await expect(activePoll.getByRole('button', { name: 'Hide' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(activePoll).not.toBeVisible();
     await expect(pollPill(page)).toBeFocused();
-  });
-
-  test('opens with Hide focused rather than an option, so no option looks chosen', async ({ page }) => {
-    await expect(page.getByRole('dialog', { name: 'Active poll' }).getByRole('button', { name: 'Hide' })).toBeFocused();
   });
 
   test('while the poll is hidden, the chair can carry on with the queue', async ({ page }) => {

@@ -38,7 +38,7 @@ interface QueueEntryMenuProps {
 
 const ITEM_CLASSES = `flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors
   enabled:cursor-pointer enabled:hover:bg-stone-100 dark:enabled:hover:bg-stone-700 disabled:cursor-not-allowed
-  disabled:opacity-50 focus:outline-none focus-visible:bg-stone-100 dark:focus-visible:bg-stone-700`;
+  disabled:opacity-50 focus-visible:bg-stone-100 dark:focus-visible:bg-stone-700`;
 
 export function QueueEntryMenu({
   topic,
@@ -86,7 +86,7 @@ export function QueueEntryMenu({
         aria-expanded={open}
         className="shrink-0 rounded p-1 text-stone-500 dark:text-stone-400 transition-colors cursor-pointer
                    hover:bg-stone-200/70 hover:text-stone-800 dark:hover:bg-stone-700 dark:hover:text-stone-100
-                   focus:outline-none focus:ring-2 focus:ring-teal-500 presentation-hidden"
+                   presentation-hidden"
       >
         <EllipsisHorizontalIcon className="h-5 w-5" />
       </button>

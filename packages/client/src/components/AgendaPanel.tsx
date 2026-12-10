@@ -720,8 +720,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
             autoFocus
             aria-label="Agenda item name"
             className={`border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-sm flex-1 min-w-[120px]
-                       dark:bg-stone-700 dark:text-stone-100
-                       focus:outline-none focus:ring-1 focus:ring-teal-500 ${inputValidation}`}
+                       dark:bg-stone-700 dark:text-stone-100 ${inputValidation}`}
           />
           <div className="min-w-[10rem] max-w-[24rem]">
             <UserCombobox
@@ -743,8 +742,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
             placeholder="min"
             aria-label={isPast ? 'Duration in minutes' : 'Estimate in minutes'}
             className={`border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-sm w-16
-                       dark:bg-stone-700 dark:text-stone-100
-                       focus:outline-none focus:ring-1 focus:ring-teal-500 ${inputValidation}`}
+                       dark:bg-stone-700 dark:text-stone-100 ${inputValidation}`}
           />
           <button
             type="submit"
@@ -963,8 +961,7 @@ const SortableSession = memo(function SortableSession({
             autoFocus
             aria-label="Session name"
             className={`border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-sm flex-1 min-w-[120px]
-                       dark:bg-stone-700 dark:text-stone-100
-                       focus:outline-none focus:ring-1 focus:ring-teal-500 ${inputValidation}`}
+                       dark:bg-stone-700 dark:text-stone-100 ${inputValidation}`}
           />
           <input
             type="number"
@@ -975,8 +972,7 @@ const SortableSession = memo(function SortableSession({
             required
             aria-label="Session capacity in minutes"
             className={`border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-sm w-20
-                       dark:bg-stone-700 dark:text-stone-100
-                       focus:outline-none focus:ring-1 focus:ring-teal-500 ${inputValidation}`}
+                       dark:bg-stone-700 dark:text-stone-100 ${inputValidation}`}
           />
           <button
             type="submit"
@@ -1292,8 +1288,7 @@ function EditableMarkdownSection({
             autoFocus
             aria-label={ariaLabel}
             className="border border-stone-300 dark:border-stone-600 rounded px-2 py-1 text-sm w-full min-h-[6rem]
-                       dark:bg-stone-700 dark:text-stone-100 font-mono
-                       focus:outline-none focus:ring-1 focus:ring-teal-500"
+                       dark:bg-stone-700 dark:text-stone-100 font-mono"
           />
           <div className="flex items-center gap-3">
             <button
@@ -1392,14 +1387,23 @@ interface ConfirmDialogueProps {
 }
 
 /**
+ * Focuses an element as it mounts. A stable module-level ref callback, so
+ * React calls it once on mount rather than on every render.
+ */
+function focusOnMount(el: HTMLElement | null): void {
+  el?.focus();
+}
+
+/**
  * Modal confirmation dialogue shared by the delete and overwrite flows
  * on the agenda prologue/epilogue. Clicking outside it cancels.
+ *
+ * It opens with its title focused, as the native dialogs do with
+ * `dialogTitleFocus`, so a stray Enter doesn't confirm it. It isn't a native
+ * `<dialog>`, so it focuses the title itself, with `focusOnMount`.
  */
 function ConfirmDialogue({ title, body, confirmLabel, confirmVariant, onCancel, onConfirm }: ConfirmDialogueProps) {
-  const confirmClasses =
-    confirmVariant === 'red'
-      ? 'bg-red-600 hover:bg-red-700 focus:ring-red-500'
-      : 'bg-amber-700 hover:bg-amber-800 focus:ring-amber-500';
+  const confirmClasses = confirmVariant === 'red' ? 'bg-red-600 hover:bg-red-700' : 'bg-amber-700 hover:bg-amber-800';
   return (
     <div
       className="fixed inset-0 top-[3rem] bg-black/30 flex items-center justify-center z-40"
@@ -1411,7 +1415,13 @@ function ConfirmDialogue({ title, body, confirmLabel, confirmVariant, onCancel, 
         className="bg-white dark:bg-stone-900 rounded-lg shadow-lg dark:shadow-stone-950/50 p-6 max-w-sm mx-4"
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-2">{title}</h3>
+        <h3
+          ref={focusOnMount}
+          tabIndex={-1}
+          className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-2 outline-none"
+        >
+          {title}
+        </h3>
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-4">{body}</p>
         <div className="flex gap-3 justify-end">
           <button
@@ -1425,9 +1435,7 @@ function ConfirmDialogue({ title, body, confirmLabel, confirmVariant, onCancel, 
           <button
             type="button"
             onClick={onConfirm}
-            autoFocus
-            className={`${confirmClasses} text-white px-4 py-1.5 rounded text-sm font-medium transition-colors cursor-pointer
-                       focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-stone-900`}
+            className={`${confirmClasses} text-white px-4 py-1.5 rounded text-sm font-medium transition-colors cursor-pointer`}
           >
             {confirmLabel}
           </button>

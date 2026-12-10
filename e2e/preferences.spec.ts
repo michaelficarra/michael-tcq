@@ -91,6 +91,9 @@ test.describe('Preferences modal', () => {
       expect(await prefs.evaluate((d) => d.contains(document.activeElement))).toBe(true);
     }
 
+    // Escape from a control that leaves it to the dialog: a saved topic's
+    // field, which the Tabs may have reached, keeps it to cancel its edit.
+    await prefs.getByRole('button', { name: 'Close' }).focus();
     await page.keyboard.press('Escape');
     await expect(prefs).not.toBeVisible();
     // Native focus restoration returns focus to the element that opened it.

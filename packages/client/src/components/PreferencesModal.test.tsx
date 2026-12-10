@@ -65,6 +65,12 @@ describe('PreferencesModal', () => {
     expect(screen.getByRole('dialog', { name: 'Preferences' })).toBeInTheDocument();
   });
 
+  it('opens with its title focused, rather than a setting', () => {
+    renderWithModal();
+    fireEvent.click(screen.getByText('open'));
+    expect(screen.getByRole('heading', { name: 'Preferences' })).toHaveFocus();
+  });
+
   it('toggling the shortcuts switch persists to localStorage', () => {
     renderWithModal();
     fireEvent.click(screen.getByText('open'));

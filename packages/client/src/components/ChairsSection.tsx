@@ -14,7 +14,7 @@ import { MAX_CHAIRS, userDisplayName, userKey } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
-import { dialogAutoFocus, useNativeDialog } from '../hooks/useNativeDialog.js';
+import { dialogTitleFocus, useNativeDialog } from '../hooks/useNativeDialog.js';
 import { AvatarStack } from './AvatarStack.js';
 import { UserBadge } from './UserBadge.js';
 import { UserCombobox, toUserSelection, type SelectedUser } from './UserCombobox.js';
@@ -144,7 +144,12 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
     >
       {renderContents && (
         <>
-          <h2 className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-4">Chairs</h2>
+          <h2
+            {...dialogTitleFocus}
+            className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-4 outline-none"
+          >
+            Chairs
+          </h2>
           <ul className="mb-5 divide-y divide-stone-100 dark:divide-stone-800">
             {meeting.chairIds.map((chairId) => {
               const chair = meeting.users[chairId];
@@ -200,8 +205,7 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
             disabled={chairsFull}
             wrapperClassName="w-full"
             inputClassName="w-full border border-stone-300 dark:border-stone-600 rounded px-2 py-1 text-sm
-                            dark:bg-stone-700 dark:text-stone-100 disabled:opacity-50
-                            focus:outline-none focus:ring-1 focus:ring-teal-500"
+                            dark:bg-stone-700 dark:text-stone-100 disabled:opacity-50"
           />
           {chairsFull && <p className="text-xs text-stone-600 dark:text-stone-300 mt-1">{CHAIRS_FULL_MESSAGE}</p>}
 
@@ -209,8 +213,6 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
             <button
               type="button"
               onClick={onClose}
-              // Focused on opening, rather than the first chair's Remove.
-              ref={dialogAutoFocus}
               className="bg-teal-700 hover:bg-teal-800 text-white px-4 py-1.5 rounded text-sm font-medium cursor-pointer"
             >
               Done

@@ -7,7 +7,7 @@
 import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { RelativeTime } from '../lib/RelativeTime.js';
-import { useNativeDialog, dialogAutoFocus } from '../hooks/useNativeDialog.js';
+import { useNativeDialog, dialogTitleFocus } from '../hooks/useNativeDialog.js';
 
 interface MeetingInfo {
   id: string;
@@ -197,7 +197,12 @@ export function AdminPanel({ refreshTick }: { refreshTick: number }) {
       >
         {showDeleteContents && deleteId && (
           <>
-            <h3 className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-2">Delete Meeting</h3>
+            <h3
+              {...dialogTitleFocus}
+              className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-2 outline-none"
+            >
+              Delete Meeting
+            </h3>
             <p className="text-sm text-stone-600 dark:text-stone-400 mb-4">
               Are you sure you want to delete meeting <strong>{deleteId}</strong>? This will disconnect all participants
               and hide it from their meeting lists. You can restore it from this panel until the meeting eventually ages
@@ -213,10 +218,8 @@ export function AdminPanel({ refreshTick }: { refreshTick: number }) {
               </button>
               <button
                 onClick={() => handleDelete(deleteId)}
-                ref={dialogAutoFocus}
                 className="bg-red-600 text-white px-4 py-1.5 rounded text-sm font-medium
-                           hover:bg-red-700 transition-colors cursor-pointer
-                           focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 dark:focus:ring-offset-stone-900"
+                           hover:bg-red-700 transition-colors cursor-pointer"
               >
                 Delete
               </button>

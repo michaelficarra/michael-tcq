@@ -65,7 +65,6 @@ function entryTypeBlock(type: QueueEntryType, meeting: MeetingState, isChair: bo
 const NEUTRAL_BUTTON_CLASSES = `inline-flex items-center gap-1.5 rounded-md border border-stone-300 dark:border-stone-600
   bg-white dark:bg-stone-800 py-1 pl-1 pr-2 text-sm font-medium text-stone-700 dark:text-stone-200
   transition-colors enabled:hover:bg-stone-50 dark:enabled:hover:bg-stone-700
-  focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-stone-900 focus:ring-teal-500
   disabled:opacity-50 enabled:cursor-pointer disabled:cursor-not-allowed`;
 
 /** The tile an icon sits in at the start of a neutral button. */
@@ -139,7 +138,6 @@ function EntryTypeButton({ type, block, title, onAdd }: EntryTypeButtonProps) {
             `ml-auto inline-flex items-center gap-1 rounded-md border border-red-300 dark:border-red-800
              bg-white dark:bg-stone-800 px-2 py-1 text-xs font-medium ${text}
              transition-colors enabled:hover:bg-red-50 dark:enabled:hover:bg-red-950
-             focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-stone-900 focus:ring-red-500
              disabled:opacity-50 enabled:cursor-pointer disabled:cursor-not-allowed`
           : NEUTRAL_BUTTON_CLASSES
       }

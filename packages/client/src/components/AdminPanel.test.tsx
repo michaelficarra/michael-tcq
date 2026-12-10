@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AdminPanel } from './AdminPanel.js';
 import { formatFullTimestamp } from '../lib/timeFormat.js';
@@ -171,6 +171,23 @@ describe('AdminPanel', () => {
     // Confirmation dialog should appear
     expect(screen.getByText(/are you sure/i)).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: /confirm deletion/i })).toBeInTheDocument();
+  });
+
+  it('opens the delete confirmation with its title focused, rather than Delete', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve(sampleMeetings),
+    });
+
+    renderPanel();
+
+    await waitFor(() => {
+      expect(screen.getByText('bright-pine-lake')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getAllByText('Delete')[0]);
+
+    const dialog = screen.getByRole('dialog', { name: /confirm deletion/i });
+    expect(within(dialog).getByRole('heading', { name: 'Delete Meeting' })).toHaveFocus();
   });
 
   it('soft-deletes a meeting when confirmed — row stays in the list, struck-through, with a Restore action', async () => {

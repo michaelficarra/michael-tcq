@@ -121,7 +121,7 @@ function MeetingLink({ meeting, className }: { meeting: MyMeetingSummary; classN
     <Link
       to={`/meeting/${encodeURIComponent(meeting.id)}`}
       className={`min-w-0 [overflow-wrap:anywhere] after:absolute after:inset-0 focus-visible:outline-none
-                  focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-teal-500 ${className}`}
+                  focus-visible:after:focus-ring focus-visible:after:-outline-offset-2 ${className}`}
     >
       {meeting.title}
     </Link>
