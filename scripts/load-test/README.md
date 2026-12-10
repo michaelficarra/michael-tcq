@@ -36,8 +36,8 @@ per-process ceiling itself or under unusual memory constraints.
 
 ## Prerequisites
 
-1. Server must be running locally with mock auth (no `GITHUB_CLIENT_ID`
-   in the environment) and the load-admin user marked as admin so the
+1. Server must be running locally with mock auth (no OAuth provider
+   credentials in the environment) and the load-admin user marked as admin so the
    harness can poll diagnostics:
 
    ```sh
@@ -108,14 +108,14 @@ Each run writes to `scripts/load-test/runs/<iso-timestamp>/`:
 The ramp aborts as soon as any of these triggers (configurable via CLI
 flags):
 
-| Signal                    | Default threshold                              |
-| ------------------------- | ---------------------------------------------- |
-| Probe RTT median          | > 1000 ms                                      |
-| Probe RTT p99             | > 5000 ms                                      |
-| Server RSS                | > 400 MB (≈ 80% of Cloud Run's 512 MB default) |
-| Persistence dirty backlog | > 50 meetings                                  |
-| `/api/health` failures    | ≥ 3 in a row                                   |
-| Per-client error rate     | > 1%                                           |
+| Signal                    | Default threshold                          |
+| ------------------------- | ------------------------------------------ |
+| Probe RTT median          | > 1000 ms                                  |
+| Probe RTT p99             | > 5000 ms                                  |
+| Server RSS                | > 400 MB (production's VM has 1 GB of RAM) |
+| Persistence dirty backlog | > 50 meetings                              |
+| `/api/health` failures    | ≥ 3 in a row                               |
+| Per-client error rate     | > 1%                                       |
 
 Pass `--no-stop` to run every stage to completion regardless.
 
@@ -135,8 +135,8 @@ needs them.
 
 ## What this harness does NOT cover
 
-- Cloud Run cold-start latency, Firestore round-trips, or anything else
-  that only manifests against the deployed service.
+- Firestore round-trips, or anything else that only manifests against
+  the deployed service.
 - React rendering cost in real browsers (the harness runs headless and
   does no DOM work).
 - OAuth flow load (mock-auth bypasses it; GitHub has its own rate

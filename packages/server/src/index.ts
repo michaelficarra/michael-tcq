@@ -61,10 +61,12 @@ const io = new SocketIOServer<ClientToServerEvents, ServerToClientEvents>(httpSe
         },
   // Enable WebSocket per-message deflate. Socket.IO v4 disables it by
   // default (most apps send many small messages where compression is a
-  // net loss), but TCQ broadcasts a full MeetingState on every mutation,
-  // and that state is dominated by repetitive JSON (user keys, agenda
-  // entry shapes, log entries). The threshold skips compression for
-  // anything under 1 KB so acks and tiny events stay uncompressed.
+  // net loss), but TCQ's large messages — the full MeetingState a socket
+  // receives when it joins or resyncs, and deltas carrying whole agenda
+  // items, queue entries, and user records — are dominated by repetitive
+  // structure (user keys, entry shapes) that compresses well. The
+  // threshold skips compression for anything under 1 KB so acks and
+  // small deltas stay uncompressed.
   perMessageDeflate: { threshold: 1024 },
   // Replace the default JSON parser with MessagePack. Encodes typed
   // values directly (a number is a few bytes, not a decimal string;
