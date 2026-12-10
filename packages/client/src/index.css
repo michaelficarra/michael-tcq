@@ -329,6 +329,57 @@ abbr {
 }
 
 /*
+ * The running poll on phones (QueuePanel's active-poll dialog, also a
+ * `.tcq-dialog`): a sheet along the bottom edge, no taller than about two
+ * thirds of the screen, so the speaker stays in view above it. It slides up
+ * as it opens and down as it closes, in place of the centred dialog's scale.
+ * The breakpoint is Tailwind's `sm`, which `PHONE_MEDIA_QUERY` in
+ * useSheetSwipe.ts repeats. Unlayered and after `.tcq-dialog`, so it beats
+ * both that and the box's Tailwind utilities.
+ *
+ * A swipe down on its handle moves it by `translate` (see useSheetSwipe),
+ * which goes back to none as the swipe ends. `translate` transitions with
+ * the same timing as `transform`, so a sheet swiped away slides down from
+ * where it was let go, rather than jumping back up first.
+ */
+@media (width < 40rem) {
+  .tcq-sheet {
+    margin: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 65dvh;
+    border-bottom-width: 0;
+    border-radius: 1rem 1rem 0 0;
+    transform: translateY(100%);
+    transition:
+      opacity 0.18s ease-out,
+      transform 0.18s ease-out,
+      translate 0.18s ease-out,
+      display 0.18s allow-discrete,
+      overlay 0.18s allow-discrete;
+    transition-behavior: allow-discrete;
+  }
+
+  .tcq-sheet[open] {
+    transform: none;
+
+    @starting-style {
+      transform: translateY(100%);
+    }
+  }
+}
+
+@media (width < 40rem) and (prefers-reduced-motion: reduce) {
+  .tcq-sheet,
+  .tcq-sheet[open] {
+    transform: none;
+  }
+  .tcq-sheet {
+    transition-duration: 0.01s;
+  }
+}
+
+/*
  * On/off switch (`SettingSwitch`): a native checkbox with `role="switch"`,
  * drawn as a track whose white thumb is a radial-gradient background that
  * slides from left to right when checked. A background, rather than a
@@ -465,8 +516,9 @@ abbr {
  * animation into/out of the top layer — same `@starting-style` for entry +
  * `allow-discrete` for a layered exit as `.tcq-dialog`.
  *
- * Anchored bottom-right, above the chair dock while it is showing (it
- * publishes its height as `--tcq-dock-height`; see ChairDock); each toast is
+ * Anchored bottom-right, above the Queue tab's footer (the chair dock and
+ * the poll's phone bar) while it is showing (it publishes its height as
+ * `--tcq-dock-height`; see QueueFooter); each toast is
  * translated up by `--toast-offset` (set inline from JS-measured heights) to
  * stack the queue.
  */

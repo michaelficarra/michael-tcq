@@ -46,6 +46,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 ### Polls and meeting log
 
 - **Customisable polls** ([bterlson/tcq#67](https://github.com/bterlson/tcq/pull/67)) — poll options (also known as temperature checks) are fully configurable per poll. Chairs can add, remove, and customise the emoji and label for each option, rather than being limited to a fixed set. Results can be copied to the clipboard.
+- **Polls that step aside** — a running poll opens for everyone, but anyone can **Hide** it to follow the speaker and the queue, and bring it back with **Vote** from a pill on the card at the top of the Queue tab. On phones it rises as a sheet below the speaker, and hides to a bar along the bottom; swipe down on the sheet or up on the bar to move between the two.
 - **Poll requests** — any participant can propose a fully-configured poll (topic, options, selection mode) with **Request Poll**. Chairs see pending requests under the current agenda item; clicking one opens it in the poll setup form to review, optionally edit, and **Approve & Start Poll**, or **Dismiss** it. Requesters can revise or withdraw their own.
   Requests are cleared when the agenda advances, and the meeting log records who requested an approved poll.
 

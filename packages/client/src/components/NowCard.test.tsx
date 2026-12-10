@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
-import type { CurrentSpeaker, MeetingState, QueueEntry, User } from '@tcq/shared';
+import type { ActivePoll, CurrentSpeaker, MeetingState, QueueEntry, User } from '@tcq/shared';
 import { MS_PER_MINUTE } from '@tcq/shared';
 import { AgendaProgress, NowCard } from './NowCard.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
@@ -59,13 +59,29 @@ function runningMeeting(overrides: Partial<MeetingState> = {}): MeetingState {
   });
 }
 
-function renderCard(meeting: MeetingState, user: User | null = null) {
+function renderCard(meeting: MeetingState, user: User | null = null, onShowPoll: () => void = () => {}) {
   return render(
     <TestMeetingProvider meeting={meeting} user={user}>
-      <NowCard onRequestPoll={() => {}} />
+      <NowCard onRequestPoll={() => {}} onShowPoll={onShowPoll} />
     </TestMeetingProvider>,
   );
 }
+
+/** A running poll with 2 voters, one of whom chose both options. */
+const POLL: ActivePoll = {
+  options: [
+    { id: 'yes', emoji: '👍', label: 'Yes' },
+    { id: 'no', emoji: '👎', label: 'No' },
+  ],
+  reactions: [
+    { optionId: 'yes', userId: 'github:bob' },
+    { optionId: 'no', userId: 'github:bob' },
+    { optionId: 'yes', userId: 'github:carol' },
+  ],
+  startTime: TEST_TIME,
+  startChairId: 'github:alice',
+  multiSelect: true,
+};
 
 const region = (name: string) => screen.getByRole('region', { name });
 
@@ -271,5 +287,29 @@ describe('NowCard', () => {
     const question: QueueEntry = { id: 'q-1', type: 'question', topic: 'How?', userId: 'github:carol' };
     renderCard(runningMeeting({ queue: { entries: { 'q-1': question }, orderedIds: ['q-1'], closed: false } }), alice);
     expect(within(region('Up Next')).getByText('Carol')).toBeInTheDocument();
+  });
+
+  // -- The running poll's pill --
+
+  it('offers a running poll as a pill in the agenda strip, which reopens it', () => {
+    const onShowPoll = vi.fn();
+    renderCard(runningMeeting({ poll: POLL }), bob, onShowPoll);
+    const strip = region('Agenda Item');
+    const vote = within(strip).getByRole('button', { name: 'Vote' });
+    expect(vote).toHaveAccessibleDescription('Poll · 2 voted');
+    fireEvent.click(vote);
+    expect(onShowPoll).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows no pill while no poll is running', () => {
+    renderCard(runningMeeting(), bob);
+    expect(within(region('Agenda Item')).queryByRole('button', { name: 'Vote' })).toBeNull();
+  });
+
+  it('shows the pill when a poll outlasts the agenda', () => {
+    renderCard(runningMeeting({ current: { topicSpeakers: [], startedAt: TEST_TIME }, poll: POLL }), alice);
+    const strip = region('Agenda Item');
+    expect(within(strip).getByText(/meeting concluded/i)).toBeInTheDocument();
+    expect(within(strip).getByRole('button', { name: 'Vote' })).toBeInTheDocument();
   });
 });

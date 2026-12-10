@@ -1294,6 +1294,96 @@ describe('QueuePanel', () => {
     expect(li).not.toBeNull();
     expect(li!.querySelector('.premium-border')).toBeNull();
   });
+  // -- The running poll --
+
+  describe('the running poll', () => {
+    const pollStartedAt = (startTime: string): MeetingState =>
+      makeMeeting({
+        users: { 'github:alice': chairUser, 'github:bob': otherUser },
+        chairIds: ['github:alice'],
+        agenda: [{ kind: 'item', id: '1', name: 'Item', presenterIds: ['github:alice'] }],
+        current: currentOf({ agendaItemId: '1', startedAt: TEST_TIME }),
+        poll: {
+          options: [
+            { id: 'yes', emoji: '👍', label: 'Yes' },
+            { id: 'no', emoji: '👎', label: 'No' },
+          ],
+          reactions: [],
+          startTime,
+          startChairId: 'github:alice',
+          multiSelect: true,
+        },
+      });
+
+    /** The panel for `meeting`, as Bob sees it. */
+    const panel = (meeting: MeetingState) => (
+      <TestMeetingProvider meeting={meeting} user={otherUser}>
+        <PreferencesProvider>
+          <SocketContext value={null}>
+            <QueuePanel
+              autoEditEntryId={null}
+              onAddEntry={() => {}}
+              onSavedTopic={() => {}}
+              onAutoEditConsumed={() => {}}
+            />
+          </SocketContext>
+        </PreferencesProvider>
+      </TestMeetingProvider>
+    );
+
+    const pollDialog = (container: HTMLElement) =>
+      container.querySelector<HTMLDialogElement>('dialog[aria-label="Active poll"]')!;
+
+    it('opens for everyone as it starts', () => {
+      const { container } = render(panel(pollStartedAt(TEST_TIME)));
+      expect(pollDialog(container).open).toBe(true);
+    });
+
+    it('can be hidden, and reopened from the pill or the bar', () => {
+      const { container } = render(panel(pollStartedAt(TEST_TIME)));
+      const dialog = pollDialog(container);
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Hide' }));
+      expect(dialog.open).toBe(false);
+
+      // The pill in the now card (wide screens) and the bar at the foot of
+      // the tab (phones) are both rendered; CSS shows one of them.
+      const [pill, bar] = screen.getAllByRole('button', { name: 'Vote' });
+      expect(within(screen.getByRole('region', { name: 'Agenda Item' })).getByRole('button', { name: 'Vote' })).toBe(
+        pill,
+      );
+      fireEvent.click(pill);
+      expect(dialog.open).toBe(true);
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Hide' }));
+      expect(within(screen.getByRole('region', { name: 'Poll' })).getByRole('button', { name: 'Vote' })).toBe(bar);
+      fireEvent.click(bar);
+      expect(dialog.open).toBe(true);
+    });
+
+    it('stays hidden as the poll changes, and opens again for the next poll', () => {
+      const { container, rerender } = render(panel(pollStartedAt(TEST_TIME)));
+      const dialog = pollDialog(container);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Hide' }));
+
+      const voted = pollStartedAt(TEST_TIME);
+      voted.poll!.reactions = [{ optionId: 'yes', userId: 'github:alice' }];
+      rerender(panel(voted));
+      expect(dialog.open).toBe(false);
+
+      rerender(panel(pollStartedAt('2026-01-01T00:05:00.000Z')));
+      expect(dialog.open).toBe(true);
+    });
+
+    it('shows neither the pill nor the bar while no poll runs', () => {
+      const meeting = pollStartedAt(TEST_TIME);
+      delete meeting.poll;
+      render(panel(meeting));
+      expect(screen.queryByRole('button', { name: 'Vote' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Poll' })).toBeNull();
+    });
+  });
+
   // -- Poll requests --
 
   describe('poll requests', () => {

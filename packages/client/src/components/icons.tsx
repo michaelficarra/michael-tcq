@@ -113,6 +113,28 @@ export function EllipsisHorizontalIcon({ className = 'w-5 h-5' }: IconProps) {
   );
 }
 
+/** Bars of a chart, marking the running poll's pill and bar (`PollSummary`). */
+export function ChartBarIcon({ className = 'w-5 h-5' }: IconProps) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className={className}>
+      <path d="M15.5 2A1.5 1.5 0 0 0 14 3.5v13a1.5 1.5 0 0 0 1.5 1.5h1a1.5 1.5 0 0 0 1.5-1.5v-13A1.5 1.5 0 0 0 16.5 2h-1ZM9.5 6A1.5 1.5 0 0 0 8 7.5v9A1.5 1.5 0 0 0 9.5 18h1a1.5 1.5 0 0 0 1.5-1.5v-9A1.5 1.5 0 0 0 10.5 6h-1ZM3.5 10A1.5 1.5 0 0 0 2 11.5v5A1.5 1.5 0 0 0 3.5 18h1A1.5 1.5 0 0 0 6 16.5v-5A1.5 1.5 0 0 0 4.5 10h-1Z" />
+    </svg>
+  );
+}
+
+/** A dash, beside the running poll's Hide (`PollReactions`), as on a window's minimise button. */
+export function MinusIcon({ className = 'w-5 h-5' }: IconProps) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className={className}>
+      <path
+        fillRule="evenodd"
+        d="M4 10a.75.75 0 0 1 .75-.75h10.5a.75.75 0 0 1 0 1.5H4.75A.75.75 0 0 1 4 10Z"
+        clipRule="evenodd"
+      />
+    </svg>
+  );
+}
+
 /** Chain links marking the home page's join field as one that takes a pasted meeting link. */
 export function LinkIcon({ className = 'w-5 h-5' }: IconProps) {
   return (

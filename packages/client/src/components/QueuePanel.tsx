@@ -84,6 +84,8 @@ import { QueueEntryMenu } from './QueueEntryMenu.js';
 import { SpeakerControls } from './SpeakerControls.js';
 import { UserBadge } from './UserBadge.js';
 import { PollReactions } from './PollReactions.js';
+import { PollBar } from './PollSummary.js';
+import { QueueFooter } from './QueueFooter.js';
 const PollSetup = lazy(() => import('./PollSetup.js').then((m) => ({ default: m.PollSetup })));
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { inputValidation } from '../lib/inputStyles.js';
@@ -332,10 +334,17 @@ export function QueuePanel({
   // revisits show what was previously saved.
   const [conclusionDraft, setConclusionDraft] = useState('');
 
-  // Native modal <dialog> lifecycle for the three modals this panel renders
+  // The start time of the running poll if this viewer has hidden it. Each
+  // poll has its own start time, so the next poll opens for everyone, even
+  // for someone who hid the last one.
+  const [hiddenPollStart, setHiddenPollStart] = useState<string | null>(null);
+  const runningPoll = meeting?.poll;
+  const pollShown = runningPoll !== undefined && runningPoll.startTime !== hiddenPollStart;
+  const showPoll = useCallback(() => setHiddenPollStart(null), []);
+
+  // Native modal <dialog> lifecycle for the modals this panel renders
   // (showModal/close sync, focus trap, Esc / light dismiss, exit animation,
-  // content-gating). The active-poll modal is non-dismissable — it closes only
-  // when the server clears `meeting.poll`.
+  // content-gating).
   const { dialogRef: advanceDialogRef, renderContents: showAdvanceContents } = useNativeDialog(showAdvanceConfirm, () =>
     setShowAdvanceConfirm(false),
   );
@@ -347,10 +356,12 @@ export function QueuePanel({
     closeReview,
   );
 
+  // The dialog closes when the server stops the poll as well as when the
+  // viewer hides it, so hiding notes the poll that is still running, if any.
+  const hidePoll = () => setHiddenPollStart(runningPoll?.startTime ?? null);
   const { dialogRef: activePollDialogRef, renderContents: showActivePollContents } = useNativeDialog(
-    Boolean(meeting?.poll),
-    () => {},
-    { dismissable: false },
+    pollShown,
+    hidePoll,
   );
 
   // Advancement actions with debounce + cooldown protection
@@ -668,7 +679,7 @@ export function QueuePanel({
       <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-6">
         {/* Participants request a poll from the now card with the same setup
           form chairs start one with (from the chair dock). */}
-        <NowCard onRequestPoll={() => setShowPollSetup(true)} />
+        <NowCard onRequestPoll={() => setShowPollSetup(true)} onShowPoll={showPoll} />
 
         {/* --- Poll Requests Section --- */}
         {visiblePollRequests.length > 0 && (
@@ -970,8 +981,8 @@ export function QueuePanel({
                       }
                     : undefined
                 }
-                // A poll is a single modal for the whole room — approving a
-                // second one mid-poll would silently replace the first.
+                // A meeting runs one poll at a time — approving a second one
+                // mid-poll would silently replace the first.
                 submitDisabledReason={
                   isChair && meeting.poll
                     ? 'Stop the running poll first'
@@ -1005,31 +1016,35 @@ export function QueuePanel({
           )}
         </dialog>
 
-        {/* Active poll modal — non-dismissable (no closedby/Esc), visible to all;
-          closes only when the server clears the poll. */}
+        {/* Active poll modal — opens for everyone as a poll starts, centred
+          on wider screens and a sheet along the bottom edge on phones
+          (.tcq-sheet). Each viewer can hide it until they choose to vote. */}
         <dialog
           ref={activePollDialogRef}
           aria-label="Active poll"
-          className="tcq-dialog w-[min(36rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
-                   border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-6 text-left
-                   shadow-lg dark:shadow-stone-950/50"
+          className="tcq-dialog tcq-sheet w-[min(36rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto
+                   rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-4 pt-2 sm:p-6
+                   text-left shadow-lg dark:shadow-stone-950/50"
         >
-          {showActivePollContents && <PollReactions />}
+          {showActivePollContents && <PollReactions onHide={hidePoll} />}
         </dialog>
       </div>
 
       {/* Below the scrolling content; see ChairDock for why it must stay
           inside this tabpanel. */}
-      {isChair && (
-        <ChairDock
-          onNextSpeaker={() => handleNextSpeaker()}
-          nextSpeakerDisabled={nextSpeakerDisabled}
-          advance={chairAdvance}
-          onCreatePoll={currentAgendaItem && !meeting.poll ? () => setShowPollSetup(true) : null}
-          onOpenRestore={openRestore}
-          getQueueText={queueAsText}
-        />
-      )}
+      <QueueFooter>
+        <PollBar onShow={showPoll} />
+        {isChair && (
+          <ChairDock
+            onNextSpeaker={() => handleNextSpeaker()}
+            nextSpeakerDisabled={nextSpeakerDisabled}
+            advance={chairAdvance}
+            onCreatePoll={currentAgendaItem && !meeting.poll ? () => setShowPollSetup(true) : null}
+            onOpenRestore={openRestore}
+            getQueueText={queueAsText}
+          />
+        )}
+      </QueueFooter>
     </div>
   );
 }
