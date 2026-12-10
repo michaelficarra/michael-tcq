@@ -10,7 +10,7 @@ import { useLayoutEffect } from 'react';
 export interface Shortcut {
   /** The key to listen for (e.g. 'n', '?', 'a'). */
   key: string;
-  /** Human-readable description shown in the help dialog. */
+  /** A short label for the action, shown beside its key in the `?` dialogue's grid. */
   description: string;
   /** Callback when the shortcut is triggered. */
   action: () => void;

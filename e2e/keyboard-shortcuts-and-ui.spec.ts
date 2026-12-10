@@ -27,7 +27,7 @@ test.describe('Keyboard Shortcuts', () => {
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
     // Scope to the dialog; Help prose also contains "Keyboard Shortcuts".
-    await expect(dialog.getByRole('heading', { name: 'Keyboard Shortcuts' })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeVisible();
   });
 
   test('the dialog lists all shortcuts', async ({ page }) => {
@@ -37,37 +37,40 @@ test.describe('Keyboard Shortcuts', () => {
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
 
-    // Check that expected shortcuts are listed
-    await expect(dialog.getByText('New Topic')).toBeVisible();
-    await expect(dialog.getByText('Reply to current topic')).toBeVisible();
-    await expect(dialog.getByText('Clarifying Question')).toBeVisible();
-    await expect(dialog.getByText('Point of Order')).toBeVisible();
-    await expect(dialog.getByText('Next Speaker')).toBeVisible();
-    await expect(dialog.getByText('Toggle presentation mode')).toBeVisible();
-    await expect(dialog.getByText('Switch to Agenda tab')).toBeVisible();
-    await expect(dialog.getByText('Switch to Queue tab')).toBeVisible();
-    await expect(dialog.getByText('Switch to Log tab')).toBeVisible();
-    await expect(dialog.getByText('Switch to Help tab')).toBeVisible();
+    // Each group is listed under its heading, labelled as its buttons and tabs are.
+    const groups = {
+      Queue: ['New Topic', 'Reply', 'Clarifying Question', 'Point of Order', 'Next Speaker'],
+      Display: ['Presentation mode'],
+      Navigation: ['Agenda tab', 'Queue tab', 'Log tab', 'Help tab'],
+      General: ['This list', 'Preferences'],
+    };
+    for (const [category, labels] of Object.entries(groups)) {
+      const group = dialog.getByRole('region', { name: category });
+      for (const label of labels) {
+        await expect(group.getByText(label, { exact: true })).toBeVisible();
+      }
+    }
   });
 
-  test('the dialog has an enable/disable toggle', async ({ page }) => {
+  test('the dialog ends with a labelled switch that turns shortcuts off and on', async ({ page }) => {
     await createMeeting(page);
     await page.locator('body').press('?');
 
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
 
-    // Should have a Disable button (shortcuts are enabled by default)
-    const toggleButton = dialog.getByRole('button', { name: 'Disable' });
-    await expect(toggleButton).toBeVisible();
+    // On by default, and says so in words as well as by its position.
+    const toggle = dialog.getByRole('switch', { name: 'Keyboard shortcuts' });
+    await expect(toggle).toBeChecked();
+    await expect(dialog).toContainText('Keyboard shortcuts: On');
 
-    // Click to disable
-    await toggleButton.click();
-    await expect(dialog.getByRole('button', { name: 'Enable' })).toBeVisible();
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    await expect(dialog).toContainText('Keyboard shortcuts: Off');
 
-    // Click to re-enable
-    await dialog.getByRole('button', { name: 'Enable' }).click();
-    await expect(dialog.getByRole('button', { name: 'Disable' })).toBeVisible();
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+    await expect(dialog).toContainText('Keyboard shortcuts: On');
   });
 
   test('pressing Escape closes the shortcuts dialog', async ({ page }) => {
@@ -84,16 +87,16 @@ test.describe('Keyboard Shortcuts', () => {
   // The dialog is now a native modal <dialog>: the platform provides focus
   // trapping, focus restoration, and light dismiss.
 
-  test('opening the shortcuts dialog focuses the close button, not the toggle', async ({ page }) => {
+  test('opening the shortcuts dialog focuses the close button, not the switch', async ({ page }) => {
     await createMeeting(page);
     await page.locator('body').press('?');
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
 
-    // showModal() honours the close button's autofocus rather than landing on
-    // the first focusable element (the enable/disable toggle).
+    // showModal() focuses the dialog's first focusable element: the close
+    // button in its header, rather than the enable switch below the list.
     await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
-    await expect(dialog.getByRole('button', { name: 'Disable' })).not.toBeFocused();
+    await expect(dialog.getByRole('switch', { name: 'Keyboard shortcuts' })).not.toBeFocused();
   });
 
   test('clicking outside the shortcuts dialog dismisses it', async ({ page }) => {
@@ -299,7 +302,7 @@ test.describe('Keyboard Shortcuts', () => {
 
     // Turning shortcuts off takes the hints with them.
     await page.locator('body').press('?');
-    await page.getByRole('dialog').getByRole('button', { name: 'Disable' }).click();
+    await page.getByRole('dialog').getByRole('switch', { name: 'Keyboard shortcuts' }).click();
     await page.locator('body').press('Escape');
     await expect(controls.locator('kbd')).toHaveCount(0);
     await expect(nextSpeaker.locator('kbd')).toHaveCount(0);
@@ -313,8 +316,9 @@ test.describe('Keyboard Shortcuts', () => {
     await page.locator('body').press('?');
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
-    await dialog.getByRole('button', { name: 'Disable' }).click();
-    await expect(dialog.getByRole('button', { name: 'Enable' })).toBeVisible();
+    const toggle = dialog.getByRole('switch', { name: 'Keyboard shortcuts' });
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
     // Close the dialog.
     await page.locator('body').press('Escape');
 
@@ -344,10 +348,10 @@ test.describe('Keyboard Shortcuts outside a meeting', () => {
     await expect(dialog).toBeVisible();
     // The General group plus the home page's own tab shortcuts — but none of
     // the meeting-specific ones, which don't apply here.
-    await expect(dialog.getByRole('cell', { name: 'Toggle shortcuts dialogue' })).toBeVisible();
-    await expect(dialog.getByRole('cell', { name: 'Toggle preferences dialogue' })).toBeVisible();
-    await expect(dialog.getByRole('cell', { name: 'Switch to Join Meeting tab' })).toBeVisible();
-    await expect(dialog.getByRole('cell', { name: 'New Topic' })).toHaveCount(0);
+    await expect(dialog.getByText('This list', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('Preferences', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('Join Meeting tab', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('New Topic', { exact: true })).toHaveCount(0);
   });
 
   test('"," opens the preferences modal on the home page', async ({ page }) => {
@@ -392,9 +396,9 @@ test.describe('Keyboard Shortcuts outside a meeting', () => {
     await page.locator('body').press('?');
 
     const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
-    await expect(dialog.getByRole('cell', { name: 'Switch to Join Meeting tab' })).toBeVisible();
-    await expect(dialog.getByRole('cell', { name: 'Switch to Help tab' })).toBeVisible();
-    await expect(dialog.getByRole('cell', { name: 'Switch to Admin tab' })).toHaveCount(0);
+    await expect(dialog.getByText('Join Meeting tab', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('Help tab', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('Admin tab', { exact: true })).toHaveCount(0);
   });
 
   test('neither shortcut does anything on the login page', async ({ page }) => {

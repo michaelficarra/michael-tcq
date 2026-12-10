@@ -10,7 +10,7 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef, type ReactNode } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { meetingNotRunningReason, userKey } from '@tcq/shared';
+import { meetingNotRunningReason, userKey, QUEUE_ENTRY_LABELS } from '@tcq/shared';
 import { MeetingProvider, useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { SocketContext, useSocket } from '../contexts/SocketContext.js';
 import { useAuth } from '../contexts/AuthContext.js';
@@ -253,44 +253,46 @@ function MeetingPageInner() {
     advanceNextSpeakerRaw();
   }, [isChair, advanceNextSpeakerRaw]);
 
+  // The queue shortcuts take their labels, like their keys, from the buttons
+  // they mirror, so the `?` dialogue names each action as the Queue tab does.
   const shortcuts = useMemo<Shortcut[]>(
     () => [
       {
         key: QUEUE_ENTRY_SHORTCUT_KEYS.topic,
-        description: 'New Topic',
+        description: QUEUE_ENTRY_LABELS.topic,
         action: () => addQueueEntry('topic'),
         category: 'Queue',
       },
       {
         key: QUEUE_ENTRY_SHORTCUT_KEYS.reply,
-        description: 'Reply to current topic',
+        description: QUEUE_ENTRY_LABELS.reply,
         action: () => addQueueEntry('reply'),
         category: 'Queue',
       },
       {
         key: QUEUE_ENTRY_SHORTCUT_KEYS.question,
-        description: 'Clarifying Question',
+        description: QUEUE_ENTRY_LABELS.question,
         action: () => addQueueEntry('question'),
         category: 'Queue',
       },
       {
         key: QUEUE_ENTRY_SHORTCUT_KEYS['point-of-order'],
-        description: 'Point of Order',
+        description: QUEUE_ENTRY_LABELS['point-of-order'],
         action: () => addQueueEntry('point-of-order'),
         category: 'Queue',
       },
       {
         key: NEXT_SPEAKER_SHORTCUT_KEY,
-        description: 'Next speaker (chair only)',
+        description: 'Next Speaker',
         action: advanceNextSpeaker,
         category: 'Queue',
         chairOnly: true,
       },
-      { key: 'f', description: 'Toggle presentation mode', action: togglePresentationMode, category: 'Display' },
-      { key: '1', description: 'Switch to Agenda tab', action: () => setActiveTab('agenda'), category: 'Navigation' },
-      { key: '2', description: 'Switch to Queue tab', action: () => setActiveTab('queue'), category: 'Navigation' },
-      { key: '3', description: 'Switch to Log tab', action: () => setActiveTab('log'), category: 'Navigation' },
-      { key: '4', description: 'Switch to Help tab', action: () => setActiveTab('help'), category: 'Navigation' },
+      { key: 'f', description: 'Presentation mode', action: togglePresentationMode, category: 'Display' },
+      { key: '1', description: 'Agenda tab', action: () => setActiveTab('agenda'), category: 'Navigation' },
+      { key: '2', description: 'Queue tab', action: () => setActiveTab('queue'), category: 'Navigation' },
+      { key: '3', description: 'Log tab', action: () => setActiveTab('log'), category: 'Navigation' },
+      { key: '4', description: 'Help tab', action: () => setActiveTab('help'), category: 'Navigation' },
       // The General group (`?` and `,`) is appended by <KeyboardShortcuts>,
       // which also registers this list and renders the help dialogue.
     ],

@@ -222,10 +222,8 @@ describe('HomePage keyboard shortcuts', () => {
 
   /** The kbd/description pairs listed in the shortcuts dialogue, in order. */
   function listedShortcuts(): [string, string][] {
-    const rows = screen.getByRole('dialog', { name: 'Keyboard shortcuts' }).querySelectorAll('tr');
-    return [...rows]
-      .filter((row) => row.querySelector('kbd'))
-      .map((row) => [row.querySelector('kbd')!.textContent!, row.querySelectorAll('td')[1].textContent!]);
+    const rows = screen.getByRole('dialog', { name: 'Keyboard shortcuts' }).querySelectorAll('dl > div');
+    return [...rows].map((row) => [row.querySelector('dt')!.textContent!, row.querySelector('dd')!.textContent!]);
   }
 
   it('lists the tab shortcuts followed by the General group', () => {
@@ -233,11 +231,11 @@ describe('HomePage keyboard shortcuts', () => {
     pressKey('?');
 
     expect(listedShortcuts()).toEqual([
-      ['1', 'Switch to Join Meeting tab'],
-      ['2', 'Switch to Admin tab'],
-      ['3', 'Switch to Help tab'],
-      ['?', 'Toggle shortcuts dialogue'],
-      [',', 'Toggle preferences dialogue'],
+      ['1', 'Join Meeting tab'],
+      ['2', 'Admin tab'],
+      ['3', 'Help tab'],
+      ['?', 'This list'],
+      [',', 'Preferences'],
     ]);
   });
 
@@ -256,7 +254,7 @@ describe('HomePage keyboard shortcuts', () => {
 
       const numbered = listedShortcuts().filter(([key]) => /^\d$/.test(key));
 
-      expect(numbered).toEqual(navTabs.map((label, index) => [String(index + 1), `Switch to ${label} tab`]));
+      expect(numbered).toEqual(navTabs.map((label, index) => [String(index + 1), `${label} tab`]));
     });
   });
 
@@ -305,7 +303,7 @@ describe('HomePage keyboard shortcuts', () => {
       renderHomePage();
       pressKey('?');
 
-      expect(listedShortcuts()).toContainEqual(['2', 'Switch to Help tab']);
+      expect(listedShortcuts()).toContainEqual(['2', 'Help tab']);
     });
   });
 });

@@ -41,11 +41,11 @@ export function KeyboardShortcuts({ pageShortcuts = NO_PAGE_SHORTCUTS, isChair =
       ...pageShortcuts,
       {
         key: '?',
-        description: 'Toggle shortcuts dialogue',
+        description: 'This list',
         action: () => setShowShortcuts((v) => !v),
         category: 'General',
       },
-      { key: ',', description: 'Toggle preferences dialogue', action: () => togglePreferences(), category: 'General' },
+      { key: ',', description: 'Preferences', action: () => togglePreferences(), category: 'General' },
       // Esc is handled natively by each modal <dialog> (and the
       // useKeyboardShortcuts `dialog[open]` guard lets the platform own the
       // key), so no explicit Escape shortcut is needed to close dialogs.
@@ -61,7 +61,7 @@ export function KeyboardShortcuts({ pageShortcuts = NO_PAGE_SHORTCUTS, isChair =
       open={showShortcuts}
       shortcuts={shortcuts.filter((s) => isChair || !s.chairOnly)}
       enabled={shortcutsEnabled}
-      onToggleEnabled={() => setShortcutsEnabled(!shortcutsEnabled)}
+      onEnabledChange={setShortcutsEnabled}
       onClose={() => setShowShortcuts(false)}
     />
   );

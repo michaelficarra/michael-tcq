@@ -65,15 +65,15 @@ describe('PreferencesModal', () => {
     expect(screen.getByRole('dialog', { name: 'Preferences' })).toBeInTheDocument();
   });
 
-  it('toggling the shortcuts checkbox persists to localStorage', () => {
+  it('toggling the shortcuts switch persists to localStorage', () => {
     renderWithModal();
     fireEvent.click(screen.getByText('open'));
-    const checkbox = screen.getByRole('checkbox', { name: /Keyboard shortcuts/ });
-    expect(checkbox).toBeChecked();
+    const toggle = screen.getByRole('switch', { name: 'Keyboard shortcuts' });
+    expect(toggle).toBeChecked();
 
-    fireEvent.click(checkbox);
+    fireEvent.click(toggle);
 
-    expect(checkbox).not.toBeChecked();
+    expect(toggle).not.toBeChecked();
     expect(localStorage.getItem('tcq-keyboard-shortcuts-enabled')).toBe('false');
   });
 
@@ -211,12 +211,12 @@ describe('PreferencesModal — notifications section', () => {
     return ctor;
   }
 
-  it('shows the Notifications checkbox unchecked by default', () => {
+  it('shows the Notifications switch off by default', () => {
     stubNotification('default');
     renderWithModal();
     fireEvent.click(screen.getByText('open'));
-    const checkbox = screen.getByRole('checkbox', { name: /^Notifications$/ });
-    expect(checkbox).not.toBeChecked();
+    const toggle = screen.getByRole('switch', { name: 'Notifications' });
+    expect(toggle).not.toBeChecked();
   });
 
   it('shows sub-toggles as disabled when Notifications is off', () => {
@@ -233,10 +233,10 @@ describe('PreferencesModal — notifications section', () => {
     renderWithModal();
     fireEvent.click(screen.getByText('open'));
 
-    const checkbox = screen.getByRole('checkbox', { name: /^Notifications$/ });
-    fireEvent.click(checkbox);
+    const toggle = screen.getByRole('switch', { name: 'Notifications' });
+    fireEvent.click(toggle);
 
-    await waitFor(() => expect(checkbox).toBeChecked());
+    await waitFor(() => expect(toggle).toBeChecked());
     expect(localStorage.getItem('tcq-notifications-enabled')).toBe('true');
     const subToggle = screen.getByRole('checkbox', { name: 'When your queue entry is next' });
     expect(subToggle).not.toBeDisabled();
@@ -249,7 +249,7 @@ describe('PreferencesModal — notifications section', () => {
     fireEvent.click(screen.getByText('open'));
     expect(registerNotificationWorker).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('checkbox', { name: /^Notifications$/ }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Notifications' }));
 
     await waitFor(() => expect(registerNotificationWorker).toHaveBeenCalled());
   });
@@ -266,11 +266,11 @@ describe('PreferencesModal — notifications section', () => {
     renderWithModal();
     fireEvent.click(screen.getByText('open'));
 
-    const checkbox = screen.getByRole('checkbox', { name: /^Notifications$/ });
-    fireEvent.click(checkbox);
+    const toggle = screen.getByRole('switch', { name: 'Notifications' });
+    fireEvent.click(toggle);
 
     // Wait a tick for the async permission flow to resolve.
-    await waitFor(() => expect(checkbox).not.toBeChecked());
+    await waitFor(() => expect(toggle).not.toBeChecked());
     expect(localStorage.getItem('tcq-notifications-enabled')).toBe('false');
   });
 
@@ -299,8 +299,8 @@ describe('PreferencesModal — notifications section', () => {
     renderWithModal();
     fireEvent.click(screen.getByText('open'));
 
-    const checkbox = screen.getByRole('checkbox', { name: /^Notifications$/ });
-    expect(checkbox).not.toBeChecked();
+    const toggle = screen.getByRole('switch', { name: 'Notifications' });
+    expect(toggle).not.toBeChecked();
     expect(localStorage.getItem('tcq-notifications-enabled')).toBe('false');
   });
 
@@ -309,11 +309,32 @@ describe('PreferencesModal — notifications section', () => {
     renderWithModal();
     fireEvent.click(screen.getByText('open'));
 
-    const checkbox = screen.getByRole('checkbox', { name: /^Notifications$/ });
-    expect(checkbox).not.toBeDisabled();
+    const toggle = screen.getByRole('switch', { name: 'Notifications' });
+    expect(toggle).not.toBeDisabled();
     // Clicking tries to enable, but permission is already denied, so it stays off.
-    fireEvent.click(checkbox);
-    await waitFor(() => expect(checkbox).not.toBeChecked());
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle).not.toBeChecked());
     expect(screen.queryByText(/Permission blocked/)).not.toBeInTheDocument();
+  });
+
+  it('says what the switch does, and shows its state in words', () => {
+    stubNotification('default');
+    renderWithModal();
+    fireEvent.click(screen.getByText('open'));
+
+    expect(screen.getByRole('switch', { name: 'Notifications' })).toHaveAccessibleDescription(
+      'Alerts from this browser while the meeting is open in a tab.',
+    );
+    expect(screen.getByRole('dialog', { name: 'Preferences' })).toHaveTextContent('Notifications: Off');
+  });
+
+  it('disables the switch, and says why, when the browser has no notifications', () => {
+    vi.stubGlobal('Notification', undefined);
+    renderWithModal();
+    fireEvent.click(screen.getByText('open'));
+
+    const toggle = screen.getByRole('switch', { name: 'Notifications' });
+    expect(toggle).toBeDisabled();
+    expect(toggle).toHaveAccessibleDescription('Your browser doesn’t support notifications.');
   });
 });

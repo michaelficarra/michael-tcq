@@ -661,7 +661,7 @@ Premium-tier users are designated via the **Premium Users** section of the Admin
 
 ## Keyboard Shortcuts
 
-Pressing `?` opens a dialog listing the keyboard shortcuts. The dialog includes a toggle button to enable or disable shortcuts; this preference is persisted to `localStorage` and defaults to enabled. (The same toggle also lives in the Preferences modal; both locations read and write the same value.) Shortcuts are always disabled when the user is typing in a text field. The `Escape` key works even when shortcuts are globally disabled, so that any open dialog can always be dismissed. Available shortcuts:
+Pressing `?` opens a dialog listing the keyboard shortcuts in groups, each under a heading (on the meeting page: Queue, Display, Navigation, and General), with each shortcut's key beside a short label. The queue-entry and **Next Speaker** shortcuts are labelled as their buttons are. Below the list, a **Keyboard shortcuts** switch enables or disables shortcuts; it states in words whether they are on, and notes that they are ignored while typing in a text field. The list is dimmed while shortcuts are off. This preference is persisted to `localStorage` and defaults to enabled. (The same switch also lives in the Preferences modal; both locations read and write the same value.) Shortcuts are always disabled when the user is typing in a text field. The `Escape` key works even when shortcuts are globally disabled, so that any open dialog can always be dismissed. Available shortcuts:
 
 | Key     | Action                      | Where              |
 | ------- | --------------------------- | ------------------ |
@@ -687,16 +687,16 @@ Context-specific editing shortcuts are documented with their features: Ctrl/Cmd+
 
 ## Preferences
 
-The hamburger menu in the top-right navigation contains a **Preferences** entry that opens a modal for user-facing settings. The modal can also be toggled with the `,` keyboard shortcut, on the home page as well as inside a meeting. It is a modal dialog (see **Dialogs** for its dismissal behaviour). Changes are saved immediately to `localStorage` and applied right away — there is no explicit Save button. Current preferences:
+The hamburger menu in the top-right navigation contains a **Preferences** entry that opens a modal for user-facing settings. The modal can also be toggled with the `,` keyboard shortcut, on the home page as well as inside a meeting. It is a modal dialog (see **Dialogs** for its dismissal behaviour). Changes are saved immediately to `localStorage` and applied right away — there is no explicit Save button. Each on/off setting is a switch, shown with the setting's name, its current state in words ("On" or "Off"), and a line describing what it does. Current preferences:
 
-- **Keyboard shortcuts** — enable or disable global keyboard shortcuts. Mirrors the toggle inside the `?` dialog; both locations read and write the same value.
-- **Notifications** — a top-level toggle plus per-event toggles (see the **Notifications** section below).
+- **Keyboard shortcuts** — a switch that enables or disables global keyboard shortcuts. Mirrors the switch inside the `?` dialog; both locations read and write the same value.
+- **Notifications** — a top-level switch plus a checkbox per event (see the **Notifications** section below).
 - **Theme** — choose Light, Dark, System, Inverse System, Random, or Inverse Random (see **Dark Mode**).
 - **Saved topics** — manage the personal saved-topics list (see **Queue → Saved Topics**).
 
 ## Notifications
 
-Browser-native notifications can be enabled from the Preferences modal. The top-level **Notifications** toggle is off by default; the first time the user switches it on, the browser prompts for permission. If permission is granted, the toggle stays on. Per-event sub-toggles default to on, except for the two chair-oriented ones (point of order and agenda-item overrun) which default to off:
+Browser-native notifications can be enabled from the Preferences modal. The top-level **Notifications** switch is off by default; the first time the user switches it on, the browser prompts for permission. If permission is granted, the switch stays on. In a browser without notification support, the switch is disabled and its description says so. The per-event checkboxes can be changed only while the switch is on, and default to on, except for the two chair-oriented ones (point of order and agenda-item overrun) which default to off:
 
 - **When your queue entry is next** — a queue entry you authored has reached the head of the queue.
 - **When your agenda item is next** — the agenda item immediately after the current one lists you as one of its presenters. Each presenter who has opted in is notified independently. (Items with no presenters trigger no notifications.)
@@ -709,7 +709,7 @@ Browser-native notifications can be enabled from the Preferences modal. The top-
 
 - **When the current agenda item exceeds its time estimate** — a time-based notification that fires once, the moment the current agenda item crosses its estimate. Skipped if the item was already overrun when the page loaded. Off by default.
 
-If the user denies permission at the browser prompt (or permission was already denied for the site), the top-level toggle silently stays off. If permission is later revoked through browser settings, the next in-page transition detects the change, self-heals the preference back to off, and no notification is fired.
+If the user denies permission at the browser prompt (or permission was already denied for the site), the top-level switch silently stays off. If permission is later revoked through browser settings, the next in-page transition detects the change, self-heals the preference back to off, and no notification is fired.
 
 Notifications are generated by the open meeting page, so they fire whether or not its tab is in the foreground, but not once the tab has been closed, or suspended by the browser, as mobile browsers do to background tabs. Clicking a notification brings the meeting's tab to the front, or reopens the meeting if its tab has since been closed. When the meeting is open in several tabs of the same browser, each event still produces a single notification.
 

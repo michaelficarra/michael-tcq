@@ -302,6 +302,89 @@ abbr {
 }
 
 /*
+ * On/off switch (`SettingSwitch`): a native checkbox with `role="switch"`,
+ * drawn as a track whose white thumb is a radial-gradient background that
+ * slides from left to right when checked. A background, rather than a
+ * ::before, because pseudo-elements on a replaced <input> aren't reliable
+ * across engines. Safari's native `switch` attribute is Safari-only, so it's
+ * left out rather than maintained as a second rendering.
+ *
+ * Both track colours give the thumb, and the dialog surface in either theme,
+ * the 3:1 contrast that WCAG 1.4.11 asks of a control's parts. That is why
+ * the checked track stays teal-600 in dark mode: teal-500 would leave the
+ * white thumb at about 2.5:1.
+ */
+.tcq-switch {
+  appearance: none;
+  flex: none;
+  margin: 0;
+  inline-size: 2.25rem;
+  block-size: 1.25rem;
+  border-radius: 9999px;
+  background: radial-gradient(
+      circle closest-side,
+      var(--color-white) calc(100% - 2.5px),
+      transparent calc(100% - 1.5px)
+    )
+    left center / 1.25rem 1.25rem no-repeat var(--color-stone-500);
+  cursor: pointer;
+  transition:
+    background-position 0.15s ease-out,
+    background-color 0.15s ease-out;
+}
+
+.tcq-switch:checked {
+  background-color: var(--color-teal-600);
+  background-position: right center;
+}
+
+.tcq-switch:focus-visible {
+  outline: 2px solid var(--color-teal-600);
+  outline-offset: 2px;
+}
+
+.tcq-switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tcq-switch {
+    transition: none;
+  }
+}
+
+/* Forced colours replace the track's colour with a system colour but can
+   leave the white thumb as it is, losing it against the track. Draw both,
+   and the state, in system colours instead. */
+@media (forced-colors: active) {
+  .tcq-switch {
+    forced-color-adjust: none;
+    border: 1px solid CanvasText;
+    background-color: Canvas;
+    background-image: radial-gradient(
+      circle closest-side,
+      CanvasText calc(100% - 3.5px),
+      transparent calc(100% - 2.5px)
+    );
+  }
+
+  .tcq-switch:checked {
+    background-color: Highlight;
+    background-image: radial-gradient(
+      circle closest-side,
+      HighlightText calc(100% - 3.5px),
+      transparent calc(100% - 2.5px)
+    );
+  }
+
+  .tcq-switch:disabled {
+    border-color: GrayText;
+    background-image: radial-gradient(circle closest-side, GrayText calc(100% - 3.5px), transparent calc(100% - 2.5px));
+  }
+}
+
+/*
  * Dropdown menus / listboxes promoted to the top layer via the Popover API
  * (the hamburger menu, the saved-topics dropdown, the username-combobox
  * suggestion list). The UA stylesheet boxes a `[popover]` with
