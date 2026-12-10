@@ -187,7 +187,7 @@ function LiveMeetingRow({ meeting }: { meeting: MyMeetingSummary }) {
       </span>
       {meeting.currentAgendaItemName !== undefined && (
         <p className="mt-1.5 min-w-0 text-sm text-stone-700 [grid-area:now] dark:text-stone-300 [overflow-wrap:anywhere]">
-          <span className="text-stone-500 dark:text-stone-400">Now:</span>{' '}
+          <span className="text-stone-600 dark:text-stone-300">Now:</span>{' '}
           {plainDisplayText(meeting.currentAgendaItemName)}
         </p>
       )}
@@ -208,12 +208,12 @@ function RecentMeetingRow({ meeting }: { meeting: MyMeetingSummary }) {
         </div>
         {/* A meeting titled with its ID would repeat it. */}
         {meeting.title !== meeting.id && (
-          <p className="text-sm text-stone-500 dark:text-stone-400 [overflow-wrap:anywhere]">{meeting.id}</p>
+          <p className="text-sm text-stone-600 dark:text-stone-300 [overflow-wrap:anywhere]">{meeting.id}</p>
         )}
       </div>
       {/* Stacked on phones, to leave the title more of the row. */}
       <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-4">
-        <RelativeTime timestamp={meeting.lastActivity} className="text-sm text-stone-600 dark:text-stone-400" />
+        <RelativeTime timestamp={meeting.lastActivity} className="text-sm text-stone-600 dark:text-stone-300" />
         <RejoinButton live={false} />
       </div>
     </li>
@@ -228,7 +228,7 @@ function RecentMeetingRow({ meeting }: { meeting: MyMeetingSummary }) {
  */
 function RejoinButton({ live, className = '' }: { live: boolean; className?: string }) {
   const colours = live
-    ? 'bg-teal-700 py-1 text-white dark:bg-teal-600'
+    ? 'bg-teal-700 py-1 text-white'
     : 'border border-stone-300 bg-white py-[3px] text-stone-700 dark:border-stone-600 dark:bg-stone-900 dark:text-stone-200';
   return (
     <span aria-hidden="true" className={`shrink-0 rounded px-3 text-sm font-medium ${colours} ${className}`}>

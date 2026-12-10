@@ -81,7 +81,7 @@ export function MoveEntryDialog({ entryId, agenda, itemNumbers, onMove, onClose 
             ref={dialogAutoFocus}
             value={afterId}
             onChange={(e) => setAfterId(e.target.value)}
-            className="w-full border border-stone-300 dark:border-stone-600 rounded px-2 py-1.5 text-sm
+            className="w-full border border-field rounded px-2 py-1.5 text-sm
                        bg-white dark:bg-stone-800 dark:text-stone-100"
           >
             <option value={AT_START}>At the start</option>

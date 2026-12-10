@@ -463,7 +463,7 @@ function MultiCombobox(props: MultiProps) {
           rings only itself. */}
       <div
         ref={anchorRef}
-        className={`flex flex-wrap items-center gap-1 border border-stone-300 dark:border-stone-600 rounded
+        className={`flex flex-wrap items-center gap-1 border border-field rounded
                     px-2 py-1 dark:bg-stone-700 has-[input:focus-visible]:focus-ring`}
       >
         {values.map((v, i) => {
@@ -480,12 +480,11 @@ function MultiCombobox(props: MultiProps) {
           return (
             <span
               key={`${selectionKey(v)}-${i}`}
-              // Pill background needs to contrast with the chip-input wrapper
-              // (`dark:bg-stone-700`) — stone-600 is only one step apart and
-              // disappears against it. stone-500 + stone-100 text gives a
-              // clear, accessible contrast in dark mode while staying within
-              // the stone palette used elsewhere in the app.
-              className="inline-flex items-center gap-1 bg-stone-200 dark:bg-stone-500 rounded-full pl-0.5 pr-1 py-0.5 text-xs text-stone-700 dark:text-stone-100"
+              // In dark mode the chip is darker than the field around it
+              // (`dark:bg-stone-700`), which sets it apart while leaving
+              // enough contrast for its text, its ✕, and the ✕'s focus ring.
+              // A lighter chip would take that contrast from all three.
+              className="inline-flex items-center gap-1 bg-stone-200 dark:bg-stone-800 rounded-full pl-0.5 pr-1 py-0.5 text-xs text-stone-700 dark:text-stone-100"
             >
               <img
                 src={avatarUrl}
@@ -507,7 +506,7 @@ function MultiCombobox(props: MultiProps) {
                 // Match the chair pill remove button so the affordance reads
                 // identically across the agenda chair list and the presenter
                 // chip input.
-                className="text-red-400 hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer"
+                className="text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300 transition-colors cursor-pointer"
               >
                 <CircleXIcon className="w-3.5 h-3.5" />
               </button>

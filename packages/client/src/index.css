@@ -4,6 +4,17 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
+ * The border of a text field or select, as `border-field`. The border is all
+ * that marks out a field, so WCAG 1.4.11 asks 3:1 of it against the surface
+ * around it, where Tailwind's stone-400 makes only about 2.5:1. This falls
+ * between that and stone-500, to keep forms light. The dark palette below has
+ * its own.
+ */
+@theme {
+  --color-field: oklch(62% 0.013 58);
+}
+
+/*
  * Reflect the resolved theme to the browser via `color-scheme`, so UA-rendered
  * surfaces (native form controls, scrollbars, the canvas/background) match the
  * active theme. `.dark` lives on <html>, so it outranks `:root` and pins the
@@ -14,14 +25,14 @@
  * are intentionally left to `color-scheme`: setting `scrollbar-color` would
  * flicker on WebKit and is ignored by default on macOS overlay scrollbars.
  *
- * `--tcq-focus-ring` colours the focus ring (see `focus-ring` below) with the
- * same pair, for the 3:1 against the page that WCAG 1.4.11 asks of it:
- * teal-500 would make only about 2.5:1 on white.
+ * `--tcq-focus-ring` colours the focus ring (see `focus-ring` below), for the
+ * 3:1 that WCAG 1.4.11 asks of it against whatever is behind it. In the light
+ * theme that takes teal-700, as teal-600 falls short on chips and tinted rows.
  */
 :root {
   color-scheme: light;
   accent-color: var(--color-teal-600);
-  --tcq-focus-ring: var(--color-teal-600);
+  --tcq-focus-ring: var(--color-teal-700);
 }
 
 .dark {
@@ -68,6 +79,9 @@
   --color-stone-800: oklch(32.5% 0.01 250);
   --color-stone-900: oklch(28% 0.009 250);
   --color-stone-950: oklch(21.5% 0.008 250);
+
+  /* Field borders (see `@theme` above). */
+  --color-field: var(--color-stone-500);
 
   /* The accent, which also marks the running agenda item, at 80% of
      Tailwind's chroma: 700 fills buttons under white labels, 500 draws
@@ -325,6 +339,15 @@ abbr {
 
 .dark .tcq-hatch {
   background-image: repeating-linear-gradient(-45deg, transparent 0 3px, rgb(0 0 0 / 0.45) 3px 5px);
+}
+
+/*
+ * The emoji picker's own light theme (see EmojiPicker) draws its search
+ * field's placeholder at about 2.8:1 on white, short of the 4.5:1 that WCAG
+ * 1.4.3 asks of text. Its dark theme needs no help.
+ */
+emoji-picker.light {
+  --input-placeholder-color: var(--color-stone-500);
 }
 
 /*

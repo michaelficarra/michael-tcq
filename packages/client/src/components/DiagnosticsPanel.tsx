@@ -209,7 +209,7 @@ function PersistenceSection({ health }: { health: PersistenceHealth }) {
       <Row
         label="Dirty backlog"
         value={
-          <span className={health.dirtyCount > 0 ? 'text-amber-600 dark:text-amber-400' : undefined}>
+          <span className={health.dirtyCount > 0 ? 'text-amber-700 dark:text-amber-400' : undefined}>
             {health.dirtyCount}
           </span>
         }
@@ -268,7 +268,7 @@ function ErrorsSection({ totalSinceStart, recent }: { totalSinceStart: number; r
                 >
                   {e.severity === 'CRITICAL' ? 'CRIT' : 'ERR'}
                 </span>
-                <span className="shrink-0 text-stone-500 dark:text-stone-400">
+                <span className="shrink-0 text-stone-600 dark:text-stone-400">
                   <RelativeTime timestamp={e.timestamp} />
                 </span>
                 <span
@@ -276,7 +276,7 @@ function ErrorsSection({ totalSinceStart, recent }: { totalSinceStart: number; r
                   title={e.detail ? `${e.message}\n${e.detail}` : e.message}
                 >
                   {e.message}
-                  {e.detail && <span className="text-stone-500 dark:text-stone-400"> — {e.detail}</span>}
+                  {e.detail && <span className="text-stone-600 dark:text-stone-400"> — {e.detail}</span>}
                 </span>
               </li>
             ))}
@@ -308,7 +308,7 @@ function Row({ label, value, title }: { label: React.ReactNode; value: React.Rea
         title ? ' cursor-help' : ''
       }`}
     >
-      <dt className="text-stone-500 dark:text-stone-400">{label}</dt>
+      <dt className="text-stone-600 dark:text-stone-400">{label}</dt>
       <dd className="text-stone-700 dark:text-stone-300 text-right">{value}</dd>
     </div>
   );

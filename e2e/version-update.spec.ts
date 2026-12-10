@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { AA, contrast } from './contrast.js';
 import { createMeeting } from './helpers.js';
 
 /**
@@ -101,12 +102,16 @@ test.describe('Stale-version reload', () => {
     const banner = page.getByRole('alert').filter({ hasText: 'A new version of TCQ' });
     await expect(banner).toBeVisible();
 
+    // The usual teal focus ring would barely show on the banner's amber.
+    const reloadNow = banner.getByRole('button', { name: 'Reload now' });
+    expect(await contrast(reloadNow, 'focus ring')).toBeGreaterThanOrEqual(AA.nonText);
+
     // Restore the baseline so the post-reload page doesn't immediately
     // re-trigger the banner.
     revision = 'tcq-test-baseline';
 
     const reloaded = page.waitForEvent('load');
-    await banner.getByRole('button', { name: 'Reload now' }).click();
+    await reloadNow.click();
     await reloaded;
   });
 

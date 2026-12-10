@@ -6,8 +6,7 @@
 import type { KeyboardEvent } from 'react';
 
 /** Classes for a text or number field in an inline form. */
-export const inlineInputClasses =
-  'border border-stone-300 dark:border-stone-600 rounded px-2 py-1 text-sm dark:bg-stone-700 dark:text-stone-100';
+export const inlineInputClasses = 'border border-field rounded px-2 py-1 text-sm dark:bg-stone-700 dark:text-stone-100';
 
 /**
  * A keydown handler, for a whole form, that cancels it on Escape — unless

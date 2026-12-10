@@ -351,7 +351,7 @@ export function PollSetup({
         placeholder="Poll topic (optional)"
         aria-label="Poll topic"
         maxLength={MAX_POLL_TOPIC_LENGTH}
-        className="block w-full border border-stone-300 dark:border-stone-600 rounded px-2 py-1 text-sm mb-3
+        className="block w-full border border-field rounded px-2 py-1 text-sm mb-3
                    dark:bg-stone-700 dark:text-stone-100"
       />
 
@@ -365,13 +365,13 @@ export function PollSetup({
       <div className="space-y-2 mb-3">
         {options.map((opt) => (
           <div key={opt.key} className="flex items-start gap-2 relative">
-            {/* Emoji picker button */}
+            {/* Emoji picker button, drawn as a field to match the label beside it */}
             <button
               type="button"
               onClick={(e) => openPicker(opt.key, e.currentTarget)}
               {...pickerTriggerProps}
               aria-label="Choose emoji"
-              className={`${OPTION_ROW_BOX} border-stone-300 dark:border-stone-600 rounded px-2 text-center text-lg w-12
+              className={`${OPTION_ROW_BOX} border-field rounded px-2 text-center text-lg w-12
                          dark:bg-stone-700 dark:text-stone-100 cursor-pointer
                          hover:bg-stone-50 dark:hover:bg-stone-600 transition-colors`}
             >
@@ -385,7 +385,7 @@ export function PollSetup({
               placeholder="Label"
               aria-label="Option label"
               maxLength={MAX_POLL_OPTION_LABEL_LENGTH}
-              className={`${OPTION_ROW_BOX} border-stone-300 dark:border-stone-600 rounded px-2 text-sm flex-1 min-w-0
+              className={`${OPTION_ROW_BOX} border-field rounded px-2 text-sm flex-1 min-w-0
                          dark:bg-stone-700 dark:text-stone-100`}
             />
 
@@ -441,7 +441,7 @@ export function PollSetup({
         onClick={addOption}
         disabled={options.length >= MAX_POLL_OPTIONS}
         title={options.length >= MAX_POLL_OPTIONS ? `A poll can have at most ${MAX_POLL_OPTIONS} options` : undefined}
-        className="text-sm text-blue-600 enabled:hover:text-blue-800 transition-colors cursor-pointer mb-3
+        className="text-sm text-teal-700 dark:text-teal-400 enabled:hover:text-teal-800 dark:enabled:hover:text-teal-300 transition-colors cursor-pointer mb-3
                    disabled:opacity-50 disabled:cursor-not-allowed"
       >
         + Add Option

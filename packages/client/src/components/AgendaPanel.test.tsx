@@ -557,7 +557,7 @@ describe('AgendaPanel', () => {
     renderAgenda(meeting, chairUser);
 
     const li = screen.getByText('Joint').closest('li')!;
-    expect(li.className).toMatch(/border-l-teal-500/);
+    expect(li).toHaveClass('border-l-3');
   });
 
   it('shows presenter organisation in parentheses', () => {

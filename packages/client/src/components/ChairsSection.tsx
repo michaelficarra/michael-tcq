@@ -204,7 +204,7 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
             onCommit={add}
             disabled={chairsFull}
             wrapperClassName="w-full"
-            inputClassName="w-full border border-stone-300 dark:border-stone-600 rounded px-2 py-1 text-sm
+            inputClassName="w-full border border-field rounded px-2 py-1 text-sm
                             dark:bg-stone-700 dark:text-stone-100 disabled:opacity-50"
           />
           {chairsFull && <p className="text-xs text-stone-600 dark:text-stone-300 mt-1">{CHAIRS_FULL_MESSAGE}</p>}

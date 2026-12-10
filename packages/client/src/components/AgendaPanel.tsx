@@ -69,6 +69,7 @@ import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { computeContainment, computePastSessions } from '../lib/containment.js';
 import { downloadFile } from '../lib/download.js';
 import { inputValidation } from '../lib/inputStyles.js';
+import { liftedRow } from '../lib/rowStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { displayLocale } from '../lib/timeFormat.js';
 import { useNow } from '../lib/secondClock.js';
@@ -657,7 +658,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
   const dragHandle =
     isChair && reorderable ? (
       <span
-        className="text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300 cursor-ns-resize select-none text-sm leading-none presentation-hidden"
+        className="text-stone-500 dark:text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 cursor-ns-resize select-none text-sm leading-none presentation-hidden"
         aria-label={`Drag to reorder item ${displayNumber}`}
         {...attributes}
         {...listeners}
@@ -705,14 +706,14 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
   // Background for the row: the current item's highlight, in the now card's
   // teal, wins over zebra striping. Dimming (reduced opacity + muted text)
   // applies to items strictly before the current one, never to the current
-  // one. Dark mode dims less: its surfaces sit closer to its text, so fading
-  // by as much would take the text below the contrast it needs.
+  // one, and only while the item is neither edited nor dragged. Dark mode dims
+  // less, as its surfaces sit closer to its text.
   const rowBackground = isCurrent
     ? 'bg-teal-100 dark:bg-teal-900/50'
     : index % 2 === 0
       ? 'bg-white dark:bg-stone-900'
       : 'bg-stone-100/50 dark:bg-stone-800/50';
-  const dimClasses = isPast ? 'opacity-60 dark:opacity-70 text-stone-500 dark:text-stone-500' : '';
+  const dimClasses = isPast && !isDragging ? 'opacity-60 dark:opacity-70 text-stone-500 dark:text-stone-500' : '';
   // Items belonging to a session run (contained or overflow) are indented
   // so the session visually "contains" them. Overflow items stay indented
   // alongside contained items; the boundary between them is signalled by
@@ -730,7 +731,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
       <li
         ref={setNodeRef}
         style={style}
-        className={`flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded ${rowBackground} ${dimClasses} ${containedClasses} ${currentMarker} ${isOwnItem ? 'border-l-3 border-l-teal-500 dark:border-l-teal-500' : ''}`}
+        className={`flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded ${rowBackground} ${containedClasses} ${currentMarker} ${isOwnItem ? 'border-l-3 border-l-teal-600 dark:border-l-teal-500' : ''}`}
       >
         {dragHandle}
         <span className="text-lg font-semibold text-stone-600 dark:text-stone-300 tabular-nums min-w-[1.5rem] text-right select-none">
@@ -746,7 +747,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
             maxLength={MAX_AGENDA_ITEM_NAME_LENGTH}
             autoFocus
             aria-label="Agenda item name"
-            className={`border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-sm flex-1 min-w-[120px]
+            className={`border border-field rounded px-2 py-0.5 text-sm flex-1 min-w-[120px]
                        dark:bg-stone-700 dark:text-stone-100 ${inputValidation}`}
           />
           <div className="min-w-[10rem] max-w-[24rem]">
@@ -768,7 +769,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
             max="999"
             placeholder="min"
             aria-label={isPast ? 'Duration in minutes' : 'Estimate in minutes'}
-            className={`border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-sm w-16
+            className={`border border-field rounded px-2 py-0.5 text-sm w-16
                        dark:bg-stone-700 dark:text-stone-100 ${inputValidation}`}
           />
           <button
@@ -808,8 +809,8 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
       ref={setNodeRef}
       style={style}
       className={`tcq-row flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded ${
-        isDragging ? 'opacity-50 bg-stone-200 dark:bg-stone-700' : rowBackground
-      } ${dimClasses} ${containedClasses} ${currentMarker} ${isOwnItem ? 'border-l-3 border-l-teal-500 dark:border-l-teal-500' : ''}`}
+        isDragging ? `relative z-10 bg-white dark:bg-stone-800 ${liftedRow}` : rowBackground
+      } ${dimClasses} ${containedClasses} ${currentMarker} ${isOwnItem ? 'border-l-3 border-l-teal-600 dark:border-l-teal-500' : ''}`}
     >
       {dragHandle}
 
@@ -1005,7 +1006,7 @@ const SortableSession = memo(function SortableSession({
             maxLength={MAX_SESSION_NAME_LENGTH}
             autoFocus
             aria-label="Session name"
-            className={`border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-sm flex-1 min-w-[120px]
+            className={`border border-field rounded px-2 py-0.5 text-sm flex-1 min-w-[120px]
                        dark:bg-stone-700 dark:text-stone-100 ${inputValidation}`}
           />
           <input
@@ -1016,7 +1017,7 @@ const SortableSession = memo(function SortableSession({
             max="9999"
             required
             aria-label="Session capacity in minutes"
-            className={`border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-sm w-20
+            className={`border border-field rounded px-2 py-0.5 text-sm w-20
                        dark:bg-stone-700 dark:text-stone-100 ${inputValidation}`}
           />
           <button
@@ -1041,7 +1042,7 @@ const SortableSession = memo(function SortableSession({
     <li
       ref={setRowRef}
       style={style}
-      className={`tcq-row ${baseClasses} ${isDragging ? 'opacity-50' : ''} ${
+      className={`tcq-row ${baseClasses} ${isDragging ? `relative z-10 ${liftedRow}` : ''} ${
         draggable ? 'cursor-grab active:cursor-grabbing' : ''
       }`}
       aria-label={draggable ? `Drag to reorder session ${plainName}` : undefined}
@@ -1342,7 +1343,7 @@ function EditableMarkdownSection({
             maxLength={MAX_PROLOGUE_EPILOGUE_LENGTH}
             autoFocus
             aria-label={ariaLabel}
-            className="border border-stone-300 dark:border-stone-600 rounded px-2 py-1 text-sm w-full min-h-[6rem]
+            className="border border-field rounded px-2 py-1 text-sm w-full min-h-[6rem]
                        dark:bg-stone-700 dark:text-stone-100 font-mono"
           />
           <div className="flex items-center gap-3">

@@ -164,7 +164,7 @@ export function AdminPanel({ refreshTick }: { refreshTick: number }) {
                       {isDeleted ? (
                         <button
                           onClick={() => handleRestore(m.id)}
-                          className="text-xs text-stone-600 dark:text-stone-300 hover:text-teal-600 dark:hover:text-teal-400
+                          className="text-xs text-stone-600 dark:text-stone-300 hover:text-teal-700 dark:hover:text-teal-400
                                      transition-colors cursor-pointer"
                         >
                           Restore
@@ -172,7 +172,7 @@ export function AdminPanel({ refreshTick }: { refreshTick: number }) {
                       ) : (
                         <button
                           onClick={() => setDeleteConfirm(m.id)}
-                          className="text-xs text-stone-600 dark:text-stone-300 hover:text-red-600 dark:hover:text-red-400
+                          className="text-xs text-stone-600 dark:text-stone-300 hover:text-red-700 dark:hover:text-red-400
                                      transition-colors cursor-pointer"
                         >
                           Delete
