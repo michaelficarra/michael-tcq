@@ -1,6 +1,6 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import type { ActivePoll, MeetingState, User, PollOption } from '@tcq/shared';
+import { userKey, type ActivePoll, type MeetingState, type User, type PollOption } from '@tcq/shared';
 import { PollReactions } from './PollReactions.js';
 import { formatLocalDateTime } from '../lib/timeFormat.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
@@ -232,6 +232,13 @@ describe('PollReactions', () => {
     expect(screen.getAllByRole('button')[0]).toBe(hide);
     fireEvent.click(hide);
     expect(onHide).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts the chair’s Copy Results and Stop Poll last, after every option', () => {
+    renderPoll(makeMeeting({ poll: makePoll(), chairIds: [userKey(alice)] }));
+    const names = screen.getAllByRole('button').map((button) => button.textContent);
+    expect(names.at(0)).toBe('Hide');
+    expect(names.slice(-2)).toEqual(['Copy Results', 'Stop Poll']);
   });
 
   it('calls onHide when the header is swiped down on a phone', () => {

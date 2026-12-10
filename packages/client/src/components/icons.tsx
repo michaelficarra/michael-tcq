@@ -137,19 +137,6 @@ export function ChartBarIcon({ className = 'w-5 h-5' }: IconProps) {
   );
 }
 
-/** A dash, beside the running poll's Hide (`PollReactions`), as on a window's minimise button. */
-export function MinusIcon({ className = 'w-5 h-5' }: IconProps) {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className={className}>
-      <path
-        fillRule="evenodd"
-        d="M4 10a.75.75 0 0 1 .75-.75h10.5a.75.75 0 0 1 0 1.5H4.75A.75.75 0 0 1 4 10Z"
-        clipRule="evenodd"
-      />
-    </svg>
-  );
-}
-
 /**
  * Chain links marking the home page's join field as one that takes a pasted
  * meeting link, and an empty agenda's import from a URL (`AgendaAddBar`).
