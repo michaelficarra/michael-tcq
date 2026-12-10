@@ -1484,6 +1484,30 @@ describe('QueuePanel', () => {
       expect(dialog).toHaveAttribute('open');
     });
 
+    // The form's first control is the ✕, which a stray Enter would press,
+    // so the dialogs open on their titles, as the PRD's Dialogs section says.
+    it('opens the review dialog with its title focused', async () => {
+      const meeting = runningWithItem({ pollRequests: [requestFrom('r1', 'github:bob', 'Ship it?')] });
+      renderQueue(meeting, chairUser);
+
+      fireEvent.click(screen.getByRole('button', { name: /Ship it\?/ }));
+      expect(await screen.findByRole('heading', { name: 'Review Poll Request' })).toHaveFocus();
+    });
+
+    it('opens Create Poll with its title focused', async () => {
+      renderQueue(runningWithItem(), chairUser);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Create Poll' }));
+      expect(await screen.findByRole('heading', { name: 'Create Poll' })).toHaveFocus();
+    });
+
+    it('opens Request Poll with its title focused', async () => {
+      renderQueue(runningWithItem(), otherUser);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Request Poll' }));
+      expect(await screen.findByRole('heading', { name: 'Request Poll' })).toHaveFocus();
+    });
+
     it('shows a participant only their own request, with Withdraw, and an Edit affordance', () => {
       const emit = vi.fn();
       const socket = { emit } as unknown as TypedSocket;

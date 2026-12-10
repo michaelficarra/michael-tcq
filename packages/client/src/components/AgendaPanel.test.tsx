@@ -1863,6 +1863,67 @@ describe('AgendaPanel', () => {
       expect(screen.getByRole('button', { name: 'Prologue actions' })).toBeInTheDocument();
     });
 
+    it('opens the deletion confirmation as a native modal dialog', () => {
+      const meeting = makeChairMeeting({ prologue: 'to be deleted' });
+      renderAgenda(meeting, chairUser, { emit: vi.fn() } as unknown as TypedSocket);
+
+      chooseMenuAction('Prologue actions', 'Delete…');
+      // Shown with showModal(), which traps focus and closes on Esc and the
+      // back gesture, as the app's other dialogs do (see useNativeDialog).
+      const dialog = screen.getByRole('dialog', { name: /delete prologue/i });
+      expect(dialog.tagName).toBe('DIALOG');
+      expect(dialog).toHaveAttribute('open');
+    });
+
+    it('closing the deletion confirmation as Esc does cancels the deletion', () => {
+      const emit = vi.fn();
+      const meeting = makeChairMeeting({ prologue: 'to be deleted' });
+      renderAgenda(meeting, chairUser, { emit } as unknown as TypedSocket);
+
+      chooseMenuAction('Prologue actions', 'Delete…');
+      const dialog = screen.getByRole('dialog', { name: /delete prologue/i }) as HTMLDialogElement;
+      // Esc, the back gesture, and a click outside each close the dialog.
+      act(() => dialog.close());
+
+      expect(screen.queryByRole('dialog', { name: /delete prologue/i })).not.toBeInTheDocument();
+      expect(emit).not.toHaveBeenCalled();
+      expect(screen.getByText('to be deleted')).toBeInTheDocument();
+    });
+
+    describe('a deletion confirmation left open', () => {
+      const socket = { emit: vi.fn() } as unknown as TypedSocket;
+      const panel = (meeting: MeetingState) => (
+        <TestMeetingProvider meeting={meeting} user={chairUser}>
+          <SocketContext value={socket}>
+            <AgendaPanel />
+          </SocketContext>
+        </TestMeetingProvider>
+      );
+
+      it('closes for good once another chair clears the section', () => {
+        const { rerender } = render(panel(makeChairMeeting({ prologue: 'to be deleted' })));
+        chooseMenuAction('Prologue actions', 'Delete…');
+
+        // Another chair deletes the prologue, then a chair writes a new one.
+        rerender(panel(makeChairMeeting({ prologue: '' })));
+        rerender(panel(makeChairMeeting({ prologue: 'a new prologue' })));
+
+        expect(screen.getByText('a new prologue')).toBeInTheDocument();
+        expect(screen.queryByRole('dialog', { name: /delete prologue/i })).not.toBeInTheDocument();
+      });
+
+      it('closes for good once its chair stops being one', () => {
+        const { rerender } = render(panel(makeChairMeeting({ prologue: 'to be deleted' })));
+        chooseMenuAction('Prologue actions', 'Delete…');
+
+        rerender(panel(makeChairMeeting({ prologue: 'to be deleted', chairIds: [] })));
+        expect(screen.queryByRole('dialog', { name: /delete prologue/i })).not.toBeInTheDocument();
+
+        rerender(panel(makeChairMeeting({ prologue: 'to be deleted' })));
+        expect(screen.queryByRole('dialog', { name: /delete prologue/i })).not.toBeInTheDocument();
+      });
+    });
+
     it('Save with the conflict toast up opens an overwrite confirmation', () => {
       const emit = vi.fn();
       const mockSocket = { emit } as unknown as TypedSocket;
@@ -1953,6 +2014,33 @@ describe('AgendaPanel', () => {
       const dialog = screen.getByRole('dialog', { name: /overwrite prologue/i });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
+      expect(emit).not.toHaveBeenCalled();
+      expect(screen.getByRole('textbox', { name: /agenda prologue/i })).toHaveValue('local change');
+    });
+
+    it('closing the overwrite confirmation as Esc does leaves the editor open, unsaved', () => {
+      const emit = vi.fn();
+      const mockSocket = { emit } as unknown as TypedSocket;
+      const panel = (meeting: MeetingState) => (
+        <TestMeetingProvider meeting={meeting} user={chairUser}>
+          <SocketContext value={mockSocket}>
+            <AgendaPanel />
+          </SocketContext>
+        </TestMeetingProvider>
+      );
+      const { rerender } = render(panel(makeChairMeeting({ prologue: 'original' })));
+      chooseMenuAction('Prologue actions', 'Edit');
+      fireEvent.change(screen.getByRole('textbox', { name: /agenda prologue/i }), {
+        target: { value: 'local change' },
+      });
+      rerender(panel(makeChairMeeting({ prologue: 'remote change' })));
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      const dialog = screen.getByRole('dialog', { name: /overwrite prologue/i }) as HTMLDialogElement;
+      expect(dialog.tagName).toBe('DIALOG');
+      act(() => dialog.close());
+
+      expect(screen.queryByRole('dialog', { name: /overwrite prologue/i })).not.toBeInTheDocument();
       expect(emit).not.toHaveBeenCalled();
       expect(screen.getByRole('textbox', { name: /agenda prologue/i })).toHaveValue('local change');
     });

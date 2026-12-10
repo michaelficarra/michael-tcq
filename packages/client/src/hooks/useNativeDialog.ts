@@ -34,9 +34,15 @@ import { useCallback, useEffect, useRef, useState, type RefCallback } from 'reac
  * Those steps do honour the real `autofocus` content attribute, which React's
  * prop never emits, so we set it directly. Pass a stable (module-level)
  * reference so the ref callback isn't re-invoked on every render.
+ *
+ * An element that mounts once its dialog is already open, as lazily loaded
+ * contents do after their `<Suspense>` fallback, comes too late for those
+ * steps, so it is focused here instead.
  */
 export function dialogAutoFocus(el: HTMLElement | null): void {
-  el?.setAttribute('autofocus', '');
+  if (!el) return;
+  el.setAttribute('autofocus', '');
+  if (el.closest('dialog')?.open) el.focus();
 }
 
 /**

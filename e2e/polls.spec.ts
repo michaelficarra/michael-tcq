@@ -87,6 +87,21 @@ test.describe('Poll Configuration', () => {
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
   });
 
+  test('the setup form opens on its title, so a stray Enter doesn’t close it', async ({ page }) => {
+    // The page's first Create Poll also loads the form, after the dialog has
+    // opened.
+    await page.getByRole('button', { name: 'Create Poll' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Create poll' });
+    await expect(dialog.getByRole('heading', { name: 'Create Poll' })).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+
+    // The first Tab reaches the ✕.
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+  });
+
   test('the setup form shows the default options with emoji and label', async ({ page }) => {
     await page.getByRole('button', { name: 'Create Poll' }).click();
 

@@ -61,6 +61,31 @@ test.describe('Agenda prologue and epilogue', () => {
     await expect(agendaPanel.getByText('keep me around')).toBeVisible();
   });
 
+  test('the delete confirmation is modal, closes on Esc, and returns focus to the ⋯ button', async ({ page }) => {
+    await createMeeting(page);
+    await goToAgendaTab(page);
+
+    const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
+
+    await agendaPanel.getByRole('button', { name: 'Add prologue' }).click();
+    await agendaPanel.getByRole('textbox', { name: /agenda prologue/i }).fill('keep me around');
+    await agendaPanel.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(agendaPanel.getByText('keep me around')).toBeVisible();
+
+    await chooseMenuAction(page, 'Prologue actions', 'Delete…');
+    const deleteDialog = page.getByRole('dialog', { name: /delete prologue/i });
+    await expect(deleteDialog.getByRole('heading', { name: /delete prologue/i })).toBeFocused();
+    // Opened with showModal(), which makes the rest of the page inert, so
+    // focus can't leave the dialog.
+    expect(await deleteDialog.evaluate((dialog) => dialog.matches(':modal'))).toBe(true);
+
+    await page.keyboard.press('Escape');
+    await expect(deleteDialog).toBeHidden();
+    await expect(agendaPanel.getByText('keep me around')).toBeVisible();
+    // The menu item that opened the dialog closed with the menu.
+    await expect(agendaPanel.getByRole('button', { name: 'Prologue actions' })).toBeFocused();
+  });
+
   test('chair adds an epilogue and Ctrl+Enter submits', async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);

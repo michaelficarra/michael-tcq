@@ -61,6 +61,7 @@ import {
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useToast } from '../contexts/ToastContext.js';
+import { dialogTitleFocus, useNativeDialog } from '../hooks/useNativeDialog.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { serializeAgenda } from '../lib/agendaExport.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
@@ -1190,14 +1191,15 @@ interface EditableMarkdownSectionProps {
  * with a textarea + Save/Cancel. Ctrl/Cmd+Enter saves. Saving with an
  * empty textarea is equivalent to deleting.
  *
- * Two confirmation dialogues guard destructive / overwriting actions:
+ * Two confirmation dialogs (`ConfirmDialog`) guard destructive /
+ * overwriting actions:
  *
- *   - **Delete**: choosing Delete… opens a "Delete prologue?" dialogue;
+ *   - **Delete**: choosing Delete… opens a "Delete Prologue" dialog;
  *     the delete only fires after confirmation.
  *   - **Overwrite**: if another chair changed the section while the
  *     editor was open (signalled by the conflict toast), pressing Save
- *     opens an "Overwrite their changes?" dialogue. Without an active
- *     conflict, Save submits directly.
+ *     opens an "Overwrite Prologue" dialog. Without an active conflict,
+ *     Save submits directly.
  *
  * Concurrent edits surface a persistent warning toast: if the value
  * arriving via socket changes while the editor is open, we raise a
@@ -1245,6 +1247,12 @@ function EditableMarkdownSection({
   } else if (editing && value !== baseline) {
     setConflict(true);
     setBaseline(value);
+  }
+  // A deletion confirmation outlives neither the content it would delete,
+  // which another chair may clear first, nor its chair's role. Without this
+  // it would open again when the section next has content, or for a chair.
+  if (deleteConfirm && (!isChair || !value)) {
+    setDeleteConfirm(false);
   }
 
   // Mirror the `conflict` flag onto a persistent warning toast. Raised when the
@@ -1343,21 +1351,20 @@ function EditableMarkdownSection({
           </div>
         </form>
 
-        {overwriteConfirm && (
-          <ConfirmDialogue
-            title={`Overwrite ${kindTitle}`}
-            body={
-              <>
-                Another chair has updated the {kind} while you were editing. Saving will overwrite their changes with
-                yours.
-              </>
-            }
-            confirmLabel="Save anyway"
-            confirmVariant="amber"
-            onCancel={() => setOverwriteConfirm(false)}
-            onConfirm={commitDraft}
-          />
-        )}
+        <ConfirmDialog
+          open={overwriteConfirm}
+          title={`Overwrite ${kindTitle}`}
+          body={
+            <>
+              Another chair has updated the {kind} while you were editing. Saving will overwrite their changes with
+              yours.
+            </>
+          }
+          confirmLabel="Save anyway"
+          confirmVariant="amber"
+          onCancel={() => setOverwriteConfirm(false)}
+          onConfirm={commitDraft}
+        />
       </section>
     );
   }
@@ -1386,93 +1393,87 @@ function EditableMarkdownSection({
         </span>
       )}
 
-      {deleteConfirm && (
-        <ConfirmDialogue
-          title={`Delete ${kindTitle}`}
-          body={
-            <>
-              Delete the {kind}? This clears it for everyone. You can re-add it later, but the current content will be
-              lost.
-            </>
-          }
-          confirmLabel="Delete"
-          confirmVariant="red"
-          onCancel={() => setDeleteConfirm(false)}
-          onConfirm={() => {
-            setDeleteConfirm(false);
-            onSave('');
-          }}
-        />
-      )}
+      <ConfirmDialog
+        open={deleteConfirm}
+        title={`Delete ${kindTitle}`}
+        body={
+          <>
+            Delete the {kind}? This clears it for everyone. You can re-add it later, but the current content will be
+            lost.
+          </>
+        }
+        confirmLabel="Delete"
+        confirmVariant="red"
+        onCancel={() => setDeleteConfirm(false)}
+        onConfirm={() => {
+          setDeleteConfirm(false);
+          onSave('');
+        }}
+      />
     </section>
   );
 }
 
-interface ConfirmDialogueProps {
+interface ConfirmDialogProps {
+  /** Whether the dialog is open. */
+  open: boolean;
   title: string;
   body: ReactNode;
   confirmLabel: string;
   /** Background colour for the confirm button — red for destructive, amber for overwrite. */
   confirmVariant: 'red' | 'amber';
+  /** Called on Cancel, and on Esc, the back gesture, or a click outside the dialog. */
   onCancel: () => void;
   onConfirm: () => void;
 }
 
 /**
- * Focuses an element as it mounts. A stable module-level ref callback, so
- * React calls it once on mount rather than on every render.
+ * The confirmation dialog shared by the delete and overwrite flows of the
+ * agenda prologue/epilogue: a native modal `<dialog>` (see `useNativeDialog`),
+ * so it traps focus, returns it to whatever opened it, and is cancelled by
+ * Esc, the back gesture, or a click outside it, as the app's other dialogs
+ * are. It opens with its title focused (see `dialogTitleFocus`), so a stray
+ * Enter doesn't confirm it.
  */
-function focusOnMount(el: HTMLElement | null): void {
-  el?.focus();
-}
-
-/**
- * Modal confirmation dialogue shared by the delete and overwrite flows
- * on the agenda prologue/epilogue. Clicking outside it cancels.
- *
- * It opens with its title focused, as the native dialogs do with
- * `dialogTitleFocus`, so a stray Enter doesn't confirm it. It isn't a native
- * `<dialog>`, so it focuses the title itself, with `focusOnMount`.
- */
-function ConfirmDialogue({ title, body, confirmLabel, confirmVariant, onCancel, onConfirm }: ConfirmDialogueProps) {
+function ConfirmDialog({ open, title, body, confirmLabel, confirmVariant, onCancel, onConfirm }: ConfirmDialogProps) {
+  const { dialogRef, renderContents } = useNativeDialog(open, onCancel);
   const confirmClasses = confirmVariant === 'red' ? 'bg-red-600 hover:bg-red-700' : 'bg-amber-700 hover:bg-amber-800';
   return (
-    <div
-      className="fixed inset-0 top-[3rem] bg-black/30 flex items-center justify-center z-40"
-      onClick={onCancel}
-      role="dialog"
+    <dialog
+      ref={dialogRef}
       aria-label={title}
+      className="tcq-dialog w-[min(24rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
+                 border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-6 text-left
+                 shadow-lg dark:shadow-stone-950/50"
     >
-      <div
-        className="bg-white dark:bg-stone-900 rounded-lg shadow-lg dark:shadow-stone-950/50 p-6 max-w-sm mx-4"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h3
-          ref={focusOnMount}
-          tabIndex={-1}
-          className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-2 outline-none"
-        >
-          {title}
-        </h3>
-        <p className="text-sm text-stone-600 dark:text-stone-400 mb-4">{body}</p>
-        <div className="flex gap-3 justify-end">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100
-                       transition-colors cursor-pointer"
+      {renderContents && (
+        <>
+          <h3
+            {...dialogTitleFocus}
+            className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-2 outline-none"
           >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            className={`${confirmClasses} text-white px-4 py-1.5 rounded text-sm font-medium transition-colors cursor-pointer`}
-          >
-            {confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>
+            {title}
+          </h3>
+          <p className="text-sm text-stone-600 dark:text-stone-400 mb-4">{body}</p>
+          <div className="flex gap-3 justify-end">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100
+                         transition-colors cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={onConfirm}
+              className={`${confirmClasses} text-white px-4 py-1.5 rounded text-sm font-medium transition-colors cursor-pointer`}
+            >
+              {confirmLabel}
+            </button>
+          </div>
+        </>
+      )}
+    </dialog>
   );
 }
