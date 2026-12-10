@@ -37,8 +37,10 @@ export function useSlidingTabUnderline<T extends string>(activeKey: T): SlidingU
   // `animate` is true only when the move was caused by a tab switch, so the underline
   // appears in place on mount and snaps (not slides) on resize reflows.
   const [pos, setPos] = useState<{ top: number; left: number; width: number; animate: boolean } | null>(null);
-  // Whether we've positioned the underline at least once (first placement must not animate).
-  const positioned = useRef(false);
+  // The tab the underline was last placed under, if it has been placed. It
+  // slides only when that changes: a tab switch. The first placement, and a
+  // second run of the same effect (as StrictMode makes in development), snap.
+  const placedKey = useRef<T | null>(null);
 
   useLayoutEffect(() => {
     const list = tablistRef.current;
@@ -52,9 +54,8 @@ export function useSlidingTabUnderline<T extends string>(activeKey: T): SlidingU
       setPos({ top: er.bottom - lr.top - 2, left: er.left - lr.left, width: er.width, animate });
     };
 
-    // A tab switch should slide; the very first placement should not.
-    update(positioned.current);
-    positioned.current = true;
+    update(placedKey.current !== null && placedKey.current !== activeKey);
+    placedKey.current = activeKey;
 
     // Recompute (without sliding) when layout shifts — font load, window resize,
     // a tab appearing/disappearing, etc. ResizeObserver is absent in jsdom, so guard.

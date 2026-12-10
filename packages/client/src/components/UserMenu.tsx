@@ -3,7 +3,9 @@
  * username that opens a user-switcher input (dev mock auth mode).
  *
  * Used in both the NavBar (meeting page) and the HomePage header. Only the
- * meeting page passes `onShare`, so only its menu offers Share.
+ * meeting page passes `onShare`, so only its menu offers Share. On a phone the
+ * meeting page passes `compact`: the user shows as their avatar alone, and the
+ * ≡ menu's items move to the bottom tab bar's More (see `AppMenuItems`).
  */
 
 import { useRef, useState } from 'react';
@@ -16,24 +18,100 @@ import { UserCombobox, type SelectedUser } from './UserCombobox.js';
 interface UserMenuProps {
   /** Opens the meeting's Share dialog. When omitted, the menu has no Share item. */
   onShare?: () => void;
+  /**
+   * Show the user by their avatar alone, with their name left to screen
+   * readers, and leave out the ≡ menu, whose items the phone layout's bottom
+   * tab bar holds under More.
+   */
+  compact?: boolean;
 }
 
-export function UserMenu({ onShare }: UserMenuProps) {
+export function UserMenu({ onShare, compact = false }: UserMenuProps) {
   const { user, mockAuth, switchUser } = useAuth();
 
   if (mockAuth && user) {
-    return <DevUserSwitcher user={user} switchUser={switchUser} onShare={onShare} />;
+    return <DevUserSwitcher user={user} switchUser={switchUser} onShare={onShare} compact={compact} />;
   }
 
   return (
     <span className="inline-flex items-center gap-3">
       {user && (
         <span className="text-sm text-stone-500 dark:text-stone-400">
-          <UserBadge user={user} size={20} />
+          <UserBadge user={user} size={20} nameClassName={compact ? 'sr-only' : ''} />
         </span>
       )}
-      <HamburgerMenu onShare={onShare} />
+      {!compact && <HamburgerMenu onShare={onShare} />}
     </span>
+  );
+}
+
+// -- The app menu's items --
+
+/** The chrome of an item in the ≡ menu and in More. */
+const MENU_ITEM_CLASSES =
+  'block w-full text-left px-3 py-1.5 text-sm text-stone-700 dark:text-stone-200 ' +
+  'hover:bg-stone-100 dark:hover:bg-stone-700 transition-colors cursor-pointer';
+
+interface AppMenuItemsProps {
+  /**
+   * Opens the Help tab. Only the phone layout's More offers Help, as wider
+   * screens have a Help tab of their own.
+   */
+  onHelp?: () => void;
+  /** Opens the meeting's Share dialog. When omitted, there is no Share item. */
+  onShare?: () => void;
+  /**
+   * Closes the menu the items are in and focuses its button. Each item that
+   * acts within the page calls it first: the item is removed with the menu,
+   * and a modal returns focus, on closing, to whatever had it when it opened.
+   */
+  close: () => void;
+}
+
+/**
+ * The items of the app's menu, in the ≡ menu at the end of the top bar and,
+ * on a phone, under More in the bottom tab bar: Help (in More only), Share
+ * (inside a meeting), Preferences, Report an issue, and Log out.
+ */
+export function AppMenuItems({ onHelp, onShare, close }: AppMenuItemsProps) {
+  const { openPreferences } = usePreferences();
+
+  /** An item that closes the menu, then acts within the page. */
+  function actionItem(label: string, act: () => void) {
+    return (
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          close();
+          act();
+        }}
+        className={MENU_ITEM_CLASSES}
+      >
+        {label}
+      </button>
+    );
+  }
+
+  return (
+    <>
+      {onHelp && actionItem('Help', onHelp)}
+      {onShare && actionItem('Share', onShare)}
+      {actionItem('Preferences', openPreferences)}
+      <a
+        href="https://github.com/michaelficarra/michael-tcq"
+        target="_blank"
+        rel="noopener noreferrer"
+        role="menuitem"
+        // `external-link` appends the NE arrow indicator — see index.css.
+        className={`external-link ${MENU_ITEM_CLASSES}`}
+      >
+        Report an issue
+      </a>
+      <a href="/auth/logout" role="menuitem" className={MENU_ITEM_CLASSES}>
+        Log out
+      </a>
+    </>
   );
 }
 
@@ -47,8 +125,7 @@ export function UserMenu({ onShare }: UserMenuProps) {
  * `top`/`right` in JS since CSS anchor positioning isn't yet in
  * Firefox/Safari.
  */
-function HamburgerMenu({ onShare }: UserMenuProps) {
-  const { openPreferences } = usePreferences();
+function HamburgerMenu({ onShare }: Pick<UserMenuProps, 'onShare'>) {
   // Dev (mock-auth) and production (real OAuth) get different icons: a playful
   // 🍔 emoji for local hacking, a conventional three-line SVG for real users.
   const { mockAuth } = useAuth();
@@ -61,15 +138,9 @@ function HamburgerMenu({ onShare }: UserMenuProps) {
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
   const { popoverRef, triggerProps, consumeTriggerClick } = usePopover(open, () => setOpen(false));
 
-  /**
-   * Close the menu, then open a dialog. A modal returns focus, on closing, to
-   * whatever had it when it opened; the chosen item closes with the menu, so
-   * focus the menu's button first and the dialog hands focus back to it.
-   */
-  function openDialog(show: () => void) {
+  function closeMenu() {
     buttonRef.current?.focus();
     setOpen(false);
-    show();
   }
 
   function toggleMenu() {
@@ -154,45 +225,7 @@ function HamburgerMenu({ onShare }: UserMenuProps) {
                      bg-white dark:bg-stone-800 shadow-lg py-1"
           style={{ top: pos.top, right: pos.right }}
         >
-          {onShare && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => openDialog(onShare)}
-              className="block w-full text-left px-3 py-1.5 text-sm text-stone-700 dark:text-stone-200
-                         hover:bg-stone-100 dark:hover:bg-stone-700 transition-colors cursor-pointer"
-            >
-              Share
-            </button>
-          )}
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => openDialog(openPreferences)}
-            className="block w-full text-left px-3 py-1.5 text-sm text-stone-700 dark:text-stone-200
-                       hover:bg-stone-100 dark:hover:bg-stone-700 transition-colors cursor-pointer"
-          >
-            Preferences
-          </button>
-          <a
-            href="https://github.com/michaelficarra/michael-tcq"
-            target="_blank"
-            rel="noopener noreferrer"
-            role="menuitem"
-            // `external-link` appends the NE arrow indicator — see index.css.
-            className="external-link block px-3 py-1.5 text-sm text-stone-700 dark:text-stone-200
-                       hover:bg-stone-100 dark:hover:bg-stone-700 transition-colors"
-          >
-            Report an issue
-          </a>
-          <a
-            href="/auth/logout"
-            role="menuitem"
-            className="block px-3 py-1.5 text-sm text-stone-700 dark:text-stone-200
-                       hover:bg-stone-100 dark:hover:bg-stone-700 transition-colors"
-          >
-            Log out
-          </a>
+          <AppMenuItems onShare={onShare} close={closeMenu} />
         </div>
       )}
     </>
@@ -210,7 +243,7 @@ interface DevUserSwitcherProps extends UserMenuProps {
  * In dev mode, shows the current user's avatar and name as a clickable
  * button. Clicking it reveals an input to switch to a different mock user.
  */
-function DevUserSwitcher({ user, switchUser, onShare }: DevUserSwitcherProps) {
+function DevUserSwitcher({ user, switchUser, onShare, compact }: DevUserSwitcherProps) {
   const [open, setOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
 
@@ -234,9 +267,9 @@ function DevUserSwitcher({ user, switchUser, onShare }: DevUserSwitcherProps) {
           className="self-stretch inline-flex items-center text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100 transition-colors cursor-pointer"
           title="Click to switch user (dev mode)"
         >
-          <UserBadge user={user} size={20} />
+          <UserBadge user={user} size={20} nameClassName={compact ? 'sr-only' : ''} />
         </button>
-        <HamburgerMenu onShare={onShare} />
+        {!compact && <HamburgerMenu onShare={onShare} />}
       </span>
     );
   }

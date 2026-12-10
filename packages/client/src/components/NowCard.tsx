@@ -30,6 +30,13 @@
  * Each part is a region labelled by its own heading, so assistive technology
  * (and the tests) find "Agenda Item", "Speaking", "Topic", and "Up Next".
  * The agenda strip's heading is visually hidden, as the item's name heads it.
+ *
+ * On a phone the card condenses, so that the queue starts higher up: the
+ * item's name truncates to one line, its presenters and expected end are
+ * left out, the bar sits beside the elapsed time, and the "Speaking" heading
+ * is left to screen readers. The speaker's topic still wraps in full. Once
+ * the card has scrolled away, QueuePanel shows the now strip (`NowStrip`) in
+ * its place; `data-now-card` marks the card for it to watch.
  */
 
 import type { AgendaItem, User } from '@tcq/shared';
@@ -38,6 +45,7 @@ import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { useNow } from '../lib/secondClock.js';
 import { spacing } from '../lib/spacing.js';
+import { speakerTimerStart } from '../lib/speakerTimer.js';
 import { formatDeadline } from '../lib/timeFormat.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { CountUpTimer } from './CountUpTimer.js';
@@ -81,14 +89,9 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
   );
   const itemNumber = agendaItem && agendaItemNumbers(meeting.agenda).get(agendaItem.id);
 
-  // The topic's timer runs from the topic group's first turn, and the
-  // speaker's from its latest turn while that turn is still open (its
-  // `duration` is set once the next speaker is called). Points of Order
-  // never join the group, so they get no speaker timer.
-  const topicSpeakers = current.topicSpeakers;
-  const topicStartTime = topicSpeakers[0]?.startTime;
-  const lastTurn = topicSpeakers.at(-1);
-  const speakerStartTime = lastTurn && lastTurn.duration === undefined ? lastTurn.startTime : undefined;
+  // The topic's timer runs from the topic group's first turn.
+  const topicStartTime = current.topicSpeakers[0]?.startTime;
+  const speakerStartTime = speakerTimerStart(current);
 
   const speaker = current.speaker;
   const topic = current.topic;
@@ -101,6 +104,7 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
 
   return (
     <div
+      data-now-card
       className="overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm
                  dark:border-stone-700 dark:bg-stone-900"
     >
@@ -115,7 +119,7 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
         {agendaItem ? (
           <>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <p className="min-w-0 font-semibold text-stone-800 dark:text-stone-100">
+              <p className="min-w-0 font-semibold text-stone-800 max-sm:flex-1 max-sm:truncate dark:text-stone-100">
                 <span className="font-normal tabular-nums text-stone-500 dark:text-stone-400">
                   <span className="sr-only">Item </span>
                   {itemNumber}
@@ -126,7 +130,7 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
                 <InlineMarkdown>{agendaItem.name}</InlineMarkdown>
               </p>
               {agendaItem.presenterIds.length > 0 && (
-                <div className="flex flex-wrap items-center gap-x-3 text-sm text-stone-600 dark:text-stone-300">
+                <div className="flex flex-wrap items-center gap-x-3 text-sm text-stone-600 max-sm:hidden dark:text-stone-300">
                   {agendaItem.presenterIds.map((pid) => (
                     <UserBadge key={pid} user={users[pid]} size={spacing(4.5)} />
                   ))}
@@ -146,7 +150,11 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
               <PollPill onShow={onShowPoll} className="ml-auto" />
             </div>
             {current.agendaItemStartTime && (
-              <AgendaProgress since={current.agendaItemStartTime} estimateMs={agendaItem.durationMs} className="mt-2" />
+              <AgendaProgress
+                since={current.agendaItemStartTime}
+                estimateMs={agendaItem.durationMs}
+                className="mt-2 text-sm"
+              />
             )}
           </>
         ) : (
@@ -172,10 +180,10 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
         <section aria-labelledby="speaking-heading">
           {speaker ? (
             <>
-              <div className="flex items-start gap-3">
+              <div className="flex items-start gap-3 max-sm:items-center">
                 <UserAvatar user={users[speaker.userId]} size={spacing(12)} />
                 <div className="min-w-0 flex-1">
-                  <h2 id="speaking-heading" className={LABEL_CLASSES}>
+                  <h2 id="speaking-heading" className={`${LABEL_CLASSES} max-sm:sr-only`}>
                     Speaking
                   </h2>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -215,7 +223,7 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
                   />
                 )}
               </div>
-              <p className="mt-3 text-lg text-stone-800 sm:text-xl dark:text-stone-100">
+              <p className="mt-3 text-base text-stone-800 sm:text-xl dark:text-stone-100">
                 {speaker.eom && <EomPill className="mr-1.5" />}
                 <InlineMarkdown>{speaker.topic}</InlineMarkdown>
               </p>
@@ -303,7 +311,7 @@ interface AgendaProgressProps {
   since: string;
   /** The item's estimate in milliseconds; absent or zero when it has none. */
   estimateMs?: number;
-  /** Additional CSS classes for the row. */
+  /** Additional CSS classes for the row, including its text size, which the row inherits otherwise. */
   className?: string;
 }
 
@@ -315,7 +323,8 @@ interface AgendaProgressProps {
  * dropped, since the elapsed time against the estimate already shows the
  * overrun. An item without an estimate shows only its elapsed time.
  *
- * The bar is decorative: the text beside it carries the same information.
+ * On a phone the expected end is left out, for room. The bar is decorative:
+ * the text beside it carries the same information.
  */
 export function AgendaProgress({ since, estimateMs, className = '' }: AgendaProgressProps) {
   const now = useNow();
@@ -325,9 +334,7 @@ export function AgendaProgress({ since, estimateMs, className = '' }: AgendaProg
   const isOver = estimate !== undefined && elapsed > estimate;
 
   return (
-    <div
-      className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-stone-500 dark:text-stone-400 ${className}`}
-    >
+    <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-stone-500 dark:text-stone-400 ${className}`}>
       <span className="whitespace-nowrap">
         <CountUpTimer
           since={since}
@@ -338,12 +345,9 @@ export function AgendaProgress({ since, estimateMs, className = '' }: AgendaProg
         <span>{estimate !== undefined ? `of ${formatShortDuration(roundToMinutes(estimate))}` : 'elapsed'}</span>
       </span>
       {estimate !== undefined && (
-        // Between the time and the annotation; on phones, a full-width row
-        // of its own below them both.
         <span
           aria-hidden="true"
-          className="order-last h-1.5 w-full overflow-hidden rounded-full bg-stone-200
-                     sm:order-none sm:w-auto sm:flex-1 dark:bg-stone-700"
+          className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"
         >
           {/* Steps once a second, with no transition: animating the width
               would lay the page out on every frame for as long as the item
@@ -357,7 +361,9 @@ export function AgendaProgress({ since, estimateMs, className = '' }: AgendaProg
       {estimate !== undefined && !isOver && (
         // The deadline's wall-clock time, with a day suffix when it falls on
         // another day.
-        <span>expected to end by {formatDeadline(new Date(startMs + estimate).toISOString(), now)}</span>
+        <span className="max-sm:hidden">
+          expected to end by {formatDeadline(new Date(startMs + estimate).toISOString(), now)}
+        </span>
       )}
     </div>
   );

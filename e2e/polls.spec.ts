@@ -9,6 +9,7 @@ import {
   openSecondContext,
   addQueueEntry,
   chairDock,
+  chooseChairAction,
   queueSection,
 } from './helpers.js';
 
@@ -29,7 +30,7 @@ function meetingIdOf(page: import('@playwright/test').Page): string {
 
 /** Start a poll with the setup form's defaults, and wait for it to open. */
 async function startDefaultPoll(page: import('@playwright/test').Page) {
-  await page.getByRole('button', { name: 'Create Poll' }).click();
+  await chooseChairAction(page, 'Create Poll');
   await page.getByRole('dialog', { name: 'Create poll' }).getByRole('button', { name: 'Start Poll' }).click();
   await expect(page.getByRole('dialog', { name: 'Active poll' })).toBeVisible();
 }
@@ -480,7 +481,7 @@ test.describe('Polls on phones', () => {
     expect(speaking.y + speaking.height).toBeLessThanOrEqual(sheetTop);
   });
 
-  test('Hide lowers the sheet to a bar above the chair dock, and Vote on the bar raises it', async ({ page }) => {
+  test('Hide lowers the sheet to a bar above the entry buttons, and Vote on the bar raises it', async ({ page }) => {
     const activePoll = page.getByRole('dialog', { name: 'Active poll' });
     await activePoll.getByRole('button', { name: 'Hide' }).click();
     await expect(activePoll).not.toBeVisible();
@@ -489,9 +490,13 @@ test.describe('Polls on phones', () => {
     await expect(pollBar(page).getByRole('button', { name: 'Vote' })).toHaveAccessibleDescription(
       /^Poll \d+:\d\d · 0 voted$/,
     );
+    // Stacked at the foot of the tab: the bar, the entry buttons, then the
+    // chair dock.
     const bar = (await pollBar(page).boundingBox())!;
+    const entries = (await page.getByRole('group', { name: 'Queue entry types' }).boundingBox())!;
     const dock = (await chairDock(page).boundingBox())!;
-    expect(bar.y + bar.height).toBeCloseTo(dock.y, 0);
+    expect(bar.y + bar.height).toBeCloseTo(entries.y, 0);
+    expect(entries.y + entries.height).toBeCloseTo(dock.y, 0);
 
     await pollBar(page).getByRole('button', { name: 'Vote' }).click();
     await expect(activePoll).toBeVisible();

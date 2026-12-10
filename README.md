@@ -58,6 +58,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Preferences** — keyboard shortcuts, notifications, theme, and saved topics, in one modal.
 - **Browser notifications** — opt in to alerts for events such as your turn coming up or a poll starting.
 - **Dark mode** — a full dark palette, following the system setting unless you choose otherwise.
+- **Phone layout** — on a phone, the tabs move to a bar along the bottom, and the queue's entry buttons and the chair dock each fit one row, always in reach.
 - **Sticky navigation** ([bterlson/tcq#23](https://github.com/bterlson/tcq/issues/23)) — the navigation bar stays at the top of the page while you scroll.
 - **Connection status** — the navigation bar says whether you're live, connecting, or disconnected.
 - **Error display** — errors appear as dismissible toasts, or as a full page when a meeting can't load, rather than failing silently.
@@ -88,6 +89,11 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 <figure>
 <figcaption>The speaker queue with chair controls, and a participant's poll request waiting for a chair to approve it.</figcaption>
 <img src="docs/screenshots/queue-chair.png" alt="Queue tab with chair controls">
+</figure>
+
+<figure>
+<figcaption>On a phone, the tabs move to a bar along the bottom, and a chair's entry buttons and dock each take a single row above it.</figcaption>
+<img src="docs/screenshots/queue-phone.png" alt="Queue tab on a phone">
 </figure>
 
 <figure>

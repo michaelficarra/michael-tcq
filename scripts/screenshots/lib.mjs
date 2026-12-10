@@ -38,7 +38,9 @@ export function getUrls() {
  * has loaded `/` or a meeting URL first).
  */
 export async function switchUser(page, username) {
-  const nav = page.getByRole('navigation');
+  // The page's top bar. On a phone, a meeting's bottom tab bar is a second
+  // navigation landmark, holding buttons of its own.
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
   const userMenu = nav.getByRole('combobox');
   // If the form isn't visible (mobile layout, or it auto-collapsed),
   // click the user button to expose it.

@@ -8,7 +8,7 @@
  * Returns a function that puts the previous matchMedia back.
  */
 
-import { PHONE_MEDIA_QUERY } from '../hooks/useSheetSwipe.js';
+import { PHONE_MEDIA_QUERY } from '../hooks/usePhoneLayout.js';
 
 export function matchPhone(matches: boolean): () => void {
   const previous = window.matchMedia;

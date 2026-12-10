@@ -378,22 +378,16 @@ test.describe('Navigation', () => {
   test('the tabs start after the logo when the nav is too narrow for everything', async ({ page }) => {
     await createMeeting(page);
     // A long name widens the user badge, which never shrinks, so the nav
-    // runs out of room even at the narrowest width that shows the meeting
-    // title, and truncates the title to nothing.
+    // runs out of room at the narrowest width that has the tabs in it, and
+    // truncates the title to nothing. Narrower, on a phone, the tabs move to
+    // a bar along the bottom (see phone-layout.spec.ts).
     await switchUser(page, 'a-participant-with-a-long-github-login');
+    await page.setViewportSize({ width: 640, height: 800 });
 
     const nav = page.getByRole('navigation', { name: 'Main navigation' });
-    const logo = nav.getByRole('link', { name: 'TCQ' });
-    const agendaTab = nav.getByRole('tab', { name: 'Agenda' });
-
-    // A phone, where the nav hides the title, and the narrowest width that
-    // shows it.
-    for (const width of [390, 640]) {
-      await page.setViewportSize({ width, height: 800 });
-      const logoBox = (await logo.boundingBox())!;
-      const tabBox = (await agendaTab.boundingBox())!;
-      expect(tabBox.x).toBeGreaterThanOrEqual(logoBox.x + logoBox.width);
-    }
+    const logoBox = (await nav.getByRole('link', { name: 'TCQ' }).boundingBox())!;
+    const tabBox = (await nav.getByRole('tab', { name: 'Agenda' }).boundingBox())!;
+    expect(tabBox.x).toBeGreaterThanOrEqual(logoBox.x + logoBox.width);
   });
 
   test('the Help tab is available on the home page', async ({ page }) => {

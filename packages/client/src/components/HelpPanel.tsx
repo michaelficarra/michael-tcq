@@ -13,11 +13,11 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
   // the stable DOM root is enough to avoid tab-switch mount/unmount races
   // without paying the cost of rendering the full help tree.
   if (hidden) {
-    return <div id="panel-help" role="tabpanel" aria-label="Help" hidden className="p-6 max-w-3xl mx-auto" />;
+    return <div id="panel-help" role="tabpanel" aria-label="Help" hidden className="p-4 sm:p-6 max-w-3xl mx-auto" />;
   }
 
   return (
-    <div id="panel-help" role="tabpanel" aria-label="Help" className="p-6 max-w-3xl mx-auto">
+    <div id="panel-help" role="tabpanel" aria-label="Help" className="p-4 sm:p-6 max-w-3xl mx-auto">
       <h2 className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-4">How to Use TCQ</h2>
 
       <p className="text-stone-600 dark:text-stone-400 mb-6">
@@ -49,8 +49,9 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
 
         <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Inviting People</h4>
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
-          Choose <strong>Share</strong> from the menu (☰) to see the meeting's link, with a button to copy it, a QR
-          code that people in the room can scan with their phones, and the meeting ID.
+          Choose <strong>Share</strong> from the menu (☰), or from <strong>More</strong> on a phone, to see the
+          meeting's link, with a button to copy it, a QR code that people in the room can scan with their phones, and
+          the meeting ID.
         </p>
 
         <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Reading the Agenda</h4>
@@ -66,9 +67,10 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
           they are responding to; and who is up next.
         </p>
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
-          To join the speaker queue, click one of the entry type buttons below the card. You'll be added immediately
-          with a placeholder topic, and the topic field will open for editing so you can type a more specific
-          description. If you change your mind, press <strong>Cancel</strong> or the{' '}
+          To join the speaker queue, click one of the entry type buttons below the card, or, on a phone, along the
+          bottom of the screen. You'll be added immediately with a placeholder topic, and the topic field will open for
+          editing so you can type a more specific description. If you change your mind, press <strong>Cancel</strong> or
+          the{' '}
           <kbd className="bg-stone-100 dark:bg-stone-800 border border-stone-300 dark:border-stone-600 rounded px-1.5 py-0.5 font-mono text-xs">
             Escape
           </kbd>{' '}
@@ -218,9 +220,9 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
             On the home page, click <strong>New meeting</strong>, optionally give the meeting a title (otherwise its ID
             serves as one), then click <strong>Start meeting</strong>. Invite participants with <strong>Share</strong>{' '}
-            in the menu. You'll be the initial chair. Click the title in the navigation bar to rename the meeting at any
-            time. On the <strong>Agenda</strong> tab, click <strong>Manage</strong> beside the chairs to add or remove
-            other chairs (but not yourself).
+            in the menu (☰), or in <strong>More</strong> on a phone. You'll be the initial chair. Click the title in
+            the navigation bar to rename the meeting at any time. On the <strong>Agenda</strong> tab, click{' '}
+            <strong>Manage</strong> beside the chairs to add or remove other chairs (but not yourself).
           </p>
 
           <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Managing the Agenda</h4>
@@ -273,7 +275,8 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
           <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Running the Meeting</h4>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
             Switch to the <strong>Queue</strong> tab to run the meeting. Every chair action is in the dock along the
-            bottom of the tab, which stays in place however long the queue grows:
+            bottom of the tab, which stays in place however long the queue grows. On a phone, the dock is a single row:
+            the main action, and a <strong>⋯</strong> menu holding the rest.
           </p>
           <ol className="text-sm text-stone-600 dark:text-stone-400 ml-4 mb-3 space-y-1 list-decimal">
             <li>
@@ -281,8 +284,8 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
               any, becomes the current speaker; if the item has no presenters, the floor is left open.
             </li>
             <li>
-              As participants enter the queue, click <strong>Next Speaker</strong> to advance through them. Beside it,
-              the dock shows who it will call next. The queue automatically orders entries by priority.
+              As participants enter the queue, click <strong>Next Speaker</strong> to advance through them. With it, the
+              dock shows who it will call next. The queue automatically orders entries by priority.
             </li>
             <li>
               When discussion on an item is complete, click <strong>Next Agenda Item</strong> to move on. A confirmation
@@ -321,7 +324,7 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
 
           <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Copy and Restore Queue</h4>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
-            The <strong>Queue</strong> menu in the dock holds <strong>Copy Queue</strong> and{' '}
+            The dock's <strong>Queue</strong> menu (<strong>⋯</strong> on a phone) holds <strong>Copy Queue</strong> and{' '}
             <strong>Restore Queue</strong>.
           </p>
           <ul className="text-sm text-stone-600 dark:text-stone-400 ml-4 mb-3 space-y-1 list-disc">
@@ -337,8 +340,9 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
 
           <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Closing the Queue</h4>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
-            Use <strong>Close Queue</strong> in the dock's <strong>Queue</strong> menu to prevent participants from
-            adding new entries. The menu's button says whether the queue is open or closed. When the queue is closed:
+            Use <strong>Close Queue</strong> in the dock's <strong>Queue</strong> menu (<strong>⋯</strong> on a phone)
+            to prevent participants from adding new entries. The menu's button shows when the queue is closed. When the
+            queue is closed:
           </p>
           <ul className="text-sm text-stone-600 dark:text-stone-400 ml-4 mb-2 space-y-1 list-disc">
             <li>

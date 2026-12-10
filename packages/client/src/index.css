@@ -420,7 +420,7 @@ abbr {
  * thirds of the screen, so the speaker stays in view above it. It slides up
  * as it opens and down as it closes, in place of the centred dialog's scale.
  * The breakpoint is Tailwind's `sm`, which `PHONE_MEDIA_QUERY` in
- * useSheetSwipe.ts repeats. Unlayered and after `.tcq-dialog`, so it beats
+ * usePhoneLayout.ts repeats. Unlayered and after `.tcq-dialog`, so it beats
  * both that and the box's Tailwind utilities.
  *
  * A swipe down on its handle moves it by `translate` (see useSheetSwipe),
@@ -597,16 +597,18 @@ abbr {
  * animation into/out of the top layer — same `@starting-style` for entry +
  * `allow-discrete` for a layered exit as `.tcq-dialog`.
  *
- * Anchored bottom-right, above the Queue tab's footer (the chair dock and
- * the poll's phone bar) while it is showing (it publishes its height as
- * `--tcq-dock-height`; see QueueFooter); each toast is
- * translated up by `--toast-offset` (set inline from JS-measured heights) to
- * stack the queue.
+ * Anchored bottom-right, above whichever bars run along the bottom of the
+ * screen: the Queue tab's footer (the chair dock and, on a phone, the poll's
+ * bar and the entry buttons) and the phone layout's bottom tab bar. Each
+ * publishes its height while it is showing, as `--tcq-dock-height` and
+ * `--tcq-tab-bar-height` (see usePublishedHeight). Each toast is translated
+ * up by `--toast-offset` (set inline from JS-measured heights) to stack the
+ * queue.
  */
 .tcq-toast {
   position: fixed;
   right: 1rem;
-  bottom: calc(1rem + var(--tcq-dock-height, 0px));
+  bottom: calc(1rem + var(--tcq-dock-height, 0px) + var(--tcq-tab-bar-height, 0px));
 
   /* Closed / exit state — the :popover-open rules transition back to this. */
   opacity: 0;

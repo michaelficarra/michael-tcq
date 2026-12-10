@@ -3,24 +3,27 @@
  *
  * Layout: the TCQ logo and the meeting title on the left, Agenda/Queue/
  * Log/Help tab toggles, then the connection status and the user menu (Log
- * out or dev user-switcher) on the right.
+ * out or dev user-switcher) on the right. On a phone (`compact`) the tabs
+ * and the user menu's ≡ move to the bottom tab bar (`BottomTabBar`), leaving
+ * the logo, the title, the status, and the user's avatar on one row.
  */
 
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { ConnectionStatus } from './ConnectionStatus.js';
 import { UserMenu } from './UserMenu.js';
 import { Logo } from './Logo.js';
 import { MeetingTitle } from './MeetingTitle.js';
-import { ShareMeetingDialog } from './ShareMeetingDialog.js';
 import { useSlidingTabUnderline } from '../hooks/useSlidingTabUnderline.js';
-
-export type Tab = 'agenda' | 'queue' | 'log' | 'help';
+import { TABS, TAB_LABELS, tabLinkClick, type Tab } from '../lib/meetingTabs.js';
 
 interface NavBarProps {
   activeTab: Tab;
   onTabChange: (tab: Tab) => void;
+  /** Opens the meeting's Share dialog, offered in the menu. Omitted until the meeting loads. */
+  onShare?: () => void;
+  /** Lay the bar out for a phone, leaving the tabs and the ≡ menu to the bottom tab bar. */
+  compact?: boolean;
 }
 
 /** Shared tab button styling. */
@@ -56,14 +59,7 @@ function TabButton({
           ? 'text-stone-900 dark:text-stone-100'
           : 'text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100'
       }`}
-      onClick={(e) => {
-        // Let modifier-clicks (Ctrl/Cmd/Shift/Alt) fall through to the browser
-        // so they open in a new tab/window. Middle-click fires `auxclick`, not
-        // `click`, so it's already handled natively.
-        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        e.preventDefault();
-        onTabChange(tab);
-      }}
+      onClick={tabLinkClick(tab, onTabChange)}
     >
       {/*
         The active tab's teal underline is drawn by the single sliding indicator in NavBar
@@ -84,10 +80,39 @@ function TabButton({
   );
 }
 
-export function NavBar({ activeTab, onTabChange }: NavBarProps) {
+/**
+ * The tab toggles, with a teal underline that slides between them. A
+ * component of its own so that the underline, which is measured as the
+ * tablist mounts, is placed again when the window widens from a phone's and
+ * the tablist returns.
+ */
+function NavTabs({ activeTab, onTabChange }: Pick<NavBarProps, 'activeTab' | 'onTabChange'>) {
   const { tablistRef, registerTab, indicator } = useSlidingTabUnderline(activeTab);
+  return (
+    <div
+      ref={tablistRef}
+      className="relative flex shrink-0 items-stretch gap-4"
+      role="tablist"
+      aria-label="Meeting views"
+    >
+      {TABS.map((tab) => (
+        <TabButton
+          key={tab}
+          tab={tab}
+          activeTab={activeTab}
+          onTabChange={onTabChange}
+          label={TAB_LABELS[tab]}
+          onSpanRef={registerTab(tab)}
+        />
+      ))}
+      {/* Decorative sliding underline tracking the active tab. */}
+      {indicator}
+    </div>
+  );
+}
+
+export function NavBar({ activeTab, onTabChange, onShare, compact = false }: NavBarProps) {
   const { meeting, connected, activeConnections } = useMeetingState();
-  const [sharing, setSharing] = useState(false);
 
   return (
     <nav
@@ -100,10 +125,8 @@ export function NavBar({ activeTab, onTabChange }: NavBarProps) {
           title's `minmax(0,auto)` column says exactly that. Were this box a
           flex row, it could either shrink past the logo, leaving the logo
           under the tabs, or not shrink below the title's full width at all,
-          so the title would never truncate. The title is hidden below `sm`,
-          but its empty column would still get a gap, so the gap starts at
-          `sm`. */}
-      <div className="grid grid-cols-[auto_minmax(0,auto)] items-center sm:gap-3">
+          so the title would never truncate. */}
+      <div className="grid grid-cols-[auto_minmax(0,auto)] items-center gap-2 sm:gap-3">
         {/* As with the tabs, the logo draws the link's focus ring, which the
             nav would otherwise clip. */}
         <Link to="/" className="group flex items-center py-3 focus-visible:outline-none">
@@ -112,49 +135,22 @@ export function NavBar({ activeTab, onTabChange }: NavBarProps) {
         <MeetingTitle />
       </div>
 
-      {/* Tab toggles — active tab has a teal underline that slides between tabs */}
-      <div
-        ref={tablistRef}
-        className="relative flex shrink-0 items-stretch gap-4"
-        role="tablist"
-        aria-label="Meeting views"
-      >
-        {(['agenda', 'queue', 'log', 'help'] as const).map((tab) => (
-          <TabButton
-            key={tab}
-            tab={tab}
-            activeTab={activeTab}
-            onTabChange={onTabChange}
-            label={tab.charAt(0).toUpperCase() + tab.slice(1)}
-            onSpanRef={registerTab(tab)}
-          />
-        ))}
-        {/* Decorative sliding underline tracking the active tab. */}
-        {indicator}
-      </div>
+      {!compact && <NavTabs activeTab={activeTab} onTabChange={onTabChange} />}
 
       {/* Spacer */}
       <div className="flex-1" />
 
       {/* A span, not a button: the e2e and screenshot `switchUser` helpers
-          click the last nav button with text, which must stay the user badge. */}
+          click this nav's last button with text, which must stay the user
+          badge. */}
       <div className="shrink-0 flex items-center">
         <ConnectionStatus connected={connected} activeConnections={activeConnections} connecting={meeting === null} />
       </div>
 
-      {/* User menu: Log out in real OAuth, user-switcher in dev mode. Share
-          appears once there is a meeting to share. */}
+      {/* User menu: Log out in real OAuth, user-switcher in dev mode. */}
       <div className="shrink-0 flex items-stretch">
-        <UserMenu onShare={meeting ? () => setSharing(true) : undefined} />
+        <UserMenu onShare={onShare} compact={compact} />
       </div>
-      {meeting && (
-        <ShareMeetingDialog
-          open={sharing}
-          meetingId={meeting.id}
-          title={meeting.title}
-          onClose={() => setSharing(false)}
-        />
-      )}
     </nav>
   );
 }

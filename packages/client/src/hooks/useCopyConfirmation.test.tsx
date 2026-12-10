@@ -88,6 +88,40 @@ describe('useCopyConfirmation', () => {
     expect(confirmation).toHaveAttribute('data-placement', 'below');
   });
 
+  it('moves inside the window when, centred on an anchor at its edge, it would overhang it', async () => {
+    render(<VanishingCopy />);
+    // An anchor flush with the right edge of jsdom's 1024px window, as the
+    // phone layout's chair dock ⋯ is, and a 70px confirmation centred on it.
+    const anchor = { top: 200, left: 990, width: 30, height: 20, bottom: 220, right: 1020, x: 990, y: 200 };
+    vi.spyOn(screen.getByText('Anchor'), 'getBoundingClientRect').mockReturnValue({
+      ...anchor,
+      toJSON: () => anchor,
+    });
+    const box = { top: 170, left: 970, width: 70, height: 24, bottom: 194, right: 1040, x: 970, y: 170 };
+    const measure = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      ...box,
+      toJSON: () => box,
+    });
+
+    try {
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+      });
+      // 1040 - (1024 - 8): it keeps 8px clear of the edge.
+      expect(screen.getByRole('status').style.translate).toBe('-24px');
+    } finally {
+      measure.mockRestore();
+    }
+  });
+
+  it('stays centred on an anchor away from the window’s edges', async () => {
+    render(<VanishingCopy />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    });
+    expect(screen.getByRole('status').style.translate).toBe('');
+  });
+
   /** A copy button inside a scroll container, beside a text field. */
   function CopyInScroller() {
     const buttonRef = useRef<HTMLButtonElement>(null);
