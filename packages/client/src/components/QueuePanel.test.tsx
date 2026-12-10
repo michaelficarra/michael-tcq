@@ -2107,13 +2107,6 @@ describe('QueuePanel +1s on EOM entries', () => {
     expect(screen.getByRole('button', { name: '+1 entry: Support q1' })).toBeEnabled();
   });
 
-  it("hides the +1 button in presentation mode until someone has +1'd", () => {
-    renderQueue(meetingWith([eomEntry('q1'), eomEntry('q2', ['carol'])]), chairUser);
-
-    expect(screen.getByRole('button', { name: '+1 entry: Support q1' }).closest('.presentation-hidden')).not.toBeNull();
-    expect(screen.getByRole('button', { name: '+1 entry: Support q2' }).closest('.presentation-hidden')).toBeNull();
-  });
-
   it("shows the current speaker's +1s, without a +1 button", () => {
     const entry = eomEntry('s1', ['carol']);
     renderQueue(
@@ -2215,11 +2208,6 @@ describe('QueuePanel chair dock', () => {
     expect(
       within(screen.getByRole('region', { name: 'Speaker Queue' })).queryByRole('button', { name: /Queue$/ }),
     ).toBeNull();
-  });
-
-  it('is hidden in presentation mode', () => {
-    renderQueue(chairMeeting(), chairUser);
-    expect(dock().closest('.presentation-hidden')).not.toBeNull();
   });
 
   it('offers Start Meeting before the meeting starts, and no agenda action once it has concluded', () => {

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
 import {
   createMeeting,
   goToAgendaTab,
@@ -14,7 +14,8 @@ import { installFullscreenMock, triggerFullscreenExit } from './mocks.js';
 /**
  * Presentation mode (`f` shortcut) hides the navigation bar and every
  * `.presentation-hidden` chrome element while leaving meeting content
- * visible. The implementation enters/exits the browser's fullscreen API,
+ * visible, and lays the Queue tab out for a projector: the now card and
+ * the head of the queue, with no controls. The implementation enters/exits the browser's fullscreen API,
  * which is unreliable to drive across the three Playwright engines, so we
  * stub the API and synthesise the change event from `mocks.installFullscreenMock`.
  */
@@ -37,14 +38,13 @@ test.describe('Presentation Mode', () => {
 
     await page.locator('body').press('f');
 
-    // In presentation mode the NavBar is not rendered.
+    // In presentation mode the NavBar is not rendered, and nor are the
+    // Queue tab's controls: the chair dock, with every chair action (Next
+    // Speaker, Next Agenda Item / Conclude meeting, …), and the entry-type
+    // buttons.
     await expect(page.getByLabel('Open menu')).not.toBeVisible();
-    // The chair dock, with every chair action (Next Speaker, Next Agenda
-    // Item / Conclude meeting, …), is `presentation-hidden`.
     await expect(chairDock(page)).not.toBeVisible();
     await expect(page.getByRole('button', { name: /^(Next Agenda Item|Conclude meeting)$/ })).not.toBeVisible();
-    // Queue entry-type buttons are inside `<SpeakerControls>` which is also
-    // `presentation-hidden`.
     await expect(page.getByRole('button', { name: 'New Topic', exact: true })).not.toBeVisible();
   });
 
@@ -100,6 +100,105 @@ test.describe('Presentation Mode', () => {
     await expect(queue.locator('[data-queue-group]')).toHaveText('New Topics · 1');
     await expect(queue.locator('[data-queue-group]')).toBeVisible();
     await expect(queue.getByRole('button', { name: 'Actions for: A speaker topic' })).not.toBeVisible();
+  });
+
+  test.describe('on a 4:3 screen, where 5 entries fit below the now card', () => {
+    test.use({ viewport: { width: 1024, height: 768 } });
+
+    test('shows the next five entries, and how many more wait', async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addAgendaItem(page, 'Item', 'admin');
+      await startMeeting(page);
+      for (let i = 1; i <= 7; i++) {
+        await addQueueEntry(page, 'New Topic', `Topic ${i}`);
+      }
+
+      await page.locator('body').press('f');
+
+      const queue = page.getByRole('list', { name: 'Queued speakers' });
+      await expect(queue.getByRole('listitem')).toHaveCount(5);
+      await expect(queue.getByText('Topic 5')).toBeVisible();
+      await expect(queue.getByText('Topic 6')).toHaveCount(0);
+      // The header counts the whole group, not just the entries shown.
+      await expect(queue.locator('[data-queue-group]')).toHaveText('New Topics · 7');
+      await expect(page.getByText('+ 2 more')).toBeVisible();
+    });
+  });
+
+  test('shows only the entries that fit whole, and counts the rest', async ({ page }) => {
+    // On the default 16:9 viewport, fewer than 5 entries fit below the now card.
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    await addAgendaItem(page, 'Item', 'admin');
+    await startMeeting(page);
+    for (let i = 1; i <= 7; i++) {
+      await addQueueEntry(page, 'New Topic', `Topic ${i}`);
+    }
+
+    await page.locator('body').press('f');
+
+    const queue = page.getByRole('list', { name: 'Queued speakers' });
+    const rows = queue.getByRole('listitem');
+    await expect(rows.first()).toBeVisible();
+    const shown = await rows.count();
+    expect(shown).toBeGreaterThan(0);
+    expect(shown).toBeLessThan(5);
+    await expect(page.getByText(`+ ${7 - shown} more`)).toBeVisible();
+
+    const listBox = (await queue.boundingBox())!;
+    for (const row of await rows.all()) {
+      const rowBox = (await row.boundingBox())!;
+      expect(rowBox.y + rowBox.height).toBeLessThanOrEqual(listBox.y + listBox.height + 0.5);
+    }
+  });
+
+  test('draws a running poll as large as the rest of the tab', async ({ page }) => {
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    await addAgendaItem(page, 'Item', 'admin');
+    await startMeeting(page);
+    await page.getByRole('button', { name: 'Create Poll' }).click();
+    await page.getByRole('dialog', { name: 'Create poll' }).getByRole('button', { name: 'Start Poll' }).click();
+    const poll = page.getByRole('dialog', { name: 'Active poll' });
+    await expect(poll).toBeVisible();
+    // Layout widths, which the dialog's scaling entrance doesn't affect.
+    const width = () => poll.evaluate((dialog: HTMLElement) => dialog.offsetWidth);
+    const usualWidth = await width();
+
+    // Shortcuts wait while a dialog is open, so the poll is hidden to start
+    // presenting, then brought back from its pill.
+    await poll.getByRole('button', { name: 'Hide' }).click();
+    await expect(poll).toBeHidden();
+    await page.locator('body').press('f');
+    await expect(page.getByLabel('Open menu')).not.toBeVisible();
+    await page.getByRole('region', { name: 'Agenda Item' }).getByRole('button', { name: 'Vote' }).click();
+    await expect(poll).toBeVisible();
+    expect(await width()).toBeGreaterThan(usualWidth);
+  });
+
+  test('the connection status sits below the content rather than on it', async ({ page }) => {
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    await addAgendaItem(page, 'Item', 'admin');
+    await startMeeting(page);
+    await addQueueEntry(page, 'New Topic', 'A speaker topic');
+
+    await page.locator('body').press('f');
+
+    const status = page.getByRole('status').filter({ hasText: /^Live$/ });
+    const below = async (content: Locator) => {
+      const [statusBox, contentBox] = await Promise.all([status.boundingBox(), content.boundingBox()]);
+      expect(statusBox!.y).toBeGreaterThanOrEqual(contentBox!.y + contentBox!.height);
+    };
+    await expect(status).toBeVisible();
+    await below(page.getByRole('list', { name: 'Queued speakers' }));
+
+    // Elsewhere it sits in a strip of its own below the tab.
+    await page.locator('body').press('1');
+    await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toBeVisible();
+    await expect(status).toBeVisible();
+    await below(page.locator('main'));
   });
 
   test('timers remain visible in presentation mode', async ({ page }) => {

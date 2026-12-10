@@ -22,6 +22,11 @@
  *   chair dock, which previews the same person beside Next Speaker, is
  *   hidden in presentation mode.
  *
+ * Presentation mode draws the card as it is, scaled up with the rest of the
+ * tab on the presentation stage (see `.tcq-stage` in index.css), but without
+ * Request Poll. Its avatars are sized on the spacing scale, as the stage
+ * scales that but not lengths in pixels.
+ *
  * Each part is a region labelled by its own heading, so assistive technology
  * (and the tests) find "Agenda Item", "Speaking", "Topic", and "Up Next".
  * The agenda strip's heading is visually hidden, as the item's name heads it.
@@ -32,6 +37,7 @@ import { formatShortDuration, isAgendaItem, roundToMinutes, userDisplayName, use
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { useNow } from '../lib/secondClock.js';
+import { spacing } from '../lib/spacing.js';
 import { formatDeadline } from '../lib/timeFormat.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { CountUpTimer } from './CountUpTimer.js';
@@ -122,7 +128,7 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
               {agendaItem.presenterIds.length > 0 && (
                 <div className="flex flex-wrap items-center gap-x-3 text-sm text-stone-600 dark:text-stone-300">
                   {agendaItem.presenterIds.map((pid) => (
-                    <UserBadge key={pid} user={users[pid]} size={18} />
+                    <UserBadge key={pid} user={users[pid]} size={spacing(4.5)} />
                   ))}
                 </div>
               )}
@@ -167,7 +173,7 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
           {speaker ? (
             <>
               <div className="flex items-start gap-3">
-                <UserAvatar user={users[speaker.userId]} size={48} />
+                <UserAvatar user={users[speaker.userId]} size={spacing(12)} />
                 <div className="min-w-0 flex-1">
                   <h2 id="speaking-heading" className={LABEL_CLASSES}>
                     Speaking
@@ -175,6 +181,7 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <UserName
                       user={users[speaker.userId]}
+                      markSize={spacing(5)}
                       className="text-lg font-semibold text-stone-900 dark:text-stone-50"
                       organisationClassName="text-base font-normal"
                     />
@@ -191,7 +198,14 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
                       </span>
                     )}
                     {speaker.type !== 'topic' && <EntryTypeChip type={speaker.type} />}
-                    {speaker.eom && <EomSupport supporters={speaker.supporters} users={users} viewerKey={viewerKey} />}
+                    {speaker.eom && (
+                      <EomSupport
+                        supporters={speaker.supporters}
+                        users={users}
+                        viewerKey={viewerKey}
+                        avatarSize={spacing(4.5)}
+                      />
+                    )}
                   </div>
                 </div>
                 {speakerStartTime && (
@@ -229,7 +243,7 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
               Topic
             </h2>
             <span className="flex min-w-0 flex-1 items-center gap-1.5">
-              <UserAvatar user={users[topic.userId]} size={18} />
+              <UserAvatar user={users[topic.userId]} size={spacing(4.5)} />
               {/* On phones the avatar stands in for the name, which stays
                   available to screen readers. */}
               <span
@@ -246,7 +260,13 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
                 <InlineMarkdown>{topic.topic}</InlineMarkdown>
               </span>
               {topic.eom && (
-                <EomSupport supporters={topic.supporters} users={users} viewerKey={viewerKey} className="shrink-0" />
+                <EomSupport
+                  supporters={topic.supporters}
+                  users={users}
+                  viewerKey={viewerKey}
+                  avatarSize={spacing(4.5)}
+                  className="shrink-0"
+                />
               )}
             </span>
             {topicStartTime && (
@@ -268,7 +288,7 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
         {head ? (
           <>
             <EntryTypeChip type={head.type} />
-            <UserBadge user={users[head.userId]} size={18} />
+            <UserBadge user={users[head.userId]} size={spacing(4.5)} />
           </>
         ) : (
           <span className="text-stone-500 dark:text-stone-400">Nobody in the queue</span>

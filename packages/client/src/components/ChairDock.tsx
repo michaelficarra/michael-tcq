@@ -111,7 +111,7 @@ export function ChairDock({
   return (
     <section
       aria-label="Chair controls"
-      className="presentation-hidden border-t border-stone-200 bg-white
+      className="border-t border-stone-200 bg-white
                  shadow-[0_-4px_6px_-2px_rgb(0_0_0/0.06)] dark:border-stone-700 dark:bg-stone-900"
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-6 py-2.5">

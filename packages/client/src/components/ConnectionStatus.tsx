@@ -3,7 +3,7 @@
  * "Connecting…", after a coloured dot. The word, not the colour, carries the
  * meaning, so it reads the same to colour-blind and screen-reader users.
  *
- * Shown in the nav, and in the bottom-left corner during presentation mode,
+ * Shown in the nav, and in the bottom-right corner during presentation mode,
  * where the nav is hidden. While connected, the tooltip and a screen-reader
  * suffix give the number of active connections to the meeting. Only the word
  * is a live region, so a lost connection is announced but people joining

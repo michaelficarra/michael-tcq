@@ -90,11 +90,7 @@ export function SpeakerControls({ onAddEntry, onSavedTopic }: SpeakerControlsPro
 
   return (
     <div>
-      <div
-        className="flex flex-wrap items-center gap-2 mb-3 presentation-hidden"
-        role="group"
-        aria-label="Queue entry types"
-      >
+      <div className="flex flex-wrap items-center gap-2 mb-3" role="group" aria-label="Queue entry types">
         <EntryTypeButton type="topic" block={block('topic')} onAdd={onAddEntry} />
         <EntryTypeButton
           type="reply"

@@ -85,8 +85,7 @@ export function QueueEntryMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         className="shrink-0 rounded p-1 text-stone-500 dark:text-stone-400 transition-colors cursor-pointer
-                   hover:bg-stone-200/70 hover:text-stone-800 dark:hover:bg-stone-700 dark:hover:text-stone-100
-                   presentation-hidden"
+                   hover:bg-stone-200/70 hover:text-stone-800 dark:hover:bg-stone-700 dark:hover:text-stone-100"
       >
         <EllipsisHorizontalIcon className="h-5 w-5" />
       </button>

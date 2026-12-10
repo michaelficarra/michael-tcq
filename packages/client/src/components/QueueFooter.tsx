@@ -8,8 +8,8 @@
  * for as long as it is mounted, which the toasts, fixed to the bottom of the
  * viewport, read to sit above it rather than on it. It is measured rather
  * than fixed because the dock wraps onto more rows on narrow screens, the
- * bar shows only on phones while a poll runs, and presentation mode hides
- * the dock. It is a component of its own so that it measures afresh each
+ * bar shows only on phones while a poll runs, and presentation mode leaves
+ * the dock out. It is a component of its own so that it measures afresh each
  * time QueuePanel mounts it, which it does whenever the Queue tab is shown.
  */
 
