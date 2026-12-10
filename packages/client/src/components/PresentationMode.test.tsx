@@ -352,7 +352,7 @@ describe('Presentation mode', () => {
           multiSelect: true,
         },
       });
-      renderInPresentationMode(wrapWithProviders(<PollReactions />, meeting));
+      renderInPresentationMode(wrapWithProviders(<PollReactions onHide={() => {}} />, meeting));
 
       // Reaction buttons should be visible
       expect(screen.getByLabelText(/positive/i)).toBeInTheDocument();
@@ -373,7 +373,7 @@ describe('Presentation mode', () => {
           multiSelect: true,
         },
       });
-      renderInPresentationMode(wrapWithProviders(<PollReactions />, meeting, chairUser));
+      renderInPresentationMode(wrapWithProviders(<PollReactions onHide={() => {}} />, meeting, chairUser));
 
       expect(screen.getByText('Copy Results')).toBeInTheDocument();
       expect(screen.getByText('Stop Poll')).toBeInTheDocument();

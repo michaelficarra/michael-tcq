@@ -152,6 +152,12 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
           options or only one. Hover over an option to see who chose it.
         </p>
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
+          To follow the speaker and the queue while a poll runs, click <strong>Hide</strong>. Click{' '}
+          <strong>Vote</strong> at the end of the current agenda item&rsquo;s line to bring the poll back. On a phone,
+          the poll rises from the bottom of the screen: swipe it down to hide it, and tap or swipe up the bar along the
+          bottom to bring it back.
+        </p>
+        <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
           You can also propose a poll: click <strong>Request Poll</strong> beside the current agenda item, set up the
           topic and options, and submit. Only you and the chairs can see your request. A chair reviews it, may edit it,
           and either starts it or dismisses it. Click your request, listed below the card at the top of the Queue tab,
@@ -370,7 +376,9 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
               whether participants may select multiple options or only one.
             </li>
             <li>
-              Click <strong>Start Poll</strong>. All participants see the poll's options and can respond.
+              Click <strong>Start Poll</strong>. All participants see the poll's options and can respond. To call
+              speakers while it runs, click <strong>Hide</strong>; <strong>Vote</strong>, beside the agenda item, brings
+              it back.
             </li>
             <li>
               Click <strong>Copy Results</strong> to copy a summary to your clipboard; a brief confirmation appears

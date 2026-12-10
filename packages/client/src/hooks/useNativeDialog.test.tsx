@@ -1,14 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
-import { useNativeDialog, type UseNativeDialogOptions } from './useNativeDialog.js';
+import { useNativeDialog } from './useNativeDialog.js';
 
 /**
  * Renders an always-mounted <dialog> driven by the hook, mirroring how real
  * modals use it. Relies on the jsdom showModal/close stub in src/test/setup.ts
  * (jsdom implements neither natively).
  */
-function Harness({ open, onClose, options }: { open: boolean; onClose: () => void; options?: UseNativeDialogOptions }) {
-  const { dialogRef, renderContents } = useNativeDialog(open, onClose, options);
+function Harness({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { dialogRef, renderContents } = useNativeDialog(open, onClose);
   return (
     <dialog ref={dialogRef} aria-label="Test">
       {renderContents && <p>contents</p>}
@@ -53,23 +53,8 @@ describe('useNativeDialog', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('enables declarative light dismiss with closedby="any" for dismissable dialogs', () => {
+  it('enables declarative light dismiss with closedby="any"', () => {
     render(<Harness open onClose={vi.fn()} />);
     expect(screen.getByRole('dialog', { name: 'Test' })).toHaveAttribute('closedby', 'any');
-  });
-
-  it('blocks Esc close requests when not dismissable', () => {
-    const onClose = vi.fn();
-    render(<Harness open onClose={onClose} options={{ dismissable: false }} />);
-    const dialog = screen.getByRole('dialog', { name: 'Test' });
-
-    // A non-dismissable dialog declares closedby="none" and prevents the
-    // Escape keydown's default action (the cross-browser close-request block).
-    expect(dialog).toHaveAttribute('closedby', 'none');
-    const esc = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true });
-    act(() => {
-      dialog.dispatchEvent(esc);
-    });
-    expect(esc.defaultPrevented).toBe(true);
   });
 });

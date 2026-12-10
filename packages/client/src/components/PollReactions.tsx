@@ -1,13 +1,21 @@
 /**
- * The running poll, the content of the active-poll modal.
+ * The running poll, the content of the active-poll dialog: a dialog centred
+ * over the Queue tab on wider screens, and a sheet risen from the bottom edge
+ * on phones (see `.tcq-sheet` in index.css).
  *
- * The poll's topic, if it has one, heads it. Below that are how long the
- * poll has been open and how many people have voted, with the chair's Copy
- * Results and Stop Poll at the end of the line, where they stay in reach
- * however many options the poll has. Then each option is a row: its emoji
- * and label, a bar for its count, and the count. The bars are scaled to the
- * leading option (see `PollResultBar`), so they don't show how much of the
- * room voted; the voter count does.
+ * The poll's topic heads it ("Poll" if it has none), beside **Hide**, which
+ * puts the poll away for this viewer until they bring it back with the Vote
+ * in `PollPill` or `PollBar`. Hide comes first in the dialog, so it is what
+ * opening the dialog focuses: a focus ring on an option would look like a
+ * vote already cast. On phones a grab handle tops the sheet, and a swipe down
+ * on the handle or the heading hides the poll too.
+ *
+ * Below are how long the poll has been open and how many people have voted,
+ * with the chair's Copy Results and Stop Poll at the end of the line, where
+ * they stay in reach however many options the poll has. Then each option is
+ * a row: its emoji and label, a bar for its count, and the count. The bars
+ * are scaled to the leading option (see `PollResultBar`), so they don't show
+ * how much of the room voted; the voter count does.
  *
  * Clicking a row toggles the user's reaction to that option, and the rows
  * the user has chosen are highlighted and ticked. Hovering a row shows the
@@ -17,10 +25,14 @@
 import { userKey, type UserKey } from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
+import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
+import { countVoters } from '../lib/poll.js';
 import { CountUpTimer } from './CountUpTimer.js';
 import { CopyButton } from './CopyButton.js';
+import { MinusIcon } from './icons.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { LocalisedText } from './LocalisedText.js';
+import { SheetHandle } from './PollSummary.js';
 import { PollResultBar } from './PollResultBar.js';
 import { localiseDateTimes } from '../lib/zonedDateTime.js';
 
@@ -28,10 +40,18 @@ const SELECTED_ROW = 'border-teal-400 dark:border-teal-600 bg-teal-50 dark:bg-te
 const UNSELECTED_ROW =
   'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-50 dark:hover:bg-stone-800';
 
-export function PollReactions() {
+interface PollReactionsProps {
+  /** Hide the poll from this viewer. */
+  onHide: () => void;
+}
+
+export function PollReactions({ onHide }: PollReactionsProps) {
   const { meeting, user } = useMeetingState();
   const isChair = useIsChair();
   const socket = useSocket();
+  // The sheet follows the swipe down, and stays where it is let go as it
+  // closes, rather than jumping back first.
+  const swipe = useSheetSwipe({ direction: 'down', onSwipe: onHide, follow: (header) => header.closest('dialog') });
 
   if (!meeting || !meeting.poll || meeting.poll.options.length === 0) {
     return null;
@@ -46,7 +66,6 @@ export function PollReactions() {
   }
   const countOf = (optionId: string) => reactorsByOption.get(optionId)?.length ?? 0;
   const mostVotes = Math.max(0, ...poll.options.map((option) => countOf(option.id)));
-  const voters = new Set(poll.reactions.map((reaction) => reaction.userId)).size;
 
   /** Toggle a reaction for the current user on the given option. */
   function handleReact(optionId: string) {
@@ -68,20 +87,32 @@ export function PollReactions() {
 
   return (
     <div>
-      {poll.topic && (
-        <h2 className="text-lg font-semibold text-stone-800 dark:text-stone-200">
-          <InlineMarkdown>{poll.topic}</InlineMarkdown>
-        </h2>
-      )}
+      {/* The sheet's top, which a swipe down lowers on phones. */}
+      <div {...swipe} className="max-sm:touch-none max-sm:select-none">
+        <SheetHandle className="mb-3 sm:hidden" />
+        <div className="flex items-start gap-3">
+          <h2 className="min-w-0 flex-1 text-lg font-semibold text-stone-800 dark:text-stone-200">
+            {poll.topic ? <InlineMarkdown>{poll.topic}</InlineMarkdown> : 'Poll'}
+          </h2>
+          <button
+            type="button"
+            onClick={onHide}
+            className="mt-0.5 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-stone-300 px-2 py-0.5
+                       text-sm text-stone-600 transition-colors hover:bg-stone-100 dark:border-stone-600 dark:text-stone-300
+                       dark:hover:bg-stone-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500
+                       focus-visible:ring-offset-2 dark:focus-visible:ring-offset-stone-900"
+          >
+            <MinusIcon className="h-4 w-4" />
+            Hide
+          </button>
+        </div>
+      </div>
 
       <div className="mt-1 mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
         <p className="text-sm text-stone-600 dark:text-stone-300">
           {/* An empty className drops the timer's own size and colour, so it
               matches the voter count beside it. */}
-          <CountUpTimer since={poll.startTime} className="" /> ·{' '}
-          <span>
-            {voters} voter{voters !== 1 ? 's' : ''}
-          </span>
+          <CountUpTimer since={poll.startTime} className="" /> · <span>{countVoters(poll)} voted</span>
         </p>
         {isChair && (
           <div className="ml-auto flex gap-2">
@@ -126,8 +157,9 @@ export function PollReactions() {
               title={names || label}
               aria-label={`${label}: ${count}`}
               aria-pressed={isSelected}
+              // At least 44px tall on phones, to suit a thumb.
               className={`col-span-full grid grid-cols-subgrid items-center rounded-lg border px-3 py-2 text-left text-sm
-                          transition-colors cursor-pointer ${isSelected ? SELECTED_ROW : UNSELECTED_ROW}`}
+                          transition-colors cursor-pointer max-sm:min-h-11 ${isSelected ? SELECTED_ROW : UNSELECTED_ROW}`}
             >
               <span className="flex gap-2 text-stone-800 dark:text-stone-100">
                 <span className="shrink-0">{option.emoji}</span>

@@ -10,11 +10,8 @@
  *    Esc / back-gesture dismissal for free;
  *  - bridges every platform-driven close (Esc, back gesture, light dismiss, the
  *    Safari fallback) back into React via `onClose`;
- *  - for dismissable dialogs, enables light dismiss with `closedby="any"` plus a
- *    JS outside-click fallback for browsers that lack it (notably Safari);
- *  - for non-dismissable dialogs (`{ dismissable: false }` — e.g. the
- *    server-driven active-poll modal), blocks Esc/back close requests so the
- *    dialog only closes when `open` flips false;
+ *  - enables light dismiss with `closedby="any"` plus a JS outside-click
+ *    fallback for browsers that lack it (notably Safari);
  *  - gates the dialog's *contents* behind `renderContents`, which stays true
  *    through the exit transition and then drops to false. A dismissed modal
  *    must contribute no form controls to the DOM: Playwright's
@@ -42,14 +39,6 @@ export function dialogAutoFocus(el: HTMLElement | null): void {
   el?.setAttribute('autofocus', '');
 }
 
-export interface UseNativeDialogOptions {
-  /**
-   * When false, the dialog can't be dismissed by Esc, the back gesture, or a
-   * click outside — it closes only when `open` becomes false. Defaults to true.
-   */
-  dismissable?: boolean;
-}
-
 export interface UseNativeDialog {
   /** Attach to the `<dialog>` element's `ref`. */
   dialogRef: RefCallback<HTMLDialogElement>;
@@ -60,13 +49,7 @@ export interface UseNativeDialog {
   renderContents: boolean;
 }
 
-export function useNativeDialog(
-  open: boolean,
-  onClose: () => void,
-  options: UseNativeDialogOptions = {},
-): UseNativeDialog {
-  const { dismissable = true } = options;
-
+export function useNativeDialog(open: boolean, onClose: () => void): UseNativeDialog {
   // Track the <dialog> node as state (set by a callback ref) rather than a
   // plain ref, so the effects below re-run when the element actually mounts.
   // The element can mount *after* the hook first runs — e.g. a dialog inside a
@@ -130,49 +113,35 @@ export function useNativeDialog(
     if (!dialog) return;
     const cleanups: Array<() => void> = [];
 
-    if (dismissable) {
-      // Every platform-driven close (Esc, back gesture, light dismiss, and the
-      // fallback below) surfaces as a `close` event — funnel them back into the
-      // caller's source of truth.
-      const onCloseEvent = () => onCloseRef.current();
-      dialog.addEventListener('close', onCloseEvent);
-      cleanups.push(() => dialog.removeEventListener('close', onCloseEvent));
+    // Every platform-driven close (Esc, back gesture, light dismiss, and the
+    // fallback below) surfaces as a `close` event — funnel them back into the
+    // caller's source of truth.
+    const onCloseEvent = () => onCloseRef.current();
+    dialog.addEventListener('close', onCloseEvent);
+    cleanups.push(() => dialog.removeEventListener('close', onCloseEvent));
 
-      // `closedby="any"` = light dismiss + close requests. Set imperatively
-      // because React's typings don't yet know the attribute.
-      dialog.setAttribute('closedby', 'any');
+    // `closedby="any"` = light dismiss + close requests. Set imperatively
+    // because React's typings don't yet know the attribute.
+    dialog.setAttribute('closedby', 'any');
 
-      // Fallback light dismiss for browsers lacking `closedby` (e.g. Safari): a
-      // click whose coordinates fall on the backdrop — the dialog itself is the
-      // target and the point is outside its content box — closes it.
-      const supportsClosedBy = 'closedBy' in HTMLDialogElement.prototype;
-      if (!supportsClosedBy) {
-        const onClick = (e: MouseEvent) => {
-          if (e.target !== dialog) return;
-          const r = dialog.getBoundingClientRect();
-          const inside =
-            r.top <= e.clientY && e.clientY <= r.top + r.height && r.left <= e.clientX && e.clientX <= r.left + r.width;
-          if (!inside) dialog.close();
-        };
-        dialog.addEventListener('click', onClick);
-        cleanups.push(() => dialog.removeEventListener('click', onClick));
-      }
-    } else {
-      // Non-dismissable: the dialog closes only when `open` flips false on its
-      // own. `closedby="none"` refuses close requests — Esc and the back
-      // gesture — where supported (Chromium, Firefox); preventing the Escape
-      // keydown's default action covers browsers that lack `closedby` (notably
-      // Safari). Together they keep the modal up across all three engines.
-      dialog.setAttribute('closedby', 'none');
-      const onKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') e.preventDefault();
+    // Fallback light dismiss for browsers lacking `closedby` (e.g. Safari): a
+    // click whose coordinates fall on the backdrop — the dialog itself is the
+    // target and the point is outside its content box — closes it.
+    const supportsClosedBy = 'closedBy' in HTMLDialogElement.prototype;
+    if (!supportsClosedBy) {
+      const onClick = (e: MouseEvent) => {
+        if (e.target !== dialog) return;
+        const r = dialog.getBoundingClientRect();
+        const inside =
+          r.top <= e.clientY && e.clientY <= r.top + r.height && r.left <= e.clientX && e.clientX <= r.left + r.width;
+        if (!inside) dialog.close();
       };
-      dialog.addEventListener('keydown', onKeyDown);
-      cleanups.push(() => dialog.removeEventListener('keydown', onKeyDown));
+      dialog.addEventListener('click', onClick);
+      cleanups.push(() => dialog.removeEventListener('click', onClick));
     }
 
     return () => cleanups.forEach((fn) => fn());
-  }, [dismissable, dialog]);
+  }, [dialog]);
 
   return { dialogRef, renderContents };
 }

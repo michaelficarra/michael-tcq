@@ -27,6 +27,34 @@ function meetingIdOf(page: import('@playwright/test').Page): string {
   return decodeURIComponent(new URL(page.url()).pathname.split('/meeting/')[1]);
 }
 
+/** Start a poll with the setup form's defaults, and wait for it to open. */
+async function startDefaultPoll(page: import('@playwright/test').Page) {
+  await page.getByRole('button', { name: 'Create Poll' }).click();
+  await page.getByRole('dialog', { name: 'Create poll' }).getByRole('button', { name: 'Start Poll' }).click();
+  await expect(page.getByRole('dialog', { name: 'Active poll' })).toBeVisible();
+}
+
+/** The Vote in the now card's pill, which brings a hidden poll back on wider screens. */
+function pollPill(page: import('@playwright/test').Page): Locator {
+  return page.getByRole('region', { name: 'Agenda Item' }).getByRole('button', { name: 'Vote' });
+}
+
+/** The bar at the foot of the Queue tab, which brings a hidden poll back on phones. */
+function pollBar(page: import('@playwright/test').Page): Locator {
+  return page.getByRole('region', { name: 'Poll' });
+}
+
+/** Drag with the mouse from the centre of `locator`, `dy` pixels down (or up, if negative). */
+async function swipe(page: import('@playwright/test').Page, locator: Locator, dy: number) {
+  const box = (await locator.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + dy, { steps: 8 });
+  await page.mouse.up();
+}
+
 test.describe('Poll Configuration', () => {
   test.beforeEach(async ({ page }) => {
     await setupStartedMeeting(page);
@@ -133,7 +161,7 @@ test.describe('Poll Configuration', () => {
     await expect(page.getByRole('dialog', { name: 'Active poll' })).toBeVisible();
   });
 
-  test('the active poll modal is non-dismissable (Esc and outside-click do nothing)', async ({ page }) => {
+  test('Esc and a click outside hide the active poll, as they close other dialogs', async ({ page }) => {
     await page.getByRole('button', { name: 'Create Poll' }).click();
     const setupDialog = page.getByRole('dialog', { name: 'Create poll' });
     await setupDialog.getByRole('button', { name: 'Start Poll' }).click();
@@ -141,12 +169,12 @@ test.describe('Poll Configuration', () => {
     const activePoll = page.getByRole('dialog', { name: 'Active poll' });
     await expect(activePoll).toBeVisible();
 
-    // Unlike the other modals, this one closes only when the server clears the
-    // poll — close requests are refused and there is no light dismiss.
     await page.keyboard.press('Escape');
+    await expect(activePoll).not.toBeVisible();
+    await pollPill(page).click();
     await expect(activePoll).toBeVisible();
     await page.mouse.click(8, 300);
-    await expect(activePoll).toBeVisible();
+    await expect(activePoll).not.toBeVisible();
   });
 });
 
@@ -242,7 +270,7 @@ test.describe('Reactions', () => {
     } finally {
       await second.context.close();
     }
-    await expect(dialog.getByText('2 voters')).toBeVisible();
+    await expect(dialog.getByText('2 voted')).toBeVisible();
 
     // A row's cells are its label, the bar's track, and its count; the
     // track holds the fill, whose width is set inline.
@@ -299,6 +327,143 @@ test.describe('Termination', () => {
 
     // "Create Poll" button should reappear since there is no active poll
     await expect(page.getByRole('button', { name: 'Create Poll' })).toBeVisible();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Hiding the poll, and the poll on phones
+// ---------------------------------------------------------------------------
+
+test.describe('Hiding the poll', () => {
+  test.beforeEach(async ({ page }) => {
+    await setupStartedMeeting(page);
+    await startDefaultPoll(page);
+  });
+
+  test('Hide puts the poll away into a pill in the now card, whose Vote brings it back', async ({ page }) => {
+    const activePoll = page.getByRole('dialog', { name: 'Active poll' });
+    await activePoll.getByRole('button', { name: /^Support:/ }).click();
+    await expect(activePoll.getByText('1 voted')).toBeVisible();
+    await activePoll.getByRole('button', { name: 'Hide' }).click();
+    await expect(activePoll).not.toBeVisible();
+
+    await expect(pollPill(page)).toHaveAccessibleDescription('Poll · 1 voted');
+    await expect(pollBar(page)).not.toBeVisible();
+    await pollPill(page).click();
+    await expect(activePoll).toBeVisible();
+    await expect(activePoll.getByRole('button', { name: /^Support:/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('a poll brought back from the keyboard hands focus back to Vote when hidden again', async ({ page }) => {
+    const activePoll = page.getByRole('dialog', { name: 'Active poll' });
+    await activePoll.getByRole('button', { name: 'Hide' }).click();
+
+    // From the keyboard, since WebKit on macOS doesn't focus a clicked
+    // button, leaving nothing for the dialog to give focus back to.
+    await pollPill(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(activePoll).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(activePoll).not.toBeVisible();
+    await expect(pollPill(page)).toBeFocused();
+  });
+
+  test('opens with Hide focused rather than an option, so no option looks chosen', async ({ page }) => {
+    await expect(page.getByRole('dialog', { name: 'Active poll' }).getByRole('button', { name: 'Hide' })).toBeFocused();
+  });
+
+  test('while the poll is hidden, the chair can carry on with the queue', async ({ page }) => {
+    await page.getByRole('dialog', { name: 'Active poll' }).getByRole('button', { name: 'Hide' }).click();
+    await addQueueEntry(page, 'New Topic', 'Memory overhead');
+    await chairDock(page).getByRole('button', { name: 'Next Speaker' }).click();
+    await expect(page.getByRole('region', { name: 'Speaking' })).toContainText('Memory overhead');
+    await expect(pollPill(page)).toBeVisible();
+  });
+
+  test('hiding is personal, and the next poll opens even for someone who hid the last', async ({ browser, page }) => {
+    // The meeting opens on the Queue tab, where the poll is already open.
+    const second = await openSecondContext(browser, meetingIdOf(page));
+    try {
+      const secondPoll = second.page.getByRole('dialog', { name: 'Active poll' });
+      await expect(secondPoll).toBeVisible();
+
+      await page.getByRole('dialog', { name: 'Active poll' }).getByRole('button', { name: 'Hide' }).click();
+      await expect(pollPill(page)).toBeVisible();
+      await expect(secondPoll).toBeVisible();
+
+      // Another chair stops the poll and starts the next.
+      await secondPoll.getByRole('button', { name: 'Stop Poll' }).click();
+      await expect(pollPill(page)).not.toBeVisible();
+      await startDefaultPoll(second.page);
+      await expect(page.getByRole('dialog', { name: 'Active poll' })).toBeVisible();
+    } finally {
+      await second.context.close();
+    }
+  });
+});
+
+test.describe('Polls on phones', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test.beforeEach(async ({ page }) => {
+    await setupStartedMeeting(page);
+    await startDefaultPoll(page);
+  });
+
+  test('the poll rises as a sheet from the bottom edge, leaving the speaker in view above it', async ({ page }) => {
+    const activePoll = page.getByRole('dialog', { name: 'Active poll' });
+    // Polled, since the sheet slides up into place as it opens.
+    await expect
+      .poll(async () => {
+        const box = (await activePoll.boundingBox())!;
+        return [box.x, box.width, box.y + box.height];
+      })
+      .toEqual([0, 390, 844]);
+
+    const sheetTop = (await activePoll.boundingBox())!.y;
+    const speaking = (await page.getByRole('region', { name: 'Speaking' }).boundingBox())!;
+    expect(speaking.y + speaking.height).toBeLessThanOrEqual(sheetTop);
+  });
+
+  test('Hide lowers the sheet to a bar above the chair dock, and Vote on the bar raises it', async ({ page }) => {
+    const activePoll = page.getByRole('dialog', { name: 'Active poll' });
+    await activePoll.getByRole('button', { name: 'Hide' }).click();
+    await expect(activePoll).not.toBeVisible();
+
+    await expect(pollPill(page)).not.toBeVisible();
+    await expect(pollBar(page).getByRole('button', { name: 'Vote' })).toHaveAccessibleDescription(
+      /^Poll \d+:\d\d · 0 voted$/,
+    );
+    const bar = (await pollBar(page).boundingBox())!;
+    const dock = (await chairDock(page).boundingBox())!;
+    expect(bar.y + bar.height).toBeCloseTo(dock.y, 0);
+
+    await pollBar(page).getByRole('button', { name: 'Vote' }).click();
+    await expect(activePoll).toBeVisible();
+  });
+
+  test('a swipe down on the top of the sheet lowers it, and a swipe up on the bar raises it', async ({ page }) => {
+    const activePoll = page.getByRole('dialog', { name: 'Active poll' });
+    const heading = activePoll.getByRole('heading', { name: 'Poll' });
+    const sheetBottom = async () => {
+      const box = (await activePoll.boundingBox())!;
+      return box.y + box.height;
+    };
+    await expect.poll(sheetBottom).toBe(844);
+
+    // A short swipe springs back.
+    await swipe(page, heading, 30);
+    await expect(activePoll).toBeVisible();
+    await expect.poll(sheetBottom).toBe(844);
+
+    await swipe(page, heading, 150);
+    await expect(activePoll).not.toBeVisible();
+
+    await swipe(page, pollBar(page), -150);
+    await expect(activePoll).toBeVisible();
+    // Opened afresh, the sheet sits on the bottom edge again rather than
+    // where the last swipe let go of it.
+    await expect.poll(sheetBottom).toBe(844);
   });
 });
 
@@ -938,13 +1103,20 @@ test.describe('Poll requests', () => {
         .getByRole('region', { name: 'Poll Requests' })
         .getByRole('button', { name: /Queued behind a running poll/ });
 
-      // Chair starts their own poll directly. The (non-dismissable) poll
-      // modal sits on top, so the request can't be reviewed meanwhile.
+      // Chair starts their own poll directly. With the poll hidden, the
+      // request can be reviewed, but not approved until the poll stops.
       await waitForUnlock(page, summary);
       await page.getByRole('button', { name: 'Create Poll' }).click();
       await page.getByRole('dialog', { name: 'Create poll' }).getByRole('button', { name: 'Start Poll' }).click();
       const active = page.getByRole('dialog', { name: 'Active poll' });
       await expect(active).toBeVisible();
+      await active.getByRole('button', { name: 'Hide' }).click();
+      await summary.click();
+      const pending = page.getByRole('dialog', { name: 'Review poll request' });
+      await expect(pending.getByRole('button', { name: 'Approve & Start Poll' })).toBeDisabled();
+      await expect(pending.getByText('Stop the running poll first')).toBeVisible();
+      await pending.getByRole('button', { name: 'Close' }).click();
+      await pollPill(page).click();
       await active.getByRole('button', { name: 'Stop Poll' }).click();
       await expect(active).not.toBeVisible();
 

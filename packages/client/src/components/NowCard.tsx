@@ -8,7 +8,9 @@
  * - **Agenda strip**: the current item's number (as the Agenda tab numbers
  *   it), name, and presenters, over a bar measuring the time used against
  *   the item's estimate (`AgendaProgress`). Participants also get Request
- *   Poll here; chairs start polls from the chair dock.
+ *   Poll here; chairs start polls from the chair dock. While a poll runs,
+ *   its pill takes that place on wider screens, so anyone who hid the poll
+ *   can bring it back (see `PollPill`).
  * - **Speaker hero**: the speaker's avatar and name, chips marking a
  *   presenter of the item and the type of their turn unless it is a new
  *   topic, a large timer, and what they queued to say, set larger than
@@ -37,6 +39,7 @@ import { EomPill } from './EomPill.js';
 import { EomSupport } from './EomSupport.js';
 import { CHIP_CLASSES, EntryTypeChip } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
+import { PollPill } from './PollSummary.js';
 import { UserAvatar, UserBadge, UserName } from './UserBadge.js';
 
 /** The small uppercase label that heads each part of the card below the agenda strip. */
@@ -53,9 +56,11 @@ function nameOf(user: User | undefined): string {
 interface NowCardProps {
   /** Open the poll setup form, in which a participant requests a poll. */
   onRequestPoll: () => void;
+  /** Show the running poll, which the viewer may have hidden. */
+  onShowPoll: () => void;
 }
 
-export function NowCard({ onRequestPoll }: NowCardProps) {
+export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
   const { meeting, user } = useMeetingState();
   const isChair = useIsChair();
 
@@ -132,6 +137,7 @@ export function NowCard({ onRequestPoll }: NowCardProps) {
                   Request Poll
                 </button>
               )}
+              <PollPill onShow={onShowPoll} className="ml-auto" />
             </div>
             {current.agendaItemStartTime && (
               <AgendaProgress since={current.agendaItemStartTime} estimateMs={agendaItem.durationMs} className="mt-2" />
@@ -141,13 +147,17 @@ export function NowCard({ onRequestPoll }: NowCardProps) {
           // Without a current item, `startedAt` tells a concluded meeting
           // (the chair advanced past the last item) from one not yet started.
           // Adding an agenda item to a concluded meeting starts it (server-side).
-          <p className="text-stone-500 dark:text-stone-400">
-            {current.startedAt ? (
-              <>Meeting concluded &mdash; add a new agenda item to continue.</>
-            ) : (
-              <>Waiting for the meeting to start&hellip;</>
-            )}
-          </p>
+          // A poll can outlast the agenda, so its pill has a place here too.
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="text-stone-500 dark:text-stone-400">
+              {current.startedAt ? (
+                <>Meeting concluded &mdash; add a new agenda item to continue.</>
+              ) : (
+                <>Waiting for the meeting to start&hellip;</>
+              )}
+            </p>
+            <PollPill onShow={onShowPoll} className="ml-auto" />
+          </div>
         )}
       </section>
 

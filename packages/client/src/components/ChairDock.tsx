@@ -12,19 +12,16 @@
  * - Close / Open, Copy, and Restore Queue, used a few times a meeting, are
  *   folded into a **Queue** menu whose button says whether the queue is open.
  *
- * QueuePanel renders the dock as the last row of its tabpanel, below the
- * panel's scrolling content. It must stay inside that tabpanel (and its menu
- * must stay rendered in place rather than portalled): the panel's interaction
- * lock — the capture-phase handlers and `[data-interaction-locked]` styling
- * that hold every control on the tab while the Poll Requests section shifts
- * the layout — reaches the dock's controls only as descendants of the panel.
- *
- * The dock publishes its height as `--tcq-dock-height` on the root element for
- * as long as it is mounted, which the toasts, fixed to the bottom of the
- * viewport, read to sit above it rather than on it.
+ * QueuePanel renders the dock in the footer of its tabpanel (`QueueFooter`),
+ * below the panel's scrolling content. It must stay inside that tabpanel (and
+ * its menu must stay rendered in place rather than portalled): the panel's
+ * interaction lock — the capture-phase handlers and
+ * `[data-interaction-locked]` styling that hold every control on the tab
+ * while the Poll Requests section shifts the layout — reaches the dock's
+ * controls only as descendants of the panel.
  */
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { meetingNotRunningReason } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
@@ -87,23 +84,6 @@ export function ChairDock({
   const { meeting } = useMeetingState();
   const nextSpeakerShortcutProps = useKeyShortcutProps(NEXT_SPEAKER_SHORTCUT_KEY);
   const previewId = useId();
-  const dockRef = useRef<HTMLElement>(null);
-
-  // Publish the dock's height for the bottom-anchored UI described above. It
-  // is measured rather than fixed because the dock wraps onto a second row on
-  // narrow screens, and measures 0 while presentation mode hides it.
-  // ResizeObserver is absent in jsdom, so guard it.
-  useEffect(() => {
-    const el = dockRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const root = document.documentElement;
-    const observer = new ResizeObserver(() => root.style.setProperty('--tcq-dock-height', `${el.offsetHeight}px`));
-    observer.observe(el);
-    return () => {
-      observer.disconnect();
-      root.style.removeProperty('--tcq-dock-height');
-    };
-  }, []);
 
   if (!meeting) return null;
 
@@ -132,9 +112,8 @@ export function ChairDock({
 
   return (
     <section
-      ref={dockRef}
       aria-label="Chair controls"
-      className="presentation-hidden shrink-0 border-t border-stone-200 bg-white
+      className="presentation-hidden border-t border-stone-200 bg-white
                  shadow-[0_-4px_6px_-2px_rgb(0_0_0/0.06)] dark:border-stone-700 dark:bg-stone-900"
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-6 py-2.5">

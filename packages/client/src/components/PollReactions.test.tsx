@@ -1,11 +1,12 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import type { ActivePoll, MeetingState, User, PollOption } from '@tcq/shared';
 import { PollReactions } from './PollReactions.js';
 import { formatLocalDateTime } from '../lib/timeFormat.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
+import { matchPhone } from '../test/matchPhone.js';
 
 const alice: User = {
   provider: 'github',
@@ -47,11 +48,16 @@ function makeMeeting(overrides?: Partial<MeetingState>): MeetingState {
   return buildMeeting(overrides, { id: 'test' });
 }
 
-function renderPoll(meeting: MeetingState, user: User | null = alice, socket: TypedSocket | null = null) {
+function renderPoll(
+  meeting: MeetingState,
+  user: User | null = alice,
+  socket: TypedSocket | null = null,
+  onHide: () => void = () => {},
+) {
   return render(
     <TestMeetingProvider meeting={meeting} user={user}>
       <SocketContext value={socket}>
-        <PollReactions />
+        <PollReactions onHide={onHide} />
       </SocketContext>
     </TestMeetingProvider>,
   );
@@ -115,7 +121,8 @@ describe('PollReactions', () => {
   it('leaves every bar empty while nobody has voted', () => {
     renderPoll(makeMeeting({ poll: makePoll() }));
 
-    for (const button of screen.getAllByRole('button')) {
+    const reactions = screen.getByRole('group', { name: 'Poll reactions' });
+    for (const button of within(reactions).getAllByRole('button')) {
       expect(button.querySelector<HTMLElement>('[style]')?.style.width).toBe('0%');
     }
   });
@@ -131,15 +138,7 @@ describe('PollReactions', () => {
       }),
     });
     renderPoll(meeting);
-    expect(screen.getByText('2 voters')).toBeInTheDocument();
-  });
-
-  it('says "1 voter" in the singular', () => {
-    const meeting = makeMeeting({
-      poll: makePoll({ reactions: [{ optionId: 'opt-3', userId: 'github:bob' }] }),
-    });
-    renderPoll(meeting);
-    expect(screen.getByText('1 voter')).toBeInTheDocument();
+    expect(screen.getByText('2 voted')).toBeInTheDocument();
   });
 
   it("highlights the current user's selected reactions", () => {
@@ -219,11 +218,36 @@ describe('PollReactions', () => {
     expect(screen.getByRole('button', { name: `Back at ${local}: 0` })).toHaveAttribute('title', `Back at ${local}`);
   });
 
-  it('does not display a topic line when no topic is set', () => {
-    const meeting = makeMeeting({ poll: makePoll() });
-    renderPoll(meeting);
-    // Only the options and group should be rendered, no topic paragraph
-    expect(screen.queryByText(/should|topic/i)).not.toBeInTheDocument();
+  it('is headed "Poll" when no topic is set', () => {
+    renderPoll(makeMeeting({ poll: makePoll() }));
+    expect(screen.getByRole('heading', { name: 'Poll' })).toBeInTheDocument();
+  });
+
+  it('puts Hide first, before any option, and calls onHide when it is clicked', () => {
+    const onHide = vi.fn();
+    renderPoll(makeMeeting({ poll: makePoll({ topic: 'Ship it?' }) }), alice, null, onHide);
+
+    // showModal() focuses the first focusable element, which must not be an
+    // option: a focus ring on one reads as a vote already cast.
+    const hide = screen.getByRole('button', { name: 'Hide' });
+    expect(screen.getAllByRole('button')[0]).toBe(hide);
+    fireEvent.click(hide);
+    expect(onHide).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls onHide when the header is swiped down on a phone', () => {
+    const restore = matchPhone(true);
+    const onHide = vi.fn();
+    try {
+      renderPoll(makeMeeting({ poll: makePoll({ topic: 'Ship it?' }) }), alice, null, onHide);
+      const header = screen.getByRole('heading', { name: 'Ship it?' });
+      fireEvent.pointerDown(header, { pointerId: 1, clientY: 100 });
+      fireEvent.pointerMove(header, { pointerId: 1, clientY: 200 });
+      fireEvent.pointerUp(header, { pointerId: 1, clientY: 200 });
+      expect(onHide).toHaveBeenCalledTimes(1);
+    } finally {
+      restore();
+    }
   });
 
   it('displays a count-up timer based on poll.startTime', () => {
