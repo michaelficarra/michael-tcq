@@ -1,7 +1,10 @@
 #!/usr/bin/env node
-// dark-mode.png — the same chair-side Queue tab as queue-chair.png,
-// but with the dark theme forced via the `tcq-theme-preference`
-// localStorage key. Demonstrates the full dark palette.
+// dark-mode.png — a chair-side Queue tab like queue-chair.png, but with
+// the dark theme forced via the `tcq-theme-preference` localStorage key.
+// Demonstrates the full dark palette, including the red of an agenda item
+// that has run over its estimate: the browser's clock is set 34 minutes
+// into the 30-minute item, so its bar is full and red and its timer bold
+// red.
 //
 // The theme is set via an addInitScript before the first navigation
 // so the dark class is applied on the very first paint — no flash of
@@ -42,12 +45,15 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
   ],
 });
 
+const itemStart = Date.parse(chairSocket.getState().current.agendaItemStartTime);
+
 try {
   await runScreenshot(
     'dark-mode',
     {
       viewport: { width: 800, height: 690 },
       theme: 'dark',
+      fixedTime: itemStart + (34 * 60 + 12) * 1000,
     },
     async ({ page, switchUser }) => {
       await page.goto(`${clientUrl}/`);

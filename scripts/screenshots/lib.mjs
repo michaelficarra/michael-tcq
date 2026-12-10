@@ -61,6 +61,17 @@ export async function switchUser(page, username) {
  *                        before first navigation (no animation race)
  *  - locale, timezoneId: forwarded to the browser context, for shots that
  *                        show times in the viewer's locale and time zone
+ *  - isMobile, hasTouch: forwarded to the browser context, for phone shots;
+ *                        with touch the primary pointer is coarse, so the
+ *                        page lays itself out as it does on a phone
+ *  - fixedTime:          freeze the browser's clock at this time (ms since
+ *                        the epoch) before the first navigation. A seeded
+ *                        meeting is only a second or so old, so live timers
+ *                        read `0:01`; a time past the seeded start makes
+ *                        them read as if the meeting had been running that
+ *                        long. Only the browser's clock moves: times the
+ *                        server recorded, such as the log's durations,
+ *                        don't change
  *  - scenarioTakesShot:  true if the scenario calls page.screenshot itself
  *  - clip:               forwarded to page.screenshot (not used when
  *                        scenarioTakesShot is true)
@@ -89,8 +100,16 @@ export async function runScreenshot(name, options, scenario) {
     reducedMotion: 'reduce',
     locale: options.locale,
     timezoneId: options.timezoneId,
+    isMobile: options.isMobile,
+    hasTouch: options.hasTouch,
   });
   try {
+    if (options.fixedTime !== undefined) {
+      // Freezes `Date` but leaves the page's timers running. Frozen before
+      // any page script runs, so every time the page reads, including
+      // Socket.IO's ping deadlines, comes from the same clock.
+      await context.clock.setFixedTime(options.fixedTime);
+    }
     if (options.theme) {
       await context.addInitScript((theme) => {
         // Setting the localStorage key before any page script runs

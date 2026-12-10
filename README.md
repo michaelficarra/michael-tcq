@@ -96,12 +96,12 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 </figure>
 
 <figure>
-<figcaption>The speaker queue with priority-ordered entries from a participant's perspective.</figcaption>
+<figcaption>The speaker queue with priority-ordered entries from a participant's perspective, as someone replies to the topic being discussed.</figcaption>
 <img src="docs/screenshots/queue-participant.png" alt="Queue tab">
 </figure>
 
 <figure>
-<figcaption>The speaker queue with chair controls.</figcaption>
+<figcaption>The speaker queue with chair controls, and a participant's poll request waiting for a chair to approve it.</figcaption>
 <img src="docs/screenshots/queue-chair.png" alt="Queue tab with chair controls">
 </figure>
 
@@ -116,12 +116,17 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 </figure>
 
 <figure>
-<figcaption>The agenda tab with the chairs' avatars, numbered items, and drag-to-reorder.</figcaption>
+<figcaption>Preferences set the theme, keyboard shortcuts, which events send a notification, and saved topics.</figcaption>
+<img src="docs/screenshots/preferences.png" alt="Preferences dialog">
+</figure>
+
+<figure>
+<figcaption>The agenda tab as a chair sees it, with a drag handle and a ⋯ menu on each row. Add item below in a row's menu opens the new item's form in place, beneath that row.</figcaption>
 <img src="docs/screenshots/agenda.png" alt="Agenda tab">
 </figure>
 
 <figure>
-<figcaption>Sessions group a contiguous run of agenda items by capacity. Each session header says how much of its capacity remains, or how far over it the run goes, above a bar with a piece per item.</figcaption>
+<figcaption>Sessions group a contiguous run of agenda items by capacity. Each session header says how much of its capacity remains, or how far over it the run goes, above a bar with a piece per item. Items already covered are dimmed, with their conclusions, and the current item is highlighted.</figcaption>
 <img src="docs/screenshots/sessions.png" alt="Agenda with sessions">
 </figure>
 
@@ -143,6 +148,11 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 <figure>
 <figcaption>An active poll listing each option with its count and a bar scaled to the most popular option.</figcaption>
 <img src="docs/screenshots/active-poll.png" alt="Active poll">
+</figure>
+
+<figure>
+<figcaption>On a phone, a running poll rises from the bottom of the screen as a sheet, leaving the speaker in view above it.</figcaption>
+<img src="docs/screenshots/mobile-poll.png" alt="Active poll on a phone">
 </figure>
 
 <figure>

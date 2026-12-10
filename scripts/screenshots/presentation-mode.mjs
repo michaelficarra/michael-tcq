@@ -9,7 +9,7 @@
 // speaking; a reply and 6 new topics wait, one of them an EOM with +1s, more
 // than fit below the now card, so the queue ends with "+ N more".
 //
-// Every other script seeds its meeting as `bakkot`; this one seeds it as
+// Most scripts seed their meetings as `bakkot`; this one seeds it as
 // `ljharb`, to keep `bakkot`'s events under the per-user rate limit across
 // the run.
 
