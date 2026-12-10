@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
 import {
   createMeeting,
   goToAgendaTab,
@@ -20,6 +20,11 @@ async function setupStartedMeeting(page: import('@playwright/test').Page) {
   await goToAgendaTab(page);
   await addAgendaItem(page, 'Item 1');
   await startMeeting(page);
+}
+
+/** Meeting id of the page's current meeting. */
+function meetingIdOf(page: import('@playwright/test').Page): string {
+  return decodeURIComponent(new URL(page.url()).pathname.split('/meeting/')[1]);
 }
 
 test.describe('Poll Configuration', () => {
@@ -214,6 +219,54 @@ test.describe('Reactions', () => {
     // Both should be selected
     await expect(supportBtn).toHaveAttribute('aria-pressed', 'true');
     await expect(undecidedBtn).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('each bar sits beside its label, in line with the others, scaled to the most popular option', async ({
+    browser,
+    page,
+  }) => {
+    const dialog = page.getByRole('dialog', { name: 'Active poll' });
+    const support = dialog.getByRole('button', { name: /^Support:/ });
+    const undecided = dialog.getByRole('button', { name: /^Undecided:/ });
+    await support.click();
+    await undecided.click();
+
+    // Bob supports too, so Support leads Undecided 2 to 1.
+    const second = await openSecondContext(browser, meetingIdOf(page), { asUser: 'bob' });
+    try {
+      await second.page
+        .getByRole('dialog', { name: 'Active poll' })
+        .getByRole('button', { name: /^Support:/ })
+        .click();
+      await expect(support).toHaveAccessibleName('Support: 2');
+    } finally {
+      await second.context.close();
+    }
+    await expect(dialog.getByText('2 voters')).toBeVisible();
+
+    // A row's cells are its label, the bar's track, and its count; the
+    // track holds the fill, whose width is set inline.
+    const cells = (row: Locator) => row.locator(':scope > span');
+    const fill = (row: Locator) => cells(row).nth(1).locator('span');
+    await expect(fill(support)).toHaveAttribute('style', /width: 100%/);
+    await expect(fill(undecided)).toHaveAttribute('style', /width: 50%/);
+    await expect(fill(dialog.getByRole('button', { name: /^Oppose:/ }))).toHaveAttribute('style', /width: 0%/);
+
+    // The rows share one grid, so every track starts at the same point,
+    // after the longest label, and none is squeezed to nothing.
+    const rows = await dialog.getByRole('group', { name: 'Poll reactions' }).getByRole('button').all();
+    expect(rows).toHaveLength(7);
+    const boxes = await Promise.all(
+      rows.map(async (row) => ({
+        label: (await cells(row).nth(0).boundingBox())!,
+        track: (await cells(row).nth(1).boundingBox())!,
+      })),
+    );
+    for (const { label, track } of boxes) {
+      expect(track.x).toBeCloseTo(boxes[0].track.x, 0);
+      expect(track.width).toBeGreaterThan(100);
+      expect(label.x + label.width).toBeLessThanOrEqual(track.x);
+    }
   });
 });
 
@@ -582,11 +635,6 @@ test.describe('Poll log entry', () => {
 // ---------------------------------------------------------------------------
 
 test.describe('Poll requests', () => {
-  /** Meeting id of the page's current meeting. */
-  function meetingIdOf(page: import('@playwright/test').Page): string {
-    return decodeURIComponent(new URL(page.url()).pathname.split('/meeting/')[1]);
-  }
-
   /**
    * Wait out the Queue tab's interaction lock. A request arriving (or
    * changing) locks the whole tab for a brief cooldown, and clicks during

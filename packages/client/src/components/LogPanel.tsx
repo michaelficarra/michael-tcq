@@ -42,6 +42,7 @@ import { EomSupport } from './EomSupport.js';
 import { ENTRY_TYPE_STYLES } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { LocalisedText } from './LocalisedText.js';
+import { PollResultBar } from './PollResultBar.js';
 import { UserBadge } from './UserBadge.js';
 
 // -- Formatting --
@@ -244,10 +245,7 @@ function TopicGroup({
 
 /**
  * A poll's results as a card: its topic and how many voted, then a row per
- * option with a bar for its count. The bars are scaled so the option with the
- * most votes fills its bar, so they use the card's full width even when the
- * votes are spread thinly. The bars are decorative; the counts beside them
- * carry the same information.
+ * option with a bar for its count (see `PollResultBar`).
  */
 function PollCard({ entry, users }: { entry: PollRanLog; users: Record<string, User> }) {
   const mostVotes = Math.max(0, ...entry.results.map((result) => result.count));
@@ -275,32 +273,24 @@ function PollCard({ entry, users }: { entry: PollRanLog; users: Record<string, U
       {/* The rows share one grid, so the bars all start where the longest
           label ends, which is at most 60% of the way across the card. */}
       <ul className="mt-2 grid grid-cols-[fit-content(60%)_1fr_auto] items-center gap-x-3 gap-y-1">
-        {entry.results.map((result, i) => {
-          const fill = mostVotes > 0 ? result.count / mostVotes : 0;
-          return (
-            <li
-              key={i}
-              className="col-span-full grid grid-cols-subgrid items-center text-sm text-stone-700 dark:text-stone-200"
-            >
-              <span className="flex gap-1.5">
-                <span className="shrink-0">{result.emoji}</span>{' '}
-                <span className="min-w-0 wrap-break-word">
-                  <LocalisedText>{result.label}</LocalisedText>
-                </span>
+        {entry.results.map((result, i) => (
+          <li
+            key={i}
+            className="col-span-full grid grid-cols-subgrid items-center text-sm text-stone-700 dark:text-stone-200"
+          >
+            <span className="flex gap-1.5">
+              <span className="shrink-0">{result.emoji}</span>{' '}
+              <span className="min-w-0 wrap-break-word">
+                <LocalisedText>{result.label}</LocalisedText>
               </span>
-              <span aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700">
-                <span
-                  className="block h-full rounded-full bg-teal-600 dark:bg-teal-400"
-                  style={{ width: `${Math.round(fill * 1000) / 10}%` }}
-                />
-              </span>
-              <span className="min-w-8 text-right tabular-nums">
-                {result.count}
-                <span className="sr-only"> vote{result.count !== 1 ? 's' : ''}</span>
-              </span>
-            </li>
-          );
-        })}
+            </span>
+            <PollResultBar count={result.count} mostVotes={mostVotes} />
+            <span className="min-w-8 text-right tabular-nums">
+              {result.count}
+              <span className="sr-only"> vote{result.count !== 1 ? 's' : ''}</span>
+            </span>
+          </li>
+        ))}
       </ul>
     </li>
   );
