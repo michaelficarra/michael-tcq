@@ -430,22 +430,20 @@ test.describe('Error Handling', () => {
 });
 
 test.describe('Real-Time Updates', () => {
-  test('connection status indicator is visible when connected', async ({ page }) => {
+  test('the nav says in words that the meeting is live', async ({ page }) => {
     await createMeeting(page);
 
-    // The connection status indicator shows "Connected" on hover
-    const statusDot = page.getByTitle('Connected');
-    await expect(statusDot).toBeVisible();
+    const status = page.getByRole('navigation', { name: 'Main navigation' }).getByRole('status');
+    await expect(status).toHaveText('Live');
   });
 
-  test('connection status indicator has accessible label', async ({ page }) => {
+  test('the connection status gives the connection count on hover and to screen readers', async ({ page }) => {
     await createMeeting(page);
 
-    const statusDot = page.getByTitle('Connected');
-    await expect(statusDot).toBeVisible();
-    // Verify it's accessible to screen readers. The aria-label mirrors
-    // the title/pill copy: "Connected — N active participant connection(s)".
-    await expect(statusDot).toHaveAttribute('aria-label', /^Connected — \d+ active participant connection/);
+    const label = page.getByTitle(/^Connected — \d+ active participant connection/);
+    await expect(label).toBeVisible();
+    // The screen-reader suffix repeats the tooltip's count after the word.
+    await expect(label).toContainText(/Live — \d+ active participant connection/);
   });
 });
 

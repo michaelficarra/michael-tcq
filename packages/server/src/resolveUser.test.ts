@@ -37,6 +37,7 @@ const searcher: SessionUser = {
 function emptyMeeting(): MeetingState {
   return {
     id: 'm1',
+    title: 'm1',
     createdAt: new Date().toISOString(),
     participantIds: [],
     users: {} as MeetingState['users'],

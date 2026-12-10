@@ -48,6 +48,17 @@ test.describe('Presentation Mode', () => {
     await expect(page.getByRole('button', { name: 'New Topic', exact: true })).not.toBeVisible();
   });
 
+  test('the connection status moves from the hidden nav bar to the corner', async ({ page }) => {
+    await createMeeting(page);
+    const nav = page.getByRole('navigation', { name: 'Main navigation' });
+    await expect(nav.getByRole('status')).toHaveText('Live');
+
+    await page.locator('body').press('f');
+
+    await expect(nav).not.toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: /^Live$/ })).toBeVisible();
+  });
+
   test('agenda content, current speaker, and queue items remain visible in presentation mode', async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);

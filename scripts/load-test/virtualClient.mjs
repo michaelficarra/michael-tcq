@@ -16,6 +16,7 @@ import { applyDelta } from '@tcq/shared';
 // case rather than silently going unmeasured.
 export const DELTA_EVENTS = [
   'chairs:updated',
+  'meeting:titleSet',
   'agenda:added',
   'agenda:edited',
   'agenda:deleted',

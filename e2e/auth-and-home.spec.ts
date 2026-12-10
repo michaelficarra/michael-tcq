@@ -159,7 +159,7 @@ test.describe('Home Page', () => {
     await expect(page.getByRole('heading', { name: 'Join Meeting' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'New Meeting' })).toBeVisible();
     // Join Meeting card has a text input and Join button
-    await expect(page.getByRole('textbox')).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Meeting ID' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Join' })).toBeVisible();
     // New Meeting card has a Start button
     await expect(page.getByRole('button', { name: 'Start a New Meeting' })).toBeVisible();
@@ -167,7 +167,7 @@ test.describe('Home Page', () => {
 
   test('Join Meeting shows error for non-existent meeting ID', async ({ page }) => {
     await waitForHomePage(page);
-    await page.getByRole('textbox').fill('nonexistent-meeting-id');
+    await page.getByRole('textbox', { name: 'Meeting ID' }).fill('nonexistent-meeting-id');
     await page.getByRole('button', { name: 'Join' }).click();
     await expect(page.getByText('Meeting not found')).toBeVisible();
   });

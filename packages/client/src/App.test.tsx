@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { MAX_MEETING_TITLE_LENGTH } from '@tcq/shared';
 import { AuthProvider } from './contexts/AuthContext.js';
 import { PreferencesProvider } from './contexts/PreferencesContext.js';
 import { ToastProvider } from './contexts/ToastContext.js';
@@ -278,6 +279,33 @@ describe('HomePage', () => {
         body: JSON.stringify({ chairs: [{ provider: 'github', accountId: 'alice' }] }),
       });
       expect(mockNavigate).toHaveBeenCalledWith('/meeting/calm-wave-fox#agenda');
+    });
+  });
+
+  it('sends the meeting title when one is entered', async () => {
+    renderHomePage();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Start a New Meeting' })).toBeInTheDocument();
+    });
+
+    queueResponse('/api/meetings', {
+      ok: true,
+      json: () => Promise.resolve({ id: 'calm-wave-fox' }),
+    });
+
+    const titleInput = screen.getByLabelText(/Meeting title/);
+    expect(titleInput).toHaveAttribute('maxLength', String(MAX_MEETING_TITLE_LENGTH));
+    // No form-history dropdown, which would cover the button below.
+    expect(titleInput).toHaveAttribute('autocomplete', 'off');
+    fireEvent.change(titleInput, { target: { value: '  TC39 plenary ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start a New Meeting' }));
+
+    await waitFor(() => {
+      expect(mockFetch).toHaveBeenCalledWith('/api/meetings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chairs: [{ provider: 'github', accountId: 'alice' }], title: 'TC39 plenary' }),
+      });
     });
   });
 

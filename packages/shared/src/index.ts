@@ -39,6 +39,7 @@ export type {
   SessionEditPayload,
   SessionDeletePayload,
   ChairsUpdatePayload,
+  MeetingSetTitlePayload,
   QueueAddPayload,
   QueueRestorePayload,
   QueueEditPayload,
@@ -63,6 +64,7 @@ export type {
   PremiumUserBody,
   PremiumUsersResponse,
   ChairsUpdatedDelta,
+  MeetingTitleSetDelta,
   AgendaAddedDelta,
   AgendaEditedDelta,
   AgendaDeletedDelta,
@@ -95,6 +97,7 @@ export {
   SessionEditPayloadSchema,
   SessionDeletePayloadSchema,
   ChairsUpdatePayloadSchema,
+  MeetingSetTitlePayloadSchema,
   QueueAddPayloadSchema,
   QueueRestorePayloadSchema,
   QueueEditPayloadSchema,
@@ -117,6 +120,7 @@ export {
   PremiumUserBodySchema,
 } from './messages.js';
 export {
+  MAX_MEETING_TITLE_LENGTH,
   MAX_AGENDA_ITEM_NAME_LENGTH,
   MAX_SESSION_NAME_LENGTH,
   MAX_QUEUE_TOPIC_LENGTH,

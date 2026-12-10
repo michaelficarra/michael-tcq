@@ -21,6 +21,7 @@ import { applyDelta } from '@tcq/shared';
 // browser does and keeps the screenshot scripts simple.
 const DELTA_EVENTS = [
   'chairs:updated',
+  'meeting:titleSet',
   'agenda:added',
   'agenda:edited',
   'agenda:deleted',
@@ -60,15 +61,16 @@ export async function switchUserCookie(serverUrl, username) {
 }
 
 /**
- * Create a meeting with the given chairs and return its id. `chairs` is an
- * array of bare GitHub handles; each is wrapped in a provider-neutral
- * `{ handle }` UserSelection (resolved server-side) for the wire.
+ * Create a meeting with the given chairs and optional title, and return its
+ * id. `chairs` is an array of bare GitHub handles; each is wrapped in a
+ * provider-neutral `{ handle }` UserSelection (resolved server-side) for the
+ * wire.
  */
-export async function createMeeting(serverUrl, { chairs }) {
+export async function createMeeting(serverUrl, { chairs, title }) {
   const res = await fetch(`${serverUrl}/api/meetings`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chairs: chairs.map((handle) => ({ handle })) }),
+    body: JSON.stringify({ chairs: chairs.map((handle) => ({ handle })), ...(title ? { title } : {}) }),
   });
   if (!res.ok) {
     throw new Error(`createMeeting: ${res.status} ${await res.text()}`);
@@ -283,6 +285,7 @@ export function supportQueueEntryAs(serverUrl, meetingId, chairSocket, username,
  *   {
  *     chairs: string[],
  *     primaryChair?: string,          // defaults to chairs[0]
+ *     title?: string,                 // shown in the nav; omitted = untitled
  *     prologue?: string,
  *     epilogue?: string,
  *     agenda?: Array<{ name, presenters: string[], duration?: number }>,
@@ -306,7 +309,7 @@ export async function populate(serverUrl, spec) {
   await assertServerRunning(serverUrl);
 
   const primaryChair = spec.primaryChair ?? spec.chairs[0];
-  const meetingId = await createMeeting(serverUrl, { chairs: spec.chairs });
+  const meetingId = await createMeeting(serverUrl, { chairs: spec.chairs, title: spec.title });
   const chairSocket = await openMeetingSocket(serverUrl, meetingId, primaryChair);
 
   if (spec.prologue) {

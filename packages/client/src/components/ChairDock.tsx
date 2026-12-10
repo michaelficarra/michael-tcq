@@ -20,8 +20,8 @@
  * the layout — reaches the dock's controls only as descendants of the panel.
  *
  * The dock publishes its height as `--tcq-dock-height` on the root element for
- * as long as it is mounted, which the toasts and the connection indicator,
- * fixed to the bottom of the viewport, read to sit above it rather than on it.
+ * as long as it is mounted, which the toasts, fixed to the bottom of the
+ * viewport, read to sit above it rather than on it.
  */
 
 import { useEffect, useId, useRef, useState } from 'react';

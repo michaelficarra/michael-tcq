@@ -8,6 +8,7 @@ import {
   userKey,
   MAX_AGENDA_ENTRIES,
   MAX_AGENDA_ITEM_NAME_LENGTH,
+  MAX_MEETING_TITLE_LENGTH,
   MAX_PRESENTERS_PER_ITEM,
   MAX_USER_HANDLE_LENGTH,
 } from '@tcq/shared';
@@ -172,6 +173,44 @@ describe('Meeting REST routes', () => {
       // user, mock-auth mode) resolves via the seed-aware mock helper to a
       // numeric-id key.
       expect(body.chairIds).toEqual([userKey(TEST_USER), userKey(mockUserFromLogin('alice'))]);
+    });
+
+    it('stores a trimmed title when one is given', async () => {
+      const res = await fetch(`${baseUrl}/api/meetings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chairs: [{ handle: 'testuser' }], title: '  TC39 plenary  ' }),
+      });
+
+      expect(res.status).toBe(201);
+      const body = await res.json();
+      expect(body.title).toBe('TC39 plenary');
+      expect(manager.get(body.id)?.title).toBe('TC39 plenary');
+    });
+
+    it('titles a meeting with its ID when the title is blank or missing', async () => {
+      for (const extra of [{ title: '   ' }, {}]) {
+        const res = await fetch(`${baseUrl}/api/meetings`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chairs: [{ handle: 'testuser' }], ...extra }),
+        });
+
+        expect(res.status).toBe(201);
+        const body = await res.json();
+        expect(body.title).toBe(body.id);
+      }
+    });
+
+    it('returns 400 when the title is too long', async () => {
+      const res = await fetch(`${baseUrl}/api/meetings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chairs: [{ handle: 'testuser' }], title: 'a'.repeat(MAX_MEETING_TITLE_LENGTH + 1) }),
+      });
+
+      expect(res.status).toBe(400);
+      expect(manager.listAll()).toEqual([]);
     });
   });
 

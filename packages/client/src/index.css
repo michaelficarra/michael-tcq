@@ -414,14 +414,19 @@ abbr {
 
 /*
  * Copy-confirmation tooltip — the transient "Copied" / "Copy failed" popover
- * raised by CopyButton, promoted to the top layer via `popover="manual"`. Its
- * `top`/`left` are measured in JS and set inline from the button's rect (the
- * top-centre); this block lifts the box fully above that point and centres it
- * horizontally. Colour/border/padding ride on Tailwind utilities.
+ * raised by useCopyConfirmation, promoted to the top layer via
+ * `popover="manual"`. Its `top`/`left` are measured in JS and set inline from
+ * the anchor's rect (the top-centre, or the bottom-centre when placed below);
+ * this block lifts the box fully above that point, or drops it just below,
+ * and centres it horizontally. Colour/border/padding ride on Tailwind
+ * utilities.
  */
 .tcq-copied-tooltip {
   position: fixed;
   transform: translate(-50%, calc(-100% - 6px));
+}
+.tcq-copied-tooltip[data-placement='below'] {
+  transform: translate(-50%, 6px);
 }
 
 /*

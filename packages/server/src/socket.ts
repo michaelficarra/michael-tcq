@@ -27,6 +27,7 @@ import {
   SessionDeletePayloadSchema,
   SessionEditPayloadSchema,
   ChairsUpdatePayloadSchema,
+  MeetingSetTitlePayloadSchema,
   NextAgendaItemPayloadSchema,
   NextSpeakerPayloadSchema,
   PollApproveRequestPayloadSchema,
@@ -84,6 +85,7 @@ const CONTENT_ADDING_EVENTS: ReadonlySet<string> = new Set<keyof ClientToServerE
   'agenda:edit',
   'agenda:setPrologue',
   'agenda:setEpilogue',
+  'meeting:setTitle',
   'session:add',
   'session:edit',
   'queue:add',
@@ -355,6 +357,7 @@ export function broadcastPremiumChange(
 /** The set of `ServerToClientEvents` that participate in version sequencing. */
 type DeltaEventName =
   | 'chairs:updated'
+  | 'meeting:titleSet'
   | 'agenda:added'
   | 'agenda:edited'
   | 'agenda:deleted'
@@ -806,6 +809,22 @@ export function registerSocketHandlers(
           s.emit('state', decorateMeetingForClient(updated, appSettings, viewer));
         }
       }
+    });
+
+    // --- meeting:setTitle ---
+    // Chair renames the meeting. A blank title (the schema trims it) resets
+    // it to the meeting's ID, so the delta carries the title as stored.
+    socket.on('meeting:setTitle', (payload) => {
+      if (!joinedMeetingId) return;
+      if (!meetingManager.isChair(joinedMeetingId, user)) {
+        socket.emit('error', 'Only chairs can rename the meeting');
+        return;
+      }
+      const parsed = parsePayload(MeetingSetTitlePayloadSchema, payload, socket);
+      if (!parsed) return;
+      const value = meetingManager.setTitle(joinedMeetingId, parsed.title);
+      if (value === null) return;
+      emitDelta(io, meetingManager, joinedMeetingId, 'meeting:titleSet', { value });
     });
 
     // --- agenda:add ---

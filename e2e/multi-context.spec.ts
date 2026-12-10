@@ -213,22 +213,23 @@ test.describe('presence and identity', () => {
   }) => {
     const meetingId = await createMeeting(page);
 
-    // The dot exposes its connection count via aria-label, which
-    // updates whenever the server emits an `activeConnections` event.
-    const dot = page.getByLabel(/active participant connection/i);
+    // The nav's connection status gives its connection count in its
+    // tooltip, which updates whenever the server emits an
+    // `activeConnections` event.
+    const status = page.getByTitle(/active participant connection/i);
 
     // First context, alone — exactly 1 active connection.
-    await expect(dot).toHaveAttribute('aria-label', /1 active participant connection/);
+    await expect(status).toHaveAttribute('title', / 1 active participant connection$/);
 
     const second = await openSecondContext(browser, meetingId);
     try {
-      await expect(dot).toHaveAttribute('aria-label', /2 active participant connections/);
+      await expect(status).toHaveAttribute('title', / 2 active participant connections$/);
     } finally {
       await second.context.close();
     }
 
     // After the second context closes, the count returns to 1.
-    await expect(dot).toHaveAttribute('aria-label', /1 active participant connection/);
+    await expect(status).toHaveAttribute('title', / 1 active participant connection$/);
   });
 
   test('a queue entry added under a different mock identity surfaces with that identity', async ({ browser, page }) => {
@@ -264,28 +265,25 @@ test.describe('presence and identity', () => {
 // ---------------------------------------------------------------------------
 
 test.describe('network disruption', () => {
-  test('the connection indicator goes red and surfaces "Connection lost" while offline', async ({ browser, page }) => {
-    // We assert the disconnected half of the dot's lifecycle here.
-    // The reconnection half (indicator returning to green after the
-    // network restores) is implicitly covered by the next test —
-    // when the offline context catches up on a mutation, the only
-    // way it could observe the mutation is by reconnecting first,
-    // and the dot logic is the same React hook for both states.
+  test('the nav says "Disconnected" while offline, and "Live" once back online', async ({ browser, page }) => {
     const meetingId = await createMeeting(page);
 
     const second = await openSecondContext(browser, meetingId);
     try {
-      // Pre-condition: indicator shows connected.
-      const dot = second.page.getByLabel(/active participant connection|disconnected/i);
-      await expect(dot).toHaveAttribute('aria-label', /active participant connection/);
+      // Pre-condition: the status says the meeting is live.
+      const status = second.page.getByRole('navigation', { name: 'Main navigation' }).getByRole('status');
+      await expect(status).toHaveText('Live');
 
-      // Take just the second context offline. The Socket.IO client
-      // detects the dropped transport and `connected` flips to false,
-      // swapping the dot's aria-label to the disconnected variant and
-      // surfacing a "Connection lost" pill the user can dismiss.
+      // Take just the second context offline. The browser's `offline`
+      // event flips `connected` to false, swapping the word.
       await second.context.setOffline(true);
-      await expect(second.page.getByRole('button', { name: 'Connection lost' })).toBeVisible();
-      await expect(dot).toHaveAttribute('aria-label', /disconnected/i);
+      await expect(status).toHaveText('Disconnected');
+
+      // Back online, the status recovers whether the WebSocket survived
+      // the outage (as it can under Playwright's simulated offline, so
+      // Socket.IO never fires `connect` again) or dropped and reconnected.
+      await second.context.setOffline(false);
+      await expect(status).toHaveText('Live');
     } finally {
       // Bring the context back online before close so its async
       // disconnect handlers don't trip on hard teardown.

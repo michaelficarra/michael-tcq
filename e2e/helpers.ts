@@ -15,9 +15,17 @@ export async function waitForHomePage(page: Page) {
   await expect(page.getByRole('heading', { name: 'Join Meeting' })).toBeVisible();
 }
 
-/** Create a new meeting and navigate to it. Returns the meeting ID. */
-export async function createMeeting(page: Page): Promise<string> {
+/**
+ * Create a new meeting and navigate to it. Returns the meeting ID.
+ *
+ * The meeting gets a fixed title unless the caller passes another; an empty
+ * one leaves it titled with its ID. A random ID in the nav would make tests
+ * flaky: role locators match names by substring, so an ID such as
+ * "stale-sheep-create-oddly" also matches `{ name: 'Create' }`.
+ */
+export async function createMeeting(page: Page, { title = 'E2E plenary' }: { title?: string } = {}): Promise<string> {
   await waitForHomePage(page);
+  await page.getByLabel('Meeting title').fill(title);
   await page.getByRole('button', { name: 'Start a New Meeting' }).click();
   // Wait for navigation to /meeting/:id
   await page.waitForURL(/\/meeting\//);

@@ -39,9 +39,16 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
 
         <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Joining a Meeting</h4>
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
-          Enter the meeting ID on the home page or follow a direct link. Once joined, you'll see the meeting's agenda
-          and speaker queue in real time. A small dot in the bottom-right corner shows your connection status: green
-          when connected, red when disconnected.
+          Enter the meeting ID on the home page, follow a direct link, or scan the meeting's QR code. Once joined,
+          you'll see the meeting's agenda and speaker queue in real time. The navigation bar shows your connection
+          status: <strong>Live</strong> while you're connected, or <strong>Disconnected</strong> if the connection is
+          lost and what you see may be out of date.
+        </p>
+
+        <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Inviting People</h4>
+        <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
+          Choose <strong>Share</strong> from the menu (☰) to see the meeting's link, with a button to copy it, a QR
+          code that people in the room can scan with their phones, and the meeting ID.
         </p>
 
         <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Reading the Agenda</h4>
@@ -199,9 +206,10 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
 
           <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Creating a Meeting</h4>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
-            On the home page, click <strong>Start a New Meeting</strong>. Share the resulting meeting ID or URL with
-            participants. You'll be the initial chair. On the <strong>Agenda</strong> tab, you can add or remove other
-            chairs (but not yourself).
+            On the home page, optionally give the meeting a title (otherwise its ID serves as one), then click{' '}
+            <strong>Start a New Meeting</strong>. Invite participants with <strong>Share</strong> in the menu. You'll be
+            the initial chair. Click the title in the navigation bar to rename the meeting at any time. On the{' '}
+            <strong>Agenda</strong> tab, you can add or remove other chairs (but not yourself).
           </p>
 
           <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Managing the Agenda</h4>

@@ -28,6 +28,7 @@ Each test file corresponds to a section of the PRD:
 | ----------------------------------- | ---------------------------------------------------------------------------- |
 | `auth-and-home.spec.ts`             | Authentication, Home Page                                                    |
 | `meetings-and-navigation.spec.ts`   | Meetings, Meeting Flow, Navigation                                           |
+| `meeting-title-and-share.spec.ts`   | Meetings (Meeting Title, Sharing a Meeting)                                  |
 | `agenda.spec.ts`                    | Agenda (including Chair Management)                                          |
 | `queue.spec.ts`                     | Queue, Current Speaker and Topic, Timers                                     |
 | `polls.spec.ts`                     | Polls                                                                        |

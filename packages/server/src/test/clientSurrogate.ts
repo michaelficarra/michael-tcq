@@ -58,6 +58,7 @@ type TypedClientSocket = ClientSocket<ServerToClientEvents, ClientToServerEvents
  */
 const DELTA_EVENT_TYPES = [
   'chairs:updated',
+  'meeting:titleSet',
   'agenda:added',
   'agenda:edited',
   'agenda:deleted',

@@ -61,6 +61,8 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 ### General UX
 
 - **Memorable meeting IDs** — meetings use human-readable word-based IDs (e.g. `brave-otters-swim-quickly`) instead of opaque random strings.
+- **Meeting titles** — every meeting has a title, shown beside the logo in the navigation bar. It is the meeting's ID unless the meeting is given another when it is created, and chairs can rename it at any time by clicking it.
+- **Sharing** — **Share** in the hamburger menu opens an **Invite people** dialog with the meeting's link and a **Copy link** button, a QR code that people in the room can scan with their phones, and the meeting ID in large type.
 - **My Meetings panel** — the home page lists every meeting the current user is associated with (chair, presenter, queue speaker, or anyone who's joined) with a relative-formatted "Last Activity" column (e.g. "5 min ago", plus a count of connected clients such as "(3 active)" while anyone has it open), so a returning user can re-enter recent meetings without re-typing the ID and see at a glance which are in progress. Being added to the agenda by a chair is enough — the meeting shows up on the presenter's home page even before they've joined for the first time.
 - **Presentation mode** ([bterlson/tcq#22](https://github.com/bterlson/tcq/issues/22)) — press `f` to enter fullscreen with all controls hidden, ideal for projecting the queue during a meeting.
 - **Keyboard shortcuts** — press `?` to see the full list. Quick keys cover entering the queue (`n`, `r`, `c`, `p`), advancing the speaker (`s`), switching tabs (`1`–`4`), toggling presentation mode (`f`), and opening Preferences (`,`). The queue's buttons show their keys. Can be disabled in the Preferences modal for users who find the key bindings intrusive.
@@ -70,7 +72,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
   Each event has its own toggle, and clicking a notification brings up the meeting's tab. Permission is requested only when enabling, not on app load; if permission is revoked later, the preference self-heals back to off.
 - **Dark mode** — a full dark colour palette across every view. Follows the operating system's `prefers-color-scheme` by default (switching live when the OS setting changes), and can be forced to Light or Dark via the Preferences modal — or set to Inverse System, which tracks the OS setting live but renders the opposite palette. Random picks a palette by coin flip on each page load, and Inverse Random renders the opposite of whatever Random drew.
 - **Sticky navigation** ([bterlson/tcq#23](https://github.com/bterlson/tcq/issues/23)) — the navigation bar stays fixed at the top of the page when scrolling long agendas or queues.
-- **Connection status indicator** — a small dot in the bottom-right corner shows green when connected to the server and red when disconnected. While connected, hovering the dot reveals the current number of active connections to the meeting.
+- **Connection status** — the navigation bar says in words whether the meeting is **Live**, **Disconnected**, or **Connecting…**. While connected, hovering it shows the current number of active connections to the meeting. In presentation mode, which hides the navigation bar, the status moves to the bottom-left corner.
 - **Error display** — server errors are shown as a dismissible banner or a full-page error (e.g. "Meeting not found") rather than silently failing.
 
 ### Technical and developer experience
@@ -114,6 +116,11 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 <figure>
 <figcaption>Sessions group a contiguous run of agenda items by capacity. Each session header shows capacity, used, and remaining (or overflow when the run exceeds its budget).</figcaption>
 <img src="docs/screenshots/sessions.png" alt="Agenda with sessions">
+</figure>
+
+<figure>
+<figcaption>Share in the menu invites people with a link, a QR code, and the meeting ID.</figcaption>
+<img src="docs/screenshots/share-dialog.png" alt="Invite people dialog">
 </figure>
 
 <figure>

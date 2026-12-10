@@ -11,6 +11,7 @@ import type {
   AgendaItem,
   ClientToServerEvents,
   MeetingState,
+  MeetingTitleSetDelta,
   QueueEditedDelta,
   QueueEntryType,
   QueueReorderedDelta,
@@ -3568,6 +3569,52 @@ describe('Socket.IO integration', () => {
     });
   });
 
+  describe('meeting:setTitle', () => {
+    it('a chair sets the title, trimmed, and every client receives the delta', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER]);
+      const client = await joinMeeting(meeting.id);
+
+      const deltaPromise = waitForEvent<MeetingTitleSetDelta>(client, 'meeting:titleSet');
+      client.emit('meeting:setTitle', { title: '  TC39 plenary  ' });
+      const delta = await deltaPromise;
+
+      expect(delta.value).toBe('TC39 plenary');
+      expect(ctx.meetingManager.get(meeting.id)!.title).toBe('TC39 plenary');
+    });
+
+    it('an empty title resets it to the meeting ID, for every client', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER], 'TC39 plenary');
+      const client = await joinMeeting(meeting.id);
+
+      const deltaPromise = waitForEvent<MeetingTitleSetDelta>(client, 'meeting:titleSet');
+      client.emit('meeting:setTitle', { title: '   ' });
+      const delta = await deltaPromise;
+
+      expect(delta.value).toBe(meeting.id);
+      expect(ctx.meetingManager.get(meeting.id)!.title).toBe(meeting.id);
+    });
+
+    it('rejects a non-chair without changing or broadcasting anything', async () => {
+      const meeting = ctx.meetingManager.create(
+        [githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' })],
+        'TC39 plenary',
+      );
+      const client = await joinMeeting(meeting.id);
+
+      let broadcast = false;
+      client.on('meeting:titleSet', () => {
+        broadcast = true;
+      });
+      const errorPromise = waitForEvent<string>(client, 'error');
+      client.emit('meeting:setTitle', { title: 'Hijacked' });
+
+      expect(await errorPromise).toBe('Only chairs can rename the meeting');
+      await new Promise((r) => setTimeout(r, 100));
+      expect(broadcast).toBe(false);
+      expect(ctx.meetingManager.get(meeting.id)!.title).toBe('TC39 plenary');
+    });
+  });
+
   describe('queue:setClosed', () => {
     /**
      * Put the meeting into the in-progress state (an agenda item is current)
@@ -4566,16 +4613,24 @@ describe('Socket.IO integration', () => {
         driver.emit('agenda:setEpilogue', { epilogue: '' });
       });
 
+      // --- meeting:titleSet (set, then reset to the ID) ---
+      await runStep('meeting:titleSet (set)', driver, surrogate, meeting.id, () => {
+        driver.emit('meeting:setTitle', { title: 'TC39 plenary' });
+      });
+      await runStep('meeting:titleSet (reset)', driver, surrogate, meeting.id, () => {
+        driver.emit('meeting:setTitle', { title: '' });
+      });
+
       surrogate.detach();
       observerSocket.disconnect();
 
       // Final sanity: the version cursor advanced exactly once per
-      // versioned mutation step. 30 were emitted above (23 original + the
-      // retype that moves its entry + 2 prologue + 2 epilogue + the
-      // approved poll's start/stop); the 5 poll-request steps are
+      // versioned mutation step. 32 were emitted above (23 original + the
+      // retype that moves its entry + 2 prologue + 2 epilogue + 2 title +
+      // the approved poll's start/stop); the 5 poll-request steps are
       // unversioned, and the bootstrap `state` doesn't bump the counter, so
-      // the surrogate ends at 30.
-      expect(surrogate.lastSeenVersion).toBe(30);
+      // the surrogate ends at 32.
+      expect(surrogate.lastSeenVersion).toBe(32);
     });
   });
 

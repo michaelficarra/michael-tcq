@@ -4,6 +4,8 @@ import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { NavBar } from './NavBar.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
+import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
+import { makeMeeting } from '../test/makeMeeting.js';
 
 // Mock useAuth so NavBar can render UserMenu without a real AuthProvider
 const mockUseAuth = vi.fn();
@@ -103,6 +105,73 @@ describe('NavBar', () => {
     renderNav(<NavBar activeTab="queue" onTabChange={() => {}} />);
     const logo = screen.getByText('TCQ');
     expect(logo.closest('a')).toHaveAttribute('href', '/');
+  });
+
+  it('shows the meeting title beside the logo, which keeps its accessible name', () => {
+    renderNav(
+      <TestMeetingProvider meeting={makeMeeting({ title: 'TC39 plenary' })}>
+        <NavBar activeTab="queue" onTabChange={() => {}} />
+      </TestMeetingProvider>,
+    );
+    expect(screen.getByText('TC39 plenary')).toBeInTheDocument();
+    // The logo shows only its icon, but the wordmark still names the link.
+    expect(screen.getByRole('link', { name: 'TCQ' })).toHaveAttribute('href', '/');
+  });
+
+  it('shows the logo without its wordmark, before and after the meeting loads', () => {
+    const { unmount } = renderNav(<NavBar activeTab="queue" onTabChange={() => {}} />);
+    expect(screen.getByText('TCQ')).toHaveClass('sr-only');
+    unmount();
+
+    renderNav(
+      <TestMeetingProvider meeting={makeMeeting()}>
+        <NavBar activeTab="queue" onTabChange={() => {}} />
+      </TestMeetingProvider>,
+    );
+    expect(screen.getByText('TCQ')).toHaveClass('sr-only');
+  });
+
+  it('shows the connection status in words', () => {
+    renderNav(
+      <TestMeetingProvider meeting={makeMeeting()} connected={false}>
+        <NavBar activeTab="queue" onTabChange={() => {}} />
+      </TestMeetingProvider>,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Disconnected');
+  });
+
+  it('says "Connecting…" while the meeting is still loading', () => {
+    renderNav(
+      <TestMeetingProvider meeting={null} connected={false}>
+        <NavBar activeTab="queue" onTabChange={() => {}} />
+      </TestMeetingProvider>,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Connecting…');
+  });
+
+  it('opens the Invite people dialog from Share in the menu', () => {
+    renderNav(
+      <TestMeetingProvider meeting={makeMeeting({ id: 'brave-otters-swim-quickly', title: 'TC39 plenary' })}>
+        <NavBar activeTab="queue" onTabChange={() => {}} />
+      </TestMeetingProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Share' }));
+
+    expect(screen.getByRole('dialog', { name: 'Invite people' })).toHaveAttribute('open');
+    expect(screen.getByLabelText('Meeting link')).toHaveValue(
+      `${window.location.origin}/meeting/brave-otters-swim-quickly`,
+    );
+  });
+
+  it('offers no Share while the meeting is still loading', () => {
+    renderNav(
+      <TestMeetingProvider meeting={null}>
+        <NavBar activeTab="queue" onTabChange={() => {}} />
+      </TestMeetingProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    expect(screen.queryByRole('menuitem', { name: 'Share' })).not.toBeInTheDocument();
   });
 
   it('has an accessible tablist', () => {

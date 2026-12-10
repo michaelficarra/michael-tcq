@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { MeetingState, User } from '@tcq/shared';
 import { MeetingPage } from './MeetingPage.js';
@@ -206,6 +206,17 @@ describe('MeetingPage tab–hash sync', () => {
       renderMeetingPage('#help');
       enterPresentationMode();
       expect(screen.getByRole('tabpanel', { name: 'Help' })).toBeInTheDocument();
+    });
+
+    it('moves the connection status from the hidden nav to the corner', () => {
+      renderMeetingPage();
+      const nav = screen.getByRole('navigation', { name: 'Main navigation' });
+      expect(within(nav).getByRole('status')).toHaveTextContent('Live');
+      expect(screen.getAllByText('Live')).toHaveLength(1);
+
+      enterPresentationMode();
+      expect(screen.queryByRole('navigation', { name: 'Main navigation' })).not.toBeInTheDocument();
+      expect(screen.getAllByText('Live')).toHaveLength(1);
     });
   });
 });

@@ -97,16 +97,19 @@ export function createMockSocket(): MockSocketHarness {
     },
     disconnect() {
       disconnected = true;
+      fakeSocket.connected = false;
       // Fire `disconnect` so listeners that rely on it (e.g. the hook's
       // `setConnected: false` dispatch) execute, matching real
       // Socket.IO's behaviour where `disconnect()` triggers the event.
       ee.emit('disconnect');
       return fakeSocket;
     },
+    // Like Socket.IO's own flag: false until `connect`, and false again
+    // after `disconnect`. The simulate helpers below keep it in step.
+    connected: false,
     // Some Socket.IO consumers read these. Provide stubs so a stray
     // access doesn't crash the test even though the hook itself
     // doesn't use them.
-    connected: true,
     id: 'mock-socket',
     io: { engine: {} },
   };
@@ -124,9 +127,11 @@ export function createMockSocket(): MockSocketHarness {
       ee.emit(event, ...args);
     },
     simulateConnect() {
+      fakeSocket.connected = true;
       ee.emit('connect');
     },
     simulateDisconnect() {
+      fakeSocket.connected = false;
       ee.emit('disconnect');
     },
   };

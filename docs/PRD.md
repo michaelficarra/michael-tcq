@@ -20,6 +20,7 @@ All authenticated users are participants. They can:
 The meeting creator is the initial chair. In addition to all participant capabilities, chairs can:
 
 - Create meetings
+- Rename the meeting (see **Meetings → Meeting Title**)
 - Edit the list of chairs (add or remove others, but cannot remove themselves)
 - Add, edit, delete, and reorder agenda items
 - Start the meeting / advance to the next agenda item
@@ -104,7 +105,7 @@ The home page is organised into tabs: **Join Meeting**, an admin-only **Admin** 
 The **Join Meeting** tab shows two cards side by side:
 
 - **Join Meeting** — a text input for the meeting ID and a "Join" button. Validates that the meeting exists before navigating to it.
-- **New Meeting** — a "Start a New Meeting" button that creates a meeting with the current user as the sole chair and redirects to it (see **Creating a Meeting**).
+- **New Meeting** — an optional "Meeting title" input and a "Start a New Meeting" button that creates a meeting with the current user as the sole chair and redirects to it (see **Creating a Meeting**). Pressing Enter in the title input also creates the meeting.
 
 Below the two cards, a **My Meetings** panel lists every meeting the current user is associated with — as a chair, an agenda-item presenter, a queue speaker, or anyone who has joined via socket. Each row shows the meeting ID (linked to that meeting) and the meeting's last activity: a relative duration since anyone last interacted with the meeting (e.g. "5 min ago"; see **Persistence** for what counts as an interaction), followed by `(N active)` while at least one client is connected, where N is the current count of connected sockets. Meetings are listed most-recently-active first. The panel is hidden for users with no associated meetings, and refreshes every 10 seconds while the home page is open.
 
@@ -114,7 +115,21 @@ The **Help** tab is available on the home page as well as inside a meeting (see 
 
 ### Creating a Meeting
 
-An authenticated user clicks "Start a New Meeting" to create a meeting with themselves as the sole initial chair. The system generates a meeting ID consisting of a short sequence of memorable, easily distinguished words. After creation, the user is taken directly to the new meeting's Agenda tab so they can immediately add agenda items and additional chairs.
+An authenticated user clicks "Start a New Meeting" to create a meeting with themselves as the sole initial chair, optionally giving it a title first (see **Meeting Title**); without one, the meeting is titled with its ID. The system generates a meeting ID consisting of a short sequence of memorable, easily distinguished words. After creation, the user is taken directly to the new meeting's Agenda tab so they can immediately add agenda items and additional chairs.
+
+### Meeting Title
+
+Every meeting has a plain-text title that names it for everyone in it. A meeting created without a title is titled with its ID until a chair renames it, for example to "TC39 112th plenary". The title is shown in the navigation bar beside the logo, and is truncated with an ellipsis when the bar runs short of room (the full title appears on hover). It is hidden on narrow screens, where the bar has no room for it. Leading and trailing whitespace is trimmed.
+
+Participants see the title as plain text. Chairs see it as a button, which takes no more room than a participant's title and is highlighted on hover or keyboard focus. It opens a **Rename meeting** dialog with a "Meeting title" input prefilled with the current title; the empty input shows the meeting ID as its placeholder. **Save** applies the new title for every participant in real time; saving an empty title titles the meeting with its ID again. **Cancel** closes the dialog without changes, and each time the dialog opens it starts from the meeting's current title. A chair who loses chair status while the dialog is open sees it close.
+
+### Sharing a Meeting
+
+**Share** in the hamburger menu (see **Navigation**) opens an **Invite people** dialog, available to everyone in the meeting. Its heading reads "Invite people to {title}". It contains:
+
+- the meeting's link, in a read-only field that selects its whole contents when focused, beside a **Copy link** button that copies the link to the clipboard and confirms with a brief "Copied" message (or reports a failure);
+- a QR code encoding the link, drawn dark on a white ground in both themes so that phone cameras can read it;
+- the meeting ID in large type, wrapping between its words, with the line "Join at {host} with this ID, or scan the code."
 
 ### Joining a Meeting
 
@@ -124,7 +139,7 @@ If a user navigates to a non-existent meeting, a clear error page is shown with 
 
 ### Meeting Flow
 
-1. A chair creates a meeting and shares the meeting ID with participants.
+1. A chair creates a meeting and shares it with participants (see **Sharing a Meeting**).
 2. Participants join.
 3. The chair clicks **Start Meeting** in the chair dock (see **Queue → Chair Dock**) to advance to the first agenda item; its first presenter, if any, becomes the current speaker (see **Agenda → Presenters**).
 4. Participants enter the queue to discuss the item.
@@ -141,15 +156,15 @@ The meeting view has four tabs:
 - **Agenda** — displays the chairs list, the ordered list of agenda items with management controls for chairs, and the new agenda item form.
 - **Queue** — displays a card showing what is happening now (the current agenda item, with a **Request Poll** button for participants; the current speaker; the current topic; and who is up next), the speaker entry controls, and the speaker queue, and for chairs, the chair dock with every chair action (see **Queue → Chair Dock**).
 - **Log** — displays a reverse-chronological timeline of meeting events (agenda changes, speaker topics, polls).
-- **Help** — explains how to use TCQ, with separate participant and chair sections. The participant section covers joining a meeting, reading the agenda, the speaker queue and its entry types, polls, the meeting log and export, presentation mode, and keyboard shortcuts. The chair section adds: creating a meeting, managing chairs and agenda items (including agenda import and grouping items into sessions), running the meeting (Start Meeting, Next Speaker, Next Agenda Item), copying and restoring the queue, closing and reopening the queue, and running polls. The chair section is shown to chairs in a meeting and to everyone on the home page.
+- **Help** — explains how to use TCQ, with separate participant and chair sections. The participant section covers joining a meeting, inviting people, reading the agenda, the speaker queue and its entry types, polls, the meeting log and export, presentation mode, and keyboard shortcuts. The chair section adds: creating and renaming a meeting, managing chairs and agenda items (including agenda import and grouping items into sessions), running the meeting (Start Meeting, Next Speaker, Next Agenda Item), copying and restoring the queue, closing and reopening the queue, and running polls. The chair section is shown to chairs in a meeting and to everyone on the home page.
 
-The active tab is indicated with a teal underline. A top navigation bar shows the TCQ logo and branding, the tab toggles, and the user menu (user badge and a hamburger menu button in OAuth mode, or a clickable user badge with user-switcher form alongside the hamburger menu in mock auth mode). The hamburger menu opens a dropdown with Preferences, Report an issue, and Log out entries; the Report an issue entry opens the project's GitHub repository in a new tab. Clicking anywhere outside the dropdown dismisses it. The Help tab is also available on the home page.
+The active tab is indicated with a teal underline. A top navigation bar shows the TCQ logo, the meeting's title (see **Meetings → Meeting Title**), the tab toggles, the connection status (see **Real-Time Updates**), and the user menu (user badge and a hamburger menu button in OAuth mode, or a clickable user badge with user-switcher form alongside the hamburger menu in mock auth mode). The hamburger menu opens a dropdown with Share (inside a meeting, once it has loaded; see **Meetings → Sharing a Meeting**), Preferences, Report an issue, and Log out entries; the Report an issue entry opens the project's GitHub repository in a new tab. Clicking anywhere outside the dropdown dismisses it. The Help tab is also available on the home page.
 
 The active tab is reflected in the URL as a hash fragment (`#queue`, `#agenda`, `#log`, `#help`). Switching tabs pushes a new browser-history entry, so the back button returns to the previously viewed tab rather than leaving the meeting. The browser back/forward buttons update the active tab in place without pushing further entries. An empty or unrecognised hash resolves to the Queue tab.
 
 ## Dialogs
 
-The application's dialogs (preferences, the keyboard-shortcuts reference, the agenda-advance confirmation, poll setup, and admin delete-confirmation) are modal: while one is open keyboard focus is trapped inside it, and it can be dismissed by pressing Esc, clicking outside it, the platform back gesture, or its own close/cancel control, with focus returning to whatever opened it, or, if a menu item opened it, to the button that opened the menu. The sole exception is the active-poll modal (see **Polls**), which is intentionally non-dismissable.
+The application's dialogs (preferences, the keyboard-shortcuts reference, rename meeting, invite people, the agenda-advance confirmation, poll setup, and admin delete-confirmation) are modal: while one is open keyboard focus is trapped inside it, and it can be dismissed by pressing Esc, clicking outside it, the platform back gesture, or its own close/cancel control, with focus returning to whatever opened it, or, if a menu item opened it, to the button that opened the menu. The sole exception is the active-poll modal (see **Polls**), which is intentionally non-dismissable.
 
 ## Dates and Times
 
@@ -445,7 +460,7 @@ Chairs see every chair action on the Queue tab in a dock along the bottom of the
 - **Create Poll**, while an agenda item is current and no poll is running (see **Polls**).
 - A **Queue** menu holding **Close Queue** / **Open Queue**, **Copy Queue**, and **Restore Queue** (see **Queue Open / Close** and **Copy and Restore Queue**). Its button reads "Queue: open" or "Queue: closed" while an agenda item is current, and "Queue" otherwise, and is highlighted while the queue is closed. Items that can't be used at the moment are shown disabled, with the reason on hover, such as "The queue is empty" for Copy Queue. The menu opens upwards; clicking outside it or pressing Esc dismisses it.
 
-On narrow screens the dock wraps onto more rows. It is hidden in presentation mode. Toasts and the connection status indicator sit above the dock while it is shown.
+On narrow screens the dock wraps onto more rows. It is hidden in presentation mode. Toasts sit above the dock while it is shown.
 
 ### Queue Advancement
 
@@ -706,14 +721,14 @@ All settings persist to `localStorage`.
 
 Transient, in-app messages — server-reported errors, failed actions, and edit conflicts — surface as **toasts**: small dismissible cards stacked in the bottom-right corner (above the chair dock while it is shown), above all page content. Each toast has an explicit close (×) button. Most toasts are **transient** and auto-dismiss after a few seconds (e.g. "The queue is closed", "Failed to create meeting", a rejected action from the server); the edit-conflict warning is the exception — it is **persistent** and stays until the chair dismisses it, cancels, or saves. Toasts entering and leaving animate (a slide-and-fade), respecting `prefers-reduced-motion`.
 
-This is distinct from the browser-native **Notifications** described above (which fire at the OS level, even when the tab is in the background) and from the bottom-left connection-status indicator (see **Real-Time Updates**).
+This is distinct from the browser-native **Notifications** described above (which fire at the OS level, even when the tab is in the background) and from the connection status in the navigation bar (see **Real-Time Updates**).
 
 ## Presentation Mode
 
 Pressing `f` toggles presentation mode. In presentation mode:
 
 - The browser enters fullscreen.
-- The navigation bar is hidden.
+- The navigation bar is hidden, and the connection status it carries (see **Real-Time Updates**) moves to the bottom-left corner.
 - All interactive controls are hidden: forms, entry type buttons, drag handles, the queue entries' actions buttons, the chair dock, and the 👍 button of any EOM entry nobody has +1'd.
 - The current agenda item and its progress, current speaker, current topic, who is up next, the queue content and its group headers, agenda items, poll reactions, and +1s on EOM entries remain visible.
 
@@ -746,6 +761,7 @@ Form fields with constraints (required text fields, the numeric estimate/capacit
 
 All meeting state changes are broadcast to all connected participants in real time. This includes:
 
+- Meeting title changes
 - Agenda item additions, edits, deletions, and reordering
 - Queue additions, edits, deletions, reordering, and +1s
 - Current speaker and current topic changes
@@ -754,7 +770,7 @@ All meeting state changes are broadcast to all connected participants in real ti
 - Pending poll requests (to chairs and the requester only; see **Polls → Poll Requests**)
 - Log entries for significant meeting events
 
-A small connection status indicator is displayed in the bottom-left corner of the meeting page (above the chair dock while it is shown): green when connected to the server, red when disconnected. This helps participants know whether they are seeing live state. While connected, hovering the indicator reveals the current number of active connections to the meeting. (The bottom-right corner is occupied by the toast stack; see **Toasts**.)
+The navigation bar shows the connection status in words, after a coloured dot: **Live** (green) while connected to the server, **Disconnected** (red) once the connection is lost, and **Connecting…** (grey) before the first connection is made. This helps participants know whether they are seeing live state; the word, not the colour, carries the meaning. While connected, hovering the status reveals the current number of active connections to the meeting, which screen readers also announce with it. Changes of status are announced to screen readers; changes in the connection count are not. In presentation mode the status sits in the bottom-left corner instead (see **Presentation Mode**).
 
 If the deployed server version changes while a participant is in a meeting — for example after a redeploy — a banner appears at the top of the meeting page reading "A new version of TCQ is available. Reloading in N seconds…" with a countdown and an immediate "Reload now" button. The page reloads automatically after the countdown. The short grace period lets participants copy anything they were typing before the reload discards in-progress input. The check is scoped to the meeting page (the only surface that pins the participant to a specific server via a long-lived WebSocket); other pages reload naturally on next interaction.
 
@@ -765,7 +781,7 @@ If the deployed server version changes while a participant is in a meeting — f
 
 ## Persistence
 
-Meeting state is persisted and survives server restarts. Meetings are automatically deleted 90 days after anyone last interacted with them. Creating a meeting counts as an interaction, as does every change to it: adding, editing, removing, or reordering agenda items, sessions, and queue entries; giving or withdrawing a +1 on an EOM entry; editing the chairs or the agenda prologue and epilogue; opening or closing the queue; advancing the speaker or the agenda; starting, stopping, or reacting to a poll; requesting a poll or withdrawing or dismissing a request; and importing an agenda. Opening, viewing, or leaving a meeting does not count, so a meeting that people only look at is still deleted 90 days after its last change.
+Meeting state is persisted and survives server restarts. Meetings are automatically deleted 90 days after anyone last interacted with them. Creating a meeting counts as an interaction, as does every change to it: adding, editing, removing, or reordering agenda items, sessions, and queue entries; giving or withdrawing a +1 on an EOM entry; renaming the meeting; editing the chairs or the agenda prologue and epilogue; opening or closing the queue; advancing the speaker or the agenda; starting, stopping, or reacting to a poll; requesting a poll or withdrawing or dismissing a request; and importing an agenda. Opening, viewing, or leaving a meeting does not count, so a meeting that people only look at is still deleted 90 days after its last change.
 
 The meeting log is permanent and cannot be edited or deleted during the meeting's lifetime. It is available to all connected participants and updated in real time.
 
@@ -794,6 +810,7 @@ Text fields stop accepting input at these lengths, in characters, and the server
 
 | Field                               | Limit  |
 | ----------------------------------- | ------ |
+| Meeting title                       | 200    |
 | Agenda item name                    | 2,500  |
 | Session name                        | 300    |
 | Queue topic, including saved topics | 1,500  |
@@ -817,6 +834,6 @@ These apply to everyone, admins included:
 - **Log:** at most 15,000 entries. Later events are not logged.
 - **Remaining queue:** the queue recorded in the log when the agenda advances lists at most 100 entries, followed by a line saying how many more there were.
 - **+1s:** at most 1,000 at a time, counted across the queue and the speakers of the topic under discussion. Once a meeting holds that many, the 👍 buttons for giving one are disabled; withdrawing one still works.
-- **Size:** once a meeting holds about 800 KB of content, actions that add content — adding or editing agenda items, sessions, queue entries, polls, the prologue or epilogue, giving a +1, and recording a conclusion — are refused with a toast asking the chair to delete content to make room. Deleting, reordering, advancing (without a conclusion), withdrawing a +1, and reacting to polls keep working, so the meeting can always continue and be cleaned up.
+- **Size:** once a meeting holds about 800 KB of content, actions that add content — renaming the meeting, adding or editing agenda items, sessions, queue entries, polls, the prologue or epilogue, giving a +1, and recording a conclusion — are refused with a toast asking the chair to delete content to make room. Deleting, reordering, advancing (without a conclusion), withdrawing a +1, and reacting to polls keep working, so the meeting can always continue and be cleaned up.
 
 A refused action shows its reason as a toast, or, for agenda imports, as the import's inline error.

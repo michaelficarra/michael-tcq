@@ -9,6 +9,7 @@ import {
   CreateMeetingBodySchema,
   ImportAgendaBodySchema,
   ImportAgendaFileBodySchema,
+  MeetingSetTitlePayloadSchema,
   NextAgendaItemPayloadSchema,
   PollApproveRequestPayloadSchema,
   PollRequestPayloadSchema,
@@ -26,6 +27,7 @@ import {
   MAX_CONCLUSION_LENGTH,
   MAX_ID_LENGTH,
   MAX_IMPORT_URL_LENGTH,
+  MAX_MEETING_TITLE_LENGTH,
   MAX_POLL_OPTION_EMOJI_LENGTH,
   MAX_POLL_OPTION_LABEL_LENGTH,
   MAX_POLL_OPTIONS,
@@ -120,6 +122,11 @@ describe('text length limits', () => {
   it('caps the prologue and epilogue', () => {
     expectStringLimit(AgendaSetProloguePayloadSchema, (prologue) => ({ prologue }), MAX_PROLOGUE_EPILOGUE_LENGTH);
     expectStringLimit(AgendaSetEpiloguePayloadSchema, (epilogue) => ({ epilogue }), MAX_PROLOGUE_EPILOGUE_LENGTH);
+  });
+
+  it('caps the meeting title on rename and creation', () => {
+    expectStringLimit(MeetingSetTitlePayloadSchema, (title) => ({ title }), MAX_MEETING_TITLE_LENGTH);
+    expectStringLimit(CreateMeetingBodySchema, (title) => ({ chairs: [handle(0)], title }), MAX_MEETING_TITLE_LENGTH);
   });
 
   it('caps free-text handles in selections and restore entries', () => {

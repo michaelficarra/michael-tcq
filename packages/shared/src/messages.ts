@@ -40,6 +40,7 @@ import {
   MAX_CONCLUSION_LENGTH,
   MAX_ID_LENGTH,
   MAX_IMPORT_URL_LENGTH,
+  MAX_MEETING_TITLE_LENGTH,
   MAX_POLL_OPTION_EMOJI_LENGTH,
   MAX_POLL_OPTION_LABEL_LENGTH,
   MAX_POLL_OPTIONS,
@@ -67,6 +68,12 @@ interface DeltaEnvelope {
 
 /** Payload for `chairs:updated` — chair list replaced wholesale. */
 export type ChairsUpdatedDelta = DeltaEnvelope & { chairIds: UserKey[] };
+
+/**
+ * Payload for `meeting:titleSet` — the meeting's new title, which is its ID
+ * when a chair saved an empty one.
+ */
+export type MeetingTitleSetDelta = DeltaEnvelope & { value: string };
 
 /**
  * Payload for `agenda:added` — new agenda item or session header.
@@ -635,6 +642,24 @@ export const PollReactPayloadSchema = z.object({
 export type PollReactPayload = z.infer<typeof PollReactPayloadSchema>;
 
 /**
+ * A meeting title: plain text, trimmed, and capped. The empty string means
+ * "untitled" — it clears the title on rename and is ignored on creation.
+ */
+const MeetingTitleSchema = z
+  .string()
+  .trim()
+  .max(MAX_MEETING_TITLE_LENGTH, tooLongMessage('Meeting title', MAX_MEETING_TITLE_LENGTH));
+
+/**
+ * Payload for renaming the meeting (chair only). An empty title resets it to
+ * the meeting's ID.
+ */
+export const MeetingSetTitlePayloadSchema = z.object({
+  title: MeetingTitleSchema,
+});
+export type MeetingSetTitlePayload = z.infer<typeof MeetingSetTitlePayloadSchema>;
+
+/**
  * Payload for updating the list of meeting chairs. Chair/admin only. At
  * least one chair must remain (except when an admin performs the update).
  */
@@ -686,6 +711,7 @@ export interface AdvanceResponse {
 /** POST /api/meetings — create a new meeting. */
 export const CreateMeetingBodySchema = z.object({
   chairs: z.array(UserSelectionSchema).min(1, 'At least one chair is required').max(MAX_CHAIRS, chairsTooMany),
+  title: MeetingTitleSchema.optional(),
 });
 export type CreateMeetingBody = z.infer<typeof CreateMeetingBodySchema>;
 
@@ -844,6 +870,7 @@ export interface ServerToClientEvents {
   // not exactly `lastSeen + 1` and request `state:resync` on a gap.
 
   'chairs:updated': (delta: ChairsUpdatedDelta) => void;
+  'meeting:titleSet': (delta: MeetingTitleSetDelta) => void;
   'agenda:added': (delta: AgendaAddedDelta) => void;
   'agenda:edited': (delta: AgendaEditedDelta) => void;
   'agenda:deleted': (delta: AgendaDeletedDelta) => void;
@@ -885,6 +912,13 @@ export interface ClientToServerEvents {
 
   /** Update the list of meeting chairs. Chair only. At least one must remain. */
   'meeting:updateChairs': (payload: ChairsUpdatePayload) => void;
+
+  /**
+   * Rename the meeting, or reset its title to the meeting's ID by sending an
+   * empty string. Chair only. The server trims the title and broadcasts the
+   * resulting title in a `meeting:titleSet` delta.
+   */
+  'meeting:setTitle': (payload: MeetingSetTitlePayload) => void;
 
   /**
    * Edit an existing queue entry (owner or chair). When the targeted

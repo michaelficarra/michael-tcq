@@ -6,11 +6,14 @@
 interface LogoProps {
   /** Text size class. Defaults to "text-xl sm:text-2xl". */
   className?: string;
-  /** When true, hide the "TCQ" text on small screens (below `sm`). */
-  hideTextOnSmallScreens?: boolean;
+  /**
+   * When true, hide the "TCQ" text, leaving just the icon. The text stays
+   * available to screen readers, so a link around the logo keeps its name.
+   */
+  hideText?: boolean;
 }
 
-export function Logo({ className = 'text-xl sm:text-2xl', hideTextOnSmallScreens = false }: LogoProps) {
+export function Logo({ className = 'text-xl sm:text-2xl', hideText = false }: LogoProps) {
   return (
     <span
       className={`${className} font-semibold text-stone-800 dark:text-stone-200 select-none inline-flex items-center gap-1.5`}
@@ -22,7 +25,7 @@ export function Logo({ className = 'text-xl sm:text-2xl', hideTextOnSmallScreens
         <rect x="2" y="20" width="22" height="8" rx="3" fill="#f26522" />
         <polygon points="6,28 10,28 7,32" fill="#f26522" />
       </svg>
-      <span className={hideTextOnSmallScreens ? 'hidden sm:inline' : undefined}>TCQ</span>
+      <span className={hideText ? 'sr-only' : undefined}>TCQ</span>
     </span>
   );
 }

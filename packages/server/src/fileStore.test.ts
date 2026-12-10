@@ -10,6 +10,7 @@ import { FileMeetingStore } from './fileStore.js';
 function makeMeeting(id: string): MeetingState {
   return {
     id,
+    title: id,
     createdAt: '2026-01-01T00:00:00.000Z',
     participantIds: [],
     users: {},
