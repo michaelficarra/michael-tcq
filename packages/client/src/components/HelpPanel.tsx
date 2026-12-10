@@ -212,15 +212,17 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
             On the home page, optionally give the meeting a title (otherwise its ID serves as one), then click{' '}
             <strong>Start a New Meeting</strong>. Invite participants with <strong>Share</strong> in the menu. You'll be
             the initial chair. Click the title in the navigation bar to rename the meeting at any time. On the{' '}
-            <strong>Agenda</strong> tab, you can add or remove other chairs (but not yourself).
+            <strong>Agenda</strong> tab, click <strong>Manage</strong> beside the chairs to add or remove other chairs
+            (but not yourself).
           </p>
 
           <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Managing the Agenda</h4>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
-            On the <strong>Agenda</strong> tab, click <strong>New Agenda Item</strong> to add items. Each item has a
-            name, zero or more presenters (comma-separated usernames), and an optional time estimate in minutes. Drag
-            items to reorder them. Click <strong>edit</strong> or <strong>delete</strong> to modify or remove items.
-            Agenda item names support basic inline markdown (bold, italic, strikethrough, code, and links).
+            On the <strong>Agenda</strong> tab, click <strong>Add item</strong> below the agenda to add an item at the
+            end, or choose <strong>Add item below</strong> from a row's <strong>⋯</strong> menu to add one there. Each
+            item has a name, zero or more presenters, and an optional time estimate in minutes. Drag rows to reorder
+            them. Each row's <strong>⋯</strong> menu edits, moves, or deletes it, or adds an item or session just below
+            it. Agenda item names support basic inline markdown (bold, italic, strikethrough, code, and links).
           </p>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
             When an agenda item is completed, its estimate is automatically replaced with the actual duration it took,
@@ -228,8 +230,9 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
             but session totals add up the exact times, so rounding never makes a session look fuller than it is.
           </p>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
-            You can <strong>import an agenda</strong> from a URL to a markdown document (e.g. a TC39 meeting agenda on
-            GitHub) or from a local <code>.json</code> file, and <strong>export</strong> the current agenda back to a
+            The <strong>▾</strong> menu beside <strong>Add item</strong> can <strong>import an agenda</strong> from a
+            URL to a markdown document (e.g. a TC39 meeting agenda on GitHub) or from a local <code>.json</code> file,
+            and the <strong>Export</strong> button beside the chairs <strong>exports</strong> the current agenda to a
             JSON file you can re-import. Imports append to the existing agenda. URL import can optionally slot each
             imported item into the first session with enough remaining capacity (existing entries are not reordered);
             file import always appends in source order. The markdown parser extracts items from both numbered lists and
@@ -239,17 +242,19 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
 
           <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Grouping Items into Sessions</h4>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
-            Click <strong>New Session</strong> to add a named time block — for example, "Tuesday morning" with a
-            90&#8239;minute capacity. Sessions are interleaved with agenda items in the same list and can be dragged to
-            reorder like items. A session visually groups the contiguous run of agenda items that follows it (stopping
-            at the next session header): items whose cumulative durations fit within the session's capacity are indented
-            beneath it. Items without a duration count as 0&#8239;minutes.
+            Choose <strong>Add session</strong> from the <strong>▾</strong> menu beside <strong>Add item</strong>, or{' '}
+            <strong>Add session below</strong> from a row's <strong>⋯</strong> menu, to add a named time block — for
+            example, "Tuesday morning" with a 90&#8239;minute capacity. Sessions are interleaved with agenda items in
+            the same list and can be dragged to reorder like items. A session visually groups the contiguous run of
+            agenda items that follows it (stopping at the next session header): items whose cumulative durations fit
+            within the session's capacity are indented beneath it. Items without a duration count as 0&#8239;minutes.
           </p>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-2">
-            Each session header shows its <strong>capacity</strong>, <strong>used</strong> (the sum of the durations
-            that fit), and <strong>remaining</strong>. If the run below the session exceeds its capacity, the remaining
-            label is replaced by an <strong>overflow</strong> indicator showing by how much — useful for spotting
-            over-scheduled blocks at a glance.
+            Each session header shows how much of its capacity remains — for example, "40m remaining of 1h 30m" — over a
+            bar with a piece for each item that fits. If the run below it exceeds the capacity, the header says by how
+            much, in red ("1h 15m over 2h"), the bar ends in striped red where the first item that doesn't fit begins,
+            and the durations of the items that don't fit turn red — useful for spotting over-scheduled blocks at a
+            glance. Once the meeting has moved past a session, its header gives just the time it took.
           </p>
           <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
             Deleting a session does <strong>not</strong> delete its agenda items — only the header is removed. Moving a

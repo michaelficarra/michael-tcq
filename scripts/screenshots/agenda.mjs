@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// agenda.png — the Agenda tab showing the chair list, a sequence of
-// numbered agenda items with presenters and estimates, and drag
-// handles. No sessions (those get their own shot).
+// agenda.png — the Agenda tab showing the chairs' avatars and a
+// sequence of numbered agenda items with presenters and estimates. No
+// sessions (those get their own shot).
 //
-// Captured from a participant's perspective: `admin` (the default
-// mock user) is NOT a chair on this meeting, so the chair-only
-// controls (per-row edit/delete, the New Agenda Item / New Session
-// buttons, the editable chair list) don't render. Height ~530 fits
-// the chair list and the seven agenda items snugly.
+// Captured from a participant's perspective: the viewer, `domenic`, is
+// NOT a chair on this meeting, so the chair-only controls (adding and
+// exporting, the per-row ⋯ menus, drag handles, and the Manage chairs
+// button) don't render. Height ~450 fits the chairs
+// and the seven agenda items snugly.
 
 import { getUrls, runScreenshot } from './lib.mjs';
 import { populate } from './seed.mjs';
@@ -30,7 +30,7 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
 });
 
 try {
-  await runScreenshot('agenda', { viewport: { width: 800, height: 530 } }, async ({ page, switchUser }) => {
+  await runScreenshot('agenda', { viewport: { width: 800, height: 450 } }, async ({ page, switchUser }) => {
     await page.goto(`${clientUrl}/`);
     await switchUser('domenic');
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#agenda`);

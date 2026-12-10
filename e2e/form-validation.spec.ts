@@ -9,7 +9,7 @@
  *   - the error appears only after the user leaves the field empty;
  *   - it clears the instant a valid value is entered.
  *
- * Exercised on the New Agenda Item form's required "Agenda Item Name" field.
+ * Exercised on the required "Agenda Item Name" field of the form for a new agenda item.
  */
 
 import { test, expect } from '@playwright/test';
@@ -18,7 +18,7 @@ import { createMeeting } from './helpers.js';
 test('required field defers its invalid state until interaction, then clears on fix', async ({ page }) => {
   await createMeeting(page); // lands on the Agenda tab as chair
 
-  await page.getByRole('button', { name: /New Agenda Item/i }).click();
+  await page.getByRole('button', { name: 'Add item', exact: true }).click();
   const name = page.getByLabel('Agenda Item Name');
   await expect(name).toBeVisible();
 

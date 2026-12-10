@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type {
+  AgendaEntry,
   AgendaItem,
   CurrentSpeaker,
   LogEntry,
@@ -60,6 +61,27 @@ function dedupeKeys(keys: UserKey[]): UserKey[] {
     out.push(k);
   }
   return out;
+}
+
+/** Whether `insertAgendaEntry` can place an entry after `afterId`. */
+function canInsertAfter(meeting: MeetingState, afterId: string | null | undefined): boolean {
+  return afterId == null || meeting.agenda.some((e) => e.id === afterId);
+}
+
+/**
+ * Put a new agenda entry in place: appended when `afterId` is absent,
+ * first when it is null, and just after the entry it names otherwise.
+ * The caller checks `canInsertAfter` first. Returns the entry's index.
+ */
+function insertAgendaEntry(meeting: MeetingState, entry: AgendaEntry, afterId: string | null | undefined): number {
+  const index =
+    afterId === undefined
+      ? meeting.agenda.length
+      : afterId === null
+        ? 0
+        : meeting.agenda.findIndex((e) => e.id === afterId) + 1;
+  meeting.agenda.splice(index, 0, entry);
+  return index;
 }
 
 /**
@@ -615,16 +637,19 @@ export class MeetingManager {
   // -- Agenda mutations --
 
   /**
-   * Add a new agenda item to a meeting. `presenters` may be empty;
-   * duplicate keys are de-duplicated preserving first-occurrence order.
-   * Returns the created item, or null if the meeting doesn't exist.
-   */
-  /**
-   * Add a new agenda item. Auto-activates it (sets it as the current
-   * agenda item, mirroring `nextAgendaItem`'s `advanced` branch) when
-   * the meeting is in the past-final state — i.e. the chair has
-   * advanced past the last item (`current.startedAt` is set,
-   * `current.agendaItemId` is undefined). Callers can detect
+   * Add a new agenda item. `presenters` may be empty; duplicate keys are
+   * de-duplicated preserving first-occurrence order. `afterId` places the
+   * item as `insertAgendaEntry` describes. Returns the created item, or
+   * null if the meeting doesn't exist or `afterId` names no entry, in
+   * which case nothing changes.
+   *
+   * Auto-activates the item (sets it as the current agenda item,
+   * mirroring `nextAgendaItem`'s `advanced` branch) when the meeting is in
+   * the past-final state — i.e. the chair has advanced past the last item
+   * (`current.startedAt` is set, `current.agendaItemId` is undefined) —
+   * and no agenda item follows it. An item inserted before others stays
+   * inactive, since activating it would turn every item after it, all
+   * already discussed, into upcoming ones. Callers can detect
    * auto-activation by comparing `meeting.current.agendaItemId` against
    * the returned item id.
    *
@@ -634,9 +659,18 @@ export class MeetingManager {
    * exact duration from an export. Rounding to the nearest millisecond
    * recovers that exported value exactly.
    */
-  addAgendaItem(meetingId: string, name: string, presenters: User[], durationMinutes?: number): AgendaItem | null {
+  addAgendaItem(
+    meetingId: string,
+    name: string,
+    presenters: User[],
+    durationMinutes?: number,
+    afterId?: string | null,
+  ): AgendaItem | null {
     const meeting = this.meetings.get(meetingId);
     if (!meeting) return null;
+    // Checked before `ensureUser` records the presenters, so a refused
+    // add leaves the meeting untouched.
+    if (!canInsertAfter(meeting, afterId)) return null;
 
     const presenterIds = dedupeKeys(presenters.map((p) => ensureUser(meeting, p)));
 
@@ -648,13 +682,17 @@ export class MeetingManager {
       durationMs: durationMinutes === undefined ? undefined : Math.round(durationMinutes * MS_PER_MINUTE),
     };
 
-    meeting.agenda.push(item);
+    const index = insertAgendaEntry(meeting, item, afterId);
 
     // Past-final auto-activation: if the meeting has been started
     // (`startedAt` set) but no item is current, adding an agenda item
-    // immediately makes it the current item so the chair doesn't have
-    // to click an advance button afterwards.
-    if (meeting.current.startedAt !== undefined && meeting.current.agendaItemId === undefined) {
+    // after every other one immediately makes it the current item so the
+    // chair doesn't have to click an advance button afterwards.
+    if (
+      meeting.current.startedAt !== undefined &&
+      meeting.current.agendaItemId === undefined &&
+      !meeting.agenda.slice(index + 1).some(isAgendaItem)
+    ) {
       const now = new Date().toISOString();
       this.activateAgendaItem(meeting, item, now);
     }
@@ -807,13 +845,14 @@ export class MeetingManager {
   // -- Session mutations --
 
   /**
-   * Add a new session header to the agenda. Appended to the end of the
-   * list; callers reposition it via `reorderAgendaItem`. Returns the
-   * created session, or null if the meeting doesn't exist.
+   * Add a new session header to the agenda, placed as
+   * `insertAgendaEntry` describes. Returns the created session, or null
+   * if the meeting doesn't exist or `afterId` names no entry.
    */
-  addSession(meetingId: string, name: string, capacity: number): Session | null {
+  addSession(meetingId: string, name: string, capacity: number, afterId?: string | null): Session | null {
     const meeting = this.meetings.get(meetingId);
     if (!meeting) return null;
+    if (!canInsertAfter(meeting, afterId)) return null;
 
     const session: Session = {
       kind: 'session',
@@ -822,7 +861,7 @@ export class MeetingManager {
       capacity,
     };
 
-    meeting.agenda.push(session);
+    insertAgendaEntry(meeting, session, afterId);
     this.markDirty(meetingId);
     return session;
   }

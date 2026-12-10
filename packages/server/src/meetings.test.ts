@@ -616,6 +616,65 @@ describe('MeetingManager', () => {
       expect(meeting.current.agendaItemId).toBeUndefined();
       expect(meeting.current.startedAt).toBeDefined();
     });
+
+    it('inserts at the start when afterId is null', () => {
+      const meeting = manager.create([testUser]);
+      manager.addAgendaItem(meeting.id, 'First', [testUser]);
+      manager.addAgendaItem(meeting.id, 'Inserted', [testUser], undefined, null);
+
+      expect(meeting.agenda.map((e) => e.name)).toEqual(['Inserted', 'First']);
+    });
+
+    it('inserts just after the entry afterId names', () => {
+      const meeting = manager.create([testUser]);
+      const first = manager.addAgendaItem(meeting.id, 'First', [testUser])!;
+      manager.addAgendaItem(meeting.id, 'Second', [testUser]);
+      manager.addAgendaItem(meeting.id, 'Inserted', [testUser], undefined, first.id);
+
+      expect(meeting.agenda.map((e) => e.name)).toEqual(['First', 'Inserted', 'Second']);
+    });
+
+    it('refuses an afterId that names no entry, leaving the agenda and users unchanged', () => {
+      const meeting = manager.create([testUser]);
+      manager.addAgendaItem(meeting.id, 'First', [testUser]);
+      const usersBefore = { ...meeting.users };
+
+      const item = manager.addAgendaItem(meeting.id, 'Orphan', [otherUser], undefined, 'no-such-entry');
+
+      expect(item).toBeNull();
+      expect(meeting.agenda.map((e) => e.name)).toEqual(['First']);
+      expect(meeting.users).toEqual(usersBefore);
+    });
+
+    it('auto-activates an item inserted after every other agenda item in the past-final state', () => {
+      const meeting = manager.create([testUser]);
+      const first = manager.addAgendaItem(meeting.id, 'First', [testUser])!;
+      manager.nextAgendaItem(meeting.id); // start
+      manager.nextAgendaItem(meeting.id); // conclude
+      // A trailing session header holds no item, so an item inserted
+      // before it still comes after every agenda item.
+      manager.addSession(meeting.id, 'Trailing session', 30);
+
+      const item = manager.addAgendaItem(meeting.id, 'Follow-up', [testUser], undefined, first.id)!;
+
+      expect(meeting.current.agendaItemId).toBe(item.id);
+    });
+
+    it('does not auto-activate an item inserted before completed items in the past-final state', () => {
+      const meeting = manager.create([testUser]);
+      const first = manager.addAgendaItem(meeting.id, 'First', [testUser])!;
+      manager.addAgendaItem(meeting.id, 'Second', [testUser]);
+      manager.nextAgendaItem(meeting.id); // start
+      manager.nextAgendaItem(meeting.id); // Second
+      manager.nextAgendaItem(meeting.id); // conclude
+
+      // Activating it would turn "Second", already discussed, into an
+      // upcoming item.
+      manager.addAgendaItem(meeting.id, 'Inserted', [testUser], undefined, first.id);
+
+      expect(meeting.current.agendaItemId).toBeUndefined();
+      expect(meeting.current.startedAt).toBeDefined();
+    });
   });
 
   describe('editAgendaItem', () => {
@@ -1734,6 +1793,24 @@ describe('MeetingManager', () => {
 
     it('returns null for non-existent meeting', () => {
       expect(manager.addSession('no-such-meeting', 'x', 10)).toBeNull();
+    });
+
+    it('inserts at the start when afterId is null, and after the entry afterId names otherwise', () => {
+      const meeting = manager.create([testUser]);
+      const item = manager.addAgendaItem(meeting.id, 'Item', [testUser])!;
+      manager.addAgendaItem(meeting.id, 'Last', [testUser]);
+
+      manager.addSession(meeting.id, 'Morning', 90, null);
+      manager.addSession(meeting.id, 'Afternoon', 60, item.id);
+
+      expect(meeting.agenda.map((e) => e.name)).toEqual(['Morning', 'Item', 'Afternoon', 'Last']);
+    });
+
+    it('refuses an afterId that names no entry', () => {
+      const meeting = manager.create([testUser]);
+
+      expect(manager.addSession(meeting.id, 'Morning', 90, 'no-such-entry')).toBeNull();
+      expect(meeting.agenda).toHaveLength(0);
     });
   });
 

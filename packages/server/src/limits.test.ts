@@ -96,6 +96,11 @@ describe('text length limits', () => {
     expectStringLimit(QueueSupportPayloadSchema, (id) => ({ id, supported: true }), MAX_ID_LENGTH);
   });
 
+  it('caps the entry ID an agenda item or session is added after', () => {
+    expectStringLimit(AgendaAddPayloadSchema, (afterId) => ({ name: 'a', presenters: [], afterId }), MAX_ID_LENGTH);
+    expectStringLimit(SessionAddPayloadSchema, (afterId) => ({ name: 'a', capacity: 60, afterId }), MAX_ID_LENGTH);
+  });
+
   it('caps the poll topic, option labels, and option emoji', () => {
     const poll = (overrides: object) => ({ options: [option(0), option(1)], ...overrides });
     expectStringLimit(PollStartPayloadSchema, (topic) => poll({ topic }), MAX_POLL_TOPIC_LENGTH);

@@ -1,18 +1,22 @@
 /**
- * Agenda tab panel — displays the ordered list of agenda items with
- * management controls for chairs.
+ * Agenda tab panel — the ordered list of agenda items and session headers,
+ * with management controls for chairs.
  *
- * Chairs can:
- * - Add new agenda items via a form
- * - Delete existing items
- * - Reorder items via drag-and-drop
+ * Everyone sees the chairs, the prologue and epilogue, and a numbered list
+ * of items with the current item highlighted, past items dimmed, and each
+ * session's capacity bar.
  *
- * Participants see a read-only numbered list with the current-item
- * highlight and past-item dimming.
+ * Chairs also get:
+ * - an Export button beside the chairs;
+ * - controls for adding, each where what it adds appears: "+ Prologue"
+ *   above the agenda, and below it "Add item", with its menu of other
+ *   ways to add, and "+ Epilogue" (`AgendaAddBar`);
+ * - a ⋯ menu on each row to edit, move, or delete it, or to add an item or
+ *   session just below it, whose form opens in place;
+ * - drag-and-drop reordering.
  */
 
 import {
-  Fragment,
   memo,
   useCallback,
   useEffect,
@@ -23,7 +27,6 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { useAuth } from '../contexts/AuthContext.js';
 import {
   DndContext,
   closestCenter,
@@ -41,7 +44,7 @@ import {
 } from '@dnd-kit/sortable';
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
-import type { AgendaItem, Session, UserSelection } from '@tcq/shared';
+import type { AgendaEntry, AgendaItem, Session } from '@tcq/shared';
 import {
   exceedsCapacity,
   formatShortDuration,
@@ -49,10 +52,8 @@ import {
   isSession,
   roundToMinutes,
   userKey,
-  MAX_AGENDA_FILE_BYTES,
+  MAX_AGENDA_ENTRIES,
   MAX_AGENDA_ITEM_NAME_LENGTH,
-  MAX_CHAIRS,
-  MAX_IMPORT_URL_LENGTH,
   MAX_PRESENTERS_PER_ITEM,
   MAX_PROLOGUE_EPILOGUE_LENGTH,
   MAX_SESSION_NAME_LENGTH,
@@ -60,31 +61,29 @@ import {
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useToast } from '../contexts/ToastContext.js';
+import { serializeAgenda } from '../lib/agendaExport.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { computeContainment, computePastSessions } from '../lib/containment.js';
-import { inputValidation } from '../lib/inputStyles.js';
-import { serializeAgenda } from '../lib/agendaExport.js';
 import { downloadFile } from '../lib/download.js';
+import { inputValidation } from '../lib/inputStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { displayLocale } from '../lib/timeFormat.js';
-import { AgendaForm } from './AgendaForm.js';
-import { SessionForm } from './SessionForm.js';
 import { useNow } from '../lib/secondClock.js';
-import { formatElapsed } from './CountUpTimer.js';
+import { AgendaForm } from './AgendaForm.js';
+import { AddSectionButton } from './AddSectionButton.js';
+import { AGENDA_FULL_MESSAGE, AgendaAddBar } from './AgendaAddBar.js';
 import { BlockMarkdown } from './BlockMarkdown.js';
+import { ChairsSection } from './ChairsSection.js';
+import { formatElapsed } from './CountUpTimer.js';
+import { DropdownMenu, type DropdownMenuEntry } from './DropdownMenu.js';
+import { ExportButton } from './ExportButton.js';
+import { EllipsisHorizontalIcon } from './icons.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
+import { MoveEntryDialog } from './MoveEntryDialog.js';
+import { SessionCapacityBar } from './SessionCapacityBar.js';
+import { SessionForm } from './SessionForm.js';
 import { UserBadge } from './UserBadge.js';
 import { UserCombobox, toUserSelection, type SelectedUser } from './UserCombobox.js';
-import { CirclePlusIcon, CircleXIcon } from './icons.js';
-
-/**
- * Dedupe key for a `UserSelection` on the wire: a concrete account keys on
- * `provider:accountId`; free text keys on its lowercased handle. The
- * `user:` / `handle:` prefixes keep the two namespaces from colliding.
- */
-function selectionWireKey(sel: UserSelection): string {
-  return 'handle' in sel ? `handle:${sel.handle.toLowerCase()}` : `user:${sel.provider}:${sel.accountId}`;
-}
 
 // Stable references so useSensor's internal useMemo doesn't invalidate every render.
 const POINTER_SENSOR_OPTIONS = {
@@ -94,19 +93,51 @@ const KEYBOARD_SENSOR_OPTIONS = {
   coordinateGetter: sortableKeyboardCoordinates,
 };
 
+/** The run of a session with no items, shared so that its props stay equal between renders. */
+const EMPTY_RUN: AgendaItem[] = [];
+
+/** What a form for a new entry adds. */
+type NewEntryKind = 'item' | 'session';
+
+/** Opens the form for a new entry just after the entry with `afterId`, or first when it is null. */
+type InsertHandler = (kind: NewEntryKind, afterId: string | null) => void;
+
+/** Where the inline form for a new item or session is open. */
+interface Insertion {
+  kind: NewEntryKind;
+  /** Just after the entry with this id; first when null; at the end when undefined. */
+  afterId: string | null | undefined;
+  /**
+   * Tells apart each time a form is opened, as the form's key: opening one
+   * afresh starts a new draft, while re-anchoring an open form when its
+   * anchor is deleted keeps it.
+   */
+  key: number;
+}
+
+/**
+ * The id of the nearest entry before `id` in `previous` that is still in
+ * `current`, or null when there is none: where a form that was open after
+ * `id` belongs once `id` is gone.
+ */
+function survivingPredecessor(previous: readonly AgendaEntry[], current: readonly AgendaEntry[], id: string) {
+  const currentIds = new Set(current.map((e) => e.id));
+  for (let i = previous.findIndex((e) => e.id === id) - 1; i >= 0; i--) {
+    if (currentIds.has(previous[i].id)) return previous[i].id;
+  }
+  return null;
+}
+
 export function AgendaPanel({ hidden = false }: { hidden?: boolean } = {}) {
   const { meeting, user } = useMeetingState();
   const dispatch = useMeetingDispatch();
   const isChair = useIsChair();
   const socket = useSocket();
-  const [showForm, setShowForm] = useState(false);
-  const [showSessionForm, setShowSessionForm] = useState(false);
-  const [showImport, setShowImport] = useState(false);
-  const [importUrl, setImportUrl] = useState('');
-  const [importSlotIntoSessions, setImportSlotIntoSessions] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const [importError, setImportError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [insertion, setInsertion] = useState<Insertion | null>(null);
+  // The entry the Move dialog is open for.
+  const [movingId, setMovingId] = useState<string | null>(null);
+  const [editingPrologue, setEditingPrologue] = useState(false);
+  const [editingEpilogue, setEditingEpilogue] = useState(false);
 
   // Drag-and-drop sensors with keyboard support for accessibility.
   // Options are hoisted to module scope so useSensor's internal useMemo
@@ -116,8 +147,8 @@ export function AgendaPanel({ hidden = false }: { hidden?: boolean } = {}) {
     useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS),
   );
 
-  // Stable across renders so memo'd SortableAgendaItem / SortableSession
-  // children skip re-renders when only their siblings change.
+  // Stable across renders so memo'd rows skip re-renders when only their
+  // siblings change.
   const handleDelete = useCallback(
     (itemId: string) => {
       socket?.emit('agenda:delete', { id: itemId });
@@ -130,6 +161,12 @@ export function AgendaPanel({ hidden = false }: { hidden?: boolean } = {}) {
     },
     [socket],
   );
+  const openInsertion = useCallback((kind: NewEntryKind, afterId: string | null | undefined) => {
+    setInsertion((prev) => ({ kind, afterId, key: (prev?.key ?? 0) + 1 }));
+  }, []);
+  const closeInsertion = useCallback(() => setInsertion(null), []);
+  const openMove = useCallback((id: string) => setMovingId(id), []);
+  const closeMove = useCallback(() => setMovingId(null), []);
 
   // Containment derived from the current agenda order + durations. Sessions
   // collect the contiguous run of items that follow them (stopping at the
@@ -142,6 +179,30 @@ export function AgendaPanel({ hidden = false }: { hidden?: boolean } = {}) {
 
   // Each item's display number. Memoised for the same reason as `containment`.
   const itemNumbers = useMemo(() => agendaItemNumbers(agenda ?? []), [agenda]);
+
+  // When another chair deletes the entry an open form follows, the form
+  // stays where it was, after the nearest entry before it that remains, so
+  // the draft isn't lost and the new entry still lands where it was meant
+  // to. The server would refuse the add were the form left anchored to the
+  // deleted entry. Adjusted while rendering, against the agenda last seen.
+  const [seenAgenda, setSeenAgenda] = useState(agenda);
+  if (agenda !== seenAgenda) {
+    setSeenAgenda(agenda);
+    const anchor = insertion?.afterId;
+    if (insertion && typeof anchor === 'string' && agenda && !agenda.some((e) => e.id === anchor)) {
+      setInsertion({ ...insertion, afterId: survivingPredecessor(seenAgenda ?? [], agenda, anchor) });
+    }
+  }
+
+  // Someone who stops being a chair loses the forms and dialogs that only
+  // chairs can use; without this they would reappear were they made a
+  // chair again.
+  if (!isChair && (insertion || movingId !== null || editingPrologue || editingEpilogue)) {
+    setInsertion(null);
+    setMovingId(null);
+    setEditingPrologue(false);
+    setEditingEpilogue(false);
+  }
 
   // Scroll the current agenda item into view whenever the tab becomes
   // visible (including the initial mount when the user lands directly on
@@ -174,6 +235,9 @@ export function AgendaPanel({ hidden = false }: { hidden?: boolean } = {}) {
     return <div id="panel-agenda" role="tabpanel" aria-label="Agenda" hidden={hidden} className="p-6" />;
   }
 
+  // The Move dialog closes if another chair deletes its entry.
+  if (movingId !== null && !meeting.agenda.some((e) => e.id === movingId)) setMovingId(null);
+
   // Index of the current agenda item within the full entry array (`-1`
   // means there isn't one yet). Drives the orange current-row highlight
   // and the past-row dimming. Only agenda items can be "current" —
@@ -188,13 +252,16 @@ export function AgendaPanel({ hidden = false }: { hidden?: boolean } = {}) {
   // item would not show anywhere on the agenda.
   const isPastFinal = meeting.current.agendaItemId === undefined && meeting.current.startedAt !== undefined;
 
-  // Sessions whose entire run has concluded. Their overflow is already
-  // summarised in the session header, so the in-list overflow indicators
-  // (divider + "(overflows Xm)" badge) are suppressed for them (issue #59).
+  // Sessions whose entire run has concluded. Their capacity no longer
+  // matters, so their headers give only the time their runs took, and the
+  // in-list overflow indicators (divider + red duration pills) are
+  // suppressed for them (issue #59).
   // Computed as a plain const, not memoised: it depends on `currentIndex` /
   // `isPastFinal` (derived after the early-return guard above) and the render
   // already walks the agenda O(n) just below.
   const pastSessionIds = computePastSessions(meeting.agenda, currentIndex, isPastFinal);
+
+  const agendaFull = meeting.agenda.length >= MAX_AGENDA_ENTRIES;
 
   /** Handle the end of a drag-and-drop reorder. */
   function handleDragEnd(event: DragEndEvent) {
@@ -227,65 +294,153 @@ export function AgendaPanel({ hidden = false }: { hidden?: boolean } = {}) {
     socket?.emit('agenda:reorder', { id: active.id as string, afterId });
   }
 
-  async function handleFileImport(file: File) {
-    if (!meeting || importing) return;
-    setImportError(null);
-    // Checked here too (the server refuses it anyway) to save uploading a
-    // file that can't be imported. The server measures the trimmed text,
-    // so this can only be stricter by the file's leading and trailing
-    // whitespace.
-    if (file.size > MAX_AGENDA_FILE_BYTES) {
-      setImportError(`Agenda file is too large (limit: ${MAX_AGENDA_FILE_BYTES / 1024} KB)`);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      return;
-    }
-    setImporting(true);
-    try {
-      const source = await file.text();
-
-      const res = await fetch(`/api/meetings/${meeting.id}/import-agenda-file`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ source }),
-      });
-      const body = await res.json();
-      if (!res.ok) {
-        setImportError(body.error || 'Import failed');
-      } else {
-        setShowImport(false);
-        setImportUrl('');
-        setImportSlotIntoSessions(false);
-      }
-    } catch {
-      setImportError('Network error');
-    } finally {
-      setImporting(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
+  /** Move the entry with `id` to just after the entry with `afterId`, or first when it is null. */
+  function moveEntry(id: string, afterId: string | null) {
+    const items = meeting!.agenda;
+    const oldIndex = items.findIndex((e) => e.id === id);
+    const afterIndex = afterId === null ? -1 : items.findIndex((e) => e.id === afterId);
+    if (oldIndex === -1 || (afterId !== null && afterIndex === -1)) return;
+    // Taking the entry out first shifts every later entry up by one.
+    const newIndex = afterIndex < oldIndex ? afterIndex + 1 : afterIndex;
+    if (newIndex === oldIndex) return;
+    dispatch({ type: 'optimisticAgendaReorder', oldIndex, newIndex });
+    socket?.emit('agenda:reorder', { id, afterId });
   }
+
+  // The list's children, flat and keyed, so that the inline form keeps its
+  // state as the rows around it change: each entry, preceded by the
+  // overflow divider where a session's overflow begins, with the form
+  // wherever it is anchored.
+  const rows: ReactNode[] = [];
+  const pushInsertionAt = (afterId: string | null | undefined) => {
+    if (!isChair || !insertion || insertion.afterId !== afterId) return;
+    // A new item placed after a session header or an item of its run
+    // joins the run, so its form is indented like the run.
+    const joinsRun =
+      insertion.kind === 'item' &&
+      typeof afterId === 'string' &&
+      (containment.runTotal.has(afterId) ||
+        containment.containedBy.has(afterId) ||
+        containment.overflowBy.has(afterId));
+    rows.push(
+      <li
+        key="insert-form"
+        className={`my-1 rounded border-l-4 border-teal-500 bg-white dark:bg-stone-900 pl-3 pr-2 py-2 ${
+          joinsRun ? 'ml-4 md:ml-6' : ''
+        }`}
+      >
+        {insertion.kind === 'item' ? (
+          <AgendaForm key={insertion.key} afterId={afterId} onCancel={closeInsertion} onSubmit={closeInsertion} />
+        ) : (
+          <SessionForm key={insertion.key} afterId={afterId} onCancel={closeInsertion} onSubmit={closeInsertion} />
+        )}
+      </li>,
+    );
+  };
+
+  pushInsertionAt(null);
+  meeting.agenda.forEach((entry, index) => {
+    if (isSession(entry)) {
+      const runItems = containment.runItems.get(entry.id) ?? EMPTY_RUN;
+      rows.push(
+        <SortableSession
+          key={entry.id}
+          session={entry}
+          isChair={isChair}
+          runTotal={containment.runTotal.get(entry.id) ?? 0}
+          runItems={runItems}
+          // Containment's fitting items are a prefix of the run.
+          containedCount={runItems.filter((item) => containment.containedBy.has(item.id)).length}
+          // The run follows the header, so its past items are those before
+          // the current one.
+          pastCount={isPastFinal ? runItems.length : Math.min(runItems.length, Math.max(0, currentIndex - index - 1))}
+          // Only the session holding the current item is told of it, so the
+          // others' memoised headers aren't re-rendered as it moves on.
+          isPast={pastSessionIds.has(entry.id)}
+          currentItemId={
+            runItems.some((item) => item.id === meeting.current.agendaItemId) ? meeting.current.agendaItemId : undefined
+          }
+          agendaFull={agendaFull}
+          onInsert={openInsertion}
+          onMove={openMove}
+          onDelete={handleDeleteSession}
+        />,
+      );
+    } else {
+      const overflowSessionId = containment.overflowBy.get(entry.id);
+      const prev = meeting.agenda[index - 1];
+      const prevOverflowSessionId = prev && isAgendaItem(prev) ? containment.overflowBy.get(prev.id) : undefined;
+      // In-list overflow indicators are hidden for past sessions, whose
+      // capacity no longer matters (issue #59).
+      const pastCapacity = overflowSessionId !== undefined && !pastSessionIds.has(overflowSessionId);
+      // The overflow header marks the boundary where the contained prefix
+      // ends and the overflow tail begins: once per run, immediately before
+      // the first overflow item.
+      if (pastCapacity && overflowSessionId !== prevOverflowSessionId) {
+        rows.push(<OverflowHeader key={`overflow-${overflowSessionId}`} />);
+      }
+      rows.push(
+        <SortableAgendaItem
+          key={entry.id}
+          item={entry}
+          index={index}
+          displayNumber={itemNumbers.get(entry.id) ?? 0}
+          isChair={isChair}
+          isOwnItem={!!user && entry.presenterIds.includes(userKey(user))}
+          isPast={isPastFinal || index < currentIndex}
+          isCurrent={index === currentIndex}
+          isIndented={containment.containedBy.has(entry.id) || overflowSessionId !== undefined}
+          pastCapacity={pastCapacity}
+          currentItemStartedAt={index === currentIndex ? meeting.current.agendaItemStartTime : undefined}
+          agendaFull={agendaFull}
+          onInsert={openInsertion}
+          onMove={openMove}
+          onDelete={handleDelete}
+        />,
+      );
+    }
+    pushInsertionAt(entry.id);
+  });
+  pushInsertionAt(undefined);
 
   return (
     <div id="panel-agenda" role="tabpanel" aria-label="Agenda" className="p-6">
-      {/* Chairs list with inline edit for chairs */}
-      <ChairsSection />
+      {/* Export shares the chairs' row, as the Log's shares its heading's. */}
+      <div className="mb-4 flex items-center justify-between gap-4">
+        <ChairsSection />
+        {isChair && meeting.agenda.length > 0 && (
+          <ExportButton
+            onClick={() =>
+              downloadFile(
+                JSON.stringify(serializeAgenda(meeting.agenda, meeting.users), null, 2),
+                'agenda.json',
+                'application/json',
+              )
+            }
+          />
+        )}
+      </div>
 
-      {/* Optional chair-authored prologue rendered above the agenda list.
-          Non-chairs see nothing when unset; chairs see a dashed
-          "add a prologue" placeholder. */}
+      {isChair && !meeting.prologue && !editingPrologue && (
+        <div className="mb-4 presentation-hidden">
+          <AddSectionButton kind="prologue" onClick={() => setEditingPrologue(true)} />
+        </div>
+      )}
+
+      {/* Optional chair-authored prologue rendered above the agenda list. */}
       <EditableMarkdownSection
         kind="prologue"
         value={meeting.prologue}
         isChair={isChair}
-        placeholder="Add an agenda prologue"
         ariaLabel="Agenda prologue"
+        editing={editingPrologue}
+        onEditingChange={setEditingPrologue}
         onSave={(v) => socket?.emit('agenda:setPrologue', { prologue: v })}
       />
 
-      {/* Agenda item list */}
-      {meeting.agenda.length === 0 && !showForm && !showSessionForm && (
+      {rows.length === 0 ? (
         <p className="text-stone-600 dark:text-stone-300 italic mb-4">No agenda items yet.</p>
-      )}
-      {meeting.agenda.length > 0 && (
+      ) : (
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
@@ -301,250 +456,80 @@ export function AgendaPanel({ hidden = false }: { hidden?: boolean } = {}) {
             strategy={verticalListSortingStrategy}
             disabled={!isChair}
           >
-            <ol className="space-y-1 mb-4" aria-label="Agenda items">
-              {meeting.agenda.map((entry, index) => {
-                if (isSession(entry)) {
-                  return (
-                    <SortableSession
-                      key={entry.id}
-                      session={entry}
-                      isChair={isChair}
-                      used={containment.used.get(entry.id) ?? 0}
-                      runTotal={containment.runTotal.get(entry.id) ?? 0}
-                      onDelete={handleDeleteSession}
-                    />
-                  );
-                }
-                const overflowSessionId = containment.overflowBy.get(entry.id);
-                const prev = meeting.agenda[index - 1];
-                const prevOverflowSessionId =
-                  prev && isAgendaItem(prev) ? containment.overflowBy.get(prev.id) : undefined;
-                // The overflow header marks the boundary where the
-                // contained prefix ends and the overflow tail begins.
-                // Render it once per run, immediately before the first
-                // overflow item — but not for past sessions, whose overflow
-                // total is already shown in the session header (issue #59).
-                // Since `isFirstOverflow={showOverflowHeader}` below, this one
-                // gate hides both the divider and the "(overflows Xm)" badge.
-                const showOverflowHeader =
-                  overflowSessionId !== undefined &&
-                  overflowSessionId !== prevOverflowSessionId &&
-                  !pastSessionIds.has(overflowSessionId);
-                const isContained = containment.containedBy.has(entry.id);
-                const isOverflow = overflowSessionId !== undefined;
-                return (
-                  <Fragment key={entry.id}>
-                    {showOverflowHeader && <OverflowHeader />}
-                    <SortableAgendaItem
-                      item={entry}
-                      index={index}
-                      displayNumber={itemNumbers.get(entry.id) ?? 0}
-                      isChair={isChair}
-                      isOwnItem={!!user && entry.presenterIds.includes(userKey(user))}
-                      isPast={isPastFinal || index < currentIndex}
-                      isCurrent={index === currentIndex}
-                      isIndented={isContained || isOverflow}
-                      overflowAmount={containment.overflowAmount.get(entry.id) ?? 0}
-                      isFirstOverflow={showOverflowHeader}
-                      currentItemStartedAt={index === currentIndex ? meeting.current.agendaItemStartTime : undefined}
-                      onDelete={handleDelete}
-                    />
-                  </Fragment>
-                );
-              })}
+            <ol className="mb-4 space-y-1" aria-label="Agenda items">
+              {rows}
             </ol>
           </SortableContext>
         </DndContext>
       )}
 
-      {isChair && showImport && (
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const trimmed = importUrl.trim();
-            if (!trimmed || importing) return;
-            setImporting(true);
-            setImportError(null);
-            try {
-              const res = await fetch(`/api/meetings/${meeting.id}/import-agenda`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  url: trimmed,
-                  ...(importSlotIntoSessions ? { slotIntoSessions: true } : {}),
-                }),
-              });
-              const body = await res.json();
-              if (!res.ok) {
-                setImportError(body.error || 'Import failed');
-              } else {
-                setShowImport(false);
-                setImportUrl('');
-                setImportSlotIntoSessions(false);
-              }
-            } catch {
-              setImportError('Network error');
-            } finally {
-              setImporting(false);
-            }
-          }}
-          className="flex flex-wrap items-center gap-2 mb-4 presentation-hidden"
-        >
-          <input
-            type="url"
-            value={importUrl}
-            onChange={(e) => setImportUrl(e.target.value)}
-            placeholder="https://github.com/tc39/agendas/blob/main/YYYY/MM.md"
-            pattern="https://(github\.com/tc39/agendas/blob/main|raw\.githubusercontent\.com/tc39/agendas/refs/heads/main)/\d{4}/\d{2}\.md"
-            title="URL must point to a TC39 agenda markdown file, e.g. https://github.com/tc39/agendas/blob/main/2026/03.md"
-            required
-            maxLength={MAX_IMPORT_URL_LENGTH}
-            autoFocus
-            aria-label="Agenda markdown URL"
-            className={`border border-stone-300 dark:border-stone-600 rounded px-2 py-1 text-sm flex-1 min-w-[200px]
-                       dark:bg-stone-700 dark:text-stone-100
-                       focus:outline-none focus:ring-1 focus:ring-teal-500 ${inputValidation}`}
-          />
-          <button
-            type="submit"
-            disabled={importing}
-            className="bg-teal-700 text-white px-3 py-1 rounded text-sm font-medium
-                       enabled:hover:bg-teal-800 transition-colors cursor-pointer
-                       disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {importing ? 'Importing…' : 'Import'}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setShowImport(false);
-              setImportUrl('');
-              setImportSlotIntoSessions(false);
-              setImportError(null);
-            }}
-            className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-600 dark:hover:text-stone-300 transition-colors cursor-pointer"
-          >
-            Cancel
-          </button>
-          <label className="flex items-center gap-2 text-sm text-stone-600 dark:text-stone-300 w-full">
-            <input
-              type="checkbox"
-              checked={importSlotIntoSessions}
-              onChange={(e) => setImportSlotIntoSessions(e.target.checked)}
-              className="rounded border-stone-300 dark:border-stone-600"
-            />
-            Slot into sessions with available capacity
-          </label>
-          {importError && (
-            <p className="text-red-700 dark:text-red-400 text-sm w-full" role="alert">
-              {importError}
-            </p>
-          )}
-        </form>
+      {isChair && (
+        <AgendaAddBar
+          onAdd={(kind) => openInsertion(kind, undefined)}
+          appendFormOpen={insertion !== null && insertion.afterId === undefined}
+          onAddEpilogue={!meeting.epilogue && !editingEpilogue ? () => setEditingEpilogue(true) : undefined}
+        />
       )}
 
-      {importError && !showImport && isChair && (
-        <p className="text-red-700 dark:text-red-400 text-sm mb-4 presentation-hidden" role="alert">
-          {importError}
-        </p>
-      )}
-
-      {/* Add agenda item / session — chairs only. Only one form is shown
-          at a time: opening one closes the other. */}
-      {isChair && showForm && <AgendaForm onCancel={() => setShowForm(false)} onSubmit={() => setShowForm(false)} />}
-      {isChair && showSessionForm && (
-        <SessionForm onCancel={() => setShowSessionForm(false)} onSubmit={() => setShowSessionForm(false)} />
-      )}
-      {isChair && !showForm && !showSessionForm && (
-        <div className="flex flex-wrap gap-2 mb-4 presentation-hidden">
-          <button
-            onClick={() => setShowForm(true)}
-            className="border border-stone-300 dark:border-stone-600 rounded px-3 py-1 text-sm font-medium
-                       text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors
-                       cursor-pointer"
-          >
-            New Agenda Item
-          </button>
-          <button
-            onClick={() => setShowSessionForm(true)}
-            className="border border-stone-300 dark:border-stone-600 rounded px-3 py-1 text-sm font-medium
-                       text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors
-                       cursor-pointer"
-          >
-            New Session
-          </button>
-          {!showImport && (
-            <button
-              onClick={() => {
-                setShowImport(true);
-                setImportError(null);
-              }}
-              disabled={importing}
-              className="border border-stone-300 dark:border-stone-600 rounded px-3 py-1 text-sm font-medium
-                         text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors
-                         cursor-pointer
-                         disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {importing ? 'Importing…' : 'Import Agenda from URL'}
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={importing}
-            onClick={() => {
-              setImportError(null);
-              fileInputRef.current?.click();
-            }}
-            className="border border-stone-300 dark:border-stone-600 rounded px-3 py-1 text-sm font-medium
-                       text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors
-                       cursor-pointer
-                       disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {importing ? 'Importing…' : 'Import from File'}
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            className="sr-only"
-            aria-label="Agenda file"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) void handleFileImport(file);
-            }}
-          />
-          {meeting.agenda.length > 0 && (
-            <button
-              type="button"
-              onClick={() =>
-                downloadFile(
-                  JSON.stringify(serializeAgenda(meeting.agenda, meeting.users), null, 2),
-                  'agenda.json',
-                  'application/json',
-                )
-              }
-              className="border border-stone-300 dark:border-stone-600 rounded px-3 py-1 text-sm font-medium
-                         text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors
-                         cursor-pointer"
-            >
-              Export to File
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Optional chair-authored epilogue rendered below the new-item /
-          new-session buttons so the agenda-management controls stay
-          visually adjacent to the agenda list above them. */}
+      {/* Optional chair-authored epilogue rendered below the agenda list. */}
       <EditableMarkdownSection
         kind="epilogue"
         value={meeting.epilogue}
         isChair={isChair}
-        placeholder="Add an agenda epilogue"
         ariaLabel="Agenda epilogue"
+        editing={editingEpilogue}
+        onEditingChange={setEditingEpilogue}
         onSave={(v) => socket?.emit('agenda:setEpilogue', { epilogue: v })}
       />
+
+      {isChair && (
+        <MoveEntryDialog
+          entryId={movingId}
+          agenda={meeting.agenda}
+          itemNumbers={itemNumbers}
+          onMove={(afterId) => {
+            if (movingId !== null) moveEntry(movingId, afterId);
+          }}
+          onClose={closeMove}
+        />
+      )}
     </div>
+  );
+}
+
+// -- Row menu --
+
+/** Classes for the ⋯ button of a row's menu, which shows while the row is hovered or focused. */
+const ROW_ACTIONS_TRIGGER_CLASSES =
+  'tcq-row-actions presentation-hidden shrink-0 inline-flex items-center justify-center w-7 h-7 rounded ' +
+  'text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700 cursor-pointer transition-opacity';
+
+interface RowMenuProps {
+  /** The trigger's accessible name. */
+  label: string;
+  entryId: string;
+  agendaFull: boolean;
+  onEdit: () => void;
+  onInsert: InsertHandler;
+  onMove: (id: string) => void;
+  /** Omitted where the entry can't be deleted. */
+  onDelete?: () => void;
+}
+
+/** The ⋯ menu of an agenda row: the actions chairs can take on it. */
+function RowMenu({ label, entryId, agendaFull, onEdit, onInsert, onMove, onDelete }: RowMenuProps) {
+  const addTitle = agendaFull ? AGENDA_FULL_MESSAGE : undefined;
+  const items: DropdownMenuEntry[] = [
+    { label: 'Edit', onSelect: onEdit },
+    { label: 'Add item below', onSelect: () => onInsert('item', entryId), disabled: agendaFull, title: addTitle },
+    { label: 'Add session below', onSelect: () => onInsert('session', entryId), disabled: agendaFull, title: addTitle },
+    { label: 'Move to…', onSelect: () => onMove(entryId) },
+  ];
+  if (onDelete) items.push('separator', { label: 'Delete', variant: 'danger', onSelect: onDelete });
+  return (
+    <DropdownMenu label={label} items={items} triggerClassName={ROW_ACTIONS_TRIGGER_CLASSES}>
+      <EllipsisHorizontalIcon />
+    </DropdownMenu>
   );
 }
 
@@ -580,21 +565,10 @@ interface SortableAgendaItemProps {
    */
   isIndented: boolean;
   /**
-   * How much this item contributes to its session's overflow, in milliseconds.
-   * Zero when the item fits within capacity. For the first item that
-   * straddles the capacity line this is only the protruding remainder;
-   * for items further down the overflow tail it equals the full duration.
-   * Summed across a session's items it equals `runTotal − capacity`.
+   * True when this item sits in the overflow tail of a session that isn't
+   * past; its duration is drawn in red.
    */
-  overflowAmount: number;
-  /**
-   * True when this is the first item in its session's overflow tail (the
-   * item that sits immediately after the auto-inserted overflow
-   * subheader). Gates the `(overflows Xm)` text annotation: only the
-   * first overflowing item in each run carries the badge so the agenda
-   * doesn't repeat the same signal on every overflow row.
-   */
-  isFirstOverflow: boolean;
+  pastCapacity: boolean;
   /**
    * ISO timestamp at which the chair advanced onto this item, when this
    * item is the current one. Drives the live elapsed-time display.
@@ -602,6 +576,10 @@ interface SortableAgendaItemProps {
    * 1-second clock.
    */
   currentItemStartedAt: string | undefined;
+  /** Whether the agenda is full, which disables adding below. */
+  agendaFull: boolean;
+  onInsert: InsertHandler;
+  onMove: (id: string) => void;
   onDelete: (id: string) => void;
 }
 
@@ -614,9 +592,11 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
   isPast,
   isCurrent,
   isIndented,
-  overflowAmount,
-  isFirstOverflow,
+  pastCapacity,
   currentItemStartedAt,
+  agendaFull,
+  onInsert,
+  onMove,
   onDelete,
 }: SortableAgendaItemProps) {
   const { meeting } = useMeetingState();
@@ -784,12 +764,25 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
     );
   }
 
+  // Duration — labelled as the actual "duration" for past items (completed:
+  // value has been rewritten to the exact elapsed time) and as an
+  // "estimate" for current and future items. Shown to the nearest minute.
+  const durationKind = isPast ? 'Duration' : 'Estimate';
+  const durationDescription = `${durationKind}${pastCapacity ? ", past the session's capacity" : ''}`;
+  // The session's capacity bar draws the current item's piece in this
+  // pill's orange (`CURRENT_ITEM_FILL` in `SessionCapacityBar`).
+  const durationPillColours = pastCapacity
+    ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
+    : isCurrent
+      ? 'bg-orange-200 text-orange-900 dark:bg-orange-800/60 dark:text-orange-100'
+      : 'bg-stone-200 text-stone-700 dark:bg-stone-700 dark:text-stone-200';
+
   // --- Display mode ---
   return (
     <li
       ref={setNodeRef}
       style={style}
-      className={`flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded ${
+      className={`tcq-row flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded ${
         isDragging ? 'opacity-50 bg-stone-200 dark:bg-stone-700' : rowBackground
       } ${dimClasses} ${containedClasses} ${currentMarker} ${isOwnItem ? 'border-l-3 border-l-teal-500 dark:border-l-teal-500' : ''}`}
     >
@@ -819,31 +812,15 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
           />
         ))}
 
-        {/* Duration — labelled as the actual "duration" for past items
-            (completed: value has been rewritten to the exact elapsed time)
-            and as an "estimate" for current and future items. Shown to the
-            nearest minute. */}
         {item.durationMs != null && item.durationMs > 0 && (
           <span
-            className="ml-2 text-sm text-stone-600 dark:text-stone-300 align-middle"
-            title={isPast ? 'Duration' : 'Estimate'}
-            aria-label={`${isPast ? 'Duration' : 'Estimate'}: ${formatShortDuration(roundToMinutes(item.durationMs))}`}
+            className={`ml-2 inline-block rounded-full px-2 text-xs leading-5 font-medium tabular-nums align-middle ${durationPillColours}`}
+            title={durationDescription}
+            aria-label={`${durationKind}: ${formatShortDuration(roundToMinutes(item.durationMs))}${
+              pastCapacity ? ", past the session's capacity" : ''
+            }`}
           >
             {formatShortDuration(roundToMinutes(item.durationMs))}
-          </span>
-        )}
-
-        {/* Static "(overflows Xm)" annotation — shown once per session
-            run, on the first item that sits in the overflow tail. Avoids
-            repeating the same signal on every overflow row, since the
-            overflow subheader plus this single badge already make the
-            boundary clear. */}
-        {isFirstOverflow && overflowAmount > 0 && (
-          <span
-            className="ml-2 text-sm font-medium text-red-700 dark:text-red-400 align-middle tabular-nums select-none"
-            aria-label={`Overflows by ${formatShortDuration(roundToMinutes(overflowAmount))}`}
-          >
-            (overflows {formatShortDuration(roundToMinutes(overflowAmount))})
           </span>
         )}
 
@@ -862,29 +839,19 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
         )}
       </div>
 
-      {/* Edit and delete buttons — chairs only. Delete is hidden for the
-          current agenda item: discussion is in progress, and the chair
-          must advance off it (Next Agenda Item) before it can be removed.
-          The server enforces the same rule. */}
+      {/* Delete is left out for the current agenda item: discussion is in
+          progress, and the chair must advance off it (Next Agenda Item)
+          before it can be removed. The server enforces the same rule. */}
       {isChair && (
-        <div className="flex gap-3 shrink-0 presentation-hidden">
-          <button
-            onClick={startEditing}
-            className="text-xs text-stone-600 dark:text-stone-300 hover:text-teal-600 dark:hover:text-teal-400 transition-colors cursor-pointer"
-            aria-label={`Edit ${plainName}`}
-          >
-            edit
-          </button>
-          {!isCurrent && (
-            <button
-              onClick={() => onDelete(item.id)}
-              className="text-xs text-stone-600 dark:text-stone-300 hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer"
-              aria-label={`Delete ${plainName}`}
-            >
-              delete
-            </button>
-          )}
-        </div>
+        <RowMenu
+          label={`Actions for ${plainName}`}
+          entryId={item.id}
+          agendaFull={agendaFull}
+          onEdit={startEditing}
+          onInsert={onInsert}
+          onMove={onMove}
+          onDelete={isCurrent ? undefined : () => onDelete(item.id)}
+        />
       )}
     </li>
   );
@@ -895,22 +862,40 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
 interface SortableSessionProps {
   session: Session;
   isChair: boolean;
-  /** Sum of durations of the contained (fitting) items following this session, in milliseconds. */
-  used: number;
   /**
    * Sum of durations across the full contiguous run that follows this
-   * session, including items past capacity, in milliseconds. When this
-   * exceeds capacity we show "overflow" instead of "remaining".
+   * session, including items past capacity, in milliseconds.
    */
   runTotal: number;
+  /** The items of that run, in agenda order; drawn as the capacity bar. */
+  runItems: AgendaItem[];
+  /** How many of the run's leading items fit within the capacity. */
+  containedCount: number;
+  /** How many of the run's leading items are past. */
+  pastCount: number;
+  /** The current agenda item's id, when it's one of the run's items. */
+  currentItemId: string | undefined;
+  /** Whether the session's whole run has concluded (see `computePastSessions`). */
+  isPast: boolean;
+  /** Whether the agenda is full, which disables adding below. */
+  agendaFull: boolean;
+  onInsert: InsertHandler;
+  onMove: (id: string) => void;
   onDelete: (id: string) => void;
 }
 
 const SortableSession = memo(function SortableSession({
   session,
   isChair,
-  used,
   runTotal,
+  runItems,
+  containedCount,
+  pastCount,
+  currentItemId,
+  isPast,
+  agendaFull,
+  onInsert,
+  onMove,
   onDelete,
 }: SortableSessionProps) {
   const socket = useSocket();
@@ -918,10 +903,20 @@ const SortableSession = memo(function SortableSession({
   const [editName, setEditName] = useState('');
   const [editCapacity, setEditCapacity] = useState('');
 
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: session.id,
     disabled: !isChair || editing,
   });
+  // The whole row is the drag handle. Naming it the activator too means a
+  // key pressed on a control inside it, such as its ⋯ menu, doesn't start
+  // a keyboard drag.
+  const setRowRef = useCallback(
+    (node: HTMLLIElement | null) => {
+      setNodeRef(node);
+      setActivatorNodeRef(node);
+    },
+    [setNodeRef, setActivatorNodeRef],
+  );
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -947,21 +942,17 @@ const SortableSession = memo(function SortableSession({
     setEditing(false);
   }
 
-  // The exact millisecond sums are rounded to whole minutes only here, for
-  // display. Deriving `remaining` from the rounded `used` keeps the header
-  // self-consistent (used + remaining = capacity); it can't go negative,
-  // because the contained prefix never rounds to more than the capacity.
-  const usedMinutes = roundToMinutes(used);
+  // The exact millisecond total is rounded to whole minutes only here, for
+  // display, and "over" is judged at that precision, so the time remaining
+  // can't go negative.
+  const totalMinutes = roundToMinutes(runTotal);
   const overflowing = exceedsCapacity(runTotal, session.capacity);
-  const remaining = session.capacity - usedMinutes;
-  const overflowAmount = roundToMinutes(runTotal) - session.capacity;
 
-  const baseClasses =
-    'flex flex-wrap items-center gap-3 border-y border-stone-300 dark:border-stone-600 px-2 py-1.5 bg-stone-100 dark:bg-stone-800';
+  const baseClasses = 'border-y border-stone-300 dark:border-stone-600 px-2 py-1.5 bg-stone-100 dark:bg-stone-800';
 
   if (editing) {
     return (
-      <li ref={setNodeRef} style={style} className={baseClasses}>
+      <li ref={setRowRef} style={style} className={`flex flex-wrap items-center gap-3 ${baseClasses}`}>
         <form onSubmit={handleEditSubmit} className="flex-1 flex flex-wrap items-center gap-2">
           <input
             type="text"
@@ -1007,62 +998,64 @@ const SortableSession = memo(function SortableSession({
 
   return (
     <li
-      ref={setNodeRef}
+      ref={setRowRef}
       style={style}
-      className={`${baseClasses} ${isDragging ? 'opacity-50' : ''} ${
+      className={`tcq-row ${baseClasses} ${isDragging ? 'opacity-50' : ''} ${
         isChair ? 'cursor-grab active:cursor-grabbing' : ''
       }`}
       aria-label={isChair ? `Drag to reorder session ${plainName}` : undefined}
       {...(isChair ? { ...attributes, ...listeners } : {})}
     >
-      <span
-        className="text-base font-bold uppercase tracking-wide text-stone-700 dark:text-stone-200 flex-1 min-w-0 truncate"
-        title={plainName}
-      >
-        <InlineMarkdown>{session.name}</InlineMarkdown>
-      </span>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+        <span
+          className="text-base font-bold uppercase tracking-wide text-stone-700 dark:text-stone-200 flex-1 min-w-0 truncate"
+          title={plainName}
+        >
+          <InlineMarkdown>{session.name}</InlineMarkdown>
+        </span>
 
-      <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-stone-600 dark:text-stone-400 tabular-nums">
-        <span>
-          capacity{' '}
-          <span className="font-medium text-stone-700 dark:text-stone-300">
+        {/* A past session gives the time its run took, as its capacity no
+            longer matters. Any other gives the time remaining of its
+            capacity or, all in red, the time over it; the time the run
+            takes follows from those two, and the bar shows it. */}
+        {isPast ? (
+          <span className="text-sm tabular-nums text-stone-600 dark:text-stone-300">
+            {formatShortDuration(totalMinutes)} used
+          </span>
+        ) : overflowing ? (
+          <span className="text-sm tabular-nums text-red-700 dark:text-red-400">
+            <span className="font-semibold">{formatShortDuration(totalMinutes - session.capacity)} over</span>{' '}
             {formatShortDuration(session.capacity)}
           </span>
-        </span>
-        <span>
-          used{' '}
-          <span className="font-medium text-stone-700 dark:text-stone-300">{formatShortDuration(usedMinutes)}</span>
-        </span>
-        {overflowing ? (
-          <span className="text-red-700 dark:text-red-400">
-            overflow <span className="font-semibold">{formatShortDuration(overflowAmount)}</span>
-          </span>
         ) : (
-          <span>
-            remaining{' '}
-            <span className="font-medium text-stone-700 dark:text-stone-300">{formatShortDuration(remaining)}</span>
+          <span className="text-sm tabular-nums text-stone-600 dark:text-stone-300">
+            <span className="font-medium text-teal-700 dark:text-teal-400">
+              {formatShortDuration(session.capacity - totalMinutes)} remaining
+            </span>{' '}
+            of {formatShortDuration(session.capacity)}
           </span>
         )}
-      </span>
 
-      {isChair && (
-        <div className="flex gap-3 shrink-0 presentation-hidden">
-          <button
-            onClick={startEditing}
-            className="text-xs text-stone-600 dark:text-stone-300 hover:text-teal-600 dark:hover:text-teal-400 transition-colors cursor-pointer"
-            aria-label={`Edit session ${plainName}`}
-          >
-            edit
-          </button>
-          <button
-            onClick={() => onDelete(session.id)}
-            className="text-xs text-stone-600 dark:text-stone-300 hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer"
-            aria-label={`Delete session ${plainName}`}
-          >
-            delete
-          </button>
-        </div>
-      )}
+        {isChair && (
+          <RowMenu
+            label={`Actions for session ${plainName}`}
+            entryId={session.id}
+            agendaFull={agendaFull}
+            onEdit={startEditing}
+            onInsert={onInsert}
+            onMove={onMove}
+            onDelete={() => onDelete(session.id)}
+          />
+        )}
+      </div>
+
+      <SessionCapacityBar
+        runItems={runItems}
+        capacity={session.capacity}
+        containedCount={containedCount}
+        pastCount={pastCount}
+        currentItemId={currentItemId}
+      />
     </li>
   );
 });
@@ -1133,171 +1126,6 @@ function OverflowHeader() {
   );
 }
 
-// -- Chairs section with inline editing --
-
-function ChairsSection() {
-  const { meeting } = useMeetingState();
-  const { user, isAdmin } = useAuth();
-  const isChair = useIsChair();
-  const socket = useSocket();
-  const canEditChairs = isChair || isAdmin;
-  const chairsFull = (meeting?.chairIds.length ?? 0) >= MAX_CHAIRS;
-  const [adding, setAdding] = useState(false);
-  const [removeConfirm, setRemoveConfirm] = useState<string | null>(null);
-
-  if (!meeting) return null;
-
-  /** Whether the current user can remove a given chair. */
-  function canRemove(chairId: string): boolean {
-    if (!canEditChairs) return false;
-    // Non-admins cannot remove themselves
-    if (!isAdmin && user && userKey(user) === chairId) return false;
-    return true;
-  }
-
-  /**
-   * Rebuild the chair list as identity selections from the given chair
-   * keys. Every existing chair resolves to a known user (it's already in
-   * `meeting.users`), so each becomes a `{ provider, accountId }`
-   * selection. Keys with no resolved user are dropped — the server keys
-   * chairs by `userKey`, so an unresolvable id can't be a real chair.
-   */
-  function chairSelectionsFrom(chairIds: import('@tcq/shared').UserKey[]): UserSelection[] {
-    return chairIds.flatMap((id) => {
-      const u = meeting!.users[id];
-      return u ? [{ provider: u.provider, accountId: u.accountId }] : [];
-    });
-  }
-
-  /** Remove a chair by emitting the updated list without them. */
-  function handleRemove(chairId: string) {
-    const chairs = chairSelectionsFrom(meeting!.chairIds.filter((id) => id !== chairId));
-    socket?.emit('meeting:updateChairs', { chairs });
-    setRemoveConfirm(null);
-  }
-
-  /** Add a new chair from a committed selection. */
-  function commitAdd(selection: SelectedUser) {
-    // Start from the existing chairs as identity selections, then append
-    // the new one. Dedupe by `UserSelection` identity so re-adding an
-    // existing chair (or one already present under a different display
-    // form) is a no-op.
-    const chairs = chairSelectionsFrom(meeting!.chairIds);
-    const added = toUserSelection(selection);
-    const addedKey = selectionWireKey(added);
-    if (!chairs.some((c) => selectionWireKey(c) === addedKey)) {
-      chairs.push(added);
-    }
-    socket?.emit('meeting:updateChairs', { chairs });
-    setAdding(false);
-  }
-
-  return (
-    <section className="mb-5" aria-label="Meeting chairs">
-      <div className="flex flex-wrap items-center gap-3 text-sm text-stone-700 dark:text-stone-300">
-        <h2 className="text-sm font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">Chairs</h2>
-
-        {meeting.chairIds.map((chairId) => {
-          const chair = meeting.users[chairId];
-          return (
-            <span
-              key={chairId}
-              className={`inline-flex items-center gap-1 bg-stone-200 dark:bg-stone-700 rounded-full pl-1 py-1 ${canRemove(chairId) ? 'pr-1' : 'pr-2'}`}
-            >
-              <UserBadge user={chair} size={18} />
-              {canRemove(chairId) && (
-                <button
-                  onClick={() => setRemoveConfirm(chairId)}
-                  className="text-red-400 hover:text-red-600 dark:hover:text-red-400 transition-colors
-                             cursor-pointer presentation-hidden"
-                  aria-label={`Remove chair ${chair?.handle ?? chairId}`}
-                >
-                  <CircleXIcon />
-                </button>
-              )}
-            </span>
-          );
-        })}
-
-        {canEditChairs && !adding && (
-          <button
-            onClick={() => setAdding(true)}
-            disabled={chairsFull}
-            title={chairsFull ? `A meeting can have at most ${MAX_CHAIRS} chairs` : undefined}
-            className="text-teal-500 dark:text-teal-400 hover:text-teal-700 dark:hover:text-teal-300 transition-colors
-                       cursor-pointer presentation-hidden"
-            aria-label="Add chair"
-          >
-            <CirclePlusIcon />
-          </button>
-        )}
-
-        {adding && (
-          <span className="inline-flex items-center gap-1">
-            <UserCombobox
-              mode="single"
-              meetingId={meeting.id}
-              autoFocus
-              placeholder="username"
-              ariaLabel="New chair username"
-              onCommit={commitAdd}
-              onCancel={() => setAdding(false)}
-              inputClassName="border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5 text-sm w-32
-                              dark:bg-stone-700 dark:text-stone-100
-                              focus:outline-none focus:ring-1 focus:ring-teal-500"
-            />
-            <button
-              type="button"
-              onClick={() => setAdding(false)}
-              className="text-xs text-stone-600 dark:text-stone-300 hover:text-stone-600 dark:hover:text-stone-300 cursor-pointer"
-            >
-              Cancel
-            </button>
-          </span>
-        )}
-      </div>
-
-      {/* Remove chair confirmation modal */}
-      {removeConfirm && (
-        <div
-          className="fixed inset-0 top-[3rem] bg-black/30 flex items-center justify-center z-40"
-          onClick={() => setRemoveConfirm(null)}
-          role="dialog"
-          aria-label="Confirm chair removal"
-        >
-          <div
-            className="bg-white dark:bg-stone-900 rounded-lg shadow-lg dark:shadow-stone-950/50 p-6 max-w-sm mx-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-2">Remove Chair</h3>
-            <p className="text-sm text-stone-600 dark:text-stone-400 mb-4">
-              Remove <strong>{removeConfirm}</strong> from the chair list?
-            </p>
-            <div className="flex gap-3 justify-end">
-              <button
-                onClick={() => setRemoveConfirm(null)}
-                className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100
-                           transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => handleRemove(removeConfirm)}
-                autoFocus
-                className="bg-red-600 text-white px-4 py-1.5 rounded text-sm font-medium
-                           hover:bg-red-700 transition-colors cursor-pointer
-                           focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 dark:focus:ring-offset-stone-900"
-              >
-                Remove
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </section>
-  );
-}
-
 // -- Editable markdown section (prologue / epilogue) --
 
 interface EditableMarkdownSectionProps {
@@ -1306,36 +1134,38 @@ interface EditableMarkdownSectionProps {
   /** Current value from `meeting.prologue` / `meeting.epilogue`. */
   value: string | undefined;
   isChair: boolean;
-  /** Placeholder text rendered inside the dashed-border "add" button. */
-  placeholder: string;
   /** Accessible label for the section and its textarea. */
   ariaLabel: string;
   /**
+   * Whether the editor is open. The section's "+ Prologue" / "+ Epilogue"
+   * button opens it while the section is unset, and its own Edit action
+   * while it is set.
+   */
+  editing: boolean;
+  onEditingChange: (editing: boolean) => void;
+  /**
    * Called with the trimmed editor contents on save. Empty string means
    * the user emptied the textarea and saved — the server treats that as
-   * a clear (same as the delete button).
+   * a clear (same as Delete).
    */
   onSave: (value: string) => void;
 }
 
 /**
- * Chair-editable, sanitised-block-markdown section. Three resting
- * states:
+ * Chair-editable, sanitised-block-markdown section. Two resting states:
  *
- *   - **empty + non-chair**: renders nothing.
- *   - **empty + chair**: dashed-border placeholder button.
- *   - **populated**: rendered `<BlockMarkdown>` with chair-only edit /
- *     delete controls in the top-right.
+ *   - **empty**: renders nothing; chairs add one with its `AddSectionButton`.
+ *   - **populated**: rendered `<BlockMarkdown>` with a chair-only ⋯ menu
+ *     (Edit, Delete…) in the top-right.
  *
- * The fourth state, **editing**, is chairs-only and replaces the section
+ * The third state, **editing**, is chairs-only and replaces the section
  * with a textarea + Save/Cancel. Ctrl/Cmd+Enter saves. Saving with an
- * empty textarea is equivalent to clicking delete.
+ * empty textarea is equivalent to deleting.
  *
  * Two confirmation dialogues guard destructive / overwriting actions:
  *
- *   - **Delete**: clicking the chair-only delete control opens a
- *     "Delete prologue?" dialogue; the delete only fires after
- *     confirmation.
+ *   - **Delete**: choosing Delete… opens a "Delete prologue?" dialogue;
+ *     the delete only fires after confirmation.
  *   - **Overwrite**: if another chair changed the section while the
  *     editor was open (signalled by the conflict toast), pressing Save
  *     opens an "Overwrite their changes?" dialogue. Without an active
@@ -1353,12 +1183,12 @@ function EditableMarkdownSection({
   kind,
   value,
   isChair,
-  placeholder,
   ariaLabel,
+  editing,
+  onEditingChange,
   onSave,
 }: EditableMarkdownSectionProps) {
   const { showToast, dismissToast } = useToast();
-  const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [conflict, setConflict] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
@@ -1366,22 +1196,28 @@ function EditableMarkdownSection({
   // Id of the live conflict toast, so we can dismiss it when the conflict
   // resolves (save / cancel / unmount).
   const conflictToastRef = useRef<string | null>(null);
-  // Snapshot of the value at the moment editing started. A change in
-  // the incoming `value` prop while the editor is open means another
-  // chair just modified the same section.
-  const baselineRef = useRef<string | undefined>(undefined);
+  // `editing` as of the last render, to tell when the editor opens or
+  // closes, and the value the editor last knew of: the value it opened on,
+  // then each later value it has flagged as another chair's change.
+  const [wasEditing, setWasEditing] = useState(false);
+  const [baseline, setBaseline] = useState<string | undefined>(undefined);
 
-  // Detect concurrent edits while the textarea is open. The conflict is
-  // sticky: once flagged, it stays until the user dismisses, cancels, or
-  // saves — but we update the baseline so a *further* remote change
-  // doesn't re-flash it (its presence already conveys the condition).
-  useEffect(() => {
-    if (!editing) return;
-    if (value !== baselineRef.current) {
-      setConflict(true);
-      baselineRef.current = value;
-    }
-  }, [editing, value]);
+  // Set the editor up as it opens and tidy it away as it closes. While
+  // it's open, a change to the value means another chair just modified
+  // the same section. The conflict is sticky: once flagged, it stays until
+  // the user dismisses, cancels, or saves — but the baseline follows the
+  // value, so a *further* remote change doesn't re-flash it (its presence
+  // already conveys the condition). Adjusted while rendering.
+  if (editing !== wasEditing) {
+    setWasEditing(editing);
+    setDraft(editing ? (value ?? '') : '');
+    setBaseline(value);
+    setConflict(false);
+    setOverwriteConfirm(false);
+  } else if (editing && value !== baseline) {
+    setConflict(true);
+    setBaseline(value);
+  }
 
   // Mirror the `conflict` flag onto a persistent warning toast. Raised when the
   // conflict appears, dismissed when it clears. A manual close of the toast
@@ -1415,30 +1251,10 @@ function EditableMarkdownSection({
     };
   }, [dismissToast]);
 
-  function startEditing() {
-    setDraft(value ?? '');
-    baselineRef.current = value;
-    setConflict(false);
-    setOverwriteConfirm(false);
-    setEditing(true);
-  }
-
-  function cancelEditing() {
-    setEditing(false);
-    setDraft('');
-    setConflict(false);
-    setOverwriteConfirm(false);
-    baselineRef.current = undefined;
-  }
-
   /** Actually commit the current draft and exit edit mode. */
   function commitDraft() {
     onSave(draft.trim());
-    setEditing(false);
-    setDraft('');
-    setConflict(false);
-    setOverwriteConfirm(false);
-    baselineRef.current = undefined;
+    onEditingChange(false);
   }
 
   function handleSaveClick(e?: FormEvent) {
@@ -1465,9 +1281,6 @@ function EditableMarkdownSection({
 
   // --- Editing mode (chairs only) ---
   if (editing) {
-    // Defensive: if chair status was lost while the editor was open,
-    // hide it (the user can no longer save anyway — server would reject).
-    if (!isChair) return null;
     return (
       <section aria-label={ariaLabel} className="mb-4 presentation-hidden">
         <form onSubmit={handleSaveClick} className="flex flex-col gap-2">
@@ -1491,7 +1304,7 @@ function EditableMarkdownSection({
             </button>
             <button
               type="button"
-              onClick={cancelEditing}
+              onClick={() => onEditingChange(false)}
               className="text-xs text-stone-600 dark:text-stone-300 hover:text-stone-600 dark:hover:text-stone-300 cursor-pointer"
             >
               Cancel
@@ -1522,46 +1335,28 @@ function EditableMarkdownSection({
     );
   }
 
-  // --- Empty / placeholder ---
-  if (value === undefined || value.length === 0) {
-    if (!isChair) return null;
-    return (
-      <button
-        type="button"
-        onClick={startEditing}
-        aria-label={placeholder}
-        className="mb-4 w-full border-2 border-dashed border-stone-300 dark:border-stone-600 rounded p-4 text-center
-                   text-sm text-stone-500 dark:text-stone-400
-                   hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer presentation-hidden"
-      >
-        {placeholder}
-      </button>
-    );
-  }
+  if (value === undefined || value.length === 0) return null;
 
   // --- Populated display ---
   return (
-    <section aria-label={ariaLabel} className="mb-4 relative">
-      <BlockMarkdown className="text-sm text-stone-700 dark:text-stone-300">{value}</BlockMarkdown>
+    <section aria-label={ariaLabel} className="tcq-row mb-4 relative">
+      <BlockMarkdown className={`text-sm text-stone-700 dark:text-stone-300 ${isChair ? 'pr-9' : ''}`}>
+        {value}
+      </BlockMarkdown>
       {isChair && (
-        <div className="absolute top-1 right-1 flex gap-3 shrink-0 presentation-hidden">
-          <button
-            type="button"
-            onClick={startEditing}
-            className="text-xs text-stone-600 dark:text-stone-300 hover:text-teal-600 dark:hover:text-teal-400 transition-colors cursor-pointer"
-            aria-label={`Edit ${kind}`}
+        <span className="absolute top-0 right-0">
+          <DropdownMenu
+            label={`${kindTitle} actions`}
+            items={[
+              { label: 'Edit', onSelect: () => onEditingChange(true) },
+              'separator',
+              { label: 'Delete…', variant: 'danger', onSelect: () => setDeleteConfirm(true) },
+            ]}
+            triggerClassName={ROW_ACTIONS_TRIGGER_CLASSES}
           >
-            edit
-          </button>
-          <button
-            type="button"
-            onClick={() => setDeleteConfirm(true)}
-            className="text-xs text-stone-600 dark:text-stone-300 hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer"
-            aria-label={`Delete ${kind}`}
-          >
-            delete
-          </button>
-        </div>
+            <EllipsisHorizontalIcon />
+          </DropdownMenu>
+        </span>
       )}
 
       {deleteConfirm && (
@@ -1598,8 +1393,7 @@ interface ConfirmDialogueProps {
 
 /**
  * Modal confirmation dialogue shared by the delete and overwrite flows
- * on the agenda prologue/epilogue. Layout and click-out-to-cancel
- * behaviour mirror the "Remove chair" modal in `ChairsSection`.
+ * on the agenda prologue/epilogue. Clicking outside it cancels.
  */
 function ConfirmDialogue({ title, body, confirmLabel, confirmVariant, onCancel, onConfirm }: ConfirmDialogueProps) {
   const confirmClasses =

@@ -81,6 +81,33 @@ abbr {
 }
 
 /*
+ * An agenda row's actions (its ⋯ menu button) stay hidden until the row
+ * (`.tcq-row`) is hovered or holds focus, so a long agenda doesn't repeat a
+ * button on every row. Only where the device can hover: touch screens always
+ * show them. An open menu keeps its button visible. Hidden with opacity, not
+ * display, so the button stays in the tab order and focusing it reveals it.
+ */
+@media (hover: hover) {
+  .tcq-row:not(:hover, :focus-within) .tcq-row-actions:not([aria-expanded='true']) {
+    opacity: 0;
+  }
+}
+
+/*
+ * Diagonal stripes over the red piece of a session's capacity bar, so the
+ * time past the capacity stands out from the other pieces for viewers who
+ * can't tell red from them. Drawn over the piece's own background colour:
+ * light stripes on the light theme's red, dark ones on the dark theme's.
+ */
+.tcq-hatch {
+  background-image: repeating-linear-gradient(-45deg, transparent 0 3px, rgb(255 255 255 / 0.55) 3px 5px);
+}
+
+.dark .tcq-hatch {
+  background-image: repeating-linear-gradient(-45deg, transparent 0 3px, rgb(0 0 0 / 0.45) 3px 5px);
+}
+
+/*
  * Premium-tier queue-entry visual — a soft, animated, full-row colour
  * glow behind the topic content. Applied to the outer <li> of a queue
  * entry whose owner is in the PREMIUM_USERNAMES env var; the inner

@@ -135,7 +135,7 @@ test.describe('Premium Users admin panel', () => {
     const otherUser = `premium-live-${Date.now()}`;
     const meetingId = await createMeeting(page);
     const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
-    await page.getByRole('button', { name: /New Agenda Item/i }).click();
+    await page.getByRole('button', { name: 'Add item', exact: true }).click();
     await page.getByLabel('Agenda Item Name').fill('Premium broadcast probe');
     const presentersInput = page.getByLabel('Presenters');
     await presentersInput.fill(otherUser);

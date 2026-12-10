@@ -5,7 +5,7 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { createMeeting, goToAgendaTab, switchUser } from './helpers.js';
+import { chooseMenuAction, createMeeting, goToAgendaTab, switchUser } from './helpers.js';
 
 test.describe('Agenda prologue and epilogue', () => {
   test('chair adds, edits, and clears a markdown prologue', async ({ page }) => {
@@ -14,14 +14,15 @@ test.describe('Agenda prologue and epilogue', () => {
 
     const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
 
-    // Chair sees the dashed placeholder.
-    const placeholder = agendaPanel.getByRole('button', { name: /add an agenda prologue/i });
-    await expect(placeholder).toBeVisible();
+    // Chair sees the Add prologue button.
+    const addPrologue = agendaPanel.getByRole('button', { name: 'Add prologue' });
+    await expect(addPrologue).toBeVisible();
 
-    // Clicking opens an auto-focused textarea with Save/Cancel.
-    await placeholder.click();
+    // Clicking opens an auto-focused textarea with Save/Cancel, and hides the button.
+    await addPrologue.click();
     const textarea = agendaPanel.getByRole('textbox', { name: /agenda prologue/i });
     await expect(textarea).toBeFocused();
+    await expect(addPrologue).toHaveCount(0);
     await textarea.fill('# Welcome\n\n- bullet one\n- bullet two');
 
     await agendaPanel.getByRole('button', { name: 'Save', exact: true }).click();
@@ -32,16 +33,14 @@ test.describe('Agenda prologue and epilogue', () => {
     await expect(agendaPanel.getByText('bullet one')).toBeVisible();
     await expect(agendaPanel.getByText('bullet two')).toBeVisible();
 
-    // Edit/delete affordances are visible for chairs.
-    await expect(agendaPanel.getByRole('button', { name: /edit prologue/i })).toBeVisible();
-    await expect(agendaPanel.getByRole('button', { name: /delete prologue/i })).toBeVisible();
-
-    // Delete opens a confirmation dialogue; confirming clears back to the placeholder.
-    await agendaPanel.getByRole('button', { name: /delete prologue/i }).click();
+    // Delete… in the section's menu opens a confirmation dialogue;
+    // confirming clears it, offering the Add prologue button again.
+    await chooseMenuAction(page, 'Prologue actions', 'Delete…');
     const deleteDialog = page.getByRole('dialog', { name: /delete prologue/i });
     await expect(deleteDialog).toBeVisible();
     await deleteDialog.getByRole('button', { name: 'Delete' }).click();
-    await expect(agendaPanel.getByRole('button', { name: /add an agenda prologue/i })).toBeVisible();
+    await expect(agendaPanel.getByRole('button', { name: 'Add prologue' })).toBeVisible();
+    await expect(agendaPanel.getByText('bullet one')).toHaveCount(0);
   });
 
   test('cancelling the delete confirmation leaves the section populated', async ({ page }) => {
@@ -50,12 +49,12 @@ test.describe('Agenda prologue and epilogue', () => {
 
     const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
 
-    await agendaPanel.getByRole('button', { name: /add an agenda prologue/i }).click();
+    await agendaPanel.getByRole('button', { name: 'Add prologue' }).click();
     await agendaPanel.getByRole('textbox', { name: /agenda prologue/i }).fill('keep me around');
     await agendaPanel.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(agendaPanel.getByText('keep me around')).toBeVisible();
 
-    await agendaPanel.getByRole('button', { name: /delete prologue/i }).click();
+    await chooseMenuAction(page, 'Prologue actions', 'Delete…');
     const deleteDialog = page.getByRole('dialog', { name: /delete prologue/i });
     await deleteDialog.getByRole('button', { name: 'Cancel' }).click();
 
@@ -68,7 +67,7 @@ test.describe('Agenda prologue and epilogue', () => {
 
     const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
 
-    await agendaPanel.getByRole('button', { name: /add an agenda epilogue/i }).click();
+    await agendaPanel.getByRole('button', { name: 'Add epilogue' }).click();
     const textarea = agendaPanel.getByRole('textbox', { name: /agenda epilogue/i });
     await textarea.fill('thanks **everyone**');
 
@@ -87,7 +86,7 @@ test.describe('Agenda prologue and epilogue', () => {
     const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
 
     // As chair, populate the prologue.
-    await agendaPanel.getByRole('button', { name: /add an agenda prologue/i }).click();
+    await agendaPanel.getByRole('button', { name: 'Add prologue' }).click();
     await agendaPanel.getByRole('textbox', { name: /agenda prologue/i }).fill('visible to all participants');
     await agendaPanel.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(agendaPanel.getByText('visible to all participants')).toBeVisible();
@@ -99,9 +98,8 @@ test.describe('Agenda prologue and epilogue', () => {
     // Content stays visible.
     await expect(agendaPanel.getByText('visible to all participants')).toBeVisible();
     // No editing affordances.
-    await expect(agendaPanel.getByRole('button', { name: /edit prologue/i })).toHaveCount(0);
-    await expect(agendaPanel.getByRole('button', { name: /delete prologue/i })).toHaveCount(0);
-    await expect(agendaPanel.getByRole('button', { name: /add an agenda prologue/i })).toHaveCount(0);
+    await expect(agendaPanel.getByRole('button', { name: 'Prologue actions' })).toHaveCount(0);
+    await expect(agendaPanel.getByRole('button', { name: 'Add epilogue' })).toHaveCount(0);
   });
 
   test('saving the editor with an empty textarea clears the section', async ({ page }) => {
@@ -111,18 +109,18 @@ test.describe('Agenda prologue and epilogue', () => {
     const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
 
     // Populate the prologue first.
-    await agendaPanel.getByRole('button', { name: /add an agenda prologue/i }).click();
+    await agendaPanel.getByRole('button', { name: 'Add prologue' }).click();
     await agendaPanel.getByRole('textbox', { name: /agenda prologue/i }).fill('placeholder text');
     await agendaPanel.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(agendaPanel.getByText('placeholder text')).toBeVisible();
 
-    // Edit, then empty + save — same effect as clicking delete.
-    await agendaPanel.getByRole('button', { name: /edit prologue/i }).click();
+    // Edit, then empty + save — same effect as deleting.
+    await chooseMenuAction(page, 'Prologue actions', 'Edit');
     const textarea = agendaPanel.getByRole('textbox', { name: /agenda prologue/i });
     await textarea.fill('');
     await agendaPanel.getByRole('button', { name: 'Save', exact: true }).click();
 
-    await expect(agendaPanel.getByRole('button', { name: /add an agenda prologue/i })).toBeVisible();
+    await expect(agendaPanel.getByRole('button', { name: 'Add prologue' })).toBeVisible();
     await expect(agendaPanel.getByText('placeholder text')).toHaveCount(0);
   });
 });

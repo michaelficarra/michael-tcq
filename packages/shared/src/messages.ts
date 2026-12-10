@@ -88,9 +88,14 @@ export type MeetingTitleSetDelta = DeltaEnvelope & { value: string };
  * `agenda:advanced` so the cooldown heuristic kicks in identically.
  * All three fields are absent for the normal "added but not activated"
  * case (which includes session headers, which never auto-activate).
+ *
+ * `afterId` says where the entry went, mirroring the request that added
+ * it: absent means it was appended, null means it went first, and an id
+ * means it went just after that entry.
  */
 export type AgendaAddedDelta = DeltaEnvelope & {
   entry: AgendaEntry;
+  afterId?: string | null;
   current?: CurrentContext;
   queue?: MeetingQueueState;
   lastAdvancementBy?: UserKey;
@@ -371,6 +376,13 @@ const chairsTooMany = tooManyMessage('chairs', MAX_CHAIRS);
 
 // -- Payloads for client-to-server events --
 
+/**
+ * Where a new agenda item or session goes: omitted appends it, null puts
+ * it first, and an id puts it just after that entry. The server refuses
+ * an id that names no entry, as another chair may have deleted it.
+ */
+const addedAfterId = z.string().max(MAX_ID_LENGTH, tooLongMessage('Entry ID', MAX_ID_LENGTH)).nullable().optional();
+
 /** Payload for adding a new agenda item. */
 export const AgendaAddPayloadSchema = z.object({
   name: markdownString('Agenda item name', MAX_AGENDA_ITEM_NAME_LENGTH),
@@ -380,6 +392,7 @@ export const AgendaAddPayloadSchema = z.object({
    * stores it as `AgendaItem.durationMs`.
    */
   duration: z.number().int().positive().optional(),
+  afterId: addedAfterId,
 });
 export type AgendaAddPayload = z.infer<typeof AgendaAddPayloadSchema>;
 
@@ -433,15 +446,12 @@ export const AgendaSetEpiloguePayloadSchema = z.object({
 });
 export type AgendaSetEpiloguePayload = z.infer<typeof AgendaSetEpiloguePayloadSchema>;
 
-/**
- * Payload for adding a new session header (chair only). Sessions are
- * always appended to the end of the agenda; move them into position
- * via `agenda:reorder` afterwards.
- */
+/** Payload for adding a new session header (chair only). */
 export const SessionAddPayloadSchema = z.object({
   name: markdownString('Session name', MAX_SESSION_NAME_LENGTH),
   /** Capacity in minutes — positive integer. */
   capacity: z.number().int().positive(),
+  afterId: addedAfterId,
 });
 export type SessionAddPayload = z.infer<typeof SessionAddPayloadSchema>;
 

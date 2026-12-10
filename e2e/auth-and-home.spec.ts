@@ -8,6 +8,7 @@ import {
   startMeeting,
   advanceAgenda,
   openMeeting,
+  openManageChairs,
   openSecondContext,
 } from './helpers.js';
 
@@ -668,15 +669,12 @@ test.describe('Admin chair-list bypass and diagnostics', () => {
     await switchUser(page, 'admin');
     await openMeeting(page, meetingId);
     await goToAgendaTab(page);
-    const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
-
-    // Admin should see the chairs section with the "+" affordance even
-    // though they are not a chair — admin bypasses the chair-only gate.
-    await expect(page.getByLabel('Add chair')).toBeVisible();
-    await page.getByLabel('Add chair').click();
-    await page.getByPlaceholder('username').fill('carol');
-    await page.getByPlaceholder('username').press('Enter');
-    await expect(agendaPanel).toContainText('carol');
+    // Admin should be able to manage the chairs even though they are not a
+    // chair — admin bypasses the chair-only gate.
+    const dialog = await openManageChairs(page);
+    await dialog.getByLabel('New chair username').fill('carol');
+    await dialog.getByLabel('New chair username').press('Enter');
+    await expect(dialog.getByRole('button', { name: 'Remove chair carol' })).toBeVisible();
   });
 
   test('admin self-removes as the last chair (leaves chair list empty)', async ({ page }) => {
@@ -688,13 +686,19 @@ test.describe('Admin chair-list bypass and diagnostics', () => {
 
     // Admins are allowed to remove themselves even when they are the last
     // chair (the regular-chair "must remain ≥1" rule does not apply).
-    await page.getByLabel('Remove chair admin').click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+    const dialog = await openManageChairs(page);
+    await dialog.getByRole('button', { name: 'Remove chair admin' }).click();
+    await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
 
-    // Chair list should be empty — but the chairs heading itself remains.
+    // Chair list should be empty — but the chairs heading itself remains,
+    // and the admin can still manage the chairs.
+    await expect(dialog.getByRole('button', { name: /^Remove chair/ })).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await expect(dialog).not.toBeVisible();
     const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
     await expect(agendaPanel.getByRole('heading', { name: 'Chairs' })).toBeVisible();
-    await expect(agendaPanel.getByLabel(/Remove chair/)).toHaveCount(0);
+    await expect(agendaPanel.getByRole('group', { name: 'Chairs' }).getByRole('img')).toHaveCount(0);
+    await expect(agendaPanel.getByRole('button', { name: 'Manage chairs' })).toBeVisible();
   });
 
   test('Diagnostics panel renders sections for uptime, memory, persistence, and recent errors', async ({ page }) => {

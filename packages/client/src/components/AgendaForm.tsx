@@ -1,10 +1,10 @@
 /**
- * Form for adding a new agenda item.
+ * Inline form for adding an agenda item, shown in the agenda list where the
+ * item will go.
  *
  * Fields: name (required), presenter(s) — chip input backed by the
  * user-selector autocomplete, zero or more (optional), estimated duration
- * in minutes (optional). Matches the layout from the original screenshots:
- * a horizontal row of labelled inputs with Create/Cancel buttons.
+ * in minutes (optional). Enter saves and Escape cancels.
  */
 
 import { useState, useRef, useEffect, type FormEvent } from 'react';
@@ -12,14 +12,21 @@ import { useSocket } from '../contexts/SocketContext.js';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { UserCombobox, toUserSelection, type SelectedUser } from './UserCombobox.js';
 import { inputValidation } from '../lib/inputStyles.js';
+import { cancelOnEscape, inlineInputClasses } from '../lib/inlineForm.js';
 import { MAX_AGENDA_ITEM_NAME_LENGTH, MAX_PRESENTERS_PER_ITEM } from '@tcq/shared';
+import { InlineFormActions } from './InlineFormActions.js';
 
 interface AgendaFormProps {
+  /**
+   * Where the item goes: just after the entry with this id, first when
+   * null, or appended when undefined.
+   */
+  afterId?: string | null;
   onCancel: () => void;
   onSubmit: () => void;
 }
 
-export function AgendaForm({ onCancel, onSubmit }: AgendaFormProps) {
+export function AgendaForm({ afterId, onCancel, onSubmit }: AgendaFormProps) {
   const socket = useSocket();
   const { meeting } = useMeetingState();
 
@@ -47,38 +54,37 @@ export function AgendaForm({ onCancel, onSubmit }: AgendaFormProps) {
       name: trimmedName,
       presenters: presenters.map(toUserSelection),
       duration: durationValue,
+      ...(afterId !== undefined ? { afterId } : {}),
     });
 
     onSubmit();
   }
 
   return (
-    <form onSubmit={handleSubmit} className="border-t border-stone-200 dark:border-stone-700 pt-4">
-      <h3 className="text-sm font-semibold text-stone-700 dark:text-stone-300 mb-3">New Agenda Item</h3>
+    <form
+      onSubmit={handleSubmit}
+      onKeyDown={cancelOnEscape(onCancel)}
+      aria-label="New agenda item"
+      className="flex flex-col gap-2"
+    >
+      <label htmlFor="agenda-name" className="sr-only">
+        Agenda Item Name
+      </label>
+      <input
+        ref={nameRef}
+        id="agenda-name"
+        type="text"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        required
+        maxLength={MAX_AGENDA_ITEM_NAME_LENGTH}
+        placeholder="Agenda item name"
+        className={`${inlineInputClasses} w-full text-base ${inputValidation}`}
+      />
 
-      <div className="flex flex-wrap gap-3 items-start">
-        {/* Name field */}
-        <div className="flex-1 min-w-[200px]">
-          <label htmlFor="agenda-name" className="block text-xs font-medium text-stone-600 dark:text-stone-400 mb-1">
-            Agenda Item Name
-          </label>
-          <input
-            ref={nameRef}
-            id="agenda-name"
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-            maxLength={MAX_AGENDA_ITEM_NAME_LENGTH}
-            className={`w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-1.5 text-sm
-                       dark:bg-stone-700 dark:text-stone-100
-                       focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 ${inputValidation}`}
-          />
-        </div>
-
-        {/* Presenters field — chip input with autocomplete */}
-        <div className="min-w-[240px] flex-1">
-          <label className="block text-xs font-medium text-stone-600 dark:text-stone-400 mb-1">Presenters</label>
+      <div className="flex flex-wrap items-start gap-2">
+        {/* Presenters — chip input with autocomplete */}
+        <div className="flex-1 min-w-[14rem]">
           <UserCombobox
             mode="multi"
             values={presenters}
@@ -86,57 +92,26 @@ export function AgendaForm({ onCancel, onSubmit }: AgendaFormProps) {
             maxValues={MAX_PRESENTERS_PER_ITEM}
             meetingId={meeting?.id}
             ariaLabel="Presenters"
-            placeholder="username"
+            placeholder="Add presenters…"
           />
-          <p className="text-xs text-stone-600 dark:text-stone-300 mt-0.5">
-            Pick from suggestions, or type a name and press Enter for people without an account.
-          </p>
         </div>
 
-        {/* Estimate field */}
-        <div className="w-24">
-          <label
-            htmlFor="agenda-estimate"
-            className="block text-xs font-medium text-stone-600 dark:text-stone-400 mb-1"
-          >
-            Estimate
-          </label>
+        <span className="flex items-center gap-1.5 text-sm text-stone-600 dark:text-stone-300">
           <input
-            id="agenda-estimate"
             type="number"
             min="0"
             max="999"
             value={estimate}
             onChange={(e) => setEstimate(e.target.value)}
-            placeholder=""
-            className={`w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-1.5 text-sm
-                       dark:bg-stone-700 dark:text-stone-100
-                       focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 ${inputValidation}`}
+            aria-label="Estimate"
+            placeholder="Estimate"
+            className={`${inlineInputClasses} w-24 ${inputValidation}`}
           />
-          <p className="text-xs text-stone-600 dark:text-stone-300 mt-0.5">Minutes</p>
-        </div>
-
-        {/* Buttons — vertically centred relative to the input row */}
-        <div className="flex gap-2 self-center">
-          <button
-            type="submit"
-            className="bg-teal-700 text-white px-4 py-1.5 rounded text-sm font-medium
-                       hover:bg-teal-800 transition-colors cursor-pointer
-                       focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 dark:focus:ring-offset-stone-900"
-          >
-            Create
-          </button>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="bg-rose-600 text-white px-4 py-1.5 rounded text-sm font-medium
-                       hover:bg-rose-700 transition-colors cursor-pointer
-                       focus:outline-none focus:ring-2 focus:ring-rose-400 focus:ring-offset-2 dark:focus:ring-offset-stone-900"
-          >
-            Cancel
-          </button>
-        </div>
+          min
+        </span>
       </div>
+
+      <InlineFormActions onCancel={onCancel} />
     </form>
   );
 }

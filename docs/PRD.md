@@ -149,7 +149,7 @@ If a user navigates to a non-existent meeting, a clear error page is shown with 
 3. The chair clicks **Start Meeting** in the chair dock (see **Queue → Chair Dock**) to advance to the first agenda item; its first presenter, if any, becomes the current speaker (see **Agenda → Presenters**).
 4. Participants enter the queue to discuss the item.
 5. The chair advances through the queue.
-6. When discussion on an agenda item is complete, the chair clicks **Next Agenda Item**. A confirmation dialogue always opens (regardless of queue state) so the chair can record a free-form conclusion for the outgoing item; if entries remain in the queue, the dialogue also warns that they will be cleared and shows the entry count. The conclusion textarea is focused automatically when the dialogue opens, and Ctrl/Cmd+Enter inside it submits the dialogue (equivalent to clicking **Advance**) so chairs can advance without leaving the keyboard. On confirming, the next item's first presenter (if any) becomes the current speaker (see **Agenda → Presenters**), the queue and current topic are cleared, the conclusion is saved on the outgoing item, and a snapshot of the conclusion appears in the meeting log for that "Finished" entry. On the final agenda item the advance button instead concludes the meeting: confirming advances past the final item so a conclusion can still be recorded for it, and the meeting enters a "concluded" state — no current agenda item, but distinct from the pre-start state. The queue view shows "Meeting concluded — add a new agenda item to continue." Adding a new agenda item while in the concluded state auto-activates it (no separate Start Meeting click needed); adding a session header does not — sessions are never the current item.
+6. When discussion on an agenda item is complete, the chair clicks **Next Agenda Item**. A confirmation dialogue always opens (regardless of queue state) so the chair can record a free-form conclusion for the outgoing item; if entries remain in the queue, the dialogue also warns that they will be cleared and shows the entry count. The conclusion textarea is focused automatically when the dialogue opens, and Ctrl/Cmd+Enter inside it submits the dialogue (equivalent to clicking **Advance**) so chairs can advance without leaving the keyboard. On confirming, the next item's first presenter (if any) becomes the current speaker (see **Agenda → Presenters**), the queue and current topic are cleared, the conclusion is saved on the outgoing item, and a snapshot of the conclusion appears in the meeting log for that "Finished" entry. On the final agenda item the advance button instead concludes the meeting: confirming advances past the final item so a conclusion can still be recorded for it, and the meeting enters a "concluded" state — no current agenda item, but distinct from the pre-start state. The queue view shows "Meeting concluded — add a new agenda item to continue." Adding a new agenda item after every existing agenda item while in the concluded state auto-activates it (no separate Start Meeting click needed). An item added before an existing agenda item is not activated, since the items after it are already complete, and adding a session header never is — sessions are never the current item.
 7. This repeats until the agenda is exhausted.
 
 Before the meeting is started, the queue view displays "Waiting for the meeting to start...", chairs see a **Start Meeting** button in the chair dock, and only Points of Order can be added to the queue (see **Queue → Point of Order Only When No Agenda Item Is Current**). On every agenda item the chair dock holds an advance button instead; it reads **Next Agenda Item** when more items remain and **Conclude meeting** when on the final item.
@@ -158,7 +158,7 @@ Before the meeting is started, the queue view displays "Waiting for the meeting 
 
 The meeting view has four tabs:
 
-- **Agenda** — displays the chairs list, the ordered list of agenda items with management controls for chairs, and the new agenda item form.
+- **Agenda** — displays the chairs, the agenda's prologue and epilogue, and the ordered list of agenda items and sessions, with controls for managing them for chairs.
 - **Queue** — displays a card showing what is happening now (the current agenda item, with a **Request Poll** button for participants; the current speaker; the current topic; and who is up next), the speaker entry controls, and the speaker queue, and for chairs, the chair dock with every chair action (see **Queue → Chair Dock**).
 - **Log** — the meeting's minutes: a section per agenda item, newest first, recording its conclusion, the topics discussed, and the polls run.
 - **Help** — explains how to use TCQ, with separate participant and chair sections. The participant section covers joining a meeting, inviting people, reading the agenda, the speaker queue and its entry types, polls, the meeting log and export, presentation mode, and keyboard shortcuts. The chair section adds: creating and renaming a meeting, managing chairs and agenda items (including agenda import and grouping items into sessions), running the meeting (Start Meeting, Next Speaker, Next Agenda Item), copying and restoring the queue, closing and reopening the queue, and running polls. The chair section is shown to chairs in a meeting and to everyone on the home page.
@@ -169,7 +169,7 @@ The active tab is reflected in the URL as a hash fragment (`#queue`, `#agenda`, 
 
 ## Dialogs
 
-The application's dialogs (preferences, the keyboard-shortcuts reference, rename meeting, invite people, the agenda-advance confirmation, poll setup, and admin delete-confirmation) are modal: while one is open keyboard focus is trapped inside it, and it can be dismissed by pressing Esc, clicking outside it, the platform back gesture, or its own close/cancel control, with focus returning to whatever opened it, or, if a menu item opened it, to the button that opened the menu. The sole exception is the active-poll modal (see **Polls**), which is intentionally non-dismissable.
+The application's dialogs (preferences, the keyboard-shortcuts reference, rename meeting, invite people, the agenda-advance confirmation, poll setup, moving an agenda entry, managing chairs, and admin delete-confirmation) are modal: while one is open keyboard focus is trapped inside it, and it can be dismissed by pressing Esc, clicking outside it, the platform back gesture, or its own close/cancel control, with focus returning to whatever opened it, or, if a menu item opened it, to the button that opened the menu. The sole exception is the active-poll modal (see **Polls**), which is intentionally non-dismissable.
 
 ## Dates and Times
 
@@ -218,24 +218,31 @@ The agenda is an ordered list of entries. Most entries are **agenda items**; int
 
 ### Chair Management
 
-The Agenda tab displays the list of chairs inline next to the "Chairs" heading. Each chair is shown as a pill-shaped badge with their avatar and name. Chairs and admins can manage the list directly:
+The Agenda tab shows the chairs next to the "Chairs" heading as a compact, overlapping stack of avatars. Each avatar carries the chair's name, shown on hover and read by screen readers; the stack spreads apart while hovered so each avatar can be seen whole, the viewer's own avatar comes first, and chairs past the eighth are summarised as "+N". Chairs and admins also see a **Manage** button beside the stack, which opens a dialog listing every chair by avatar and name:
 
-- **Add** — a "+" icon to the right of the chair pills opens an inline username input. The input shows an autocomplete dropdown of fuzzy matches as the user types (see "Username Autocomplete" below). When OAuth is configured, new usernames are validated against the GitHub API.
-- **Remove** — an "×" icon on each chair's pill removes them after a confirmation dialogue.
+- **Add** — an "Add a chair" username input at the bottom of the dialog. The input shows an autocomplete dropdown of fuzzy matches as the user types (see "Username Autocomplete" below). When OAuth is configured, new usernames are validated against the GitHub API. The input clears after each addition, so several chairs can be added in turn.
+- **Remove** — a **Remove** button on each chair's row. Pressing it asks "Remove [name] as a chair?" in place on that row, with **Remove** and **Keep** buttons; the chair is only removed once confirmed.
 
-For regular chairs: they cannot remove themselves from the list (no remove icon is shown on their own pill), and at least one chair must remain. Admins bypass both restrictions — they can remove any chair, including themselves, even if it leaves the chair list empty.
+For regular chairs: they cannot remove themselves from the list (no Remove button is shown on their own row), and at least one chair must remain. Admins bypass both restrictions — they can remove any chair, including themselves, even if it leaves the chair list empty. Someone who stops being a chair or admin while the dialog is open loses it.
 
 ### Agenda Management (Chair Only)
 
+Chairs' controls for adding sit where what they add appears. Below the agenda, an **Add item** button opens the form for a new item at the end of the agenda, which takes the button's place until it closes; the ▾ menu attached to the button offers **Add session**, **Import from URL…**, and **Import from file…**. A **+ Prologue** button above the agenda and a **+ Epilogue** button beside **Add item** appear while that section is unset (see **Agenda Prologue and Epilogue**). An **Export** button at the end of the chairs' row, styled like the Log tab's, exports the agenda while it is non-empty (see **Agenda Import & Export**).
+
+Each agenda item and session header has a ⋯ menu offering **Edit**, **Add item below**, **Add session below**, **Move to…**, and **Delete**. On a device that can hover, the ⋯ button shows only while its row is hovered or holds keyboard focus; on a touch device it always shows. The menu is keyboard-operable: it opens with focus on its first action, the arrow keys, Home, and End move between actions, and Esc closes it, returning focus to the ⋯ button.
+
+New entries can also go anywhere after the first row: a row menu's **Add item below** and **Add session below** open the form for that kind of entry just below the row. An entry meant to go first is added and then moved there. The form opens in the agenda list where the entry will go, with its name field focused; Enter saves it and Esc, or its Cancel button, closes it. If another chair deletes the entry the form was opened after, the form keeps its draft and stays where it was, after the nearest entry before it that remains, or at the start of the agenda if none does. Once the agenda reaches its limit of entries (see **Limits**), every control for adding an entry is disabled, saying why on hover.
+
 - **Add** — Create a new agenda item by specifying a name, presenters (zero or more usernames as a chip input — type a name and press Enter or comma to add it as a token; tokens can be removed individually, and each token shows the user's avatar alongside their login), and an optional time estimate. The presenters input shows an autocomplete dropdown of fuzzy matches as the user types (see "Username Autocomplete" below); selecting a suggestion adds it as a token, but typing a non-matching name and pressing Enter still adds it (so presenters without a GitHub account can be recorded). The form fields are: Agenda Item Name (flexible width), Presenters (starts empty — the chair adds presenters explicitly, and the form is happy to submit with none), and Estimate in minutes.
 - **Import / Export** — Chairs can import an agenda from a TC39 agenda URL or a local JSON file, and export the current agenda to a JSON file (see "Agenda Import & Export" below).
-- **Edit** — Inline edit of an existing agenda item's name, presenters, and estimate/duration. The presenters field is the same chip combobox used by the New Agenda Item form, pre-populated with the item's existing presenter list (each as a chip that can be removed individually).
-- **Delete** — Remove an agenda item. The current agenda item (the one actively being discussed) cannot be deleted — its delete control is hidden, and the server rejects the request if it arrives anyway. The chair must advance to the next agenda item first.
+- **Edit** — Inline edit of an existing agenda item's name, presenters, and estimate/duration. The presenters field is the same chip combobox used by the form for a new item, pre-populated with the item's existing presenter list (each as a chip that can be removed individually).
+- **Delete** — Remove an agenda item. The current agenda item (the one actively being discussed) cannot be deleted — its menu has no Delete, and the server rejects the request if it arrives anyway. The chair must advance to the next agenda item first.
 - **Reorder** — Drag-and-drop to rearrange agenda items. Each item exposes a drag handle (the same ⠿ glyph used by queue entries) at the left of the row; the rest of the row is not draggable. The handle remains active while an item is being edited inline, so the chair can reorder a row mid-edit without losing in-progress changes.
+- **Move to…** — A dialog for moving an item or session without dragging. Its **Position** list offers every place the entry could go — "At the start", "After session [name]" for each session, and "After [number]. [name]" for each item — with the entry's current position preselected, and **Move** moves it there. The dialog closes if another chair deletes the entry.
 
 ### Agenda Import & Export
 
-Chairs can import an agenda from a **TC39 agenda URL** (a markdown document on the tc39/agendas GitHub repository) or from a **local JSON file**, and can **export** the current agenda to a JSON file. Imports append to the existing agenda.
+Chairs can import an agenda from a **TC39 agenda URL** (a markdown document on the tc39/agendas GitHub repository) or from a **local JSON file**, using the **Import from URL…** and **Import from file…** actions of the menu beside **Add item**, and can **export** the current agenda to a JSON file. Imports append to the existing agenda. **Import from URL…** opens a form for the URL just below **Add item**, and any import error is shown there too.
 
 #### URL import (TC39 agendas)
 
@@ -263,7 +270,7 @@ Each parsed presenter name (from both URL and file import) is run through the sa
 
 #### Export
 
-Chairs can export the current agenda to a `.json` file ("Export to File", available whenever the agenda is non-empty). The exported document uses exactly the same flat format the file import accepts, so an exported file can be re-imported. Sessions serialise as `{ "type": "session", "name", "capacity" }` and topics as `{ "type": "topic", "name", "presenters"?, "duration"? }`, with the optional topic fields omitted when empty. A completed item's `duration` is its exact elapsed time, written as unrounded fractional minutes (e.g. `10.666666666666666`), so re-importing the file reproduces the same session totals. Presenter names are the presenters' display names (free-text presenters round-trip verbatim; directory-resolved presenters export the display name the directory matched on).
+Chairs can export the current agenda to a `.json` file with the **Export** button, which is shown whenever the agenda is non-empty. The exported document uses exactly the same flat format the file import accepts, so an exported file can be re-imported. Sessions serialise as `{ "type": "session", "name", "capacity" }` and topics as `{ "type": "topic", "name", "presenters"?, "duration"? }`, with the optional topic fields omitted when empty. A completed item's `duration` is its exact elapsed time, written as unrounded fractional minutes (e.g. `10.666666666666666`), so re-importing the file reproduces the same session totals. Presenter names are the presenters' display names (free-text presenters round-trip verbatim; directory-resolved presenters export the display name the directory matched on).
 
 ### Username Autocomplete
 
@@ -291,13 +298,13 @@ For an **ORCID**-authenticated searcher the same dropdown instead searches the O
 - The highlighted suggestion uses the same orange palette as the current-agenda-item highlight on the Agenda tab, so the "selected" affordance is consistent across the app and reads correctly in both light and dark modes.
 - The dropdown is positioned to escape any clipping ancestor and stays inside the viewport. It prefers placement directly below the input, flips above when there's not enough room below, shifts horizontally to avoid overflowing the right edge, and caps its own height (with internal scrolling) when even the flipped placement won't fit.
 
-In the multi-select chip variant (agenda presenters), each committed token is rendered as a pill containing the user's avatar and login, with an inline button to remove it; pressing Backspace into an empty input removes the most recently added chip. Once an item has 15 presenters, the input stops accepting text and says so in its placeholder until a chip is removed. Similarly, the chair-add button is disabled once the meeting has 60 chairs.
+In the multi-select chip variant (agenda presenters), each committed token is rendered as a pill containing the user's avatar and login, with an inline button to remove it; pressing Backspace into an empty input removes the most recently added chip. Once an item has 15 presenters, the input stops accepting text and says so in its placeholder until a chip is removed. Similarly, the chair-add input is disabled once the meeting has 60 chairs, with a note saying why.
 
 In local development with mock auth, the dropdown is backed by a hardcoded seed list of TC39 public members (no network access), so the feature works offline.
 
 ### Agenda Display
 
-The Agenda tab shows the list of meeting chairs at the top, followed by a numbered list of agenda items. Each item shows its name (with inline markdown rendered), a badge per presenter (each with avatar, display name, and organisation), and the duration if set — labelled as an "Estimate" for current and future items and as a "Duration" for past items (see the **Duration** field above). Items where the current user is one of the presenters are visually distinguished with a coloured left border.
+The Agenda tab shows the list of meeting chairs at the top, followed by a numbered list of agenda items. Each item shows its name (with inline markdown rendered), a badge per presenter (each with avatar, display name, and organisation), and the duration if set, as a pill — labelled as an "Estimate" for current and future items and as a "Duration" for past items (see the **Duration** field above). The current item's pill is orange, and an item past its session's capacity has a red pill (see **Sessions**). Items where the current user is one of the presenters are visually distinguished with a coloured left border.
 
 The current agenda item — the one actively being discussed — is displayed with a background highlight and a high-contrast text colour so it stands out from the rest of the list. Items that have already been covered (those sitting above the current item) are dimmed/greyed. All other items use the default styling. Before the meeting starts, no item is highlighted or dimmed. Dimmed past items remain fully interactable: chairs can still edit them, delete them, or drag them to reorder. Past items that have a saved conclusion render the conclusion text underneath the item name (with inline markdown rendered).
 
@@ -307,19 +314,21 @@ Whenever the Agenda tab becomes visible — switching to it from another tab, or
 
 A **session** is a named time block that visually groups a contiguous run of agenda items by capacity. Sessions are not themselves agenda items — advancement (next agenda item) skips over them, and the items a session "contains" are derived from its position in the list, not from any parent/child linkage.
 
-- **Add** — Alongside the "New Agenda Item" button, chairs see a "New Session" button. Creating a session takes a **name** and a **capacity** (positive integer number of minutes). New sessions are appended to the end of the agenda; chairs reorder them into position afterwards.
+- **Add** — Chairs add a session at the end of the agenda with **Add session** in the menu beside **Add item**, or below any row from the row's menu (see **Agenda Management**). Creating a session takes a **name** and a **capacity** (positive integer number of minutes).
 - **Edit** — Chairs can edit a session's name and capacity inline.
 - **Delete** — Removing a session does **not** delete the agenda items that were visually contained within it; only the session header is removed.
 - **Reorder** — Sessions can be dragged up and down to rearrange them. Unlike agenda items, a session has no drag handle — its entire header row is the drag target. Moving a session does not move the agenda items that were contained within it; containment is recomputed from the session's new position.
-- **Display** — A session renders as a distinct header row in the agenda list (bold, uppercase, with dividers). It shows three values formatted as a localised, compact duration (e.g. `45m`, `2h`, `5h 15m`). The used, remaining, and overflow values are computed from the items' exact durations (including the exact elapsed time of past items) and rounded to the nearest minute only for display:
-  - **capacity** — the session's duration
-  - **used** — the sum of durations of the agenda items that fit within its capacity (items without a duration count as 0m)
-  - **remaining** — capacity − used, when the full run fits, OR
-  - **overflow** — (run total − capacity) when the contiguous run of items that follows the session exceeds its capacity. The "overflow" label replaces the "remaining" label in that case, rendered in a warning colour.
+- **Display** — A session renders as a distinct header row in the agenda list (bold, uppercase, with dividers). Durations in it are formatted as a localised, compact duration (e.g. `45m`, `2h`, `5h 15m`), computed from the items' exact durations (including the exact elapsed time of past items; items without a duration count as 0m) and rounded to the nearest minute only for display. Beside the name, the header of a current or upcoming session says how the session's run compares with its capacity:
+  - **"[time remaining] remaining of [capacity]"** when the run fits, with the time remaining in teal — for example, "40m remaining of 1h 30m"; OR
+  - **"[excess] over [capacity]"**, all in red, when the run exceeds the capacity — for example, "1h 15m over 2h".
+
+  The header of a past session gives only the time its run took, in plain text — for example, "1h 48m used" — as its capacity no longer matters (see **Past sessions**).
+
+- **Capacity bar** — Under the name, a bar whose full width is the capacity draws the items that fit within it: one piece per item with a duration, end to end and in agenda order, with the pieces of past items lighter and the current item's in the orange of its duration pill, so the empty part of the bar is the time remaining. When the run exceeds the capacity, whatever the fitting items leave of the bar is filled with a red piece, striped so it stands out without relying on colour, standing for the start of the first item that doesn't fit, even when that item is the current one; when they fill it exactly, nothing is red. Items after that one aren't drawn. Hovering a piece shows its item's name and duration. Screen readers skip the bar, as the header's text gives what matters of it.
 - **Containment** — The run of agenda items under a session starts at the item immediately after the session and ends at the next session header (or end of agenda). Items whose cumulative durations stay within the capacity are rendered with a left/right margin so they sit visually "inside" the session. Items that would push the running sum past capacity are still indented (they belong to the session's run) but are grouped under an auto-inserted **overflow** subheader, described below. A run only counts as exceeding its capacity when the excess rounds to at least 1 minute; a run that ends less than 30 seconds past capacity is treated as fitting, so the agenda never reports a `0m` overflow.
 - **Overflow subheader** — When a session's run exceeds its capacity, an indented "overflow" subheader is inserted automatically before the first overflowing item, dividing the run into a contained prefix and an overflow tail. The subheader is rendered in a warning colour and is not draggable; it disappears as soon as the run fits again (e.g. after a reorder or duration edit). All items in the overflow tail stay indented alongside their contained siblings — the subheader, not de-indentation, is what signals that they exceed capacity.
-- **Per-item overflow text** — The first item in each session's overflow tail carries a red `(overflows Xm)` annotation next to its duration, stating in plain text how much of the item sits past the preceding session's capacity. Later items in the same overflow tail do not repeat the badge — the overflow subheader plus this single annotation already mark the boundary.
-- **Past sessions** — Both in-list overflow indicators (the overflow subheader and the per-item `(overflows Xm)` text) are shown only for **current** and **upcoming** sessions. Once a session is in the past — the meeting has advanced beyond every item in its run, or the meeting has concluded — they are hidden to reduce clutter, since the session header's `overflow Xm` count already summarises the excess. A session is _current_ when the current agenda item sits within its run and _upcoming_ when the current item precedes its run (or the meeting hasn't started). The session-header capacity/used/overflow line is unaffected and renders for every session.
+- **Red durations** — Every item in a session's overflow tail has a red duration pill, which screen readers announce as past the session's capacity.
+- **Past sessions** — Both in-list overflow indicators (the overflow subheader and the red duration pills) are shown only for **current** and **upcoming** sessions. Once a session is in the past — the meeting has advanced beyond every item in its run, or the meeting has concluded — they are hidden to reduce clutter, since a past session's capacity no longer matters, and its header gives only the time its run took (see **Display**). A session is _current_ when the current agenda item sits within its run and _upcoming_ when the current item precedes its run (or the meeting hasn't started). Every session's header and capacity bar still render.
 - **Live elapsed time** — The current agenda row displays an `(elapsed …)` readout next to its estimate that disappears as soon as the chair advances past the item. Its format and per-second cadence are described under **Queue → Timers**.
 
 ### Agenda Prologue and Epilogue
@@ -333,19 +342,18 @@ Both fields accept the block-markdown subset described under **Markdown & Links*
 
 #### Visibility
 
-- **Non-chair participants** see only sections that have been populated. When a section is unset, nothing is rendered in its slot.
-- **Chairs** always see a full-width, dashed-border placeholder labelled "Add an agenda prologue" / "Add an agenda epilogue" when the section is unset, so the affordance is discoverable.
+Only sections that have been populated are rendered; when a section is unset, nothing is rendered in its slot, for chairs and participants alike. Chairs add an unset section with its **+ Prologue** or **+ Epilogue** button, above or below the agenda, which is shown while that section is unset and not being edited.
 
 #### Editing (Chair Only)
 
-Clicking the dashed placeholder (or the chair-only "edit" control on a populated section) replaces the section with an auto-focused multi-line textarea pre-populated with the current value, and Save / Cancel buttons. Pressing Ctrl/Cmd+Enter while the textarea is focused is equivalent to clicking Save.
+The **+ Prologue** / **+ Epilogue** button, or **Edit** in the ⋯ menu of a populated section, opens the editor in the section's slot: an auto-focused multi-line textarea pre-populated with the current value, and Save / Cancel buttons. Pressing Ctrl/Cmd+Enter while the textarea is focused is equivalent to clicking Save.
 
 Two destructive / overwriting actions are gated behind a confirmation dialogue:
 
-- **Deleting a populated section** — clicking the chair-only "delete" control opens a "Delete prologue/epilogue?" dialogue. The section is only cleared once the chair confirms.
+- **Deleting a populated section** — choosing **Delete…** in the section's ⋯ menu opens a "Delete prologue/epilogue?" dialogue. The section is only cleared once the chair confirms.
 - **Knowingly overwriting another chair's changes** — when the conflict warning (described below) is active, clicking Save opens an "Overwrite prologue/epilogue?" dialogue before the chair's draft is committed. Without an active conflict, Save submits directly.
 
-Saving with an empty textarea still clears the section directly (no confirmation), since the chair is acting on their own draft rather than on another chair's saved content. The two flows differ in scope: the "delete" control acts on the saved content; emptying the editor acts on the chair's own working draft.
+Saving with an empty textarea still clears the section directly (no confirmation), since the chair is acting on their own draft rather than on another chair's saved content. The two flows differ in scope: **Delete…** acts on the saved content; emptying the editor acts on the chair's own working draft.
 
 #### Concurrent Edits
 
@@ -353,7 +361,7 @@ If another chair updates the same section while the editor is open, a sticky war
 
 #### Rendering
 
-Once populated, the section is rendered for every participant using the block-markdown renderer. Links open in a new tab with `rel="noopener noreferrer"` set, matching how inline-markdown links behave elsewhere in the UI (see **Markdown & Links**). Chairs see "edit" and "delete" affordances in the top-right of each populated section, mirroring the controls on agenda items and queue entries.
+Once populated, the section is rendered for every participant using the block-markdown renderer. Links open in a new tab with `rel="noopener noreferrer"` set, matching how inline-markdown links behave elsewhere in the UI (see **Markdown & Links**). Chairs see a ⋯ menu (**Edit**, **Delete…**) in the top-right of each populated section, which shows like the ⋯ menus of agenda rows.
 
 ## Queue
 
@@ -741,8 +749,8 @@ Pressing `f` toggles presentation mode. In presentation mode:
 
 - The browser enters fullscreen.
 - The navigation bar is hidden, and the connection status it carries (see **Real-Time Updates**) moves to the bottom-left corner.
-- All interactive controls are hidden: forms, entry type buttons, drag handles, the queue entries' actions buttons, the chair dock, and the 👍 button of any EOM entry nobody has +1'd.
-- The current agenda item and its progress, current speaker, current topic, who is up next, the queue content and its group headers, agenda items, poll reactions, and +1s on EOM entries remain visible.
+- All interactive controls are hidden: forms, entry type buttons, drag handles, the queue entries' actions buttons, the chair dock, the agenda's controls for adding and exporting, the agenda rows' ⋯ menus, the **Manage** chairs button, and the 👍 button of any EOM entry nobody has +1'd.
+- The current agenda item and its progress, current speaker, current topic, who is up next, the queue content and its group headers, agenda items, the chairs' avatars, poll reactions, and +1s on EOM entries remain visible.
 
 Pressing `f` again (or exiting fullscreen via the browser) returns to normal mode.
 
@@ -839,8 +847,8 @@ An agenda item may have at most 15 presenters, and a poll at most 50 options. An
 
 These apply to everyone, admins included:
 
-- **Chairs:** at most 60. Once a meeting has 60, the add-chair button is disabled.
-- **Agenda:** at most 600 entries, items and sessions together. An import that would take the agenda past this is refused whole.
+- **Chairs:** at most 60. Once a meeting has 60, the add-chair input is disabled.
+- **Agenda:** at most 600 entries, items and sessions together. Once the agenda has 600, the controls for adding an item or session are disabled. An import that would take the agenda past this is refused whole.
 - **Queue:** at most 400 entries. A participant who isn't a chair may have at most 30 entries in the queue at once, Points of Order included.
 - **People:** at most 2,000 people recorded in a meeting by naming them as chairs or presenters, or by restoring queue entries on their behalf. Joining a meeting is never refused.
 - **Log:** at most 15,000 entries. Later events are not logged.

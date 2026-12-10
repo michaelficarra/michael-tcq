@@ -15,7 +15,7 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { createMeeting, goToAgendaTab, openSecondContext } from './helpers.js';
+import { chooseMenuAction, createMeeting, goToAgendaTab, openSecondContext } from './helpers.js';
 
 test.describe('Toast notifications', () => {
   test('a concurrent prologue edit raises a sticky warning toast that the close button dismisses', async ({
@@ -28,10 +28,10 @@ test.describe('Toast notifications', () => {
     const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
 
     // Seed a prologue, then open the editor on this (first) chair's screen.
-    await agendaPanel.getByRole('button', { name: /add an agenda prologue/i }).click();
+    await agendaPanel.getByRole('button', { name: 'Add prologue' }).click();
     await agendaPanel.getByRole('textbox', { name: /agenda prologue/i }).fill('original');
     await agendaPanel.getByRole('button', { name: 'Save', exact: true }).click();
-    await agendaPanel.getByRole('button', { name: /edit prologue/i }).click();
+    await chooseMenuAction(page, 'Prologue actions', 'Edit');
     await expect(agendaPanel.getByRole('textbox', { name: /agenda prologue/i })).toBeFocused();
 
     // A second chair changes the prologue while the first chair is mid-edit.
@@ -39,7 +39,7 @@ test.describe('Toast notifications', () => {
     try {
       await goToAgendaTab(second.page);
       const secondPanel = second.page.getByRole('tabpanel', { name: 'Agenda' });
-      await secondPanel.getByRole('button', { name: /edit prologue/i }).click();
+      await chooseMenuAction(second.page, 'Prologue actions', 'Edit');
       await secondPanel.getByRole('textbox', { name: /agenda prologue/i }).fill('changed elsewhere');
       await secondPanel.getByRole('button', { name: 'Save', exact: true }).click();
 

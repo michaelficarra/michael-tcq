@@ -33,7 +33,7 @@ import type {
   QueueSupportedDelta,
   SpeakerAdvancedDelta,
 } from './messages.js';
-import type { MeetingState, PollRequest, QueueEntry, User, UserKey } from './types.js';
+import type { AgendaEntry, MeetingState, PollRequest, QueueEntry, User, UserKey } from './types.js';
 
 /**
  * Discriminated union of all delta-shaped actions. The `type` matches
@@ -69,6 +69,20 @@ export type MeetingDeltaAction =
 function mergeUsers(current: Record<UserKey, User>, added: Record<UserKey, User> | undefined): Record<UserKey, User> {
   if (!added) return current;
   return { ...current, ...added };
+}
+
+/**
+ * Return `agenda` with `entry` placed as `agenda:added` says: appended
+ * when `afterId` is absent, first when it is null, and just after the
+ * entry it names otherwise. Deltas apply in version order, so the named
+ * entry is always present; if it somehow isn't, appending keeps the new
+ * entry rather than dropping it.
+ */
+function insertAfter(agenda: AgendaEntry[], entry: AgendaEntry, afterId: string | null | undefined): AgendaEntry[] {
+  if (afterId === null) return [entry, ...agenda];
+  const index = afterId === undefined ? -1 : agenda.findIndex((e) => e.id === afterId);
+  if (index === -1) return [...agenda, entry];
+  return [...agenda.slice(0, index + 1), entry, ...agenda.slice(index + 1)];
 }
 
 /**
@@ -125,7 +139,7 @@ function applyDeltaInner(meeting: MeetingState, action: MeetingDeltaAction): Mee
       const hasAutoActivation = action.delta.current !== undefined;
       return {
         ...meeting,
-        agenda: [...meeting.agenda, action.delta.entry],
+        agenda: insertAfter(meeting.agenda, action.delta.entry, action.delta.afterId),
         current: hasAutoActivation ? action.delta.current! : meeting.current,
         queue: hasAutoActivation && action.delta.queue ? action.delta.queue : meeting.queue,
         operational: hasAutoActivation

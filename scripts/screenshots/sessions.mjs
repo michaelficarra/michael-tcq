@@ -1,18 +1,19 @@
 #!/usr/bin/env node
 // sessions.png — the Agenda tab with sessions interleaved among the
-// items. Each session header shows capacity / used / remaining; the
-// second session is deliberately overfilled to exercise the overflow
-// indicator.
+// items. Each session header says how much of its capacity remains,
+// over a capacity bar; the second session is deliberately
+// overfilled to exercise the overflow indicators (red header text, the
+// striped red end of its bar, the divider, and red duration pills).
 //
-// Captured from a participant's perspective: `admin` (the default
-// mock user) is NOT a chair on this meeting, so the chair-only
-// per-row edit/delete controls don't render. The capacity / used /
-// remaining / overflow annotations are visible to everyone.
+// Captured from a participant's perspective: the viewer, `domenic`, is
+// NOT a chair on this meeting, so the chair-only per-row ⋯ menus and
+// controls for adding don't render. The session headers, bars, and
+// duration pills are visible to everyone.
 //
 // Sessions are added (server appends to end) and then reordered into
 // position via agenda:reorder. `afterIndex` is an index into the
 // `agenda` array above; -1 places the session at position 0.
-// Height ~660 fits the chair list, two sessions, and their items
+// Height ~580 fits the chairs, two sessions, and their items
 // (including the overflow tail) snugly.
 //
 // The session names carry zoned date-times, which the Agenda shows in the
@@ -47,7 +48,7 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
 });
 
 try {
-  const options = { viewport: { width: 800, height: 660 }, locale: 'en-GB', timezoneId: 'Europe/London' };
+  const options = { viewport: { width: 800, height: 580 }, locale: 'en-GB', timezoneId: 'Europe/London' };
   await runScreenshot('sessions', options, async ({ page, switchUser }) => {
     await page.goto(`${clientUrl}/`);
     await switchUser('domenic');
