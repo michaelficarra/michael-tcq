@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, fireEvent, within } from '@testing-library/react';
 import { KeyboardShortcuts } from './KeyboardShortcuts.js';
 import { PreferencesModal } from './PreferencesModal.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
@@ -68,7 +68,7 @@ describe('KeyboardShortcuts', () => {
     // memoises on this identity, so a fresh array per render would resubscribe.
     const pageShortcuts: Shortcut[] = [
       { key: 'n', description: 'New Topic', action: vi.fn(), category: 'Queue' },
-      { key: 's', description: 'Next speaker (chair only)', action: vi.fn(), category: 'Queue', chairOnly: true },
+      { key: 's', description: 'Next Speaker', action: vi.fn(), category: 'Queue', chairOnly: true },
     ];
 
     it('fires the page action for its key', () => {
@@ -94,7 +94,44 @@ describe('KeyboardShortcuts', () => {
 
       const dialog = shortcutsDialog()!;
       expect(dialog).toHaveTextContent('New Topic');
-      expect(dialog).not.toHaveTextContent('Next speaker');
+      expect(dialog).not.toHaveTextContent('Next Speaker');
+    });
+
+    it('lists each category under its own heading', () => {
+      renderShortcuts({ pageShortcuts, isChair: true });
+      pressKey('?');
+
+      const dialog = within(shortcutsDialog()!);
+      expect(dialog.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Queue', 'General']);
+      expect(dialog.getByRole('region', { name: 'Queue' })).toHaveTextContent('New Topic');
+      expect(dialog.getByRole('region', { name: 'General' })).toHaveTextContent('This list');
+    });
+  });
+
+  describe('the enable switch', () => {
+    const shortcutsSwitch = () => within(shortcutsDialog()!).getByRole('switch', { name: 'Keyboard shortcuts' });
+
+    it('is on by default and says what it does', () => {
+      renderShortcuts();
+      pressKey('?');
+
+      expect(shortcutsSwitch()).toBeChecked();
+      expect(shortcutsSwitch()).toHaveAccessibleDescription('Ignored while you type in a text field.');
+      expect(shortcutsDialog()).toHaveTextContent('Keyboard shortcuts: On');
+    });
+
+    it('turns shortcuts off, persisting the choice and dimming the list', () => {
+      renderShortcuts();
+      pressKey('?');
+
+      fireEvent.click(shortcutsSwitch());
+
+      expect(shortcutsSwitch()).not.toBeChecked();
+      expect(localStorage.getItem('tcq-keyboard-shortcuts-enabled')).toBe('false');
+      expect(shortcutsDialog()).toHaveTextContent('Keyboard shortcuts: Off');
+      expect(within(shortcutsDialog()!).getByRole('region', { name: 'General' }).parentElement).toHaveClass(
+        'opacity-40',
+      );
     });
   });
 

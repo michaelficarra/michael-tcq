@@ -166,18 +166,18 @@ test.describe('Preferences modal', () => {
     // match the still-fading Preferences dialog alongside the shortcuts one.
     await page.locator('body').press('Escape');
     await expect(prefs).not.toBeVisible();
-    // Then wait for focus to leave it: the checkbox just clicked may have
+    // Then wait for focus to leave it: the switch just clicked may have
     // focus (a click focuses it on Linux), and the shortcut handler ignores
     // keys typed into a form control. WebKit and Firefox hide a closed
     // <dialog> at once, so the check above doesn't show that focus has left.
     await expect(page.locator('dialog:focus-within')).toHaveCount(0);
 
-    // Now `?` should open the keyboard shortcuts dialog, and the toggle
-    // there should read "Disable" (i.e. shortcuts currently enabled).
+    // Now `?` should open the keyboard shortcuts dialog, and its switch
+    // should be on too.
     await page.locator('body').press('?');
     const shortcutsDialog = page.getByRole('dialog');
     await expect(shortcutsDialog).toBeVisible();
-    await expect(shortcutsDialog.getByRole('button', { name: 'Disable' })).toBeVisible();
+    await expect(shortcutsDialog.getByRole('switch', { name: 'Keyboard shortcuts' })).toBeChecked();
   });
 });
 

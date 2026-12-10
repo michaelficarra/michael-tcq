@@ -1,7 +1,8 @@
 /**
- * Modal dialog showing all available keyboard shortcuts.
- * Triggered by pressing '?'. Includes a toggle to enable/disable
- * shortcuts, persisted to localStorage.
+ * Modal dialog showing all available keyboard shortcuts. Triggered by
+ * pressing '?'. Lists the shortcuts by category, each a grid of keycaps and
+ * labels, and ends with a labelled switch that enables or disables them,
+ * persisted to localStorage.
  *
  * Built on the shared native-<dialog> hook (see useNativeDialog): the platform
  * provides focus trapping, focus restoration, and Esc / light-dismiss. The
@@ -9,15 +10,17 @@
  * drives showModal()/close().
  */
 
-import { Fragment } from 'react';
+import { useId } from 'react';
 import type { Shortcut } from '../hooks/useKeyboardShortcuts.js';
-import { useNativeDialog, dialogAutoFocus } from '../hooks/useNativeDialog.js';
+import { useNativeDialog } from '../hooks/useNativeDialog.js';
+import { DialogHeader } from './DialogHeader.js';
+import { SettingSwitch } from './SettingSwitch.js';
 
 interface KeyboardShortcutsDialogProps {
   open: boolean;
   shortcuts: Shortcut[];
   enabled: boolean;
-  onToggleEnabled: () => void;
+  onEnabledChange: (enabled: boolean) => void;
   onClose: () => void;
 }
 
@@ -40,7 +43,7 @@ export function KeyboardShortcutsDialog({
   open,
   shortcuts,
   enabled,
-  onToggleEnabled,
+  onEnabledChange,
   onClose,
 }: KeyboardShortcutsDialogProps) {
   const { dialogRef, renderContents } = useNativeDialog(open, onClose);
@@ -50,79 +53,85 @@ export function KeyboardShortcutsDialog({
     <dialog
       ref={dialogRef}
       aria-label="Keyboard shortcuts"
-      className="tcq-dialog w-[min(28rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
+      className="tcq-dialog w-[min(32rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
                  border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-6 text-left
                  shadow-lg dark:shadow-stone-950/50"
     >
       {renderContents && (
         <>
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <h2 className="text-lg font-semibold text-stone-800 dark:text-stone-200">Keyboard Shortcuts</h2>
-              <button
-                onClick={onToggleEnabled}
-                className={`text-xs border rounded px-2 py-0.5 cursor-pointer transition-colors ${
-                  enabled
-                    ? 'border-stone-300 dark:border-stone-600 text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800'
-                    : 'border-teal-400 dark:border-teal-600 text-teal-700 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-900/30'
-                }`}
-              >
-                {enabled ? 'Disable' : 'Enable'}
-              </button>
-            </div>
-            <button
-              onClick={onClose}
-              // Focus the close button on open rather than letting showModal()
-              // land on the first focusable element (the enable/disable toggle).
-              ref={dialogAutoFocus}
-              className="text-stone-600 dark:text-stone-300 hover:text-stone-600 dark:hover:text-stone-300 cursor-pointer text-lg"
-              aria-label="Close"
-            >
-              ✕
-            </button>
+          <DialogHeader title="Keyboard shortcuts" onClose={onClose} />
+
+          {/* A container rather than the viewport decides the column count,
+              since the dialog is narrower than the window it sits in. */}
+          <div className={`@container flex flex-col gap-4 select-none ${enabled ? '' : 'opacity-40'}`}>
+            {groups.map(([category, groupShortcuts]) => (
+              <ShortcutGroup key={category} category={category} shortcuts={groupShortcuts} />
+            ))}
           </div>
 
-          <table className={`w-full text-sm select-none ${enabled ? '' : 'opacity-40'}`}>
-            <tbody>
-              {groups.map(([category, groupShortcuts], groupIndex) => (
-                // Keyed on the group: a bare fragment here would leave every
-                // group unkeyed, which React warns about.
-                <Fragment key={category}>
-                  {category && (
-                    <tr>
-                      <td
-                        colSpan={2}
-                        className={`text-xs font-medium text-stone-600 dark:text-stone-300 uppercase tracking-wide pb-1 ${groupIndex === 0 ? 'pt-0' : 'pt-4'}`}
-                      >
-                        {category}
-                      </td>
-                    </tr>
-                  )}
-                  {groupShortcuts.map((shortcut) => (
-                    <tr key={shortcut.key} className="border-b border-stone-100 dark:border-stone-700 last:border-b-0">
-                      <td className="py-1.5 pr-3 pl-3 w-0">
-                        <kbd
-                          className="inline-block bg-stone-100 dark:bg-stone-800 border border-stone-300 dark:border-stone-600 rounded px-2 py-0.5
-                                      font-mono text-xs text-stone-700 dark:text-stone-300 min-w-[1.5rem] text-center"
-                        >
-                          {shortcut.key === ' ' ? '␣' : shortcut.key}
-                        </kbd>
-                      </td>
-                      <td className="py-1.5 text-stone-600 dark:text-stone-400">{shortcut.description}</td>
-                    </tr>
-                  ))}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-
-          <p className="text-xs text-stone-600 dark:text-stone-300 mt-4">
-            {enabled
-              ? 'Shortcuts are disabled when typing in a text field.'
-              : 'Keyboard shortcuts are currently disabled.'}
-          </p>
+          <div className="mt-5 pt-4 border-t border-stone-200 dark:border-stone-700">
+            <KeyboardShortcutsSwitch enabled={enabled} onChange={onEnabledChange} />
+          </div>
         </>
       )}
     </dialog>
+  );
+}
+
+/**
+ * One category of shortcuts under its heading: a keycap and a short label
+ * for each, in one column on a narrow screen and two on a wider one.
+ */
+function ShortcutGroup({ category, shortcuts }: { category: string; shortcuts: Shortcut[] }) {
+  const headingId = useId();
+  const list = (
+    <dl className="grid gap-x-6 gap-y-2 @md:grid-cols-2">
+      {shortcuts.map((shortcut) => (
+        <div key={shortcut.key} className="flex items-center gap-3">
+          <dt>
+            <kbd
+              className="inline-flex min-w-6 justify-center rounded border border-stone-300 dark:border-stone-600 px-1.5
+                         font-mono text-xs leading-5 uppercase text-stone-700 dark:text-stone-300"
+            >
+              {shortcut.key === ' ' ? '␣' : shortcut.key}
+            </kbd>
+          </dt>
+          <dd className="text-sm text-stone-700 dark:text-stone-300">{shortcut.description}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+  if (!category) return list;
+  return (
+    <section aria-labelledby={headingId}>
+      <h3
+        id={headingId}
+        className="mb-2 text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400"
+      >
+        {category}
+      </h3>
+      {list}
+    </section>
+  );
+}
+
+/**
+ * The setting that turns keyboard shortcuts on and off. Shared with the
+ * Preferences dialog, so the same setting reads the same in both places.
+ */
+export function KeyboardShortcutsSwitch({
+  enabled,
+  onChange,
+}: {
+  enabled: boolean;
+  onChange: (enabled: boolean) => void;
+}) {
+  return (
+    <SettingSwitch
+      label="Keyboard shortcuts"
+      description="Ignored while you type in a text field."
+      checked={enabled}
+      onChange={onChange}
+    />
   );
 }

@@ -155,7 +155,7 @@ export function HomePage() {
     () =>
       availableTabs.map((tab, index) => ({
         key: String(index + 1),
-        description: `Switch to ${HOME_TAB_LABELS[tab]} tab`,
+        description: `${HOME_TAB_LABELS[tab]} tab`,
         action: () => setActiveTab(tab),
         category: 'Navigation',
       })),

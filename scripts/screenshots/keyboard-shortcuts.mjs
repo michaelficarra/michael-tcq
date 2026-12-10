@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // keyboard-shortcuts.png — the shortcuts dialog that appears when the
-// user presses `?`. Captured inside a meeting page so all categories
-// (Navigation, Queue, Speaker, etc.) are listed.
+// user presses `?`. Captured inside a meeting page, as a chair, so every
+// group (Queue, Display, Navigation, and General) and Next Speaker are listed.
 //
 // Captures the full viewport (no clip), with the dialog floating over
 // the dimmed queue tab — the surrounding chrome conveys that this is

@@ -1,8 +1,9 @@
 /**
- * Preferences modal — exposes the keyboard-shortcuts toggle, notification
- * settings, the saved-topics editor, and a light/dark/system theme
- * selector. Reached from the hamburger menu, the saved-topics
- * dropdown's "Edit…" entry, or via the `,` keyboard shortcut.
+ * Preferences modal — a light/dark/system theme selector, switches for
+ * keyboard shortcuts and notifications (with a checkbox per notification
+ * event), and the saved-topics editor, each a row of its own. Reached from
+ * the hamburger menu, the saved-topics dropdown's "Edit…" entry, or via the
+ * `,` keyboard shortcut.
  *
  * Persists changes to localStorage immediately (no Save button).
  *
@@ -41,6 +42,9 @@ import { THEMES, type Theme } from '../lib/theme.js';
 import { notificationsSupported } from '../lib/notifications.js';
 import { useSavedTopics, type SavedTopic } from '../hooks/useSavedTopics.js';
 import { useNativeDialog } from '../hooks/useNativeDialog.js';
+import { DialogHeader } from './DialogHeader.js';
+import { KeyboardShortcutsSwitch } from './KeyboardShortcutsDialog.js';
+import { SettingSwitch } from './SettingSwitch.js';
 
 // Exhaustive by construction: a new entry in THEMES won't type-check until it
 // is given a label here, and the picker renders straight from THEMES.
@@ -118,92 +122,73 @@ export function PreferencesModal() {
     <dialog
       ref={dialogRef}
       aria-label="Preferences"
-      className="tcq-dialog w-[min(28rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
-                 border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-6 text-left
+      className="tcq-dialog w-[min(32rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
+                 border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-6 pt-6 pb-2 text-left
                  shadow-lg dark:shadow-stone-950/50"
     >
       {renderContents && (
         <>
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold text-stone-800 dark:text-stone-200">Preferences</h2>
-            <button
-              onClick={closePreferences}
-              className="text-stone-600 dark:text-stone-300 hover:text-stone-600 dark:hover:text-stone-300 cursor-pointer text-lg"
-              aria-label="Close"
-            >
-              ✕
-            </button>
-          </div>
+          <DialogHeader title="Preferences" onClose={closePreferences} />
 
-          <section className="mb-4">
-            <label className="flex items-center gap-3 text-sm text-stone-700 dark:text-stone-300">
-              <span className="font-medium">Theme</span>
-              <select
-                value={theme}
-                onChange={(e) => setTheme(e.target.value as Theme)}
-                className="border border-stone-300 dark:border-stone-600 rounded px-2 py-1 text-sm
-                         bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 cursor-pointer
-                         focus:outline-none focus:ring-1 focus:ring-teal-500"
-              >
-                {THEMES.map((value) => (
-                  <option key={value} value={value}>
-                    {THEME_LABELS[value]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </section>
-
-          <section className="mb-4">
-            <label className="inline-flex items-center gap-2 text-sm font-medium text-stone-700 dark:text-stone-300 cursor-pointer">
-              Keyboard shortcuts
-              <input
-                type="checkbox"
-                checked={shortcutsEnabled}
-                onChange={(e) => setShortcutsEnabled(e.target.checked)}
-                className="cursor-pointer"
-              />
-            </label>
-          </section>
-
-          <section className="mb-4">
-            <label
-              className={`inline-flex items-center gap-2 text-sm font-medium text-stone-700 dark:text-stone-300 ${supported ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}
-            >
-              Notifications
-              <input
-                type="checkbox"
-                checked={notificationsEnabled}
-                onChange={(e) => setNotificationsEnabled(e.target.checked)}
-                disabled={!supported}
-                className={supported ? 'cursor-pointer' : 'cursor-not-allowed'}
-              />
-            </label>
-            {!supported && (
-              <p className="text-xs text-stone-500 dark:text-stone-500 mt-1">
-                Your browser doesn&rsquo;t support notifications.
-              </p>
-            )}
-            <div className="mt-2 ml-5 flex flex-col gap-1">
-              {NOTIFICATION_OPTIONS.map((option) => (
-                <label
-                  key={option.key}
-                  className={`inline-flex items-center gap-2 text-sm text-stone-600 dark:text-stone-400 ${notificationsEnabled ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}
+          {/* Each row pads itself, so the dialog's short bottom padding plus
+              the last row's makes up the usual p-6. */}
+          <div className="divide-y divide-stone-200 dark:divide-stone-700">
+            <section className="py-4">
+              <label className="flex items-center justify-between gap-4 text-sm text-stone-800 dark:text-stone-200">
+                Theme
+                <select
+                  value={theme}
+                  onChange={(e) => setTheme(e.target.value as Theme)}
+                  className="border border-stone-300 dark:border-stone-600 rounded px-2 py-1 text-sm
+                           bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 cursor-pointer
+                           focus:outline-none focus:ring-1 focus:ring-teal-500"
                 >
-                  <input
-                    type="checkbox"
-                    checked={notificationPrefs[option.key]}
-                    onChange={(e) => setNotificationPrefs({ ...notificationPrefs, [option.key]: e.target.checked })}
-                    disabled={!notificationsEnabled}
-                    className={notificationsEnabled ? 'cursor-pointer' : 'cursor-not-allowed'}
-                  />
-                  {option.label}
-                </label>
-              ))}
-            </div>
-          </section>
+                  {THEMES.map((value) => (
+                    <option key={value} value={value}>
+                      {THEME_LABELS[value]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </section>
 
-          <SavedTopicsSection sectionRef={savedTopicsSectionRef} />
+            <section className="py-4">
+              <KeyboardShortcutsSwitch enabled={shortcutsEnabled} onChange={setShortcutsEnabled} />
+            </section>
+
+            <section className="py-4">
+              <SettingSwitch
+                label="Notifications"
+                description={
+                  supported
+                    ? 'Alerts from this browser while the meeting is open in a tab.'
+                    : 'Your browser doesn’t support notifications.'
+                }
+                checked={notificationsEnabled}
+                onChange={setNotificationsEnabled}
+                disabled={!supported}
+              />
+              <div className="mt-3 ml-1 flex flex-col gap-1.5">
+                {NOTIFICATION_OPTIONS.map((option) => (
+                  <label
+                    key={option.key}
+                    className={`inline-flex items-start gap-2 text-sm text-stone-600 dark:text-stone-400 ${notificationsEnabled ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={notificationPrefs[option.key]}
+                      onChange={(e) => setNotificationPrefs({ ...notificationPrefs, [option.key]: e.target.checked })}
+                      disabled={!notificationsEnabled}
+                      className={`mt-0.5 ${notificationsEnabled ? 'cursor-pointer' : 'cursor-not-allowed'}`}
+                    />
+                    {option.label}
+                  </label>
+                ))}
+              </div>
+            </section>
+
+            <SavedTopicsSection sectionRef={savedTopicsSectionRef} />
+          </div>
         </>
       )}
     </dialog>
@@ -244,11 +229,11 @@ function SavedTopicsSection({ sectionRef }: SavedTopicsSectionProps) {
   }
 
   return (
-    <section ref={sectionRef} aria-labelledby="saved-topics-heading">
-      <h3 id="saved-topics-heading" className="text-sm font-medium text-stone-700 dark:text-stone-300 mb-2">
+    <section ref={sectionRef} aria-labelledby="saved-topics-heading" className="py-4">
+      <h3 id="saved-topics-heading" className="text-sm text-stone-800 dark:text-stone-200">
         Saved topics
       </h3>
-      <p className="text-xs text-stone-500 dark:text-stone-500 mb-2">
+      <p className="mt-0.5 mb-3 text-xs text-stone-500 dark:text-stone-400">
         Pre-written queue topics you can post with one click. The dropdown beside each sets the priority it joins the
         queue as.
       </p>
