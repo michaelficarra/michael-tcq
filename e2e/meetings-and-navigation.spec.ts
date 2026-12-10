@@ -14,6 +14,7 @@ import {
   advanceAgenda,
   addQueueEntry,
   openNewMeeting,
+  switchUser,
 } from './helpers.js';
 
 test.describe('Creating a Meeting', () => {
@@ -372,6 +373,27 @@ test.describe('Navigation', () => {
     await logoLink.click();
     await page.waitForURL('/');
     await expect(page.getByRole('textbox', { name: 'Meeting link or ID' })).toBeVisible();
+  });
+
+  test('the tabs start after the logo when the nav is too narrow for everything', async ({ page }) => {
+    await createMeeting(page);
+    // A long name widens the user badge, which never shrinks, so the nav
+    // runs out of room even at the narrowest width that shows the meeting
+    // title, and truncates the title to nothing.
+    await switchUser(page, 'a-participant-with-a-long-github-login');
+
+    const nav = page.getByRole('navigation', { name: 'Main navigation' });
+    const logo = nav.getByRole('link', { name: 'TCQ' });
+    const agendaTab = nav.getByRole('tab', { name: 'Agenda' });
+
+    // A phone, where the nav hides the title, and the narrowest width that
+    // shows it.
+    for (const width of [390, 640]) {
+      await page.setViewportSize({ width, height: 800 });
+      const logoBox = (await logo.boundingBox())!;
+      const tabBox = (await agendaTab.boundingBox())!;
+      expect(tabBox.x).toBeGreaterThanOrEqual(logoBox.x + logoBox.width);
+    }
   });
 
   test('the Help tab is available on the home page', async ({ page }) => {
