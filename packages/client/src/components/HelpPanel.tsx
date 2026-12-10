@@ -144,9 +144,10 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
 
         <h4 className="font-medium text-stone-700 dark:text-stone-300 mt-4 mb-1">Polls</h4>
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
-          When a chair starts a poll, a panel of reaction buttons appears. Click any button to indicate your sentiment —
-          click it again to remove your reaction. Depending on how the chair configured the poll, you may be able to
-          select multiple options or only one. Hover over a button to see who else has reacted.
+          When a chair starts a poll, its options appear in a list, each with how many people chose it and a bar
+          comparing that with the most popular option. Click an option to indicate your sentiment — click it again to
+          remove your reaction. Depending on how the chair configured the poll, you may be able to select multiple
+          options or only one. Hover over an option to see who chose it.
         </p>
         <p className="text-sm text-stone-600 dark:text-stone-400 mb-3">
           You can also propose a poll: click <strong>Request Poll</strong> beside the current agenda item, set up the
@@ -362,7 +363,7 @@ export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: bo
               whether participants may select multiple options or only one.
             </li>
             <li>
-              Click <strong>Start Poll</strong>. All participants see the reaction buttons and can respond.
+              Click <strong>Start Poll</strong>. All participants see the poll's options and can respond.
             </li>
             <li>
               Click <strong>Copy Results</strong> to copy a summary to your clipboard; a brief confirmation appears

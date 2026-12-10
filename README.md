@@ -134,7 +134,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 </figure>
 
 <figure>
-<figcaption>An active poll showing reaction buttons with counts.</figcaption>
+<figcaption>An active poll listing each option with its count and a bar scaled to the most popular option.</figcaption>
 <img src="docs/screenshots/active-poll.png" alt="Active poll">
 </figure>
 

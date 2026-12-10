@@ -93,6 +93,55 @@ describe('PollReactions', () => {
     expect(screen.getByLabelText(/following: 0/i)).toBeInTheDocument();
   });
 
+  it('scales the bars so the option with the most votes fills its bar', () => {
+    const meeting = makeMeeting({
+      poll: makePoll({
+        reactions: [
+          { optionId: 'opt-1', userId: 'github:alice' },
+          { optionId: 'opt-1', userId: 'github:bob' },
+          { optionId: 'opt-2', userId: 'github:alice' },
+        ],
+      }),
+    });
+    renderPoll(meeting);
+
+    const barWidth = (name: RegExp) =>
+      screen.getByRole('button', { name }).querySelector<HTMLElement>('[style]')?.style.width;
+    expect(barWidth(/^strong positive:/i)).toBe('100%');
+    expect(barWidth(/^positive:/i)).toBe('50%');
+    expect(barWidth(/^following:/i)).toBe('0%');
+  });
+
+  it('leaves every bar empty while nobody has voted', () => {
+    renderPoll(makeMeeting({ poll: makePoll() }));
+
+    for (const button of screen.getAllByRole('button')) {
+      expect(button.querySelector<HTMLElement>('[style]')?.style.width).toBe('0%');
+    }
+  });
+
+  it('counts each voter once, however many options they chose', () => {
+    const meeting = makeMeeting({
+      poll: makePoll({
+        reactions: [
+          { optionId: 'opt-1', userId: 'github:alice' },
+          { optionId: 'opt-2', userId: 'github:alice' },
+          { optionId: 'opt-2', userId: 'github:bob' },
+        ],
+      }),
+    });
+    renderPoll(meeting);
+    expect(screen.getByText('2 voters')).toBeInTheDocument();
+  });
+
+  it('says "1 voter" in the singular', () => {
+    const meeting = makeMeeting({
+      poll: makePoll({ reactions: [{ optionId: 'opt-3', userId: 'github:bob' }] }),
+    });
+    renderPoll(meeting);
+    expect(screen.getByText('1 voter')).toBeInTheDocument();
+  });
+
   it("highlights the current user's selected reactions", () => {
     const meeting = makeMeeting({
       poll: makePoll({

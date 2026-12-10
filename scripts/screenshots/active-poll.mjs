@@ -5,8 +5,8 @@
 // `poll:react` so the counts are non-zero.
 //
 // Captures the full viewport (no clip), so the dialog appears
-// centred over the dimmed queue. Height ~700 — the active-poll
-// panel is short (2 rows of reaction buttons).
+// centred over the dimmed queue. Height ~700 fits the dialog's
+// single column of 7 option rows with the queue showing around it.
 
 import { DEFAULT_POLL_OPTIONS } from '@tcq/shared';
 import { getUrls, runScreenshot } from './lib.mjs';
