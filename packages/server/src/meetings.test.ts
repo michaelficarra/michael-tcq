@@ -255,6 +255,29 @@ describe('MeetingManager', () => {
     expect(mgr.get('test-meeting')?.chairIds).toEqual([testUserKey]);
   });
 
+  describe('restore, when something in the store can’t be read', () => {
+    it('restores the other meetings, leaving the one it can’t as it was stored', async () => {
+      const store = new InMemoryStore();
+      const good = manager.create([testUser]);
+      await store.save(good);
+      const damaged = { id: 'damaged', users: {} } as MeetingState;
+      await store.save(damaged);
+
+      const mgr = new MeetingManager(store);
+      await mgr.restore();
+      expect(mgr.listAll().map((m) => m.id)).toEqual([good.id]);
+
+      await mgr.sync();
+      expect(await store.load('damaged')).toEqual(damaged);
+    });
+
+    it('fails when it can’t read the meetings at all', async () => {
+      const store = new InMemoryStore();
+      vi.spyOn(store, 'loadAll').mockRejectedValue(new Error('Firestore is unavailable'));
+      await expect(new MeetingManager(store).restore()).rejects.toThrow('Firestore is unavailable');
+    });
+  });
+
   it('restore backfills current.startedAt from the meeting-started log entry', async () => {
     const store = new InMemoryStore();
     const testUserKey = userKey(testUser);

@@ -306,86 +306,99 @@ export class MeetingManager {
   /**
    * Restore meetings (and their per-meeting logs) from the persistent
    * store into memory. Called once on server startup.
+   *
+   * Rejects if the store can't be read, as a server that carried on would
+   * tell everyone that their meetings don't exist. A single meeting that
+   * can't be restored is skipped, and stays in the store as it is.
    */
   async restore(): Promise<void> {
     const meetings = await this.store.loadAll();
     const allLogs = await this.store.loadAllLogs();
     const now = Date.now();
-    let expired = 0;
-
-    let migrated = 0;
+    const counts = { restored: 0, expired: 0, migrated: 0 };
     for (const rawMeeting of meetings) {
-      // Lazy migration: upgrade a meeting persisted in the pre-abstraction
-      // shape (bare-login keys, `{ ghid, ghUsername }` users) to the
-      // provider-prefixed shape (`github:<ghid>`), and mark it dirty so the
-      // next 30 s sync flushes the upgraded form back to the store. The
-      // login→new-key remap (built from the legacy users, which carry ghid)
-      // is reused to re-key the separately-stored log.
-      const wasLegacy = isLegacyMeeting(rawMeeting);
-      const keyRemap = wasLegacy ? buildKeyRemap(rawMeeting.users) : null;
-      const meeting = wasLegacy ? upgradeMeeting(rawMeeting) : rawMeeting;
-      // Backfill `operational.lastActivityTime` for meetings persisted
-      // before the field existed, from the connection time that used to
-      // drive expiry, so their retention deadline carries over unchanged.
-      // Done before the expiry check, which reads it.
-      if (!meeting.operational.lastActivityTime) {
-        meeting.operational.lastActivityTime = meeting.operational.lastConnectionTime || meeting.createdAt;
-      }
-      if (this.isExpired(meeting, now)) {
-        expired++;
-        await this.store.remove(meeting.id);
-      } else {
-        if (wasLegacy) {
-          migrated++;
-          this.markDirty(meeting.id);
-        }
-        // Backfill `operational.version` for meetings persisted before
-        // the field existed. Without this, the first `bumpVersion` would
-        // compute `undefined + 1 === NaN` and emit a corrupt version.
-        if (typeof meeting.operational.version !== 'number') {
-          meeting.operational.version = 0;
-        }
-        // Convert agenda items persisted with whole-minute `duration`s
-        // (before items stored `durationMs`), writing the result back.
-        if (upgradeAgendaDurations(meeting)) this.markDirty(meeting.id);
-        if (stripServerOnlyUserFields(meeting)) this.markDirty(meeting.id);
-        // Title meetings persisted before titles existed with their ID, as
-        // `create` titles a new meeting created without one.
-        if (!meeting.title) {
-          meeting.title = meeting.id;
-          this.markDirty(meeting.id);
-        }
-        // Log entries are upgraded in memory only (append-only, read through
-        // memory), reusing the meeting's key remap. We avoid expanding the
-        // store with a log-rewrite path; re-running on each boot is cheap.
-        const rawLogs = allLogs.get(meeting.id) ?? [];
-        const meetingLogs = keyRemap ? upgradeLog(rawLogs, keyRemap) : rawLogs;
-        // Backfill `current.startedAt` for meetings persisted before
-        // the field existed. The `meeting-started` log entry's timestamp
-        // is the authoritative record of when the meeting first
-        // advanced, so we use it when present. Meetings that never
-        // started keep `startedAt` undefined — which correctly leaves
-        // them in pre-start UI on next load.
-        if (meeting.current.startedAt === undefined) {
-          const started = meetingLogs.find((entry) => entry.type === 'meeting-started');
-          if (started) meeting.current.startedAt = started.timestamp;
-        }
-        this.meetings.set(meeting.id, meeting);
-        this.logs.set(meeting.id, meetingLogs);
-        // Rebuild the known-users cache from the persisted participants, so a
-        // user referenced in any restored meeting resolves to a real name +
-        // avatar after a restart — without needing a provider lookup (which
-        // Google can't do). The only post-restart gap is users who logged in
-        // but never joined a meeting; they re-populate on their next request.
-        for (const user of Object.values(meeting.users)) recordUser(user);
+      try {
+        counts[await this.restoreMeeting(rawMeeting, allLogs.get(rawMeeting.id) ?? [], now)]++;
+      } catch (err) {
+        logError('meeting_restore_failed', { meetingId: rawMeeting.id, error: serialiseError(err) });
       }
     }
 
     info('meetings_restored', {
       restored: this.meetings.size,
-      expiredAtStartup: expired,
-      migratedToProviderKeys: migrated,
+      expiredAtStartup: counts.expired,
+      migratedToProviderKeys: counts.migrated,
     });
+  }
+
+  /** Restore one meeting, or remove it from the store if it has expired. */
+  private async restoreMeeting(
+    rawMeeting: MeetingState,
+    rawLogs: LogEntry[],
+    now: number,
+  ): Promise<'restored' | 'expired' | 'migrated'> {
+    // Lazy migration: upgrade a meeting persisted in the pre-abstraction
+    // shape (bare-login keys, `{ ghid, ghUsername }` users) to the
+    // provider-prefixed shape (`github:<ghid>`), and mark it dirty so the
+    // next 30 s sync flushes the upgraded form back to the store. The
+    // login→new-key remap (built from the legacy users, which carry ghid)
+    // is reused to re-key the separately-stored log.
+    const wasLegacy = isLegacyMeeting(rawMeeting);
+    const keyRemap = wasLegacy ? buildKeyRemap(rawMeeting.users) : null;
+    const meeting = wasLegacy ? upgradeMeeting(rawMeeting) : rawMeeting;
+    // Backfill `operational.lastActivityTime` for meetings persisted
+    // before the field existed, from the connection time that used to
+    // drive expiry, so their retention deadline carries over unchanged.
+    // Done before the expiry check, which reads it.
+    if (!meeting.operational.lastActivityTime) {
+      meeting.operational.lastActivityTime = meeting.operational.lastConnectionTime || meeting.createdAt;
+    }
+    if (this.isExpired(meeting, now)) {
+      await this.store.remove(meeting.id);
+      return 'expired';
+    }
+
+    if (wasLegacy) this.markDirty(meeting.id);
+    // Backfill `operational.version` for meetings persisted before
+    // the field existed. Without this, the first `bumpVersion` would
+    // compute `undefined + 1 === NaN` and emit a corrupt version.
+    if (typeof meeting.operational.version !== 'number') {
+      meeting.operational.version = 0;
+    }
+    // Convert agenda items persisted with whole-minute `duration`s
+    // (before items stored `durationMs`), writing the result back.
+    if (upgradeAgendaDurations(meeting)) this.markDirty(meeting.id);
+    if (stripServerOnlyUserFields(meeting)) this.markDirty(meeting.id);
+    // Title meetings persisted before titles existed with their ID, as
+    // `create` titles a new meeting created without one.
+    if (!meeting.title) {
+      meeting.title = meeting.id;
+      this.markDirty(meeting.id);
+    }
+    // Log entries are upgraded in memory only (append-only, read through
+    // memory), reusing the meeting's key remap. We avoid expanding the
+    // store with a log-rewrite path; re-running on each boot is cheap.
+    const meetingLogs = keyRemap ? upgradeLog(rawLogs, keyRemap) : rawLogs;
+    // Backfill `current.startedAt` for meetings persisted before
+    // the field existed. The `meeting-started` log entry's timestamp
+    // is the authoritative record of when the meeting first
+    // advanced, so we use it when present. Meetings that never
+    // started keep `startedAt` undefined — which correctly leaves
+    // them in pre-start UI on next load.
+    if (meeting.current.startedAt === undefined) {
+      const started = meetingLogs.find((entry) => entry.type === 'meeting-started');
+      if (started) meeting.current.startedAt = started.timestamp;
+    }
+    this.meetings.set(meeting.id, meeting);
+    this.logs.set(meeting.id, meetingLogs);
+    // Rebuild the known-users cache from the persisted participants, so a
+    // user referenced in any restored meeting resolves to a real name +
+    // avatar after a restart — without needing a provider lookup (which
+    // Google can't do). The only post-restart gap is users who logged in
+    // but never joined a meeting; they re-populate on their next request.
+    for (const user of Object.values(meeting.users)) recordUser(user);
+
+    return wasLegacy ? 'migrated' : 'restored';
   }
 
   /**

@@ -244,15 +244,11 @@ async function start() {
     providers: providerIds,
   });
 
-  // Restore any persisted meetings from the store. If this fails
-  // (e.g. Firestore not yet set up), log the error but continue
-  // starting — the server should still be reachable so Cloud Run's
-  // health check passes and we can diagnose via logs.
-  try {
-    await meetingManager.restore();
-  } catch (err) {
-    logError('restore_failed', { error: serialiseError(err) });
-  }
+  // Restore any persisted meetings from the store. If this fails, so does
+  // starting: until it succeeds, every meeting would seem not to exist. In
+  // production, systemd tries again every few seconds, pages that are open
+  // keep reconnecting, and a deploy that never gets further is reported.
+  await meetingManager.restore();
 
   // Load admin-managed app settings (currently: the premium-tier user list).
   // The server starts even if that fails, as it only costs premium users
