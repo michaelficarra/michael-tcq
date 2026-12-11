@@ -299,10 +299,12 @@ test.describe('Saved topics — popover dismissal', () => {
 // ---------------------------------------------------------------------------
 
 test.describe('Saved topics — placement', () => {
+  // From the start, as the dropdown is placed only once, when it opens.
+  test.use({ viewport: { width: 390, height: 844 } });
+
   test('the dropdown stays inside a narrow window', async ({ page }) => {
     await setupStartedMeeting(page);
     await goToQueueTab(page);
-    await page.setViewportSize({ width: 390, height: 844 });
 
     await page.getByRole('button', { name: 'Saved topics' }).click();
     const menu = page.getByRole('menu', { name: 'Saved topics' });

@@ -577,21 +577,26 @@ test.describe('Live now and Recent meetings', () => {
       const rejoin = row.getByText('Rejoin');
       await expect(status).toBeVisible(UNTIL_REFRESHED);
 
-      const [statusBox, nowBox, rejoinBox] = await Promise.all(
-        [status, now, rejoin].map((locator) => locator.boundingBox()),
-      );
-      const middle = (box: typeof statusBox) => box!.y + box!.height / 2;
-      expect(statusBox!.y).toBeGreaterThanOrEqual(nowBox!.y + nowBox!.height);
-      expect(Math.abs(middle(statusBox) - middle(rejoinBox))).toBeLessThanOrEqual(1);
+      // Retried, as the page takes a moment to lay itself out anew.
+      await expect(async () => {
+        const [statusBox, nowBox, rejoinBox] = await Promise.all(
+          [status, now, rejoin].map((locator) => locator.boundingBox()),
+        );
+        const middle = (box: typeof statusBox) => box!.y + box!.height / 2;
+        expect(statusBox!.y).toBeGreaterThanOrEqual(nowBox!.y + nowBox!.height);
+        expect(Math.abs(middle(statusBox) - middle(rejoinBox))).toBeLessThanOrEqual(1);
+      }).toPass({ timeout: 5_000 });
 
       // A wider window moves the status up beside the title.
       await page.setViewportSize({ width: 1024, height: 768 });
-      const [wideStatus, wideTitle, wideNow] = await Promise.all(
-        [status, title, now].map((locator) => locator.boundingBox()),
-      );
-      expect(wideStatus!.y + wideStatus!.height).toBeLessThanOrEqual(wideNow!.y);
-      expect(wideStatus!.y).toBeLessThan(wideTitle!.y + wideTitle!.height);
-      expect(wideStatus!.y + wideStatus!.height).toBeGreaterThan(wideTitle!.y);
+      await expect(async () => {
+        const [statusBox, titleBox, nowBox] = await Promise.all(
+          [status, title, now].map((locator) => locator.boundingBox()),
+        );
+        expect(statusBox!.y + statusBox!.height).toBeLessThanOrEqual(nowBox!.y);
+        expect(statusBox!.y).toBeLessThan(titleBox!.y + titleBox!.height);
+        expect(statusBox!.y + statusBox!.height).toBeGreaterThan(titleBox!.y);
+      }).toPass({ timeout: 5_000 });
     } finally {
       await second.context.close();
     }
@@ -634,12 +639,14 @@ test.describe('Live now and Recent meetings', () => {
     // On a phone the tag sits beside the title or, when it doesn't fit, on a
     // line of its own, flush with the title.
     await page.setViewportSize({ width: 390, height: 844 });
-    const [titleBox, tagBox] = await Promise.all([linkTo(page).boundingBox(), tag.boundingBox()]);
-    if (tagBox!.y >= titleBox!.y + titleBox!.height) {
-      expect(tagBox!.x).toBeCloseTo(titleBox!.x, 0);
-    } else {
-      expect(tagBox!.x).toBeGreaterThan(titleBox!.x + titleBox!.width);
-    }
+    await expect(async () => {
+      const [titleBox, tagBox] = await Promise.all([linkTo(page).boundingBox(), tag.boundingBox()]);
+      if (tagBox!.y >= titleBox!.y + titleBox!.height) {
+        expect(tagBox!.x).toBeCloseTo(titleBox!.x, 0);
+      } else {
+        expect(tagBox!.x).toBeGreaterThan(titleBox!.x + titleBox!.width);
+      }
+    }).toPass({ timeout: 5_000 });
   });
 
   test('list a concluded meeting under Recent, even while someone has it open', async ({ page, browser }) => {

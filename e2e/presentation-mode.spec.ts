@@ -153,18 +153,20 @@ test.describe('Presentation Mode', () => {
     await page.locator('body').press('f');
 
     const queue = page.getByRole('list', { name: 'Queued speakers' });
-    const rows = queue.getByRole('listitem');
-    await expect(rows.first()).toBeVisible();
-    const shown = await rows.count();
-    expect(shown).toBeGreaterThan(0);
-    expect(shown).toBeLessThan(5);
-    await expect(page.getByText(`+ ${7 - shown} more`)).toBeVisible();
-
-    const listBox = (await queue.boundingBox())!;
-    for (const row of await rows.all()) {
-      const rowBox = (await row.boundingBox())!;
-      expect(rowBox.y + rowBox.height).toBeLessThanOrEqual(listBox.y + listBox.height + 0.5);
-    }
+    // The number that fit is worked out again as the page fills the window.
+    await expect(async () => {
+      const { bottom, rowBottoms } = await queue.evaluate((list) => ({
+        bottom: list.getBoundingClientRect().bottom,
+        // Headings, and the entries that don't fit, are hidden from screen readers.
+        rowBottoms: [...list.querySelectorAll('li:not([aria-hidden])')].map(
+          (row) => row.getBoundingClientRect().bottom,
+        ),
+      }));
+      expect(rowBottoms.length).toBeGreaterThan(0);
+      expect(rowBottoms.length).toBeLessThan(5);
+      expect(Math.max(...rowBottoms)).toBeLessThanOrEqual(bottom + 0.5);
+      await expect(page.getByText(`+ ${7 - rowBottoms.length} more`)).toBeVisible({ timeout: 100 });
+    }).toPass({ timeout: 5_000 });
   });
 
   test('draws a running poll as large as the rest of the tab', async ({ page }) => {
