@@ -5,6 +5,8 @@
  */
 
 import { useSyncExternalStore } from 'react';
+import type { DurationStyle } from '@tcq/shared';
+import { formatDuration as formatDurationParts } from '@tcq/shared';
 
 /**
  * Display locales already worked out, keyed by the viewer's locale (`''` for
@@ -190,6 +192,23 @@ export function relativeTime(iso: string, now: number): string {
   if (hours < 24) return `${hours} hr ago`;
   const days = Math.floor(hours / 24);
   return `${days}d ago`;
+}
+
+/**
+ * Format a duration in ms for reading. Sub-minute durations show seconds;
+ * from a minute up, seconds are dropped: "45s", "12m", "1h 5m" in the
+ * narrow style the Log tab uses, or "45 sec", "12 min", "1 hr, 5 min" in the
+ * short style its export uses. Delegates display to the shared
+ * `Intl.DurationFormat` helper.
+ */
+export function formatDuration(ms: number, style: DurationStyle): string {
+  const totalSeconds = Math.max(0, Math.round(ms / 1000));
+  if (totalSeconds < 60) return formatDurationParts({ seconds: totalSeconds }, style);
+  const minutes = Math.floor(totalSeconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+  const parts = hours === 0 ? { minutes } : remainingMinutes === 0 ? { hours } : { hours, minutes: remainingMinutes };
+  return formatDurationParts(parts, style);
 }
 
 // A single 15-second interval drives every consumer of useNow via

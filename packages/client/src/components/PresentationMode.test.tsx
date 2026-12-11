@@ -231,6 +231,21 @@ describe('Presentation mode', () => {
       expect(within(screen.getByRole('region', { name: 'Up Next' })).getByText('Bob')).toBeInTheDocument();
     });
 
+    it('says only that the meeting has concluded, without what is there to act on', () => {
+      renderPresentingQueue(
+        makeMeeting({ current: { topicSpeakers: [], startedAt: '2026-01-01T00:00:00.000Z' } }),
+        chairUser,
+      );
+      expect(screen.getByText('This meeting has concluded').closest('.presentation-hidden')).toBeNull();
+      for (const control of [
+        screen.getByRole('button', { name: 'Export' }),
+        screen.getByRole('link', { name: 'Read the Log' }),
+        screen.getByRole('link', { name: 'Add an item' }),
+      ]) {
+        expect(control.closest('.presentation-hidden')).not.toBeNull();
+      }
+    });
+
     it('draws the running poll at the scale of the rest of the tab, so the room can read it', () => {
       const meeting = makeMeeting({
         poll: {

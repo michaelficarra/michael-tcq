@@ -9,33 +9,19 @@
  * run, with its results. Sections are grouped under a heading for the day
  * they started on, since a meeting can run for several days.
  *
- * `lib/logSections.ts` works out the sections from the log. The Markdown
- * export below writes the log out in full, oldest first.
+ * `lib/logSections.ts` works out the sections from the log, and
+ * `lib/logMarkdown.ts` writes the log out in full, oldest first, for Export.
  */
 
 import { Fragment, useId, useMemo } from 'react';
-import type {
-  DurationStyle,
-  LogEntry,
-  MeetingState,
-  PollRanLog,
-  QueueEntryType,
-  TopicSpeaker,
-  User,
-} from '@tcq/shared';
-import {
-  QUEUE_ENTRY_LABELS,
-  formatDuration as formatDurationParts,
-  introductionTopic,
-  withEomMarker,
-} from '@tcq/shared';
+import type { LogEntry, MeetingState, PollRanLog, QueueEntryType, TopicSpeaker, User } from '@tcq/shared';
+import { QUEUE_ENTRY_LABELS, introductionTopic } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
-import { useMeetingLog } from '../hooks/useMeetingLog.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
-import { downloadFile } from '../lib/download.js';
+import { exportLog } from '../lib/logMarkdown.js';
 import type { LogSection, SectionEvent } from '../lib/logSections.js';
 import { buildLogSections, groupSectionsByDay, sectionStartTime } from '../lib/logSections.js';
-import { formatClockTime, formatDayHeading, formatFullTimestamp, useNow } from '../lib/timeFormat.js';
+import { formatClockTime, formatDayHeading, formatDuration, formatFullTimestamp, useNow } from '../lib/timeFormat.js';
 import { CountUpTimer } from './CountUpTimer.js';
 import { EomPill } from './EomPill.js';
 import { EomSupport } from './EomSupport.js';
@@ -46,25 +32,6 @@ import { LocalisedText } from './LocalisedText.js';
 import { NowChip } from './NowChip.js';
 import { PollResultBar } from './PollResultBar.js';
 import { UserBadge } from './UserBadge.js';
-
-// -- Formatting --
-
-/**
- * Format a duration in ms for reading. Sub-minute durations show seconds;
- * from a minute up, seconds are dropped: "45s", "12m", "1h 5m" in the
- * narrow style the panel uses, or "45 sec", "12 min", "1 hr, 5 min" in the
- * short style the export uses. Delegates display to the shared
- * `Intl.DurationFormat` helper.
- */
-function formatDuration(ms: number, style: DurationStyle): string {
-  const totalSeconds = Math.max(0, Math.round(ms / 1000));
-  if (totalSeconds < 60) return formatDurationParts({ seconds: totalSeconds }, style);
-  const minutes = Math.floor(totalSeconds / 60);
-  const hours = Math.floor(minutes / 60);
-  const remainingMinutes = minutes % 60;
-  const parts = hours === 0 ? { minutes } : remainingMinutes === 0 ? { hours } : { hours, minutes: remainingMinutes };
-  return formatDurationParts(parts, style);
-}
 
 /**
  * The labels for the types of turn the log records. A topic was new when it
@@ -385,178 +352,16 @@ function LogSectionView({ section, itemNumbers, users }: LogSectionViewProps) {
   );
 }
 
-// -- Plain-text export --
-
-function userName(users: Record<string, User>, id: string): string {
-  const u = users[id];
-  // GitHub users read naturally as `@handle`; handle-less providers (Google/
-  // Microsoft/ORCID) have no handle, so fall back to their display name rather
-  // than the opaque `provider:accountId` key. The key shows only when the user
-  // isn't in the meeting map at all.
-  if (u?.handle) return `@${u.handle}`;
-  return u?.name ?? id;
-}
-
-function formatTimestamp(iso: string): string {
-  const d = new Date(iso);
-  return d
-    .toISOString()
-    .replace('T', ' ')
-    .replace(/\.\d{3}Z$/, ' UTC');
-}
-
-/** A speaker's +1s for the Markdown export, as " (+1: @alice, Bob Brown)", or empty when there are none. */
-function supportersSuffix(speaker: TopicSpeaker, users: Record<string, User>): string {
-  if (!speaker.supporters || speaker.supporters.length === 0) return '';
-  return ` (+1: ${speaker.supporters.map((key) => userName(users, key)).join(', ')})`;
-}
-
-function serialiseSpeakers(speakers: TopicSpeaker[], users: Record<string, User>): string {
-  const lines: string[] = [];
-  const first = speakers[0];
-  const durationStr = first.duration !== undefined ? ` (${formatDuration(first.duration, 'short')})` : ' (ongoing)';
-  lines.push(
-    `- **${QUEUE_ENTRY_LABELS[first.type]}:** ${withEomMarker(first.topic, first.eom)}${durationStr} — ${userName(users, first.userId)}${supportersSuffix(first, users)}`,
-  );
-  for (const s of speakers.slice(1)) {
-    const dur = s.duration !== undefined ? ` (${formatDuration(s.duration, 'short')})` : ' (ongoing)';
-    lines.push(
-      `  - **${QUEUE_ENTRY_LABELS[s.type]}:** ${withEomMarker(s.topic, s.eom)}${dur} — ${userName(users, s.userId)}${supportersSuffix(s, users)}`,
-    );
-  }
-  return lines.join('\n');
-}
-
-function serialiseLog(meeting: MeetingState, log: LogEntry[]): string {
-  const lines: string[] = ['# Meeting Log', ''];
-  const users = meeting.users;
-
-  for (const entry of log) {
-    switch (entry.type) {
-      case 'meeting-started':
-        lines.push(`Meeting started — ${userName(users, entry.chairId)} (${formatTimestamp(entry.timestamp)})`);
-        lines.push('');
-        break;
-
-      case 'agenda-item-started': {
-        lines.push(`## ${entry.itemName}`);
-        lines.push('');
-        // Items can have no presenters; in that case omit the presenter
-        // segment entirely rather than emit an empty `Presenters: `.
-        const segments: string[] = [];
-        if (entry.itemPresenterIds.length > 0) {
-          const presenters = entry.itemPresenterIds.map((id) => userName(users, id)).join(', ');
-          const label = entry.itemPresenterIds.length === 1 ? 'Presenter' : 'Presenters';
-          segments.push(`${label}: ${presenters}`);
-        }
-        segments.push(`Started: ${formatTimestamp(entry.timestamp)}`);
-        segments.push(`Chair: ${userName(users, entry.chairId)}`);
-        lines.push(segments.join(' | '));
-        lines.push('');
-        break;
-      }
-
-      case 'agenda-item-finished': {
-        const parts = entry.participantIds.map((id) => userName(users, id)).join(', ');
-        lines.push(
-          `**Finished** (${formatDuration(entry.duration, 'short')}, ${entry.participantIds.length} participant${entry.participantIds.length !== 1 ? 's' : ''}) — ${userName(users, entry.chairId)}`,
-        );
-        if (entry.participantIds.length > 0) {
-          lines.push(`Participants: ${parts}`);
-        }
-        if (entry.conclusion) {
-          lines.push('');
-          lines.push(`**Conclusion:** ${entry.conclusion}`);
-        }
-        if (entry.remainingQueue) {
-          lines.push('');
-          lines.push('<details><summary>Remaining queue</summary>');
-          lines.push('');
-          lines.push('```');
-          lines.push(entry.remainingQueue);
-          lines.push('```');
-          lines.push('');
-          lines.push('</details>');
-        }
-        lines.push('');
-        break;
-      }
-
-      case 'topic-discussed':
-        lines.push(serialiseSpeakers(entry.speakers, users));
-        lines.push('');
-        break;
-
-      case 'poll-ran': {
-        const topic = entry.topic ? `**Poll:** ${entry.topic}` : '**Poll**';
-        const chair =
-          entry.startChairId === entry.endChairId
-            ? userName(users, entry.startChairId)
-            : `${userName(users, entry.startChairId)} / ${userName(users, entry.endChairId)}`;
-        const requester = entry.requesterId ? `, requested by ${userName(users, entry.requesterId)}` : '';
-        lines.push(
-          `${topic} (${formatDuration(entry.duration, 'short')}, ${entry.totalVoters} voter${entry.totalVoters !== 1 ? 's' : ''}) — ${chair}${requester}`,
-        );
-
-        lines.push('');
-        for (const r of entry.results) {
-          lines.push(`- ${r.emoji} ${r.label}: ${r.count}`);
-        }
-        lines.push('');
-        break;
-      }
-    }
-  }
-
-  // Current (ongoing) topic speakers
-  if (meeting.current.topicSpeakers.length > 0) {
-    lines.push(serialiseSpeakers(meeting.current.topicSpeakers, users));
-    lines.push('');
-  }
-
-  // Participant summary sorted by total speaking time. Seed with every
-  // user who has connected via socket (tracked on `participantIds`) so
-  // attendees who never spoke still appear in the table with 0s.
-  const speakerTotals = new Map<string, number>();
-  for (const id of meeting.participantIds) {
-    speakerTotals.set(id, 0);
-  }
-  for (const entry of log) {
-    if (entry.type === 'topic-discussed') {
-      for (const s of entry.speakers) {
-        speakerTotals.set(s.userId, (speakerTotals.get(s.userId) ?? 0) + (s.duration ?? 0));
-      }
-    }
-  }
-  for (const s of meeting.current.topicSpeakers) {
-    speakerTotals.set(s.userId, (speakerTotals.get(s.userId) ?? 0) + (s.duration ?? 0));
-  }
-
-  if (speakerTotals.size > 0) {
-    const sorted = [...speakerTotals.entries()].sort((a, b) => b[1] - a[1]);
-
-    lines.push('## Participants');
-    lines.push('');
-    lines.push('| Speaker | Time |');
-    lines.push('| --- | --- |');
-    for (const [id, total] of sorted) {
-      const dur = formatDuration(total, 'short');
-      lines.push(`| ${userName(users, id)} | ${dur} |`);
-    }
-    lines.push('');
-  }
-
-  return lines.join('\n');
-}
-
 // -- Main component --
 
-export function LogPanel({ hidden = false }: { hidden?: boolean } = {}) {
+interface LogPanelProps {
+  /** The meeting's log, oldest first (see `useMeetingLog`). */
+  log: readonly LogEntry[];
+  hidden?: boolean;
+}
+
+export function LogPanel({ log, hidden = false }: LogPanelProps) {
   const { meeting } = useMeetingState();
-  // The log is fetched separately from the realtime state to keep
-  // broadcasts small. The hook handles initial fetch + push-driven
-  // refresh in response to `log:dirty` socket events.
-  const { entries: log } = useMeetingLog(meeting?.id);
 
   // When hidden (not the active tab) or meeting state not yet loaded, render
   // only the empty tabpanel shell. Keeping the shell in the DOM avoids the
@@ -571,7 +376,7 @@ export function LogPanel({ hidden = false }: { hidden?: boolean } = {}) {
 }
 
 /** The panel's content: the log as minutes, with the Export button. */
-function Minutes({ meeting, log }: { meeting: MeetingState; log: LogEntry[] }) {
+function Minutes({ meeting, log }: { meeting: MeetingState; log: readonly LogEntry[] }) {
   const { agenda, current, users } = meeting;
   const { agendaItemId, topicSpeakers } = current;
   const { sections, meetingStarted } = useMemo(
@@ -595,15 +400,7 @@ function Minutes({ meeting, log }: { meeting: MeetingState; log: LogEntry[] }) {
     <>
       <div className="mb-4 flex items-center justify-between gap-4">
         {days.length > 0 ? <DayHeading date={days[0].date} /> : <span />}
-        <ExportButton
-          onClick={() =>
-            downloadFile(
-              serialiseLog(meeting, log),
-              `${meeting.id}-${Math.floor(Date.now() / 1000)}.md`,
-              'text/markdown',
-            )
-          }
-        />
+        <ExportButton onClick={() => exportLog(meeting, log)} />
       </div>
 
       {days.map((day, i) => (

@@ -300,7 +300,7 @@ export async function startMeeting(page: Page) {
   await goToQueueTab(page);
   await page.getByRole('button', { name: 'Start Meeting' }).click();
   // Wait for the agenda item to appear
-  await expect(page.getByText('Waiting for the meeting to start')).not.toBeVisible();
+  await expect(page.getByRole('heading', { name: 'This meeting hasn’t started' })).not.toBeVisible();
 }
 
 /**

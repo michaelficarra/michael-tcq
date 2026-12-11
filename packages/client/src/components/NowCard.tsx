@@ -31,13 +31,10 @@
  * (and the tests) find "Agenda Item", "Speaking", "Topic", and "Up Next".
  * The agenda strip's heading is visually hidden, as the item's name heads it.
  *
- * A meeting can't start until its agenda has an item to start on. Until
- * then, the strip says there is no agenda yet, and in place of the idle
- * speaker hero the card says what happens next: chairs are told to add items
- * and then start, with a link to the Agenda tab, and participants that the
- * chairs are preparing the agenda. Speaking and Up Next are left out while
- * they would name nobody, since the only entry the queue takes then is a
- * Point of Order.
+ * While no agenda item is current, before the meeting starts and after it
+ * concludes, the card says where the meeting stands instead (see
+ * `MeetingStatus`). The queue then takes nothing but a Point of Order, so
+ * Speaking and Up Next are left out unless they have someone to name.
  *
  * On a phone the card condenses, so that the queue starts higher up: the
  * item's name truncates to one line, its presenters and expected end are
@@ -47,11 +44,12 @@
  * its place; `data-now-card` marks the card for it to watch.
  */
 
-import type { AgendaItem, User } from '@tcq/shared';
+import type { AgendaItem, LogEntry, User } from '@tcq/shared';
 import { isAgendaItem, userDisplayName, userKey, userLabel } from '@tcq/shared';
-import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
+import { useMeetingState } from '../contexts/MeetingContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
+import { idleStatus } from '../lib/idleStatus.js';
 import { spacing } from '../lib/spacing.js';
 import { speakerTimerStart } from '../lib/speakerTimer.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
@@ -62,6 +60,7 @@ import { EomPill } from './EomPill.js';
 import { EomSupport } from './EomSupport.js';
 import { CHIP_CLASSES, EntryTypeChip } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
+import { MeetingStatus } from './MeetingStatus.js';
 import { UserAvatar, UserBadge, UserName } from './UserBadge.js';
 
 /** The small uppercase label that heads each part of the card below the agenda strip. */
@@ -78,11 +77,12 @@ function nameOf(user: User | undefined): string {
 interface NowCardProps {
   /** The agenda beside the queue, or `null` while it can't be opened. */
   agendaBeside?: AgendaBesideState | null;
+  /** The meeting's log, oldest first (see `useMeetingLog`), for exporting once the meeting has concluded. */
+  log: readonly LogEntry[];
 }
 
-export function NowCard({ agendaBeside = null }: NowCardProps) {
+export function NowCard({ agendaBeside = null, log }: NowCardProps) {
   const { meeting, user } = useMeetingState();
-  const isChair = useIsChair();
 
   if (!meeting) return null;
 
@@ -104,9 +104,7 @@ export function NowCard({ agendaBeside = null }: NowCardProps) {
   const headId = meeting.queue.orderedIds[0];
   const head = headId ? meeting.queue.entries[headId] : undefined;
 
-  // Start Meeting needs an item to start on (see MeetingFooter), so until the
-  // agenda has one, the card says what has to happen first.
-  const awaitingAgenda = !current.startedAt && !meeting.agenda.some(isAgendaItem);
+  const status = idleStatus(meeting);
 
   return (
     <div
@@ -114,8 +112,9 @@ export function NowCard({ agendaBeside = null }: NowCardProps) {
       className="overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm
                  dark:border-stone-700 dark:bg-stone-900"
     >
-      {/* --- Agenda strip --- */}
-      {!agendaBeside?.open && (
+      {/* --- Agenda strip, or where the meeting stands without a current item --- */}
+      {status && <MeetingStatus status={status} agendaBeside={agendaBeside} log={log} />}
+      {agendaItem && !agendaBeside?.open && (
         <section
           aria-labelledby="agenda-item-heading"
           className={`border-b border-stone-200 px-4 py-3 dark:border-stone-700 ${BAND_CLASSES} ${
@@ -131,76 +130,39 @@ export function NowCard({ agendaBeside = null }: NowCardProps) {
           </h2>
           {agendaBeside && <AgendaSwitch open={false} onToggle={agendaBeside.toggle} />}
           <div className="min-w-0 flex-1">
-            {agendaItem ? (
-              <>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <p className="min-w-0 font-semibold text-stone-800 max-sm:flex-1 max-sm:truncate dark:text-stone-100">
-                    <span className="font-normal tabular-nums text-stone-500 dark:text-stone-400">
-                      <span className="sr-only">Item </span>
-                      {itemNumber}
-                    </span>
-                    <span aria-hidden="true" className="mx-1.5 font-normal text-stone-400 dark:text-stone-500">
-                      ·
-                    </span>
-                    <InlineMarkdown>{agendaItem.name}</InlineMarkdown>
-                  </p>
-                  {agendaItem.presenterIds.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-x-3 text-sm text-stone-600 max-sm:hidden dark:text-stone-300">
-                      {agendaItem.presenterIds.map((pid) => (
-                        <UserBadge key={pid} user={users[pid]} size={spacing(4.5)} />
-                      ))}
-                    </div>
-                  )}
-                </div>
-                {current.agendaItemStartTime && (
-                  <AgendaProgress
-                    since={current.agendaItemStartTime}
-                    estimateMs={agendaItem.durationMs}
-                    className="mt-2 text-sm"
-                  />
-                )}
-              </>
-            ) : awaitingAgenda ? (
-              <p className="font-semibold text-stone-800 dark:text-stone-100">No agenda yet</p>
-            ) : (
-              // Without a current item, `startedAt` tells a concluded meeting
-              // (the chair advanced past the last item) from one not yet started.
-              // Adding an agenda item to a concluded meeting starts it (server-side).
-              <p className="text-stone-500 dark:text-stone-400">
-                {current.startedAt ? (
-                  <>Meeting concluded &mdash; add a new agenda item to continue.</>
-                ) : (
-                  <>Waiting for the meeting to start&hellip;</>
-                )}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p className="min-w-0 font-semibold text-stone-800 max-sm:flex-1 max-sm:truncate dark:text-stone-100">
+                <span className="font-normal tabular-nums text-stone-500 dark:text-stone-400">
+                  <span className="sr-only">Item </span>
+                  {itemNumber}
+                </span>
+                <span aria-hidden="true" className="mx-1.5 font-normal text-stone-400 dark:text-stone-500">
+                  ·
+                </span>
+                <InlineMarkdown>{agendaItem.name}</InlineMarkdown>
               </p>
+              {agendaItem.presenterIds.length > 0 && (
+                <div className="flex flex-wrap items-center gap-x-3 text-sm text-stone-600 max-sm:hidden dark:text-stone-300">
+                  {agendaItem.presenterIds.map((pid) => (
+                    <UserBadge key={pid} user={users[pid]} size={spacing(4.5)} />
+                  ))}
+                </div>
+              )}
+            </div>
+            {current.agendaItemStartTime && (
+              <AgendaProgress
+                since={current.agendaItemStartTime}
+                estimateMs={agendaItem.durationMs}
+                className="mt-2 text-sm"
+              />
             )}
           </div>
         </section>
       )}
 
-      <div className="space-y-3 px-4 py-4">
-        {/* --- What happens next, while there is no agenda to start --- */}
-        {awaitingAgenda &&
-          (isChair ? (
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-              <p className="text-stone-700 dark:text-stone-200">Add agenda items, then start the meeting.</p>
-              {/* A link to the tab's fragment, which MeetingPage follows on
-                  `hashchange`, as it does for the browser's back button,
-                  so this switches tab without being handed a way to. */}
-              <a
-                href="#agenda"
-                className="presentation-hidden inline-flex items-center gap-1.5 rounded bg-teal-700 px-3 py-1.5 text-sm
-                           font-medium text-white transition-colors hover:bg-teal-800"
-              >
-                Go to Agenda <span aria-hidden="true">&rarr;</span>
-              </a>
-            </div>
-          ) : (
-            <p className="text-stone-700 dark:text-stone-200">The chairs are preparing the agenda.</p>
-          ))}
-
-        {/* --- Speaker hero --- */}
-        {(speaker || !awaitingAgenda) && (
+      {(speaker || !status) && (
+        <div className={`space-y-3 p-4 ${status ? 'border-t border-stone-200 dark:border-stone-700' : ''}`}>
+          {/* --- Speaker hero --- */}
           <section aria-labelledby="speaking-heading">
             {speaker ? (
               <>
@@ -263,54 +225,54 @@ export function NowCard({ agendaBeside = null }: NowCardProps) {
               </>
             )}
           </section>
-        )}
 
-        {/* --- Topic line: hidden while the topic's own introducer speaks --- */}
-        {topic && topic.speakerId !== speaker?.id && (
-          <section
-            aria-labelledby="topic-heading"
-            className="flex items-center gap-2 border-t border-stone-100 pt-3 text-sm text-stone-600
+          {/* --- Topic line: hidden while the topic's own introducer speaks --- */}
+          {topic && topic.speakerId !== speaker?.id && (
+            <section
+              aria-labelledby="topic-heading"
+              className="flex items-center gap-2 border-t border-stone-100 pt-3 text-sm text-stone-600
                        dark:border-stone-800 dark:text-stone-300"
-          >
-            <h2 id="topic-heading" className={`shrink-0 ${LABEL_CLASSES}`}>
-              Topic
-            </h2>
-            <span className="flex min-w-0 flex-1 items-center gap-1.5">
-              <UserAvatar user={users[topic.userId]} size={spacing(4.5)} />
-              {/* On phones the avatar stands in for the name, which stays
+            >
+              <h2 id="topic-heading" className={`shrink-0 ${LABEL_CLASSES}`}>
+                Topic
+              </h2>
+              <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                <UserAvatar user={users[topic.userId]} size={spacing(4.5)} />
+                {/* On phones the avatar stands in for the name, which stays
                   available to screen readers. */}
-              <span
-                className="sr-only font-medium text-stone-700 sm:not-sr-only sm:shrink-0 dark:text-stone-200"
-                title={users[topic.userId] && userLabel(users[topic.userId])}
-              >
-                {nameOf(users[topic.userId])}
+                <span
+                  className="sr-only font-medium text-stone-700 sm:not-sr-only sm:shrink-0 dark:text-stone-200"
+                  title={users[topic.userId] && userLabel(users[topic.userId])}
+                >
+                  {nameOf(users[topic.userId])}
+                </span>
+                <span aria-hidden="true" className="hidden text-stone-400 sm:inline dark:text-stone-500">
+                  ·
+                </span>
+                <span className="min-w-0 truncate" title={plainDisplayText(topic.topic)}>
+                  {topic.eom && <EomPill className="mr-1.5" />}
+                  <InlineMarkdown>{topic.topic}</InlineMarkdown>
+                </span>
+                {topic.eom && (
+                  <EomSupport
+                    supporters={topic.supporters}
+                    users={users}
+                    viewerKey={viewerKey}
+                    avatarSize={spacing(4.5)}
+                    className="shrink-0"
+                  />
+                )}
               </span>
-              <span aria-hidden="true" className="hidden text-stone-400 sm:inline dark:text-stone-500">
-                ·
-              </span>
-              <span className="min-w-0 truncate" title={plainDisplayText(topic.topic)}>
-                {topic.eom && <EomPill className="mr-1.5" />}
-                <InlineMarkdown>{topic.topic}</InlineMarkdown>
-              </span>
-              {topic.eom && (
-                <EomSupport
-                  supporters={topic.supporters}
-                  users={users}
-                  viewerKey={viewerKey}
-                  avatarSize={spacing(4.5)}
-                  className="shrink-0"
-                />
+              {topicStartTime && (
+                <CountUpTimer since={topicStartTime} className="shrink-0 text-xs text-stone-600 dark:text-stone-300" />
               )}
-            </span>
-            {topicStartTime && (
-              <CountUpTimer since={topicStartTime} className="shrink-0 text-xs text-stone-600 dark:text-stone-300" />
-            )}
-          </section>
-        )}
-      </div>
+            </section>
+          )}
+        </div>
+      )}
 
       {/* --- Up next --- */}
-      {(head || !awaitingAgenda) && (
+      {(head || !status) && (
         <section
           aria-labelledby="up-next-heading"
           className={`flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-stone-200 px-4 py-2 text-sm

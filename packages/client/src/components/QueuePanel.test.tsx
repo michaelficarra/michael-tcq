@@ -149,15 +149,15 @@ afterEach(() => {
 describe('QueuePanel', () => {
   // -- Agenda item section --
 
-  it('shows "Waiting for the meeting to start" when no current agenda item and the meeting has never been started', () => {
+  it('says the meeting hasn’t started when no current agenda item and the meeting has never been started', () => {
     renderQueue(makeMeeting({ agenda: STARTABLE_AGENDA }));
-    expect(screen.getByText(/waiting for the meeting to start/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'This meeting hasn’t started' })).toBeInTheDocument();
   });
 
-  it('shows "Meeting concluded" in the past-final state (no current item, but startedAt is set)', () => {
+  it('says the meeting has concluded in the past-final state (no current item, but startedAt is set)', () => {
     // `startedAt` distinguishes past-final from pre-start so the UI
-    // doesn't fall back to the "Waiting…" copy when the chair has
-    // already advanced past the final item.
+    // doesn't say the meeting hasn't started when the chair has already
+    // advanced past the final item.
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
       chairIds: ['github:alice'],
@@ -166,8 +166,8 @@ describe('QueuePanel', () => {
     });
     renderQueue(meeting, chairUser);
 
-    expect(screen.getByText(/meeting concluded/i)).toBeInTheDocument();
-    expect(screen.queryByText(/waiting for the meeting to start/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'This meeting has concluded' })).toBeInTheDocument();
+    expect(screen.queryByText('This meeting hasn’t started')).not.toBeInTheDocument();
     // The Start Meeting button is a pre-start affordance and must not
     // be available once the meeting has already happened.
     expect(screen.queryByRole('button', { name: 'Start Meeting' })).not.toBeInTheDocument();
@@ -719,7 +719,7 @@ describe('QueuePanel', () => {
   // -- Current speaker section --
 
   it('shows "Nobody speaking yet" when there is no current speaker', () => {
-    renderQueue(makeMeeting({ agenda: STARTABLE_AGENDA }));
+    renderQueue(makeMeeting({ agenda: STARTABLE_AGENDA, current: RUNNING_CURRENT }));
     expect(screen.getByText(/nobody speaking yet/i)).toBeInTheDocument();
   });
 
@@ -741,7 +741,7 @@ describe('QueuePanel', () => {
     const ct: QueueEntry = { id: 'ct-1', type: 'topic', topic: 'Active discussion point', userId: 'github:alice' };
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
-      current: currentOf({ topic: topicOf(ct) }),
+      current: { ...RUNNING_CURRENT, topic: topicOf(ct) },
     });
     renderQueue(meeting);
 
@@ -793,8 +793,23 @@ describe('QueuePanel', () => {
   // -- Speaker queue --
 
   it('shows "The queue is empty" when there are no queued speakers', () => {
-    renderQueue(makeMeeting());
+    renderQueue(makeMeeting({ current: RUNNING_CURRENT }));
     expect(screen.getByText(/queue is empty/i)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['before the meeting starts', currentOf()],
+    ['once the meeting has concluded', currentOf({ startedAt: TEST_TIME })],
+  ])('leaves the queue out %s, until a Point of Order is in it', (_when, current) => {
+    const queueRegion = () => screen.queryByRole('region', { name: 'Speaker Queue' });
+    const meeting = makeMeeting({ users: { 'github:bob': otherUser }, agenda: STARTABLE_AGENDA, current });
+    const { rerender } = renderQueue(meeting);
+    expect(queueRegion()).not.toBeInTheDocument();
+    expect(screen.queryByText(/queue is empty/i)).not.toBeInTheDocument();
+
+    const point: QueueEntry = { id: 'p1', type: 'point-of-order', topic: 'Mic is off', userId: 'github:bob' };
+    rerender(queueTree({ ...meeting, queue: queueOf({ p1: point }, ['p1']) }));
+    expect(within(queueRegion()!).getByText('Mic is off')).toBeInTheDocument();
   });
 
   it('displays queued speakers with position numbers, naming each type once in a header above its group', () => {
@@ -1388,7 +1403,7 @@ describe('QueuePanel', () => {
   // -- Accessibility --
 
   it('has accessible section headings', () => {
-    renderQueue(makeMeeting({ agenda: STARTABLE_AGENDA }));
+    renderQueue(makeMeeting({ agenda: STARTABLE_AGENDA, current: RUNNING_CURRENT }));
     expect(screen.getByText('Agenda Item')).toBeInTheDocument();
     expect(screen.getByText('Speaking')).toBeInTheDocument();
     expect(screen.getByText('Speaker Queue')).toBeInTheDocument();
@@ -2799,6 +2814,17 @@ describe('QueuePanel on a phone', () => {
 
       scrollCard(false);
       expect(strip()).toBeNull();
+    });
+
+    it('says where the meeting stands while it isn’t running and nobody holds the floor', () => {
+      stubIntersectionObserver();
+      restorePhone = matchPhone(true);
+      const { rerender } = render(scene(makeMeeting({ agenda: STARTABLE_AGENDA }), otherUser));
+      scrollCard(true);
+      expect(strip()).toHaveTextContent(/^This meeting hasn’t started$/);
+
+      rerender(scene(makeMeeting({ current: currentOf({ startedAt: TEST_TIME }) }), otherUser));
+      expect(strip()).toHaveTextContent(/^This meeting has concluded$/);
     });
 
     it('is never shown on a wider screen', () => {

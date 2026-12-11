@@ -16,6 +16,7 @@ import {
   openNewMeeting,
   switchUser,
   expectNavTabsLevelWith,
+  readDownloadedFile,
 } from './helpers.js';
 
 test.describe('Creating a Meeting', () => {
@@ -67,7 +68,7 @@ test.describe('Joining a Meeting', () => {
 });
 
 test.describe('Meeting Flow', () => {
-  test('before the meeting starts, the queue view shows waiting message and "Start Meeting" button', async ({
+  test('before the meeting starts, the queue view says so, and chairs see a "Start Meeting" button', async ({
     page,
   }) => {
     await createMeeting(page);
@@ -77,8 +78,30 @@ test.describe('Meeting Flow', () => {
     await addAgendaItem(page, 'First Topic', 'admin');
     await goToQueueTab(page);
 
-    await expect(page.getByText('Waiting for the meeting to start')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'This meeting hasn’t started' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Start Meeting' })).toBeVisible();
+  });
+
+  test('before the meeting starts, participants read who starts it, and what comes first', async ({ page }) => {
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    await addSession(page, 'Morning', 60);
+    await addAgendaItem(page, 'Opening remarks', 'admin', 5);
+    await addAgendaItem(page, 'Iterator helpers');
+    await goToQueueTab(page);
+    const card = page.getByRole('region', { name: 'This meeting hasn’t started' });
+    await expect(card).toContainText('Start it when you’re ready.');
+
+    await switchUser(page, 'a-participant');
+    await goToQueueTab(page);
+    await expect(card).toContainText('A chair will start it.');
+    await expect(card).toContainText('Opening remarks');
+    await expect(card).toContainText('Admin');
+    await expect(card.getByLabel('Estimate: 5m')).toBeVisible();
+    await expect(card).not.toContainText('Iterator helpers');
+    // Nothing invites them into a queue that they can't join.
+    await expect(page.getByText('Nobody speaking yet')).toHaveCount(0);
+    await expect(page.getByText('The queue is empty.')).toHaveCount(0);
   });
 
   test('before the agenda has an item, the queue view tells the chair what has to happen first', async ({ page }) => {
@@ -104,7 +127,7 @@ test.describe('Meeting Flow', () => {
     // Back on the Queue tab, the meeting is ready to start.
     await page.goBack();
     await expect(page.getByRole('tab', { name: 'Queue' })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByText('Waiting for the meeting to start')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'This meeting hasn’t started' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Start Meeting' })).toBeVisible();
   });
 
@@ -198,18 +221,46 @@ test.describe('Meeting Flow', () => {
 
     // Past-final UI on the queue tab.
     await goToQueueTab(page);
-    await expect(page.getByText(/Meeting concluded/i)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
 
     // Add a new agenda item — server auto-activates it as the current
     // item, so the past-final hint goes away and the new item is shown.
     await goToAgendaTab(page);
     await addAgendaItem(page, 'Follow-up', 'admin');
     await goToQueueTab(page);
-    await expect(page.getByText(/Meeting concluded/i)).not.toBeVisible();
+    await expect(page.getByRole('heading', { name: 'This meeting has concluded' })).not.toBeVisible();
     // `exact: true` so this matches the agenda item name and not the
     // "Introducing: Follow-up" topic introduction the speaker section
     // renders for the auto-activated item's first presenter.
     await expect(page.getByText('Follow-up', { exact: true })).toBeVisible();
+  });
+
+  test('once the meeting has concluded, the queue view offers its log, and only chairs read how to continue', async ({
+    page,
+  }) => {
+    const id = await createMeeting(page);
+    await goToAgendaTab(page);
+    await addAgendaItem(page, 'Final Item', 'admin');
+    await startMeeting(page);
+    await advanceAgenda(page, 'agreed to revisit next quarter');
+
+    const card = page.getByRole('region', { name: 'This meeting has concluded' });
+    await card.getByRole('link', { name: 'Add an item' }).click();
+    await expect(page.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
+
+    await switchUser(page, 'a-participant');
+    await goToQueueTab(page);
+    await expect(card).toBeVisible();
+    await expect(card.getByText(/to continue/)).toHaveCount(0);
+
+    const downloading = page.waitForEvent('download');
+    await card.getByRole('button', { name: 'Export' }).click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toMatch(new RegExp(`^${id}-\\d+\\.md$`));
+    expect(await readDownloadedFile(download)).toContain('**Conclusion:** agreed to revisit next quarter');
+
+    await card.getByRole('link', { name: 'Read the Log' }).click();
+    await expect(page.getByRole('tabpanel', { name: 'Log' })).toContainText('agreed to revisit next quarter');
   });
 
   test('adding a session while concluded does NOT auto-activate (only items do)', async ({ page }) => {
@@ -220,7 +271,7 @@ test.describe('Meeting Flow', () => {
     await advanceAgenda(page); // conclude the only item
 
     await goToQueueTab(page);
-    await expect(page.getByText(/Meeting concluded/i)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
 
     // Add a session header — should NOT auto-activate (sessions never
     // become the current item).
@@ -229,7 +280,7 @@ test.describe('Meeting Flow', () => {
 
     await goToQueueTab(page);
     // Meeting still concluded; no current item picked up from the session.
-    await expect(page.getByText(/Meeting concluded/i)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
   });
 
   test('adding an item before a completed item while concluded does NOT auto-activate it', async ({ page }) => {
@@ -243,7 +294,7 @@ test.describe('Meeting Flow', () => {
     await advanceAgenda(page); // conclude the last item
 
     await goToQueueTab(page);
-    await expect(page.getByText(/Meeting concluded/i)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
 
     // Add an item between the two. Making it current would leave the
     // completed item after it upcoming again.
@@ -254,7 +305,7 @@ test.describe('Meeting Flow', () => {
     await expect(agendaRows(page).nth(1)).toContainText('Between');
 
     await goToQueueTab(page);
-    await expect(page.getByText(/Meeting concluded/i)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
   });
 
   test('Next Agenda Item dialog warns about clearing the queue and shows the entry count', async ({ page }) => {
