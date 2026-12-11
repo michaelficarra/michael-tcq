@@ -217,9 +217,9 @@ describe('AdminPanel', () => {
       json: () => Promise.resolve({ ok: true }),
     });
 
-    // Confirm deletion — click the red "Delete" button in the modal
-    const confirmButton = screen.getAllByText('Delete').find((el) => el.className.includes('bg-red'))!;
-    fireEvent.click(confirmButton);
+    // Confirm deletion in the dialog.
+    const dialog = screen.getByRole('dialog', { name: 'Delete Meeting' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledWith('/api/admin/meetings/bright-pine-lake', { method: 'DELETE' });

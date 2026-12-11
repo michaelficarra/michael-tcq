@@ -592,25 +592,6 @@ describe('AgendaPanel', () => {
     expect(screen.getByText(/Bob/)).toBeInTheDocument();
   });
 
-  it('highlights items where the viewer is any of the presenters', () => {
-    const bob = {
-      provider: 'github',
-      accountId: 'bob',
-      handle: 'bob',
-      name: 'Bob',
-      organisation: '',
-      avatarUrl: 'https://github.com/bob.png?size=80',
-    };
-    const meeting = makeMeeting({
-      users: { 'github:alice': chairUser, 'github:bob': bob },
-      agenda: [{ kind: 'item', id: '1', name: 'Joint', presenterIds: ['github:bob', 'github:alice'] }],
-    });
-    renderAgenda(meeting, chairUser);
-
-    const li = screen.getByText('Joint').closest('li')!;
-    expect(li).toHaveClass('border-l-3');
-  });
-
   it('gives an item’s estimate, then its presenters, then the time elapsed', () => {
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
@@ -711,28 +692,6 @@ describe('AgendaPanel', () => {
       const currentLi = screen.getByText('Current item').closest('li')!;
       expect(within(currentLi).getByText('Now')).toBeInTheDocument();
       expect(screen.getAllByText('Now')).toHaveLength(1);
-    });
-
-    it('gives the current item emphatic, higher-contrast text', () => {
-      const meeting = makeMeeting({
-        users: { 'github:a': a },
-        agenda: [
-          { kind: 'item', id: '1', name: 'The current one', presenterIds: ['github:a'] },
-          { kind: 'item', id: '2', name: 'The next one', presenterIds: ['github:a'] },
-        ],
-        current: { agendaItemId: '1', topicSpeakers: [] },
-      });
-      renderAgenda(meeting);
-
-      // The item-name span picks up the emphatic class bundle on the current row.
-      const nameEl = screen.getByText('The current one');
-      expect(nameEl.className).toMatch(/font-semibold/);
-      expect(nameEl.className).toMatch(/text-stone-900/);
-
-      // Its presenters are darker than elsewhere, to keep 4.5:1 on the row's tint.
-      const [currentPresenter, nextPresenter] = screen.getAllByText('A').map((el) => el.closest('.inline-flex'));
-      expect(currentPresenter).toHaveClass('text-stone-600');
-      expect(nextPresenter).toHaveClass('text-stone-500');
     });
 
     it('does not dim or highlight anything when no item is current', () => {

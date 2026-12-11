@@ -48,6 +48,17 @@ for (const theme of ['light', 'dark'] as const) {
       const chip = page.locator('span').filter({ has: remove });
       await expectReadable(chip.getByText('admin', { exact: true }));
       await expectVisible(remove, 'text');
+
+      // The suggestion under the keyboard is tinted, and all its text, the
+      // name and organisation beside the handle included, stays readable.
+      await presenters.fill('mich');
+      const suggestions = page.getByRole('listbox');
+      await expect(suggestions.getByRole('option').first()).toBeVisible();
+      await presenters.press('ArrowDown');
+      const texts = suggestions.getByRole('option', { selected: true }).locator(':scope > span');
+      await expect(texts).not.toHaveCount(0);
+      for (const text of await texts.all()) await expectReadable(text);
+
       await focusFromKeyboard(remove);
       await expectVisible(remove, 'focus ring');
       // The box that holds the chips and the field.
@@ -59,13 +70,17 @@ for (const theme of ['light', 'dark'] as const) {
       await goToAgendaTab(page);
       await addSession(page, 'Block', 60);
       await addAgendaItem(page, 'Alpha');
-      await addAgendaItem(page, 'Bravo');
+      await addAgendaItem(page, 'Bravo', undefined, 30);
       await startMeeting(page);
       await advanceAgenda(page);
       await goToAgendaTab(page);
       const row = (name: string) => agendaRows(page).filter({ hasText: name });
 
-      // Bravo is the current item, and the viewer presents it.
+      // Bravo is the current item, on a tinted row, and the viewer presents it.
+      await expectReadable(row('Bravo').getByText('Bravo', { exact: true }));
+      await expectReadable(row('Bravo').getByLabel(/^Estimate: 30m/));
+      await expectReadable(row('Bravo').getByText('Admin', { exact: true }));
+      await expectReadable(row('Bravo').getByText(/^\(elapsed \d+:\d\d\)$/));
       await expectVisible(row('Bravo').getByLabel(/^Drag to reorder/), 'text');
       await expectVisible(row('Bravo'), 'left border');
 
