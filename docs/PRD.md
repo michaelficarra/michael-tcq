@@ -836,7 +836,7 @@ The queue-entry shortcuts are subject to the same gates as the buttons they mirr
 
 The queue-entry and **Next Speaker** shortcuts work on every tab of the meeting page, as their buttons do: a queue-entry shortcut opens the Queue tab, where the new entry's editor opens, and `s` advances, and `u` undoes it (see **Queue → Undoing Next Speaker**), without leaving the tab the chair is on.
 
-Context-specific editing shortcuts are documented with their features: Ctrl/Cmd+Enter submits a dialog or editor (the agenda-advance confirmation, the prologue/epilogue editor), Backspace removes the most recent chip in a presenters input, and Esc dismisses an open dialog.
+Context-specific editing shortcuts are documented with their features: Ctrl/Cmd+Enter submits a dialog or editor (the agenda-advance confirmation, the prologue/epilogue editor), Backspace removes the most recent chip in a presenters input, and Esc dismisses an open dialog, or cancels an edit of a queue entry, agenda item, or session. Esc doesn't cancel an edit of the prologue or epilogue, as these can be long.
 
 ## Preferences
 

@@ -1229,6 +1229,31 @@ describe('AgendaPanel', () => {
       expect(screen.queryByLabelText('Agenda item name')).not.toBeInTheDocument();
     });
 
+    it('cancels an edit of an item or a session on Escape, sending nothing', () => {
+      const emit = vi.fn();
+      mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };
+      const meeting = makeMeeting({
+        users: { 'github:alice': chairUser },
+        chairIds: ['github:alice'],
+        agenda: [
+          { kind: 'session', id: 's1', name: 'Morning', capacity: 60 },
+          { kind: 'item', id: '1', name: 'Item', presenterIds: ['github:alice'] },
+        ],
+      });
+      renderAgenda(meeting, chairUser, { emit, on: vi.fn(), off: vi.fn() } as unknown as TypedSocket);
+
+      for (const [menu, field] of [
+        ['Actions for Item', 'Agenda item name'],
+        ['Actions for session Morning', 'Session name'],
+      ]) {
+        chooseMenuAction(menu, 'Edit');
+        fireEvent.change(screen.getByLabelText(field), { target: { value: 'Changed' } });
+        fireEvent.keyDown(screen.getByLabelText(field), { key: 'Escape' });
+        expect(screen.queryByLabelText(field)).not.toBeInTheDocument();
+      }
+      expect(emit).not.toHaveBeenCalled();
+    });
+
     it('sends only what was changed of a session', () => {
       const emit = vi.fn();
       mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };

@@ -67,6 +67,7 @@ import { useToast } from '../contexts/ToastContext.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { serializeAgenda } from '../lib/agendaExport.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
+import { cancelOnEscape } from '../lib/inlineForm.js';
 import { computeContainment, computePastSessions } from '../lib/containment.js';
 import { downloadFile } from '../lib/download.js';
 import { inputValidation } from '../lib/inputStyles.js';
@@ -758,7 +759,11 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
           {displayNumber}
         </span>
 
-        <form onSubmit={handleEditSubmit} className="flex-1 flex flex-wrap items-center gap-2">
+        <form
+          onSubmit={handleEditSubmit}
+          onKeyDown={cancelOnEscape(() => setEditing(false))}
+          className="flex-1 flex flex-wrap items-center gap-2"
+        >
           <input
             type="text"
             value={editName}
@@ -1022,7 +1027,11 @@ const SortableSession = memo(function SortableSession({
   if (editing) {
     return (
       <li ref={setRowRef} style={style} className={`flex flex-wrap items-center gap-3 ${baseClasses}`}>
-        <form onSubmit={handleEditSubmit} className="flex-1 flex flex-wrap items-center gap-2">
+        <form
+          onSubmit={handleEditSubmit}
+          onKeyDown={cancelOnEscape(() => setEditing(false))}
+          className="flex-1 flex flex-wrap items-center gap-2"
+        >
           <input
             type="text"
             value={editName}
