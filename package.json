@@ -18,16 +18,20 @@
     "ci": "concurrently -g -n format,typecheck,lint,build -c cyan,blue,magenta,yellow \"npm run format:check\" \"npm run typecheck\" \"npm run lint\" \"npm run build\" && concurrently -g -n test,test:e2e -c green,red \"npm test\" \"npm run test:e2e\"",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "lint": "npm run lint -w packages/server -w packages/client",
+    "lint": "eslint --max-warnings=0 .",
     "pretypecheck": "npm run build -w @tcq/shared",
-    "typecheck": "npm run typecheck -w packages/server -w packages/client"
+    "typecheck": "npm run typecheck -w packages/server -w packages/client && tsc -p e2e"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.2",
     "concurrently": "^10.1.0",
+    "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
+    "globals": "^17.15.0",
     "oxipng": "^1.0.1",
-    "prettier": "^3.10.2"
+    "prettier": "^3.10.2",
+    "typescript-eslint": "^8.75.0"
   },
   "volta": {
     "node": "26.15.0",

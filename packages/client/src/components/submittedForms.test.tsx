@@ -22,8 +22,22 @@ vi.mock('../contexts/AuthContext.js', () => ({
   useAuth: () => ({ user: null, isAdmin: false, loading: false, mockAuth: true }),
 }));
 
-const chair: User = { provider: 'github', accountId: 'alice', handle: 'alice', name: 'Alice', organisation: '' };
-const participant: User = { provider: 'github', accountId: 'bob', handle: 'bob', name: 'Bob', organisation: '' };
+const chair: User = {
+  provider: 'github',
+  accountId: 'alice',
+  handle: 'alice',
+  name: 'Alice',
+  organisation: '',
+  avatarUrl: '',
+};
+const participant: User = {
+  provider: 'github',
+  accountId: 'bob',
+  handle: 'bob',
+  name: 'Bob',
+  organisation: '',
+  avatarUrl: '',
+};
 
 const pollRequest: PollRequest = {
   id: 'request',

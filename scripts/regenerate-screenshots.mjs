@@ -47,7 +47,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
-import { resolve, join, dirname, basename } from 'node:path';
+import { resolve, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HELP_PICTURES_DIR } from './screenshots/lib.mjs';
 
@@ -131,7 +131,9 @@ function cleanup() {
   if (runDir) {
     try {
       rmSync(runDir, { recursive: true, force: true });
-    } catch {}
+    } catch {
+      // Left in the temporary folder, it does no harm.
+    }
     runDir = null;
   }
 }

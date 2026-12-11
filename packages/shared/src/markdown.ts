@@ -61,7 +61,7 @@ import type {
   TableCell,
   BlockContent,
 } from 'mdast';
-import type { Element, Root as HastRoot, RootContent as HastRootContent, ElementContent } from 'hast';
+import type { Root as HastRoot, RootContent as HastRootContent } from 'hast';
 import {
   MAX_MARKDOWN_DEPTH,
   MAX_MARKDOWN_FORMATTING,

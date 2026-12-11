@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { createRoot } from 'react-dom/client';
 import type { ReactNode } from 'react';
-import type { MeetingState, PollRequest, User } from '@tcq/shared';
+import type { MeetingState, PollRequest, User, UserKey } from '@tcq/shared';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
 import { renderBeforeEffects } from '../test/renderBeforeEffects.js';
@@ -17,7 +17,7 @@ const alice: User = {
   avatarUrl: 'https://github.com/alice.png?size=80',
 };
 
-const request = (id: string, requesterId: string): PollRequest => ({
+const request = (id: string, requesterId: UserKey): PollRequest => ({
   id,
   requesterId,
   multiSelect: true,
@@ -33,7 +33,7 @@ function makeMeeting(pollRequests?: PollRequest[]): MeetingState {
 }
 
 /** The meeting once `by` has advanced the agenda, which clears its poll requests. */
-function advancedBy(by: string): MeetingState {
+function advancedBy(by: UserKey): MeetingState {
   return buildMeeting(
     { current: { agendaItemId: 'next-item', topicSpeakers: [] }, operational: { lastAdvancementBy: by } },
     { chairIds: ['github:alice'] },

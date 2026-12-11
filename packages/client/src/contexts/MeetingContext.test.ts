@@ -1,5 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { asUserKey, type MeetingState, type QueueEntry, type QueueEntryType, type User } from '@tcq/shared';
+import {
+  asUserKey,
+  type MeetingState,
+  type QueueEntry,
+  type QueueEntryType,
+  type User,
+  type AgendaItem,
+  type UserKey,
+  type PollRequest,
+} from '@tcq/shared';
 import { meetingReducer, type MeetingContextState } from './MeetingContext.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
 
@@ -84,10 +93,10 @@ describe('meetingReducer', () => {
   // -- optimisticAgendaReorder --
 
   describe('optimisticAgendaReorder action', () => {
-    const agenda = [
-      { kind: 'item' as const, id: 'a', name: 'First', presenterIds: ['github:alice'] },
-      { kind: 'item' as const, id: 'b', name: 'Second', presenterIds: ['github:alice'] },
-      { kind: 'item' as const, id: 'c', name: 'Third', presenterIds: ['github:alice'] },
+    const agenda: AgendaItem[] = [
+      { kind: 'item', id: 'a', name: 'First', presenterIds: ['github:alice'] },
+      { kind: 'item', id: 'b', name: 'Second', presenterIds: ['github:alice'] },
+      { kind: 'item', id: 'c', name: 'Third', presenterIds: ['github:alice'] },
     ];
 
     it('moves an item forward (down the list)', () => {
@@ -269,7 +278,7 @@ describe('meetingReducer', () => {
   // -- poll request deltas --
 
   describe('poll request deltas', () => {
-    const request = (id: string, requesterId: string) => ({
+    const request = (id: string, requesterId: UserKey): PollRequest => ({
       id,
       requesterId,
       multiSelect: true,

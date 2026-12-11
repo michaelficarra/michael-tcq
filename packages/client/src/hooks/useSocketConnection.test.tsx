@@ -192,7 +192,7 @@ describe('useSocketConnection — delta handling', () => {
 
     act(() => {
       // Bootstrap at v5 — anything <= 5 is now stale.
-      h.deliver('state', makeMeeting({ operational: { version: 5, lastConnectionTime: '', maxConcurrent: 0 } }));
+      h.deliver('state', makeMeeting({ operational: { version: 5 } }));
     });
     expect(result.current.state.lastSeenVersion).toBe(5);
 
@@ -217,7 +217,7 @@ describe('useSocketConnection — delta handling', () => {
     // the delta listener would still see lastSeen = null and either
     // drop the delta or gap-detect.
     act(() => {
-      h.deliver('state', makeMeeting({ operational: { version: 5, lastConnectionTime: '', maxConcurrent: 0 } }));
+      h.deliver('state', makeMeeting({ operational: { version: 5 } }));
       h.deliver('queue:closedChanged', closedDelta(6, true));
     });
 
@@ -491,7 +491,7 @@ describe('useSocketConnection — connection lifecycle', () => {
   it('H.11: returns the socket it creates to a caller that reads nothing else', () => {
     // A caller that only provides the socket (and so re-renders for no
     // other reason) must still be handed it once the mount effect creates it.
-    const { result } = renderHook(() => useSocketConnection('test-meeting', 1), {
+    const { result } = renderHook(() => useSocketConnection('test-meeting', 'github:1'), {
       wrapper: ({ children }: { children: ReactNode }) => (
         <ToastProvider>
           <MeetingProvider>{children}</MeetingProvider>

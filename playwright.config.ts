@@ -13,7 +13,9 @@ const dataDir = mkdtempSync(join(tmpdir(), 'tcq-test-'));
 function cleanup() {
   try {
     rmSync(dataDir, { recursive: true, force: true });
-  } catch {}
+  } catch {
+    // Left in the temporary folder, it does no harm.
+  }
 }
 process.on('exit', cleanup);
 process.on('SIGINT', () => {

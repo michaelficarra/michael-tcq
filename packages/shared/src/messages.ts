@@ -29,7 +29,6 @@ import type {
   PollRequest,
   QueueEntry,
   Reaction,
-  Session,
   User,
   UserKey,
 } from './types.js';

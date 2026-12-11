@@ -37,7 +37,9 @@ export async function assertServerRunning(serverUrl, command = 'npm run dev') {
     const res = await fetch(`${serverUrl}/api/health`);
     if (!res.ok) throw new Error(`status ${res.status}`);
   } catch (err) {
-    throw new Error(`Server is not running at ${serverUrl}: ${err.message}. Start it with: ${command}`);
+    throw new Error(`Server is not running at ${serverUrl}: ${err.message}. Start it with: ${command}`, {
+      cause: err,
+    });
   }
 }
 
@@ -157,7 +159,7 @@ export async function joinMeeting(serverUrl, meetingId, username, { onSocket } =
         }),
       );
     } catch (err) {
-      throw new Error(`${username}'s ${event} failed: ${err.message}`);
+      throw new Error(`${username}'s ${event} failed: ${err.message}`, { cause: err });
     }
   }
 
@@ -165,7 +167,7 @@ export async function joinMeeting(serverUrl, meetingId, username, { onSocket } =
     await waitFor('state', (refuse) => socket.once('connect_error', (err) => refuse(err.message)));
   } catch (err) {
     socket.disconnect();
-    throw new Error(`${username} couldn't join ${meetingId}: ${err.message}`);
+    throw new Error(`${username} couldn't join ${meetingId}: ${err.message}`, { cause: err });
   }
 
   return {

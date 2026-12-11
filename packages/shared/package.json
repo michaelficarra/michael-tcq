@@ -13,7 +13,8 @@
   },
   "scripts": {
     "build": "tsc -b --force",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
   },
   "devDependencies": {
     "@types/hast": "^3.0.4",

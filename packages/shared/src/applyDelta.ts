@@ -274,7 +274,7 @@ const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingD
         );
   },
 
-  'poll:stopped'(meeting, delta) {
+  'poll:stopped'(meeting) {
     return { ...meeting, poll: undefined };
   },
 

@@ -207,7 +207,7 @@ describe('LogPanel', () => {
   });
 
   it("lists items newest first, and each item's events in the order they happened", () => {
-    const topicA = { userId: 'github:bob', type: 'topic' as const, startTime: at(1), duration: 60_000 };
+    const topicA = { userId: 'github:bob', type: 'topic', startTime: at(1), duration: 60_000 } as const;
     renderLog(makeMeeting(), [
       started(at(0), 'Earlier item'),
       discussed([{ ...topicA, topic: 'First topic' }]),
@@ -717,7 +717,7 @@ describe('LogPanel EOM speakers', () => {
 
 describe('LogPanel undone advancements', () => {
   const turn = (minutes: number, topic: string, durationMs?: number): TopicSpeaker => ({
-    userId: 'github:bob' as UserKey,
+    userId: 'github:bob',
     type: 'topic',
     topic,
     startTime: at(minutes),

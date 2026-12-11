@@ -8,10 +8,11 @@ class RecordingNotification {
   static instances: RecordingNotification[] = [];
   onclick: (() => void) | null = null;
   close = vi.fn();
-  constructor(
-    readonly title: string,
-    readonly options?: NotificationOptions,
-  ) {
+  readonly title: string;
+  readonly options?: NotificationOptions;
+  constructor(title: string, options?: NotificationOptions) {
+    this.title = title;
+    this.options = options;
     RecordingNotification.instances.push(this);
   }
 }

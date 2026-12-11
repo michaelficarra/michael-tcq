@@ -15,8 +15,10 @@ class MockBroadcastChannel {
   static byName = new Map<string, Set<MockBroadcastChannel>>();
   onmessage: ((event: { data: unknown }) => void) | null = null;
   closed = false;
+  readonly name: string;
 
-  constructor(public name: string) {
+  constructor(name: string) {
+    this.name = name;
     if (!MockBroadcastChannel.byName.has(name)) {
       MockBroadcastChannel.byName.set(name, new Set());
     }

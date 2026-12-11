@@ -33,14 +33,18 @@ export async function installFullscreenMock(page: Page): Promise<void> {
       get: () => currentFsElement,
     });
 
-    Element.prototype.requestFullscreen = function (this: Element) {
-      currentFsElement = this;
+    function enter(element: Element) {
+      currentFsElement = element;
       // Defer so callers see the assignment in a microtask, mirroring the real
       // browser's async fullscreen entry. The `fullscreenchange` listener
       // attaches via useEffect; queueMicrotask ensures the listener is present
       // before we fire.
       queueMicrotask(dispatchChange);
       return Promise.resolve();
+    }
+
+    Element.prototype.requestFullscreen = function (this: Element) {
+      return enter(this);
     };
 
     document.exitFullscreen = function () {

@@ -11,33 +11,33 @@ describe('mockSocket', () => {
   it('delivers events synchronously to listeners attached via `on`', () => {
     const harness = createMockSocket();
     const listener = vi.fn();
-    harness.socket.on('hello', listener);
+    harness.socket.on('queue:removed', listener);
 
-    harness.deliver('hello', { x: 1 });
+    harness.deliver('queue:removed', { id: 'q1' });
 
     expect(listener).toHaveBeenCalledTimes(1);
-    expect(listener).toHaveBeenCalledWith({ x: 1 });
+    expect(listener).toHaveBeenCalledWith({ id: 'q1' });
   });
 
   it('records outbound emits in arrival order', () => {
     const harness = createMockSocket();
 
-    harness.socket.emit('a', 1);
-    harness.socket.emit('b', 2, 3);
+    harness.socket.emit('queue:remove', { id: 'q1' });
+    harness.socket.emit('queue:setClosed', { closed: true });
 
     expect([...harness.emitted]).toEqual([
-      { event: 'a', args: [1] },
-      { event: 'b', args: [2, 3] },
+      { event: 'queue:remove', args: [{ id: 'q1' }] },
+      { event: 'queue:setClosed', args: [{ closed: true }] },
     ]);
   });
 
   it('off removes a listener so subsequent delivers do not fire it', () => {
     const harness = createMockSocket();
     const listener = vi.fn();
-    harness.socket.on('hello', listener);
-    harness.socket.off('hello', listener);
+    harness.socket.on('queue:removed', listener);
+    harness.socket.off('queue:removed', listener);
 
-    harness.deliver('hello');
+    harness.deliver('queue:removed');
 
     expect(listener).not.toHaveBeenCalled();
   });
@@ -59,11 +59,11 @@ describe('mockSocket', () => {
     const listenerA = vi.fn();
     const listenerB = vi.fn();
 
-    harness.socket.on('foo', listenerA);
-    harness.socket.on('foo', listenerB);
-    expect(harness.listenerCount('foo')).toBe(2);
+    harness.socket.on('queue:removed', listenerA);
+    harness.socket.on('queue:removed', listenerB);
+    expect(harness.listenerCount('queue:removed')).toBe(2);
 
-    harness.socket.off('foo', listenerA);
-    expect(harness.listenerCount('foo')).toBe(1);
+    harness.socket.off('queue:removed', listenerA);
+    expect(harness.listenerCount('queue:removed')).toBe(1);
   });
 });

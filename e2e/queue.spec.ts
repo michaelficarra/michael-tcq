@@ -1242,7 +1242,7 @@ test.describe('Queue Reordering', () => {
       await expect(list.getByRole('listitem')).toHaveCount(3);
       const slides = await list.evaluateHandle((element) => {
         const count = { rows: 0, headers: 0 };
-        element.addEventListener('transitionrun', (event) => {
+        (element as HTMLElement).addEventListener('transitionrun', (event) => {
           if (event.propertyName !== 'transform') return;
           count[(event.target as Element).matches('[data-queue-group]') ? 'headers' : 'rows'] += 1;
         });

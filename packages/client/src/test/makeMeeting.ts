@@ -1,10 +1,10 @@
 /**
  * Test helper for constructing a MeetingState fixture.
  *
- * Accepts a `Partial<MeetingState>` of overrides on top of sensible defaults
- * (empty users, empty agenda, queue closed, no current speaker/topic).
- * Callers pass the nested subobjects directly: `{ queue, current, operational,
- * poll?, ... }`.
+ * Accepts overrides on top of sensible defaults (empty users, empty agenda,
+ * queue open, no current speaker/topic). Callers pass the nested subobjects
+ * directly, `{ queue, current, poll?, ... }`, and of `operational` only the
+ * fields that matter to them.
  */
 import type { ActivePoll, MeetingState } from '@tcq/shared';
 import { asUserKey } from '@tcq/shared';
@@ -16,7 +16,11 @@ export interface MakeMeetingDefaults {
   agenda?: MeetingState['agenda'];
 }
 
-export function makeMeeting(overrides?: Partial<MeetingState>, defaults: MakeMeetingDefaults = {}): MeetingState {
+export type MakeMeetingOverrides = Partial<Omit<MeetingState, 'operational'>> & {
+  operational?: Partial<MeetingState['operational']>;
+};
+
+export function makeMeeting(overrides?: MakeMeetingOverrides, defaults: MakeMeetingDefaults = {}): MeetingState {
   const { queue, current, operational, ...rest } = overrides ?? {};
 
   return {

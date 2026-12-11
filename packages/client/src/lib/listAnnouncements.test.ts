@@ -43,7 +43,7 @@ describe('listAnnouncements', () => {
     );
     expect(announce.onDragEnd({ active: active('b'), over: over('a') })).toBe('Moved “Iterator helpers” first.');
     expect(announce.onDragEnd({ active: active('b'), over: over('b') })).toBe('“Iterator helpers” stays where it was.');
-    expect(announce.onDragCancel({ active: active('b') })).toBe(
+    expect(announce.onDragCancel({ active: active('b'), over: null })).toBe(
       'Reordering cancelled. “Iterator helpers” stays where it was.',
     );
   });

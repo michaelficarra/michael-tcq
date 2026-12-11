@@ -2,44 +2,43 @@ import { describe, it, expect, vi } from 'vitest';
 import { syncAriaInvalid } from './useAriaInvalidSync.js';
 
 /**
- * jsdom doesn't implement the `:user-invalid` pseudo-class, so we stub each
- * element's `.matches` to drive the two branches directly. We use real DOM
- * elements (not plain objects) so the `instanceof` type guard passes.
+ * A form control that matches `:user-invalid` or doesn't. jsdom doesn't
+ * implement the pseudo-class, so we stub the element's `.matches` to drive the
+ * two branches directly. We use real DOM elements (not plain objects) so the
+ * `instanceof` type guard passes.
  */
-function inputMatching(userInvalid: boolean): HTMLInputElement {
-  const el = document.createElement('input');
-  el.matches = vi.fn((selector: string) => (selector === ':user-invalid' ? userInvalid : false));
+function controlMatching(tagName: 'input' | 'textarea' | 'select', userInvalid: boolean): HTMLElement {
+  const el = document.createElement(tagName);
+  vi.spyOn(el, 'matches').mockImplementation((selector) => selector === ':user-invalid' && userInvalid);
   return el;
 }
 
 describe('syncAriaInvalid', () => {
   it('sets aria-invalid="true" when the control is :user-invalid', () => {
-    const el = inputMatching(true);
+    const el = controlMatching('input', true);
     syncAriaInvalid(el);
     expect(el.getAttribute('aria-invalid')).toBe('true');
   });
 
   it('removes aria-invalid when the control is no longer :user-invalid', () => {
-    const el = inputMatching(false);
+    const el = controlMatching('input', false);
     el.setAttribute('aria-invalid', 'true'); // previously flagged
     syncAriaInvalid(el);
     expect(el.hasAttribute('aria-invalid')).toBe(false);
   });
 
   it('leaves a valid, never-flagged field untouched (no aria-invalid="false")', () => {
-    const el = inputMatching(false);
+    const el = controlMatching('input', false);
     syncAriaInvalid(el);
     expect(el.hasAttribute('aria-invalid')).toBe(false);
   });
 
   it('also handles textarea and select elements', () => {
-    const textarea = document.createElement('textarea');
-    textarea.matches = vi.fn(() => true);
+    const textarea = controlMatching('textarea', true);
     syncAriaInvalid(textarea);
     expect(textarea.getAttribute('aria-invalid')).toBe('true');
 
-    const select = document.createElement('select');
-    select.matches = vi.fn(() => true);
+    const select = controlMatching('select', true);
     syncAriaInvalid(select);
     expect(select.getAttribute('aria-invalid')).toBe('true');
   });

@@ -59,15 +59,14 @@ export interface User {
 }
 
 /**
- * Nominal (branded) string type for a canonical user key — the
- * `${provider}:${accountId}` pair (e.g. `github:12345`). Produced by
- * `userKey(user)` or `asUserKey(s)`; consumed as a Record key and as
- * cross-references throughout `MeetingState`. The provider prefix lets
- * accounts from different providers coexist in one meeting without
- * colliding. The brand prevents a plain `string` (or a bare, unprefixed
- * handle) from being passed where a user key is expected.
+ * A canonical user key, made of the user's provider and account, such as
+ * `github:12345`. Produced by `userKey(user)` or `asUserKey(s)`; consumed as a
+ * Record key and as cross-references throughout `MeetingState`. The provider
+ * prefix lets accounts from different providers coexist in one meeting without
+ * colliding. TypeScript accepts neither a plain `string` nor a bare handle
+ * where a user key is expected.
  */
-export type UserKey = string & { readonly __brand: 'UserKey' };
+export type UserKey = `${string}:${string}`;
 
 /**
  * One result from the username-autocomplete directory: a provider-neutral

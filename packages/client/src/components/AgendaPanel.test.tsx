@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished, type Mock } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import type { MeetingState, User } from '@tcq/shared';
 import {
@@ -669,7 +669,7 @@ describe('AgendaPanel', () => {
 
     it('dims items strictly before the current one and highlights the current item', () => {
       const meeting = makeMeeting({
-        users: { a },
+        users: { 'github:a': a },
         agenda: [
           { kind: 'item', id: '1', name: 'Past item', presenterIds: ['github:a'] },
           { kind: 'item', id: '2', name: 'Current item', presenterIds: ['github:a'] },
@@ -698,7 +698,7 @@ describe('AgendaPanel', () => {
 
     it('labels the current item Now in words, and no other item', () => {
       const meeting = makeMeeting({
-        users: { a },
+        users: { 'github:a': a },
         agenda: [
           { kind: 'item', id: '1', name: 'Past item', presenterIds: ['github:a'] },
           { kind: 'item', id: '2', name: 'Current item', presenterIds: ['github:a'] },
@@ -737,7 +737,7 @@ describe('AgendaPanel', () => {
 
     it('does not dim or highlight anything when no item is current', () => {
       const meeting = makeMeeting({
-        users: { a },
+        users: { 'github:a': a },
         agenda: [
           { kind: 'item', id: '1', name: 'Alpha', presenterIds: ['github:a'] },
           { kind: 'item', id: '2', name: 'Beta', presenterIds: ['github:a'] },
@@ -754,7 +754,7 @@ describe('AgendaPanel', () => {
 
     it('shows the conclusion under a past item that has one', () => {
       const meeting = makeMeeting({
-        users: { a },
+        users: { 'github:a': a },
         agenda: [
           { kind: 'item', id: '1', name: 'Past', presenterIds: ['github:a'], conclusion: 'agreed unanimously' },
           { kind: 'item', id: '2', name: 'Current', presenterIds: ['github:a'] },
@@ -773,7 +773,7 @@ describe('AgendaPanel', () => {
       // the final item via the Conclude meeting dialog) must surface on
       // the agenda.
       const meeting = makeMeeting({
-        users: { a },
+        users: { 'github:a': a },
         agenda: [
           { kind: 'item', id: '1', name: 'First', presenterIds: ['github:a'], conclusion: 'first conclusion' },
           { kind: 'item', id: '2', name: 'Final', presenterIds: ['github:a'], conclusion: 'final conclusion' },
@@ -791,7 +791,7 @@ describe('AgendaPanel', () => {
       // practice (the dialog only writes on advance), but if it did the UI
       // must not surface it on those rows.
       const meeting = makeMeeting({
-        users: { a },
+        users: { 'github:a': a },
         agenda: [
           { kind: 'item', id: '1', name: 'Past', presenterIds: ['github:a'] },
           {
@@ -883,7 +883,7 @@ describe('AgendaPanel', () => {
     };
 
     // jsdom doesn't implement scrollIntoView; stub on Element.prototype.
-    let scrollSpy: ReturnType<typeof vi.fn>;
+    let scrollSpy: Mock<Element['scrollIntoView']>;
     beforeEach(() => {
       scrollSpy = vi.fn();
       Element.prototype.scrollIntoView = scrollSpy;
@@ -891,7 +891,7 @@ describe('AgendaPanel', () => {
 
     it('tags the current row with the tcq-agenda-current-item marker class', () => {
       const meeting = makeMeeting({
-        users: { a },
+        users: { 'github:a': a },
         agenda: [
           { kind: 'item', id: '1', name: 'Past', presenterIds: ['github:a'] },
           { kind: 'item', id: '2', name: 'Current', presenterIds: ['github:a'] },
@@ -909,7 +909,7 @@ describe('AgendaPanel', () => {
 
     it('scrolls the current item into view when the panel transitions from hidden to visible', () => {
       const meeting = makeMeeting({
-        users: { a },
+        users: { 'github:a': a },
         agenda: [
           { kind: 'item', id: '1', name: 'Past', presenterIds: ['github:a'] },
           { kind: 'item', id: '2', name: 'Current', presenterIds: ['github:a'] },
@@ -938,7 +938,7 @@ describe('AgendaPanel', () => {
 
     it('scrolls on initial mount when the panel starts visible with a current item set', () => {
       const meeting = makeMeeting({
-        users: { a },
+        users: { 'github:a': a },
         agenda: [{ kind: 'item', id: '1', name: 'Only', presenterIds: ['github:a'] }],
         current: { agendaItemId: '1', topicSpeakers: [] },
       });
@@ -949,7 +949,7 @@ describe('AgendaPanel', () => {
 
     it('does not scroll when the current item changes while the panel is already visible', () => {
       const meeting = makeMeeting({
-        users: { a },
+        users: { 'github:a': a },
         agenda: [
           { kind: 'item', id: '1', name: 'First', presenterIds: ['github:a'] },
           { kind: 'item', id: '2', name: 'Second', presenterIds: ['github:a'] },
@@ -966,7 +966,7 @@ describe('AgendaPanel', () => {
 
       // Chair advances — current item changes but visibility doesn't.
       const advanced = makeMeeting({
-        users: { a },
+        users: { 'github:a': a },
         agenda: meeting.agenda,
         current: { agendaItemId: '2', topicSpeakers: [] },
       });
@@ -982,7 +982,7 @@ describe('AgendaPanel', () => {
 
     it('does not scroll when there is no current item', () => {
       const meeting = makeMeeting({
-        users: { a },
+        users: { 'github:a': a },
         agenda: [{ kind: 'item', id: '1', name: 'Only', presenterIds: ['github:a'] }],
         // No current.agendaItemId — meeting hasn't started.
       });
@@ -1078,7 +1078,7 @@ describe('AgendaPanel', () => {
       const meeting = makeMeeting({
         users: {
           'github:alice': chairUser,
-          'google:12345': { provider: 'google', accountId: '12345', name: 'Carol', organisation: '' },
+          'google:12345': { provider: 'google', accountId: '12345', name: 'Carol', organisation: '', avatarUrl: '' },
         },
         chairIds: ['github:alice', 'google:12345'],
       });

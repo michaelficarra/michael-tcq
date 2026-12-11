@@ -21,7 +21,7 @@ Read `docs/PRD.md` to understand the product requirements and expected behaviour
 | Regenerate screenshots | `npm run screenshots`  |
 | Full CI check locally  | `npm run ci`           |
 
-Lint and typecheck are per-workspace. To run them individually:
+The root lint and typecheck also cover `e2e/`, and lint covers `scripts/`. To run them for one workspace:
 
 ```
 npm run typecheck -w packages/shared

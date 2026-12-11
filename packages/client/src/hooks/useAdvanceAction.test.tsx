@@ -2,12 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { createRoot } from 'react-dom/client';
 import type { ReactNode } from 'react';
-import type { CurrentSpeaker, MeetingState, QueueEntry, User } from '@tcq/shared';
+import type { CurrentSpeaker, MeetingState, QueueEntry, User, UserKey } from '@tcq/shared';
 import { useAdvanceAction, useAgendaStepHold } from './useAdvanceAction.js';
-import { MeetingStateContext, MeetingDispatchContext, type MeetingContextState } from '../contexts/MeetingContext.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
 import { renderBeforeEffects } from '../test/renderBeforeEffects.js';
+import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 
 const alice: User = {
   provider: 'github',
@@ -36,7 +36,7 @@ interface MakeMeetingOverrides {
   /** Where the turn named by `speakerId` came from; a queue entry by default. */
   speakerSource?: CurrentSpeaker['source'];
   /** Convenience: set operational.lastAdvancementBy. */
-  lastAdvancementBy?: string;
+  lastAdvancementBy?: UserKey;
   /** Convenience: populate queue.orderedIds + entries with these ids (as topics by alice). */
   queueIds?: string[];
 }
@@ -55,7 +55,7 @@ function makeMeeting(overrides?: MakeMeetingOverrides): MeetingState {
       ? { topicSpeakers: [], speaker: speakerWith(overrides.speakerId, overrides.speakerSource) }
       : { topicSpeakers: [] },
     queue: { entries, orderedIds: ids, closed: false },
-    operational: overrides?.lastAdvancementBy ? { lastAdvancementBy: overrides.lastAdvancementBy } : {},
+    operational: { lastAdvancementBy: overrides?.lastAdvancementBy },
   });
 }
 
@@ -75,18 +75,10 @@ interface WrapperState {
  */
 function makeMutableWrapper(stateRef: { current: WrapperState }, socket: TypedSocket) {
   return function Wrapper({ children }: { children: ReactNode }) {
-    const state: MeetingContextState = {
-      meeting: stateRef.current.meeting,
-      user: stateRef.current.user,
-      connected: true,
-      error: null,
-    };
     return (
-      <MeetingStateContext value={state}>
-        <MeetingDispatchContext value={() => {}}>
-          <SocketContext value={socket}>{children}</SocketContext>
-        </MeetingDispatchContext>
-      </MeetingStateContext>
+      <TestMeetingProvider meeting={stateRef.current.meeting} user={stateRef.current.user}>
+        <SocketContext value={socket}>{children}</SocketContext>
+      </TestMeetingProvider>
     );
   };
 }

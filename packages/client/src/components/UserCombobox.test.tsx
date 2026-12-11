@@ -31,7 +31,7 @@ function userSel(handle: string): SelectedUser {
  */
 function stubSuggestions(users: User[]) {
   return vi.fn(
-    async () =>
+    async (_url: string) =>
       new Response(JSON.stringify({ suggestions: users.map((user) => ({ user })) }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -89,7 +89,7 @@ describe('UserCombobox (single)', () => {
       vi.advanceTimersByTime(1);
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const url = fetchMock.mock.calls[0][0] as string;
+    const url = fetchMock.mock.calls[0][0];
     expect(url).toContain('q=ali');
   });
 
@@ -340,6 +340,7 @@ describe('UserCombobox (multi)', () => {
         mode="multi"
         values={[{ user: ghUser('alice', 'Alice', 'https://example.test/alice.png') }]}
         onChange={vi.fn()}
+        onTypedChange={vi.fn()}
         ariaLabel="Tokens"
       />,
     );

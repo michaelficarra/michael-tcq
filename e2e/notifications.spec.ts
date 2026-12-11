@@ -105,7 +105,7 @@ test.describe('Notifications — permission flow', () => {
 });
 
 test.describe('Notifications — events', () => {
-  test("a notification fires when the user's queue entry reaches the head", async ({ page, browser }) => {
+  test("a notification fires when the user's queue entry reaches the head", async ({ page }) => {
     await installNotificationMock(page, 'granted');
     // Set up meeting in admin's session.
     await createStartedMeeting(page);

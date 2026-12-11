@@ -7,7 +7,7 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, cleanup, render, screen, fireEvent, within } from '@testing-library/react';
-import type { CurrentSpeaker, MeetingState, QueueEntry, User } from '@tcq/shared';
+import type { CurrentContext, CurrentSpeaker, MeetingState, QueueEntry, User } from '@tcq/shared';
 import { asUserKey } from '@tcq/shared';
 import { ChairDock } from './ChairDock.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
@@ -225,11 +225,11 @@ describe('ChairDock — compact', () => {
     },
   );
 
-  it.each([
+  it.each<[string, CurrentContext, string[]]>([
     ['the item has no presenters', RUNNING_CURRENT, []],
     // Before the meeting starts, a Point of Order can still be called.
     ['no item is current', { topicSpeakers: [] }, ['github:alice']],
-  ] as const)(
+  ])(
     'says the queue is empty, still ending the turn of someone called from it, when %s',
     (_when, current, presenterIds) => {
       const { onNextSpeaker } = renderDock(

@@ -13,6 +13,7 @@ const chair: User = {
   handle: 'alice',
   name: 'Alice',
   organisation: '',
+  avatarUrl: '',
 };
 const participant: User = { ...chair, accountId: '2', handle: 'bob', name: 'Bob' };
 

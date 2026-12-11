@@ -98,22 +98,22 @@ docs/       — PRD, architecture, testing, contributing, and deployment docs
 
 ### Root workspace
 
-| Command                | Description                                            |
-| ---------------------- | ------------------------------------------------------ |
-| `npm run dev`          | Start both servers in development mode with hot reload |
-| `npm run build`        | Build all packages for production                      |
-| `npm run typecheck`    | Type-check all packages                                |
-| `npm run lint`         | Lint server and client                                 |
-| `npm run format`       | Auto-fix formatting with Prettier                      |
-| `npm run format:check` | Check formatting without making changes                |
-| `npm test`             | Run all unit and integration tests                     |
-| `npm run test:e2e`     | Run Playwright end-to-end tests                        |
-| `npm run screenshots`  | Regenerate the README screenshots                      |
-| `npm run ci`           | Run all CI checks locally                              |
+| Command                | Description                                             |
+| ---------------------- | ------------------------------------------------------- |
+| `npm run dev`          | Start both servers in development mode with hot reload  |
+| `npm run build`        | Build all packages for production                       |
+| `npm run typecheck`    | Type-check all packages, their tests, and the e2e tests |
+| `npm run lint`         | Lint the whole repository                               |
+| `npm run format`       | Auto-fix formatting with Prettier                       |
+| `npm run format:check` | Check formatting without making changes                 |
+| `npm test`             | Run all unit and integration tests                      |
+| `npm run test:e2e`     | Run Playwright end-to-end tests                         |
+| `npm run screenshots`  | Regenerate the README screenshots                       |
+| `npm run ci`           | Run all CI checks locally                               |
 
 ### Per-workspace scripts
 
-Lint, typecheck, and test commands can be scoped to a single workspace:
+Lint, typecheck, and test commands can be scoped to a single workspace. The lint rules are in `eslint.config.mjs`, to which the client's own config adds React's:
 
 ```sh
 npm run typecheck -w packages/shared

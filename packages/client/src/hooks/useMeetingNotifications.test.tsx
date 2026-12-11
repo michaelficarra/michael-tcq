@@ -1,7 +1,16 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import type { CurrentSpeaker, MeetingState, User } from '@tcq/shared';
+import type {
+  CurrentSpeaker,
+  MeetingState,
+  User,
+  AgendaItem,
+  QueueEntry,
+  CurrentTopic,
+  UserKey,
+  PollRequest,
+} from '@tcq/shared';
 import { MS_PER_MINUTE, asUserKey } from '@tcq/shared';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider, type NotificationPrefs } from '../contexts/PreferencesContext.js';
@@ -128,9 +137,9 @@ describe('useMeetingNotifications', () => {
 
   it('fires "Agenda advanced" when currentAgendaItemId changes after the meeting has started', () => {
     seedPreferences({ enabled: true });
-    const agenda = [
-      { kind: 'item' as const, id: 'a', name: 'Opening', presenterIds: ['github:alice'] },
-      { kind: 'item' as const, id: 'b', name: 'Discussion', presenterIds: ['github:bob'] },
+    const agenda: AgendaItem[] = [
+      { kind: 'item', id: 'a', name: 'Opening', presenterIds: ['github:alice'] },
+      { kind: 'item', id: 'b', name: 'Discussion', presenterIds: ['github:bob'] },
     ];
     const prev = makeMeeting({ agenda, current: { topicSpeakers: [], agendaItemId: 'a' } });
     const { rerender } = render(<Scene meeting={prev} />);
@@ -155,9 +164,9 @@ describe('useMeetingNotifications', () => {
     seedPreferences({ enabled: true });
     // The write boundary escapes `[` and `_`, so this is how an item named
     // "Break until 2026-12-08T10:00[America/New_York]" is stored.
-    const agenda = [
-      { kind: 'item' as const, id: 'a', name: 'Opening', presenterIds: ['github:alice'] },
-      { kind: 'item' as const, id: 'b', name: 'Break until 2026-12-08T10:00\\[America/New\\_York]', presenterIds: [] },
+    const agenda: AgendaItem[] = [
+      { kind: 'item', id: 'a', name: 'Opening', presenterIds: ['github:alice'] },
+      { kind: 'item', id: 'b', name: 'Break until 2026-12-08T10:00\\[America/New\\_York]', presenterIds: [] },
     ];
     const prev = makeMeeting({ agenda, current: { topicSpeakers: [], agendaItemId: 'a' } });
     const { rerender } = render(<Scene meeting={prev} />);
@@ -174,7 +183,7 @@ describe('useMeetingNotifications', () => {
 
   it('fires "Meeting started" (not "Agenda advanced") on the first agenda item transition', () => {
     seedPreferences({ enabled: true });
-    const agenda = [{ kind: 'item' as const, id: 'a', name: 'Opening', presenterIds: ['github:alice'] }];
+    const agenda: AgendaItem[] = [{ kind: 'item', id: 'a', name: 'Opening', presenterIds: ['github:alice'] }];
     const prev = makeMeeting({ agenda });
     const { rerender } = render(<Scene meeting={prev} />);
 
@@ -245,7 +254,7 @@ describe('useMeetingNotifications', () => {
   it('fires "Clarifying question" when someone queues one on your current topic', () => {
     seedPreferences({ enabled: true });
     // Alice is the current-topic author via t1; no prior question entries.
-    const aliceTopic = {
+    const aliceTopic: CurrentTopic = {
       speakerId: 't1',
       userId: 'github:alice',
       topic: 'my topic',
@@ -276,7 +285,7 @@ describe('useMeetingNotifications', () => {
   it('names only the author of a clarifying question that is still being typed', () => {
     seedPreferences({ enabled: true });
     // Alice is the current-topic author via t1; no prior question entries.
-    const aliceTopic = {
+    const aliceTopic: CurrentTopic = {
       speakerId: 't1',
       userId: 'github:alice',
       topic: 'my topic',
@@ -310,7 +319,12 @@ describe('useMeetingNotifications', () => {
     seedPreferences({ enabled: true });
     // Bob is the current-topic author; a question from another user shouldn't
     // notify Alice because the topic isn't hers.
-    const bobTopic = { speakerId: 't1', userId: 'github:bob', topic: "bob's", startTime: '2026-01-01T00:00:00.000Z' };
+    const bobTopic: CurrentTopic = {
+      speakerId: 't1',
+      userId: 'github:bob',
+      topic: "bob's",
+      startTime: '2026-01-01T00:00:00.000Z',
+    };
     const prev = makeMeeting({
       current: { topicSpeakers: [], topic: bobTopic },
     });
@@ -372,9 +386,9 @@ describe('useMeetingNotifications', () => {
     });
     const { rerender } = render(<Scene meeting={prev} />);
 
-    const agenda = [
-      { kind: 'item' as const, id: 'a', name: 'Opening', presenterIds: ['github:bob'] },
-      { kind: 'item' as const, id: 'b', name: 'My item', presenterIds: ['github:alice'] },
+    const agenda: AgendaItem[] = [
+      { kind: 'item', id: 'a', name: 'Opening', presenterIds: ['github:bob'] },
+      { kind: 'item', id: 'b', name: 'My item', presenterIds: ['github:alice'] },
     ];
     const next = makeMeeting({ agenda, current });
     rerender(<Scene meeting={next} />);
@@ -388,10 +402,10 @@ describe('useMeetingNotifications', () => {
 
   it('fires "Agenda advanced" (not "Meeting started") when a concluded meeting resumes with a new item', () => {
     seedPreferences({ enabled: true });
-    const agenda = [{ kind: 'item' as const, id: 'a', name: 'Opening', presenterIds: ['github:bob'] }];
+    const agenda: AgendaItem[] = [{ kind: 'item', id: 'a', name: 'Opening', presenterIds: ['github:bob'] }];
     const startedAt = '2026-01-01T01:00:00.000Z';
     const { rerender } = render(<Scene meeting={makeMeeting({ agenda, current: { topicSpeakers: [], startedAt } })} />);
-    const added = { kind: 'item' as const, id: 'b', name: 'Follow-up', presenterIds: ['github:bob'] };
+    const added: AgendaItem = { kind: 'item', id: 'b', name: 'Follow-up', presenterIds: ['github:bob'] };
     rerender(
       <Scene
         meeting={makeMeeting({
@@ -406,7 +420,7 @@ describe('useMeetingNotifications', () => {
 
   it('says nothing of the first agenda item being next once the meeting has concluded', () => {
     seedPreferences({ enabled: true });
-    const agenda = [{ kind: 'item' as const, id: 'a', name: 'My item', presenterIds: ['github:alice'] }];
+    const agenda: AgendaItem[] = [{ kind: 'item', id: 'a', name: 'My item', presenterIds: ['github:alice'] }];
     const startedAt = '2026-01-01T01:00:00.000Z';
     const { rerender } = render(
       <Scene meeting={makeMeeting({ agenda, current: { topicSpeakers: [], startedAt, agendaItemId: 'a' } })} />,
@@ -425,9 +439,9 @@ describe('useMeetingNotifications', () => {
     const { rerender } = render(<Scene meeting={prev} />);
 
     // Upcoming item has bob as first presenter and alice as co-presenter.
-    const agenda = [
-      { kind: 'item' as const, id: 'a', name: 'Opening', presenterIds: ['github:bob'] },
-      { kind: 'item' as const, id: 'b', name: 'Joint item', presenterIds: ['github:bob', 'github:alice'] },
+    const agenda: AgendaItem[] = [
+      { kind: 'item', id: 'a', name: 'Opening', presenterIds: ['github:bob'] },
+      { kind: 'item', id: 'b', name: 'Joint item', presenterIds: ['github:bob', 'github:alice'] },
     ];
     const next = makeMeeting({ agenda, current: { topicSpeakers: [], agendaItemId: 'a' } });
     rerender(<Scene meeting={next} />);
@@ -508,9 +522,9 @@ describe('useMeetingNotifications', () => {
 
   it('fires nothing when notifications are disabled', () => {
     seedPreferences({ enabled: false });
-    const agenda = [
-      { kind: 'item' as const, id: 'a', name: 'A', presenterIds: ['github:alice'] },
-      { kind: 'item' as const, id: 'b', name: 'B', presenterIds: ['github:alice'] },
+    const agenda: AgendaItem[] = [
+      { kind: 'item', id: 'a', name: 'A', presenterIds: ['github:alice'] },
+      { kind: 'item', id: 'b', name: 'B', presenterIds: ['github:alice'] },
     ];
     const prev = makeMeeting({ agenda, current: { topicSpeakers: [], agendaItemId: 'a' } });
     const { rerender } = render(<Scene meeting={prev} />);
@@ -523,9 +537,9 @@ describe('useMeetingNotifications', () => {
 
   it('respects per-event toggles (agenda-advance off)', () => {
     seedPreferences({ enabled: true, prefs: { onAgendaAdvance: false } });
-    const agenda = [
-      { kind: 'item' as const, id: 'a', name: 'A', presenterIds: ['github:bob'] },
-      { kind: 'item' as const, id: 'b', name: 'B', presenterIds: ['github:bob'] },
+    const agenda: AgendaItem[] = [
+      { kind: 'item', id: 'a', name: 'A', presenterIds: ['github:bob'] },
+      { kind: 'item', id: 'b', name: 'B', presenterIds: ['github:bob'] },
     ];
     const prev = makeMeeting({ agenda, current: { topicSpeakers: [], agendaItemId: 'a' } });
     const { rerender } = render(<Scene meeting={prev} />);
@@ -543,9 +557,9 @@ describe('useMeetingNotifications', () => {
       seedPreferences({ enabled: true, prefs: { onAgendaItemOverrun: true } });
       const now = new Date('2026-04-19T10:00:00Z').getTime();
       vi.setSystemTime(now);
-      const agenda = [
+      const agenda: AgendaItem[] = [
         {
-          kind: 'item' as const,
+          kind: 'item',
           id: 'a',
           name: 'Opening',
           presenterIds: ['github:alice'],
@@ -588,7 +602,9 @@ describe('useMeetingNotifications', () => {
       // A previously completed item (exact realised duration 4m 40s) that
       // the chair has reordered back to become current again.
       const durationMs = 4 * MS_PER_MINUTE + 40_000;
-      const agenda = [{ kind: 'item' as const, id: 'a', name: 'Opening', presenterIds: ['github:alice'], durationMs }];
+      const agenda: AgendaItem[] = [
+        { kind: 'item', id: 'a', name: 'Opening', presenterIds: ['github:alice'], durationMs },
+      ];
       const meeting = makeMeeting({
         agenda,
         current: {
@@ -619,9 +635,9 @@ describe('useMeetingNotifications', () => {
       seedPreferences({ enabled: true, prefs: { onAgendaItemOverrun: true } });
       const now = new Date('2026-04-19T10:30:00Z').getTime();
       vi.setSystemTime(now);
-      const agenda = [
+      const agenda: AgendaItem[] = [
         {
-          kind: 'item' as const,
+          kind: 'item',
           id: 'a',
           name: 'Opening',
           presenterIds: ['github:alice'],
@@ -656,9 +672,9 @@ describe('useMeetingNotifications', () => {
       seedPreferences({ enabled: true }); // default: onAgendaItemOverrun false
       const now = new Date('2026-04-19T10:00:00Z').getTime();
       vi.setSystemTime(now);
-      const agenda = [
+      const agenda: AgendaItem[] = [
         {
-          kind: 'item' as const,
+          kind: 'item',
           id: 'a',
           name: 'Opening',
           presenterIds: ['github:alice'],
@@ -696,8 +712,8 @@ describe('useMeetingNotifications', () => {
 
     it('are the same in every tab for "You\'re up next", however its deltas are batched into renders', () => {
       seedPreferences({ enabled: true });
-      const bobs = { id: 'q1', type: 'topic' as const, topic: 'bob topic', userId: 'github:bob' };
-      const mine = { id: 'q2', type: 'topic' as const, topic: 'my turn', userId: 'github:alice' };
+      const bobs: QueueEntry = { id: 'q1', type: 'topic', topic: 'bob topic', userId: 'github:bob' };
+      const mine: QueueEntry = { id: 'q2', type: 'topic', topic: 'my turn', userId: 'github:alice' };
       const current = { topicSpeakers: [], speaker: speakerTurn('s1') };
       const before = atVersion(
         makeMeeting({ queue: { entries: { q1: bobs, q2: mine }, orderedIds: ['q1', 'q2'], closed: false }, current }),
@@ -725,9 +741,9 @@ describe('useMeetingNotifications', () => {
 
     it('are the same in every tab for "Your agenda item is next", however its deltas are batched into renders', () => {
       seedPreferences({ enabled: true });
-      const opening = { kind: 'item' as const, id: 'a', name: 'Opening', presenterIds: ['github:bob'] };
-      const bobs = { kind: 'item' as const, id: 'c', name: "Bob's item", presenterIds: ['github:bob'] };
-      const mine = { kind: 'item' as const, id: 'b', name: 'My item', presenterIds: ['github:alice'] };
+      const opening: AgendaItem = { kind: 'item', id: 'a', name: 'Opening', presenterIds: ['github:bob'] };
+      const bobs: AgendaItem = { kind: 'item', id: 'c', name: "Bob's item", presenterIds: ['github:bob'] };
+      const mine: AgendaItem = { kind: 'item', id: 'b', name: 'My item', presenterIds: ['github:alice'] };
       const current = { topicSpeakers: [], agendaItemId: 'a', agendaItemStartTime: '2026-01-01T01:00:00.000Z' };
       const before = atVersion(makeMeeting({ agenda: [opening, bobs, mine], current }), 4);
       // The chair moves Alice's item up to follow the current one...
@@ -752,9 +768,9 @@ describe('useMeetingNotifications', () => {
 
     it('change when your entry reaches the head again under a new speaker, so it alerts again', () => {
       seedPreferences({ enabled: true });
-      const mine = { id: 'q1', type: 'topic' as const, topic: 'my turn', userId: 'github:alice' };
-      const order = { id: 'q2', type: 'point-of-order' as const, topic: 'order', userId: 'github:bob' };
-      const during = (speakerId: string, ...entries: (typeof mine | typeof order)[]) =>
+      const mine: QueueEntry = { id: 'q1', type: 'topic', topic: 'my turn', userId: 'github:alice' };
+      const order: QueueEntry = { id: 'q2', type: 'point-of-order', topic: 'order', userId: 'github:bob' };
+      const during = (speakerId: string, ...entries: QueueEntry[]) =>
         makeMeeting({
           queue: {
             entries: Object.fromEntries(entries.map((entry) => [entry.id, entry])),
@@ -804,7 +820,7 @@ describe('useMeetingNotifications', () => {
     expect(localStorage.getItem('tcq-notifications-enabled')).toBe('false');
   });
   describe('poll requested', () => {
-    const request = (id: string, requesterId: string, topic?: string) => ({
+    const request = (id: string, requesterId: UserKey, topic?: string): PollRequest => ({
       id,
       requesterId,
       ...(topic ? { topic } : {}),

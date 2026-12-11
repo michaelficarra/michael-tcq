@@ -11,6 +11,7 @@ import type {
   QueueEntryType,
   User,
   UserKey,
+  PollRequest,
 } from '@tcq/shared';
 import {
   MS_PER_MINUTE,
@@ -1571,7 +1572,7 @@ describe('QueuePanel', () => {
         ...overrides,
       });
 
-    const requestFrom = (id: string, requesterId: string, topic?: string) => ({
+    const requestFrom = (id: string, requesterId: UserKey, topic?: string): PollRequest => ({
       id,
       requesterId,
       ...(topic ? { topic } : {}),
@@ -1776,7 +1777,7 @@ describe('QueuePanel', () => {
     });
 
     it('keeps the review dialog open on a revision and closes it when the request is gone', () => {
-      const scene = (requests: ReturnType<typeof requestFrom>[]) => (
+      const scene = (requests: PollRequest[]) => (
         <TestMeetingProvider meeting={runningWithItem({ pollRequests: requests })} user={chairUser}>
           <PreferencesProvider>
             <SocketContext value={null}>
@@ -2200,6 +2201,7 @@ describe('QueuePanel +1s on EOM entries', () => {
     accountId: login,
     handle: login,
     name,
+    organisation: '',
     avatarUrl: `https://github.com/${login}.png?size=80`,
   });
   const people = [
@@ -2707,7 +2709,7 @@ describe('QueuePanel on a phone', () => {
     vi.useFakeTimers();
     restorePhone = matchPhone(true);
     const onAddEntry = vi.fn();
-    const request = {
+    const request: PollRequest = {
       id: 'r1',
       requesterId: 'github:bob',
       multiSelect: true,
