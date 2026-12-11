@@ -23,6 +23,7 @@ export type {
   AgendaItemStartedLog,
   AgendaItemFinishedLog,
   TopicDiscussedLog,
+  NextSpeakerUndoneLog,
   PollRanLog,
 } from './types.js';
 export { QueueEntryTypeSchema } from './types.js';

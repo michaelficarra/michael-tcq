@@ -715,6 +715,50 @@ describe('LogPanel EOM speakers', () => {
   });
 });
 
+describe('LogPanel undone advancements', () => {
+  const turn = (minutes: number, topic: string, durationMs?: number): TopicSpeaker => ({
+    userId: 'github:bob' as UserKey,
+    type: 'topic',
+    topic,
+    startTime: at(minutes),
+    ...(durationMs !== undefined ? { duration: durationMs } : {}),
+  });
+  const log: LogFixture[] = [
+    started(at(0), 'One', 'item-a'),
+    discussed([turn(0, 'First topic', 300_000)]),
+    discussed([turn(5, 'Called by mistake', 3_000)]),
+    { type: 'next-speaker-undone', timestamp: at(5), chairId: 'github:alice' },
+  ];
+  const meeting = () =>
+    makeMeeting({ current: { agendaItemId: 'item-a', topicSpeakers: [{ ...turn(5, 'First topic') }] } });
+
+  it('keeps the turn cut short, and says who undid it before the turn that carries on', () => {
+    renderLog(meeting(), log);
+
+    const events = within(screen.getByRole('region', { name: /One/ }))
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+    expect(events).toHaveLength(4);
+    expect(events[0]).toMatch(/First topic.*5m/);
+    expect(events[1]).toMatch(/Called by mistake.*3s/);
+    expect(events[2]).toMatch(/Next Speaker undone by.*Alice/);
+    expect(events[3]).toMatch(/First topic/);
+  });
+
+  it('exports the undo in its place', () => {
+    renderLog(meeting(), log);
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+
+    const markdown = vi.mocked(downloadFile).mock.calls.at(-1)![0] as string;
+    expect(markdown.split('\n').filter((line) => /topic|mistake|undone/.test(line))).toEqual([
+      '- **New Topic:** First topic (5 min) — @bob',
+      '- **New Topic:** Called by mistake (3 sec) — @bob',
+      'Next Speaker undone — @alice (2026-01-01 10:05:00 UTC)',
+      '- **New Topic:** First topic (ongoing) — @bob',
+    ]);
+  });
+});
+
 describe('LogPanel rendering', () => {
   // A long log takes over a second to render, so a poll's votes would freeze
   // the page if each of them rendered all of it.

@@ -1637,17 +1637,14 @@ export function registerSocketHandlers(
       const parsed = parsePayload(NextSpeakerPayloadSchema, payload, refuse);
       if (!parsed) return;
 
-      const result = meetingManager.undoNextSpeaker(meeting.id, parsed.currentSpeakerEntryId);
+      const result = meetingManager.undoNextSpeaker(meeting.id, parsed.currentSpeakerEntryId, userKey(user));
       if (!result.ok) {
         refuse(result.error);
         return;
       }
 
       emitSpeakerChange(io, meetingManager, appSettings, meeting, ensureUser(meeting, user), 'speaker_advance_undone');
-      if (result.logEntryId !== null) {
-        meetingManager.removeLogEntry(meeting.id, result.logEntryId);
-        io.to(meeting.id).emit('log:reset');
-      }
+      emitLogDirty(io, meeting.id, result.logged);
       accept();
     });
 

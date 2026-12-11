@@ -297,8 +297,23 @@ export interface PollRanLog extends LogEntryBase {
   results: { emoji: string; label: string; count: number }[];
 }
 
+/**
+ * A chair undid Next Speaker. The log is a record of what happened, so the
+ * turn that was cut short stays in it, in the topic group before this. The
+ * speaker who got the floor back, if anybody had it, carries on in a new one.
+ */
+export interface NextSpeakerUndoneLog extends LogEntryBase {
+  type: 'next-speaker-undone';
+  chairId: UserKey;
+}
+
 export type LogEntry =
-  MeetingStartedLog | AgendaItemStartedLog | AgendaItemFinishedLog | TopicDiscussedLog | PollRanLog;
+  | MeetingStartedLog
+  | AgendaItemStartedLog
+  | AgendaItemFinishedLog
+  | TopicDiscussedLog
+  | PollRanLog
+  | NextSpeakerUndoneLog;
 
 /**
  * The active poll for a meeting. Present when a poll is running;

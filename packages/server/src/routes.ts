@@ -408,7 +408,7 @@ export function createMeetingRoutes(
   // --- Get a meeting's log ---
   // The log is served separately from the realtime state to keep state
   // broadcasts small. Clients fetch on Logs-tab open and re-fetch when
-  // they receive a `log:dirty` or `log:reset` socket event.
+  // they receive a `log:dirty` socket event.
   // ETag/If-None-Match lets a client that already holds the current log
   // skip the response body entirely (returns 304). The optional
   // `?since=<entryId>` query returns only entries strictly after that
@@ -428,17 +428,14 @@ export function createMeetingRoutes(
     const since = typeof req.query.since === 'string' ? req.query.since : undefined;
     const entries = meetingManager.getLogSince(meetingId, since);
     if (!entries) {
-      res.status(410).json({ error: 'That log entry has been removed' });
+      res.status(410).json({ error: 'The log has no such entry' });
       return;
     }
 
     // The ETag identifies the full log, whatever slice of it we return in
-    // the body: the id of the latest entry, or empty string if the log is
-    // empty, and the number of entries, since one can be removed from behind
-    // the latest.
-    const fullLog = meetingManager.getLog(meetingId);
-    const latestId = fullLog.length > 0 ? fullLog[fullLog.length - 1].id : '';
-    const etag = `"${fullLog.length}-${latestId}"`;
+    // the body. Entries are only ever added, so the latest one's id will do,
+    // or empty string if there are none.
+    const etag = `"${meetingManager.getLog(meetingId).at(-1)?.id ?? ''}"`;
 
     res.set('ETag', etag);
     // The response is the same for every authenticated participant, but

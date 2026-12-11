@@ -213,75 +213,46 @@ describe('useMeetingLog', () => {
     expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1', 'log-2']);
   });
 
-  for (const event of ['log:reset', 'connect']) {
-    it(`replaces its entries with the whole log on ${event}, as one may have been removed`, async () => {
-      const calls = stubFetch();
-      const { socket, deliver } = createMockSocket();
-      const { result } = renderMeetingLog(socket);
-      calls[0].response.resolve(
-        logResponse('log-3', Promise.resolve(['log-1', 'log-2', 'log-3'].map((id) => meetingStarted(id)))),
-      );
-      await settle();
-
-      act(() => deliver(event));
-      expect(calls).toHaveLength(2);
-      expect(calls[1].url.searchParams.get('since')).toBeNull();
-      expect(calls[1].headers).not.toHaveProperty('If-None-Match');
-      // What's on screen stays until the new log arrives.
-      expect(result.current.entries).toHaveLength(3);
-
-      calls[1].response.resolve(
-        logResponse('log-3', Promise.resolve(['log-1', 'log-3'].map((id) => meetingStarted(id)))),
-      );
-      await settle();
-      expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1', 'log-3']);
-
-      // Later entries are appended from the new cursor as usual.
-      act(() => deliver('log:dirty'));
-      expect(calls[2].url.searchParams.get('since')).toBe('log-3');
-    });
-  }
-
-  // As when a laptop wakes: the page becomes visible, and fetches, before the
-  // socket reconnects, so it hasn't heard of the removal.
-  it('replaces its entries with the whole log when the last one it has was removed', async () => {
+  it('fetches what it missed when the socket reconnects', async () => {
     const calls = stubFetch();
-    const { socket } = createMockSocket();
+    const { socket, deliver } = createMockSocket();
     const { result } = renderMeetingLog(socket);
-    calls[0].response.resolve(
-      logResponse('removed', Promise.resolve([meetingStarted('log-1'), meetingStarted('removed')])),
-    );
+    calls[0].response.resolve(logResponse('log-1', Promise.resolve([meetingStarted('log-1')])));
     await settle();
 
-    act(() => void document.dispatchEvent(new Event('visibilitychange')));
-    expect(calls[1].url.searchParams.get('since')).toBe('removed');
+    act(() => deliver('connect'));
+    expect(calls[1].url.searchParams.get('since')).toBe('log-1');
+    calls[1].response.resolve(logResponse('log-2', Promise.resolve([meetingStarted('log-2')])));
+    await settle();
+    expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1', 'log-2']);
+  });
+
+  it('replaces its entries with the whole log when the server has lost the last one it has', async () => {
+    const calls = stubFetch();
+    const { socket, deliver } = createMockSocket();
+    const { result } = renderMeetingLog(socket);
+    calls[0].response.resolve(logResponse('lost', Promise.resolve([meetingStarted('log-1'), meetingStarted('lost')])));
+    await settle();
+
+    // As when the server restarts before it has saved an entry.
+    act(() => deliver('connect'));
+    expect(calls[1].url.searchParams.get('since')).toBe('lost');
     calls[1].response.resolve(new Response('{}', { status: 410 }));
     await settle();
 
     expect(calls[2].url.searchParams.has('since')).toBe(false);
     expect(calls[2].headers).not.toHaveProperty('If-None-Match');
+    // What's on screen stays until the new log arrives.
+    expect(result.current.entries).toHaveLength(2);
     calls[2].response.resolve(
       logResponse('log-3', Promise.resolve([meetingStarted('log-1'), meetingStarted('log-3')])),
     );
     await settle();
     expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1', 'log-3']);
-  });
 
-  it('discards a fetch that was in flight when an entry was removed', async () => {
-    const calls = stubFetch();
-    const { socket, deliver } = createMockSocket();
-    const { result } = renderMeetingLog(socket);
-
-    act(() => deliver('log:reset'));
-    calls[1].response.resolve(logResponse('log-1', Promise.resolve([meetingStarted('log-1')])));
-    await settle();
-    // The first fetch read the log while it still held the removed entry.
-    calls[0].response.resolve(
-      logResponse('removed', Promise.resolve([meetingStarted('log-1'), meetingStarted('removed')])),
-    );
-    await settle();
-
-    expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1']);
+    // Later entries are fetched from the new cursor as usual.
+    act(() => deliver('log:dirty'));
+    expect(calls[3].url.searchParams.get('since')).toBe('log-3');
   });
 
   it('discards a fetch for the previous meeting that completes after a switch', async () => {

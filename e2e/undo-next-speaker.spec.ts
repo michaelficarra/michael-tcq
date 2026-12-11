@@ -190,29 +190,26 @@ test.describe('Undoing Next Speaker', () => {
     }
   });
 
-  test('takes the ended topic back out of the Log, on every page showing it', async ({ browser, page }) => {
+  test('the Log shows what happened, undo included, on every page showing it', async ({ browser, page }) => {
     const meetingId = await setUpDiscussion(page);
     const second = await openSecondContext(browser, meetingId);
     try {
       await goToLogTab(second.page);
-      const log = second.page.getByRole('tabpanel', { name: 'Log' });
-      const item = log.getByRole('region', { name: /Item 1/ });
-      await expect(item).toBeVisible();
+      const item = second.page.getByRole('tabpanel', { name: 'Log' }).getByRole('region', { name: /Item 1/ });
+      const turns = item.getByRole('listitem').filter({ hasText: /topic|mistake|undone/ });
+      await expect(turns).toContainText(['Current topic']);
 
-      // Calling a New Topic ends the topic before it, which logs it.
       await addQueueEntry(page, 'New Topic', 'Called by mistake');
       await callNext(page, 'Called by mistake');
-      await expect(log.getByText('Current topic')).toHaveCount(1);
-      await expect(log.getByText('Called by mistake')).toBeVisible();
+      await expect(turns).toContainText(['Current topic', 'Called by mistake']);
 
       await undoToast(page).getByRole('button', { name: 'Undo' }).click();
-      await expect(log.getByText('Called by mistake')).toHaveCount(0);
-      // The page replaces its log rather than adding to it.
-      await expect(item).toHaveCount(1);
+      const undone = ['Current topic', 'Called by mistake', /Next Speaker undone by\s*Admin/, 'Current topic'];
+      await expect(turns).toContainText(undone);
 
-      // Called again on purpose, the topic is logged once.
+      // Called again, on purpose this time.
       await callNext(page, 'Called by mistake');
-      await expect(log.getByText('Current topic')).toHaveCount(1);
+      await expect(turns).toContainText([...undone, 'Called by mistake']);
     } finally {
       await second.context.close();
     }

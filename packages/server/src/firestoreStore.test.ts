@@ -94,20 +94,11 @@ describe('FirestoreMeetingStore log', () => {
     chairId: asUserKey('github:1'),
   });
 
-  it('removes one entry', async () => {
-    const store = storeOver(new Map());
-    for (const id of ['e1', 'e2', 'e3']) await store.appendLog('meeting-1', entry(id));
-
-    await store.removeLogEntry('meeting-1', 'e2');
-
-    expect((await store.loadLog('meeting-1')).map((e) => e.id)).toEqual(['e1', 'e3']);
-  });
-
-  it('keeps append order across a restart after an entry was removed', async () => {
+  it('keeps append order across a restart after an entry couldn’t be saved', async () => {
     const docs = new Map<string, Record<string, unknown>>();
     const store = storeOver(docs);
     for (const id of ['e1', 'e2', 'e3']) await store.appendLog('meeting-1', entry(id));
-    await store.removeLogEntry('meeting-1', 'e1');
+    docs.delete([...docs.keys()][0]);
 
     // A restarted server numbers entries from what it loads.
     const restarted = storeOver(docs);

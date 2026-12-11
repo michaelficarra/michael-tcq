@@ -112,6 +112,11 @@ function serialiseLog(meeting: MeetingState, log: readonly LogEntry[]): string {
         lines.push('');
         break;
 
+      case 'next-speaker-undone':
+        lines.push(`Next Speaker undone — ${userName(users, entry.chairId)} (${formatTimestamp(entry.timestamp)})`);
+        lines.push('');
+        break;
+
       case 'poll-ran': {
         const topic = entry.topic ? `**Poll:** ${entry.topic}` : '**Poll**';
         const chair =

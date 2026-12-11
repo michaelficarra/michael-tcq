@@ -122,10 +122,6 @@ export class FirestoreMeetingStore implements MeetingStore {
     await docRef.set({ ...entry, [SEQ_FIELD]: seq });
   }
 
-  async removeLogEntry(meetingId: string, entryId: string): Promise<void> {
-    await this.db.collection(MEETINGS_COLLECTION).doc(meetingId).collection(LOG_SUBCOLLECTION).doc(entryId).delete();
-  }
-
   async loadLog(meetingId: string): Promise<LogEntry[]> {
     const snapshot = await this.db
       .collection(MEETINGS_COLLECTION)
@@ -135,8 +131,8 @@ export class FirestoreMeetingStore implements MeetingStore {
       .get();
     const docs = snapshot.docs.map((doc) => doc.data());
     // Prime the counter so the next appendLog picks up after the last entry.
-    // Its `_seq` may be higher than the number of entries, as one that was
-    // removed, or couldn't be saved, leaves a gap. The counter may already be
+    // Its `_seq` may be higher than the number of entries, as one that
+    // couldn't be saved leaves a gap. The counter may already be
     // higher still, if entries are being saved as this reads.
     const next = docs.length > 0 ? Number(docs.at(-1)![SEQ_FIELD]) + 1 : 0;
     this.logSeqs.set(meetingId, Math.max(next, this.logSeqs.get(meetingId) ?? 0));

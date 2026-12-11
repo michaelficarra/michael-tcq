@@ -931,14 +931,6 @@ export interface ServerToClientEvents {
    */
   'log:dirty': (latestId: string) => void;
 
-  /**
-   * Notification that the meeting log has changed other than by gaining
-   * entries: undoing Next Speaker removes the entry it wrote. A client's
-   * cursor can't describe that, so clients discard theirs and fetch the
-   * whole log. Like `log:dirty`, not part of the versioned delta stream.
-   */
-  'log:reset': () => void;
-
   // ---- Versioned state-mutation deltas ----
   // Each carries a per-meeting monotonic `version` (see
   // `OperationalState.version`). Clients drop deltas whose version is

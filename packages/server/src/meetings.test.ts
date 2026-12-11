@@ -1546,6 +1546,35 @@ describe('MeetingManager', () => {
     });
   });
 
+  describe('undoNextSpeaker', () => {
+    afterEach(() => void vi.useRealTimers());
+
+    it('logs how long each turn lasted, counting nobody’s speaking time twice', () => {
+      vi.useFakeTimers();
+      const meeting = manager.create([testUser]);
+      manager.addAgendaItem(meeting.id, 'Item', [testUser]);
+      manager.nextAgendaItem(meeting.id, CHAIR);
+      manager.addQueueEntry(meeting.id, 'topic', 'Called too early', otherUser);
+      const startTime = meeting.current.speaker!.startTime;
+
+      vi.advanceTimersByTime(60_000);
+      const { speaker } = manager.nextSpeaker(meeting.id, CHAIR);
+      vi.advanceTimersByTime(3_000);
+      expect(manager.undoNextSpeaker(meeting.id, speaker!.id, CHAIR)).toMatchObject({ ok: true });
+      // The timer on the floor reads as if it had never stopped.
+      expect(meeting.current.speaker).toMatchObject({ userId: userKey(testUser), startTime });
+      vi.advanceTimersByTime(30_000);
+      manager.nextSpeaker(meeting.id, CHAIR);
+
+      const turns = manager.getLog(meeting.id).flatMap((e) => (e.type === 'topic-discussed' ? e.speakers : []));
+      expect(turns.map((turn) => [turn.userId, turn.duration])).toEqual([
+        [userKey(testUser), 60_000],
+        [userKey(otherUser), 3_000],
+        [userKey(testUser), 30_000],
+      ]);
+    });
+  });
+
   describe('reorderQueueEntry', () => {
     it('moves an entry to the beginning when afterId is null', () => {
       const meeting = manager.create([testUser]);
@@ -2235,11 +2264,6 @@ describe('MeetingManager limits', () => {
 
       // Every other meeting's log still has room.
       expect(manager.appendLog(manager.create([testUser]).id, large)).not.toBeNull();
-
-      // Removing an entry, as undoing Next Speaker does, makes room for another.
-      manager.removeLogEntry(id, manager.getLog(id)[0].id);
-      expect(manager.appendLog(id, large)).not.toBeNull();
-      expect(manager.appendLog(id, finishedItem(''))).toBeNull();
     });
 
     it('counts what a log already held when it is read back', async () => {
@@ -2271,29 +2295,6 @@ describe('MeetingManager limits', () => {
       // Let the failure arrive. Were it unhandled, Vitest would report it.
       await new Promise((resolve) => setImmediate(resolve));
       expect(mgr.getLog(id)).toEqual([entry]);
-    });
-  });
-
-  describe('removeLogEntry', () => {
-    it('removes an entry from the store only once it has been saved', async () => {
-      // A store that takes its time to save an entry, as one far away may.
-      const store = new InMemoryStore();
-      let save!: () => void;
-      const append = store.appendLog.bind(store);
-      vi.spyOn(store, 'appendLog').mockImplementationOnce(async (...args) => {
-        await new Promise<void>((resolve) => (save = resolve));
-        await append(...args);
-      });
-      const mgr = new MeetingManager(store);
-      const { id } = mgr.create([testUser]);
-      const log = () => mgr.appendLog(id, { type: 'meeting-started', timestamp: '', chairId: userKey(testUser) })!;
-
-      mgr.removeLogEntry(id, log().id);
-      expect(mgr.getLog(id)).toEqual([]);
-      const later = log();
-      save();
-      await mgr.flush();
-      expect(await store.loadLog(id)).toEqual([later]);
     });
   });
 
@@ -2407,16 +2408,6 @@ describe('MeetingManager limits', () => {
       await mgr.flush();
       idle();
       expect(names()).toEqual(['First', 'Slow', 'Lost']);
-    });
-
-    it('keeps a log with a removed entry that the store still has', async () => {
-      await mgr.loadLog(id);
-      vi.spyOn(store, 'removeLogEntry').mockRejectedValueOnce(new Error('Firestore is unavailable'));
-      mgr.removeLogEntry(id, mgr.getLog(id)[0].id);
-      await mgr.flush();
-      idle();
-      expect(mgr.isLogLoaded(id)).toBe(true);
-      expect(names()).toEqual([]);
     });
 
     it('reads nothing for a meeting that doesn’t exist', async () => {

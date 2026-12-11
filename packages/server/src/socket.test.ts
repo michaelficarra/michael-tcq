@@ -2485,10 +2485,42 @@ describe('Socket.IO integration', () => {
       return entry;
     }
 
-    /** Everything an undo must put back: the queue, the speaker and topic, and the log. */
+    /** Everything about a meeting that Next Speaker and its undo can change. */
     function snapshot(meetingId: string) {
       const { queue, current } = ctx.meetingManager.get(meetingId)!;
       return structuredClone({ queue, current, log: ctx.meetingManager.getLog(meetingId) });
+    }
+
+    /**
+     * Assert that an undo has put back the floor and the queue as they were at
+     * `before`, and that the log says what happened rather than forgetting it:
+     * everything it said, then each turn that the undo ended, then the undo.
+     */
+    function expectUndone(meetingId: string, before: ReturnType<typeof snapshot>, chair: User = TEST_USER) {
+      const after = snapshot(meetingId);
+      expect(after.queue).toEqual(before.queue);
+      expect({ ...after.current, topicSpeakers: [] }).toEqual({ ...before.current, topicSpeakers: [] });
+
+      expect(after.log.slice(0, before.log.length)).toEqual(before.log);
+      const undo = after.log.at(-1)!;
+      expect(undo).toMatchObject({ type: 'next-speaker-undone', chairId: userKey(chair) });
+
+      // Whoever has the floor again carries on in a new turn, which the log
+      // can time without counting what it has already logged. A Point of
+      // Order isn't part of the discussion.
+      const { speaker } = after.current;
+      const { source: _source, id: _id, startTime: _startTime, ...turn } = speaker ?? {};
+      expect(after.current.topicSpeakers).toEqual(
+        speaker && speaker.type !== 'point-of-order' ? [{ ...turn, startTime: undo.timestamp }] : [],
+      );
+    }
+
+    /** The turns the log has recorded, with those of the discussion under way, as [topic, whether it has ended]. */
+    function turns(meetingId: string): [topic: string, ended: boolean][] {
+      const { log, current } = snapshot(meetingId);
+      return [...log.flatMap((e) => (e.type === 'topic-discussed' ? e.speakers : [])), ...current.topicSpeakers].map(
+        (turn) => [turn.topic, turn.duration !== undefined],
+      );
     }
 
     const turnId = (meetingId: string) => ctx.meetingManager.get(meetingId)!.current.speaker?.id ?? null;
@@ -2517,7 +2549,10 @@ describe('Socket.IO integration', () => {
             expect(turnId(meeting.id)).toBe(called.id);
             expect(await send(client, 'queue:undoNext', meeting.id)).toEqual({ ok: true });
 
-            expect(snapshot(meeting.id)).toEqual(before);
+            expectUndone(meeting.id, before);
+            // The turn cut short is part of the history, unless it was a Point of Order.
+            const cutShort = turns(meeting.id).filter(([topic]) => topic === called.topic);
+            expect(cutShort).toEqual(type === 'point-of-order' ? [] : [[called.topic, true]]);
           });
         }
       }
@@ -2547,7 +2582,7 @@ describe('Socket.IO integration', () => {
           await send(client, 'queue:next', meeting.id);
           expect(await send(client, 'queue:undoNext', meeting.id)).toEqual({ ok: true });
 
-          expect(snapshot(meeting.id)).toEqual(before);
+          expectUndone(meeting.id, before);
         });
 
         it(`${label}, with nobody left to call`, async () => {
@@ -2561,7 +2596,7 @@ describe('Socket.IO integration', () => {
           expect(turnId(meeting.id)).toBeNull();
           expect(await send(client, 'queue:undoNext', meeting.id)).toEqual({ ok: true });
 
-          expect(snapshot(meeting.id)).toEqual(before);
+          expectUndone(meeting.id, before);
         });
       }
 
@@ -2575,11 +2610,11 @@ describe('Socket.IO integration', () => {
         expect(await send(client, 'queue:undoNext', meeting.id)).toEqual({ ok: true });
 
         expect(turnId(meeting.id)).toBeNull();
-        expect(snapshot(meeting.id)).toEqual(before);
+        expectUndone(meeting.id, before);
       });
     });
 
-    it('brings back every turn of a topic a New Topic ended, and logs that topic once when it really ends', async () => {
+    it('carries on the topic that a New Topic ended, logging every turn in the order it was taken', async () => {
       const meeting = startMeeting();
       const client = await joinMeeting(meeting.id);
       enqueue(meeting.id, 'topic', 'EOM with +1s', 'First topic');
@@ -2587,21 +2622,23 @@ describe('Socket.IO integration', () => {
       enqueue(meeting.id, 'reply', 'plain', 'A reply to it');
       await send(client, 'queue:next', meeting.id);
       enqueue(meeting.id, 'topic', 'plain', 'Second topic');
-
       await send(client, 'queue:next', meeting.id);
       await send(client, 'queue:undoNext', meeting.id);
-      expect(ctx.meetingManager.get(meeting.id)!.current.topicSpeakers).toMatchObject([
-        { topic: 'First topic', eom: true, supporters: supporters.map(userKey) },
-        { topic: 'A reply to it' },
-      ]);
-      // The reply's turn is under way again, so it has no duration yet.
-      expect(ctx.meetingManager.get(meeting.id)!.current.topicSpeakers[1].duration).toBeUndefined();
 
+      const { current } = ctx.meetingManager.get(meeting.id)!;
+      expect(current.topic).toMatchObject({ topic: 'First topic' });
+      expect(current.speaker).toMatchObject({ topic: 'A reply to it' });
+
+      // Called again, on purpose this time.
       await send(client, 'queue:next', meeting.id);
-      const logged = ctx.meetingManager
-        .getLog(meeting.id)
-        .flatMap((e) => (e.type === 'topic-discussed' ? [e.topicName] : []));
-      expect(logged.filter((name) => name === 'First topic')).toHaveLength(1);
+      expect(turns(meeting.id)).toEqual([
+        ['Introducing: Undo test item', true],
+        ['First topic', true],
+        ['A reply to it', true],
+        ['Second topic', true],
+        ['A reply to it', true],
+        ['Second topic', false],
+      ]);
     });
 
     it('lets +1s be given and withdrawn on a restored EOM entry, and carries them when it is called again', async () => {
@@ -2653,43 +2690,15 @@ describe('Socket.IO integration', () => {
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toEqual([pointOfOrder.id, called.id, question.id]);
     });
 
-    it('takes its own entry out of the log from behind a later one, and tells clients to refetch', async () => {
-      const meeting = startMeeting();
-      enqueue(meeting.id, 'topic');
-      const logBefore = [...ctx.meetingManager.getLog(meeting.id)];
-      const client = await joinMeeting(meeting.id);
-      await send(client, 'queue:next', meeting.id);
-      const poll = ctx.meetingManager.appendLog(meeting.id, {
-        type: 'poll-ran',
-        timestamp: new Date().toISOString(),
-        startChairId: userKey(TEST_USER),
-        endChairId: userKey(TEST_USER),
-        duration: 1,
-        totalVoters: 0,
-        results: [],
-      });
-      expect(ctx.meetingManager.getLog(meeting.id).map((e) => e.type)).toEqual([
-        ...logBefore.map((e) => e.type),
-        'topic-discussed',
-        'poll-ran',
-      ]);
-
-      const reset = new Promise<void>((resolve) => client.once('log:reset', resolve));
-      await send(client, 'queue:undoNext', meeting.id);
-      await reset;
-
-      expect(ctx.meetingManager.getLog(meeting.id)).toEqual([...logBefore, poll]);
-    });
-
-    it('leaves the log alone when the advance wrote nothing to it', async () => {
+    it('tells clients that the log has grown', async () => {
       const meeting = startMeeting();
       enqueue(meeting.id, 'reply');
       const client = await joinMeeting(meeting.id);
-      let resets = 0;
-      client.on('log:reset', () => resets++);
       await send(client, 'queue:next', meeting.id);
+
+      const dirty = waitForEvent<string>(client, 'log:dirty');
       await send(client, 'queue:undoNext', meeting.id);
-      expect(resets).toBe(0);
+      expect(await dirty).toBe(ctx.meetingManager.getLog(meeting.id).at(-1)!.id);
     });
 
     it('can still undo an advance after another press that changes nothing', async () => {
@@ -2704,7 +2713,7 @@ describe('Socket.IO integration', () => {
       expect(meeting.operational.version).toBe(version);
 
       expect(await send(client, 'queue:undoNext', meeting.id)).toEqual({ ok: true });
-      expect(snapshot(meeting.id)).toEqual(before);
+      expectUndone(meeting.id, before);
     });
 
     it('lets one chair undo another’s advance', async () => {
@@ -2723,7 +2732,7 @@ describe('Socket.IO integration', () => {
         current: { speaker: { id: before.current.speaker!.id } },
         lastAdvancementBy: userKey(author),
       });
-      expect(snapshot(meeting.id)).toEqual(before);
+      expectUndone(meeting.id, before, author);
     });
 
     describe('refuses', () => {

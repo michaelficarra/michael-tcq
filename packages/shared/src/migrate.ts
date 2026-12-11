@@ -199,6 +199,7 @@ export function upgradeLog(entries: LogEntry[], remap: Map<string, UserKey>): Lo
   return entries.map((entry): LogEntry => {
     switch (entry.type) {
       case 'meeting-started':
+      case 'next-speaker-undone':
         return { ...entry, chairId: remapKey(remap, entry.chairId) };
       case 'agenda-item-started':
         return {

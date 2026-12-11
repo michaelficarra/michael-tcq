@@ -80,9 +80,22 @@ function poll(minutes: number, pollTopic: string): LogFixture {
   };
 }
 
+function undone(minutes: number): LogFixture {
+  return { type: 'next-speaker-undone', timestamp: at(minutes), chairId: 'github:alice' };
+}
+
 /** The names of a section's events, in order. */
 function eventNames(section: ReturnType<typeof buildLogSections>['sections'][number]): string[] {
-  return section.events.map((e) => (e.kind === 'topic' ? e.speakers[0].topic : (e.entry.topic ?? '')));
+  return section.events.map((e) => {
+    switch (e.kind) {
+      case 'topic':
+        return e.speakers[0].topic;
+      case 'poll':
+        return e.entry.topic ?? '';
+      case 'undo':
+        return 'undo';
+    }
+  });
 }
 
 describe('buildLogSections', () => {
@@ -122,6 +135,34 @@ describe('buildLogSections', () => {
     );
 
     expect(eventNames(sections[0])).toEqual(['Long topic', 'Mid-topic poll', 'Later topic']);
+  });
+
+  it('puts an undo between the turn it cut short and the one that carries on, which starts at the same moment', () => {
+    const { sections } = buildLogSections(
+      log(
+        started(0, 'One', 'item-1'),
+        topic(1, 'First topic'),
+        topic(5, 'Called by mistake'),
+        undone(6),
+        topic(6, 'First topic'),
+        topic(9, 'Also by mistake'),
+        undone(10),
+      ),
+    );
+    const [section] = withCurrentItem(sections, {
+      agendaItemId: 'item-1',
+      topicSpeakers: [speaker(10, 'First topic')],
+    });
+
+    expect(eventNames(section)).toEqual([
+      'First topic',
+      'Called by mistake',
+      'undo',
+      'First topic',
+      'Also by mistake',
+      'undo',
+      'First topic',
+    ]);
   });
 
   it('gives a finished entry with no open item a section of its own', () => {

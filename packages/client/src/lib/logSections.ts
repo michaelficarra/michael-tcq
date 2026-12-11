@@ -17,6 +17,7 @@ import type {
   CurrentContext,
   LogEntry,
   MeetingStartedLog,
+  NextSpeakerUndoneLog,
   PollRanLog,
   Session,
   TopicDiscussedLog,
@@ -24,7 +25,7 @@ import type {
 } from '@tcq/shared';
 import { isSession } from '@tcq/shared';
 
-/** A topic group or a poll, as a section lists them. */
+/** A topic group, a poll, or an undone Next Speaker, as a section lists them. */
 export type SectionEvent =
   | {
       kind: 'topic';
@@ -45,6 +46,13 @@ export type SectionEvent =
       /** ISO timestamp when the poll started. */
       startTime: string;
       entry: PollRanLog;
+    }
+  | {
+      kind: 'undo';
+      key: string;
+      /** ISO timestamp when the chair undid it. */
+      startTime: string;
+      entry: NextSpeakerUndoneLog;
     };
 
 /**
@@ -52,8 +60,8 @@ export type SectionEvent =
  * - `item`: an agenda item, from when it started to when the agenda was
  *   advanced past it. The server logs both ends of every item, but a
  *   `finished` entry with no `started` one before it still gets a section.
- * - `before`: topics and polls logged before any agenda item started.
- * - `between`: topics and polls logged after one item finished but before
+ * - `before`: anything logged before any agenda item started.
+ * - `between`: anything logged after one item finished but before
  *   the next started, as when a chair runs a poll once the meeting has
  *   concluded.
  */
@@ -84,7 +92,14 @@ function pollEvent(entry: PollRanLog): SectionEvent {
   return { kind: 'poll', key: entry.id, startTime: entry.timestamp, entry };
 }
 
-/** Order a section's events by when they started. */
+function undoEvent(entry: NextSpeakerUndoneLog): SectionEvent {
+  return { kind: 'undo', key: entry.id, startTime: entry.timestamp, entry };
+}
+
+/**
+ * Order a section's events by when they started. Those that started together
+ * stay in the order they were logged: an undo, then the turn that carries on.
+ */
 function sortEvents(events: SectionEvent[]): SectionEvent[] {
   return events.sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime));
 }
@@ -97,9 +112,18 @@ function sortEvents(events: SectionEvent[]): SectionEvent[] {
 export function buildLogSections(log: readonly LogEntry[]): LogSections {
   const sections: LogSection[] = [];
   let meetingStarted: MeetingStartedLog | undefined;
-  // The section that topics and polls join: always the last section, when
+  // The section that other entries join: always the last section, when
   // it's an item still running or a gap between items.
   let open: LogSection | undefined;
+
+  /** Add an event to the open section, opening one for a gap between items if there is none. */
+  function happened(entry: LogEntry, event: SectionEvent) {
+    if (!open) {
+      open = { kind: sections.length === 0 ? 'before' : 'between', key: entry.id, events: [], live: false };
+      sections.push(open);
+    }
+    open.events.push(event);
+  }
 
   for (const entry of log) {
     switch (entry.type) {
@@ -122,12 +146,15 @@ export function buildLogSections(log: readonly LogEntry[]): LogSections {
         break;
 
       case 'topic-discussed':
+        happened(entry, topicEvent(entry));
+        break;
+
       case 'poll-ran':
-        if (!open) {
-          open = { kind: sections.length === 0 ? 'before' : 'between', key: entry.id, events: [], live: false };
-          sections.push(open);
-        }
-        open.events.push(entry.type === 'topic-discussed' ? topicEvent(entry) : pollEvent(entry));
+        happened(entry, pollEvent(entry));
+        break;
+
+      case 'next-speaker-undone':
+        happened(entry, undoEvent(entry));
         break;
     }
   }

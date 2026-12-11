@@ -249,20 +249,18 @@ export interface NextSpeakerResult {
  * `MeetingManager.undoNextSpeaker`).
  */
 interface SpeakerAdvance {
-  /** The floor as it was: who was speaking, on what topic, and that topic's turns so far. */
-  before: Pick<CurrentContext, 'speaker' | 'topic' | 'topicSpeakers'>;
+  /** The floor as it was: who was speaking, and on what topic. */
+  before: Pick<CurrentContext, 'speaker' | 'topic'>;
   /** The entry it called, exactly as it left the queue, or undefined if the queue was empty. */
   entry: QueueEntry | undefined;
-  /** ID of the `topic-discussed` log entry it wrote, or null if it ended no topic. */
-  logEntryId: string | null;
 }
 
 /** Outcome of `MeetingManager.undoNextSpeaker`. */
 export type UndoNextSpeakerResult =
   | {
       ok: true;
-      /** The log entry the undone advance wrote, for the caller to remove. */
-      logEntryId: string | null;
+      /** What was added to the log, for the caller to announce. */
+      logged: LogEntry[];
     }
   | {
       ok: false;
@@ -290,6 +288,25 @@ interface MeetingLog {
 function newMeetingLog(entries: LogEntry[] = []): MeetingLog {
   const bytes = entries.reduce((total, entry) => total + logEntryBytes(entry), 0);
   return { entries, bytes, holders: 0, usedAt: Date.now(), unsaved: 0 };
+}
+
+/**
+ * A turn that gives `speaker` the floor at `startTime`, to add to the current
+ * topic group. None for a Point of Order, which interrupts the discussion
+ * rather than joining it.
+ */
+function turnInDiscussion(speaker: CurrentSpeaker, startTime: string): TopicSpeaker[] {
+  if (speaker.type === 'point-of-order') return [];
+  return [
+    {
+      userId: speaker.userId,
+      type: speaker.type,
+      topic: speaker.topic,
+      ...(speaker.eom ? { eom: true } : {}),
+      ...(speaker.supporters ? { supporters: [...speaker.supporters] } : {}),
+      startTime,
+    },
+  ];
 }
 
 /** The size of a log entry, as `MAX_LOG_BYTES` measures it. */
@@ -320,9 +337,6 @@ export class MeetingManager {
    * meeting, since storing it with the meeting would also broadcast it.
    */
   private speakerAdvances = new Map<string, SpeakerAdvance>();
-
-  /** The log entries being saved, by ID, each with a promise that settles once it has been. */
-  private logSaves = new Map<string, Promise<void>>();
 
   /** The logs being read from the store. */
   private logLoads = new Map<string, Promise<void>>();
@@ -638,7 +652,7 @@ export class MeetingManager {
     log.bytes += logEntryBytes(stored);
     log.usedAt = Date.now();
     log.unsaved++;
-    const save = this.tracked(this.store.appendLog(meetingId, stored)).then(
+    this.tracked(this.store.appendLog(meetingId, stored)).then(
       () => {
         log.unsaved--;
       },
@@ -650,8 +664,6 @@ export class MeetingManager {
         });
       },
     );
-    this.logSaves.set(stored.id, save);
-    void save.then(() => this.logSaves.delete(stored.id));
     return stored;
   }
 
@@ -659,34 +671,6 @@ export class MeetingManager {
   private log(meetingId: string, entry: LogEntryInput): LogEntry[] {
     const stored = this.appendLog(meetingId, entry);
     return stored ? [stored] : [];
-  }
-
-  /**
-   * Remove one entry from a meeting's log, in memory at once and then from
-   * the store. A no-op if it isn't there. As with `appendLog`, callers can't
-   * wait for the store, and a failure to persist is logged.
-   *
-   * Clients can't learn of a removal by fetching what follows their cursor,
-   * so callers must follow it with a `log:reset`.
-   */
-  removeLogEntry(meetingId: string, entryId: string): void {
-    const log = this.loadedLog(meetingId);
-    const index = log?.entries.findIndex((entry) => entry.id === entryId) ?? -1;
-    if (!log || index === -1) return;
-    const [removed] = log.entries.splice(index, 1);
-    log.bytes -= logEntryBytes(removed);
-    log.usedAt = Date.now();
-    log.unsaved++;
-    // An entry still being saved would reappear if it were removed first.
-    const saved = this.logSaves.get(entryId) ?? Promise.resolve();
-    this.tracked(saved.then(() => this.store.removeLogEntry(meetingId, entryId))).then(
-      () => {
-        log.unsaved--;
-      },
-      (err) => {
-        logError('log_remove_failed', { meetingId, entryId, error: serialiseError(err) });
-      },
-    );
   }
 
   /** Return the full log for a meeting in append order. It must be loaded (see `loadLog`). */
@@ -765,8 +749,8 @@ export class MeetingManager {
    * Return the slice of the log strictly after the entry with id
    * `sinceId`, which is empty if that is the most recent entry. If
    * `sinceId` is undefined, returns the full log. If the log has no such
-   * entry, returns undefined: it was removed by undoing Next Speaker, or
-   * lost when the server stopped before saving it.
+   * entry, returns undefined: it was lost when the server stopped before
+   * saving it.
    */
   getLogSince(meetingId: string, sinceId: string | undefined): LogEntry[] | undefined {
     const log = this.getLog(meetingId);
@@ -1489,11 +1473,7 @@ export class MeetingManager {
 
     const now = new Date().toISOString();
     const { current, queue } = meeting;
-    const before = structuredClone({
-      speaker: current.speaker,
-      topic: current.topic,
-      topicSpeakers: current.topicSpeakers,
-    });
+    const before = { speaker: current.speaker, topic: current.topic };
 
     const entryId = queue.orderedIds.shift();
     const entry = entryId === undefined ? undefined : queue.entries[entryId];
@@ -1504,22 +1484,20 @@ export class MeetingManager {
 
     current.speaker = undefined;
     if (entry) {
-      /** What is recorded of every turn, as a fresh copy, so that no 2 holders share an array. */
-      const turn = () => ({
+      // A fresh copy for each holder, so that no 2 share an array.
+      const called = () => ({
         userId: entry.userId,
         topic: entry.topic,
         ...(entry.eom ? { eom: true } : {}),
         ...(entry.supporters ? { supporters: [...entry.supporters] } : {}),
         startTime: now,
       });
-      current.speaker = { ...turn(), id: entry.id, type: entry.type, source: 'queue' };
-      if (entry.type === 'topic') current.topic = { ...turn(), speakerId: entry.id };
-      // A Point of Order interrupts the discussion rather than joining it.
-      if (entry.type !== 'point-of-order') current.topicSpeakers.push({ ...turn(), type: entry.type });
+      current.speaker = { ...called(), id: entry.id, type: entry.type, source: 'queue' };
+      if (entry.type === 'topic') current.topic = { ...called(), speakerId: entry.id };
+      current.topicSpeakers.push(...turnInDiscussion(current.speaker, now));
     }
 
-    const [topicEntry] = logged;
-    this.speakerAdvances.set(meetingId, { before, entry, logEntryId: topicEntry?.id ?? null });
+    this.speakerAdvances.set(meetingId, { before, entry });
     this.markDirty(meetingId);
     return { speaker: current.speaker ?? null, logged };
   }
@@ -1530,10 +1508,15 @@ export class MeetingManager {
   }
 
   /**
-   * Undo the last Next Speaker: bring back the turn it ended, with its topic
-   * and start time, and return the entry it called to the queue. `turnId` is
-   * the current turn as the chair saw it, or null if nobody was speaking.
-   * The caller removes the log entry the advance wrote, if it wrote one.
+   * Undo the last Next Speaker as `chairId`: give the floor back to whoever
+   * had it, with their topic and start time, and return the entry it called
+   * to the queue. `turnId` is the current turn as the chair saw it, or null if
+   * nobody was speaking.
+   *
+   * This is a step forward to a meeting like the one before, not a step back
+   * in time. The turn cut short is logged like any other, then the undo, and
+   * the returning speaker carries on in a new turn of a new topic group, which
+   * times only what follows. The log must be loaded (see `loadLog`).
    *
    * The entry goes to the front of its type's group. It was at the head of
    * the queue, so only types that come before its own, queued since, can be
@@ -1543,7 +1526,7 @@ export class MeetingManager {
    * looked, when there is no advance to undo, and when putting things back
    * would take the meeting past a limit because of what was added since.
    */
-  undoNextSpeaker(meetingId: string, turnId: string | null): UndoNextSpeakerResult {
+  undoNextSpeaker(meetingId: string, turnId: string | null, chairId: UserKey): UndoNextSpeakerResult {
     const meeting = this.meetings.get(meetingId);
     if (meeting && turnId !== (meeting.current.speaker?.id ?? null)) {
       return { ok: false, error: 'The speaker has already changed' };
@@ -1551,7 +1534,13 @@ export class MeetingManager {
     const advance = this.speakerAdvances.get(meetingId);
     if (!meeting || !advance) return { ok: false, error: 'Nothing to undo' };
 
-    const current: CurrentContext = { ...meeting.current, ...advance.before };
+    const now = new Date().toISOString();
+    const { speaker } = advance.before;
+    const current: CurrentContext = {
+      ...meeting.current,
+      ...advance.before,
+      topicSpeakers: speaker ? turnInDiscussion(speaker, now) : [],
+    };
     let { queue } = meeting;
     if (advance.entry) {
       // The entry's author can no longer finish composing it: their editor
@@ -1579,11 +1568,15 @@ export class MeetingManager {
       Buffer.byteLength(JSON.stringify({ queue: meeting.queue, current: meeting.current }));
     if (growth > 0 && this.isOverSizeBudget(meetingId, growth)) return { ok: false, error: MEETING_FULL_MESSAGE };
 
+    const logged = [
+      ...this.logTopicGroup(meeting, chairId, now),
+      ...this.log(meetingId, { type: 'next-speaker-undone', timestamp: now, chairId }),
+    ];
     meeting.queue = queue;
     meeting.current = current;
     this.forgetSpeakerAdvance(meetingId);
     this.markDirty(meetingId);
-    return { ok: true, logEntryId: advance.logEntryId };
+    return { ok: true, logged };
   }
 
   /**

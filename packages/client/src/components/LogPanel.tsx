@@ -5,8 +5,8 @@
  * (as the agenda numbers it now), its name, and the clock times it ran
  * between. Its conclusion follows as a callout, then what happened during
  * the item, oldest first, as minutes read: each topic discussed, with the
- * replies and clarifying questions it drew nested under it, and each poll
- * run, with its results. Sections are grouped under the agenda's sessions,
+ * replies and clarifying questions it drew nested under it, each poll run,
+ * with its results, and each Next Speaker that a chair undid. Sections are grouped under the agenda's sessions,
  * rather than by day, as a session can span midnight for some participants
  * and not for others.
  *
@@ -20,7 +20,15 @@
  */
 
 import { Fragment, memo, useEffect, useId, useMemo, useState } from 'react';
-import type { LogEntry, MeetingState, PollRanLog, QueueEntryType, TopicSpeaker, User } from '@tcq/shared';
+import type {
+  LogEntry,
+  MeetingState,
+  NextSpeakerUndoneLog,
+  PollRanLog,
+  QueueEntryType,
+  TopicSpeaker,
+  User,
+} from '@tcq/shared';
 import { QUEUE_ENTRY_LABELS, introductionTopic } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import type { LogStatus } from '../hooks/useMeetingLog.js';
@@ -312,6 +320,20 @@ function PollCard({ entry, users }: { entry: PollRanLog; users: Record<string, U
   );
 }
 
+// -- Undone advancements --
+
+/**
+ * Says that a chair undid Next Speaker, which explains the turn before this,
+ * cut short, and the one after, by somebody who had already been speaking.
+ */
+function UndoNote({ entry, users }: { entry: NextSpeakerUndoneLog; users: Record<string, User> }) {
+  return (
+    <li className={`text-xs ${MUTED}`}>
+      Next Speaker undone by <UserBadge user={users[entry.chairId]} size={16} className="ml-1" />
+    </li>
+  );
+}
+
 // -- Sections --
 
 interface LogSectionViewProps {
@@ -390,13 +412,16 @@ const LogSectionView = memo(function LogSectionView({ section, id, itemNumber, u
 
       {section.events.length > 0 && (
         <ol className="mt-3 space-y-2">
-          {section.events.map((event) =>
-            event.kind === 'topic' ? (
-              <TopicGroup key={event.key} event={event} itemName={itemName} users={users} />
-            ) : (
-              <PollCard key={event.key} entry={event.entry} users={users} />
-            ),
-          )}
+          {section.events.map((event) => {
+            switch (event.kind) {
+              case 'topic':
+                return <TopicGroup key={event.key} event={event} itemName={itemName} users={users} />;
+              case 'poll':
+                return <PollCard key={event.key} entry={event.entry} users={users} />;
+              case 'undo':
+                return <UndoNote key={event.key} entry={event.entry} users={users} />;
+            }
+          })}
         </ol>
       )}
 
