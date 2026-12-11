@@ -142,36 +142,23 @@ test.describe('Full-height page scrolling', () => {
       return root.scrollHeight > root.clientHeight || document.body.scrollHeight > document.body.clientHeight;
     });
 
-  test('the shell pins overflow so the document can never scroll', async ({ page }) => {
+  test('nothing that spills out of a page can make the document scroll', async ({ page }) => {
     await page.goto('/auth/logout');
     await page.waitForURL('/');
-    await page.setViewportSize({ width: 600, height: 400 });
     await expect(page.getByText('Welcome to TCQ')).toBeVisible();
 
-    // Previously <html> set only `overflow-x: hidden`, leaving overflow-y at
-    // `visible` — which the spec then computes to `auto`, making the document
-    // a scroll container and letting any spill become a second scrollbar.
-    // All three levels must now be pinned on both axes. #root uses `clip`
-    // rather than `hidden` so that it isn't a scroll container at all (#61):
-    // `hidden` still permits programmatic scrolling, e.g. by `scrollIntoView`.
-    const overflow = await page.evaluate(() => {
-      const read = (el: Element) => {
-        const s = getComputedStyle(el);
-        return `${s.overflowX}/${s.overflowY}`;
-      };
-      return {
-        html: read(document.documentElement),
-        body: read(document.body),
-        root: read(document.getElementById('root')!),
-      };
+    // Put something far outside the page, and have scripts scroll to it, which
+    // CSS that only hides a scrollbar still allows.
+    const scrolled = await page.evaluate(() => {
+      const root = document.getElementById('root')!;
+      const spill = document.createElement('div');
+      spill.style.cssText = 'position: absolute; top: 5000px; left: 5000px; width: 10px; height: 10px';
+      root.append(spill);
+      spill.scrollIntoView();
+      window.scrollTo(5000, 5000);
+      return [root, document.body, document.documentElement].flatMap((el) => [el.scrollLeft, el.scrollTop]);
     });
-    expect(overflow).toEqual({ html: 'hidden/hidden', body: 'hidden/hidden', root: 'clip/clip' });
-
-    // #root must also be the containing block for absolutely positioned
-    // descendants; otherwise they escape its clipping and can still give the
-    // document scrollable overflow.
-    expect(await page.evaluate(() => getComputedStyle(document.getElementById('root')!).position)).toBe('relative');
-
+    expect(scrolled).toEqual([0, 0, 0, 0, 0, 0]);
     expect(await documentScrolls(page)).toBe(false);
   });
 
