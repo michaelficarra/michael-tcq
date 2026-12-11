@@ -985,7 +985,7 @@ describe('Meeting REST routes', () => {
 
     it.each([
       ['disallowed', 400, 'Only public HTTP or HTTPS addresses on the standard ports can be imported'],
-      ['too-large', 413, 'Document is too large (limit: 1 MB)'],
+      ['too-large', 413, 'Document is too large (limit: 128 KB)'],
       ['timeout', 502, 'Failed to fetch URL: the request timed out'],
       ['bad-status', 502, 'Failed to fetch URL: the server responded with status 500'],
     ] as const)('reports a %s failure as %d', async (reason, status, error) => {
@@ -1004,6 +1004,16 @@ describe('Meeting REST routes', () => {
 
       expect(res.status).toBe(status);
       expect(await res.json()).toEqual({ error });
+    });
+
+    it('refuses a document that the parser fails on', async () => {
+      fetchResult = async () => '>'.repeat(20_000);
+      const meeting = manager.create([TEST_USER]);
+
+      const res = await importUrl(meeting.id);
+
+      expect(res.status).toBe(422);
+      expect(await res.json()).toEqual({ error: 'The document could not be read as an agenda' });
     });
 
     it('names an item whose title is too long', async () => {

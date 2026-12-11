@@ -291,7 +291,7 @@ The server fetches the document and parses its numbered list items and markdown 
 
 While the agenda has a session, the URL form also offers a **Slot into sessions with available capacity** checkbox. When it is ticked, each imported item, in source order, is inserted into the first existing session whose run still has enough remaining capacity, without reordering any existing agenda entries; items that fit no session are added at the end.
 
-The server only fetches public HTTP or HTTPS addresses on the standard ports. An address that is, or resolves to, a loopback, private-network, link-local, or other non-public address is refused, as is a redirect to one. Documents larger than 1 MB, or that take longer than 10 seconds to fetch, are refused too.
+The server only fetches public HTTP or HTTPS addresses on the standard ports. An address that is, or resolves to, a loopback, private-network, link-local, or other non-public address is refused, as is a redirect to one. Documents larger than 128 KB, or that take longer than 10 seconds to fetch or to parse, are refused too.
 
 #### Markdown parsing rules
 

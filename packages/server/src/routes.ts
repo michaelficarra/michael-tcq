@@ -20,7 +20,7 @@ import { DEFAULT_AUTOCOMPLETE_LIMIT } from './githubDirectory.js';
 import { resolvePremiumUsers } from './premiumDirectory.js';
 import { mockUserFromLogin } from './mockUser.js';
 import { getActiveConnectionCount, emitFullState, broadcastPremiumChange } from './socket.js';
-import { parseAgendaMarkdown } from './parseAgenda.js';
+import { AgendaParseError, parseAgendaInWorker } from './agendaParser.js';
 import { loadAgendaJson } from './parseAgendaImport.js';
 import {
   applyImportedAgendaEntries,
@@ -29,6 +29,7 @@ import {
   importLimitError,
   resolveImportedPresenters,
 } from './importAgendaEntries.js';
+import type { ParsedAgendaItem } from './parseAgenda.js';
 import type { ParsedAgendaImportEntry } from './parseAgendaImport.js';
 import { applyUrlImport } from './slotImportedItems.js';
 import { toSessionUser, toClientUser, type SessionUser } from './session.js';
@@ -39,8 +40,8 @@ import type { AppSettingsManager } from './appSettingsManager.js';
 import { RateLimiter, RATE_LIMITS, allowUserRequest } from './rateLimit.js';
 import { fetchPublicText, PublicFetchError, type PublicFetchFailure } from './publicFetch.js';
 
-/** The largest agenda document fetched for a URL import. */
-const MAX_IMPORT_DOCUMENT_BYTES = 1024 * 1024;
+/** The largest agenda document fetched for a URL import. TC39's are up to 17 KB. */
+const MAX_IMPORT_DOCUMENT_BYTES = 128 * 1024;
 
 /** How long a URL import's fetch may take, redirects included. */
 const IMPORT_FETCH_TIMEOUT_MS = 10_000;
@@ -65,7 +66,7 @@ function importFetchErrorMessage(err: PublicFetchError): string {
     case 'disallowed':
       return err.message;
     case 'too-large':
-      return `Document is too large (limit: ${MAX_IMPORT_DOCUMENT_BYTES / 1024 / 1024} MB)`;
+      return `Document is too large (limit: ${MAX_IMPORT_DOCUMENT_BYTES / 1024} KB)`;
     default:
       return `Failed to fetch URL: ${err.message}`;
   }
@@ -431,8 +432,14 @@ export function createMeetingRoutes(
       return;
     }
 
-    // Parse agenda items from the markdown
-    const items = parseAgendaMarkdown(markdown);
+    let items: ParsedAgendaItem[];
+    try {
+      items = await parseAgendaInWorker(markdown);
+    } catch (err) {
+      if (!(err instanceof AgendaParseError)) throw err;
+      res.status(422).json({ error: err.message });
+      return;
+    }
     if (items.length === 0) {
       res.status(422).json({ error: 'No agenda items found in the document' });
       return;
