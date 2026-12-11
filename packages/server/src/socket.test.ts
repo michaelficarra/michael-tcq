@@ -1248,20 +1248,6 @@ describe('Socket.IO integration', () => {
       expect(entry.eom).toBe(true);
     });
 
-    it("refuses an entry on someone else's behalf, which is what queue:restore is for", async () => {
-      const chair = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
-      const meeting = createRunningMeeting([chair]);
-      const client = await joinMeeting(meeting.id);
-
-      const ack = await new Promise<AdvanceResponse>((resolve) =>
-        // Cast past the payload type, which has no room for `asUsername`.
-        client.emit('queue:add', { type: 'topic', topic: 'Theirs', asUsername: 'someone' } as never, resolve),
-      );
-
-      expect(ack).toEqual({ ok: false, error: expect.stringMatching(/restore queue/i) });
-      expect(meeting.queue.orderedIds).toHaveLength(0);
-    });
-
     it('inserts entries in priority order', async () => {
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
       const meeting = createRunningMeeting([owner]);
@@ -1317,12 +1303,16 @@ describe('Socket.IO integration', () => {
 
       // Pretend the client captured a stale speakerId (topic moved on before
       // the reply was processed) — the server should say so, and nothing
-      // should be added to the queue.
+      // should be added to the queue. The page has already been sent what
+      // changed the topic, so it isn't sent the meeting again.
+      const received: string[] = [];
+      client.onAny((event: string) => received.push(event));
       const errorPromise = waitForEvent<string>(client, 'error');
       client.emit('queue:add', { type: 'reply', topic: 'Stale reply', currentTopicSpeakerId: 'some-other-id' });
 
       expect(await errorPromise).toMatch(/topic has changed/i);
       expect(ctx.meetingManager.get(meetingId)!.queue.orderedIds).toHaveLength(0);
+      expect(received).not.toContain('state');
     });
 
     it('rejects a reply that omits the precondition entirely', async () => {
@@ -2375,19 +2365,20 @@ describe('Socket.IO integration', () => {
       expect(state.current.speaker).toBeUndefined();
     });
 
-    it('turns down an advance that another beat, sending the meeting rather than a reason', async () => {
+    it('turns down an advance that another beat without a reason, as the page has been sent the other', async () => {
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
       const meeting = ctx.meetingManager.create([owner]);
       ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Only entry', owner);
 
       const client = await joinMeeting(meeting.id);
-      const sent = waitForEvent<MeetingState>(client, 'state');
+      const received: string[] = [];
+      client.onAny((event: string) => received.push(event));
 
       // Send queue:next with a wrong currentSpeakerEntryId (simulates someone having already advanced)
       const response = await client.emitWithAck('queue:next', { currentSpeakerEntryId: 'stale-id' });
 
       expect(response).toEqual({ ok: false });
-      await sent;
+      expect(received).not.toContain('state');
 
       // Queue should not have advanced
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(1);
@@ -4218,29 +4209,6 @@ describe('Socket.IO integration', () => {
       expect(response.error).toMatch(/no more agenda items/i);
     });
 
-    it('rejects conflicting advance when currentAgendaItemId does not match', async () => {
-      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
-      const meeting = ctx.meetingManager.create([owner]);
-      ctx.meetingManager.addAgendaItem(meeting.id, 'First', [owner]);
-      ctx.meetingManager.addAgendaItem(meeting.id, 'Second', [owner]);
-
-      const client = await joinMeeting(meeting.id);
-
-      // Start meeting (advances to first item, so currentAgendaItemId changes)
-      let statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('meeting:nextAgendaItem', { currentAgendaItemId: null }, () => {});
-      await statePromise;
-
-      // Try to advance again with null (the pre-start value) — should be rejected
-      // because another advancement already happened
-      statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('meeting:nextAgendaItem', { currentAgendaItemId: null }, () => {});
-      const state = await statePromise;
-
-      // Should still be on the first item (rejected, but got current state back)
-      expect(state.agenda.find((i) => i.id === state.current.agendaItemId)?.name).toBe('First');
-    });
-
     it('accepts advancement after unrelated mutations (queue add)', async () => {
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
       const meeting = ctx.meetingManager.create([owner]);
@@ -4302,6 +4270,8 @@ describe('Socket.IO integration', () => {
       ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
 
       // Chair B tries to start with the stale precondition (null)
+      const received: string[] = [];
+      client.onAny((event: string) => received.push(event));
       const ackPromise = new Promise<any>((resolve) => {
         client.emit('meeting:nextAgendaItem', { currentAgendaItemId: staleItemId }, resolve);
       });
@@ -4309,6 +4279,7 @@ describe('Socket.IO integration', () => {
 
       expect(response.ok).toBe(false);
       expect(response.error).toMatch(/another chair/i);
+      expect(received).not.toContain('state');
       // Should still be on First (Chair A's advance), not skipped to Second
       const updated = ctx.meetingManager.get(meeting.id)!;
       expect(updated.agenda.find((i) => i.id === updated.current.agendaItemId)?.name).toBe('First');
@@ -5924,8 +5895,7 @@ describe('Socket.IO integration', () => {
       expect(ctx.meetingManager.get(meeting.id)!.pollRequests).toBeUndefined();
 
       // --- agenda:deleted (item) ---
-      // Add a third item then delete it so we exercise the
-      // `currentCleared: false` branch (deleting a non-current item).
+      // Add a third item then delete it, as the current item can't be.
       await runStep('agenda:added (item 3)', driver, surrogate, meeting.id, () => {
         driver.emit('agenda:add', { name: 'Third', presenters: [{ handle: 'testuser' }] });
       });

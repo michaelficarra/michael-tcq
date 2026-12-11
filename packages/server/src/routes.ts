@@ -345,19 +345,6 @@ export function createMeetingRoutes(
     res.status(201).json(decorateMeetingForClient(meeting, appSettings, user));
   });
 
-  // Get a meeting's current state by ID, as the caller would see it on
-  // joining: without other people's poll requests. Soft-deleted meetings
-  // respond 404, identical to a never-existed id — non-admin callers should
-  // never be able to tell the difference.
-  router.get('/meetings/:id', (req, res) => {
-    const meeting = meetingManager.get(req.params.id);
-    if (!meeting || meeting.deletedAt !== undefined) {
-      res.status(404).json({ error: 'Meeting not found' });
-      return;
-    }
-    res.json(decorateMeetingForClient(meeting, appSettings, req.session.user));
-  });
-
   // List the meetings the current user is associated with — surfaced on the
   // home page so a returning user can see, and link straight back into,
   // meetings they've previously taken part in. A meeting matches when the

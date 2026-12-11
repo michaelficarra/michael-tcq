@@ -118,7 +118,6 @@ const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingD
     return {
       ...meeting,
       agenda: meeting.agenda.filter((e) => e.id !== delta.id),
-      current: delta.currentCleared ? { ...meeting.current, agendaItemId: undefined } : meeting.current,
     };
   },
 
@@ -241,12 +240,8 @@ const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingD
   },
 
   'agenda:advanced'(meeting, delta) {
-    const agenda = delta.agendaUpdates
-      ? meeting.agenda.map((e) => {
-          const update = delta.agendaUpdates?.[e.id];
-          return update ? ({ ...e, ...update } as typeof e) : e;
-        })
-      : meeting.agenda;
+    const { finished } = delta;
+    const agenda = finished ? meeting.agenda.map((e) => (e.id === finished.id ? finished : e)) : meeting.agenda;
     // Pending poll requests are temperature checks on the outgoing
     // item, so advancing the agenda discards them (the server does the
     // same in `nextAgendaItem`).

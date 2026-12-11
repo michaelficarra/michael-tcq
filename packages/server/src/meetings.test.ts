@@ -280,44 +280,6 @@ describe('MeetingManager', () => {
     });
   });
 
-  it('restore backfills current.startedAt from the meeting-started log entry', async () => {
-    const store = new InMemoryStore();
-    const testUserKey = userKey(testUser);
-    const startedAt = '2026-04-01T10:00:00.000Z';
-
-    // Persist a meeting that pre-dates the `startedAt` field (so it
-    // is missing on `current`) but that has a meeting-started log
-    // entry from when it was first advanced.
-    await store.save({
-      id: 'legacy-meeting',
-      title: 'legacy-meeting',
-      createdAt: '2026-04-01T09:00:00.000Z',
-      participantIds: [],
-      users: { [testUserKey]: testUser },
-      chairIds: [testUserKey],
-      agenda: [],
-      queue: { entries: {}, orderedIds: [], closed: false },
-      current: { topicSpeakers: [] }, // no startedAt
-      operational: {
-        lastConnectionTime: new Date().toISOString(),
-        lastActivityTime: new Date().toISOString(),
-        maxConcurrent: 0,
-        version: 1,
-      },
-    });
-    await store.appendLog('legacy-meeting', {
-      id: 'log-1',
-      type: 'meeting-started',
-      timestamp: startedAt,
-      chairId: testUserKey,
-    });
-
-    const mgr = new MeetingManager(store);
-    await mgr.restore();
-
-    expect(mgr.get('legacy-meeting')?.current.startedAt).toBe(startedAt);
-  });
-
   it('restore leaves startedAt undefined for meetings that never started', async () => {
     const store = new InMemoryStore();
     const testUserKey = userKey(testUser);

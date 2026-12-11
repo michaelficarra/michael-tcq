@@ -12,7 +12,7 @@
 import { useState, useEffect, useMemo, useCallback, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import { canonicalMeetingId, userKey, MEETING_NOT_FOUND_ERROR, QUEUE_ENTRY_LABELS } from '@tcq/shared';
-import { MeetingProvider, useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
+import { MeetingProvider, useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { SocketContext, useSocket } from '../contexts/SocketContext.js';
 import { useAuth } from '../contexts/AuthContext.js';
 import { useToast } from '../contexts/ToastContext.js';
@@ -68,18 +68,9 @@ function MeetingPageInner() {
 
   const [presentationMode, setPresentationMode] = useState(false);
   const { meeting, connected, activeConnections, error, outdated } = useMeetingState();
-  const dispatch = useMeetingDispatch();
   const { showToast } = useToast();
   const { user } = useAuth();
   const socket = useSocket();
-
-  // Push the authenticated user from AuthContext into MeetingContext
-  // so that components like useIsChair() can check permissions.
-  useEffect(() => {
-    if (user) {
-      dispatch({ type: 'setUser', user });
-    }
-  }, [user, dispatch]);
 
   // --- Presentation mode ---
   // Hides the nav bar and controls, and enters browser fullscreen.

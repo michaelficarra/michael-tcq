@@ -1,7 +1,8 @@
 /**
  * The public lookup behind the sign-in page. Someone who follows a meeting's
  * link while signed out is shown which meeting it leads to, and whether it is
- * live, before they sign in.
+ * live, before they sign in. The home page's Join form uses it too, to check
+ * that a meeting exists before going to it.
  */
 
 import type { RequestHandler } from 'express';

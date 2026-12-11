@@ -1,10 +1,10 @@
 /**
  * Hooks for the chair's advancing controls. `useAdvanceAction` provides the
  * Next Speaker action. If another chair advanced first, the server turns it
- * down and sends the meeting as it now is, which shows the chair what
- * happened, and they can click again. If it refuses it for another reason, the
- * reason is shown in a toast. `useAgendaStepHold` says when to hold the button
- * that opens the agenda step's dialog.
+ * down, and the page, which has already been sent that advance, shows the
+ * chair what happened, so they can click again. If it refuses it for another
+ * reason, the reason is shown in a toast. `useAgendaStepHold` says when to
+ * hold the button that opens the agenda step's dialog.
  *
  * Each control is held for a moment (see `useActionPause`) after the floor
  * changes in a way the chair may not have seen yet, so that a press already on

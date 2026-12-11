@@ -199,77 +199,20 @@ describe('Meeting REST routes', () => {
     });
   });
 
-  describe('GET /api/meetings/:id', () => {
-    it('returns an existing meeting', async () => {
-      // Create a meeting first
-      const createRes = await fetch(`${baseUrl}/api/meetings`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chairs: [{ handle: 'testuser' }] }),
-      });
-      const created = await createRes.json();
+  // Someone may type an ID that they were read out, or a phone may capitalise
+  // it, and one that is all capitals makes a smaller QR code.
+  it('finds a meeting by its ID in any letter case', async () => {
+    const meeting = manager.create([TEST_USER]);
+    const id = meeting.id.toUpperCase();
+    expect((await fetch(`${baseUrl}/api/meetings/${id}/log`)).status).toBe(200);
 
-      // Fetch it
-      const res = await fetch(`${baseUrl}/api/meetings/${created.id}`);
-      expect(res.status).toBe(200);
-
-      const body = await res.json();
-      expect(body.id).toBe(created.id);
+    const imported = await fetch(`${baseUrl}/api/meetings/${id}/import-agenda-file`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source: JSON.stringify([{ type: 'topic', name: 'Imported' }]) }),
     });
-
-    // Someone may type an ID that they were read out, or a phone may capitalise
-    // it, and one that is all capitals makes a smaller QR code.
-    it('finds a meeting by its ID in any letter case, as every other route does', async () => {
-      const meeting = manager.create([TEST_USER]);
-      const id = meeting.id.toUpperCase();
-      expect(await (await fetch(`${baseUrl}/api/meetings/${id}`)).json()).toMatchObject({ id: meeting.id });
-      expect((await fetch(`${baseUrl}/api/meetings/${id}/log`)).status).toBe(200);
-
-      const imported = await fetch(`${baseUrl}/api/meetings/${id}/import-agenda-file`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ source: JSON.stringify([{ type: 'topic', name: 'Imported' }]) }),
-      });
-      expect(imported.status).toBe(200);
-      expect(meeting.agenda).toHaveLength(1);
-    });
-
-    it('gives a participant their own poll request, but nobody else’s', async () => {
-      const asker = githubUser({ id: 2, login: 'asker', name: 'Asker', organisation: '' });
-      const meeting = manager.create([asker]);
-      const request = (user: User, topic: string) => {
-        const options = ['Yes', 'No'].map((label) => ({ emoji: '👍', label }));
-        expect(manager.requestPoll(meeting.id, options, user, topic, false)).not.toBeNull();
-      };
-      const topics = async () => {
-        const body = await (await fetch(`${baseUrl}/api/meetings/${meeting.id}`)).json();
-        return body.pollRequests?.map((r: { topic: string }) => r.topic);
-      };
-
-      request(asker, 'Not for everyone yet');
-      expect(await topics()).toBeUndefined();
-      request(TEST_USER, 'My own');
-      expect(await topics()).toEqual(['My own']);
-
-      // Chairs see every request.
-      manager.addChair(meeting.id, TEST_USER);
-      expect(await topics()).toEqual(['Not for everyone yet', 'My own']);
-    });
-
-    it('returns 404 for a non-existent meeting', async () => {
-      const res = await fetch(`${baseUrl}/api/meetings/no-such-meeting`);
-      expect(res.status).toBe(404);
-    });
-
-    it('returns 404 for a soft-deleted meeting', async () => {
-      // Soft-deleted meetings are indistinguishable from never-existed
-      // ones to non-admin callers — same 404 status, no leak of the id.
-      const meeting = manager.create([TEST_USER]);
-      await manager.softDelete(meeting.id);
-
-      const res = await fetch(`${baseUrl}/api/meetings/${meeting.id}`);
-      expect(res.status).toBe(404);
-    });
+    expect(imported.status).toBe(200);
+    expect(meeting.agenda).toHaveLength(1);
   });
 
   describe('GET /api/my-meetings', () => {
@@ -657,10 +600,11 @@ describe('Meeting REST routes', () => {
       return res;
     }
 
-    async function getMeeting(meetingId: string) {
-      const res = await fetch(`${baseUrl}/api/meetings/${meetingId}`);
-      expect(res.status).toBe(200);
-      return res.json();
+    // Loosely typed, as the tests read its agenda's entries as items.
+    function getMeeting(meetingId: string): any {
+      const meeting = manager.get(meetingId);
+      expect(meeting).toBeDefined();
+      return meeting;
     }
 
     /** Pull the `User` record stored against an agenda item's first presenter. */
@@ -727,7 +671,7 @@ describe('Meeting REST routes', () => {
       const res = await importAgenda(meetingId, md);
       expect(res.status).toBe(200);
 
-      const meeting = await getMeeting(meetingId);
+      const meeting = getMeeting(meetingId);
       expect(meeting.agenda).toHaveLength(1);
       const presenter = firstPresenter(meeting, 0);
       expect(presenter.avatarUrl).not.toBe('');
@@ -751,7 +695,7 @@ describe('Meeting REST routes', () => {
       const res = await importAgenda(meetingId, md);
       expect(res.status).toBe(200);
 
-      const meeting = await getMeeting(meetingId);
+      const meeting = getMeeting(meetingId);
       const presenter = firstPresenter(meeting, 0);
       expect(presenter.avatarUrl).not.toBe('');
       expect(presenter.handle).toBe('phlpchm');
@@ -776,7 +720,7 @@ describe('Meeting REST routes', () => {
       const res = await importAgenda(meetingId, md);
       expect(res.status).toBe(200);
 
-      const meeting = await getMeeting(meetingId);
+      const meeting = getMeeting(meetingId);
       const presenter = firstPresenter(meeting, 0);
       expect(presenter.avatarUrl).not.toBe('');
       expect(presenter.handle).toBe('SaminaHusein');
@@ -796,7 +740,7 @@ describe('Meeting REST routes', () => {
       const res = await importAgenda(meetingId, md);
       expect(res.status).toBe(200);
 
-      const meeting = await getMeeting(meetingId);
+      const meeting = getMeeting(meetingId);
       const presenter = firstPresenter(meeting, 0);
       expect(presenter.avatarUrl).toBe('');
       expect(presenter.handle).toBe('Q9zzzqq Unknown');
@@ -818,7 +762,7 @@ describe('Meeting REST routes', () => {
       const res = await importAgenda(meetingId, md);
       expect(res.status).toBe(200);
 
-      const meeting = await getMeeting(meetingId);
+      const meeting = getMeeting(meetingId);
       const presenter = firstPresenter(meeting, 0);
       expect(presenter.avatarUrl).toBe('');
       expect(presenter.handle).toBe('Daniel');
@@ -861,7 +805,7 @@ describe('Meeting REST routes', () => {
         });
         expect(res.status).toBe(200);
 
-        const stored = await (await fetch(`${googleBaseUrl}/api/meetings/${meeting.id}`)).json();
+        const stored = manager.get(meeting.id)!;
         // Tier-1 local match via Google's directory → the real Google member.
         const local = firstPresenter(stored, 0);
         expect(local.provider).toBe('google');
@@ -887,7 +831,7 @@ describe('Meeting REST routes', () => {
       const res = await importAgenda(meetingId, md);
       expect(res.status).toBe(200);
 
-      const meeting = await getMeeting(meetingId);
+      const meeting = getMeeting(meetingId);
       expect(meeting.agenda).toHaveLength(1);
       expect(meeting.agenda[0].presenterIds).toEqual([]);
       expect(meeting.agenda[0].durationMs).toBe(15 * MS_PER_MINUTE);
@@ -906,7 +850,7 @@ describe('Meeting REST routes', () => {
       const res = await importAgenda(meetingId, md);
       expect(res.status).toBe(200);
 
-      const meeting = await getMeeting(meetingId);
+      const meeting = getMeeting(meetingId);
       const item = meeting.agenda[0];
       expect(item.presenterIds).toHaveLength(2);
 
@@ -933,7 +877,7 @@ describe('Meeting REST routes', () => {
       const res = await importAgenda(meetingId, md);
       expect(res.status).toBe(200);
 
-      const meeting = await getMeeting(meetingId);
+      const meeting = getMeeting(meetingId);
       const item = meeting.agenda[0];
       expect(item.presenterIds).toHaveLength(2);
       const logins = item.presenterIds.map((k: string) => meeting.users[k].handle).sort();
@@ -954,7 +898,7 @@ describe('Meeting REST routes', () => {
       const res = await importAgenda(meetingId, md);
       expect(res.status).toBe(200);
 
-      const meeting = await getMeeting(meetingId);
+      const meeting = getMeeting(meetingId);
       expect(meeting.agenda).toHaveLength(2);
       const firstKey = meeting.agenda[0].presenterIds[0];
       const secondKey = meeting.agenda[1].presenterIds[0];
@@ -979,7 +923,7 @@ describe('Meeting REST routes', () => {
       const res = await importAgenda(meetingId, md, { slotIntoSessions: true });
       expect(res.status).toBe(200);
 
-      const meeting = await getMeeting(meetingId);
+      const meeting = getMeeting(meetingId);
       expect(meeting.agenda.map((entry: { kind: string; name: string }) => `${entry.kind}:${entry.name}`)).toEqual([
         'session:Morning',
         'item:Existing',
@@ -1139,10 +1083,11 @@ describe('Meeting REST routes', () => {
       }
     }
 
-    async function getMeeting(meetingId: string) {
-      const res = await fetch(`${baseUrl}/api/meetings/${meetingId}`);
-      expect(res.status).toBe(200);
-      return res.json();
+    // Loosely typed, as the tests read its agenda's entries as items.
+    function getMeeting(meetingId: string): any {
+      const meeting = manager.get(meetingId);
+      expect(meeting).toBeDefined();
+      return meeting;
     }
 
     function firstPresenter(
@@ -1261,7 +1206,7 @@ describe('Meeting REST routes', () => {
       const body = await res.json();
       expect(body).toEqual({ imported: 2, sessions: 1 });
 
-      const meeting = await getMeeting(meetingId);
+      const meeting = getMeeting(meetingId);
       expect(meeting.agenda).toHaveLength(3);
       expect(meeting.agenda[0].kind).toBe('session');
       expect(meeting.agenda[0].name).toBe('Morning');
@@ -1281,7 +1226,7 @@ describe('Meeting REST routes', () => {
       );
       expect(res.status).toBe(200);
 
-      const meeting = await getMeeting(meetingId);
+      const meeting = getMeeting(meetingId);
       expect(meeting.agenda.map((entry: { kind: string; name: string }) => `${entry.kind}:${entry.name}`)).toEqual([
         'session:Block A',
         'item:First',
@@ -1334,7 +1279,7 @@ describe('Meeting REST routes', () => {
       );
       expect(res.status).toBe(200);
 
-      const meeting = await getMeeting(meetingId);
+      const meeting = getMeeting(meetingId);
       expect(meeting.agenda).toHaveLength(2);
       expect(meeting.agenda[0].name).toBe('Existing item');
       expect(meeting.agenda[1].name).toBe('Imported');
@@ -1353,7 +1298,7 @@ describe('Meeting REST routes', () => {
       );
       expect(res.status).toBe(200);
 
-      const meeting = await getMeeting(meetingId);
+      const meeting = getMeeting(meetingId);
       expect(meeting.agenda.map((entry: AgendaItem) => entry.durationMs)).toEqual(realisedMs);
     });
 
@@ -1365,7 +1310,7 @@ describe('Meeting REST routes', () => {
       );
       expect(res.status).toBe(200);
 
-      const meeting = await getMeeting(meetingId);
+      const meeting = getMeeting(meetingId);
       expect(meeting.agenda).toHaveLength(1);
       const presenter = firstPresenter(meeting, 0);
       expect(presenter.avatarUrl).not.toBe('');
@@ -1387,7 +1332,7 @@ describe('Meeting REST routes', () => {
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ imported: 2, sessions: 2 });
 
-      const meeting = await getMeeting(meetingId);
+      const meeting = getMeeting(meetingId);
       expect(meeting.agenda.map((entry: { kind: string; name: string }) => `${entry.kind}:${entry.name}`)).toEqual([
         'session:Morning',
         'item:Welcome',
@@ -1801,9 +1746,8 @@ describe('Meeting REST routes — import in OAuth mode', () => {
     expect(directoryCalls.some((u) => u.includes('/orgs/tc39/public_members'))).toBe(true);
     expect(directoryCalls.some((u) => u === 'https://api.github.com/graphql')).toBe(true);
 
-    const meetingRes = await fetch(`${baseUrl}/api/meetings/${meeting.id}`);
-    const updated = await meetingRes.json();
-    const presenterKey = updated.agenda[0].presenterIds[0];
+    const updated = manager.get(meeting.id)!;
+    const presenterKey = (updated.agenda[0] as AgendaItem).presenterIds[0];
     const presenter = updated.users[presenterKey];
     expect(presenter.avatarUrl).not.toBe('');
     expect(presenter.handle).toBe('littledan');

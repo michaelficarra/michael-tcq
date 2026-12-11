@@ -70,7 +70,6 @@ export function PreferencesModal() {
     notificationPrefs,
     setNotificationPrefs,
     focusSection,
-    clearFocusSection,
   } = usePreferences();
 
   const supported = notificationsSupported();
@@ -79,8 +78,8 @@ export function PreferencesModal() {
   const savedTopicsSectionRef = useRef<HTMLElement | null>(null);
 
   // When opened with a focusSection (e.g. from the saved-topics
-  // dropdown), scroll that section into view once and then clear the
-  // flag so a later re-render doesn't re-scroll.
+  // dropdown), scroll that section into view. Both stay the same until the
+  // dialog closes, so this happens once for each opening.
   useEffect(() => {
     if (!showPreferences || focusSection == null) return;
     if (focusSection === 'saved-topics') {
@@ -89,8 +88,7 @@ export function PreferencesModal() {
         behavior: prefersReducedMotion() ? 'auto' : 'smooth',
       });
     }
-    clearFocusSection();
-  }, [showPreferences, focusSection, clearFocusSection]);
+  }, [showPreferences, focusSection]);
 
   return (
     <Dialog open={showPreferences} onClose={closePreferences} label="Preferences" size="lg" padding="px-6 pt-6 pb-2">

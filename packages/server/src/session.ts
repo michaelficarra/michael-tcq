@@ -7,8 +7,7 @@
  */
 
 import type { RequestHandler } from 'express';
-import type { User, LegacyUser } from '@tcq/shared';
-import { upgradeUser } from '@tcq/shared';
+import type { User } from '@tcq/shared';
 import { isAdmin } from './admin.js';
 import type { AppSettingsManager } from './appSettingsManager.js';
 
@@ -62,24 +61,9 @@ export function isPlainUser(user: User): boolean {
 }
 
 /**
- * Upgrade a session user persisted in the pre-multi-provider shape
- * (`{ ghid, ghUsername, … }`) to the provider-neutral one, in place on
- * read so a returning user is not forced to re-log-in. The `User` portion
- * goes through the shared `upgradeUser`; `isAdmin` is re-derived from the
- * upgraded record (the admin check now keys on `${provider}:${accountId}`).
- */
-function upgradeSessionUser(raw: SessionUser): SessionUser {
-  const { isAdmin: _staleAdmin, ...userPart } = raw;
-  void _staleAdmin;
-  const user = upgradeUser(userPart as unknown as User | LegacyUser);
-  return { ...user, isAdmin: isAdmin(user) };
-}
-
-/**
- * Middleware that brings the session's user up to date with this server: one
- * stored in the pre-multi-provider shape is upgraded, so that a returning
- * user isn't forced to log in again, and whether they are an admin is decided
- * afresh, as a session can outlast a change to `ADMIN_USERNAMES`.
+ * Middleware that brings the session's user up to date with this server:
+ * whether they are an admin is decided afresh, as a session can outlast a
+ * change to `ADMIN_USERNAMES`.
  */
 export const refreshSessionUser: RequestHandler = (req, _res, next) => {
   const user = req.session?.user;
@@ -92,9 +76,7 @@ export const refreshSessionUser: RequestHandler = (req, _res, next) => {
       req.session.accessToken = stored.accessToken;
       delete stored.accessToken;
     }
-    // Legacy session users lack `provider`.
-    if (!('provider' in user)) req.session.user = upgradeSessionUser(user);
-    else user.isAdmin = isAdmin(user);
+    user.isAdmin = isAdmin(user);
   }
   next();
 };

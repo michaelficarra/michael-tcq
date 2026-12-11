@@ -123,11 +123,10 @@ export type AgendaEditedDelta = DeltaEnvelope & {
 };
 
 /**
- * Payload for `agenda:deleted`. `currentCleared` is true when the
- * deleted entry was the meeting's current agenda item — the server
- * clears `current.agendaItemId` in that case and the client must too.
+ * Payload for `agenda:deleted`: the deleted entry, which is never the current
+ * agenda item, as that can't be deleted.
  */
-export type AgendaDeletedDelta = DeltaEnvelope & { id: string; currentCleared: boolean };
+export type AgendaDeletedDelta = DeltaEnvelope & { id: string };
 
 /** Payload for `agenda:reordered` — full new ordering of agenda entry ids. */
 export type AgendaReorderedDelta = DeltaEnvelope & { orderedIds: string[] };
@@ -198,15 +197,15 @@ export type SpeakerAdvancedDelta = DeltaEnvelope & {
 
 /**
  * Payload for `agenda:advanced`. Bundles every field the agenda-advance
- * handler mutates: a fresh `current`, a reset `queue`, and any
- * `agendaUpdates` (the outgoing item gets its exact realised `durationMs`
- * and its conclusion written back). `log:appended` goes alongside this with
- * the accompanying log entries.
+ * handler mutates: a fresh `current`, a reset `queue`, and, as `finished`,
+ * the item it ended, if any, which now has its exact realised `durationMs`
+ * and its conclusion. `log:appended` goes alongside this with the
+ * accompanying log entries.
  */
 export type AgendaAdvancedDelta = DeltaEnvelope & {
   current: CurrentContext;
   queue: MeetingQueueState;
-  agendaUpdates?: Record<string, Partial<AgendaItem>>;
+  finished?: AgendaItem;
   lastAdvancementBy: UserKey;
 };
 
@@ -529,13 +528,6 @@ export const QueueAddPayloadSchema = z.object({
    * types.
    */
   currentTopicSpeakerId: EntityIdSchema.nullable().optional(),
-  /**
-   * Refused whenever present. Restore Queue once sent `queue:add` with an
-   * `asUsername` for each entry, so an entry for someone else is refused
-   * with a message, rather than having the field stripped and the entry
-   * filed under the sender.
-   */
-  asUsername: z.never({ message: 'Entries for someone else can only be added with Restore Queue' }).optional(),
 });
 export type QueueAddPayload = z.infer<typeof QueueAddPayloadSchema>;
 

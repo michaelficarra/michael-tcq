@@ -978,10 +978,7 @@ export function registerSocketHandlers(
         return;
       }
 
-      emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:deleted', {
-        id: parsed.id,
-        currentCleared: false,
-      });
+      emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:deleted', { id: parsed.id });
     });
 
     // --- agenda:reorder ---
@@ -1111,12 +1108,7 @@ export function registerSocketHandlers(
         return;
       }
 
-      // Sessions can't be the current agenda item (only items can), so
-      // `currentCleared` is always false here.
-      emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:deleted', {
-        id: parsed.id,
-        currentCleared: false,
-      });
+      emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:deleted', { id: parsed.id });
     });
 
     // --- queue:add ---
@@ -1163,8 +1155,6 @@ export function registerSocketHandlers(
         const preconditionMismatch =
           parsed.currentTopicSpeakerId === undefined || currentSpeakerId !== claimedSpeakerId;
         if (noActiveTopic || preconditionMismatch) {
-          // Re-broadcast state to the stale client so it reconciles.
-          if (addMeeting) socket.emit('state', decorateMeetingForClient(addMeeting, appSettings, user));
           const message = noActiveTopic
             ? 'No topic is currently active - you can not reply'
             : 'Topic has changed — your reply was not added';
@@ -1530,10 +1520,9 @@ export function registerSocketHandlers(
       const actorId = userKey(user);
       // Precondition check: reject if someone already advanced the speaker.
       // The client sends the CurrentSpeaker id it saw; if it doesn't match
-      // the server's current speaker, the view is stale.
+      // the server's current speaker, the view is stale. Its page has
+      // already been sent the advance that beat it, so needs no reason.
       if (parsed.currentSpeakerEntryId !== (meeting.current.speaker?.id ?? null)) {
-        // Client's view is stale — send current state so it can update
-        socket.emit('state', decorateMeetingForClient(meeting, appSettings, user));
         decline();
         return;
       }
@@ -1788,7 +1777,6 @@ export function registerSocketHandlers(
       const meeting = meetingManager.get(meetingId);
       if (!meeting) return;
       if (parsed.currentAgendaItemId !== (meeting.current.agendaItemId ?? null)) {
-        socket.emit('state', decorateMeetingForClient(meeting, appSettings, user));
         refuse('Another chair already advanced the agenda');
         return;
       }
@@ -1813,10 +1801,7 @@ export function registerSocketHandlers(
       emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:advanced', {
         current: meeting.current,
         queue: meeting.queue,
-        // What advancing changed about the item it ended.
-        agendaUpdates: finished && {
-          [finished.id]: { durationMs: finished.durationMs, conclusion: finished.conclusion },
-        },
+        finished,
         lastAdvancementBy: chairId,
       });
 

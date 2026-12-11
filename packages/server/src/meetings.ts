@@ -28,10 +28,6 @@ import {
   currentAgendaItem,
   nextAgendaItem,
   userKey,
-  isLegacyMeeting,
-  upgradeMeeting,
-  upgradeLog,
-  buildKeyRemap,
   splitEomMarker,
   indexAfterTypeChange,
   queueTypeFits,
@@ -371,9 +367,6 @@ export class MeetingManager {
   /** The logs being read from the store. */
   private logLoads = new Map<string, Promise<void>>();
 
-  /** For meetings restored in an old shape, how to bring their logs' user keys up to date. */
-  private logKeyRemaps = new Map<string, ReturnType<typeof buildKeyRemap>>();
-
   /** Tracks which meetings have unsaved changes. */
   private dirty = new Set<string>();
 
@@ -417,7 +410,7 @@ export class MeetingManager {
   async restore(): Promise<void> {
     const meetings = await this.store.loadAll();
     const now = Date.now();
-    const counts = { restored: 0, expired: 0, migrated: 0 };
+    const counts = { restored: 0, expired: 0 };
     for (const rawMeeting of meetings) {
       try {
         counts[await this.restoreMeeting(rawMeeting, now)]++;
@@ -429,21 +422,16 @@ export class MeetingManager {
     info('meetings_restored', {
       restored: this.meetings.size,
       expiredAtStartup: counts.expired,
-      migratedToProviderKeys: counts.migrated,
     });
   }
 
   /** Restore one meeting, or remove it from the store if it has expired. */
-  private async restoreMeeting(rawMeeting: MeetingState, now: number): Promise<'restored' | 'expired' | 'migrated'> {
-    // Lazy migration: upgrade a meeting persisted in the pre-abstraction
-    // shape (bare-login keys, `{ ghid, ghUsername }` users) to the
-    // provider-prefixed shape (`github:<ghid>`), and mark it dirty so the
-    // next 30 s sync flushes the upgraded form back to the store. The
-    // login→new-key remap (built from the legacy users, which carry ghid)
-    // is reused to re-key the separately-stored log.
-    const wasLegacy = isLegacyMeeting(rawMeeting);
-    const keyRemap = wasLegacy ? buildKeyRemap(rawMeeting.users) : null;
-    const meeting = wasLegacy ? upgradeMeeting(rawMeeting) : rawMeeting;
+  private async restoreMeeting(meeting: MeetingState, now: number): Promise<'restored' | 'expired'> {
+    // The backfills below bring meetings saved by earlier versions up to
+    // date. A meeting is saved again whenever it changes, and expires after
+    // 90 days without changing, so each can go 90 days after it was first
+    // deployed: all of them after 2027-03-31.
+
     // Backfill `operational.lastActivityTime` for meetings persisted
     // before the field existed, from the connection time that used to
     // drive expiry, so their retention deadline carries over unchanged.
@@ -456,16 +444,6 @@ export class MeetingManager {
       return 'expired';
     }
 
-    if (keyRemap) {
-      this.logKeyRemaps.set(meeting.id, keyRemap);
-      this.markDirty(meeting.id);
-    }
-    // Backfill `operational.version` for meetings persisted before
-    // the field existed. Without this, the first `bumpVersion` would
-    // compute `undefined + 1 === NaN` and emit a corrupt version.
-    if (typeof meeting.operational.version !== 'number') {
-      meeting.operational.version = 0;
-    }
     // Convert agenda items persisted with whole-minute `duration`s
     // (before items stored `durationMs`), writing the result back.
     if (upgradeAgendaDurations(meeting)) this.markDirty(meeting.id);
@@ -476,16 +454,6 @@ export class MeetingManager {
       meeting.title = meeting.id;
       this.markDirty(meeting.id);
     }
-    // Backfill `current.startedAt` for meetings persisted before
-    // the field existed. The `meeting-started` log entry's timestamp
-    // is the authoritative record of when the meeting first
-    // advanced, so we use it when present. Meetings that never
-    // started keep `startedAt` undefined — which correctly leaves
-    // them in pre-start UI on next load.
-    if (meeting.current.startedAt === undefined) {
-      const started = (await this.store.loadLog(meeting.id)).find((entry) => entry.type === 'meeting-started');
-      if (started) meeting.current.startedAt = started.timestamp;
-    }
     this.meetings.set(meeting.id, meeting);
     // Rebuild the known-users cache from the persisted participants, so a
     // user referenced in any restored meeting resolves to a real name +
@@ -494,7 +462,7 @@ export class MeetingManager {
     // but never joined a meeting; they re-populate on their next request.
     for (const user of Object.values(meeting.users)) recordUser(user);
 
-    return wasLegacy ? 'migrated' : 'restored';
+    return 'restored';
   }
 
   /**
@@ -594,7 +562,6 @@ export class MeetingManager {
     this.meetings.delete(id);
     this.logs.delete(id);
     this.speakerAdvances.delete(id);
-    this.logKeyRemaps.delete(id);
     this.dirty.delete(id);
     this.fullLogsReported.delete(id);
     // A save that finished after this would put the meeting back.
@@ -735,10 +702,7 @@ export class MeetingManager {
   private async readLog(meetingId: string): Promise<void> {
     const entries = await this.store.loadLog(meetingId);
     if (!this.meetings.has(meetingId)) return;
-    // Log entries are upgraded in memory only. We avoid expanding the store
-    // with a log-rewrite path; re-running on each load is cheap.
-    const keyRemap = this.logKeyRemaps.get(meetingId);
-    this.logs.set(meetingId, newMeetingLog(keyRemap ? upgradeLog(entries, keyRemap) : entries));
+    this.logs.set(meetingId, newMeetingLog(entries));
   }
 
   /** Whether a meeting's log is in memory, so that it can be read and added to. */

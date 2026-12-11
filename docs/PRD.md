@@ -978,7 +978,7 @@ Each signed-in user may perform these actions at most so often, counted over a r
 | Actions in a meeting (adding, editing, reacting, and so on)         | 40 per 10 seconds  | The action is dropped; a single toast per burst, or each refused form, says how long to wait |
 | Looking people up by username or account                            | 250 per hour       | The name is recorded as typed, as for someone without an account                             |
 | Starting a sign-in, per network address                             | 100 per 15 minutes | A plain-text page saying how long to wait                                                    |
-| Opening a meeting's link while signed out, per network address      | 300 per 15 minutes | The login page doesn't name the meeting, but signing in still works                          |
+| Meeting lookups (sign-in page and Join), per network address        | 300 per 15 minutes | Join says how long to wait; the login page doesn't name the meeting, but still works         |
 
 A user may also have at most 20 connections to the server open at once, across all their tabs, windows, and devices; a further connection shows an error asking them to close some, and the page opens the meeting once they have. Admins are exempt.
 

@@ -198,8 +198,8 @@ app.use(errorHandler);
 io.engine.use(sessionMiddleware);
 
 // Bring the session's user up to date on the socket handshake too, before
-// mock auth — otherwise a returning user's WebSocket would carry one that is
-// still in an old shape, or still an admin.
+// mock auth — otherwise a returning user's WebSocket could count them as an
+// admin after they had stopped being one.
 io.engine.use(refreshSessionUser);
 
 // Apply mock auth to socket handshake requests (only effective when no

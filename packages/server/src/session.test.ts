@@ -59,30 +59,6 @@ describe('refreshSessionUser', () => {
     expect(JSON.stringify(refresh(alice))).toBe(before);
   });
 
-  it('upgrades a user stored before there were several providers', () => {
-    const legacy = { ghid: 1, ghUsername: 'alice', name: 'Alice', organisation: '', isAdmin: false };
-    expect(refresh(legacy as unknown as SessionUser)).toMatchObject({
-      provider: 'github',
-      accountId: '1',
-      handle: 'alice',
-      isAdmin: true,
-    });
-  });
-
-  it('moves the access token of a user stored before there were several providers', () => {
-    const legacy = {
-      ghid: 1,
-      ghUsername: 'alice',
-      name: 'Alice',
-      organisation: '',
-      isAdmin: false,
-      accessToken: 'token',
-    };
-    const session = refreshSession(legacy as unknown as SessionUser);
-    expect(session.accessToken).toBe('token');
-    expect(session.user).not.toHaveProperty('accessToken');
-  });
-
   it('does nothing when nobody is signed in', () => {
     expect(refresh(undefined)).toBeUndefined();
   });

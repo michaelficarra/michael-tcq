@@ -207,16 +207,6 @@ export {
   normaliseGithubUsername,
 } from './helpers.js';
 export type { DurationStyle, DurationParts, UserRefIndex } from './helpers.js';
-export {
-  upgradeUser,
-  buildKeyRemap,
-  isLegacyUser,
-  isLegacyKey,
-  isLegacyMeeting,
-  upgradeMeeting,
-  upgradeLog,
-} from './migrate.js';
-export type { LegacyUser } from './migrate.js';
 export { splitEomMarker, isEomMarker, withEomMarker } from './eom.js';
 export {
   applyDelta,

@@ -33,7 +33,6 @@ export function TestMeetingProvider({
     connected,
     activeConnections,
     error: null,
-    lastSeenVersion: meeting?.operational.version ?? null,
     outdated: false,
   };
 

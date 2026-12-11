@@ -17,6 +17,18 @@ const post = (server: SpawnedServer, path: string, body: object) =>
 /** GET `path` from `server`, as the mock user. */
 const get = (server: SpawnedServer, path: string) => fetch(`${server.url}${path}`).then((r) => r.json());
 
+/** Connect to a meeting as the app does, returning the client once it has been sent the meeting. */
+async function openMeeting(server: SpawnedServer, meetingId: string) {
+  const client = ioClient(server.url, {
+    transports: ['websocket'],
+    parser: msgpackParser,
+    auth: { meetingId },
+    reconnection: false,
+  });
+  const meeting = await new Promise<MeetingState>((resolve) => client.once('state', resolve));
+  return { client, meeting };
+}
+
 /** Create a meeting, chaired by the mock user, with an agenda of `names`. */
 async function meetingWith(server: SpawnedServer, names: string[]): Promise<string> {
   const { id } = await post(server, '/api/meetings', { chairs: [{ handle: 'admin' }] });
@@ -54,14 +66,8 @@ describe('stopping the server', () => {
     const server = await spawnServer({ NODE_ENV: 'test' });
     try {
       const id = await meetingWith(server, ['First item', 'Second item']);
-      const client = ioClient(server.url, {
-        transports: ['websocket'],
-        parser: msgpackParser,
-        auth: { meetingId: id },
-        reconnection: false,
-      });
+      const { client } = await openMeeting(server, id);
       try {
-        await new Promise((resolve) => client.once('state', resolve));
         const send = (event: string, payload: object) =>
           new Promise<AdvanceResponse>((resolve) =>
             (client.emit as (...args: unknown[]) => void)(event, payload, resolve),
@@ -74,7 +80,8 @@ describe('stopping the server', () => {
 
       await server.restart();
 
-      const meeting: MeetingState = await get(server, `/api/meetings/${id}`);
+      const { client: after, meeting } = await openMeeting(server, id);
+      after.disconnect();
       expect(meeting.agenda.map((entry) => entry.name)).toEqual(['First item', 'Second item']);
       expect(meeting.current.agendaItemId).toBe(meeting.agenda[0].id);
       expect(Object.values(meeting.queue.entries).map((entry) => entry.topic)).toEqual(['Raised before the restart']);

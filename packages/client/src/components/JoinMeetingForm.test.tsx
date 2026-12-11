@@ -26,10 +26,11 @@ function join() {
 }
 
 describe('JoinMeetingForm', () => {
-  it('goes to a meeting that exists', async () => {
+  it('goes to a meeting that exists, having asked for no more than its preview', async () => {
     mockFetch.mockResolvedValueOnce({ ok: true, status: 200 });
     join();
     expect(await screen.findByText('In the meeting')).toBeInTheDocument();
+    expect(mockFetch).toHaveBeenCalledWith('/api/meetings/calm-wave-fox/preview');
   });
 
   // A phone would otherwise capitalise an ID, or correct its spelling.
@@ -51,6 +52,16 @@ describe('JoinMeetingForm', () => {
     mockFetch.mockResolvedValueOnce({ ok: false, status: 404 });
     join();
     expect(await screen.findByText('Meeting not found')).toBeInTheDocument();
+  });
+
+  it('passes on why the server turned the lookup down', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 429,
+      json: () => Promise.resolve({ error: 'Too many meeting lookups. Try again in 5 minutes.' }),
+    });
+    join();
+    expect(await screen.findByText('Too many meeting lookups. Try again in 5 minutes.')).toBeInTheDocument();
   });
 
   it.each([

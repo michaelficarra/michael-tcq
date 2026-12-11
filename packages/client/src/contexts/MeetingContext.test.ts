@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { renderHook } from '@testing-library/react';
 import {
   asUserKey,
   type MeetingState,
@@ -9,8 +10,11 @@ import {
   type UserKey,
   type PollRequest,
 } from '@tcq/shared';
-import { meetingReducer, type MeetingContextState } from './MeetingContext.js';
+import { MeetingProvider, meetingReducer, useMeetingState, type MeetingContextState } from './MeetingContext.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
+
+const auth = vi.hoisted(() => ({ user: null as unknown }));
+vi.mock('./AuthContext.js', () => ({ useAuth: () => ({ user: auth.user }) }));
 
 /** Create a minimal meeting state for testing. */
 function makeMeeting(overrides?: Partial<MeetingState>): MeetingState {
@@ -24,7 +28,6 @@ function makeState(overrides?: Partial<MeetingContextState>): MeetingContextStat
     connected: false,
     activeConnections: 0,
     error: null,
-    lastSeenVersion: null,
     outdated: false,
     ...overrides,
   };
@@ -54,15 +57,6 @@ describe('meetingReducer', () => {
       const meeting = makeMeeting();
       const result = meetingReducer(state, { type: 'state', meeting });
       expect(result.error).toBeNull();
-    });
-  });
-
-  // -- setUser --
-
-  describe('setUser action', () => {
-    it('sets the user', () => {
-      const result = meetingReducer(makeState(), { type: 'setUser', user: alice });
-      expect(result.user).toBe(alice);
     });
   });
 
@@ -289,8 +283,8 @@ describe('meetingReducer', () => {
       requestedAt: '2026-01-01T00:00:00.000Z',
     });
 
-    it('pollRequested appends a request, merges users, and leaves lastSeenVersion alone', () => {
-      const state = makeState({ meeting: makeMeeting(), lastSeenVersion: 7 });
+    it('pollRequested appends a request, merges users, and leaves the version alone', () => {
+      const state = makeState({ meeting: makeMeeting() });
       const next = meetingReducer(state, {
         type: 'pollRequested',
         event: { request: request('r1', 'github:bob'), users: { 'github:alice': alice } },
@@ -298,13 +292,12 @@ describe('meetingReducer', () => {
       expect(next.meeting?.pollRequests?.map((r) => r.id)).toEqual(['r1']);
       expect(next.meeting?.users['github:alice']).toEqual(alice);
       // Unversioned: only chairs and the requester receive these events.
-      expect(next.lastSeenVersion).toBe(7);
       expect(next.meeting?.operational.version).toBe(state.meeting!.operational.version);
     });
 
     it('pollRequested replaces an earlier request from the same requester', () => {
       const meeting = makeMeeting({ pollRequests: [request('r1', 'github:bob'), request('r2', 'github:carol')] });
-      const next = meetingReducer(makeState({ meeting, lastSeenVersion: 0 }), {
+      const next = meetingReducer(makeState({ meeting }), {
         type: 'pollRequested',
         event: { request: request('r3', 'github:bob') },
       });
@@ -313,12 +306,11 @@ describe('meetingReducer', () => {
 
     it('pollRequestRemoved drops the request and the key once empty', () => {
       const meeting = makeMeeting({ pollRequests: [request('r1', 'github:bob')] });
-      const next = meetingReducer(makeState({ meeting, lastSeenVersion: 3 }), {
+      const next = meetingReducer(makeState({ meeting }), {
         type: 'pollRequestRemoved',
         event: { id: 'r1' },
       });
       expect('pollRequests' in next.meeting!).toBe(false);
-      expect(next.lastSeenVersion).toBe(3);
     });
 
     it('poll:started with requestId consumes that request only', () => {
@@ -331,7 +323,7 @@ describe('meetingReducer', () => {
         multiSelect: true,
         requesterId: 'github:bob' as const,
       };
-      const next = meetingReducer(makeState({ meeting, lastSeenVersion: 0 }), {
+      const next = meetingReducer(makeState({ meeting }), {
         type: 'poll:started',
         delta: { version: 1, poll, requestId: 'r1' },
       });
@@ -348,7 +340,7 @@ describe('meetingReducer', () => {
         startChairId: 'github:alice' as const,
         multiSelect: true,
       };
-      const next = meetingReducer(makeState({ meeting, lastSeenVersion: 0 }), {
+      const next = meetingReducer(makeState({ meeting }), {
         type: 'poll:started',
         delta: { version: 1, poll },
       });
@@ -357,7 +349,7 @@ describe('meetingReducer', () => {
 
     it('agenda:advanced clears pending requests', () => {
       const meeting = makeMeeting({ pollRequests: [request('r1', 'github:bob')] });
-      const next = meetingReducer(makeState({ meeting, lastSeenVersion: 0 }), {
+      const next = meetingReducer(makeState({ meeting }), {
         type: 'agenda:advanced',
         delta: {
           version: 1,
@@ -370,11 +362,30 @@ describe('meetingReducer', () => {
     });
   });
 
+  it('agenda:advanced puts the item it ended in place of the one it had, leaving the rest alone', () => {
+    const first: AgendaItem = { kind: 'item', id: 'a', name: 'First', presenterIds: ['github:alice'] };
+    const second: AgendaItem = { kind: 'item', id: 'b', name: 'Second', presenterIds: ['github:alice'] };
+    const meeting = makeMeeting({ agenda: [first, second], current: { topicSpeakers: [], agendaItemId: 'a' } });
+    const finished: AgendaItem = { ...first, durationMs: 90_000, conclusion: 'Consensus' };
+    const next = meetingReducer(makeState({ meeting }), {
+      type: 'agenda:advanced',
+      delta: {
+        version: 1,
+        current: { topicSpeakers: [], agendaItemId: 'b', startedAt: '2026-01-01T00:00:00.000Z' },
+        queue: { entries: {}, orderedIds: [], closed: false },
+        finished,
+        lastAdvancementBy: 'github:alice',
+      },
+    });
+    expect(next.meeting!.agenda[0]).toEqual(finished);
+    expect(next.meeting!.agenda[1]).toBe(meeting.agenda[1]);
+  });
+
   describe('user records', () => {
     const bob: User = { ...alice, accountId: 'bob', handle: 'bob', name: 'Bob' };
     const meeting = makeMeeting({ users: { 'github:alice': alice, 'github:bob': bob } });
     const usersAfter = (users: Record<string, User>) =>
-      meetingReducer(makeState({ meeting, lastSeenVersion: 0 }), {
+      meetingReducer(makeState({ meeting }), {
         type: 'chairs:updated',
         delta: { version: 1, chairIds: ['github:alice'], users },
       }).meeting!.users;
@@ -395,7 +406,7 @@ describe('meetingReducer', () => {
     // Whoever did something may have been renamed since they were last heard of.
     it('are replaced whatever the delta is about', () => {
       const renamed = { ...alice, name: 'Alice Example' };
-      const next = meetingReducer(makeState({ meeting, lastSeenVersion: 0 }), {
+      const next = meetingReducer(makeState({ meeting }), {
         type: 'speaker:advanced',
         delta: {
           version: 1,
@@ -410,11 +421,19 @@ describe('meetingReducer', () => {
 
     it('lose a field that the newer record leaves out', () => {
       const premium = makeMeeting({ users: { 'github:alice': { ...alice, isPremium: true } } });
-      const next = meetingReducer(makeState({ meeting: premium, lastSeenVersion: 0 }), {
+      const next = meetingReducer(makeState({ meeting: premium }), {
         type: 'chairs:updated',
         delta: { version: 1, chairIds: ['github:alice'], users: { 'github:alice': alice } },
       });
       expect(next.meeting!.users['github:alice']).toEqual(alice);
     });
+  });
+});
+
+describe('MeetingProvider', () => {
+  it('gives the signed-in user alongside the meeting', () => {
+    auth.user = alice;
+    const { result } = renderHook(() => useMeetingState(), { wrapper: MeetingProvider });
+    expect(result.current.user).toBe(alice);
   });
 });

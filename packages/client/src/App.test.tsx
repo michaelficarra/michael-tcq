@@ -357,7 +357,7 @@ describe('HomePage', () => {
     });
 
     // Mock the meeting lookup
-    queueResponse('/api/meetings/bright-pine-lake', { ok: true, json: () => Promise.resolve({}) });
+    queueResponse('/api/meetings/bright-pine-lake/preview', { ok: true, json: () => Promise.resolve({}) });
 
     fireEvent.change(screen.getByLabelText('Meeting link or ID'), {
       target: { value: 'bright-pine-lake' },
@@ -375,7 +375,7 @@ describe('HomePage', () => {
       expect(screen.getByLabelText('Meeting link or ID')).toBeInTheDocument();
     });
 
-    queueResponse('/api/meetings/bright-pine-lake', { ok: true, json: () => Promise.resolve({}) });
+    queueResponse('/api/meetings/bright-pine-lake/preview', { ok: true, json: () => Promise.resolve({}) });
 
     fireEvent.change(screen.getByLabelText('Meeting link or ID'), {
       target: { value: ' https://tcq.example.com/meeting/bright-pine-lake#agenda ' },
@@ -393,7 +393,7 @@ describe('HomePage', () => {
       expect(screen.getByLabelText('Meeting link or ID')).toBeInTheDocument();
     });
 
-    queueResponse('/api/meetings/no-such-meeting', { ok: false, status: 404 });
+    queueResponse('/api/meetings/no-such-meeting/preview', { ok: false, status: 404 });
 
     fireEvent.change(screen.getByLabelText('Meeting link or ID'), {
       target: { value: 'no-such-meeting' },

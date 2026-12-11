@@ -12,6 +12,17 @@ interface JoinMeetingFormProps {
   initialInput?: string;
 }
 
+/**
+ * What to say when a meeting couldn't be looked up: why, if the server turned
+ * the lookup down, as when too many have been made.
+ */
+async function lookupError(res: Response | null): Promise<string> {
+  const fallback = 'Failed to look up the meeting';
+  if (res?.status !== 429) return fallback;
+  const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+  return typeof body?.error === 'string' ? body.error : fallback;
+}
+
 /** The field and button that join the meeting named by a pasted meeting link or a typed meeting ID. */
 export function JoinMeetingForm({ initialInput = '' }: JoinMeetingFormProps) {
   const navigate = useNavigate();
@@ -24,11 +35,13 @@ export function JoinMeetingForm({ initialInput = '' }: JoinMeetingFormProps) {
     const meetingId = meetingIdFromInput(input);
     if (!meetingId) return;
 
-    // Check the meeting exists before navigating
-    const res = await fetch(`/api/meetings/${encodeURIComponent(meetingId)}`).catch(() => null);
+    // Check the meeting exists before navigating. Its preview is all that
+    // says so, and its lookups are limited, so that nobody can guess at
+    // meeting IDs quickly.
+    const res = await fetch(`/api/meetings/${encodeURIComponent(meetingId)}/preview`).catch(() => null);
     if (!res?.ok) {
       // Anything but a 404 says nothing about whether the meeting exists.
-      showToast({ message: res?.status === 404 ? MEETING_NOT_FOUND_ERROR : 'Failed to look up the meeting' });
+      showToast({ message: res?.status === 404 ? MEETING_NOT_FOUND_ERROR : await lookupError(res) });
       return;
     }
 

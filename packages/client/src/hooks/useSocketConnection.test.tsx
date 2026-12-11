@@ -122,7 +122,7 @@ describe('useSocketConnection — delta handling', () => {
       h.deliver('queue:closedChanged', closedDelta(1, true));
     });
 
-    expect(result.current.state.lastSeenVersion).toBe(1);
+    expect(result.current.state.meeting?.operational.version ?? null).toBe(1);
     expect(result.current.state.meeting?.queue.closed).toBe(true);
     // No gap was seen, so no resync should have been requested.
     expect(h.emitted.find((e) => e.event === 'state:resync')).toBeUndefined();
@@ -135,7 +135,7 @@ describe('useSocketConnection — delta handling', () => {
     act(() => {
       h.deliver('state', makeMeeting());
     });
-    expect(result.current.state.lastSeenVersion).toBe(0);
+    expect(result.current.state.meeting?.operational.version ?? null).toBe(0);
     expect(result.current.state.meeting?.queue.closed).toBe(false);
 
     act(() => {
@@ -145,7 +145,7 @@ describe('useSocketConnection — delta handling', () => {
     });
 
     // Reducer should NOT have applied the delta.
-    expect(result.current.state.lastSeenVersion).toBe(0);
+    expect(result.current.state.meeting?.operational.version ?? null).toBe(0);
     expect(result.current.state.meeting?.queue.closed).toBe(false);
     // Hook should have asked for a fresh state.
     const resyncs = h.emitted.filter((e) => e.event === 'state:resync');
@@ -195,7 +195,7 @@ describe('useSocketConnection — delta handling', () => {
       // Bootstrap at v5 — anything <= 5 is now stale.
       h.deliver('state', makeMeeting({ operational: { version: 5 } }));
     });
-    expect(result.current.state.lastSeenVersion).toBe(5);
+    expect(result.current.state.meeting?.operational.version ?? null).toBe(5);
 
     const emittedBefore = h.emitted.length;
     act(() => {
@@ -203,7 +203,7 @@ describe('useSocketConnection — delta handling', () => {
     });
 
     // No state change, no resync — just dropped.
-    expect(result.current.state.lastSeenVersion).toBe(5);
+    expect(result.current.state.meeting?.operational.version ?? null).toBe(5);
     expect(result.current.state.meeting?.queue.closed).toBe(false);
     expect(h.emitted.length).toBe(emittedBefore);
   });
@@ -222,7 +222,7 @@ describe('useSocketConnection — delta handling', () => {
       h.deliver('queue:closedChanged', closedDelta(6, true));
     });
 
-    expect(result.current.state.lastSeenVersion).toBe(6);
+    expect(result.current.state.meeting?.operational.version ?? null).toBe(6);
     expect(result.current.state.meeting?.queue.closed).toBe(true);
     expect(h.emitted.find((e) => e.event === 'state:resync')).toBeUndefined();
   });
@@ -239,7 +239,7 @@ describe('useSocketConnection — delta handling', () => {
     // No state has loaded, so the delta has no version cursor to
     // reconcile against. The hook's `if (lastSeen === null) return;`
     // skips both the dispatch AND the resync emit.
-    expect(result.current.state.lastSeenVersion).toBeNull();
+    expect(result.current.state.meeting?.operational.version ?? null).toBeNull();
     expect(result.current.state.meeting).toBeNull();
     expect(h.emitted.length).toBe(emittedBefore);
   });
@@ -259,7 +259,7 @@ describe('useSocketConnection — delta handling', () => {
       h.deliver('queue:closedChanged', closedDelta(3, true));
     });
 
-    expect(result.current.state.lastSeenVersion).toBe(3);
+    expect(result.current.state.meeting?.operational.version ?? null).toBe(3);
     expect(result.current.state.meeting?.queue.closed).toBe(true);
     expect(h.emitted.find((e) => e.event === 'state:resync')).toBeUndefined();
   });

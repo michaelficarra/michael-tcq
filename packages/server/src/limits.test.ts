@@ -313,14 +313,6 @@ describe('array count limits', () => {
   });
 });
 
-describe('queue:add', () => {
-  it('refuses an asUsername; adding on behalf of others is queue:restore', () => {
-    const parsed = QueueAddPayloadSchema.safeParse({ type: 'topic', topic: 'Mine', asUsername: 'someone' });
-    expect(parsed.success).toBe(false);
-    expect(parsed.error?.issues[0]?.message).toMatch(/restore queue/i);
-  });
-});
-
 describe('utf8ByteLength', () => {
   it.each([
     ['', 0],

@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useReducer, type Dispatch, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useReducer, type Dispatch, type ReactNode } from 'react';
 import type {
   MeetingDeltaAction,
   MeetingState,
@@ -9,6 +9,7 @@ import type {
   User,
 } from '@tcq/shared';
 import { applyDelta, applyPollRequested, applyPollRequestRemoved, userKey } from '@tcq/shared';
+import { useAuth } from './AuthContext.js';
 
 // -- State --
 
@@ -16,7 +17,7 @@ export interface MeetingContextState {
   /** The full meeting state received from the server, or null if not yet loaded. */
   meeting: MeetingState | null;
 
-  /** The currently authenticated user (from mock auth or GitHub OAuth). */
+  /** The signed-in user, from `AuthContext`, or null while there is none. */
   user: User | null;
 
   /** Whether the socket is connected to the server. */
@@ -39,25 +40,20 @@ export interface MeetingContextState {
   error: string | null;
 
   /**
-   * The version of `meeting`: that of the last update applied to it (see
-   * `followMeeting`). `null` before any state has loaded.
-   */
-  lastSeenVersion: number | null;
-
-  /**
    * Whether TCQ has been redeployed since the page was loaded (see
    * `lib/serverRevision`), so the page should be reloaded.
    */
   outdated: boolean;
 }
 
-const initialState: MeetingContextState = {
+/** What `meetingReducer` keeps: everything but the user, which `AuthContext` keeps. */
+export type MeetingReducerState = Omit<MeetingContextState, 'user'>;
+
+const initialState: MeetingReducerState = {
   meeting: null,
-  user: null,
   connected: false,
   activeConnections: 0,
   error: null,
-  lastSeenVersion: null,
   outdated: false,
 };
 
@@ -65,7 +61,6 @@ const initialState: MeetingContextState = {
 
 export type MeetingAction =
   | { type: 'state'; meeting: MeetingState }
-  | { type: 'setUser'; user: User }
   | { type: 'setConnected'; connected: boolean }
   | { type: 'setActiveConnections'; count: number }
   | { type: 'setError'; error: string }
@@ -77,26 +72,19 @@ export type MeetingAction =
    */
   | { type: 'optimisticQueueReorder'; oldIndex: number; newIndex: number; entryType: QueueEntryType }
   // Unversioned, audience-scoped poll-request events (chairs + requester
-  // only — see `PollRequestedEvent`). They don't touch `lastSeenVersion`.
+  // only — see `PollRequestedEvent`).
   | { type: 'pollRequested'; event: PollRequestedEvent }
   | { type: 'pollRequestRemoved'; event: PollRequestRemovedEvent }
   // Changes to the meeting, each named after the event that carries it.
   | MeetingDeltaAction;
 
-export function meetingReducer(state: MeetingContextState, action: MeetingAction): MeetingContextState {
+export function meetingReducer(state: MeetingReducerState, action: MeetingAction): MeetingReducerState {
   switch (action.type) {
     case 'state':
       // Full state replacement from the server — clears any terminal load
-      // error and re-seeds the version cursor from the bootstrap snapshot.
-      // Used for initial join, automatic reconnect, and `state:resync` replies.
-      return {
-        ...state,
-        meeting: action.meeting,
-        lastSeenVersion: action.meeting.operational.version,
-        error: null,
-      };
-    case 'setUser':
-      return { ...state, user: action.user };
+      // error. Used for initial join, automatic reconnect, and
+      // `state:resync` replies.
+      return { ...state, meeting: action.meeting, error: null };
     case 'setConnected':
       return { ...state, connected: action.connected };
     case 'setActiveConnections':
@@ -138,18 +126,14 @@ export function meetingReducer(state: MeetingContextState, action: MeetingAction
     // Every other action is a change to the meeting, named after its event.
     default:
       if (!state.meeting) return state;
-      return {
-        ...state,
-        meeting: applyDelta(state.meeting, action),
-        lastSeenVersion: action.delta.version,
-      };
+      return { ...state, meeting: applyDelta(state.meeting, action) };
   }
 }
 
 // -- Context --
 
 // Exported so that TestMeetingProvider can inject state directly.
-export const MeetingStateContext = createContext<MeetingContextState>(initialState);
+export const MeetingStateContext = createContext<MeetingContextState>({ ...initialState, user: null });
 export const MeetingDispatchContext = createContext<Dispatch<MeetingAction>>(() => {});
 
 /** Read the current meeting state from context. */
@@ -174,12 +158,18 @@ export function useIsChair(): boolean {
   return meeting.chairIds.includes(userKey(user));
 }
 
-/** Provider component that wraps the meeting page. */
+/**
+ * Provider component that wraps the meeting page. It gives the signed-in user
+ * alongside the meeting, so that its consumers, such as `useIsChair`, find
+ * both in one place.
+ */
 export function MeetingProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(meetingReducer, initialState);
+  const { user } = useAuth();
+  const value = useMemo(() => ({ ...state, user }), [state, user]);
 
   return (
-    <MeetingStateContext.Provider value={state}>
+    <MeetingStateContext.Provider value={value}>
       <MeetingDispatchContext.Provider value={dispatch}>{children}</MeetingDispatchContext.Provider>
     </MeetingStateContext.Provider>
   );

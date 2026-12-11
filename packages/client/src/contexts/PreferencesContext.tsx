@@ -123,11 +123,9 @@ interface PreferencesContextValue {
   notificationPrefs: NotificationPrefs;
   setNotificationPrefs: (prefs: NotificationPrefs) => void;
   showPreferences: boolean;
-  /** Section the modal should scroll into view on next open. Cleared by
-   *  the modal once it has consumed the value. */
+  /** Section the modal should scroll into view as it opens. Cleared when it
+   *  closes. */
   focusSection: PreferencesSection | null;
-  /** Mark a section as consumed so subsequent renders don't re-scroll. */
-  clearFocusSection: () => void;
   openPreferences: (focus?: PreferencesSection) => void;
   closePreferences: () => void;
 }
@@ -194,9 +192,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     return watchSystemDark(() => applyTheme(theme));
   }, [theme]);
 
-  // Optional `focus` argument scrolls the modal to a named section on
-  // open. The modal calls `clearFocusSection` once it has handled the
-  // scroll so a re-render doesn't re-trigger the effect.
+  // Optional `focus` argument scrolls the modal to a named section on open.
   const openPreferences = useCallback((focus?: PreferencesSection) => {
     if (focus !== undefined) setFocusSection(focus);
     setShowPreferences(true);
@@ -205,7 +201,6 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     setShowPreferences(false);
     setFocusSection(null);
   }, []);
-  const clearFocusSection = useCallback(() => setFocusSection(null), []);
 
   const value: PreferencesContextValue = {
     shortcutsEnabled,
@@ -218,7 +213,6 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     setNotificationPrefs,
     showPreferences,
     focusSection,
-    clearFocusSection,
     openPreferences,
     closePreferences,
   };
