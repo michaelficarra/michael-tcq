@@ -103,7 +103,7 @@ describe('useKeyboardShortcuts', () => {
     expect(action).not.toHaveBeenCalled();
   });
 
-  it('does not fire non-alwaysActive shortcuts when disabled', () => {
+  it('does not fire when disabled', () => {
     const action = vi.fn();
     const shortcuts: Shortcut[] = [{ key: 'n', description: 'Test', action }];
 
@@ -111,16 +111,6 @@ describe('useKeyboardShortcuts', () => {
 
     pressKey('n');
     expect(action).not.toHaveBeenCalled();
-  });
-
-  it('fires alwaysActive shortcuts even when disabled', () => {
-    const action = vi.fn();
-    const shortcuts: Shortcut[] = [{ key: '?', description: 'Help', action, alwaysActive: true }];
-
-    renderHook(() => useKeyboardShortcuts(shortcuts, false));
-
-    pressKey('?');
-    expect(action).toHaveBeenCalledTimes(1);
   });
 
   // A key can arrive after React has committed new shortcuts to the screen but

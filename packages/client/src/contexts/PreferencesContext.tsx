@@ -123,7 +123,6 @@ interface PreferencesContextValue {
   clearFocusSection: () => void;
   openPreferences: (focus?: PreferencesSection) => void;
   closePreferences: () => void;
-  togglePreferences: () => void;
 }
 
 const PreferencesContext = createContext<PreferencesContextValue | null>(null);
@@ -199,7 +198,6 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     setShowPreferences(false);
     setFocusSection(null);
   }, []);
-  const togglePreferences = useCallback(() => setShowPreferences((v) => !v), []);
   const clearFocusSection = useCallback(() => setFocusSection(null), []);
 
   const value: PreferencesContextValue = {
@@ -216,7 +214,6 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     clearFocusSection,
     openPreferences,
     closePreferences,
-    togglePreferences,
   };
 
   return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;

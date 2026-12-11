@@ -14,9 +14,6 @@ export interface Shortcut {
   description: string;
   /** Callback when the shortcut is triggered. */
   action: () => void;
-  /** If true, this shortcut fires even when shortcuts are globally disabled.
-   *  Used for '?' (to re-open the dialog) and Escape. */
-  alwaysActive?: boolean;
   /** Category label for grouping in the help dialog. */
   category?: string;
   /** If true, this shortcut is only shown to chairs. */
@@ -34,10 +31,12 @@ export interface Shortcut {
  * screen already shows the new ones.
  *
  * @param shortcuts - The list of shortcuts to register.
- * @param enabled - When false, only shortcuts with `alwaysActive` fire.
+ * @param enabled - When false, no shortcut fires.
  */
 export function useKeyboardShortcuts(shortcuts: Shortcut[], enabled: boolean) {
   useLayoutEffect(() => {
+    if (!enabled) return;
+
     function handleKeyDown(e: KeyboardEvent) {
       // A native modal <dialog> (e.g. the Preferences modal) traps focus and
       // owns keyboard interaction — most importantly, Esc is a platform close
@@ -62,9 +61,6 @@ export function useKeyboardShortcuts(shortcuts: Shortcut[], enabled: boolean) {
 
       const shortcut = shortcuts.find((s) => s.key === e.key);
       if (!shortcut) return;
-
-      // When disabled, only fire shortcuts marked as alwaysActive
-      if (!enabled && !shortcut.alwaysActive) return;
 
       // The browser repeats the event for as long as the key is held.
       e.preventDefault();

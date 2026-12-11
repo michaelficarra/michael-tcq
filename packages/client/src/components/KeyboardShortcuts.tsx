@@ -34,7 +34,7 @@ interface KeyboardShortcutsProps {
 }
 
 export function KeyboardShortcuts({ pageShortcuts = NO_PAGE_SHORTCUTS, isChair = false }: KeyboardShortcutsProps) {
-  const { shortcutsEnabled, setShortcutsEnabled, togglePreferences } = usePreferences();
+  const { shortcutsEnabled, setShortcutsEnabled, openPreferences } = usePreferences();
   const [showShortcuts, setShowShortcuts] = useState(false);
 
   const shortcuts = useMemo<Shortcut[]>(
@@ -43,15 +43,15 @@ export function KeyboardShortcuts({ pageShortcuts = NO_PAGE_SHORTCUTS, isChair =
       {
         key: '?',
         description: 'This list',
-        action: () => setShowShortcuts((v) => !v),
+        action: () => setShowShortcuts(true),
         category: 'General',
       },
-      { key: ',', description: 'Preferences', action: () => togglePreferences(), category: 'General' },
+      { key: ',', description: 'Preferences', action: () => openPreferences(), category: 'General' },
       // Esc is handled natively by each modal <dialog> (and the
       // useKeyboardShortcuts `dialog[open]` guard lets the platform own the
       // key), so no explicit Escape shortcut is needed to close dialogs.
     ],
-    [pageShortcuts, togglePreferences],
+    [pageShortcuts, openPreferences],
   );
 
   useKeyboardShortcuts(shortcuts, shortcutsEnabled);
