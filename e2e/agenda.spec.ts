@@ -892,8 +892,7 @@ test.describe('Agenda tab', () => {
 
       await goToAgendaTab(page);
 
-      const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
-      const currentRow = agendaPanel.locator('li.tcq-agenda-current-item');
+      const currentRow = agendaRows(page).filter({ has: page.getByText('Now', { exact: true }) });
       await expect(currentRow).toContainText('Item 6');
       await expect(currentRow).toBeInViewport();
 
