@@ -300,14 +300,14 @@ function countMatches(text: string, pattern: RegExp): number {
 }
 
 /**
- * Whether anything under `root` is more than `MAX_MARKDOWN_DEPTH` levels
- * below it. Visits the tree a level at a time: recursing would exhaust the
- * stack on just the trees this exists to find.
+ * Whether anything under `root` is more than `limit` levels below it. Visits
+ * the tree a level at a time: recursing would exhaust the stack on just the
+ * trees this exists to find.
  */
-function isTooDeep<T>(root: T, childrenOf: (node: T) => readonly T[]): boolean {
+function isTooDeep<T>(root: T, childrenOf: (node: T) => readonly T[], limit = MAX_MARKDOWN_DEPTH): boolean {
   let level: readonly T[] = [root];
   for (let depth = 0; level.length > 0; depth++) {
-    if (depth > MAX_MARKDOWN_DEPTH) return true;
+    if (depth > limit) return true;
     level = level.flatMap(childrenOf);
   }
   return false;
@@ -542,7 +542,11 @@ export type ValidationResult = { ok: true } | { ok: false; reason: string };
  */
 export function validateInlineMarkdown(input: string): ValidationResult {
   return unlessTooCostly(
-    () => checkInlineDocument(parse(input)),
+    () => {
+      const tree = parse(input);
+      checkHtmlNesting(input);
+      return checkInlineDocument(tree);
+    },
     (reason) => ({ ok: false, reason }),
   );
 }
@@ -656,7 +660,11 @@ type BlockContainer = Blockquote | ListItem;
  */
 export function validateBlockMarkdown(input: string): ValidationResult {
   return unlessTooCostly(
-    () => checkBlockDocument(parse(input)),
+    () => {
+      const tree = parse(input);
+      checkHtmlNesting(input);
+      return checkBlockDocument(tree);
+    },
     (reason) => ({ ok: false, reason }),
   );
 }
@@ -1208,10 +1216,14 @@ const renderPipeline = unified()
  * through `stripUnsupportedMarkdown` (or come straight from the
  * validator on the write side) so the tree only contains allow-listed
  * nodes; this function does not re-enforce the allowlist itself.
+ *
+ * Content stored before the limits existed can nest deeply enough that
+ * rendering it would exhaust the stack, so it is shown as written instead.
+ * That applies at twice the depth that the validators allow, as rendering adds
+ * a level or 2 to some constructs, such as a table's body.
  */
 export function parseInlineToHast(input: string): HastRoot {
-  const tree = renderPipeline.parse(input);
-  return renderPipeline.runSync(tree) as HastRoot;
+  return renderTree(input);
 }
 
 /**
@@ -1224,6 +1236,29 @@ export function parseInlineToHast(input: string): HastRoot {
  * to the block renderer.
  */
 export function parseBlockToHast(input: string): HastRoot {
-  const tree = renderPipeline.parse(input);
-  return renderPipeline.runSync(tree) as HastRoot;
+  return renderTree(input);
+}
+
+function renderTree(input: string): HastRoot {
+  const tree = toHast(input);
+  return renderedTooDeep(tree, 2 * MAX_MARKDOWN_DEPTH) ? toHast(literalMarkdown(input)) : tree;
+}
+
+function toHast(input: string): HastRoot {
+  return renderPipeline.runSync(renderPipeline.parse(input)) as HastRoot;
+}
+
+function renderedTooDeep(tree: HastRoot, limit: number): boolean {
+  return isTooDeep<HastRoot | HastRootContent>(tree, (node) => ('children' in node ? node.children : []), limit);
+}
+
+/**
+ * Throw a `CostError` if a document's raw HTML tags nest too deeply once it is
+ * rendered. In the parsed source they don't nest at all: `<b><b>a` is 2 tags
+ * and some text, side by side.
+ */
+function checkHtmlNesting(input: string): void {
+  if (/<[a-z]/i.test(input) && renderedTooDeep(toHast(input), MAX_MARKDOWN_DEPTH)) {
+    throw new CostError(TOO_DEEP_REASON);
+  }
 }

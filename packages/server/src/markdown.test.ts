@@ -545,6 +545,28 @@ describe('nesting limit', () => {
     expect(validateBlockMarkdown(quoted(MAX_MARKDOWN_DEPTH + 1)).ok).toBe(false);
   });
 
+  // Each tag is a node of its own beside the others in the parsed source, and
+  // only the rendered document is nested.
+  it('refuses inline HTML that nests too deeply once rendered', () => {
+    const nested = (depth: number) => `${'<b>'.repeat(depth)}a${'</b>'.repeat(depth)}`;
+    const unclosed = '<i>'.repeat(1000);
+    const tooDeep = { ok: false, reason: expect.stringContaining(`${MAX_MARKDOWN_DEPTH} levels`) };
+    for (const source of [nested(MAX_MARKDOWN_DEPTH), unclosed, `> ${unclosed}`]) {
+      expect(validateInlineMarkdown(sanitiseInlineMarkdown(source)).ok).toBe(false);
+      expect(validateBlockMarkdown(sanitiseBlockMarkdown(source))).toEqual(tooDeep);
+    }
+    // A paragraph and its text are 2 more levels.
+    expect(validateInlineMarkdown(nested(MAX_MARKDOWN_DEPTH - 2))).toEqual({ ok: true });
+    // Tags that close before the next opens don't nest, however many there are.
+    expect(validateInlineMarkdown('<b>a</b> '.repeat(400))).toEqual({ ok: true });
+  });
+
+  it('renders stored inline HTML that nests too deeply as written', () => {
+    const source = '<b>'.repeat(1200) + 'a';
+    expect(treeToString(parseInlineToHast(stripUnsupportedMarkdown(source)))).toBe(source);
+    expect(treeToString(parseBlockToHast(stripUnsupportedBlockMarkdown(source)))).toBe(source);
+  });
+
   it('keeps long raw HTML that nests within the limit', () => {
     const list = `<ul>${'<li>a</li>'.repeat(500)}</ul>`;
     expect(sanitiseBlockMarkdown(list)).toBe(list);

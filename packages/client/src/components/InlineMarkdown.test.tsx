@@ -135,6 +135,13 @@ describe('InlineMarkdown', () => {
     expect(code.tagName).toBe('CODE');
   });
 
+  // Rendering each level would exhaust the stack, which blanks the whole page.
+  it('shows stored tags nested thousands deep as written', () => {
+    const source = '<b>'.repeat(1400) + 'a';
+    const { container } = render(<InlineMarkdown>{source}</InlineMarkdown>);
+    expect(container).toHaveTextContent(source);
+  });
+
   it('accepts a className prop', () => {
     const { container } = render(<InlineMarkdown className="text-red-500">plain</InlineMarkdown>);
     expect(container.firstElementChild).toHaveClass('text-red-500');
