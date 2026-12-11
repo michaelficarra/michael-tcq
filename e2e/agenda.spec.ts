@@ -282,13 +282,11 @@ test.describe('Agenda tab', () => {
 
       await addAgendaItem(page, '**Bold** and *italic* and `code`');
 
-      const panel = page.getByRole('tabpanel', { name: 'Agenda' });
-      // Bold text should be rendered visually
-      await expect(panel.getByText('Bold')).toBeVisible();
-      // Italic text should be rendered visually
-      await expect(panel.getByText('italic')).toBeVisible();
-      // Code should be rendered visually
-      await expect(panel.getByText('code')).toBeVisible();
+      const row = agendaRows(page).first();
+      await expect(row).toContainText('Bold and italic and code');
+      await expect(row.getByRole('strong')).toHaveText('Bold');
+      await expect(row.getByRole('emphasis')).toHaveText('italic');
+      await expect(row.getByRole('code')).toHaveText('code');
     });
   });
 
