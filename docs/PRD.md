@@ -935,6 +935,7 @@ If the deployed server version changes while a participant is in a meeting — f
 
 - A link to a non-existent meeting shows a page for correcting it (see **Meetings → Joining a Meeting**).
 - Any other error that keeps a meeting from loading (e.g. having too many connections open; see **Limits**) is shown as a full-page error, giving the reason, with a link back to the home page.
+- If something in a meeting stops a tab from being displayed, the tab says so in place of its content, and the rest of the page keeps working. The tab recovers by itself once whatever stopped it has gone, for example because a chair edited it. If the whole page can't be displayed, it says "Something went wrong", with a **Reload** button.
 - Non-fatal errors (e.g. "Only chairs can...", "The queue is closed") are shown as transient, dismissible toasts (see **Toasts**).
 - A form that sends something the user typed (a new or edited agenda item, session, or queue entry, the prologue or epilogue, a conclusion, a poll or poll request, the meeting's title, or a queue to restore) stays open, with everything in it, until the server accepts it, and submitting it again meanwhile does nothing. If the server refuses it, the user can correct it and send it again. The reason is shown as a toast, or, for a form in a dialog, above the dialog's buttons, where it stays until the form is sent again. If no answer comes, because the connection was lost or 30 seconds have passed, the form stays open in the same way, with a message asking the user to check whether it was saved before trying again.
 

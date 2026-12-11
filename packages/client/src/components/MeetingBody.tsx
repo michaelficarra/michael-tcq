@@ -39,6 +39,7 @@ import { finishedItemIds } from '../lib/logSections.js';
 import type { Tab } from '../lib/meetingTabs.js';
 import { STOP_RUNNING_POLL_REASON } from '../lib/poll.js';
 import { AgendaPanel } from './AgendaPanel.js';
+import { TabBoundary } from './ErrorBoundary.js';
 import { HelpPanel } from './HelpPanel.js';
 import { LazyPollSetup } from './LazyPollSetup.js';
 import { LogPanel } from './LogPanel.js';
@@ -141,19 +142,27 @@ export function MeetingBody({
         Scrolling either down stows the phone's tab bar (see useStowOnScroll).
       */}
       <main data-tab-scroller="" className="flex-1 overflow-y-auto min-h-0">
-        <AgendaPanel hidden={activeTab !== 'agenda'} loggedItemIds={loggedItemIds} />
-        <QueuePanel
-          ref={queuePanelRef}
-          hidden={activeTab !== 'queue'}
-          presenting={presenting}
-          agendaBeside={agendaBeside}
-          log={log}
-          autoEditEntryId={autoEditEntryId}
-          onAutoEditConsumed={onAutoEditConsumed}
-          pollRequestGuard={pollRequestGuard}
-        />
-        <LogPanel hidden={activeTab !== 'log'} log={log} />
-        <HelpPanel hidden={activeTab !== 'help'} showChairHelp={isChair} />
+        <TabBoundary tab="agenda" hidden={activeTab !== 'agenda'}>
+          <AgendaPanel hidden={activeTab !== 'agenda'} loggedItemIds={loggedItemIds} />
+        </TabBoundary>
+        <TabBoundary tab="queue" hidden={activeTab !== 'queue'}>
+          <QueuePanel
+            ref={queuePanelRef}
+            hidden={activeTab !== 'queue'}
+            presenting={presenting}
+            agendaBeside={agendaBeside}
+            log={log}
+            autoEditEntryId={autoEditEntryId}
+            onAutoEditConsumed={onAutoEditConsumed}
+            pollRequestGuard={pollRequestGuard}
+          />
+        </TabBoundary>
+        <TabBoundary tab="log" hidden={activeTab !== 'log'}>
+          <LogPanel hidden={activeTab !== 'log'} log={log} />
+        </TabBoundary>
+        <TabBoundary tab="help" hidden={activeTab !== 'help'}>
+          <HelpPanel hidden={activeTab !== 'help'} showChairHelp={isChair} />
+        </TabBoundary>
       </main>
 
       <MeetingFooter

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
-import type { MeetingState, PollRequest, QueueEntryType, User } from '@tcq/shared';
+import type { AgendaItem, MeetingState, PollRequest, QueueEntryType, User } from '@tcq/shared';
 import { asUserKey } from '@tcq/shared';
 import { MeetingBody } from './MeetingBody.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
@@ -250,6 +250,26 @@ describe('MeetingBody footer', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Restore Queue' }));
     expect(openTab()).toHaveAccessibleName('Queue');
     expect(screen.getByLabelText(/Paste queue items/)).toHaveFocus();
+  });
+});
+
+describe('MeetingBody tab that fails to render', () => {
+  it('shows why in its place, keeps the rest of the meeting, and recovers once the cause is gone', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    // No date is this far from now, so working out when the item ends throws.
+    const endless = makeMeeting({ current: { ...RUNNING_CURRENT, agendaItemStartTime: '2026-01-01T00:00:00.000Z' } });
+    (endless.agenda[0] as AgendaItem).durationMs = 1e20;
+    const { rerender } = render(scene(endless, { tab: 'queue' }));
+
+    expect(openTab()).toHaveAccessibleName('Queue');
+    expect(within(openTab()).getByRole('alert')).toHaveTextContent('This tab can’t be shown');
+    expect(entryButtons()).toBeVisible();
+    expect(chairDock()).toBeVisible();
+
+    rerender(scene(makeMeeting(), { tab: 'queue' }));
+    expect(within(openTab()).queryByRole('alert')).not.toBeInTheDocument();
+    expect(within(openTab()).getByText('Bob’s point')).toBeVisible();
+    vi.restoreAllMocks();
   });
 });
 
