@@ -62,6 +62,11 @@ export function startChairBehavior(chair, opts, metrics) {
   const cfg = { ...DEFAULTS, ...opts };
   const { schedule, recurring, stop: stopTimers } = makeTimerScope(metrics, 'stress-chair');
 
+  /** Makes an ack handler that records when the server refused `event`. */
+  const reportRefusal = (event) => (ack) => {
+    if (!ack.ok) metrics.write('scenario_error', { scope: event, message: ack.error });
+  };
+
   let probeCounter = 0;
   recurring(async () => {
     probeCounter++;
@@ -89,7 +94,11 @@ export function startChairBehavior(chair, opts, metrics) {
   // fine, we still want to exercise the codepath.
   recurring(async () => {
     const state = chair.getState();
-    chair.emit('queue:next', { currentSpeakerEntryId: state?.current?.speakerEntryId ?? null }, () => {});
+    chair.emit(
+      'queue:next',
+      { currentSpeakerEntryId: state?.current?.speaker?.id ?? null },
+      reportRefusal('queue:next'),
+    );
   }, cfg.speakerAdvanceIntervalMs);
 
   // Agenda advancement — exercises meeting:nextAgendaItem, including
@@ -112,7 +121,7 @@ export function startChairBehavior(chair, opts, metrics) {
     chair.emit(
       'meeting:nextAgendaItem',
       { currentAgendaItemId: currentItemId, conclusion: 'Stress: advancing.' },
-      () => {},
+      reportRefusal('meeting:nextAgendaItem'),
     );
   }, cfg.agendaAdvanceIntervalMs);
 

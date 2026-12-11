@@ -411,6 +411,7 @@ function writeSummary({ summaryPath, args, runStart, stages, stopReason, samples
   const count = (cat) => samples.filter((s) => s.category === cat).length;
   lines.push(`- Client connects (\`client_ready\`): ${count('client_ready')}`);
   lines.push(`- Client errors (\`client_error\`): ${count('client_error')}`);
+  lines.push(`- Chair actions that failed or were refused (\`scenario_error\`): ${count('scenario_error')}`);
   lines.push(`- Resync requests (\`resync_request\`): ${count('resync_request')}`);
   lines.push(`- Reconnect events (\`reconnect\`): ${count('reconnect')}`);
   lines.push(`- Disconnect events (\`disconnect\`): ${count('disconnect')}`);

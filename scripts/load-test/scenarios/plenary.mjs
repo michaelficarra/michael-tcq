@@ -74,6 +74,11 @@ export function startChairBehavior(chair, opts, metrics) {
   const cfg = { ...DEFAULTS, ...opts };
   const { schedule, recurring, stop } = makeTimerScope(metrics, 'plenary-chair');
 
+  /** Makes an ack handler that records when the server refused `event`. */
+  const reportRefusal = (event) => (ack) => {
+    if (!ack.ok) metrics.write('scenario_error', { scope: event, message: ack.error });
+  };
+
   // Latency probe
   let probeCounter = 0;
   recurring(async () => {
@@ -89,7 +94,11 @@ export function startChairBehavior(chair, opts, metrics) {
 
   recurring(async () => {
     const state = chair.getState();
-    chair.emit('queue:next', { currentSpeakerEntryId: state?.current?.speakerEntryId ?? null }, () => {});
+    chair.emit(
+      'queue:next',
+      { currentSpeakerEntryId: state?.current?.speaker?.id ?? null },
+      reportRefusal('queue:next'),
+    );
   }, cfg.speakerAdvanceIntervalMs);
 
   recurring(async () => {
@@ -109,7 +118,11 @@ export function startChairBehavior(chair, opts, metrics) {
         duration: 5,
       });
     }
-    chair.emit('meeting:nextAgendaItem', { currentAgendaItemId: currentItemId, conclusion: 'Moving on.' }, () => {});
+    chair.emit(
+      'meeting:nextAgendaItem',
+      { currentAgendaItemId: currentItemId, conclusion: 'Moving on.' },
+      reportRefusal('meeting:nextAgendaItem'),
+    );
   }, cfg.agendaAdvanceIntervalMs);
 
   // Poll storm — chair just emits start/stop. Participants react
