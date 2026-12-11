@@ -39,7 +39,7 @@ test.describe('Keyboard Shortcuts', () => {
 
     // Each group is listed under its heading, labelled as its buttons and tabs are.
     const groups = {
-      Queue: ['New Topic', 'Reply', 'Clarifying Question', 'Point of Order', 'Next Speaker'],
+      Queue: ['New Topic', 'Reply', 'Clarifying Question', 'Point of Order', 'Next Speaker', 'Undo Next Speaker'],
       Display: ['Presentation mode'],
       Navigation: ['Agenda tab', 'Queue tab', 'Log tab', 'Help tab'],
       General: ['This list', 'Preferences'],

@@ -15,14 +15,14 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AdvanceResponse } from '@tcq/shared';
+import type { AdvanceResponse, MeetingState } from '@tcq/shared';
 import { userKey } from '@tcq/shared';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 
 type AdvanceEvent = 'queue:next' | 'meeting:nextAgendaItem';
 
-const DEBOUNCE_MS = 400;
+export const DEBOUNCE_MS = 400;
 const COOLDOWN_MS = 2000;
 
 /**
@@ -40,8 +40,15 @@ export interface AdvanceExtras {
  * `true` while the debounce or cooldown period is active. For
  * `meeting:nextAgendaItem`, `fire` accepts optional extras (e.g. the
  * chair-authored conclusion) which are forwarded into the emit payload.
+ *
+ * `onAccepted` is called once the server accepts an advancement fired here,
+ * with its response and the meeting as it was when fired. The change itself
+ * arrives as a broadcast, which React may not have rendered yet.
  */
-export function useAdvanceAction(event: AdvanceEvent): { fire: (extras?: AdvanceExtras) => void; disabled: boolean } {
+export function useAdvanceAction(
+  event: AdvanceEvent,
+  onAccepted?: (response: AdvanceResponse, before: MeetingState) => void,
+): { fire: (extras?: AdvanceExtras) => void; disabled: boolean } {
   const socket = useSocket();
   const { meeting, user } = useMeetingState();
 
@@ -84,7 +91,9 @@ export function useAdvanceAction(event: AdvanceEvent): { fire: (extras?: Advance
   //     still in the queue) and so is advancement (the speaker changes,
   //     so it falls under case 1).
   useEffect(() => {
-    if (event !== 'queue:next') return;
+    // Until the meeting loads there is no speaker to compare with. Recording
+    // "nobody" would make whoever is speaking when it does look newly called.
+    if (event !== 'queue:next' || !queue) return;
 
     const prevSpeaker = prevSpeakerRef.current;
     const prevHead = prevHeadRef.current;
@@ -101,7 +110,7 @@ export function useAdvanceAction(event: AdvanceEvent): { fire: (extras?: Advance
       // ourselves — the debounce already guards against double-fires.
       const selfInitiated = user != null && lastAdvancementBy === userKey(user);
       shouldCooldown = !selfInitiated;
-    } else if (prevHead !== null && prevHead !== queueHeadId && queue && !(prevHead in queue.entries)) {
+    } else if (prevHead !== null && prevHead !== queueHeadId && !(prevHead in queue.entries)) {
       // Speaker unchanged, but the entry that was next-up is now gone from
       // the queue entirely — it was deleted. A reorder leaves it present
       // (just not first); a fresh queue going from empty to populated has
@@ -169,16 +178,12 @@ export function useAdvanceAction(event: AdvanceEvent): { fire: (extras?: Advance
         lastFireRef.current = now;
       }
 
+      const handleResponse = (response: AdvanceResponse) => {
+        if (response.ok) onAccepted?.(response, meeting);
+        else if (response.error) console.warn(`[useAdvanceAction] ${event} rejected:`, response.error);
+      };
       if (event === 'queue:next') {
-        socket.emit(
-          event,
-          { currentSpeakerEntryId: meeting.current.speaker?.id ?? null },
-          (response: AdvanceResponse) => {
-            if (!response.ok && response.error) {
-              console.warn(`[useAdvanceAction] ${event} rejected:`, response.error);
-            }
-          },
-        );
+        socket.emit(event, { currentSpeakerEntryId: meeting.current.speaker?.id ?? null }, handleResponse);
       } else {
         socket.emit(
           event,
@@ -186,11 +191,7 @@ export function useAdvanceAction(event: AdvanceEvent): { fire: (extras?: Advance
             currentAgendaItemId: meeting.current.agendaItemId ?? null,
             ...(extras?.conclusion !== undefined ? { conclusion: extras.conclusion } : {}),
           },
-          (response: AdvanceResponse) => {
-            if (!response.ok && response.error) {
-              console.warn(`[useAdvanceAction] ${event} rejected:`, response.error);
-            }
-          },
+          handleResponse,
         );
       }
 
@@ -202,7 +203,7 @@ export function useAdvanceAction(event: AdvanceEvent): { fire: (extras?: Advance
         debounceTimerRef.current = setTimeout(() => setDebounceActive(false), DEBOUNCE_MS);
       }
     },
-    [socket, meeting, event, cooldownUntil],
+    [socket, meeting, event, cooldownUntil, onAccepted],
   );
 
   return { fire, disabled: cooldownUntil > 0 || debounceActive };

@@ -49,7 +49,7 @@ import {
   withEomMarker,
 } from '@tcq/shared';
 import type { MeetingManager } from './meetings.js';
-import { ensureUser } from './meetings.js';
+import { ensureUser, MEETING_FULL_MESSAGE } from './meetings.js';
 import { resolveSelections, resolveUserRef, selectionIsSelf } from './resolveUser.js';
 import type { AppSettingsManager } from './appSettingsManager.js';
 import { info, warning, error as logError, serialiseError, formatLatency } from './logger.js';
@@ -69,10 +69,6 @@ export const MAX_SOCKETS_PER_USER = 20;
  * log document small whatever the size of the queue.
  */
 const REMAINING_QUEUE_SNAPSHOT_LIMIT = 100;
-
-/** Why a content-adding action was refused for a meeting over its size budget. */
-const MEETING_FULL_MESSAGE =
-  'This meeting has reached its size limit. Delete agenda items, queue entries, or other content to make room.';
 
 /** Why an agenda item or session wasn't added: another chair deleted the entry it was to follow. */
 const ADDED_AFTER_MISSING_MESSAGE = 'The agenda entry to add after no longer exists';
@@ -105,7 +101,10 @@ const CONTENT_ADDING_EVENTS: ReadonlySet<string> = new Set<keyof ClientToServerE
  * event outside this set also gets an `error` event, which the client shows
  * as a toast, as its handler would have sent.
  */
-const ACK_REPORTED_EVENTS: ReadonlySet<string> = new Set<keyof ClientToServerEvents>(['queue:restore']);
+const ACK_REPORTED_EVENTS: ReadonlySet<string> = new Set<keyof ClientToServerEvents>([
+  'queue:restore',
+  'queue:undoNext',
+]);
 
 /**
  * Whether an inbound event adds content to the meeting. Advancing the
@@ -268,6 +267,39 @@ function emitLogDirty(
 ): void {
   if (latestId === null) return;
   io.to(meetingId).emit('log:dirty', latestId);
+}
+
+/**
+ * Broadcast a change of speaker that `actorId` made, whether by calling the
+ * next speaker or by undoing that, and persist it straight away, since
+ * speaker changes are high-value events.
+ */
+function emitSpeakerChange(
+  io: Server<ClientToServerEvents, ServerToClientEvents>,
+  meetingManager: MeetingManager,
+  meeting: MeetingState,
+  actorId: UserKey,
+  trigger: 'speaker_advanced' | 'speaker_advance_undone',
+): void {
+  meeting.operational.lastAdvancementBy = actorId;
+  emitDelta(io, meetingManager, meeting.id, 'speaker:advanced', {
+    current: meeting.current,
+    queue: meeting.queue,
+    lastAdvancementBy: actorId,
+    // The actor's User record may have just been refreshed by `ensureUser`
+    // (e.g. acquiring the session-only `isAdmin` flag), so carry it on the
+    // delta so the client cache picks up the latest fields rather than
+    // retaining an older placeholder.
+    users: { [actorId]: meeting.users[actorId] },
+  });
+  // Mirror the historical full-state broadcast behaviour: clear
+  // `lastAdvancementBy` after the emit so it only ever rides on the
+  // immediately-following delta.
+  delete meeting.operational.lastAdvancementBy;
+
+  meetingManager.syncOne(meeting.id).catch((err) => {
+    logError('meeting_sync_failed', { meetingId: meeting.id, trigger, error: serialiseError(err) });
+  });
 }
 
 /** A Socket with our typed events and session user attached. */
@@ -1607,6 +1639,13 @@ export function registerSocketHandlers(
       const now = new Date().toISOString();
       ensureUser(meeting, user);
 
+      // Copy the floor before anything below changes it, so that this advance
+      // can be undone. The one before can't be from here on: logging below
+      // can yield to other events while this advance is half done.
+      meetingManager.forgetSpeakerAdvance(joinedMeetingId);
+      const { speaker, topic, topicSpeakers } = meeting.current;
+      const before = structuredClone({ speaker, topic, topicSpeakers });
+
       // Peek at the next speaker before advancing (to decide on topic grouping)
       const nextEntryId = meeting.queue.orderedIds[0];
       const nextEntry = nextEntryId ? meeting.queue.entries[nextEntryId] : undefined;
@@ -1621,6 +1660,8 @@ export function registerSocketHandlers(
         if (topicEntry) topicLogId = topicEntry.id;
       }
 
+      // Looked up again, as the head of the queue can have changed while logging.
+      const calledEntry = meeting.queue.entries[meeting.queue.orderedIds[0]];
       const newSpeaker = meetingManager.nextSpeaker(joinedMeetingId);
 
       // Add the new speaker to the current topic group (skip point-of-order)
@@ -1636,32 +1677,51 @@ export function registerSocketHandlers(
         meetingManager.markDirty(joinedMeetingId);
       }
 
-      meeting.operational.lastAdvancementBy = actorId;
-      emitDelta(io, meetingManager, joinedMeetingId, 'speaker:advanced', {
-        current: meeting.current,
-        queue: meeting.queue,
-        lastAdvancementBy: actorId,
-        // The actor's User record may have just been refreshed by
-        // `ensureUser` above (e.g. acquiring the session-only `isAdmin`
-        // flag), so carry it on the delta so the client cache picks up
-        // the latest fields rather than retaining an older placeholder.
-        users: { [actorId]: meeting.users[actorId] },
-      });
-      // Mirror the historical full-state broadcast behaviour: clear
-      // `lastAdvancementBy` after the emit so it only ever rides on the
-      // immediately-following delta.
-      delete meeting.operational.lastAdvancementBy;
-      emitLogDirty(io, joinedMeetingId, topicLogId);
-      respond({ ok: true });
+      // With nobody speaking and nobody queued, nothing changed to undo.
+      const undoable = before.speaker !== undefined || newSpeaker !== null;
+      if (undoable) {
+        meetingManager.recordSpeakerAdvance(joinedMeetingId, { before, entry: calledEntry, logEntryId: topicLogId });
+      }
 
-      // Persist immediately — speaker changes are high-value events
-      meetingManager.syncOne(joinedMeetingId).catch((err) => {
-        logError('meeting_sync_failed', {
-          meetingId: joinedMeetingId,
-          trigger: 'speaker_advanced',
-          error: serialiseError(err),
-        });
-      });
+      emitSpeakerChange(io, meetingManager, meeting, actorId, 'speaker_advanced');
+      emitLogDirty(io, joinedMeetingId, topicLogId);
+      respond({ ok: true, ...(undoable ? { turnId: newSpeaker?.id ?? null } : {}) });
+    });
+
+    // --- queue:undoNext ---
+    // Undoes the last queue:next (chair-only), with the same precondition and
+    // ack as queue:next, so that a chair whose view is out of date can't undo
+    // an advance they haven't seen.
+    socket.on('queue:undoNext', async (payload, ack?) => {
+      const respond = typeof ack === 'function' ? ack : () => {};
+
+      if (!joinedMeetingId) return;
+      const meeting = meetingManager.get(joinedMeetingId);
+      if (!meeting) return;
+
+      const parsed = parsePayload(NextSpeakerPayloadSchema, payload, socket);
+      if (!parsed) {
+        respond({ ok: false, error: 'Invalid payload' });
+        return;
+      }
+
+      if (!meetingManager.isChair(joinedMeetingId, user)) {
+        respond({ ok: false, error: 'Only chairs can undo Next Speaker' });
+        return;
+      }
+
+      const result = meetingManager.undoNextSpeaker(joinedMeetingId, parsed.currentSpeakerEntryId);
+      if (!result.ok) {
+        respond(result);
+        return;
+      }
+
+      emitSpeakerChange(io, meetingManager, meeting, ensureUser(meeting, user), 'speaker_advance_undone');
+      if (result.logEntryId !== null) {
+        await meetingManager.removeLogEntry(joinedMeetingId, result.logEntryId);
+        io.to(joinedMeetingId).emit('log:reset');
+      }
+      respond({ ok: true });
     });
 
     // --- poll:start ---
@@ -1930,6 +1990,10 @@ export function registerSocketHandlers(
       const isFirstItem = !meeting.current.agendaItemId;
       const outgoingItem = meetingManager.getCurrentAgendaItem(joinedMeetingId);
       const outgoingStartTime = meeting.current.agendaItemStartTime;
+
+      // As in queue:next, the last speaker advance can't be undone once the
+      // logging below may yield to other events.
+      meetingManager.forgetSpeakerAdvance(joinedMeetingId);
 
       // Track the most recently appended log entry id so we can emit a
       // single log:dirty at the end with the final cursor — clients

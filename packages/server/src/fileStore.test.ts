@@ -165,6 +165,22 @@ describe('FileMeetingStore', () => {
     expect(all.get('beta')!.map((e) => e.id)).toEqual(['b1', 'b2']);
   });
 
+  it('removeLogEntry removes one entry, wherever it is, and ignores an unknown one', async () => {
+    for (const id of ['e1', 'e2', 'e3']) {
+      await store.appendLog('bright-pine', {
+        id,
+        type: 'meeting-started',
+        timestamp: '2026-01-01T00:00:00.000Z',
+        chairId: asUserKey('a'),
+      });
+    }
+
+    await store.removeLogEntry('bright-pine', 'e2');
+    await store.removeLogEntry('bright-pine', 'no-such-entry');
+
+    expect((await store.loadLog('bright-pine')).map((e) => e.id)).toEqual(['e1', 'e3']);
+  });
+
   it('remove also deletes the meeting log file', async () => {
     await store.save(makeMeeting('bright-pine'));
     await store.appendLog('bright-pine', {

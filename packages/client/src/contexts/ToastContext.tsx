@@ -3,10 +3,11 @@
  * App-wide toast notifications.
  *
  * A single place to surface transient, in-app messages — server-reported
- * errors, failed actions, edit conflicts — instead of the ad-hoc banners and
- * inline `role="alert"` snippets each surface used to roll on its own. Every
- * toast renders as a `popover="manual"` element in the top layer (see
- * {@link ToastRegion}), so they stack above everything without z-index wars.
+ * errors, failed actions, edit conflicts, the chance to undo something —
+ * instead of the ad-hoc banners and inline `role="alert"` snippets each
+ * surface used to roll on its own. Every toast renders as a `popover="manual"`
+ * element in the top layer (see {@link ToastRegion}), so they stack above
+ * everything without z-index wars.
  *
  * The provider owns the queue; {@link useToast} hands callers `showToast` /
  * `dismissToast`. It sits high in the tree (above the router) so both the home
@@ -17,7 +18,20 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { ToastRegion } from '../components/ToastRegion.js';
 
-export type ToastVariant = 'error' | 'warning';
+/** `neutral` is for news that isn't a problem, such as an action that can be undone. */
+export type ToastVariant = 'error' | 'warning' | 'neutral';
+
+/** A button in a toast, for acting on what the toast says. */
+export interface ToastAction {
+  label: string;
+  /**
+   * The single-key shortcut that does the same, shown on the button. The toast
+   * doesn't bind it: whoever raises the toast does.
+   */
+  shortcut?: string;
+  /** Runs on a click. The toast stays until its time is up or it is dismissed. */
+  onAction: () => void;
+}
 
 export interface Toast {
   id: string;
@@ -25,6 +39,7 @@ export interface Toast {
   variant: ToastVariant;
   /** Auto-dismiss delay in ms, or `null` to stay until closed/dismissed. */
   durationMs: number | null;
+  action?: ToastAction;
 }
 
 export interface ShowToastOptions {
@@ -34,6 +49,13 @@ export interface ShowToastOptions {
   /** Auto-dismiss delay in ms; `null` to persist. Defaults to {@link DEFAULT_DURATION_MS}. */
   durationMs?: number | null;
   /**
+   * A button to show beside the message. With a duration, the toast then also
+   * shows how much of it is left, and waits while the user is pointing at the
+   * toast or has keyboard focus in it, so that the button can't vanish just
+   * as they reach it.
+   */
+  action?: ToastAction;
+  /**
    * Called exactly once when the toast leaves the queue — whether the user
    * closed it, the auto-dismiss timer fired, or a caller invoked
    * `dismissToast`. Used by controlled callers (e.g. the agenda edit-conflict
@@ -42,7 +64,7 @@ export interface ShowToastOptions {
   onDismiss?: () => void;
 }
 
-interface ToastApi {
+export interface ToastApi {
   /** Enqueue a toast; returns its id so it can be dismissed programmatically. */
   showToast: (opts: ShowToastOptions) => string;
   /** Remove a toast by id (no-op if already gone). */
@@ -71,6 +93,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       message: opts.message,
       variant: opts.variant ?? 'error',
       durationMs: opts.durationMs === undefined ? DEFAULT_DURATION_MS : opts.durationMs,
+      action: opts.action,
     };
     onDismissRef.current.set(id, opts.onDismiss);
     setToasts((prev) => [...prev, toast]);

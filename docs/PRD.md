@@ -530,6 +530,22 @@ On phones, the dock holds only 2 buttons: the main action, and the **Chair actio
 - When the pending poll requests shown above the queue change by another user's hand while the Queue tab is open, every interactive element on the tab, and those along the bottom of the page (the entry type buttons and the chair dock with its Queue menu), is disabled for the same brief cooldown (see **Polls → Poll Requests**).
 - The **Next Speaker** action additionally enters the same cooldown when the entry that was next-up is deleted out of the queue (for example, its owner removes it just as the chair is about to advance). This prevents the chair from accidentally advancing past the intended speaker to whoever shifts into first place. Reordering the queue or inserting a new entry ahead of the next-up one does not trigger the cooldown — only deletion of the next-up entry does.
 
+#### Undoing Next Speaker
+
+A stray press of **Next Speaker** ends someone's turn, so a chair can undo it. After each one, the window it was made in shows a toast reading "Queue advanced to _name_" or, when the queue was empty, "_name_'s turn ended", with an **Undo** button. There is no toast when nobody was speaking or queued, as nothing changed, or in any other window, such as another chair's. The toast shows how much of its 8 seconds is left, as a bar along its bottom edge, and waits while the pointer or keyboard focus is on it. It goes early once the speaker or agenda item changes, so it only ever offers to undo what is on screen.
+
+Pressing `u` does the same as **Undo**, for any chair, on any tab, and in any window. It works after the toast has gone, until the next advancement, whether by **Next Speaker** or **Next Agenda Item**. Only the last advancement can be undone, and only once.
+
+Undoing puts the meeting back as it was before the advancement:
+
+- The speaker who was cut short has the floor again, with their topic, and their timer reads as if it had never stopped. If nobody was speaking, the floor is empty again.
+- The entry that was called returns to the front of its type's group in the queue, with its topic, its author, and, for an EOM entry, its +1s, which people can still give and withdraw. An entry of a higher-priority type added in the meantime stays ahead of it.
+- If the advancement ended a topic, the topic's entry is taken back out of the log, and the discussion of it carries on.
+
+Whatever else has happened since, such as new queue entries and finished polls, is kept. A returned Clarifying Question or Point of Order isn't newly raised, so nobody is notified about it a second time (see **Notifications**).
+
+When there is nothing to undo, or the undo is refused, an error toast says why: "Nothing to undo"; "The speaker has already changed", when another chair's action arrived first; or the limit that the returning entry would break (see **Limits**). A server restart also leaves nothing to undo.
+
 ### Queue Reordering
 
 Chairs can drag-and-drop any queue entry to reorder it. Participants can drag their own entries downward freely (deferring their position) and upward only across other entries they themselves own — that is, they may reorder among their own contiguous block but never jump ahead of someone else's entry.
@@ -754,30 +770,31 @@ Premium-tier users are designated via the **Premium Users** section of the Admin
 
 Pressing `?` opens a dialog listing the keyboard shortcuts in groups, each under a heading (on the meeting page: Queue, Display, Navigation, and General), with each shortcut's key beside a short label. The queue-entry and **Next Speaker** shortcuts are labelled as their buttons are. Below the list, a **Keyboard shortcuts** switch enables or disables shortcuts; it states in words whether they are on, and notes that they are ignored while typing in a text field. The list is dimmed while shortcuts are off. This preference is persisted to `localStorage` and defaults to enabled; the same switch is in the Preferences modal (see **Preferences**). Shortcuts are always disabled when the user is typing in a text field. The `Escape` key works even when shortcuts are globally disabled, so that any open dialog can always be dismissed. Available shortcuts:
 
-| Key     | Action                    | Where              |
-| ------- | ------------------------- | ------------------ |
-| `n`     | New Topic                 | Meeting page       |
-| `r`     | Reply to current topic    | Meeting page       |
-| `c`     | Clarifying Question       | Meeting page       |
-| `p`     | Point of Order            | Meeting page       |
-| `s`     | Next Speaker (chair only) | Meeting page       |
-| `a`     | Agenda beside the queue   | Queue tab          |
-| `f`     | Toggle presentation mode  | Meeting page       |
-| `1`–`4` | Switch to the _n_th tab   | Any tabbed page    |
-| `?`     | Toggle shortcuts dialog   | Anywhere signed in |
-| `,`     | Toggle preferences dialog | Anywhere signed in |
+| Key     | Action                         | Where              |
+| ------- | ------------------------------ | ------------------ |
+| `n`     | New Topic                      | Meeting page       |
+| `r`     | Reply to current topic         | Meeting page       |
+| `c`     | Clarifying Question            | Meeting page       |
+| `p`     | Point of Order                 | Meeting page       |
+| `s`     | Next Speaker (chair only)      | Meeting page       |
+| `u`     | Undo Next Speaker (chair only) | Meeting page       |
+| `a`     | Agenda beside the queue        | Queue tab          |
+| `f`     | Toggle presentation mode       | Meeting page       |
+| `1`–`4` | Switch to the _n_th tab        | Any tabbed page    |
+| `?`     | Toggle shortcuts dialog        | Anywhere signed in |
+| `,`     | Toggle preferences dialog      | Anywhere signed in |
 
 A numeric key selects the _n_th tab of whichever page the user is on, counting the tab bar from left to right; a key with no corresponding tab does nothing. The meeting page has 4 tabs (Agenda, Queue, Log, Help). The home page has Home and Help, plus — for admins only — Admin in second place, so an admin's `2` and `3` select Admin and Help while everyone else's `2` selects Help and `3` is unbound. The `?` dialog lists only the shortcuts the current page and user actually have: chair-only shortcuts only for chairs, and numeric keys only where they select a tab, each described by the tab it selects.
 
 The 2 General shortcuts — `?` and `,` — work on every signed-in surface, so they are available on the home page as well as inside a meeting. Neither works on the login page, which has no preferences modal or shortcuts dialog to open. The meeting-page shortcuts are registered as soon as the page is opened, including while the meeting data is still loading.
 
-While shortcuts are enabled, the entry type buttons and the **Next Speaker** button each show their key as a keycap beside the label, and tell assistive technology about it. The keycaps are not shown in 4 cases: while shortcuts are disabled; on devices whose primary pointer is coarse, such as phones and tablets, which seldom have a keyboard; in the phone layout (see **Navigation**), whose single-row bars have no room for them, even in a narrow window on a computer; and, on the entry type buttons, in a wider window where they would push the row past one line (see **Queue → Entering the Queue**).
+While shortcuts are enabled, the entry type buttons, the **Next Speaker** button, and its toast's **Undo** button each show their key as a keycap beside the label, and tell assistive technology about it. The keycaps are not shown in 4 cases: while shortcuts are disabled; on devices whose primary pointer is coarse, such as phones and tablets, which seldom have a keyboard; in the phone layout (see **Navigation**), whose single-row bars have no room for them, even in a narrow window on a computer; and, on the entry type buttons, in a wider window where they would push the row past one line (see **Queue → Entering the Queue**).
 
 The queue-entry shortcuts are subject to the same gates as the buttons they mirror: `n`, `r`, and `c` are no-ops whenever the corresponding entry type is not currently addable (while no agenda item is current, while the queue is closed to a non-chair, or — for `r` — when there is no active topic). `p` always works.
 
 `a` opens or closes the agenda beside the queue, and does nothing on the other tabs or while there is no switch for it (see **Queue → The Agenda Beside the Queue**).
 
-The queue-entry and **Next Speaker** shortcuts work on every tab of the meeting page, as their buttons do: a queue-entry shortcut opens the Queue tab, where the new entry's editor opens, and `s` advances without leaving the tab the chair is on.
+The queue-entry and **Next Speaker** shortcuts work on every tab of the meeting page, as their buttons do: a queue-entry shortcut opens the Queue tab, where the new entry's editor opens, and `s` advances, and `u` undoes it (see **Queue → Undoing Next Speaker**), without leaving the tab the chair is on.
 
 Context-specific editing shortcuts are documented with their features: Ctrl/Cmd+Enter submits a dialog or editor (the agenda-advance confirmation, the prologue/epilogue editor), Backspace removes the most recent chip in a presenters input, and Esc dismisses an open dialog.
 
@@ -812,7 +829,7 @@ Notification bodies that draw on user-authored markdown fields (topics, agenda i
 
 ## Toasts
 
-Transient, in-app messages — server-reported errors, failed actions, and edit conflicts — surface as **toasts**: small dismissible cards stacked over the page content but clear of the controls docked along the bottom of the screen (a running poll's bar, the entry type buttons, the chair dock, and, on phones, the tab bar). Each toast has an explicit close (×) button. Most toasts are **transient** and auto-dismiss after a few seconds (e.g. "The queue is closed", "Failed to create meeting", a rejected action from the server); the edit-conflict warning is the exception — it is **persistent** and stays until the chair dismisses it, cancels, or saves.
+Transient, in-app messages — server-reported errors, failed actions, edit conflicts, and the offer to undo **Next Speaker** — surface as **toasts**: small dismissible cards stacked over the page content but clear of the controls docked along the bottom of the screen (a running poll's bar, the entry type buttons, the chair dock, and, on phones, the tab bar). Each toast has an explicit close (×) button. Most toasts are **transient** and auto-dismiss after a few seconds (e.g. "The queue is closed", "Failed to create meeting", a rejected action from the server); the edit-conflict warning is the exception — it is **persistent** and stays until the chair dismisses it, cancels, or saves. The toast that offers to undo **Next Speaker** is dark rather than tinted, as nothing has gone wrong, and shows how long it has left (see **Queue → Undoing Next Speaker**).
 
 This is distinct from the browser-native **Notifications** described above (which fire at the OS level, even when the tab is in the background) and from the connection status in the navigation bar (see **Real-Time Updates**).
 

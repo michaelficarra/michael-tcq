@@ -28,6 +28,13 @@ export class InMemoryStore implements MeetingStore {
     existing.push(entry);
     this.logs.set(meetingId, existing);
   }
+  async removeLogEntry(meetingId: string, entryId: string): Promise<void> {
+    const existing = this.logs.get(meetingId) ?? [];
+    this.logs.set(
+      meetingId,
+      existing.filter((entry) => entry.id !== entryId),
+    );
+  }
   async loadLog(meetingId: string): Promise<LogEntry[]> {
     return [...(this.logs.get(meetingId) ?? [])];
   }

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type {
   AgendaEntry,
   AgendaItem,
+  CurrentContext,
   CurrentSpeaker,
   LogEntry,
   MeetingState,
@@ -143,6 +144,10 @@ export const MAX_LOG_ENTRIES = 15_000;
  */
 export const MEETING_SIZE_BUDGET_BYTES = 800 * 1024;
 
+/** Why a content-adding action was refused for a meeting over its size budget. */
+export const MEETING_FULL_MESSAGE =
+  'This meeting has reached its size limit. Delete agenda items, queue entries, or other content to make room.';
+
 /**
  * A proposed addition to a meeting, for `MeetingManager.capacityError`.
  * Every field is optional; only the limits relevant to the fields given
@@ -181,6 +186,32 @@ type LogEntryInput = DistributiveOmit<LogEntry, 'id'>;
  */
 export type NextAgendaItemResult = { kind: 'advanced'; item: AgendaItem } | { kind: 'concluded' } | { kind: 'none' };
 
+/**
+ * What a meeting's last Next Speaker changed, for a chair to undo (see
+ * `MeetingManager.undoNextSpeaker`).
+ */
+export interface SpeakerAdvance {
+  /** The floor as it was: who was speaking, on what topic, and that topic's turns so far. */
+  before: Pick<CurrentContext, 'speaker' | 'topic' | 'topicSpeakers'>;
+  /** The entry it called, exactly as it left the queue, or undefined if the queue was empty. */
+  entry: QueueEntry | undefined;
+  /** ID of the `topic-discussed` log entry it wrote, or null if it ended no topic. */
+  logEntryId: string | null;
+}
+
+/** Outcome of `MeetingManager.undoNextSpeaker`. */
+export type UndoNextSpeakerResult =
+  | {
+      ok: true;
+      /** The log entry the undone advance wrote, for the caller to remove. */
+      logEntryId: string | null;
+    }
+  | {
+      ok: false;
+      /** Why not, for the chair who asked. */
+      error: string;
+    };
+
 export class MeetingManager {
   /** The canonical in-memory state for all active meetings. */
   private meetings = new Map<string, MeetingState>();
@@ -193,6 +224,14 @@ export class MeetingManager {
    * entries via the `log:dirty` socket event.
    */
   private logs = new Map<string, LogEntry[]>();
+
+  /**
+   * The last Next Speaker of each meeting where it can still be undone. An
+   * entry here always describes how the current turn began: anything else
+   * that changes the speaker drops it. Kept in memory alone, at most one per
+   * meeting, since storing it with the meeting would also broadcast it.
+   */
+  private speakerAdvances = new Map<string, SpeakerAdvance>();
 
   /** Tracks which meetings have unsaved changes. */
   private dirty = new Set<string>();
@@ -403,6 +442,7 @@ export class MeetingManager {
   async remove(id: string): Promise<void> {
     this.meetings.delete(id);
     this.logs.delete(id);
+    this.speakerAdvances.delete(id);
     this.dirty.delete(id);
     this.fullLogsReported.delete(id);
     await this.store.remove(id);
@@ -497,6 +537,26 @@ export class MeetingManager {
       });
     }
     return stored;
+  }
+
+  /**
+   * Remove one entry from a meeting's log, in memory at once and then from
+   * the store. A no-op if it isn't there. As with `appendLog`, a failure to
+   * persist is logged rather than thrown.
+   *
+   * Clients can't learn of a removal by fetching what follows their cursor,
+   * so callers must follow it with a `log:reset`.
+   */
+  async removeLogEntry(meetingId: string, entryId: string): Promise<void> {
+    const log = this.logs.get(meetingId);
+    const index = log?.findIndex((entry) => entry.id === entryId) ?? -1;
+    if (!log || index === -1) return;
+    log.splice(index, 1);
+    try {
+      await this.store.removeLogEntry(meetingId, entryId);
+    } catch (err) {
+      logError('log_remove_failed', { meetingId, entryId, error: serialiseError(err) });
+    }
   }
 
   /** Return the full log for a meeting in append order. */
@@ -915,6 +975,8 @@ export class MeetingManager {
    * meeting clock).
    */
   private activateAgendaItem(meeting: MeetingState, item: AgendaItem, now: string): void {
+    this.forgetSpeakerAdvance(meeting.id);
+
     // When the item has at least one presenter, the first presenter becomes
     // the current speaker and seeds the topic-speakers list. No synthesised
     // queue entry: the CurrentSpeaker struct is the sole representation of
@@ -1010,6 +1072,7 @@ export class MeetingManager {
       // past-final (no items to advance into) — both are `none`.
       if (!hasCurrentItem) return { kind: 'none' };
 
+      this.forgetSpeakerAdvance(meetingId);
       meeting.current = {
         topicSpeakers: [],
         startedAt: meeting.current.startedAt,
@@ -1237,6 +1300,76 @@ export class MeetingManager {
 
     this.markDirty(meetingId);
     return speaker;
+  }
+
+  /**
+   * Keep what a Next Speaker changed, so that it can be undone. Replaces the
+   * record of the one before, as only the last can be.
+   */
+  recordSpeakerAdvance(meetingId: string, advance: SpeakerAdvance): void {
+    this.speakerAdvances.set(meetingId, advance);
+  }
+
+  /** Rule out undoing the last Next Speaker, because the floor is about to change again. */
+  forgetSpeakerAdvance(meetingId: string): void {
+    this.speakerAdvances.delete(meetingId);
+  }
+
+  /**
+   * Undo the last Next Speaker: bring back the turn it ended, with its topic
+   * and start time, and return the entry it called to the queue. `turnId` is
+   * the current turn as the chair saw it, or null if nobody was speaking.
+   * The caller removes the log entry the advance wrote, if it wrote one.
+   *
+   * The entry goes to the front of its type's group. It was at the head of
+   * the queue, so only types that come before its own, queued since, can be
+   * ahead of it. Everything else that has happened since stays as it is.
+   *
+   * Refused, changing nothing, when the speaker has changed since the chair
+   * looked, when there is no advance to undo, and when putting things back
+   * would take the meeting past a limit because of what was added since.
+   */
+  undoNextSpeaker(meetingId: string, turnId: string | null): UndoNextSpeakerResult {
+    const meeting = this.meetings.get(meetingId);
+    if (meeting && turnId !== (meeting.current.speaker?.id ?? null)) {
+      return { ok: false, error: 'The speaker has already changed' };
+    }
+    const advance = this.speakerAdvances.get(meetingId);
+    if (!meeting || !advance) return { ok: false, error: 'Nothing to undo' };
+
+    const current: CurrentContext = { ...meeting.current, ...advance.before };
+    let { queue } = meeting;
+    if (advance.entry) {
+      // The entry's author can no longer finish composing it: their editor
+      // closed when it left the queue.
+      const entry = { ...advance.entry };
+      delete entry.pending;
+
+      const priority = QUEUE_ENTRY_PRIORITY[entry.type];
+      const orderedIds = [...queue.orderedIds];
+      const index = orderedIds.findIndex((id) => QUEUE_ENTRY_PRIORITY[queue.entries[id].type] >= priority);
+      orderedIds.splice(index === -1 ? orderedIds.length : index, 0, entry.id);
+      queue = { ...queue, entries: { ...queue.entries, [entry.id]: entry }, orderedIds };
+    }
+
+    // Both limits are checked against the result rather than the entry alone,
+    // because an undo mostly moves content: an entry's +1s, say, go from the
+    // topic's speakers back to the queue.
+    const limitError = this.capacityError(meetingId, {
+      queueEntries: advance.entry ? 1 : 0,
+      supporters: countSupporters({ queue, current }) - countSupporters(meeting),
+    });
+    if (limitError) return { ok: false, error: limitError };
+    const growth =
+      Buffer.byteLength(JSON.stringify({ queue, current })) -
+      Buffer.byteLength(JSON.stringify({ queue: meeting.queue, current: meeting.current }));
+    if (growth > 0 && this.isOverSizeBudget(meetingId, growth)) return { ok: false, error: MEETING_FULL_MESSAGE };
+
+    meeting.queue = queue;
+    meeting.current = current;
+    this.forgetSpeakerAdvance(meetingId);
+    this.markDirty(meetingId);
+    return { ok: true, logEntryId: advance.logEntryId };
   }
 
   /**

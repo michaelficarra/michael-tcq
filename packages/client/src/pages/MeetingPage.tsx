@@ -20,11 +20,16 @@ import { useSocketConnection } from '../hooks/useSocketConnection.js';
 import { useStaleVersionCheck } from '../hooks/useStaleVersionCheck.js';
 import { type Shortcut } from '../hooks/useKeyboardShortcuts.js';
 import { useMeetingNotifications } from '../hooks/useMeetingNotifications.js';
-import { useAdvanceAction } from '../hooks/useAdvanceAction.js';
 import { useAgendaBeside } from '../hooks/useAgendaBeside.js';
+import { useNextSpeaker } from '../hooks/useNextSpeaker.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { TABS, tabOfFragment, type Tab } from '../lib/meetingTabs.js';
-import { AGENDA_SHORTCUT_KEY, NEXT_SPEAKER_SHORTCUT_KEY, QUEUE_ENTRY_SHORTCUT_KEYS } from '../lib/shortcutKeys.js';
+import {
+  AGENDA_SHORTCUT_KEY,
+  NEXT_SPEAKER_SHORTCUT_KEY,
+  QUEUE_ENTRY_SHORTCUT_KEYS,
+  UNDO_NEXT_SPEAKER_SHORTCUT_KEY,
+} from '../lib/shortcutKeys.js';
 import { NavBar } from '../components/NavBar.js';
 import { BottomTabBar } from '../components/BottomTabBar.js';
 import { ShareMeetingDialog } from '../components/ShareMeetingDialog.js';
@@ -37,7 +42,7 @@ import { StaleVersionBanner } from '../components/StaleVersionBanner.js';
  * Opens the meeting's Socket.IO connection and provides it to everything
  * beneath, through SocketContext. It sits above MeetingPageInner rather than
  * inside it so that the page's own hooks (e.g. the `s` shortcut's
- * `useAdvanceAction`) see the connection, not just the panels it renders.
+ * `useNextSpeaker`) see the connection, not just the panels it renders.
  */
 function MeetingSocketProvider({ children }: { children: ReactNode }) {
   const { id: meetingId } = useParams<{ id: string }>();
@@ -237,15 +242,10 @@ function MeetingPageInner() {
 
   // --- Keyboard shortcuts ---
 
-  /**
-   * Advance to the next speaker (chair only), staying on the tab the chair
-   * is on, as the chair dock's Next Speaker does.
-   */
-  const { fire: advanceNextSpeakerRaw } = useAdvanceAction('queue:next');
-  const advanceNextSpeaker = useCallback(() => {
-    if (!isChair) return;
-    advanceNextSpeakerRaw();
-  }, [isChair, advanceNextSpeakerRaw]);
+  // Shared with the chair dock. Advancing and undoing both stay on the tab the
+  // chair is on.
+  const nextSpeaker = useNextSpeaker();
+  const { advance: advanceNextSpeaker, undo: undoNextSpeaker } = nextSpeaker;
 
   // Presentation mode applies only once there is a meeting to present.
   const presenting = presentationMode && meeting !== null;
@@ -288,6 +288,13 @@ function MeetingPageInner() {
         chairOnly: true,
       },
       {
+        key: UNDO_NEXT_SPEAKER_SHORTCUT_KEY,
+        description: 'Undo Next Speaker',
+        action: undoNextSpeaker,
+        category: 'Queue',
+        chairOnly: true,
+      },
+      {
         key: AGENDA_SHORTCUT_KEY,
         description: 'Agenda beside the queue',
         // Only where its button is.
@@ -304,7 +311,7 @@ function MeetingPageInner() {
       // The General group (`?` and `,`) is appended by <KeyboardShortcuts>,
       // which also registers this list and renders the help dialogue.
     ],
-    [addQueueEntry, advanceNextSpeaker, activeTab, toggleAgenda, togglePresentationMode],
+    [addQueueEntry, advanceNextSpeaker, undoNextSpeaker, activeTab, toggleAgenda, togglePresentationMode],
   );
 
   useMeetingNotifications();
@@ -359,6 +366,7 @@ function MeetingPageInner() {
           onTabChange={setActiveTab}
           presenting={presenting}
           agendaBeside={agendaBeside}
+          nextSpeaker={nextSpeaker}
           autoEditEntryId={presentationMode ? null : autoEditEntryId}
           onAddEntry={addQueueEntry}
           onSavedTopic={addSavedTopic}

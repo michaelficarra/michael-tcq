@@ -829,6 +829,35 @@ emoji-picker.light {
 }
 
 /*
+ * The time left to take a toast's action, as a bar that shrinks to nothing
+ * along its bottom edge. It only pictures the time: ToastRegion's timer closes
+ * the toast, and sets `data-paused` while the timer is stopped.
+ */
+.tcq-toast-time {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--color-teal-400);
+  transform-origin: left;
+  animation: tcq-toast-time var(--toast-duration) linear forwards;
+
+  .tcq-toast[data-paused] & {
+    animation-play-state: paused;
+  }
+
+  /* Step once a second rather than moving all the time. */
+  @media (prefers-reduced-motion: reduce) {
+    animation-timing-function: steps(var(--toast-seconds));
+  }
+}
+
+@keyframes tcq-toast-time {
+  to {
+    scale: 0 1;
+  }
+}
+
+/*
  * Copy-confirmation tooltip — the transient "Copied" / "Copy failed" popover
  * raised by useCopyConfirmation, promoted to the top layer via
  * `popover="manual"`. Its `top`/`left` are measured in JS and set inline from

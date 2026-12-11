@@ -18,5 +18,8 @@ export const QUEUE_ENTRY_SHORTCUT_KEYS: Record<QueueEntryType, string> = {
 /** The key that advances to the next speaker (chairs only). */
 export const NEXT_SPEAKER_SHORTCUT_KEY = 's';
 
+/** The key that undoes the last advance to the next speaker (chairs only). */
+export const UNDO_NEXT_SPEAKER_SHORTCUT_KEY = 'u';
+
 /** The key that opens and closes the agenda beside the queue. */
 export const AGENDA_SHORTCUT_KEY = 'a';

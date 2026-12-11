@@ -523,7 +523,10 @@ const PARTS: GuidePart[] = [
               <li>
                 <strong>Next Speaker</strong>, or <Kbd>s</Kbd>, calls the person at the front of the queue, whom the
                 dock names beside it. It's unavailable for a moment after each use, and a little longer after another
-                chair calls someone, so that a double press can't skip anyone.
+                chair calls someone, so that a double press can't skip anyone. If you call someone by mistake, click{' '}
+                <strong>Undo</strong> in the message that appears, or press <Kbd>u</Kbd>, which works until the next
+                advance. The last speaker gets the floor back, with their timer still running, and the person called
+                returns to the queue.
               </li>
               <li>
                 When the discussion of an item is over, <strong>Next Agenda Item</strong> names the item ending and the

@@ -12,6 +12,10 @@
  * auto-dismiss timer, Esc) back through `onDismiss` so React state stays in
  * sync.
  *
+ * A toast with an action, such as Undo, shows how long is left to take it, as
+ * a bar that shrinks along its bottom edge. While the user is pointing at such
+ * a toast, or has keyboard focus in it, the time stops, and the bar with it.
+ *
  * Stacking: top-layer popovers ignore their DOM parent, so we can't lay them
  * out with a flex container. Each toast reports its measured height (via a
  * ResizeObserver, mirroring useSlidingTabUnderline) and the region translates
@@ -21,10 +25,31 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefCallback } from 'react';
-import type { Toast } from '../contexts/ToastContext.js';
+import type { Toast, ToastAction, ToastVariant } from '../contexts/ToastContext.js';
+import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
+import { KeyHint } from './KeyHint.js';
 
 /** Vertical gap between stacked toasts, in px. */
 const STACK_GAP = 12;
+
+/** The colours of each variant's card, and of its close button. */
+const VARIANT_STYLES: Record<ToastVariant, { card: string; close: string }> = {
+  error: {
+    card: 'bg-red-50 dark:bg-red-900/30 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300',
+    close: 'text-red-700 hover:text-red-900 dark:text-red-500 dark:hover:text-red-300',
+  },
+  warning: {
+    card: 'bg-amber-50 dark:bg-amber-900/30 border-amber-300 dark:border-amber-500/60 text-amber-900 dark:text-amber-200',
+    close: 'text-amber-700 hover:text-amber-900 dark:text-amber-400 dark:hover:text-amber-200',
+  },
+  // Dark on the light theme and raised on the dark one, to stand apart from
+  // the page it covers without the colour of something gone wrong. Neither
+  // theme's focus ring shows up on it, so it has its own.
+  neutral: {
+    card: '[--tcq-focus-ring:var(--color-teal-300)] bg-stone-800 dark:bg-stone-700 border-stone-800 dark:border-stone-600 text-stone-50 dark:text-stone-100',
+    close: 'text-stone-300 hover:text-white',
+  },
+};
 
 type PopoverToggleEvent = Event & { newState: 'open' | 'closed' };
 
@@ -115,19 +140,31 @@ function ToastItem({ toast, offset, onDismiss, onMeasure }: ToastItemProps) {
     return () => el.removeEventListener('toggle', onToggle);
   }, [el, toast.id]);
 
+  // Whether the user is on the toast, which holds one with an action open.
+  const [pointerOver, setPointerOver] = useState(false);
+  const [focusInside, setFocusInside] = useState(false);
+  const paused = toast.action !== undefined && (pointerOver || focusInside);
+
   // Auto-dismiss timer. Hiding the popover fires `toggle` → onDismiss, so
-  // removal flows through the same path as a manual close.
+  // removal flows through the same path as a manual close. Pausing clears the
+  // timer and keeps what was left of it for when it resumes.
+  const remainingMsRef = useRef(toast.durationMs);
   useEffect(() => {
-    if (!el || toast.durationMs === null) return;
+    const remainingMs = remainingMsRef.current;
+    if (!el || remainingMs === null || paused) return;
+    const startedAt = Date.now();
     const timer = window.setTimeout(() => {
       try {
         el.hidePopover();
       } catch {
         /* already hidden */
       }
-    }, toast.durationMs);
-    return () => window.clearTimeout(timer);
-  }, [el, toast.durationMs]);
+    }, remainingMs);
+    return () => {
+      window.clearTimeout(timer);
+      remainingMsRef.current = Math.max(remainingMs - (Date.now() - startedAt), 0);
+    };
+  }, [el, paused]);
 
   // Report height to the region so it can lay out the stack. useLayoutEffect so
   // the offset is set before paint (no first-frame overlap), plus a
@@ -143,36 +180,70 @@ function ToastItem({ toast, offset, onDismiss, onMeasure }: ToastItemProps) {
     return () => observer.disconnect();
   }, [el, toast.id]);
 
-  const styles =
-    toast.variant === 'error'
-      ? 'bg-red-50 dark:bg-red-900/30 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300'
-      : 'bg-amber-50 dark:bg-amber-900/30 border-amber-300 dark:border-amber-500/60 text-amber-900 dark:text-amber-200';
-  const closeStyles =
-    toast.variant === 'error'
-      ? 'text-red-700 hover:text-red-900 dark:text-red-500 dark:hover:text-red-300'
-      : 'text-amber-700 hover:text-amber-900 dark:text-amber-400 dark:hover:text-amber-200';
+  const styles = VARIANT_STYLES[toast.variant];
 
   return (
     <div
       id={toast.id}
       ref={popoverRef}
       popover="manual"
-      // role="alert" (assertive) for errors, "status" (polite) for warnings.
+      // role="alert" (assertive) for errors, "status" (polite) otherwise.
       role={toast.variant === 'error' ? 'alert' : 'status'}
+      data-paused={paused || undefined}
+      onPointerEnter={() => setPointerOver(true)}
+      onPointerLeave={() => setPointerOver(false)}
+      // Only keyboard focus counts: a click also leaves focus on the button it
+      // pressed, which would hold the toast open after the pointer has gone.
+      onFocus={(e) => setFocusInside(e.target.matches(':focus-visible'))}
+      onBlur={() => setFocusInside(false)}
       style={{ '--toast-offset': `${offset}px` } as React.CSSProperties}
-      className={`tcq-toast flex w-[min(22rem,calc(100vw-2rem))] items-start justify-between gap-3 rounded border px-4 py-2 text-sm shadow-lg ${styles}`}
+      // Wider with an action, whose button would otherwise leave too little
+      // room for a message naming someone to stay on one line.
+      className={`tcq-toast flex justify-between gap-3 overflow-hidden rounded border px-4 py-2 text-sm shadow-lg ${
+        toast.action ? 'w-[min(26rem,calc(100vw-2rem))] items-center' : 'w-[min(22rem,calc(100vw-2rem))] items-start'
+      } ${styles.card}`}
     >
-      <span>{toast.message}</span>
+      <span className="min-w-0 flex-1 wrap-anywhere">{toast.message}</span>
+      {toast.action && <ToastActionButton action={toast.action} />}
       {/* Declarative dismissal: the invoker hides its own containing popover. */}
       <button
         type="button"
         popoverTarget={toast.id}
         popoverTargetAction="hide"
-        className={`ml-2 shrink-0 cursor-pointer ${closeStyles}`}
+        className={`shrink-0 cursor-pointer ${toast.action ? '' : 'ml-2'} ${styles.close}`}
         aria-label="Dismiss notification"
       >
         ✕
       </button>
+      {toast.action && toast.durationMs !== null && (
+        <span
+          aria-hidden="true"
+          className="tcq-toast-time"
+          style={
+            {
+              '--toast-duration': `${toast.durationMs}ms`,
+              '--toast-seconds': Math.ceil(toast.durationMs / 1000),
+            } as React.CSSProperties
+          }
+        />
+      )}
     </div>
+  );
+}
+
+/** A toast's action, with its shortcut's key if it has one. */
+function ToastActionButton({ action }: { action: ToastAction }) {
+  const shortcutProps = useKeyShortcutProps(action.shortcut ?? '');
+  return (
+    <button
+      type="button"
+      onClick={action.onAction}
+      {...(action.shortcut ? shortcutProps : {})}
+      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-current/60 px-2.5 py-1
+                 font-medium transition-colors hover:bg-white/10"
+    >
+      {action.label}
+      {action.shortcut && <KeyHint shortcut={action.shortcut} />}
+    </button>
   );
 }

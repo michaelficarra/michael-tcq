@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
+import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import { ToastProvider, useToast, type ToastApi } from '../contexts/ToastContext.js';
 
 // Harness that hands the live toast API back to the test so it can raise and
@@ -11,9 +12,11 @@ function renderToasts(): ToastApi {
     return null;
   }
   render(
-    <ToastProvider>
-      <Capture />
-    </ToastProvider>,
+    <PreferencesProvider>
+      <ToastProvider>
+        <Capture />
+      </ToastProvider>
+    </PreferencesProvider>,
   );
   return api;
 }
@@ -143,5 +146,83 @@ describe('ToastRegion', () => {
     // Heights are 0 in jsdom, so the older offset collapses to just the gap.
     expect(second.style.getPropertyValue('--toast-offset')).toBe('0px');
     expect(first.style.getPropertyValue('--toast-offset')).toBe('12px');
+  });
+
+  describe('a toast with an action', () => {
+    /** Raise a 3-second toast offering to undo, and return its action's callback. */
+    function showUndoToast() {
+      vi.useFakeTimers();
+      const onAction = vi.fn();
+      const api = renderToasts();
+      act(() => {
+        api.showToast({
+          message: 'Moved',
+          variant: 'neutral',
+          durationMs: 3000,
+          action: { label: 'Undo', shortcut: 'u', onAction },
+        });
+      });
+      return onAction;
+    }
+
+    const undoButton = () => screen.getByRole('button', { name: 'Undo' });
+    const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+    it('is a polite status, with a button that names its shortcut and carries out the action', () => {
+      const onAction = showUndoToast();
+
+      expect(screen.getByRole('status')).toHaveTextContent('Moved');
+      expect(undoButton()).toHaveAttribute('aria-keyshortcuts', 'u');
+      expect(undoButton().querySelector('kbd')).toHaveTextContent('U');
+      fireEvent.click(undoButton());
+      expect(onAction).toHaveBeenCalledTimes(1);
+      // Whoever raised the toast decides when it goes.
+      expect(screen.getByText('Moved')).toBeInTheDocument();
+    });
+
+    it('shows the time left, which an error toast does not', () => {
+      showUndoToast();
+      expect(toastElement('Moved').querySelector('.tcq-toast-time')).toBeInTheDocument();
+    });
+
+    it('waits while the pointer is over it, then runs out the time it had left', () => {
+      showUndoToast();
+      wait(2000);
+      fireEvent.pointerEnter(toastElement('Moved'));
+      expect(toastElement('Moved')).toHaveAttribute('data-paused');
+      wait(60_000);
+      expect(screen.getByText('Moved')).toBeInTheDocument();
+
+      fireEvent.pointerLeave(toastElement('Moved'));
+      expect(toastElement('Moved')).not.toHaveAttribute('data-paused');
+      wait(999);
+      expect(screen.getByText('Moved')).toBeInTheDocument();
+      wait(1);
+      expect(screen.queryByText('Moved')).not.toBeInTheDocument();
+    });
+
+    it('waits while keyboard focus is in it', () => {
+      showUndoToast();
+      fireEvent.keyDown(document.body, { key: 'Tab' });
+      act(() => undoButton().focus());
+      wait(60_000);
+      expect(screen.getByText('Moved')).toBeInTheDocument();
+
+      act(() => undoButton().blur());
+      wait(3000);
+      expect(screen.queryByText('Moved')).not.toBeInTheDocument();
+    });
+  });
+
+  it('does not wait for the pointer when it has no action', () => {
+    vi.useFakeTimers();
+    const api = renderToasts();
+    act(() => {
+      api.showToast({ message: 'Transient', durationMs: 3000 });
+    });
+    expect(toastElement('Transient').querySelector('.tcq-toast-time')).toBeNull();
+    fireEvent.pointerEnter(toastElement('Transient'));
+    act(() => vi.advanceTimersByTime(3000));
+    expect(screen.queryByText('Transient')).not.toBeInTheDocument();
   });
 });

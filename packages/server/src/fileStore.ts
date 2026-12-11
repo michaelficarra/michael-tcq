@@ -90,8 +90,19 @@ export class FileMeetingStore implements MeetingStore {
     // uses Firestore subcollection writes which are O(1) per append.
     const existing = await this.loadLog(meetingId);
     existing.push(entry);
+    await this.saveLog(meetingId, existing);
+  }
+
+  async removeLogEntry(meetingId: string, entryId: string): Promise<void> {
+    const existing = await this.loadLog(meetingId);
+    const remaining = existing.filter((entry) => entry.id !== entryId);
+    if (remaining.length < existing.length) await this.saveLog(meetingId, remaining);
+  }
+
+  /** Write a meeting's whole log file. */
+  private async saveLog(meetingId: string, log: LogEntry[]): Promise<void> {
     const logPath = join(this.dir, `${meetingId}.log.json`);
-    await writeFile(logPath, JSON.stringify(existing, null, 2), 'utf-8');
+    await writeFile(logPath, JSON.stringify(log, null, 2), 'utf-8');
   }
 
   async loadLog(meetingId: string): Promise<LogEntry[]> {

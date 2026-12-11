@@ -19,6 +19,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Agenda beside the queue** — in a wide window, the current session and everything after it are listed beside the queue, and a click or `a` hides them.
 - **Live timers** — the current agenda item, topic, speaker, and poll count up, and the item's timer shows how it is doing against its estimate.
 - **Chair dock** — every chair action sits in one bar along the bottom of every tab, led by a **Next Speaker** that names who it will call.
+- **Undo Next Speaker** — a toast after each advance, or `u` at any time before the next one, gives the floor back to a speaker cut short by mistake.
 - **Queue copy and restore** — chairs can copy the queue as text and paste it back later, keeping each entry's author.
 - **Queue close/open** — chairs can close the queue to new entries, though anyone can still raise a Point of Order.
 
@@ -54,7 +55,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Sharing** — **Share** gives a meeting's link, a QR code, and its ID in large type.
 - **Joining and rejoining** — the home page takes a pasted link or an ID, and lists the meetings you're live in or have recently been part of.
 - **Presentation mode** ([bterlson/tcq#22](https://github.com/bterlson/tcq/issues/22)) — press `f` to project the meeting, with the Queue tab laid out as a full-screen slide.
-- **Keyboard shortcuts** — press `?` for the list, covering entering the queue, advancing the speaker, and switching tabs.
+- **Keyboard shortcuts** — press `?` for the list, covering entering the queue, advancing the speaker and undoing it, and switching tabs.
 - **In-app user guide** — a Help tab guides participants and chairs through the tool, in numbered sections with a contents list that follows the reader and links to every section.
 - **Preferences** — keyboard shortcuts, notifications, theme, and saved topics, in one modal.
 - **Browser notifications** — opt in to alerts for events such as your turn coming up or a poll starting.

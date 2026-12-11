@@ -218,8 +218,8 @@ export interface TopicSpeaker {
 interface LogEntryBase {
   /**
    * Stable identifier for this log entry. Used as the cursor for the
-   * `GET /api/meetings/:id/log?since=<id>` endpoint and as the ETag value
-   * for conditional requests, so a client polling after a `log:dirty`
+   * `GET /api/meetings/:id/log?since=<id>` endpoint and in the ETag for
+   * conditional requests, so a client polling after a `log:dirty`
    * push can ask for "everything after this id" and receive an empty 304
    * if it is already current.
    */
