@@ -120,6 +120,13 @@ describe('validateInlineMarkdown', () => {
       ['javascript: in <a href>', '<a href="javascript:alert(1)">x</a>'],
       ['JAVASCRIPT: case-insensitive', '<a href="JAVASCRIPT:alert(1)">x</a>'],
       ['file: scheme', '<a href="file:///etc/passwd">x</a>'],
+      // Browsers ignore tabs and line breaks anywhere in a URL, and control
+      // characters before it.
+      ['a tab within the scheme of a markdown link', '[click](<java\tscript:alert(1)>)'],
+      ['an escaped tab within the scheme of a markdown link', '[click](java&#9;script:alert(1))'],
+      ['a tab within the scheme in <a href>', '<a href="java\tscript:alert(1)">x</a>'],
+      ['an escaped line break within the scheme in <a href>', '<a href="java&#10;script:alert(1)">x</a>'],
+      ['a control character before the scheme', '<a href="&#1;javascript:alert(1)">x</a>'],
     ];
     it.each(cases)('%s', (_label, input) => {
       const r = validateInlineMarkdown(input);
@@ -127,6 +134,14 @@ describe('validateInlineMarkdown', () => {
       if (!r.ok) expect(r.reason).toContain(ALLOWED_URL_SCHEMES.join(', '));
     });
   });
+
+  it.each(['https://x.example/a?b=c#d', 'HTTP://x.example', 'mailto:a@x.example', '/help', '#part', '?tab=queue'])(
+    'accepts a link to %s',
+    (url) => {
+      expect(validateInlineMarkdown(`[link](${url})`)).toEqual({ ok: true });
+      expect(validateInlineMarkdown(`<a href="${url}">link</a>`)).toEqual({ ok: true });
+    },
+  );
 });
 
 describe('stripUnsupportedMarkdown', () => {

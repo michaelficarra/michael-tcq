@@ -216,6 +216,7 @@ export {
   ALLOWED_BLOCK_HTML_TAGS,
   ALLOWED_BLOCK_HTML_ATTRS_BY_TAG,
   BLOCK_MDAST_TYPES,
+  isAllowedUrl,
   validateInlineMarkdown,
   validateBlockMarkdown,
   sanitiseInlineMarkdown,

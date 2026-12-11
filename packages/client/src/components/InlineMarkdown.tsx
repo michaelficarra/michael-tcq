@@ -23,7 +23,7 @@ import {
   stripUnsupportedMarkdown,
   ALLOWED_HTML_TAGS,
   ALLOWED_HTML_ATTRS_BY_TAG,
-  ALLOWED_URL_SCHEMES,
+  isAllowedUrl,
 } from '@tcq/shared';
 import type { Element, Root as HastRoot, RootContent as HastRootContent } from 'hast';
 import { LocalisedText } from './LocalisedText.js';
@@ -41,20 +41,6 @@ interface InlineMarkdownProps {
 const LINK_CLASS =
   'external-link text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 underline';
 const CODE_CLASS = 'bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 px-1 rounded text-[0.9em]';
-
-// -- URL safety (mirrors the server-side validator) ---------------------
-
-function isAllowedUrl(url: string): boolean {
-  const trimmed = url.trim();
-  if (trimmed.length === 0) return false;
-  if (!/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return true;
-  try {
-    const u = new URL(trimmed);
-    return (ALLOWED_URL_SCHEMES as readonly string[]).includes(u.protocol);
-  } catch {
-    return false;
-  }
-}
 
 // -- GitHub issue/PR shortlink display ---------------------------------
 

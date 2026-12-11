@@ -30,7 +30,7 @@ import {
   stripUnsupportedBlockMarkdown,
   ALLOWED_BLOCK_HTML_TAGS,
   ALLOWED_BLOCK_HTML_ATTRS_BY_TAG,
-  ALLOWED_URL_SCHEMES,
+  isAllowedUrl,
 } from '@tcq/shared';
 import type { Element, Root as HastRoot, RootContent as HastRootContent } from 'hast';
 import { LocalisedText } from './LocalisedText.js';
@@ -75,20 +75,6 @@ const TH_CLASS =
 const TD_CLASS = 'border border-stone-300 dark:border-stone-600 px-2 py-1';
 const DETAILS_CLASS = 'mb-2 last:mb-0';
 const SUMMARY_CLASS = 'cursor-pointer font-medium text-stone-800 dark:text-stone-200';
-
-// -- URL safety (mirrors the server-side validator) ---------------------
-
-function isAllowedUrl(url: string): boolean {
-  const trimmed = url.trim();
-  if (trimmed.length === 0) return false;
-  if (!/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return true;
-  try {
-    const u = new URL(trimmed);
-    return (ALLOWED_URL_SCHEMES as readonly string[]).includes(u.protocol);
-  } catch {
-    return false;
-  }
-}
 
 // -- hast → React -------------------------------------------------------
 

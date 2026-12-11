@@ -385,21 +385,16 @@ function literalMarkdown(text: string): string {
 // -- URL validation ------------------------------------------------------
 
 /**
- * Validate that a URL string parses and uses one of the allowed schemes.
- * Uses the WHATWG URL parser rather than a string-prefix check so that
- * obfuscated values like `\tjavascript:` or `JavaScript:` are caught.
- *
- * Relative URLs (no scheme) are accepted — they're constrained to the
- * current origin and can't host a script payload on their own.
+ * Whether a link's URL uses one of the allowed schemes. The URL is resolved
+ * as a browser resolves it, against the address of a page, because the scheme
+ * that a browser sees isn't always apparent from the text: it ignores case,
+ * any tabs and line breaks, and control characters before the URL. A relative
+ * URL takes the page's scheme, and so is allowed.
  */
-function isAllowedUrl(url: string): boolean {
-  const trimmed = url.trim();
-  if (trimmed.length === 0) return false;
-  // Relative URL — no scheme; these are safe by construction.
-  if (!/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return true;
+export function isAllowedUrl(url: string): boolean {
+  if (url.trim().length === 0) return false;
   try {
-    const u = new URL(trimmed);
-    return (ALLOWED_URL_SCHEMES as readonly string[]).includes(u.protocol);
+    return ALLOWED_URL_SCHEMES.includes(new URL(url, 'https://tcq.invalid/').protocol);
   } catch {
     return false;
   }
