@@ -1906,6 +1906,28 @@ describe('Socket.IO integration', () => {
   });
 
   describe('queue:edit', () => {
+    describe('with an ID that names something every object inherits', () => {
+      // Undo the damage if the test fails, as it would reach every other test.
+      afterEach(() => {
+        const shared = Object.prototype as Record<string, unknown>;
+        delete shared.topic;
+        delete shared.eom;
+      });
+
+      it('is refused, and leaves entries in other meetings alone', async () => {
+        const meeting = createRunningMeeting([TEST_USER]);
+        const client = await joinMeeting(meeting.id);
+
+        const refused = waitForEvent<string>(client, 'error');
+        client.emit('queue:edit', { id: '__proto__', topic: 'Planted (EOM)' });
+        expect(await refused).toBe('Queue entry not found');
+
+        const other = createRunningMeeting([TEST_USER]);
+        const entry = ctx.meetingManager.addQueueEntry(other.id, 'topic', 'Unrelated', TEST_USER)!;
+        expect(entry.eom).toBeUndefined();
+      });
+    });
+
     it('edits a queue entry topic and broadcasts updated state', async () => {
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
       const meeting = ctx.meetingManager.create([owner]);

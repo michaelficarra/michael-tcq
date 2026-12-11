@@ -1267,6 +1267,34 @@ describe('MeetingManager', () => {
     });
   });
 
+  describe('queue entry IDs that name something every object inherits', () => {
+    // Queue entries are held in a plain object, keyed by ID, and a client can
+    // send any ID it likes.
+    const inherited = Object.getOwnPropertyNames(Object.prototype);
+
+    // Undo the damage when a test here fails, as it would reach every other test.
+    afterEach(() => {
+      for (const shared of [Object.prototype, Object] as unknown as Record<string, unknown>[]) {
+        for (const field of ['topic', 'type', 'eom', 'supporters']) delete shared[field];
+      }
+    });
+
+    it.each(inherited)('finds no entry called %s', (id) => {
+      const meeting = manager.create([testUser]);
+      manager.addQueueEntry(meeting.id, 'topic', 'An ordinary entry', testUser);
+
+      expect(manager.getQueueEntry(meeting.id, id)).toBeUndefined();
+      expect(manager.editQueueEntry(meeting.id, id, { topic: 'Planted (EOM)', type: 'question' })).toBe(false);
+      expect(manager.setQueueEntrySupport(meeting.id, id, otherUser, true)).toBeNull();
+      expect(manager.removeQueueEntry(meeting.id, id)).toBe(false);
+      expect(manager.reorderQueueEntry(meeting.id, id, null, 'topic')).toBe(false);
+
+      // Nothing was written to what all objects share.
+      expect({}).not.toHaveProperty('topic');
+      expect({}).not.toHaveProperty('eom');
+    });
+  });
+
   describe('setQueueEntrySupport', () => {
     const carol = githubUser({ id: 3, login: 'carol', name: 'Carol' });
 

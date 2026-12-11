@@ -101,6 +101,15 @@ describe('denormalisePayload', () => {
     });
   });
 
+  it('leaves a queue entry ID that names something every object inherits as it was sent', () => {
+    const meeting = makeMeeting();
+    expect(denormalisePayload('queue:edit', { id: '__proto__' }, meeting)).toEqual({ id: '__proto__' });
+    expect(denormalisePayload('queue:reorder', { id: 'x', afterId: 'constructor' }, meeting)).toEqual({
+      id: 'x',
+      afterId: 'constructor',
+    });
+  });
+
   it('replaces queue:support id with the queue entry, keeping whether it was given', () => {
     const meeting = makeMeeting();
     const out = denormalisePayload('queue:support', { id: 'qe-1', supported: true }, meeting);

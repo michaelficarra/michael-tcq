@@ -17,6 +17,7 @@
 
 import type { MeetingState, UserKey } from '@tcq/shared';
 import type { SessionUser } from './session.js';
+import { findQueueEntry } from './meetings.js';
 import { findUserByHandle } from './auth/githubUser.js';
 
 /** Look up an agenda entry (item or session header) by id. */
@@ -82,8 +83,8 @@ export function denormalisePayload(event: string, payload: unknown, meeting: Mee
   // Queue entry edits, removes, reorders, and +1s — id/afterId reference
   // entries in meeting.queue.entries.
   if (event === 'queue:edit' || event === 'queue:remove' || event === 'queue:reorder' || event === 'queue:support') {
-    if (typeof p.id === 'string') p.id = meeting.queue.entries[p.id] ?? p.id;
-    if (typeof p.afterId === 'string') p.afterId = meeting.queue.entries[p.afterId] ?? p.afterId;
+    if (typeof p.id === 'string') p.id = findQueueEntry(meeting, p.id) ?? p.id;
+    if (typeof p.afterId === 'string') p.afterId = findQueueEntry(meeting, p.afterId) ?? p.afterId;
   }
 
   // queue:add — currentTopicSpeakerId references the CurrentTopic the

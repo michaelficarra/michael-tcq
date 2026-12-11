@@ -56,6 +56,18 @@ export function ensureUser(meeting: MeetingState, user: User): UserKey {
   return key;
 }
 
+/**
+ * Find a queue entry by an ID a client sent, or undefined if there is none.
+ * Entries are held in a plain object, where looking up a name that every
+ * object inherits, such as `__proto__`, finds something all objects share.
+ * Editing that as if it were an entry would change every object on the
+ * server, so only the object's own keys count.
+ */
+export function findQueueEntry(meeting: MeetingState, entryId: string): QueueEntry | undefined {
+  const { entries } = meeting.queue;
+  return Object.hasOwn(entries, entryId) ? entries[entryId] : undefined;
+}
+
 /** Drop duplicate keys, preserving first-occurrence order. */
 function dedupeKeys(keys: UserKey[]): UserKey[] {
   const seen = new Set<UserKey>();
@@ -1198,7 +1210,7 @@ export class MeetingManager {
     const meeting = this.meetings.get(meetingId);
     if (!meeting) return false;
 
-    const entry = meeting.queue.entries[entryId];
+    const entry = findQueueEntry(meeting, entryId);
     if (!entry) return false;
 
     if (updates.topic !== undefined) {
@@ -1260,7 +1272,7 @@ export class MeetingManager {
   getQueueEntry(meetingId: string, entryId: string): QueueEntry | undefined {
     const meeting = this.meetings.get(meetingId);
     if (!meeting) return undefined;
-    return meeting.queue.entries[entryId];
+    return findQueueEntry(meeting, entryId);
   }
 
   /**
@@ -1575,8 +1587,9 @@ export class MeetingManager {
    */
   setQueueEntrySupport(meetingId: string, entryId: string, user: User, supported: boolean): UserKey[] | null {
     const meeting = this.meetings.get(meetingId);
-    const entry = meeting?.queue.entries[entryId];
-    if (!meeting || !entry?.eom) return null;
+    if (!meeting) return null;
+    const entry = findQueueEntry(meeting, entryId);
+    if (!entry?.eom) return null;
 
     const key = userKey(user);
     const current = entry.supporters ?? [];
