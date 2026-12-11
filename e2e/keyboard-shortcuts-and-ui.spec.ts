@@ -224,12 +224,12 @@ test.describe('Keyboard Shortcuts', () => {
     await switchUser(page, 'bob');
     await goToQueueTab(page);
 
+    // `n` is blocked while the queue is closed for non-chairs, so the only
+    // entry is the one that `p`, pressed after it, adds.
     await page.locator('body').press('n');
-    // `n` is blocked while the queue is closed for non-chairs — no edit form.
-    await expect(page.getByLabel('Topic description')).not.toBeVisible();
-
     await page.locator('body').press('p');
     await expect(page.getByLabel('Topic description')).toBeVisible();
+    await expect(page.locator('[data-queue-group]')).toHaveText(['Points of Order · 1']);
     await page.getByLabel('Topic description').fill('We are off-topic');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     const queue = page.getByRole('list', { name: 'Queued speakers' });
@@ -301,10 +301,11 @@ test.describe('Keyboard Shortcuts', () => {
     await expect(page.getByRole('list', { name: 'Queued speakers' }).getByText("Bob's topic")).toBeVisible();
     await expect(queueSection(page, 'Speaking')).toContainText('Introducing');
 
-    // Bob (non-chair) presses `s` — it must not advance. We give the action a
-    // chance to run if it were going to.
+    // Bob (non-chair) presses `s` — it must not advance. The server handles
+    // what it is sent in order, so it has dealt with any advancement by the
+    // time it has added the next entry.
     await page.locator('body').press('s');
-    await page.waitForTimeout(500);
+    await addQueueEntry(page, 'New Topic', "Bob's 2nd topic");
     await expect(queueSection(page, 'Speaking')).toContainText('Introducing');
     await expect(page.getByRole('list', { name: 'Queued speakers' }).getByText("Bob's topic")).toBeVisible();
   });

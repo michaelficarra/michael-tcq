@@ -296,12 +296,14 @@ test.describe('Log Tab', () => {
     // clicks so debounce/cooldown doesn't intermittently disable it.
     await expect(nextSpeaker).toBeEnabled();
     await nextSpeaker.click();
-    // Speaker may end up cleared or on a different entry; we don't care which.
-    // What matters is reaching the log tab afterwards.
+    await expect(queueSection(page, 'Speaking')).not.toContainText('Procedural interruption');
 
+    // Concluding the meeting logs whatever is yet to be logged about the item,
+    // and then its conclusion.
+    await advanceAgenda(page, 'Nothing more to say');
     await goToLogTab(page);
     const logPanel = page.getByRole('tabpanel', { name: 'Log' });
-    // Normal topic surfaces.
+    await expect(logPanel.getByText('Nothing more to say')).toBeVisible();
     await expect(logPanel.getByText('Normal topic')).toBeVisible();
     // The Point of Order entry text must NOT appear in the log.
     await expect(logPanel.getByText('Procedural interruption')).not.toBeVisible();

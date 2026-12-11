@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures.js';
-import { createMeeting, openSecondContext, waitForHomePage } from './helpers.js';
+import { addAgendaItem, createMeeting, openSecondContext, waitForHomePage } from './helpers.js';
 import { getClipboard, installClipboardMock, stopClock } from './mocks.js';
 
 /**
@@ -60,7 +60,9 @@ test.describe('Meeting title', () => {
       await dialog.getByLabel('Meeting title').fill('Abandoned');
       await page.keyboard.press('Escape');
       await expect(dialog).not.toBeVisible();
-      await expect(nav(second.page).getByText('TC39 plenary')).toBeVisible();
+      // Had it been saved, the new title would have arrived before the item.
+      await addAgendaItem(page, 'Opening');
+      await expect(nav(page).getByRole('button', { name: 'TC39 plenary, rename meeting' })).toBeVisible();
 
       // Saving an empty title resets it to the meeting ID.
       await nav(page).getByRole('button', { name: 'TC39 plenary, rename meeting' }).click();

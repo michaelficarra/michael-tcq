@@ -1112,8 +1112,12 @@ test.describe('Point of Order only when no agenda item is current', () => {
     await page.keyboard.press('Escape');
 
     // The `n` shortcut is a no-op too, so the buttons aren't the only guard.
+    // The server adds entries in the order it is asked to, so once it has
+    // added the one that `p` asks for, it would have added that of `n`.
     await page.locator('body').press('n');
-    await expect(page.getByLabel('Topic description')).not.toBeVisible();
+    await page.locator('body').press('p');
+    await expect(page.getByLabel('Topic description')).toBeVisible();
+    await expect(page.locator('[data-queue-group]')).toHaveText(['Points of Order · 1']);
   });
 
   test('a Point of Order can be raised before the meeting starts', async ({ page }) => {
@@ -1504,10 +1508,14 @@ test.describe('Cancel edit on existing entry', () => {
     // contrast with the initial-edit path (which removes the entry) is
     // explicit in the PRD.
     await input.press('Escape');
+    await expect(input).toHaveCount(0);
 
-    // The entry should still be present.
-    await expect(page.getByText('Saved entry')).toBeVisible();
-    await expect(page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem')).toHaveCount(1);
+    // The entry is still present once the server has handled something since.
+    await addQueueEntry(page, 'New Topic', 'Later entry');
+    await expect(page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem')).toContainText([
+      'Saved entry',
+      'Later entry',
+    ]);
   });
 });
 

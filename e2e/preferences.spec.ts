@@ -71,7 +71,9 @@ test.describe('Preferences modal', () => {
     await expect(prefs).toBeVisible();
 
     await prefs.getByRole('heading', { name: 'Preferences' }).click();
-    await expect(prefs).toBeVisible();
+    // A closing dialog can stay visible while it fades, but can't be used.
+    await prefs.getByRole('button', { name: 'Add saved topic' }).click();
+    await expect(prefs.getByLabel('Saved topic text').last()).toBeFocused();
   });
 
   test('focus is trapped inside the dialog and restored to the opener on close', async ({ page }) => {
@@ -131,7 +133,8 @@ test.describe('Preferences modal', () => {
     // calls preventDefault), so it must not reach the dialog as a close
     // request — the modal stays open for continued editing.
     await input.press('Escape');
-    await expect(prefs).toBeVisible();
+    await prefs.getByRole('button', { name: 'Add saved topic' }).click();
+    await expect(input).toBeFocused();
   });
 
   test('clicking outside the hamburger dropdown dismisses it', async ({ page }) => {

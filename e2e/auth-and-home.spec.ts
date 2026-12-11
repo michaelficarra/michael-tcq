@@ -771,7 +771,9 @@ test.describe('Admin soft-delete and restore', () => {
 
     await page.keyboard.press('Escape');
     await expect(dialog).not.toBeVisible();
-    // The meeting is untouched — its ID link is still live (not soft-deleted).
+    // The meeting is untouched — its ID link is still live (not soft-deleted)
+    // when the page asks the server anew.
+    await page.reload();
     await expect(row.getByRole('link', { name: id })).toBeVisible();
     await expect(row.getByRole('button', { name: 'Delete' })).toBeVisible();
   });

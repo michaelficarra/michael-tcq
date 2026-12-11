@@ -1318,7 +1318,10 @@ test.describe('Poll requests', () => {
         page.getByRole('region', { name: 'Poll Requests' }).getByText('Secret-ish topic text'),
       ).toBeVisible();
       // …Carol's page never has the text anywhere in its DOM (not even
-      // hidden), because the server redacts it before sending.
+      // hidden), because the server redacts it before sending. By the time
+      // Carol sees Bob's next entry, the request would have arrived too.
+      await addQueueEntry(bob.page, 'New Topic', 'For everyone');
+      await expect(carol.page.getByRole('list', { name: 'Queued speakers' })).toContainText('For everyone');
       await expect(carol.page.getByRole('region', { name: 'Poll Requests' })).toHaveCount(0);
       await expect(carol.page.locator('body')).not.toContainText('Secret-ish topic text');
     } finally {

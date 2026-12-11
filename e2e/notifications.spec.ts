@@ -220,9 +220,12 @@ test.describe('Notifications — events', () => {
     await addAgendaItem(page, 'Item', 'admin');
     await startMeeting(page);
 
-    // Admin enables notifications too — to verify they're NOT notified.
+    // Admin enables notifications too — to verify they're NOT notified of the
+    // poll, though they are of the Point of Order that follows it.
     await page.locator('body').press(',');
-    await page.getByRole('dialog', { name: 'Preferences' }).getByLabel('Notifications', { exact: true }).check();
+    const prefs = page.getByRole('dialog', { name: 'Preferences' });
+    await prefs.getByLabel('Notifications', { exact: true }).check();
+    await prefs.getByLabel('When a point of order is raised').check();
     await page.locator('body').press('Escape');
 
     // Bob joins from his own context, with the notification mock installed
@@ -253,9 +256,11 @@ test.describe('Notifications — events', () => {
       await expect
         .poll(async () => (await getNotifications(bobPage)).some((n) => n.title === 'Poll started'))
         .toBeTruthy();
-      // Admin (the chair who started it) does not.
-      const adminFired = await getNotifications(page);
-      expect(adminFired.some((n) => n.title === 'Poll started')).toBe(false);
+      // Admin (the chair who started it) does not: the first that Admin hears
+      // of is something that happens later.
+      await bobPage.getByRole('dialog', { name: 'Active poll' }).getByRole('button', { name: 'Hide' }).click();
+      await addQueueEntry(bobPage, 'Point of Order', 'What are we voting on?');
+      await expect.poll(async () => (await getNotifications(page)).map((n) => n.title)).toEqual(['Point of order']);
     } finally {
       await bobContext.close();
     }
