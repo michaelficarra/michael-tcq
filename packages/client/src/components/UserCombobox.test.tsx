@@ -159,6 +159,31 @@ describe('UserCombobox (single)', () => {
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
+  it('tells apart 2 people without handles who share a name and an organisation, and nobody else', async () => {
+    vi.useRealTimers();
+    const orcidUser = (accountId: string, name: string, organisation: string): User => ({
+      provider: 'orcid',
+      accountId,
+      handle: undefined,
+      name,
+      organisation,
+      avatarUrl: '',
+    });
+    globalThis.fetch = stubSuggestions([
+      orcidUser('0000-0000-0000-0001', 'Alice Anderson', 'Example University'),
+      orcidUser('0000-0000-0000-0002', 'Alice Anderson', 'Example University'),
+      orcidUser('0000-0000-0000-0003', 'Alice Anderson', 'Example Institute'),
+    ]) as unknown as typeof fetch;
+
+    render(<UserCombobox mode="single" onCommit={vi.fn()} ariaLabel="Username" />);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'alice' } });
+
+    const options = await screen.findAllByRole('option');
+    expect(options[0]).toHaveTextContent('0000-0000-0000-0001');
+    expect(options[1]).toHaveTextContent('0000-0000-0000-0002');
+    expect(options[2]).not.toHaveTextContent('0000-0000-0000-0003');
+  });
+
   it('only commits a suggestion on a primary-button click', async () => {
     vi.useRealTimers();
     const fetchMock = stubSuggestions([ghUser('alice', 'Alice')]);

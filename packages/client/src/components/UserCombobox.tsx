@@ -766,12 +766,12 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
   // For handle-less providers (e.g. ORCID) we show name + organisation and
   // reveal the opaque account id (the ORCID iD) only to disambiguate rows
   // that share the same (name, organisation) pair.
+  const nameAndOrganisation = (user: User) => JSON.stringify([user.name, user.organisation]);
   const nameOrgCounts = new Map<string, number>();
-  for (const s of results) {
-    if (!s.user.handle) {
-      const k = `${s.user.name} ${s.user.organisation}`;
-      nameOrgCounts.set(k, (nameOrgCounts.get(k) ?? 0) + 1);
-    }
+  for (const { user } of results) {
+    if (user.handle) continue;
+    const key = nameAndOrganisation(user);
+    nameOrgCounts.set(key, (nameOrgCounts.get(key) ?? 0) + 1);
   }
 
   return (
@@ -802,7 +802,7 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
         const user = suggestion.user;
         // A handle-less suggestion shows its account id only when its
         // (name, organisation) pair collides with another row.
-        const ambiguous = !user.handle && (nameOrgCounts.get(`${user.name} ${user.organisation}`) ?? 0) > 1;
+        const ambiguous = !user.handle && (nameOrgCounts.get(nameAndOrganisation(user)) ?? 0) > 1;
         const isHighlighted = i === highlighted;
         // Stone-500 falls short of 4.5:1 on the highlight's teal, so the
         // highlighted row's secondary text takes stone-600.
