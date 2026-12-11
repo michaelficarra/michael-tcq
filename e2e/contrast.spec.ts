@@ -189,7 +189,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     test('the home page', async ({ page, context }) => {
       // The meeting stays live while another tab has it open.
-      await createMeeting(page, { title: 'Live plenary' });
+      const id = await createMeeting(page);
       await goToAgendaTab(page);
       await addAgendaItem(page, 'Item 1');
       await startMeeting(page);
@@ -197,7 +197,7 @@ for (const theme of ['light', 'dark'] as const) {
       await waitForHomePage(home);
       await expectVisible(home.getByRole('tablist').locator('span[aria-hidden="true"]'), 'background');
 
-      const live = home.getByRole('listitem').filter({ hasText: 'Live plenary' }).first();
+      const live = home.getByRole('listitem').filter({ has: home.locator(`a[href="/meeting/${id}"]`) });
       await live.hover();
       await expectReadable(live.getByText('Now:'));
       await expectReadable(live.getByText('Rejoin'));
