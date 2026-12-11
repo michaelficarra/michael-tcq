@@ -164,7 +164,7 @@ test.describe('Phone layout', () => {
       await switchUser(page, 'bob');
       await goToQueueTab(page);
       await expect(chairDock(page)).toHaveCount(0);
-      await expect(entryButtons(page).getByRole('button')).toHaveCount(5);
+      await expect(entryButtons(page).getByRole('button')).toHaveCount(6);
       await expectOneRow(entryButtons(page));
       await expectDirectlyAbove(entryButtons(page), tabBar(page));
     });
@@ -444,5 +444,22 @@ test.describe('Phone layout at 360px', () => {
     await expect(chairActions(page)).toHaveText('Closed');
     await expectOneRow(chairDock(page));
     await expectNoSidewaysOverflow(page);
+  });
+
+  test('a participant’s 6 entry buttons fit one row, with Reply as an arrow', async ({ page }) => {
+    await startedMeeting(page);
+    await switchUser(page, 'bob');
+    const buttons = entryButtons(page).getByRole('button');
+    await expect(buttons).toHaveCount(6);
+    await expect(entryButtons(page).getByRole('button', { name: 'Reply' })).toHaveText('');
+    await expect(entryButtons(page).getByRole('button', { name: 'New Topic' })).toHaveText('Topic');
+    await expect(entryButtons(page).getByRole('button', { name: 'Clarifying Question' })).toHaveText('Question');
+    await expectOneRow(entryButtons(page));
+    await expectNoSidewaysOverflow(page);
+
+    // Reply's label comes back once there is room for it.
+    await page.setViewportSize({ width: 480, height: 780 });
+    await expect(entryButtons(page).getByRole('button', { name: 'Reply' })).toHaveText('Reply');
+    await expectOneRow(entryButtons(page));
   });
 });

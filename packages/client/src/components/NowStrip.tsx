@@ -25,7 +25,7 @@ import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { speakerTimerStart } from '../lib/speakerTimer.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { CountUpTimer } from './CountUpTimer.js';
-import { AgendaProgress } from './NowCard.js';
+import { AgendaProgress } from './AgendaProgress.js';
 import { UserAvatar, UserName } from './UserBadge.js';
 
 /** The strip's height, in CSS pixels: Tailwind's `h-14`. */

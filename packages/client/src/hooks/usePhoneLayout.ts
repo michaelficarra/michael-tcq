@@ -19,7 +19,7 @@
  * instead, which keeps those testable without a stubbed `matchMedia`.
  */
 
-import { useSyncExternalStore } from 'react';
+import { useMediaQuery } from './useMediaQuery.js';
 
 /**
  * Matches phone-sized viewports: those narrower than Tailwind's `sm`
@@ -28,18 +28,6 @@ import { useSyncExternalStore } from 'react';
  */
 export const PHONE_MEDIA_QUERY = '(width < 40rem)';
 
-// `matchMedia` is looked up on each call rather than once at load, so that
-// tests can replace it.
-function subscribe(onChange: () => void): () => void {
-  const list = window.matchMedia(PHONE_MEDIA_QUERY);
-  list.addEventListener('change', onChange);
-  return () => list.removeEventListener('change', onChange);
-}
-
-function getSnapshot(): boolean {
-  return window.matchMedia(PHONE_MEDIA_QUERY).matches;
-}
-
 export function usePhoneLayout(): boolean {
-  return useSyncExternalStore(subscribe, getSnapshot);
+  return useMediaQuery(PHONE_MEDIA_QUERY);
 }

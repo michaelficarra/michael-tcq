@@ -100,7 +100,10 @@ test.describe('Presentation Mode', () => {
 
     await page.locator('body').press('f');
 
-    // Current agenda item still rendered.
+    // Current agenda item still rendered, on the now card, though the agenda
+    // beside the queue, where it was, isn't.
+    await expect(page.getByRole('complementary', { name: 'Agenda' })).not.toBeVisible();
+    await expect(page.getByRole('button', { name: 'Show the agenda' })).not.toBeVisible();
     await expect(page.getByRole('region', { name: 'Agenda Item' })).toContainText('Visible item');
     // Speaker section still rendered.
     await expect(page.getByRole('region', { name: 'Speaking' })).toBeVisible();
@@ -178,12 +181,15 @@ test.describe('Presentation Mode', () => {
     const usualWidth = await width();
 
     // Shortcuts wait while a dialog is open, so the poll is hidden to start
-    // presenting, then brought back from its pill.
+    // presenting, then brought back from its bar, which is drawn larger too.
     await poll.getByRole('button', { name: 'Hide' }).click();
     await expect(poll).toBeHidden();
+    const bar = page.getByRole('region', { name: 'Poll', exact: true });
+    const usualHeight = (await bar.boundingBox())!.height;
     await page.locator('body').press('f');
     await expect(page.getByLabel('Open menu')).not.toBeVisible();
-    await page.getByRole('region', { name: 'Agenda Item' }).getByRole('button', { name: 'Vote' }).click();
+    await expect.poll(async () => (await bar.boundingBox())!.height).toBeGreaterThan(usualHeight);
+    await bar.getByRole('button', { name: 'Vote' }).click();
     await expect(poll).toBeVisible();
     expect(await width()).toBeGreaterThan(usualWidth);
   });

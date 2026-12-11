@@ -24,6 +24,7 @@ Each test file corresponds to a section of the PRD:
 | `agenda-prologue-epilogue.spec.ts`  | Agenda (Agenda Prologue and Epilogue)                                                                                                                |
 | `autocomplete.spec.ts`              | Agenda (Username Autocomplete)                                                                                                                       |
 | `queue.spec.ts`                     | Queue                                                                                                                                                |
+| `agenda-beside-queue.spec.ts`       | Queue (The Agenda Beside the Queue)                                                                                                                  |
 | `saved-topics.spec.ts`              | Queue (Saved Topics)                                                                                                                                 |
 | `polls.spec.ts`                     | Polls                                                                                                                                                |
 | `log.spec.ts`                       | Log                                                                                                                                                  |

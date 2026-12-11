@@ -35,14 +35,14 @@ async function startDefaultPoll(page: import('@playwright/test').Page) {
   await expect(page.getByRole('dialog', { name: 'Active poll' })).toBeVisible();
 }
 
-/** The Vote in the now card's pill, which brings a hidden poll back on wider screens. */
-function pollPill(page: import('@playwright/test').Page): Locator {
-  return page.getByRole('region', { name: 'Agenda Item' }).getByRole('button', { name: 'Vote' });
+/** The running poll's bar, above the entry buttons on every tab. */
+function pollBar(page: import('@playwright/test').Page): Locator {
+  return page.getByRole('region', { name: 'Poll', exact: true });
 }
 
-/** The bar at the foot of every tab, which brings a hidden poll back on phones. */
-function pollBar(page: import('@playwright/test').Page): Locator {
-  return page.getByRole('region', { name: 'Poll' });
+/** The Vote on the bar, which brings a hidden poll back. */
+function barVote(page: import('@playwright/test').Page): Locator {
+  return pollBar(page).getByRole('button', { name: 'Vote' });
 }
 
 /** Drag with the mouse from the centre of `locator`, `dy` pixels down (or up, if negative). */
@@ -187,7 +187,7 @@ test.describe('Poll Configuration', () => {
 
     await page.keyboard.press('Escape');
     await expect(activePoll).not.toBeVisible();
-    await pollPill(page).click();
+    await barVote(page).click();
     await expect(activePoll).toBeVisible();
     await page.mouse.click(8, 300);
     await expect(activePoll).not.toBeVisible();
@@ -533,18 +533,37 @@ test.describe('Hiding the poll', () => {
     await startDefaultPoll(page);
   });
 
-  test('Hide puts the poll away into a pill in the now card, whose Vote brings it back', async ({ page }) => {
+  test('Hide puts the poll away into its bar above the entry buttons, whose Vote brings it back', async ({ page }) => {
     const activePoll = page.getByRole('dialog', { name: 'Active poll' });
     await activePoll.getByRole('button', { name: /^Support:/ }).click();
     await expect(activePoll.getByText('1 voted')).toBeVisible();
     await activePoll.getByRole('button', { name: 'Hide' }).click();
     await expect(activePoll).not.toBeVisible();
 
-    await expect(pollPill(page)).toHaveAccessibleDescription('Poll · 1 voted');
-    await expect(pollBar(page)).not.toBeVisible();
-    await pollPill(page).click();
+    await expect(barVote(page)).toHaveAccessibleDescription(/^Poll \d+:\d\d · 1 voted$/);
+    const bar = (await pollBar(page).boundingBox())!;
+    const entryButtons = (await page.getByRole('group', { name: 'Queue entry types' }).boundingBox())!;
+    expect(bar.y + bar.height).toBeLessThanOrEqual(entryButtons.y);
+    await barVote(page).click();
     await expect(activePoll).toBeVisible();
     await expect(activePoll.getByRole('button', { name: /^Support:/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('the bar is below every tab, and names the question the poll asks', async ({ page }) => {
+    const activePoll = page.getByRole('dialog', { name: 'Active poll' });
+    await activePoll.getByRole('button', { name: 'Stop Poll' }).click();
+    await chooseChairAction(page, 'Create Poll');
+    const setup = page.getByRole('dialog', { name: 'Create poll' });
+    await setup.getByLabel('Poll topic').fill('Advance to **Stage 4**?');
+    await setup.getByRole('button', { name: 'Start Poll' }).click();
+    await activePoll.getByRole('button', { name: 'Hide' }).click();
+    await expect(pollBar(page).getByText('Advance to Stage 4?')).toBeVisible();
+
+    await goToLogTab(page);
+    // Anywhere on the bar will do.
+    await pollBar(page).getByText('Advance to Stage 4?').click({ force: true });
+    await expect(activePoll).toBeVisible();
+    await expect(page).toHaveURL(/#log$/);
   });
 
   test('a poll brought back from the keyboard hands focus back to Vote when hidden again', async ({ page }) => {
@@ -553,7 +572,7 @@ test.describe('Hiding the poll', () => {
 
     // From the keyboard, since WebKit on macOS doesn't focus a clicked
     // button, leaving nothing for the dialog to give focus back to.
-    await pollPill(page).focus();
+    await barVote(page).focus();
     await page.keyboard.press('Enter');
     await expect(activePoll).toBeVisible();
     // The poll opens on its title, and Hide is the next stop.
@@ -561,7 +580,7 @@ test.describe('Hiding the poll', () => {
     await expect(activePoll.getByRole('button', { name: 'Hide' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(activePoll).not.toBeVisible();
-    await expect(pollPill(page)).toBeFocused();
+    await expect(barVote(page)).toBeFocused();
   });
 
   test('while the poll is hidden, the chair can carry on with the queue', async ({ page }) => {
@@ -569,7 +588,7 @@ test.describe('Hiding the poll', () => {
     await addQueueEntry(page, 'New Topic', 'Memory overhead');
     await chairDock(page).getByRole('button', { name: 'Next Speaker' }).click();
     await expect(page.getByRole('region', { name: 'Speaking' })).toContainText('Memory overhead');
-    await expect(pollPill(page)).toBeVisible();
+    await expect(barVote(page)).toBeVisible();
   });
 
   test('a poll opens for everyone over whichever tab they have open', async ({ browser, page }) => {
@@ -600,12 +619,12 @@ test.describe('Hiding the poll', () => {
       await expect(secondPoll).toBeVisible();
 
       await page.getByRole('dialog', { name: 'Active poll' }).getByRole('button', { name: 'Hide' }).click();
-      await expect(pollPill(page)).toBeVisible();
+      await expect(barVote(page)).toBeVisible();
       await expect(secondPoll).toBeVisible();
 
       // Another chair stops the poll and starts the next.
       await secondPoll.getByRole('button', { name: 'Stop Poll' }).click();
-      await expect(pollPill(page)).not.toBeVisible();
+      await expect(barVote(page)).not.toBeVisible();
       await startDefaultPoll(second.page);
       await expect(page.getByRole('dialog', { name: 'Active poll' })).toBeVisible();
     } finally {
@@ -642,10 +661,7 @@ test.describe('Polls on phones', () => {
     await activePoll.getByRole('button', { name: 'Hide' }).click();
     await expect(activePoll).not.toBeVisible();
 
-    await expect(pollPill(page)).not.toBeVisible();
-    await expect(pollBar(page).getByRole('button', { name: 'Vote' })).toHaveAccessibleDescription(
-      /^Poll \d+:\d\d · 0 voted$/,
-    );
+    await expect(barVote(page)).toHaveAccessibleDescription(/^Poll \d+:\d\d · 0 voted$/);
     // Stacked at the foot of the page: the bar, the entry buttons, then the
     // chair dock.
     const bar = (await pollBar(page).boundingBox())!;
@@ -1376,7 +1392,7 @@ test.describe('Poll requests', () => {
       await expect(pending.getByRole('button', { name: 'Approve & Start Poll' })).toBeDisabled();
       await expect(pending.getByText('Stop the running poll first')).toBeVisible();
       await pending.getByRole('button', { name: 'Close' }).click();
-      await pollPill(page).click();
+      await barVote(page).click();
       await active.getByRole('button', { name: 'Stop Poll' }).click();
       await expect(active).not.toBeVisible();
 
@@ -1407,7 +1423,7 @@ test.describe('Poll requests', () => {
         await goToQueueTab(second.page);
         const requestPoll = second.page.getByRole('button', { name: 'Request Poll' });
         await expect(requestPoll).toBeVisible();
-        expect((await requestPoll.boundingBox())!.height).toBeGreaterThanOrEqual(28);
+        expect((await requestPoll.boundingBox())!.height).toBeGreaterThanOrEqual(36);
         await requestPollAs(second.page, 'Consensus on Stage 4?');
 
         // The chair's card, then the requester's own.

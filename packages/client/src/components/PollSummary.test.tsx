@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ActivePoll, MeetingState } from '@tcq/shared';
-import { PollBar, PollPill } from './PollSummary.js';
+import { PollBar } from './PollSummary.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting } from '../test/makeMeeting.js';
 import { matchPhone } from '../test/matchPhone.js';
 
 /** A poll opened 42 seconds before the pinned "now", with 1 voter. */
-function pollMeeting(): MeetingState {
+function pollMeeting(overrides?: Partial<ActivePoll>): MeetingState {
   const poll: ActivePoll = {
     options: [
       { id: 'yes', emoji: '👍', label: 'Yes' },
@@ -17,6 +17,7 @@ function pollMeeting(): MeetingState {
     startTime: new Date(Date.now() - 42_000).toISOString(),
     startChairId: 'github:alice',
     multiSelect: true,
+    ...overrides,
   };
   return makeMeeting({ poll });
 }
@@ -29,25 +30,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('PollPill', () => {
-  it('renders nothing while no poll is running', () => {
-    const { container } = render(
-      <TestMeetingProvider meeting={makeMeeting()}>
-        <PollPill onShow={() => {}} />
-      </TestMeetingProvider>,
-    );
-    expect(container.firstChild).toBeNull();
-  });
-});
-
 describe('PollBar', () => {
-  function renderBar(onShow: () => void = () => {}) {
+  function renderBar(onShow: () => void = () => {}, poll?: Partial<ActivePoll>, presenting = false) {
     // The shared clock reports whole seconds, so pin "now" to one.
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 4, 1, 9, 0, 0));
     return render(
-      <TestMeetingProvider meeting={pollMeeting()}>
-        <PollBar onShow={onShow} />
+      <TestMeetingProvider meeting={pollMeeting(poll)}>
+        <PollBar onShow={onShow} presenting={presenting} />
       </TestMeetingProvider>,
     );
   }
@@ -60,6 +50,21 @@ describe('PollBar', () => {
     expect(vote).toHaveAccessibleDescription('Poll 0:42 · 1 voted');
     fireEvent.click(vote);
     expect(onShow).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the question the poll asks, as text', () => {
+    renderBar(() => {}, { topic: 'Should **iterator helpers** advance?' });
+    expect(screen.getByRole('button', { name: 'Vote' })).toHaveAccessibleDescription(
+      'Poll Should iterator helpers advance? 0:42 · 1 voted',
+    );
+  });
+
+  it('is drawn at the scale of the stage in presentation mode, so the room can read it', () => {
+    const { unmount } = renderBar(() => {}, undefined, true);
+    expect(screen.getByRole('region', { name: 'Poll' })).toHaveClass('tcq-stage');
+    unmount();
+    renderBar();
+    expect(screen.getByRole('region', { name: 'Poll' })).not.toHaveClass('tcq-stage');
   });
 
   it('opens the poll when swiped up on a phone', () => {
@@ -79,7 +84,7 @@ describe('PollBar', () => {
   it('renders nothing while no poll is running', () => {
     const { container } = render(
       <TestMeetingProvider meeting={makeMeeting()}>
-        <PollBar onShow={() => {}} />
+        <PollBar onShow={() => {}} presenting={false} />
       </TestMeetingProvider>,
     );
     expect(container.firstChild).toBeNull();

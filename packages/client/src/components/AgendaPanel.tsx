@@ -47,8 +47,6 @@ import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifi
 import { CSS } from '@dnd-kit/utilities';
 import type { AgendaEntry, AgendaItem, Session } from '@tcq/shared';
 import {
-  exceedsCapacity,
-  formatShortDuration,
   isAgendaItem,
   isSession,
   roundToMinutes,
@@ -80,6 +78,7 @@ import { BlockMarkdown } from './BlockMarkdown.js';
 import { ChairsSection } from './ChairsSection.js';
 import { formatElapsed } from './CountUpTimer.js';
 import { DropdownMenu, type DropdownMenuEntry } from './DropdownMenu.js';
+import { DurationPill } from './DurationPill.js';
 import { ExportButton } from './ExportButton.js';
 import { EllipsisHorizontalIcon } from './icons.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
@@ -87,6 +86,7 @@ import { MoveEntryDialog } from './MoveEntryDialog.js';
 import { NowChip } from './NowChip.js';
 import { SessionCapacityBar } from './SessionCapacityBar.js';
 import { SessionForm } from './SessionForm.js';
+import { SessionTime } from './SessionTime.js';
 import { UserBadge } from './UserBadge.js';
 import { UserCombobox, toUserSelection, type SelectedUser } from './UserCombobox.js';
 
@@ -790,17 +790,6 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
     );
   }
 
-  // Duration — labelled as the actual "duration" for past items (completed:
-  // value has been rewritten to the exact elapsed time) and as an
-  // "estimate" for current and future items. Shown to the nearest minute.
-  const durationKind = isPast ? 'Duration' : 'Estimate';
-  const durationDescription = `${durationKind}${pastCapacity ? ", past the session's capacity" : ''}`;
-  const durationPillColours = pastCapacity
-    ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
-    : isCurrent
-      ? 'bg-teal-200 text-teal-900 dark:bg-teal-800/60 dark:text-teal-100'
-      : 'bg-stone-200 text-stone-700 dark:bg-stone-700 dark:text-stone-200';
-
   // --- Display mode ---
   const estimateMs = item.durationMs != null && item.durationMs > 0 ? item.durationMs : undefined;
   const elapsedSince = isCurrent ? currentItemStartedAt : undefined;
@@ -848,15 +837,13 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
             ))}
 
             {estimateMs !== undefined && (
-              <span
-                className={`sm:ml-2 inline-block rounded-full px-2 text-xs leading-5 font-medium tabular-nums align-middle ${durationPillColours}`}
-                title={durationDescription}
-                aria-label={`${durationKind}: ${formatShortDuration(roundToMinutes(estimateMs))}${
-                  pastCapacity ? ", past the session's capacity" : ''
-                }`}
-              >
-                {formatShortDuration(roundToMinutes(estimateMs))}
-              </span>
+              <DurationPill
+                durationMs={estimateMs}
+                isPast={isPast}
+                isCurrent={isCurrent}
+                pastCapacity={pastCapacity}
+                className="sm:ml-2 align-middle"
+              />
             )}
 
             {/* Live elapsed readout for the current row only. Mounted
@@ -986,12 +973,6 @@ const SortableSession = memo(function SortableSession({
     setEditing(false);
   }
 
-  // The exact millisecond total is rounded to whole minutes only here, for
-  // display, and "over" is judged at that precision, so the time remaining
-  // can't go negative.
-  const totalMinutes = roundToMinutes(runTotal);
-  const overflowing = exceedsCapacity(runTotal, session.capacity);
-
   const baseClasses = 'border-y border-stone-300 dark:border-stone-600 px-2 py-1.5 bg-stone-100 dark:bg-stone-800';
 
   if (editing) {
@@ -1059,27 +1040,12 @@ const SortableSession = memo(function SortableSession({
           <InlineMarkdown>{session.name}</InlineMarkdown>
         </span>
 
-        {/* A past session gives the time its run took, as its capacity no
-            longer matters. Any other gives the time remaining of its
-            capacity or, all in red, the time over it; the time the run
-            takes follows from those two, and the bar shows it. */}
-        {isPast ? (
-          <span className="text-sm tabular-nums text-stone-600 max-sm:order-last max-sm:basis-full dark:text-stone-300">
-            {formatShortDuration(totalMinutes)} used
-          </span>
-        ) : overflowing ? (
-          <span className="text-sm tabular-nums text-red-700 max-sm:order-last max-sm:basis-full dark:text-red-400">
-            <span className="font-semibold">{formatShortDuration(totalMinutes - session.capacity)} over</span>{' '}
-            {formatShortDuration(session.capacity)}
-          </span>
-        ) : (
-          <span className="text-sm tabular-nums text-stone-600 max-sm:order-last max-sm:basis-full dark:text-stone-300">
-            <span className="font-medium text-teal-700 dark:text-teal-400">
-              {formatShortDuration(session.capacity - totalMinutes)} remaining
-            </span>{' '}
-            of {formatShortDuration(session.capacity)}
-          </span>
-        )}
+        <SessionTime
+          runTotal={runTotal}
+          capacity={session.capacity}
+          isPast={isPast}
+          className="text-sm max-sm:order-last max-sm:basis-full"
+        />
 
         {isChair && (
           <RowMenu

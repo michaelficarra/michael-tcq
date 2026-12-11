@@ -925,9 +925,11 @@ test.describe('Queue Close / Open', () => {
     await switchUser(page, 'bob');
     await goToQueueTab(page);
 
-    // The entry buttons give way to the reason
-    await expect(page.getByRole('button', { name: 'New Topic' })).toHaveCount(0);
-    await expect(page.getByText('The queue is closed.')).toBeVisible();
+    // Every button but Point of Order gives way to the reason
+    const entryTypes = page.getByRole('group', { name: 'Queue entry types' });
+    await expect(entryTypes.getByText('The queue is closed.')).toBeVisible();
+    await expect(entryTypes.getByRole('button')).toHaveCount(1);
+    await expect(entryTypes.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
 
     // Switch back to chair and reopen
     await switchUser(page, 'admin');
@@ -1511,6 +1513,33 @@ test.describe('The footer on every tab', () => {
 test.describe('The footer in a narrowing window', () => {
   test.beforeEach(async ({ page }) => {
     await setupStartedMeeting(page);
+  });
+
+  test('keeps a participant’s row to one line too, with Request Poll the first to shorten', async ({ page }) => {
+    await switchUser(page, 'bob');
+    const entryTypes = page.getByRole('group', { name: 'Queue entry types' });
+    const requestPoll = entryTypes.getByRole('button', { name: 'Request Poll' });
+    const saved = entryTypes.getByRole('button', { name: 'Saved topics' });
+    const widest = { request: 0, saved: 0 };
+    for (let width = 1000; width >= 640; width -= 20) {
+      await page.setViewportSize({ width, height: 700 });
+      await expect(async () => {
+        const boxes = await entryTypes.evaluate((row) =>
+          [...row.querySelectorAll('button')].map((button) => {
+            const { top, right } = button.getBoundingClientRect();
+            return { top, right };
+          }),
+        );
+        const tops = boxes.map((box) => box.top);
+        expect(Math.max(...tops) - Math.min(...tops), `spread of tops at ${width}px`).toBeLessThanOrEqual(1);
+        expect(Math.max(...boxes.map((box) => box.right)), `right edge at ${width}px`).toBeLessThanOrEqual(width);
+      }).toPass({ timeout: 5_000 });
+      // The widest window at which each has become an icon.
+      if ((await requestPoll.textContent()) === '') widest.request ||= width;
+      if ((await saved.textContent()) === '') widest.saved ||= width;
+    }
+    expect(widest.saved).toBeGreaterThan(0);
+    expect(widest.request).toBeGreaterThanOrEqual(widest.saved);
   });
 
   test('keeps each of its rows to one line, inside the window, at every width', async ({ page }) => {

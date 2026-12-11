@@ -325,6 +325,23 @@ export function meetingNotRunningReason(current: CurrentContext): string | undef
 }
 
 /**
+ * Why a user can add nothing but a Point of Order to the queue right now, or
+ * `undefined` when they can: for anyone while no agenda item is current (see
+ * `meetingNotRunningReason`, which takes precedence), and for anyone but a
+ * chair while the queue is closed. Requesting a poll is subject to the same
+ * rule. The client shows the reason in place of the controls it rules out,
+ * and the server enforces it.
+ */
+export function queueBlockReason(
+  meeting: Pick<MeetingState, 'current' | 'queue'>,
+  isChair: boolean,
+): string | undefined {
+  const notRunning = meetingNotRunningReason(meeting.current);
+  if (notRunning) return notRunning;
+  return meeting.queue.closed && !isChair ? 'The queue is closed' : undefined;
+}
+
+/**
  * Whether the chair has advanced past the final agenda item, leaving no item
  * current after the meeting started. Adding an agenda item resumes it.
  */

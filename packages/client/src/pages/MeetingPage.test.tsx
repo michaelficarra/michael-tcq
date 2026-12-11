@@ -38,7 +38,9 @@ vi.mock('../hooks/useSocketConnection.js', () => ({
   useSocketConnection: () => mockSocket,
 }));
 
+import { AGENDA_BESIDE_MEDIA_QUERY } from '../hooks/useAgendaBeside.js';
 import { makeMeeting as buildMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
+import { matchMediaQuery } from '../test/matchMediaQuery.js';
 
 function makeMeeting(overrides?: Partial<MeetingState>): MeetingState {
   return buildMeeting(overrides, {
@@ -203,6 +205,107 @@ describe('MeetingPage tab–hash sync', () => {
       fireEvent.click(screen.getByRole('tab', { name: 'Queue' }));
 
       expect(window.location.hash).toBe('#queue');
+    });
+  });
+
+  describe('agenda beside the queue', () => {
+    let restoreWindow: (() => void) | undefined;
+    const setRoom = (room: boolean) => {
+      restoreWindow?.();
+      restoreWindow = matchMediaQuery(AGENDA_BESIDE_MEDIA_QUERY, room);
+    };
+    const panel = () => screen.queryByRole('complementary', { name: 'Agenda' });
+    const pressA = () => act(() => void fireEvent.keyDown(document, { key: 'a' }));
+
+    beforeEach(() => {
+      setRoom(true);
+      mockMeetingState.meeting = makeMeeting({
+        agenda: [{ kind: 'item', id: 'item-1', name: 'Iterator helpers', presenterIds: ['github:alice'] }],
+        current: RUNNING_CURRENT,
+      });
+    });
+    afterEach(() => {
+      restoreWindow?.();
+      restoreWindow = undefined;
+    });
+
+    it('is open as the page loads, and stays as it was left across tabs', () => {
+      renderMeetingPage('#queue');
+      expect(panel()).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Hide the agenda' }));
+      expect(panel()).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('tab', { name: 'Log' }));
+      fireEvent.click(screen.getByRole('tab', { name: 'Queue' }));
+      expect(panel()).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Show the agenda' }));
+      expect(panel()).toBeInTheDocument();
+    });
+
+    it('is left out, with its switch, in a window without room for it', () => {
+      setRoom(false);
+      renderMeetingPage('#queue');
+      expect(panel()).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Show the agenda' })).not.toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Agenda Item' })).toHaveTextContent('Iterator helpers');
+    });
+
+    it('opens and closes with A, on the Queue tab alone', () => {
+      renderMeetingPage('#queue');
+      pressA();
+      expect(panel()).not.toBeInTheDocument();
+      pressA();
+      expect(panel()).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Log' }));
+      pressA();
+      fireEvent.click(screen.getByRole('tab', { name: 'Queue' }));
+      expect(panel()).toBeInTheDocument();
+    });
+
+    it('isn’t closed by A in a window without room for it', () => {
+      setRoom(false);
+      const { unmount } = renderMeetingPage('#queue');
+      pressA();
+      setRoom(true);
+      // Another render reads the window again, as a resize would.
+      act(() => void fireEvent.keyDown(document, { key: 'f' }));
+      act(() => void fireEvent.keyDown(document, { key: 'f' }));
+      expect(panel()).toBeInTheDocument();
+      unmount();
+    });
+
+    it('keeps keyboard focus on the switch as it moves, and only if it had it', () => {
+      renderMeetingPage('#queue');
+      screen.getByRole('button', { name: 'Hide the agenda' }).focus();
+      pressA();
+      expect(screen.getByRole('button', { name: 'Show the agenda' })).toHaveFocus();
+      pressA();
+      expect(screen.getByRole('button', { name: 'Hide the agenda' })).toHaveFocus();
+
+      const queueTab = screen.getByRole('tab', { name: 'Queue' });
+      queueTab.focus();
+      pressA();
+      expect(queueTab).toHaveFocus();
+    });
+
+    it('is left out of presentation mode, with its switch', () => {
+      renderMeetingPage('#queue');
+      act(() => void fireEvent.keyDown(document, { key: 'f' }));
+      expect(panel()).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /the agenda$/ })).not.toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Agenda Item' })).toBeInTheDocument();
+    });
+
+    it.each<[string, Partial<MeetingState>]>([
+      ['the agenda has no items', { agenda: [], current: { topicSpeakers: [] } }],
+      ['the meeting has concluded', { current: { topicSpeakers: [], startedAt: RUNNING_CURRENT.startedAt } }],
+    ])('is left out, with its switch, while %s', (_state, overrides) => {
+      mockMeetingState.meeting = { ...mockMeetingState.meeting!, ...overrides };
+      renderMeetingPage('#queue');
+      expect(panel()).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Show the agenda' })).not.toBeInTheDocument();
     });
   });
 

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { MeetingState, PollRequest, QueueEntryType, User } from '@tcq/shared';
 import { asUserKey } from '@tcq/shared';
 import { MeetingBody } from './MeetingBody.js';
+import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 import { TABS, TAB_LABELS, type Tab } from '../lib/meetingTabs.js';
@@ -76,17 +77,19 @@ interface BodyProps {
   /** The tab open at first, which the body may switch as the page would. */
   tab: Tab;
   presenting?: boolean;
+  agendaBeside?: AgendaBesideState;
   onAddEntry?: (type: QueueEntryType) => void;
 }
 
 /** The meeting's tabs and footer, holding the open tab as the meeting page does. */
-function Body({ tab, presenting = false, onAddEntry = () => {} }: BodyProps) {
+function Body({ tab, presenting = false, agendaBeside, onAddEntry = () => {} }: BodyProps) {
   const [activeTab, setActiveTab] = useState(tab);
   return (
     <MeetingBody
       activeTab={activeTab}
       onTabChange={setActiveTab}
       presenting={presenting}
+      agendaBeside={agendaBeside}
       autoEditEntryId={null}
       onAddEntry={onAddEntry}
       onSavedTopic={() => {}}
@@ -174,6 +177,14 @@ describe('MeetingBody footer', () => {
     expect(openTab()).toHaveAccessibleName('Agenda');
   });
 
+  it('opens Request Poll over the Log tab for a participant, without leaving it', async () => {
+    render(scene(makeMeeting(), { tab: 'log', user: otherUser }));
+
+    fireEvent.click(within(entryButtons()).getByRole('button', { name: 'Request Poll' }));
+    expect(await screen.findByRole('heading', { name: 'Request Poll' })).toHaveFocus();
+    expect(openTab()).toHaveAccessibleName('Log');
+  });
+
   it('opens the Queue tab for Restore Queue, with its paste box focused', () => {
     render(scene(makeMeeting(), { tab: 'agenda' }));
 
@@ -200,8 +211,11 @@ describe('MeetingBody running poll', () => {
     expect(openTab()).toHaveAccessibleName(TAB_LABELS[tab]);
   });
 
-  it('on a phone, comes back from the bar below another tab once hidden', () => {
-    restorePhone = matchPhone(true);
+  it.each([
+    ['a phone', true],
+    ['a wider screen', false],
+  ])('on %s, comes back from the bar below another tab once hidden', (_screen, phone) => {
+    restorePhone = matchPhone(phone);
     const { container } = render(scene(makeMeeting({ poll }), { tab: 'log', user: otherUser }));
     const dialog = pollDialog(container);
 
@@ -247,5 +261,21 @@ describe('MeetingBody interaction lock', () => {
     expect(topic.closest('[data-interaction-locked]')).toBeNull();
     fireEvent.click(topic);
     expect(onAddEntry).toHaveBeenCalledWith('topic');
+  });
+});
+
+describe('MeetingBody agenda beside the queue', () => {
+  const beside = (open: boolean) => ({ entries: makeMeeting().agenda, open, toggle: () => {} });
+
+  it('opens it on the Queue tab, in place of the now card’s agenda strip', () => {
+    const meeting = makeMeeting();
+    const { rerender } = render(scene(meeting, { tab: 'queue', agendaBeside: beside(true) }));
+    const panel = within(openTab()).getByRole('complementary', { name: 'Agenda' });
+    expect(within(panel).getByRole('region', { name: 'Agenda Item' })).toBeInTheDocument();
+    expect(screen.getAllByRole('region', { name: 'Agenda Item' })).toHaveLength(1);
+
+    rerender(scene(meeting, { tab: 'queue', agendaBeside: beside(false) }));
+    expect(screen.queryByRole('complementary', { name: 'Agenda' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('region', { name: 'Agenda Item' })).toHaveLength(1);
   });
 });

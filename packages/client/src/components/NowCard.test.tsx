@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 
-import type { ActivePoll, CurrentSpeaker, MeetingState, QueueEntry, User } from '@tcq/shared';
-import { MS_PER_MINUTE } from '@tcq/shared';
-import { AgendaProgress, NowCard } from './NowCard.js';
+import type { CurrentSpeaker, MeetingState, QueueEntry, User } from '@tcq/shared';
+import { NowCard } from './NowCard.js';
+import { PreferencesProvider } from '../contexts/PreferencesContext.js';
+import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
 
@@ -59,29 +60,15 @@ function runningMeeting(overrides: Partial<MeetingState> = {}): MeetingState {
   });
 }
 
-function renderCard(meeting: MeetingState, user: User | null = null, onShowPoll: () => void = () => {}) {
+function renderCard(meeting: MeetingState, user: User | null = null, agendaBeside: AgendaBesideState | null = null) {
   return render(
     <TestMeetingProvider meeting={meeting} user={user}>
-      <NowCard onRequestPoll={() => {}} onShowPoll={onShowPoll} />
+      <PreferencesProvider>
+        <NowCard agendaBeside={agendaBeside} />
+      </PreferencesProvider>
     </TestMeetingProvider>,
   );
 }
-
-/** A running poll with 2 voters, one of whom chose both options. */
-const POLL: ActivePoll = {
-  options: [
-    { id: 'yes', emoji: '👍', label: 'Yes' },
-    { id: 'no', emoji: '👎', label: 'No' },
-  ],
-  reactions: [
-    { optionId: 'yes', userId: 'github:bob' },
-    { optionId: 'no', userId: 'github:bob' },
-    { optionId: 'yes', userId: 'github:carol' },
-  ],
-  startTime: TEST_TIME,
-  startChairId: 'github:alice',
-  multiSelect: true,
-};
 
 const region = (name: string) => screen.getByRole('region', { name });
 
@@ -94,91 +81,6 @@ afterEach(() => {
 // `since`, the estimate, and the local calendar day is deterministic. Date
 // constructors with multiple arguments use local time, so day-difference
 // assertions hold whatever the runner's time zone.
-
-describe('AgendaProgress', () => {
-  beforeEach(() => {
-    // The shared clock reports whole seconds, so pin "now" to one.
-    vi.useFakeTimers({ shouldAdvanceTime: false });
-    vi.setSystemTime(new Date(2026, 4, 1, 9, 0, 0));
-  });
-
-  /** The start time `ms` before the pinned "now". */
-  const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
-
-  /** The bar's fill: the only element whose width is set inline. */
-  const fill = (container: HTMLElement) => container.querySelector<HTMLElement>('[style*="width"]');
-
-  it('shows the elapsed time against the estimate', () => {
-    render(<AgendaProgress since={ago(12 * MS_PER_MINUTE + 41_000)} estimateMs={30 * MS_PER_MINUTE} />);
-    expect(screen.getByText('12:41')).toBeInTheDocument();
-    expect(screen.getByText('of 30m')).toBeInTheDocument();
-  });
-
-  it('fills the bar in proportion to the time used', () => {
-    const { container } = render(<AgendaProgress since={ago(15 * MS_PER_MINUTE)} estimateMs={30 * MS_PER_MINUTE} />);
-    expect(fill(container)?.style.width).toBe('50%');
-    expect(fill(container)?.className).not.toContain('bg-red');
-  });
-
-  it('keeps the timer in its default style under the estimate', () => {
-    render(<AgendaProgress since={ago(MS_PER_MINUTE)} estimateMs={5 * MS_PER_MINUTE} />);
-    const timer = screen.getByText('1:00');
-    expect(timer.className).not.toContain('font-bold');
-    expect(timer.className).not.toContain('text-red');
-  });
-
-  it('fills the bar and turns it and the timer red once over the estimate', () => {
-    const { container } = render(<AgendaProgress since={ago(35 * MS_PER_MINUTE)} estimateMs={30 * MS_PER_MINUTE} />);
-    expect(fill(container)?.style.width).toBe('100%');
-    expect(fill(container)?.className).toContain('bg-red');
-    const timer = screen.getByText('35:00');
-    expect(timer.className).toContain('font-bold');
-    expect(timer.className).toContain('text-red-700');
-  });
-
-  it('shows only the elapsed time when there is no estimate', () => {
-    const { container } = render(<AgendaProgress since={ago(60 * MS_PER_MINUTE)} />);
-    const timer = screen.getByText('1:00:00');
-    expect(timer.className).not.toContain('font-bold');
-    expect(fill(container)).toBeNull();
-    expect(screen.queryByText(/^of /)).toBeNull();
-    expect(screen.queryByText(/expected to end by/)).toBeNull();
-  });
-
-  it('treats an estimate of zero as no estimate', () => {
-    const { container } = render(<AgendaProgress since={ago(30 * MS_PER_MINUTE)} estimateMs={0} />);
-    expect(fill(container)).toBeNull();
-    expect(screen.queryByText(/expected to end by/)).toBeNull();
-  });
-
-  it('shows "expected to end by HH:MM" when under the estimate, same day', () => {
-    // 10 min elapsed of a 60-min estimate: the deadline, 09:50, is today.
-    render(<AgendaProgress since={new Date(2026, 4, 1, 8, 50, 0).toISOString()} estimateMs={60 * MS_PER_MINUTE} />);
-    expect(screen.getByText(/expected to end by \d{1,2}:\d{2}/)).toBeInTheDocument();
-    expect(screen.queryByText(/tomorrow|\bon\b/)).toBeNull();
-  });
-
-  it('shows "expected to end by HH:MM tomorrow" when the deadline crosses midnight', () => {
-    vi.setSystemTime(new Date(2026, 4, 1, 23, 30, 0));
-    // Started just now; the deadline is 00:30 the next day.
-    render(<AgendaProgress since={new Date(2026, 4, 1, 23, 30, 0).toISOString()} estimateMs={60 * MS_PER_MINUTE} />);
-    expect(screen.getByText(/expected to end by \d{1,2}:\d{2}.*tomorrow/)).toBeInTheDocument();
-  });
-
-  it('shows "expected to end by HH:MM on <date>" when the deadline is several days out', () => {
-    vi.setSystemTime(new Date(2026, 4, 1, 12, 0, 0));
-    render(
-      <AgendaProgress since={new Date(2026, 4, 1, 12, 0, 0).toISOString()} estimateMs={3 * 24 * 60 * MS_PER_MINUTE} />,
-    );
-    expect(screen.getByText(/expected to end by \d{1,2}:\d{2}.* on .+/)).toBeInTheDocument();
-    expect(screen.queryByText(/tomorrow/)).toBeNull();
-  });
-
-  it('drops the annotation once over the estimate, leaving the elapsed time to say so', () => {
-    const { container } = render(<AgendaProgress since={ago(35 * MS_PER_MINUTE)} estimateMs={30 * MS_PER_MINUTE} />);
-    expect(container.textContent).toBe('35:00 of 30m');
-  });
-});
 
 describe('NowCard', () => {
   // -- Agenda strip --
@@ -289,28 +191,33 @@ describe('NowCard', () => {
     expect(within(region('Up Next')).getByText('Carol')).toBeInTheDocument();
   });
 
-  // -- The running poll's pill --
+  // -- The agenda strip and the agenda beside the queue --
 
-  it('offers a running poll as a pill in the agenda strip, which reopens it', () => {
-    const onShowPoll = vi.fn();
-    renderCard(runningMeeting({ poll: POLL }), bob, onShowPoll);
-    const strip = region('Agenda Item');
-    const vote = within(strip).getByRole('button', { name: 'Vote' });
-    expect(vote).toHaveAccessibleDescription('Poll · 2 voted');
-    fireEvent.click(vote);
-    expect(onShowPoll).toHaveBeenCalledTimes(1);
-  });
+  const beside = (open: boolean, toggle = vi.fn()): AgendaBesideState => ({ entries: [], open, toggle });
 
-  it('shows no pill while no poll is running', () => {
+  it('has no switch in its agenda strip while the agenda can’t be opened beside the queue', () => {
     renderCard(runningMeeting(), bob);
-    expect(within(region('Agenda Item')).queryByRole('button', { name: 'Vote' })).toBeNull();
+    expect(within(region('Agenda Item')).getByText('Iterator helpers')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /the agenda$/ })).not.toBeInTheDocument();
   });
 
-  it('shows the pill when a poll outlasts the agenda', () => {
-    renderCard(runningMeeting({ current: { topicSpeakers: [], startedAt: TEST_TIME }, poll: POLL }), alice);
+  it('opens the agenda beside the queue from its agenda strip', () => {
+    const toggle = vi.fn();
+    renderCard(runningMeeting(), bob, beside(false, toggle));
     const strip = region('Agenda Item');
-    expect(within(strip).getByText(/meeting concluded/i)).toBeInTheDocument();
-    expect(within(strip).getByRole('button', { name: 'Vote' })).toBeInTheDocument();
+    expect(within(strip).getByText('Iterator helpers')).toBeInTheDocument();
+    const show = within(strip).getByRole('button', { name: 'Show the agenda' });
+    expect(show).toHaveAttribute('aria-expanded', 'false');
+    expect(show).toHaveAttribute('aria-keyshortcuts', 'a');
+    fireEvent.click(show);
+    expect(toggle).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the agenda strip out while the agenda is open, which has what it says', () => {
+    renderCard(runningMeeting(), bob, beside(true));
+    expect(screen.queryByRole('region', { name: 'Agenda Item' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Iterator helpers')).not.toBeInTheDocument();
+    expect(region('Speaking')).toBeInTheDocument();
   });
 
   // -- Before there is an agenda to start --

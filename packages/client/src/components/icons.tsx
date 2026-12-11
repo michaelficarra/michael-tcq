@@ -128,11 +128,27 @@ export function EllipsisHorizontalIcon({ className = 'w-5 h-5' }: IconProps) {
   );
 }
 
-/** Bars of a chart, marking the running poll's pill and bar (`PollSummary`). */
+/** Bars of a chart, marking the running poll's bar (`PollSummary`) and Request Poll (`SpeakerControls`). */
 export function ChartBarIcon({ className = 'w-5 h-5' }: IconProps) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className={className}>
       <path d="M15.5 2A1.5 1.5 0 0 0 14 3.5v13a1.5 1.5 0 0 0 1.5 1.5h1a1.5 1.5 0 0 0 1.5-1.5v-13A1.5 1.5 0 0 0 16.5 2h-1ZM9.5 6A1.5 1.5 0 0 0 8 7.5v9A1.5 1.5 0 0 0 9.5 18h1a1.5 1.5 0 0 0 1.5-1.5v-9A1.5 1.5 0 0 0 10.5 6h-1ZM3.5 10A1.5 1.5 0 0 0 2 11.5v5A1.5 1.5 0 0 0 3.5 18h1A1.5 1.5 0 0 0 6 16.5v-5A1.5 1.5 0 0 0 4.5 10h-1Z" />
+    </svg>
+  );
+}
+
+/**
+ * A window with a panel down its left side, on the button that opens and
+ * closes the agenda beside the queue (`AgendaSwitch`). Drawn for TCQ.
+ */
+export function SidebarIcon({ className = 'w-5 h-5' }: IconProps) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className={className}>
+      <path
+        fillRule="evenodd"
+        d="M4.25 3A2.25 2.25 0 0 0 2 5.25v9.5A2.25 2.25 0 0 0 4.25 17h11.5A2.25 2.25 0 0 0 18 14.75v-9.5A2.25 2.25 0 0 0 15.75 3H4.25ZM8.5 4.5h7.25c.414 0 .75.336.75.75v9.5a.75.75 0 0 1-.75.75H8.5v-11Z"
+        clipRule="evenodd"
+      />
     </svg>
   );
 }

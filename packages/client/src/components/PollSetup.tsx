@@ -249,6 +249,8 @@ export function PollSetup({
   /** Start (or request) the poll with the configured options. */
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    // Enter in a text field submits the form even while its button is disabled.
+    if (submitDisabledReason !== undefined) return;
 
     // Filter to valid options (non-empty emoji and label)
     const validOptions = options.filter((opt) => opt.emoji.trim() && opt.label.trim());

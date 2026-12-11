@@ -103,6 +103,35 @@ for (const theme of ['light', 'dark'] as const) {
       }
     });
 
+    test('the agenda beside the queue', async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addSession(page, 'Block', 60);
+      await addAgendaItem(page, 'Alpha', undefined, 40);
+      await addAgendaItem(page, 'Bravo', undefined, 30);
+      await addAgendaItem(page, 'Charlie', undefined, 50);
+      await startMeeting(page);
+      await advanceAgenda(page);
+      const panel = page.getByRole('complementary', { name: 'Agenda' });
+      const current = panel.getByRole('region', { name: 'Agenda Item' });
+      await expect(current).toContainText('Bravo');
+
+      // Finished, current, and beyond the session's capacity.
+      await expectReadable(panel.getByText('Alpha'));
+      await expectReadable(current.getByText('of 30m'));
+      await expectReadable(current.getByText(/^expected to end by/));
+      await expectReadable(panel.getByLabel(/^Estimate: 50m/));
+      await expectReadable(panel.getByText(/over$/));
+      await expectReadable(panel.getByRole('link', { name: 'Full agenda' }));
+      await expectVisible(panel.getByRole('button', { name: 'Hide the agenda' }), 'border');
+      await expectVisible(panel.getByRole('button', { name: 'Hide the agenda' }), 'focus ring');
+
+      await panel.getByRole('button', { name: 'Hide the agenda' }).click();
+      // The line is tinted while the pointer is over it.
+      await page.getByRole('region', { name: 'Agenda Item' }).hover();
+      await expectReadable(page.getByRole('region', { name: 'Agenda Item' }).getByText(/^expected to end by/));
+    });
+
     test('the poll setup form', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);

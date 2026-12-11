@@ -265,6 +265,12 @@ const PARTS: GuidePart[] = [
               </Callout>
             </ol>
             <p className={PARAGRAPH}>
+              In a wide window, the agenda is open beside the queue, from the current session on, so you can see what's
+              coming up. While it's open, the current agenda item and its bar are there rather than on the card. Click
+              the agenda's heading to hide it, and the agenda item on the card to bring it back, or press <Kbd>a</Kbd>{' '}
+              for either. <strong>Full agenda</strong> opens the <strong>Agenda</strong> tab.
+            </p>
+            <p className={PARAGRAPH}>
               On a phone the card is more compact, and once it scrolls out of view, a strip along the top of the tab
               keeps the speaker and the agenda item in sight.
             </p>
@@ -302,8 +308,9 @@ const PARTS: GuidePart[] = [
             <p className={PARAGRAPH}>
               Entries of the same type keep the order they were added in. On a computer, each button shows its keyboard
               shortcut if there's room. Where there isn't, as on a phone, the buttons get shorter:{' '}
-              <strong>Clarifying Question</strong> reads <strong>Question</strong>, <strong>Saved</strong> is a star,
-              and <strong>Point of Order</strong> is a flag.
+              <strong>Clarifying Question</strong> reads <strong>Question</strong>, <strong>Reply</strong> may be an
+              arrow, <strong>Saved</strong> is a star, <strong>Request Poll</strong> is a bar chart, and{' '}
+              <strong>Point of Order</strong> is a flag.
             </p>
             <p className={PARAGRAPH}>
               Your entry joins the queue as soon as you press the button, and the <strong>Queue</strong> tab opens with
@@ -366,13 +373,12 @@ const PARTS: GuidePart[] = [
               options or just 1. Each option shows how many people chose it, and hovering over it shows who.
             </p>
             <p className={PARAGRAPH}>
-              To follow the speaker and the queue while the poll runs, click <strong>Hide</strong>;{' '}
-              <strong>Vote</strong>, at the end of the agenda item's line on the card, brings the poll back. On a phone,
-              the poll rises from the bottom of the screen: swipe it down to hide it, and tap the bar along the bottom
-              of any tab to bring it back.
+              To follow the speaker and the queue while the poll runs, click <strong>Hide</strong>; the bar that stays
+              above the entry buttons, on every tab, brings the poll back. On a phone, the poll rises from the bottom of
+              the screen, and you can swipe it down to hide it and swipe the bar up to bring it back.
             </p>
             <p className={PARAGRAPH}>
-              To suggest a poll yourself, click <strong>Request Poll</strong> beside the current agenda item, set up the
+              To suggest a poll yourself, click <strong>Request Poll</strong>, beside the entry buttons, set up the
               question and options, and send it. Only you and the chairs see your request, and a chair can start it,
               edit it first, or dismiss it. Until then, it's listed below the card, with <strong>Edit</strong> and{' '}
               <strong>Withdraw</strong> buttons. Requests are cleared when the meeting moves on to the next item.
