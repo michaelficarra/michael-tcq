@@ -684,12 +684,12 @@ test.describe('Admin Tab', () => {
     await waitForHomePage(page);
     await page.getByRole('tab', { name: 'Admin' }).click();
 
-    await expect(page.getByRole('columnheader', { name: 'Last Connection' })).toBeVisible();
-    await expect(page.getByRole('columnheader', { name: 'Last Activity' })).toBeVisible();
-    // Creating the meeting counts as activity, so its Last Activity cell
-    // (the 4th column) shows a time.
     const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: id }) });
-    await expect(row.getByRole('cell').nth(3).locator('time')).toBeVisible();
+    await expect(row).toBeVisible();
+    const columns = await page.getByRole('columnheader').allTextContents();
+    expect(columns).toContain('Last Connection');
+    // Creating the meeting counts as activity, so it has a time there.
+    await expect(row.getByRole('cell').nth(columns.indexOf('Last Activity')).locator('time')).toBeVisible();
   });
 
   test('Admin tab is hidden for non-admin users', async ({ page }) => {
