@@ -618,7 +618,7 @@ describe('Meeting REST routes', () => {
       expect(body[0].id).toBe(e2!.id);
     });
 
-    it('falls back to returning the full log when the ?since cursor is unknown', async () => {
+    it('answers 410 when the log no longer has the ?since entry, rather than sending entries the client may have', async () => {
       const meeting = manager.create([githubUser({ id: 10, login: 'a', name: 'A', organisation: '' })]);
       manager.appendLog(meeting.id, {
         type: 'meeting-started',
@@ -626,10 +626,8 @@ describe('Meeting REST routes', () => {
         chairId: asUserKey('a'),
       });
 
-      const res = await fetch(`${baseUrl}/api/meetings/${meeting.id}/log?since=unknown-cursor`);
-      expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body).toHaveLength(1);
+      const res = await fetch(`${baseUrl}/api/meetings/${meeting.id}/log?since=removed-entry`);
+      expect(res.status).toBe(410);
     });
   });
 

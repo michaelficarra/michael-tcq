@@ -18,9 +18,11 @@
  *      covering any `log:dirty` lost to background-tab throttling.
  *
  * The cursor (`?since=<lastEntryId>`) keeps the response body limited
- * to new entries only. The `If-None-Match` header lets the server
- * short-circuit to a 304 when nothing has changed (the racy "two
- * `log:dirty` events for one append" case).
+ * to new entries only. The server answers 410 if that entry has since been
+ * removed, as a `log:reset` that hasn't arrived would have said. The
+ * `If-None-Match` header lets the server short-circuit to a 304 when
+ * nothing has changed (the racy "two `log:dirty` events for one append"
+ * case).
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -55,6 +57,12 @@ function followLog(
     if (cursor !== null) url.searchParams.set('since', cursor);
     const headers: Record<string, string> = etag === null ? {} : { 'If-None-Match': etag };
     const res = await fetch(url.toString(), { headers, credentials: 'same-origin', signal });
+    // The entry to carry on from has been removed, so start again.
+    if (res.status === 410 && cursor !== null) {
+      cursor = null;
+      etag = null;
+      return fetchNewEntries();
+    }
     // This includes 304, which is the answer when there is nothing new.
     if (!res.ok) return;
     const entries = (await res.json()) as LogEntry[];

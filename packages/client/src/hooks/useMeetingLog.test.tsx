@@ -168,6 +168,31 @@ describe('useMeetingLog', () => {
     });
   }
 
+  // As when a laptop wakes: the page becomes visible, and fetches, before the
+  // socket reconnects, so it hasn't heard of the removal.
+  it('replaces its entries with the whole log when the last one it has was removed', async () => {
+    const calls = stubFetch();
+    const { socket } = createMockSocket();
+    const { result } = renderMeetingLog(socket);
+    calls[0].response.resolve(
+      logResponse('removed', Promise.resolve([meetingStarted('log-1'), meetingStarted('removed')])),
+    );
+    await settle();
+
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(calls[1].url.searchParams.get('since')).toBe('removed');
+    calls[1].response.resolve(new Response('{}', { status: 410 }));
+    await settle();
+
+    expect(calls[2].url.searchParams.has('since')).toBe(false);
+    expect(calls[2].headers).not.toHaveProperty('If-None-Match');
+    calls[2].response.resolve(
+      logResponse('log-3', Promise.resolve([meetingStarted('log-1'), meetingStarted('log-3')])),
+    );
+    await settle();
+    expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1', 'log-3']);
+  });
+
   it('discards a fetch that was in flight when an entry was removed', async () => {
     const calls = stubFetch();
     const { socket, deliver } = createMockSocket();

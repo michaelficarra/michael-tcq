@@ -409,7 +409,10 @@ export function createMeetingRoutes(
   // ETag/If-None-Match lets a client that already holds the current log
   // skip the response body entirely (returns 304). The optional
   // `?since=<entryId>` query returns only entries strictly after that
-  // cursor — the typical case for refetches triggered by `log:dirty`.
+  // cursor — the typical case for refetches triggered by `log:dirty`. If
+  // the log no longer has that entry, the answer is 410, and the client
+  // starts again without a cursor: given the whole log here, it would add
+  // it to the entries it has.
   router.get('/meetings/:id/log', async (req, res) => {
     const meetingId = req.params.id;
     if (!meetingManager.has(meetingId) || meetingManager.isDeleted(meetingId)) {
@@ -418,6 +421,13 @@ export function createMeetingRoutes(
     }
 
     await meetingManager.loadLog(meetingId);
+
+    const since = typeof req.query.since === 'string' ? req.query.since : undefined;
+    const entries = meetingManager.getLogSince(meetingId, since);
+    if (!entries) {
+      res.status(410).json({ error: 'That log entry has been removed' });
+      return;
+    }
 
     // The ETag identifies the full log, whatever slice of it we return in
     // the body: the id of the latest entry, or empty string if the log is
@@ -445,8 +455,6 @@ export function createMeetingRoutes(
       return;
     }
 
-    const since = typeof req.query.since === 'string' ? req.query.since : undefined;
-    const entries = meetingManager.getLogSince(meetingId, since);
     res.json(entries);
   });
 

@@ -747,18 +747,16 @@ export class MeetingManager {
 
   /**
    * Return the slice of the log strictly after the entry with id
-   * `sinceId`. If `sinceId` is undefined, returns the full log. If
-   * `sinceId` is the id of the most recent entry, returns an empty
-   * array. If `sinceId` is unknown (e.g. truncated cursor or restart
-   * after a meeting wipe), falls back to the full log so the client
-   * still gets useful data.
+   * `sinceId`, which is empty if that is the most recent entry. If
+   * `sinceId` is undefined, returns the full log. If the log has no such
+   * entry, returns undefined: it was removed by undoing Next Speaker, or
+   * lost when the server stopped before saving it.
    */
-  getLogSince(meetingId: string, sinceId: string | undefined): LogEntry[] {
+  getLogSince(meetingId: string, sinceId: string | undefined): LogEntry[] | undefined {
     const log = this.getLog(meetingId);
     if (sinceId === undefined) return log.slice();
     const index = log.findIndex((entry) => entry.id === sinceId);
-    if (index === -1) return log.slice();
-    return log.slice(index + 1);
+    return index === -1 ? undefined : log.slice(index + 1);
   }
 
   /**
