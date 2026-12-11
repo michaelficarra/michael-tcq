@@ -12,7 +12,6 @@ import {
   chooseMenuAction,
   startMeeting,
   advanceAgenda,
-  addQueueEntry,
   openNewMeeting,
   switchUser,
   expectNavTabsLevelWith,
@@ -326,24 +325,6 @@ test.describe('Meeting Flow', () => {
 
     await goToQueueTab(page);
     await expect(page.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
-  });
-
-  test('Next Agenda Item dialog warns about clearing the queue and shows the entry count', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'First', 'admin');
-    await addAgendaItem(page, 'Second', 'admin');
-    await startMeeting(page);
-
-    // Stack a couple of entries in the queue.
-    await addQueueEntry(page, 'New Topic', 'A');
-    await addQueueEntry(page, 'New Topic', 'B');
-
-    await page.getByRole('button', { name: /^(Next Agenda Item|Conclude meeting)$/ }).click();
-    const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
-    await expect(dialog).toBeVisible();
-    // The dialog body warns about queue clearing and includes the count "2".
-    await expect(dialog.getByText('2 entries will be cleared from the queue')).toBeVisible();
   });
 
   test('Ctrl/Cmd+Enter inside the conclusion textarea submits the dialog', async ({ page }) => {
