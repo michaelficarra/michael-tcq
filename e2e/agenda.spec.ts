@@ -17,6 +17,7 @@ import {
   dragAndDrop,
   readDownloadedFile,
   createStartedMeeting,
+  pickUpByKeyboard,
 } from './helpers.js';
 import { getClipboard, installClipboardMock } from './mocks.js';
 
@@ -657,6 +658,22 @@ test.describe('Agenda tab', () => {
       // after both originals — the optimistic update settles to the server's
       // resolved order). We assert Alpha is no longer first.
       await expect(agendaRows(page).first()).not.toContainText('Alpha');
+    });
+
+    test('chair moves an agenda item by keyboard, hearing it named and where it would go', async ({ page }) => {
+      await createMeeting(page);
+      for (const name of ['Alpha', 'Bravo', 'Charlie']) await addAgendaItem(page, name);
+
+      // dnd-kit's live region, which reads out the agenda's announcements.
+      const announcement = page.locator('[id^="DndLiveRegion"]');
+      await page.getByLabel('Drag to reorder item 1', { exact: true }).focus();
+      await pickUpByKeyboard(page);
+      await expect(announcement).toHaveText('Picked up “Alpha”, 1 of 3.');
+      await page.keyboard.press('ArrowDown');
+      await expect(announcement).toHaveText('It would go after “Bravo”, 2 of 3.');
+      await page.keyboard.press('Space');
+      await expect(announcement).toHaveText('Moved “Alpha” after “Bravo”, 2 of 3.');
+      await expect(agendaRows(page)).toContainText(['Bravo', 'Alpha', 'Charlie']);
     });
 
     test('chair drags a session header to a new position; contained items are recomputed', async ({ page }) => {

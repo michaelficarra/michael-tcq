@@ -10,7 +10,7 @@
  * `showPreferences` from PreferencesContext says whether it is open.
  */
 
-import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { DndContext, closestCenter, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
@@ -23,6 +23,8 @@ import { THEMES, type Theme } from '../lib/theme.js';
 import { notificationsSupported } from '../lib/notifications.js';
 import { useSavedTopics, type SavedTopic } from '../hooks/useSavedTopics.js';
 import { useDragSensors } from '../hooks/useDragSensors.js';
+import { listAnnouncements } from '../lib/listAnnouncements.js';
+import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { Dialog } from './Dialog.js';
 import { DragHandle } from './DragHandle.js';
 import { DialogHeader } from './DialogHeader.js';
@@ -166,6 +168,7 @@ function SavedTopicsSection({ sectionRef }: SavedTopicsSectionProps) {
   const [autoFocusId, setAutoFocusId] = useState<string | null>(null);
 
   const sensors = useDragSensors();
+  const announcements = useMemo(() => listAnnouncements(topics.map(({ id, text }) => ({ id, name: text }))), [topics]);
 
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event;
@@ -195,6 +198,7 @@ function SavedTopicsSection({ sectionRef }: SavedTopicsSectionProps) {
         collisionDetection={closestCenter}
         modifiers={[restrictToVerticalAxis, restrictToParentElement]}
         onDragEnd={handleDragEnd}
+        accessibility={{ announcements }}
       >
         <SortableContext items={topics.map((r) => r.id)} strategy={verticalListSortingStrategy}>
           <ul className="flex flex-col gap-1" aria-label="Saved topics">
@@ -309,7 +313,12 @@ function SortableSavedTopicRow({
       onBlur={handleRowBlur}
       className="flex items-center gap-1 bg-white dark:bg-stone-900 rounded px-1 py-0.5"
     >
-      <DragHandle label="Drag to reorder" className="px-1" attributes={attributes} listeners={listeners} />
+      <DragHandle
+        label={`Drag to reorder: ${plainDisplayText(topic.text)}`}
+        className="px-1"
+        attributes={attributes}
+        listeners={listeners}
+      />
       <input
         ref={inputRef}
         type="text"

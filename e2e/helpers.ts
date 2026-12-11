@@ -616,6 +616,18 @@ export async function dragAndDrop(
 }
 
 /**
+ * Pick up the item whose drag handle has focus, ready for the arrow keys to
+ * move it. dnd-kit starts listening for those in a zero-delay timeout after the
+ * pick-up, and Chromium handles input ahead of timers, so a key pressed at once
+ * can go unheard. A zero-delay timeout of our own runs after dnd-kit's, so once
+ * it has, dnd-kit is listening.
+ */
+export async function pickUpByKeyboard(page: Page) {
+  await page.keyboard.press('Space');
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+}
+
+/**
  * Expect a tab list's sliding underline to come to rest beneath the named tab.
  * The underline is the one decorative element in the list.
  */

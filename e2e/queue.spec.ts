@@ -19,6 +19,7 @@ import {
   chooseFromQueueMenu,
   meetingIdOf,
   createStartedMeeting,
+  pickUpByKeyboard,
 } from './helpers.js';
 import { installClipboardMock, getClipboard, stopClock } from './mocks.js';
 
@@ -1388,13 +1389,8 @@ test.describe('Queue Reordering', () => {
     const announcement = page.locator('[id^="DndLiveRegion"]');
 
     await list.getByLabel(/Drag to reorder: Q1/).focus();
-    await page.keyboard.press('Space');
+    await pickUpByKeyboard(page);
     await expect(announcement).toHaveText('Picked up entry 1 of 2, Clarifying Question: Q1.');
-    // dnd-kit starts listening for the arrow keys in a zero-delay timeout
-    // after the pick-up, and Chromium handles input ahead of timers, so a key
-    // pressed at once can go unheard. A zero-delay timeout of our own runs
-    // after dnd-kit's, so once it has, dnd-kit is listening.
-    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
     // Just below the New Topics header, Q1 would keep its place.
     await page.keyboard.press('ArrowDown');
     await expect(announcement).toHaveText('Entry would stay at position 1, becoming a New Topic.');

@@ -56,6 +56,7 @@ import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { serializeAgenda } from '../lib/agendaExport.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { cancelOnEscape } from '../lib/inlineForm.js';
+import { listAnnouncements } from '../lib/listAnnouncements.js';
 import { computeContainment, computePastSessions } from '../lib/containment.js';
 import { downloadFile } from '../lib/download.js';
 import { inputValidation, textField } from '../lib/inputStyles.js';
@@ -172,6 +173,10 @@ export function AgendaPanel({ hidden = false, loggedItemIds = NO_ITEMS }: Agenda
 
   // Each item's display number. Memoised for the same reason as `containment`.
   const itemNumbers = useMemo(() => agendaItemNumbers(agenda ?? []), [agenda]);
+
+  // What screen readers hear during a drag, in place of dnd-kit's defaults,
+  // which name entries by id.
+  const announcements = useMemo(() => listAnnouncements(agenda ?? []), [agenda]);
 
   // When another chair deletes the entry an open form follows, the form
   // stays where it was, after the nearest entry before it that remains, so
@@ -454,6 +459,7 @@ export function AgendaPanel({ hidden = false, loggedItemIds = NO_ITEMS }: Agenda
           // disabled for non-chairs below).
           modifiers={[restrictToVerticalAxis, restrictToParentElement]}
           onDragEnd={handleDragEnd}
+          accessibility={{ announcements }}
         >
           <SortableContext
             items={meeting.agenda.map((i) => i.id)}
