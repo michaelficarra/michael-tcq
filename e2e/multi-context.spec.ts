@@ -5,6 +5,7 @@
  *
  * Coverage groups:
  *   - broadcast convergence: a mutation in one context appears in another
+ *   - role changes: becoming a chair, or ceasing to be one, while in the meeting
  *   - simultaneous-action races: precondition guards under real browser-level concurrency
  *   - presence/identity: connection counts and user-switch propagation
  *   - network disruption: offline / reconnect behaviour
@@ -23,6 +24,8 @@ import {
   meetingIdOf,
   createStartedMeeting,
   startDefaultPoll,
+  openManageChairs,
+  queueSection,
 } from './helpers.js';
 
 // ---------------------------------------------------------------------------
@@ -119,6 +122,44 @@ test.describe('broadcast convergence', () => {
       await expect(second.page.getByRole('dialog', { name: 'Active poll' })).toBeVisible();
     } finally {
       await second.context.close();
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Becoming a chair, or ceasing to be one, while in the meeting
+// ---------------------------------------------------------------------------
+
+test.describe('Changing who chairs a meeting under way', () => {
+  test("a participant gains the chairs' controls when made a chair, and loses them when removed", async ({
+    browser,
+    page,
+  }) => {
+    const meetingId = await createStartedMeeting(page);
+    const bob = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      const chairControl = bob.page.getByRole('button', { name: 'Conclude meeting' });
+      await expect(bob.page.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
+      await expect(chairControl).toHaveCount(0);
+      await addQueueEntry(bob.page, 'New Topic', 'A point');
+
+      await goToAgendaTab(page);
+      await addChair(page, 'bob');
+
+      // Bob's page follows without a reload, and the server agrees that Bob
+      // may now use the controls.
+      await expect(chairControl).toBeVisible();
+      await bob.page.getByRole('button', { name: 'Next Speaker' }).click();
+      await expect(queueSection(bob.page, 'Speaking')).toContainText(/bob/i);
+
+      const dialog = await openManageChairs(page);
+      await dialog.getByRole('button', { name: 'Remove chair bob' }).click();
+      await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
+      await expect(chairControl).toHaveCount(0);
+      // Bob is still in the meeting, as a participant.
+      await expect(bob.page.getByRole('button', { name: 'New Topic', exact: true })).toBeVisible();
+    } finally {
+      await bob.context.close();
     }
   });
 });
