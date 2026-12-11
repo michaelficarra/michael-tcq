@@ -257,12 +257,6 @@ test.describe('Home Page', () => {
     await expect(page.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
   });
 
-  test('"Start meeting" creates a meeting and redirects', async ({ page }) => {
-    const id = await createMeeting(page);
-    expect(id).toBeTruthy();
-    expect(page.url()).toContain(`/meeting/${encodeURIComponent(id)}`);
-  });
-
   test.describe('New meeting popover', () => {
     test('opens with its title field focused', async ({ page }) => {
       await waitForHomePage(page);
@@ -286,7 +280,7 @@ test.describe('Home Page', () => {
       await popover.getByLabel('Title').fill('E2E plenary');
       await popover.getByLabel('Title').press('Enter');
       await page.waitForURL(/\/meeting\/[^#]+#agenda$/);
-      await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toBeVisible();
+      await expect(page.getByRole('navigation').getByText('E2E plenary')).toBeVisible();
     });
 
     test('Esc closes it and returns focus to New meeting', async ({ page }) => {

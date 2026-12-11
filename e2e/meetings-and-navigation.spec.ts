@@ -31,6 +31,10 @@ test.describe('Creating a Meeting', () => {
     // Meeting ID should be word-based (e.g. "brave-otters-swim-quickly")
     const id = meetingIdOf(page);
     expect(id).toMatch(/^[a-z]+-[a-z]+-[a-z]+-[a-z]+$/);
+
+    // Its creator starts on the Agenda tab, with nothing in it yet.
+    await expect(page.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('region', { name: 'Start the agenda' })).toBeVisible();
   });
 });
 
@@ -362,12 +366,6 @@ test.describe('Navigation', () => {
     await expect(page.getByRole('tab', { name: 'Help' })).toBeVisible();
   });
 
-  test('the Agenda tab is the default active tab after creating a meeting', async ({ page }) => {
-    await createMeeting(page);
-
-    await expect(page.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
-  });
-
   test('the active tab has aria-selected="true"', async ({ page }) => {
     await createMeeting(page);
 
@@ -639,9 +637,14 @@ test.describe('Navigation', () => {
     // Each tab click is a real history entry (pushState), so the browser
     // back button steps backwards through the tabs the user visited and
     // only leaves the meeting page once the tab stack is exhausted.
-    // "Start meeting" navigates to `/meeting/:id#agenda`, so the
-    // first meeting-page history entry already carries the #agenda hash.
-    const meetingId = await createMeeting(page);
+    // Creating a meeting from the home page navigates to
+    // `/meeting/:id#agenda`, so the first meeting-page history entry already
+    // carries the #agenda hash.
+    await waitForHomePage(page);
+    const popover = await openNewMeeting(page);
+    await popover.getByRole('button', { name: 'Start meeting' }).click();
+    await page.waitForURL(/\/meeting\//);
+    const meetingId = meetingIdOf(page);
     // Meeting IDs are `[a-z]+(-[a-z]+)+` and encodeURIComponent is a
     // no-op for those unreserved chars, so the path is safe to drop into
     // a regex without escaping.

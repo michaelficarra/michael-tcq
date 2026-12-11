@@ -40,7 +40,10 @@ export function meetingIdOf(page: Page): string {
 }
 
 /**
- * Create a new meeting and navigate to it. Returns the meeting ID.
+ * Create a new meeting, with the current user as its only chair, and open it
+ * on the Agenda tab, where the home page would leave its creator. Returns the
+ * meeting ID. The meeting is created by request, which takes a fraction of the
+ * time that the home page does; creating one from there has tests of its own.
  *
  * The meeting gets a fixed title unless the caller passes another; an empty
  * one leaves it titled with its ID. A random ID in the nav would make tests
@@ -50,18 +53,18 @@ export function meetingIdOf(page: Page): string {
  * finds a control by a single-word name matches it exactly.
  */
 export async function createMeeting(page: Page, { title = 'E2E plenary' }: { title?: string } = {}): Promise<string> {
-  await waitForHomePage(page);
-  const popover = await openNewMeeting(page);
-  await popover.getByLabel('Title').fill(title);
-  await popover.getByRole('button', { name: 'Start meeting' }).click();
-  // Wait for navigation to /meeting/:id
-  await page.waitForURL(/\/meeting\//);
-  // Meeting creation redirects to the Agenda tab — wait for it to become
-  // active. The nav is already shown while the meeting is still loading, so
-  // also wait for the Agenda panel, which only renders once it has loaded.
-  await expect(page.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
+  // The browser's cookies go with the requests, so they act as its user.
+  const { provider, accountId } = await (await page.request.get('/api/me')).json();
+  const res = await page.request.post('/api/meetings', {
+    data: { chairs: [{ provider, accountId }], title: title || undefined },
+  });
+  expect(res.status()).toBe(201);
+  const { id } = await res.json();
+
+  await page.goto(`/meeting/${encodeURIComponent(id)}#agenda`);
+  // The panel renders only once the meeting has loaded.
   await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toBeVisible();
-  return meetingIdOf(page);
+  return id;
 }
 
 /**
