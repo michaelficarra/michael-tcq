@@ -12,6 +12,7 @@ import {
   queueSection,
   switchUser,
   readDownloadedFile,
+  createStartedMeeting,
 } from './helpers.js';
 
 test.describe('Log Tab', () => {
@@ -24,10 +25,7 @@ test.describe('Log Tab', () => {
   });
 
   test('notes when the meeting started', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'First Item', 'admin');
-    await startMeeting(page);
+    await createStartedMeeting(page);
 
     await goToLogTab(page);
     const logPanel = page.getByRole('tabpanel', { name: 'Log' });
@@ -114,10 +112,7 @@ test.describe('Log Tab', () => {
   });
 
   test('"topic discussed" entries appear when advancing past a speaker with a new topic', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Discussion Item', 'admin');
-    await startMeeting(page);
+    await createStartedMeeting(page);
 
     // Add a new topic entry and advance past it
     await addQueueEntry(page, 'New Topic', 'My important topic');
@@ -243,10 +238,7 @@ test.describe('Log Tab', () => {
   });
 
   test('replies are nested under the topic they respond to', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Many speakers', 'admin');
-    await startMeeting(page);
+    await createStartedMeeting(page);
 
     // First speaker introduces the topic.
     await addQueueEntry(page, 'New Topic', 'Discussion topic');
@@ -270,10 +262,7 @@ test.describe('Log Tab', () => {
   });
 
   test('Point of Order entries are excluded from the log', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item with interruption', 'admin');
-    await startMeeting(page);
+    await createStartedMeeting(page);
 
     // First a normal topic so we have something to interrupt.
     await addQueueEntry(page, 'New Topic', 'Normal topic');

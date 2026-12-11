@@ -9,6 +9,7 @@ import {
   advanceAgenda,
   switchUser,
   openSecondContext,
+  createStartedMeeting,
 } from './helpers.js';
 import { installNotificationMock, getNotifications, clearNotifications, setNotificationPermission } from './mocks.js';
 
@@ -106,10 +107,7 @@ test.describe('Notifications — events', () => {
   test("a notification fires when the user's queue entry reaches the head", async ({ page, browser }) => {
     await installNotificationMock(page, 'granted');
     // Set up meeting in admin's session.
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item', 'admin');
-    await startMeeting(page);
+    await createStartedMeeting(page);
 
     // Switch the same page to bob (so we test bob's notifications).
     await switchUser(page, 'bob');
@@ -215,10 +213,7 @@ test.describe('Notifications — events', () => {
     browser,
   }) => {
     await installNotificationMock(page, 'granted');
-    const meetingId = await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item', 'admin');
-    await startMeeting(page);
+    const meetingId = await createStartedMeeting(page);
 
     // Admin enables notifications too — to verify they're NOT notified of the
     // poll, though they are of the Point of Order that follows it.
@@ -281,10 +276,7 @@ test.describe('Notifications — events', () => {
 
   test('point-of-order notification fires when enabled and another user raises one', async ({ page, browser }) => {
     await installNotificationMock(page, 'granted');
-    const meetingId = await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item', 'admin');
-    await startMeeting(page);
+    const meetingId = await createStartedMeeting(page);
 
     // Admin enables notifications and turns on the POO sub-toggle.
     await page.locator('body').press(',');

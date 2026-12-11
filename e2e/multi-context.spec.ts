@@ -20,8 +20,8 @@ import {
   goToAgendaTab,
   goToQueueTab,
   openSecondContext,
-  startMeeting,
   meetingIdOf,
+  createStartedMeeting,
 } from './helpers.js';
 
 // ---------------------------------------------------------------------------
@@ -49,10 +49,7 @@ test.describe('broadcast convergence', () => {
   });
 
   test('queue:add in one context becomes visible in another', async ({ browser, page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item 1');
-    await startMeeting(page);
+    await createStartedMeeting(page);
 
     const meetingId = meetingIdOf(page);
 
@@ -75,10 +72,7 @@ test.describe('broadcast convergence', () => {
   });
 
   test('speaker advance in one context updates the current-speaker UI in another', async ({ browser, page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item 1');
-    await startMeeting(page);
+    await createStartedMeeting(page);
 
     const meetingId = meetingIdOf(page);
 
@@ -106,10 +100,7 @@ test.describe('broadcast convergence', () => {
   });
 
   test('a poll started in one context appears in another', async ({ browser, page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item 1');
-    await startMeeting(page);
+    await createStartedMeeting(page);
 
     const meetingId = meetingIdOf(page);
 
@@ -186,10 +177,7 @@ test.describe('presence and identity', () => {
   });
 
   test('a queue entry added under a different mock identity surfaces with that identity', async ({ browser, page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item 1');
-    await startMeeting(page);
+    await createStartedMeeting(page);
 
     const meetingId = meetingIdOf(page);
 

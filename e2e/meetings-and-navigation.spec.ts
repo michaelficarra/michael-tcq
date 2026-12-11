@@ -18,6 +18,7 @@ import {
   readDownloadedFile,
   expectTabUnderlined,
   meetingIdOf,
+  createStartedMeeting,
 } from './helpers.js';
 
 test.describe('Creating a Meeting', () => {
@@ -222,10 +223,7 @@ test.describe('Meeting Flow', () => {
   });
 
   test('"Next Agenda Item" button becomes "Conclude meeting" on the last item', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Only Item', 'admin');
-    await startMeeting(page);
+    await createStartedMeeting(page);
 
     // On the last item the button is relabelled — same dialog flow,
     // just clearer copy for ending the meeting.
@@ -236,10 +234,7 @@ test.describe('Meeting Flow', () => {
   test('chair can advance past the final item to record a conclusion; adding a new item auto-activates it', async ({
     page,
   }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Final Item', 'admin');
-    await startMeeting(page);
+    await createStartedMeeting(page);
 
     // Conclude the final item with a conclusion via the same dialog.
     await advanceAgenda(page, 'agreed to revisit next quarter');
@@ -263,10 +258,7 @@ test.describe('Meeting Flow', () => {
   test('once the meeting has concluded, the queue view offers its log, and only chairs read how to continue', async ({
     page,
   }) => {
-    const id = await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Final Item', 'admin');
-    await startMeeting(page);
+    const id = await createStartedMeeting(page);
     await advanceAgenda(page, 'agreed to revisit next quarter');
 
     const card = page.getByRole('region', { name: 'This meeting has concluded' });
@@ -289,10 +281,7 @@ test.describe('Meeting Flow', () => {
   });
 
   test('adding a session while concluded does NOT auto-activate (only items do)', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Only Item', 'admin');
-    await startMeeting(page);
+    await createStartedMeeting(page);
     await advanceAgenda(page); // conclude the only item
 
     await goToQueueTab(page);

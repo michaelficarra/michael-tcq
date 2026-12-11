@@ -14,27 +14,12 @@
  *   default list, not the previous user's customisations.
  */
 
-import { test, expect, type Page } from './fixtures.js';
-import {
-  createMeeting,
-  goToAgendaTab,
-  goToQueueTab,
-  addAgendaItem,
-  startMeeting,
-  switchUser,
-  queueSection,
-} from './helpers.js';
-
-async function setupStartedMeeting(page: Page) {
-  await createMeeting(page);
-  await goToAgendaTab(page);
-  await addAgendaItem(page, 'Item 1');
-  await startMeeting(page);
-}
+import { test, expect } from './fixtures.js';
+import { goToQueueTab, switchUser, queueSection, createStartedMeeting } from './helpers.js';
 
 test.describe('Saved topics', () => {
   test('clicking a saved topic adds a finished topic to the queue (no edit step)', async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     await goToQueueTab(page);
 
     // The dropdown trigger sits in the entry-type button group.
@@ -63,7 +48,7 @@ test.describe('Saved topics', () => {
   });
 
   test('editor supports add, edit, and delete; dropdown reflects the changes', async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     await goToQueueTab(page);
 
     // Open the dropdown, then click "Edit saved topics…" to deep-link
@@ -115,7 +100,7 @@ test.describe('Saved topics', () => {
   });
 
   test('Escape puts back the text of a saved topic, leaving the editor open', async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     await goToQueueTab(page);
 
     await page.getByRole('button', { name: 'Saved topics' }).click();
@@ -134,7 +119,7 @@ test.describe('Saved topics', () => {
   });
 
   test('a new saved topic stays while its priority is chosen, but is removed when left blank', async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     await goToQueueTab(page);
 
     await page.getByRole('button', { name: 'Saved topics' }).click();
@@ -156,7 +141,7 @@ test.describe('Saved topics', () => {
   });
 
   test('closing the editor returns focus to the dropdown button', async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     await goToQueueTab(page);
 
     const trigger = page.getByRole('button', { name: 'Saved topics' });
@@ -172,7 +157,7 @@ test.describe('Saved topics', () => {
   });
 
   test('a Reply-priority saved topic is disabled until a topic is active, then enqueues', async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     await goToQueueTab(page);
 
     // Give the seeded default the Reply priority via the editor.
@@ -219,7 +204,7 @@ test.describe('Saved topics', () => {
   });
 
   test('per-user lists are isolated', async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     await goToQueueTab(page);
 
     // As the initial user, replace the default with a personal entry.
@@ -258,7 +243,7 @@ test.describe('Saved topics', () => {
 
 test.describe('Saved topics — popover dismissal', () => {
   test('re-clicking the trigger closes the dropdown (does not reopen it)', async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     await goToQueueTab(page);
     const trigger = page.getByRole('button', { name: 'Saved topics' });
     const menu = page.getByRole('menu', { name: 'Saved topics' });
@@ -271,7 +256,7 @@ test.describe('Saved topics — popover dismissal', () => {
   });
 
   test('Escape dismisses the dropdown', async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     await goToQueueTab(page);
     await page.getByRole('button', { name: 'Saved topics' }).click();
     const menu = page.getByRole('menu', { name: 'Saved topics' });
@@ -282,7 +267,7 @@ test.describe('Saved topics — popover dismissal', () => {
   });
 
   test('clicking outside dismisses the dropdown', async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     await goToQueueTab(page);
     await page.getByRole('button', { name: 'Saved topics' }).click();
     const menu = page.getByRole('menu', { name: 'Saved topics' });
@@ -303,7 +288,7 @@ test.describe('Saved topics — placement', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test('the dropdown stays inside a narrow window', async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     await goToQueueTab(page);
 
     await page.getByRole('button', { name: 'Saved topics' }).click();

@@ -16,6 +16,7 @@ import {
   advanceAgenda,
   dragAndDrop,
   readDownloadedFile,
+  createStartedMeeting,
 } from './helpers.js';
 import { getClipboard, installClipboardMock } from './mocks.js';
 
@@ -419,10 +420,7 @@ test.describe('Agenda tab', () => {
     });
 
     test('shows a queue topic time in local time but leaves code as typed', async ({ page }) => {
-      await createMeeting(page);
-      await goToAgendaTab(page);
-      await addAgendaItem(page, 'Opening');
-      await startMeeting(page);
+      await createStartedMeeting(page);
       await addQueueEntry(page, 'New Topic', 'Back at 2026-12-08T15:00Z, not `2026-12-08T15:00Z`');
 
       const entry = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');

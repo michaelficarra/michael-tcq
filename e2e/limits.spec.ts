@@ -8,17 +8,16 @@ import { test, expect, type Page } from './fixtures.js';
 import { io } from 'socket.io-client';
 import msgpackParser from 'socket.io-msgpack-parser';
 import {
-  addAgendaItem,
   addQueueEntry,
   createMeeting,
   goToAgendaTab,
   goToQueueTab,
   openNewMeeting,
   openSecondContext,
-  startMeeting,
   switchUser,
   waitForHomePage,
   freshUsername,
+  createStartedMeeting,
 } from './helpers.js';
 
 /** Sign in as a fresh user and return their username. */
@@ -72,10 +71,7 @@ test.describe('Rate limits', () => {
 
 test.describe('Per-meeting limits', () => {
   test('a participant who is not a chair can have at most 30 entries in the queue', async ({ page, browser }) => {
-    const meetingId = await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item 1');
-    await startMeeting(page);
+    const meetingId = await createStartedMeeting(page);
 
     const username = freshUsername();
     const { context, page: participant } = await openSecondContext(browser, meetingId, { asUser: username });

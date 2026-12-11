@@ -12,6 +12,7 @@ import {
   queueSection,
   chairDock,
   chooseFromQueueMenu,
+  createStartedMeeting,
 } from './helpers.js';
 
 test.describe('Keyboard Shortcuts', () => {
@@ -165,10 +166,7 @@ test.describe('Keyboard Shortcuts', () => {
   // -- Queue-entry shortcuts --
 
   test('pressing "n" adds a New Topic entry to the queue', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item');
-    await startMeeting(page);
+    await createStartedMeeting(page);
 
     await page.locator('body').press('n');
     // The entry should appear in the queue, opening in inline edit mode.
@@ -178,10 +176,7 @@ test.describe('Keyboard Shortcuts', () => {
   });
 
   test('pressing "r" adds a Reply when there is a current topic', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item');
-    await startMeeting(page);
+    await createStartedMeeting(page);
 
     // Establish a current topic by promoting a New Topic to current speaker.
     await addQueueEntry(page, 'New Topic', 'The topic');
@@ -198,10 +193,7 @@ test.describe('Keyboard Shortcuts', () => {
   });
 
   test('pressing "c" adds a Clarifying Question entry', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item');
-    await startMeeting(page);
+    await createStartedMeeting(page);
 
     await page.locator('body').press('c');
     await page.getByLabel('Topic description').fill('Why?');
@@ -211,10 +203,7 @@ test.describe('Keyboard Shortcuts', () => {
   });
 
   test('pressing "p" adds a Point of Order entry — even when the queue is closed for non-chairs', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item');
-    await startMeeting(page);
+    await createStartedMeeting(page);
     // Close the queue as the chair.
     await chooseFromQueueMenu(page, 'Close Queue');
     await expect(chairDock(page).getByRole('button', { name: 'Queue: closed' })).toBeVisible();
@@ -237,10 +226,7 @@ test.describe('Keyboard Shortcuts', () => {
   });
 
   test('pressing "s" advances the next speaker (chair only)', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item', 'admin');
-    await startMeeting(page);
+    await createStartedMeeting(page);
     await expect(queueSection(page, 'Speaking')).toContainText('Introducing');
 
     // With nobody queued, the floor is already the presenter's, so `s` has
@@ -259,10 +245,7 @@ test.describe('Keyboard Shortcuts', () => {
   });
 
   test('pressing "s" on the Agenda tab advances the speaker without leaving the tab', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item', 'admin');
-    await startMeeting(page);
+    await createStartedMeeting(page);
     await addQueueEntry(page, 'New Topic', 'Called from the agenda');
     const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next Speaker' });
     await expect(nextSpeaker).toBeEnabled({ timeout: 5_000 });
@@ -279,10 +262,7 @@ test.describe('Keyboard Shortcuts', () => {
   });
 
   test('pressing "n" on the Log tab opens the Queue tab, where the new entry is edited', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item');
-    await startMeeting(page);
+    await createStartedMeeting(page);
 
     await goToLogTab(page);
     await page.locator('body').press('n');
@@ -291,10 +271,7 @@ test.describe('Keyboard Shortcuts', () => {
   });
 
   test('pressing "s" as a non-chair does nothing', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item', 'admin');
-    await startMeeting(page);
+    await createStartedMeeting(page);
     await switchUser(page, 'bob');
     await goToQueueTab(page);
     await addQueueEntry(page, 'New Topic', "Bob's topic");
@@ -321,10 +298,7 @@ test.describe('Keyboard Shortcuts', () => {
   // -- Shortcut toggle persists across reload --
 
   test('the queue buttons show their keys while shortcuts are enabled', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item');
-    await startMeeting(page);
+    await createStartedMeeting(page);
     await addQueueEntry(page, 'New Topic', 'A topic');
 
     const controls = page.getByRole('group', { name: 'Queue entry types' });
@@ -466,10 +440,7 @@ test.describe('Focus indicators', () => {
   }
 
   test('a focused text field and a button reached by Tab draw the same 2px ring', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item 1');
-    await startMeeting(page);
+    await createStartedMeeting(page);
     await goToQueueTab(page);
 
     // New Topic opens the entry's editor with its topic field focused.

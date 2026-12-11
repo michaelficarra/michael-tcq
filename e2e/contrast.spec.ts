@@ -14,6 +14,7 @@ import {
   goToQueueTab,
   startMeeting,
   waitForHomePage,
+  createStartedMeeting,
 } from './helpers.js';
 
 /*
@@ -80,10 +81,7 @@ for (const theme of ['light', 'dark'] as const) {
     });
 
     test('queue entries and the buttons around them', async ({ page }) => {
-      await createMeeting(page);
-      await goToAgendaTab(page);
-      await addAgendaItem(page, 'Item 1');
-      await startMeeting(page);
+      await createStartedMeeting(page);
       await addQueueEntry(page, 'New Topic', 'First point');
       await addQueueEntry(page, 'New Topic', 'Second point');
 
@@ -105,10 +103,7 @@ for (const theme of ['light', 'dark'] as const) {
     });
 
     test('the toast that offers to undo Next Speaker', async ({ page }) => {
-      await createMeeting(page);
-      await goToAgendaTab(page);
-      await addAgendaItem(page, 'Item 1');
-      await startMeeting(page);
+      await createStartedMeeting(page);
       await addQueueEntry(page, 'New Topic', 'First point');
       await chairDock(page)
         .getByRole('button', { name: /^Next Speaker/ })
@@ -160,10 +155,7 @@ for (const theme of ['light', 'dark'] as const) {
     });
 
     test('the poll setup form', async ({ page }) => {
-      await createMeeting(page);
-      await goToAgendaTab(page);
-      await addAgendaItem(page, 'Item 1');
-      await startMeeting(page);
+      await createStartedMeeting(page);
       await page.getByRole('button', { name: 'Create Poll' }).click();
 
       await expectVisible(page.getByLabel('Poll topic'), 'border');
@@ -189,10 +181,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     test('the home page', async ({ page, context }) => {
       // The meeting stays live while another tab has it open.
-      const id = await createMeeting(page);
-      await goToAgendaTab(page);
-      await addAgendaItem(page, 'Item 1');
-      await startMeeting(page);
+      const id = await createStartedMeeting(page);
       const home = await context.newPage();
       await waitForHomePage(home);
       await expectVisible(home.getByRole('tablist').locator('span[aria-hidden="true"]'), 'background');

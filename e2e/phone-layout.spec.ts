@@ -21,6 +21,7 @@ import {
   goToQueueTab,
   startMeeting,
   switchUser,
+  createStartedMeeting,
 } from './helpers.js';
 
 /** The bottom tab bar. */
@@ -92,13 +93,6 @@ async function fillQueue(page: Page, count: number) {
   await expect(page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem')).toHaveCount(count);
 }
 
-/** Create a meeting with one item and start it, leaving the chair on the Queue tab. */
-async function startedMeeting(page: Page) {
-  await createMeeting(page);
-  await addAgendaItem(page, 'Iterator helpers', 'admin', 30);
-  await startMeeting(page);
-}
-
 test.describe('Phone layout', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
@@ -160,7 +154,7 @@ test.describe('Phone layout', () => {
     });
 
     test('a participant’s entry buttons share one row, directly above the tab bar', async ({ page }) => {
-      await startedMeeting(page);
+      await createStartedMeeting(page);
       await switchUser(page, 'bob');
       await goToQueueTab(page);
       await expect(chairDock(page)).toHaveCount(0);
@@ -172,7 +166,7 @@ test.describe('Phone layout', () => {
     test('a chair’s entry buttons sit directly above the one-row dock, directly above the tab bar', async ({
       page,
     }) => {
-      await startedMeeting(page);
+      await createStartedMeeting(page);
       await expectOneRow(entryButtons(page));
       await expectOneRow(chairDock(page));
       await expectDirectlyAbove(entryButtons(page), chairDock(page));
@@ -180,14 +174,14 @@ test.describe('Phone layout', () => {
     });
 
     test('the entry buttons and the dock stay at the foot of the Agenda tab, above the tab bar', async ({ page }) => {
-      await startedMeeting(page);
+      await createStartedMeeting(page);
       await goToAgendaTab(page);
       await expectDirectlyAbove(entryButtons(page), chairDock(page));
       await expectDirectlyAbove(chairDock(page), tabBar(page));
     });
 
     test('the last entry of a long queue scrolls clear of the bars', async ({ page }) => {
-      await startedMeeting(page);
+      await createStartedMeeting(page);
       await fillQueue(page, 15);
       const last = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').last();
       await last.scrollIntoViewIfNeeded();
@@ -228,7 +222,7 @@ test.describe('Phone layout', () => {
 
   test.describe('7B: the chair dock and the now strip', () => {
     test('Next Speaker says who is up next, and calls them', async ({ page }) => {
-      await startedMeeting(page);
+      await createStartedMeeting(page);
       await fillQueue(page, 1);
       const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next Speaker' });
       await expect(nextSpeaker).toHaveAccessibleDescription(/^Up next: /);
@@ -239,7 +233,7 @@ test.describe('Phone layout', () => {
     test('the ⋯ holds the agenda step, Create Poll, and the queue’s actions, and says when the queue is closed', async ({
       page,
     }) => {
-      await startedMeeting(page);
+      await createStartedMeeting(page);
       let menu = await openChairActions(page);
       await expect(menu.getByRole('menuitem')).toHaveText([
         'Conclude meeting',
@@ -275,7 +269,7 @@ test.describe('Phone layout', () => {
     });
 
     test('a strip stands in for the now card once it scrolls away', async ({ page }) => {
-      await startedMeeting(page);
+      await createStartedMeeting(page);
       await fillQueue(page, 15);
       const strip = page.locator('[data-now-strip]');
       await expect(strip).toHaveCount(0);
@@ -283,14 +277,14 @@ test.describe('Phone layout', () => {
       await page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').last().scrollIntoViewIfNeeded();
       await expect(strip).toBeVisible();
       await expect(strip).toHaveAttribute('aria-hidden', 'true');
-      await expect(strip).toContainText('Iterator helpers');
+      await expect(strip).toContainText('Item 1');
 
       await page.getByRole('region', { name: 'Agenda Item' }).scrollIntoViewIfNeeded();
       await expect(strip).toHaveCount(0);
     });
 
     test('an entry opened for editing at the top of a scrolled queue sits below the strip', async ({ page }) => {
-      await startedMeeting(page);
+      await createStartedMeeting(page);
       await fillQueue(page, 15);
       await page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').last().scrollIntoViewIfNeeded();
       await expect(page.locator('[data-now-strip]')).toBeVisible();
@@ -312,7 +306,7 @@ test.describe('Phone layout', () => {
     });
 
     test('a toast sits above the entry buttons, the dock, and the tab bar', async ({ page }) => {
-      await startedMeeting(page);
+      await createStartedMeeting(page);
       // A restore too big to send in one message is refused with a toast
       // before anything is sent, leaving the chair on the Queue tab.
       const menu = await openChairActions(page);
@@ -390,7 +384,7 @@ test.describe('Phone layout', () => {
     test('the tab bar slides away as a tab scrolls down, leaving the footer, and comes back as it scrolls up', async ({
       page,
     }) => {
-      await startedMeeting(page);
+      await createStartedMeeting(page);
       await fillQueue(page, 15);
       await expect(tabBar(page)).toBeInViewport();
 
@@ -417,7 +411,7 @@ test.describe('Phone layout', () => {
     });
 
     test('a stowed tab bar comes back while it holds keyboard focus, and on a switch of tab', async ({ page }) => {
-      await startedMeeting(page);
+      await createStartedMeeting(page);
       await fillQueue(page, 15);
       await scrollQueue(page, 400);
       await expect(tabBar(page)).not.toBeInViewport();
@@ -436,7 +430,7 @@ test.describe('Phone layout at 360px', () => {
   test.use({ viewport: { width: 360, height: 780 } });
 
   test('a chair’s entry buttons and dock each fit one row, with nothing overflowing', async ({ page }) => {
-    await startedMeeting(page);
+    await createStartedMeeting(page);
     await fillQueue(page, 2);
     await expectOneRow(entryButtons(page));
     await expectOneRow(chairDock(page));
@@ -451,7 +445,7 @@ test.describe('Phone layout at 360px', () => {
   });
 
   test('a participant’s 6 entry buttons fit one row, with Reply as an arrow', async ({ page }) => {
-    await startedMeeting(page);
+    await createStartedMeeting(page);
     await switchUser(page, 'bob');
     const buttons = entryButtons(page).getByRole('button');
     await expect(buttons).toHaveCount(6);

@@ -7,6 +7,7 @@ import {
   startMeeting,
   addQueueEntry,
   chairDock,
+  createStartedMeeting,
 } from './helpers.js';
 import { installFullscreenMock, triggerFullscreenExit } from './mocks.js';
 
@@ -119,10 +120,7 @@ test.describe('Presentation Mode', () => {
     test.use({ viewport: { width: 1024, height: 768 } });
 
     test('shows the next five entries, and how many more wait', async ({ page }) => {
-      await createMeeting(page);
-      await goToAgendaTab(page);
-      await addAgendaItem(page, 'Item', 'admin');
-      await startMeeting(page);
+      await createStartedMeeting(page);
       for (let i = 1; i <= 7; i++) {
         await addQueueEntry(page, 'New Topic', `Topic ${i}`);
       }
@@ -141,10 +139,7 @@ test.describe('Presentation Mode', () => {
 
   test('shows only the entries that fit whole, and counts the rest', async ({ page }) => {
     // On the default 16:9 viewport, fewer than 5 entries fit below the now card.
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item', 'admin');
-    await startMeeting(page);
+    await createStartedMeeting(page);
     for (let i = 1; i <= 7; i++) {
       await addQueueEntry(page, 'New Topic', `Topic ${i}`);
     }
@@ -169,10 +164,7 @@ test.describe('Presentation Mode', () => {
   });
 
   test('draws a running poll as large as the rest of the tab', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item', 'admin');
-    await startMeeting(page);
+    await createStartedMeeting(page);
     await page.getByRole('button', { name: 'Create Poll' }).click();
     await page.getByRole('dialog', { name: 'Create poll' }).getByRole('button', { name: 'Start Poll' }).click();
     const poll = page.getByRole('dialog', { name: 'Active poll' });
@@ -196,10 +188,7 @@ test.describe('Presentation Mode', () => {
   });
 
   test('the connection status sits below the content rather than on it', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item', 'admin');
-    await startMeeting(page);
+    await createStartedMeeting(page);
     await addQueueEntry(page, 'New Topic', 'A speaker topic');
 
     await page.locator('body').press('f');
@@ -234,10 +223,7 @@ test.describe('Presentation Mode', () => {
   });
 
   test('Export button is hidden in presentation mode', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item', 'admin');
-    await startMeeting(page);
+    await createStartedMeeting(page);
 
     // Generate a log entry so the Export button would normally show.
     await addQueueEntry(page, 'New Topic', 'Something');
@@ -252,10 +238,7 @@ test.describe('Presentation Mode', () => {
   });
 
   test('pressing "f" again exits presentation mode', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item', 'admin');
-    await startMeeting(page);
+    await createStartedMeeting(page);
 
     await page.locator('body').press('f');
     await expect(page.getByLabel('Open menu')).not.toBeVisible();
@@ -265,10 +248,7 @@ test.describe('Presentation Mode', () => {
   });
 
   test('exiting fullscreen via the browser (mocked Esc) returns to normal mode', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item', 'admin');
-    await startMeeting(page);
+    await createStartedMeeting(page);
 
     await page.locator('body').press('f');
     await expect(page.getByLabel('Open menu')).not.toBeVisible();

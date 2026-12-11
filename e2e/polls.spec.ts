@@ -1,27 +1,17 @@
 import { test, expect, type Locator, type Page } from './fixtures.js';
 import {
-  createMeeting,
   goToAgendaTab,
   goToQueueTab,
   goToLogTab,
-  addAgendaItem,
-  startMeeting,
   openSecondContext,
   addQueueEntry,
   chairDock,
   chooseChairAction,
   meetingIdOf,
+  createStartedMeeting,
 } from './helpers.js';
 
 import { installClipboardMock, getClipboard } from './mocks.js';
-
-/** Set up a started meeting with one agenda item. */
-async function setupStartedMeeting(page: Page) {
-  await createMeeting(page);
-  await goToAgendaTab(page);
-  await addAgendaItem(page, 'Item 1');
-  await startMeeting(page);
-}
 
 /** Start a poll with the setup form's defaults, and wait for it to open. */
 async function startDefaultPoll(page: Page) {
@@ -58,7 +48,7 @@ async function swipe(page: Page, locator: Locator, dy: number) {
 
 test.describe('Poll Configuration', () => {
   test.beforeEach(async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
   });
 
   test('"Create Poll" button appears for chairs when there is a current agenda item and no active poll', async ({
@@ -178,7 +168,7 @@ test.describe('Poll Configuration', () => {
 
 test.describe('Reactions', () => {
   test.beforeEach(async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
 
     // Start a poll with defaults
     await page.getByRole('button', { name: 'Create Poll' }).click();
@@ -347,7 +337,7 @@ test.describe('Reactions', () => {
 
 test.describe('Termination', () => {
   test.beforeEach(async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
 
     // Start a poll
     await page.getByRole('button', { name: 'Create Poll' }).click();
@@ -417,7 +407,7 @@ async function pollScrollbar(page: Page): Promise<'native' | 'drawn' | 'none'> {
 
 test.describe('The running poll’s layout', () => {
   test.beforeEach(async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
   });
 
   test('the chair’s buttons are below the options, away from Hide, and a poll that fits shows no scrollbar', async ({
@@ -504,7 +494,7 @@ test.describe('The running poll’s layout', () => {
 
 test.describe('Hiding the poll', () => {
   test.beforeEach(async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     await startDefaultPoll(page);
   });
 
@@ -612,7 +602,7 @@ test.describe('Polls on phones', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test.beforeEach(async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     await startDefaultPoll(page);
   });
 
@@ -696,7 +686,7 @@ test.describe('Polls on phones', () => {
 
 test.describe('Poll setup option editing', () => {
   test.beforeEach(async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
   });
 
   test('the poll offers the default options, as the chair has changed them', async ({ page }) => {
@@ -758,7 +748,7 @@ test.describe('Poll setup option editing', () => {
 
 test.describe('Emoji picker', () => {
   test.beforeEach(async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
   });
 
   test('opening the picker focuses its search field', async ({ page }) => {
@@ -866,7 +856,7 @@ test.describe('Emoji picker', () => {
 
 test.describe('Reaction tooltips', () => {
   test('reaction button title carries the reactor name once selected', async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
 
     await page.getByRole('button', { name: 'Create Poll' }).click();
     await page.getByRole('dialog', { name: 'Create poll' }).getByRole('button', { name: 'Start Poll' }).click();
@@ -892,7 +882,7 @@ test.describe('Reaction tooltips', () => {
 test.describe('Copy Results', () => {
   test('Copy Results writes a summary to the clipboard sorted by count descending', async ({ page }) => {
     await installClipboardMock(page);
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
 
     await page.getByRole('button', { name: 'Create Poll' }).click();
     await page.getByRole('dialog', { name: 'Create poll' }).getByRole('button', { name: 'Start Poll' }).click();
@@ -926,7 +916,7 @@ test.describe('Copy Results', () => {
 
 test.describe('Poll log entry', () => {
   test('stopping a poll records its results in the meeting log', async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
 
     await page.getByRole('button', { name: 'Create Poll' }).click();
     const setup = page.getByRole('dialog', { name: 'Create poll' });
@@ -993,7 +983,7 @@ test.describe('Poll requests', () => {
     browser,
     page,
   }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     await expect(page.getByRole('button', { name: 'Create Poll' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Request Poll' })).toHaveCount(0);
 
@@ -1011,7 +1001,7 @@ test.describe('Poll requests', () => {
     browser,
     page,
   }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     const second = await openSecondContext(browser, meetingIdOf(page), { asUser: 'bob' });
     try {
       await goToQueueTab(second.page);
@@ -1082,7 +1072,7 @@ test.describe('Poll requests', () => {
     browser,
     page,
   }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     const second = await openSecondContext(browser, meetingIdOf(page), { asUser: 'bob' });
     try {
       await goToQueueTab(second.page);
@@ -1110,7 +1100,7 @@ test.describe('Poll requests', () => {
   });
 
   test('the chair can dismiss a request without starting a poll', async ({ browser, page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     const second = await openSecondContext(browser, meetingIdOf(page), { asUser: 'bob' });
     try {
       await goToQueueTab(second.page);
@@ -1130,7 +1120,7 @@ test.describe('Poll requests', () => {
   });
 
   test('a participant can withdraw their own request', async ({ browser, page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     const second = await openSecondContext(browser, meetingIdOf(page), { asUser: 'bob' });
     try {
       await goToQueueTab(second.page);
@@ -1153,7 +1143,7 @@ test.describe('Poll requests', () => {
     browser,
     page,
   }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     const second = await openSecondContext(browser, meetingIdOf(page), { asUser: 'bob' });
     try {
       await goToQueueTab(second.page);
@@ -1193,7 +1183,7 @@ test.describe('Poll requests', () => {
   });
 
   test("other participants never receive someone else's request", async ({ browser, page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     const bob = await openSecondContext(browser, meetingIdOf(page), { asUser: 'bob' });
     const carol = await openSecondContext(browser, meetingIdOf(page), { asUser: 'carol' });
     try {
@@ -1219,7 +1209,7 @@ test.describe('Poll requests', () => {
   });
 
   test('the chair can approve exactly what is on screen without loading a revision', async ({ browser, page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     const second = await openSecondContext(browser, meetingIdOf(page), { asUser: 'bob' });
     try {
       await goToQueueTab(second.page);
@@ -1253,7 +1243,7 @@ test.describe('Poll requests', () => {
   });
 
   test('a pending request survives a chair-run poll and can be approved afterwards', async ({ browser, page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     const second = await openSecondContext(browser, meetingIdOf(page), { asUser: 'bob' });
     try {
       await goToQueueTab(second.page);
@@ -1298,7 +1288,7 @@ test.describe('Poll requests', () => {
       browser,
       page,
     }) => {
-      await setupStartedMeeting(page);
+      await createStartedMeeting(page);
       const second = await openSecondContext(browser, meetingIdOf(page), { asUser: 'bob' });
       try {
         await second.page.setViewportSize({ width: 390, height: 844 });

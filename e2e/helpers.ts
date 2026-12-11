@@ -316,6 +316,17 @@ export async function startMeeting(page: Page) {
 }
 
 /**
+ * Create a meeting with 1 agenda item and start it, leaving the chair on the
+ * Queue tab with the item current and nobody speaking. Returns the meeting ID.
+ */
+export async function createStartedMeeting(page: Page): Promise<string> {
+  const meetingId = await createMeeting(page);
+  await addAgendaItem(page, 'Item 1');
+  await startMeeting(page);
+  return meetingId;
+}
+
+/**
  * Advance past the current agenda item via the "Next Agenda Item" button, from
  * the Queue or Agenda tab. Always opens the confirmation dialog (so the chair
  * can record a conclusion); this helper fills the conclusion if one is

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures.js';
+import { test, expect } from './fixtures.js';
 import {
   createMeeting,
   goToAgendaTab,
@@ -18,19 +18,9 @@ import {
   openQueueMenu,
   chooseFromQueueMenu,
   meetingIdOf,
+  createStartedMeeting,
 } from './helpers.js';
 import { installClipboardMock, getClipboard, stopClock } from './mocks.js';
-
-/**
- * Helper: create a meeting with one agenda item and start it.
- * Most queue tests need this as a baseline.
- */
-async function setupStartedMeeting(page: Page) {
-  await createMeeting(page);
-  await goToAgendaTab(page);
-  await addAgendaItem(page, 'Item 1');
-  await startMeeting(page);
-}
 
 // ---------------------------------------------------------------------------
 // Queue Entry Types
@@ -38,7 +28,7 @@ async function setupStartedMeeting(page: Page) {
 
 test.describe('Queue Entry Types', () => {
   test.beforeEach(async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
   });
 
   test('with no current topic, Reply is disabled and says why', async ({ page }) => {
@@ -94,7 +84,7 @@ test.describe('Queue Entry Types', () => {
 
 test.describe('Entering the Queue', () => {
   test.beforeEach(async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
   });
 
   test('clicking an entry type button adds an entry to the queue', async ({ page }) => {
@@ -208,7 +198,7 @@ test.describe('Entering the Queue', () => {
 
 test.describe('Queue Display', () => {
   test.beforeEach(async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
   });
 
   test('each entry shows position number, topic text, and speaker name', async ({ page }) => {
@@ -291,7 +281,7 @@ test.describe('Queue Display', () => {
 
 test.describe('Queue Advancement', () => {
   test.beforeEach(async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
   });
 
   test('"Next Speaker" advances the first queue entry to current speaker', async ({ page }) => {
@@ -423,7 +413,7 @@ test.describe('Queue Advancement', () => {
 
 test.describe('Queue Editing', () => {
   test.beforeEach(async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
   });
 
   test('chairs can edit an entry topic inline', async ({ page }) => {
@@ -456,7 +446,7 @@ test.describe('EOM Entries', () => {
   // Installed before setupStartedMeeting navigates; see "Copy Queue confirmation".
   test.beforeEach(async ({ page }) => {
     await installClipboardMock(page);
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
   });
 
   test('an EOM marker is shown as a pill, and editing it away makes the entry ordinary', async ({ page }) => {
@@ -596,7 +586,7 @@ test.describe('EOM Entries', () => {
 
 test.describe("Changing an Entry's Type", () => {
   test.beforeEach(async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
   });
 
   test("chairs choose any type from an entry's actions menu", async ({ page }) => {
@@ -675,7 +665,7 @@ test.describe("Changing an Entry's Type", () => {
 
 test.describe('Copy and Restore Queue', () => {
   test.beforeEach(async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
   });
 
   test('"Copy Queue" is available once the queue has entries', async ({ page }) => {
@@ -739,7 +729,7 @@ test.describe('Copy Queue confirmation', () => {
   // isn't stubbed on the loaded page and the write never resolves.
   test.beforeEach(async ({ page }) => {
     await installClipboardMock(page);
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
   });
 
   test('"Copy Queue" copies the queue text and shows a self-dismissing confirmation', async ({ page }) => {
@@ -765,7 +755,7 @@ test.describe('Copy Queue confirmation', () => {
 
 test.describe('Current Speaker and Topic', () => {
   test.beforeEach(async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
   });
 
   test('shows "Nobody speaking yet" when current speaker is cleared', async ({ page }) => {
@@ -879,7 +869,7 @@ test.describe('Current Speaker and Topic', () => {
 
 test.describe('Timers', () => {
   test.beforeEach(async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
   });
 
   test('current agenda item shows a count-up timer', async ({ page }) => {
@@ -973,7 +963,7 @@ test.describe('Queue Close / Open', () => {
   });
 
   test('chair can close and reopen the queue', async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     const dock = chairDock(page);
 
     // Close the queue; the menu's button says so.
@@ -986,7 +976,7 @@ test.describe('Queue Close / Open', () => {
   });
 
   test('non-chair sees why in place of the entry buttons when the queue is closed', async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
 
     // Close the queue as chair
     await chooseFromQueueMenu(page, 'Close Queue');
@@ -1035,7 +1025,7 @@ test.describe('Queue Close / Open', () => {
   });
 
   test('non-chair can raise a Point of Order when the queue is closed', async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
 
     // Chair closes the queue
     await chooseFromQueueMenu(page, 'Close Queue');
@@ -1130,7 +1120,7 @@ test.describe('Point of Order only when no agenda item is current', () => {
   });
 
   test('the rule applies again once the meeting has concluded', async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
 
     // Entries are addable while the single item is current…
     await expect(page.getByRole('button', { name: 'New Topic' })).toBeEnabled();
@@ -1159,7 +1149,7 @@ test.describe('Queue Reordering', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
   test("chair drags an entry down into another group: it takes that group's type", async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
 
     // Build a queue: [Clarifying Question, Clarifying Question, New Topic].
     // Clarifying Question outranks New Topic, so the natural priority insert
@@ -1201,7 +1191,7 @@ test.describe('Queue Reordering', () => {
   });
 
   test("chair drags an entry up into another group: it takes that group's type", async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
 
     // Build: [Clarifying Question, New Topic, New Topic]. Dragging T2 above
     // the Clarifying Question, among the Clarifying Questions, should
@@ -1234,7 +1224,7 @@ test.describe('Queue Reordering', () => {
   });
 
   test("dragging a group's only entry into another group fades out its header", async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     await addQueueEntry(page, 'Clarifying Question', 'Q1');
     await addQueueEntry(page, 'New Topic', 'T1');
     await addQueueEntry(page, 'New Topic', 'T2');
@@ -1258,7 +1248,7 @@ test.describe('Queue Reordering', () => {
   });
 
   test('which side of a group header an entry is dropped on decides its type', async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     // A current topic, so that Replies can be queued.
     await addQueueEntry(page, 'New Topic', 'The topic');
     await page.getByRole('button', { name: 'Next Speaker' }).click();
@@ -1305,7 +1295,7 @@ test.describe('Queue Reordering', () => {
   });
 
   test('a dropped entry eases into its place from where it was let go', async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     // A current topic, so that Replies can be queued.
     await addQueueEntry(page, 'New Topic', 'The topic');
     await page.getByRole('button', { name: 'Next Speaker' }).click();
@@ -1353,7 +1343,7 @@ test.describe('Queue Reordering', () => {
   test('a keyboard drag stops on both sides of a group header, announcing the type the entry will take', async ({
     page,
   }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     await addQueueEntry(page, 'Clarifying Question', 'Q1');
     await addQueueEntry(page, 'New Topic', 'T1');
 
@@ -1382,7 +1372,7 @@ test.describe('Queue Reordering', () => {
   });
 
   test("a participant's drag raises their entry's type only past their own entry of that type", async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     // A current topic, so that Replies can be queued.
     await addQueueEntry(page, 'New Topic', 'The topic');
     await page.getByRole('button', { name: 'Next Speaker' }).click();
@@ -1422,7 +1412,7 @@ test.describe('Queue Reordering', () => {
   });
 
   test('participants see no drag handle on entries they do not own', async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
 
     // Chair (admin) adds an entry on the chair's behalf, then a non-chair joins.
     await addQueueEntry(page, 'New Topic', "Chair's entry");
@@ -1436,7 +1426,7 @@ test.describe('Queue Reordering', () => {
   });
 
   test('participant can defer their own entry downward but not jump ahead of someone else', async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     await addQueueEntry(page, 'New Topic', 'A1');
     await switchUser(page, 'bob');
     await goToQueueTab(page);
@@ -1468,7 +1458,7 @@ test.describe('Queue Reordering', () => {
 
 test.describe('Cancel edit on existing entry', () => {
   test('pressing Escape while editing an existing entry does NOT remove it', async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
     // Save an entry first so we're past the "initial edit" state.
     await addQueueEntry(page, 'New Topic', 'Saved entry');
 
@@ -1500,7 +1490,7 @@ test.describe('Cancel edit on existing entry', () => {
 
 test.describe('The footer on every tab', () => {
   test.beforeEach(async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
   });
 
   test('a chair calls the next speaker from the Agenda tab, staying on it', async ({ page }) => {
@@ -1559,7 +1549,7 @@ test.describe('The footer on every tab', () => {
 
 test.describe('The footer in a narrowing window', () => {
   test.beforeEach(async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
   });
 
   test('keeps a participant’s row to one line too, with Request Poll the first to shorten', async ({ page }) => {
@@ -1658,7 +1648,7 @@ test.describe('The footer in a narrowing window', () => {
 
 test.describe('Chair dock', () => {
   test.beforeEach(async ({ page }) => {
-    await setupStartedMeeting(page);
+    await createStartedMeeting(page);
   });
 
   test('a long queue scrolls in one place, with one scrollbar', async ({ page }) => {
