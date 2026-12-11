@@ -70,6 +70,11 @@ test.describe('New version', () => {
     await createMeeting(page);
     await server.redeploy();
 
+    // It runs along the top of the page, from edge to edge.
+    await expect(banner(page)).toBeVisible();
+    const box = (await banner(page).boundingBox())!;
+    expect(box).toMatchObject({ x: 0, y: 0, width: page.viewportSize()!.width });
+
     // The usual teal focus ring would barely show on the banner's amber.
     const reloadNow = banner(page).getByRole('button', { name: 'Reload now' });
     expect(await contrast(reloadNow, 'focus ring')).toBeGreaterThanOrEqual(AA.nonText);

@@ -742,9 +742,10 @@ emoji-picker.light {
 
   /* The stale-version banner is a `popover="manual"` too. Clear the UA box so
      the Tailwind `fixed top-0 left-0 right-0` full-width top bar wins instead
-     of the UA's `inset: 0; margin: auto` centring. */
+     of the UA's `inset: 0; width: fit-content; margin: auto` centring. */
   .tcq-stale-banner {
     inset: auto;
+    width: auto;
     margin: 0;
     border: 0;
     padding: 0;
