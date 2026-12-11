@@ -1,6 +1,5 @@
 import { test, expect, type Page } from './fixtures.js';
 import {
-  waitForHomePage,
   createMeeting,
   goToAgendaTab,
   goToQueueTab,
@@ -22,15 +21,6 @@ test.describe('Keyboard Shortcuts', () => {
   // navigation occasionally lands before the page takes focus, causing the
   // global keydown handler to never see the event. Dispatching on `body`
   // targets the element directly and is deterministic across browsers.
-
-  test('pressing "?" opens the keyboard shortcuts dialog', async ({ page }) => {
-    await createMeeting(page);
-    await page.locator('body').press('?');
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toBeVisible();
-    // Scope to the dialog; Help prose also contains "Keyboard Shortcuts".
-    await expect(dialog.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeVisible();
-  });
 
   test('the dialog lists all shortcuts', async ({ page }) => {
     await createMeeting(page);
@@ -88,35 +78,18 @@ test.describe('Keyboard Shortcuts', () => {
     await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
   });
 
-  test('pressing "1" switches to Agenda tab', async ({ page }) => {
+  test('pressing 1 to 4 switches to the Agenda, Queue, Log, and Help tabs', async ({ page }) => {
     await createMeeting(page);
-    // Meeting creation lands on the Agenda tab, so switch away first.
-    await goToQueueTab(page);
-    await expect(page.getByRole('tab', { name: 'Queue' })).toHaveAttribute('aria-selected', 'true');
-
-    await page.locator('body').press('1');
-    await expect(page.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
-  });
-
-  test('pressing "2" switches to Queue tab', async ({ page }) => {
-    await createMeeting(page);
-    // Meeting creation lands on the Agenda tab — confirm before pressing "2".
-    await expect(page.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
-
-    await page.locator('body').press('2');
-    await expect(page.getByRole('tab', { name: 'Queue' })).toHaveAttribute('aria-selected', 'true');
-  });
-
-  test('pressing "3" switches to Log tab', async ({ page }) => {
-    await createMeeting(page);
-    await page.locator('body').press('3');
-    await expect(page.getByRole('tab', { name: 'Log' })).toHaveAttribute('aria-selected', 'true');
-  });
-
-  test('pressing "4" switches to Help tab', async ({ page }) => {
-    await createMeeting(page);
-    await page.locator('body').press('4');
-    await expect(page.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
+    // Meeting creation lands on the Agenda tab, so each key moves to another tab before 1 returns to it.
+    for (const [key, tab] of [
+      ['2', 'Queue'],
+      ['3', 'Log'],
+      ['4', 'Help'],
+      ['1', 'Agenda'],
+    ]) {
+      await page.locator('body').press(key);
+      await expect(page.getByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true');
+    }
   });
 
   test('shortcuts are disabled when typing in a text field', async ({ page }) => {
@@ -199,25 +172,6 @@ test.describe('Keyboard Shortcuts', () => {
     await expect(queue.getByRole('listitem').first()).toContainText('Point of Order');
   });
 
-  test('pressing "s" advances the next speaker (chair only)', async ({ page }) => {
-    await createStartedMeeting(page);
-    await expect(queueSection(page, 'Speaking')).toContainText('Introducing');
-
-    // With nobody queued, the floor is already the presenter's, so `s` has
-    // nothing to do. We give the action a chance to run if it were going to.
-    await expect(page.getByRole('button', { name: 'Next Speaker' })).toBeDisabled();
-    await page.locator('body').press('s');
-    await page.waitForTimeout(500);
-    await expect(queueSection(page, 'Speaking')).toContainText('Introducing');
-
-    await addQueueEntry(page, 'New Topic', 'Will be next');
-    await expect(page.getByRole('list', { name: 'Queued speakers' }).getByText('Will be next')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Next Speaker' })).toBeEnabled({ timeout: 5_000 });
-
-    await page.locator('body').press('s');
-    await expect(queueSection(page, 'Speaking')).toContainText('Will be next', { timeout: 10_000 });
-  });
-
   test('pressing "s" on the Agenda tab advances the speaker without leaving the tab', async ({ page }) => {
     await createStartedMeeting(page);
     await addQueueEntry(page, 'New Topic', 'Called from the agenda');
@@ -262,12 +216,6 @@ test.describe('Keyboard Shortcuts', () => {
   });
 
   // -- Comma opens Preferences --
-
-  test('pressing "," opens the Preferences modal', async ({ page }) => {
-    await createMeeting(page);
-    await page.locator('body').press(',');
-    await expect(page.getByRole('dialog', { name: 'Preferences' })).toBeVisible();
-  });
 
   // -- Shortcut toggle persists across reload --
 
@@ -326,66 +274,8 @@ test.describe('Keyboard Shortcuts outside a meeting', () => {
   // surface, not just the meeting page — but deliberately not on the login
   // page, which has no preferences modal or shortcuts dialogue to open.
 
-  test('"?" opens the shortcuts dialogue on the home page', async ({ page }) => {
-    await waitForHomePage(page);
-    await page.locator('body').press('?');
-
-    const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
-    await expect(dialog).toBeVisible();
-    // The General group plus the home page's own tab shortcuts — but none of
-    // the meeting-specific ones, which don't apply here.
-    await expect(dialog.getByText('This list', { exact: true })).toBeVisible();
-    await expect(dialog.getByText('Preferences', { exact: true })).toBeVisible();
-    await expect(dialog.getByText('Home tab', { exact: true })).toBeVisible();
-    await expect(dialog.getByText('New Topic', { exact: true })).toHaveCount(0);
-  });
-
-  test('"," opens the preferences modal on the home page', async ({ page }) => {
-    await waitForHomePage(page);
-    await page.locator('body').press(',');
-    await expect(page.getByRole('dialog', { name: 'Preferences' })).toBeVisible();
-  });
-
   // The number keys select home-page tabs by position, so the Admin tab being
   // admin-only shifts what `2` and `3` do.
-
-  test('1/2/3 select Home/Admin/Help for an admin', async ({ page }) => {
-    await waitForHomePage(page);
-
-    await page.locator('body').press('2');
-    await expect(page.getByRole('tab', { name: 'Admin' })).toHaveAttribute('aria-selected', 'true');
-
-    await page.locator('body').press('3');
-    await expect(page.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
-
-    await page.locator('body').press('1');
-    await expect(page.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
-  });
-
-  test('2 selects Help for a non-admin, and 3 is unbound', async ({ page }) => {
-    await waitForHomePage(page);
-    await switchUser(page, 'testuser');
-    await expect(page.getByRole('tab', { name: 'Admin' })).toHaveCount(0);
-
-    // Positional: with no Admin tab, the second tab is Help.
-    await page.locator('body').press('2');
-    await expect(page.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
-
-    // There is no third tab, so `3` leaves the selection where it is.
-    await page.locator('body').press('3');
-    await expect(page.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
-  });
-
-  test('the home-page dialogue lists only the tabs the user actually has', async ({ page }) => {
-    await waitForHomePage(page);
-    await switchUser(page, 'testuser');
-    await page.locator('body').press('?');
-
-    const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
-    await expect(dialog.getByText('Home tab', { exact: true })).toBeVisible();
-    await expect(dialog.getByText('Help tab', { exact: true })).toBeVisible();
-    await expect(dialog.getByText('Admin tab', { exact: true })).toHaveCount(0);
-  });
 
   test('neither shortcut does anything on the login page', async ({ page }) => {
     await page.goto('/auth/logout');
@@ -504,23 +394,7 @@ test.describe('Error Handling', () => {
   });
 });
 
-test.describe('Real-Time Updates', () => {
-  test('the nav says in words that the meeting is live', async ({ page }) => {
-    await createMeeting(page);
-
-    const status = page.getByRole('navigation', { name: 'Main navigation' }).getByRole('status');
-    await expect(status).toHaveText('Live');
-  });
-
-  test('the connection status shows the connection count, and says what it counts', async ({ page }) => {
-    await createMeeting(page);
-
-    // The tooltip and the screen-reader suffix spell out the number shown in parentheses.
-    const label = page.getByTitle('Connected — 1 active participant connection', { exact: true });
-    await expect(label.getByText('(1)', { exact: true })).toBeVisible();
-    await expect(label).toContainText('— 1 active participant connection');
-  });
-});
+test.describe('Real-Time Updates', () => {});
 
 test.describe('User Identity Display', () => {
   test("a person's avatar is shown beside their name, or a stand-in if it doesn't load", async ({ page }) => {

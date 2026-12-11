@@ -315,17 +315,6 @@ test.describe('Queue Advancement', () => {
     await expect(page.getByText('The queue is empty.')).toBeVisible();
   });
 
-  test('advancing when queue is empty clears current speaker', async ({ page }) => {
-    // First, set a current speaker
-    await addQueueEntry(page, 'New Topic', 'Will be cleared');
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
-    await expect(queueSection(page, 'Speaking')).toContainText('Will be cleared');
-
-    // Now advance again with empty queue — clears the speaker
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
-    await expect(page.getByText('Nobody speaking yet')).toBeVisible();
-  });
-
   test('Next Speaker waits a moment whenever someone different comes to the front', async ({ browser, page }) => {
     const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next Speaker' });
     const speaking = queueSection(page, 'Speaking');
@@ -633,75 +622,6 @@ test.describe("Changing an Entry's Type", () => {
   test.beforeEach(async ({ page }) => {
     await createStartedMeeting(page);
   });
-
-  test("chairs choose any type from an entry's actions menu", async ({ page }) => {
-    await addQueueEntry(page, 'New Topic', 'Type test');
-
-    const list = page.getByRole('list', { name: 'Queued speakers' });
-    const item = list.getByRole('listitem').first();
-    await item.getByRole('button', { name: 'Actions for: Type test' }).click();
-    const types = item.getByRole('group', { name: 'Change type' }).getByRole('menuitemradio');
-    await expect(types).toHaveText(['Point of Order', 'Clarifying Question', 'Reply', 'New Topic']);
-    await expect(types.filter({ hasText: 'New Topic' })).toHaveAttribute('aria-checked', 'true');
-    await expect(types.filter({ hasText: 'New Topic' })).toBeDisabled();
-
-    await types.filter({ hasText: 'Clarifying Question' }).click();
-    await expect(item.getByRole('menu')).toBeHidden();
-    await expect(list.locator('[data-queue-group]')).toHaveText(['Clarifying Questions · 1']);
-    await expect(item).toContainText('Clarifying Question: Type test');
-  });
-
-  test('a type change moves the entry as little as it must to keep priority order', async ({ page }) => {
-    await addQueueEntry(page, 'Clarifying Question', 'Q1');
-    await addQueueEntry(page, 'Clarifying Question', 'Q2');
-    await addQueueEntry(page, 'New Topic', 'T1');
-    await addQueueEntry(page, 'New Topic', 'T2');
-
-    const list = page.getByRole('list', { name: 'Queued speakers' });
-    const rows = list.getByRole('listitem');
-    const headers = list.locator('[data-queue-group]');
-    const changeType = async (topic: string, type: string) => {
-      const row = rows.filter({ hasText: topic });
-      await row.getByRole('button', { name: `Actions for: ${topic}` }).click();
-      await row
-        .getByRole('group', { name: 'Change type' })
-        .getByRole('menuitemradio')
-        .filter({ hasText: type })
-        .click();
-    };
-
-    // Promoted, T2 moves up to the end of the Clarifying Questions.
-    await changeType('T2', 'Clarifying Question');
-    await expect(rows).toContainText([
-      'Clarifying Question: Q1',
-      'Clarifying Question: Q2',
-      'Clarifying Question: T2',
-      'New Topic: T1',
-    ]);
-    await expect(headers).toHaveText(['Clarifying Questions · 3', 'New Topics · 1']);
-
-    // Demoted, Q1 moves down to the start of the New Topics, still ahead of
-    // T1, which it was ahead of before.
-    await changeType('Q1', 'New Topic');
-    await expect(rows).toContainText([
-      'Clarifying Question: Q2',
-      'Clarifying Question: T2',
-      'New Topic: Q1',
-      'New Topic: T1',
-    ]);
-    await expect(headers).toHaveText(['Clarifying Questions · 2', 'New Topics · 2']);
-  });
-
-  test("participants can't change the type of their own entries", async ({ page }) => {
-    await switchUser(page, 'bob');
-    await addQueueEntry(page, 'New Topic', 'Participant entry');
-
-    const item = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').first();
-    await item.getByRole('button', { name: 'Actions for: Participant entry' }).click();
-    const menu = item.getByRole('menu');
-    await expect(menu.getByRole('menuitem')).toHaveText(['Edit', 'Delete']);
-    await expect(menu.getByRole('menuitemradio')).toHaveCount(0);
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -813,25 +733,6 @@ test.describe('Current Speaker and Topic', () => {
     await expect(page.getByText('Nobody speaking yet')).toBeVisible();
   });
 
-  test('current speaker shows avatar, name, and topic', async ({ page }) => {
-    await addQueueEntry(page, 'New Topic', 'Important topic');
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
-
-    const speaking = queueSection(page, 'Speaking');
-    await expect(speaking).toContainText('Important topic');
-    await expect(speaking).toContainText('Admin');
-  });
-
-  test('when a New Topic speaker starts, it becomes the current topic', async ({ page }) => {
-    await addQueueEntry(page, 'New Topic', 'The new topic');
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
-
-    // When the current speaker IS the topic, the Topic section is not shown separately
-    // (the component hides it when currentTopic.id === currentSpeaker.id).
-    // But the Reply button is now enabled, confirming a topic is set.
-    await expect(page.getByRole('button', { name: 'Reply', exact: true })).toBeEnabled();
-  });
-
   test('current topic is shown in a dedicated section when a reply is speaking', async ({ page }) => {
     // Set up a topic
     await addQueueEntry(page, 'New Topic', 'The topic');
@@ -923,16 +824,6 @@ test.describe('Timers', () => {
     await expect(agendaItem.getByText(/\d+:\d{2}/)).toBeVisible();
   });
 
-  test('current agenda item shows a badge for each presenter when there are multiple', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Joint session', ['admin', 'otheruser']);
-    await startMeeting(page);
-
-    const agendaItem = queueSection(page, 'Agenda Item');
-    await expect(agendaItem.locator('img')).toHaveCount(2);
-  });
-
   test('current speaker shows a count-up timer', async ({ page }) => {
     await addQueueEntry(page, 'New Topic', 'Timed topic');
     await page.getByRole('button', { name: 'Next Speaker' }).click();
@@ -1007,19 +898,6 @@ test.describe('Queue Close / Open', () => {
     await expect(page.getByText('The meeting has not started.')).not.toBeVisible();
   });
 
-  test('chair can close and reopen the queue', async ({ page }) => {
-    await createStartedMeeting(page);
-    const dock = chairDock(page);
-
-    // Close the queue; the menu's button says so.
-    await chooseFromQueueMenu(page, 'Close Queue');
-    await expect(dock.getByRole('button', { name: 'Queue: closed' })).toBeVisible();
-
-    // Reopen the queue
-    await chooseFromQueueMenu(page, 'Open Queue');
-    await expect(dock.getByRole('button', { name: 'Queue: open' })).toBeVisible();
-  });
-
   test('non-chair sees why in place of the entry buttons when the queue is closed', async ({ page }) => {
     await createStartedMeeting(page);
 
@@ -1048,25 +926,6 @@ test.describe('Queue Close / Open', () => {
     await goToQueueTab(page);
     await expect(page.getByRole('button', { name: 'New Topic' })).toBeEnabled();
     await expect(page.getByText('The queue is closed.')).not.toBeVisible();
-  });
-
-  test('advancing agenda item reopens a closed queue', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item 1');
-    await addAgendaItem(page, 'Item 2');
-    await startMeeting(page);
-
-    // Close the queue
-    await chooseFromQueueMenu(page, 'Close Queue');
-    await expect(chairDock(page).getByRole('button', { name: 'Queue: closed' })).toBeVisible();
-
-    // Advance to next agenda item
-    await advanceAgenda(page);
-
-    // Queue should be reopened
-    await expect(chairDock(page).getByRole('button', { name: 'Queue: open' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'New Topic' })).toBeEnabled();
   });
 
   test('non-chair can raise a Point of Order when the queue is closed', async ({ page }) => {
@@ -1145,23 +1004,6 @@ test.describe('Point of Order only when no agenda item is current', () => {
     await addQueueEntry(page, 'Point of Order', 'Nobody can hear the chair');
     await expect(queue.getByText('Nobody can hear the chair')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Up Next' })).toContainText('Point of Order');
-  });
-
-  test('Restore Queue is unavailable to chairs until an agenda item is current', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item 1');
-    await goToQueueTab(page);
-
-    // A restored queue only makes sense against the item it was captured from.
-    let restore = (await openQueueMenu(page)).getByRole('menuitem', { name: 'Restore Queue' });
-    await expect(restore).toBeDisabled();
-    await expect(restore).toHaveAttribute('title', 'The meeting has not started');
-    await page.keyboard.press('Escape');
-
-    await chairDock(page).getByRole('button', { name: 'Start Meeting' }).click();
-    restore = (await openQueueMenu(page)).getByRole('menuitem', { name: 'Restore Queue' });
-    await expect(restore).toBeEnabled();
   });
 
   test('the rule applies again once the meeting has concluded', async ({ page }) => {

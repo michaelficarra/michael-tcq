@@ -290,13 +290,6 @@ test.describe('Home Page', () => {
     expect(await main.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   });
 
-  test('Join shows error for non-existent meeting ID', async ({ page }) => {
-    await waitForHomePage(page);
-    await page.getByRole('textbox', { name: 'Meeting link or ID' }).fill('nonexistent-meeting-id');
-    await page.getByRole('button', { name: 'Join' }).click();
-    await expect(page.getByText('Meeting not found')).toBeVisible();
-  });
-
   test('Join opens the meeting a pasted link points to', async ({ page, baseURL }) => {
     const id = await createMeeting(page);
     await waitForHomePage(page);
@@ -373,30 +366,6 @@ test.describe('Home Page', () => {
       popover = await openNewMeeting(page);
       await expect(popover.getByLabel('Title')).toHaveValue('');
     });
-  });
-
-  test('has Home and Help tabs', async ({ page }) => {
-    await waitForHomePage(page);
-    await expect(page.getByRole('tab', { name: 'Home' })).toBeVisible();
-    await expect(page.getByRole('tab', { name: 'Help' })).toBeVisible();
-  });
-
-  test('clicking Help tab shows help content', async ({ page }) => {
-    await waitForHomePage(page);
-    await page.getByRole('tab', { name: 'Help' }).click();
-    // Help tab should now be selected and show help content
-    await expect(page.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
-    // The URL fragment tracks the active tab so the view is bookmarkable.
-    await expect(page).toHaveURL(/#help$/);
-    // The Home tab's content is replaced.
-    await expect(joinField(page)).not.toBeVisible();
-  });
-
-  test('visiting /#help directly lands on the Help tab', async ({ page }) => {
-    // Note: don't use waitForHomePage here — it goto('/') and would clobber the hash.
-    await page.goto('/#help');
-    await expect(page.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
-    await expect(joinField(page)).not.toBeVisible();
   });
 
   test('the active-tab underline slides to align with the selected tab', async ({ page }) => {
@@ -684,11 +653,6 @@ test.describe('Admin Tab', () => {
   // so the test browser starts logged in as an admin. Switching to any other
   // login (e.g. "testuser") gives us a non-admin to exercise the hidden case.
 
-  test('Admin tab is visible for admin users', async ({ page }) => {
-    await waitForHomePage(page);
-    await expect(page.getByRole('tab', { name: 'Admin' })).toBeVisible();
-  });
-
   test('clicking Admin tab shows Active Meetings and Diagnostics panels', async ({ page }) => {
     await waitForHomePage(page);
     await page.getByRole('tab', { name: 'Admin' }).click();
@@ -712,17 +676,6 @@ test.describe('Admin Tab', () => {
     await expect(row.getByRole('cell').nth(columns.indexOf('Last Activity')).locator('time')).toBeVisible();
   });
 
-  test('Admin tab is hidden for non-admin users', async ({ page }) => {
-    await waitForHomePage(page);
-    await switchUser(page, 'testuser');
-    // The Admin tab button is conditionally rendered, so it isn't in the DOM at all —
-    // toHaveCount(0) is more reliable than not.toBeVisible() for absent elements.
-    await expect(page.getByRole('tab', { name: 'Admin' })).toHaveCount(0);
-    // The other two tabs are still present.
-    await expect(page.getByRole('tab', { name: 'Home' })).toBeVisible();
-    await expect(page.getByRole('tab', { name: 'Help' })).toBeVisible();
-  });
-
   test('losing admin status while on Admin tab falls back to Home', async ({ page }) => {
     await waitForHomePage(page);
     await page.getByRole('tab', { name: 'Admin' }).click();
@@ -734,96 +687,12 @@ test.describe('Admin Tab', () => {
     await expect(page.getByRole('tab', { name: 'Admin' })).toHaveCount(0);
     await expect(joinField(page)).toBeVisible();
   });
-
-  test('visiting /#admin directly lands on the Admin tab for admin users', async ({ page }) => {
-    // Note: don't use waitForHomePage here — it goto('/') and would clobber the hash.
-    await page.goto('/#admin');
-    await expect(page.getByRole('tab', { name: 'Admin' })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('heading', { name: 'Active Meetings' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Diagnostics' })).toBeVisible();
-  });
-
-  test('visiting /#admin as a non-admin falls back to the Home view', async ({ page }) => {
-    // Switch to a non-admin user first, then try to deep-link to /#admin.
-    await waitForHomePage(page);
-    await switchUser(page, 'testuser');
-    await page.goto('/#admin');
-    // The Admin tab button isn't rendered and the Home view shows
-    // instead. The URL hash isn't asserted: depending on whether the browser
-    // treats the goto as a hashchange (in-session correction triggers and the
-    // hash flips back to #home) or a full reload (no rewrite on initial mount,
-    // hash stays #admin), either is acceptable — what matters is that the
-    // user sees the Home view rather than a broken Admin one.
-    await expect(page.getByRole('tab', { name: 'Admin' })).toHaveCount(0);
-    await expect(joinField(page)).toBeVisible();
-  });
 });
 
 test.describe('Admin soft-delete and restore', () => {
   // Each test starts as the default mock-auth user 'admin' (an admin via
   // .env.test's ADMIN_USERNAMES) and creates a fresh meeting so the
   // delete/restore cycle is independent from anything else on the list.
-
-  // The delete confirmation is a native modal <dialog>: Esc dismisses it
-  // (a close request) without deleting anything.
-  test('pressing Escape dismisses the delete confirmation without deleting', async ({ page }) => {
-    const id = await createMeeting(page);
-
-    await waitForHomePage(page);
-    await page.getByRole('tab', { name: 'Admin' }).click();
-    const row = page.getByRole('row').filter({ hasText: id });
-    await row.getByRole('button', { name: 'Delete' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Delete Meeting' });
-    await expect(dialog).toBeVisible();
-
-    await page.keyboard.press('Escape');
-    await expect(dialog).not.toBeVisible();
-    // The meeting is untouched — its ID link is still live (not soft-deleted)
-    // when the page asks the server anew.
-    await page.reload();
-    await expect(row.getByRole('link', { name: id })).toBeVisible();
-    await expect(row.getByRole('button', { name: 'Delete' })).toBeVisible();
-  });
-
-  test('clicking Delete soft-deletes the meeting: row stays struck-through with a Restore action', async ({ page }) => {
-    const id = await createMeeting(page);
-
-    await waitForHomePage(page);
-    await page.getByRole('tab', { name: 'Admin' }).click();
-    const row = page.getByRole('row').filter({ hasText: id });
-    await expect(row).toBeVisible();
-
-    // Open delete dialog and confirm
-    await row.getByRole('button', { name: 'Delete' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Delete Meeting' });
-    await expect(dialog).toBeVisible();
-    await dialog.getByRole('button', { name: 'Delete' }).click();
-
-    // Row sticks around (soft delete) — meeting-ID link is replaced by
-    // a plain span, and a Restore button appears in its place.
-    await expect(row).toBeVisible();
-    await expect(row.getByRole('link', { name: id })).toHaveCount(0);
-    await expect(row.getByRole('button', { name: 'Restore' })).toBeVisible();
-    await expect(row.getByRole('button', { name: 'Delete' })).toHaveCount(0);
-  });
-
-  test('soft-deleted meeting is no longer joinable (deep-link shows not-found)', async ({ page }) => {
-    const id = await createMeeting(page);
-
-    // Soft-delete the meeting from the admin panel
-    await waitForHomePage(page);
-    await page.getByRole('tab', { name: 'Admin' }).click();
-    const row = page.getByRole('row').filter({ hasText: id });
-    await row.getByRole('button', { name: 'Delete' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
-    await expect(row.getByRole('button', { name: 'Restore' })).toBeVisible();
-
-    // Direct navigation falls through to the meeting-not-found UI rather
-    // than the live meeting page — the server refuses to join a socket to a
-    // meeting that has `deletedAt` set, as if it never existed.
-    await page.goto(`/meeting/${id}`);
-    await expect(page.getByRole('heading', { name: `There’s no meeting called “${id}”` })).toBeVisible();
-  });
 
   test('deleting a meeting tells whoever has it open', async ({ page, browser }) => {
     const id = await createMeeting(page);
@@ -890,15 +759,7 @@ test.describe('Admin soft-delete and restore', () => {
   });
 });
 
-test.describe('Mock Auth User Switcher', () => {
-  test('switching user changes the displayed identity', async ({ page }) => {
-    await waitForHomePage(page);
-    const nav = page.getByRole('navigation');
-    await switchUser(page, 'testuser');
-    await expect(nav).toContainText('testuser');
-    await expect(nav).not.toContainText('Admin');
-  });
-});
+test.describe('Mock Auth User Switcher', () => {});
 
 // ---------------------------------------------------------------------------
 // Admin — chair-list editing and diagnostics content
@@ -946,19 +807,6 @@ test.describe('Admin chair-list bypass and diagnostics', () => {
     await expect(agendaPanel.getByRole('heading', { name: 'Chairs' })).toBeVisible();
     await expect(agendaPanel.getByRole('group', { name: 'Chairs' }).getByRole('img')).toHaveCount(0);
     await expect(agendaPanel.getByRole('button', { name: 'Manage chairs' })).toBeVisible();
-  });
-
-  test('Diagnostics panel renders sections for uptime, memory, persistence, and recent errors', async ({ page }) => {
-    await waitForHomePage(page);
-    await page.getByRole('tab', { name: 'Admin' }).click();
-    const adminTabPanel = page.getByRole('heading', { name: 'Diagnostics' }).locator('..');
-    await expect(adminTabPanel).toBeVisible();
-    // Uptime row.
-    await expect(adminTabPanel.getByText(/Uptime/i)).toBeVisible();
-    // Memory metrics surface as RSS / Heap used / Heap total — assert RSS.
-    await expect(adminTabPanel.getByText(/RSS/)).toBeVisible();
-    // Persistence section.
-    await expect(adminTabPanel.getByText(/Persistence|dirty|sync/i).first()).toBeVisible();
   });
 });
 

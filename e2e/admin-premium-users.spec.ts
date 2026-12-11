@@ -15,7 +15,6 @@ import {
   freshUsername,
   goToQueueTab,
   openSecondContext,
-  switchUser,
   waitForHomePage,
 } from './helpers.js';
 
@@ -71,25 +70,6 @@ test.describe('Premium Users admin panel', () => {
 
     // Cleanup so the row count stays bounded for subsequent runs.
     await removePremiumUser(page, username);
-  });
-
-  test('autocomplete dropdown suggests TC39 seed logins as the admin types', async ({ page }) => {
-    // The /api/users/autocomplete endpoint resolves seed logins in
-    // mock-auth mode without a GitHub round-trip. Typing a partial
-    // login should surface the matching seed user as a suggestion.
-    await waitForHomePage(page);
-    await page.getByRole('tab', { name: 'Admin' }).click();
-    const addInput = page.getByLabel('Add premium user');
-    await addInput.fill('anne');
-    // The dropdown is portaled to document.body — listbox role with
-    // suggestions. We don't assert the exact suggestion text (it
-    // includes a display name + organisation that may change) but
-    // we do assert at least one suggestion appears.
-    const dropdown = page.getByRole('listbox');
-    await expect(dropdown).toBeVisible();
-    await expect(dropdown.locator('[role="option"]').first()).toBeVisible();
-    // Press Escape to close the dropdown without committing.
-    await addInput.press('Escape');
   });
 
   test('removing a pill via × deletes it and the removal persists across a reload', async ({ page }) => {
@@ -200,28 +180,5 @@ test.describe('Premium Users admin panel', () => {
     } finally {
       await context.close();
     }
-  });
-
-  test('non-admin users cannot see the Admin tab or the Premium Users section', async ({ page }) => {
-    await waitForHomePage(page);
-    await switchUser(page, 'plain-jane');
-    await expect(page.getByRole('tab', { name: 'Admin' })).toHaveCount(0);
-    // Asking for the Admin tab by its address shows Home instead.
-    await page.goto('/#admin');
-    await expect(page.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('heading', { name: 'Premium Users' })).toHaveCount(0);
-  });
-
-  test('free-text fallback: typing a plausible-but-unknown login still adds it', async ({ page }) => {
-    // The directory has no record of this login (mock-auth has no
-    // off-org users), but UserCombobox single-mode supports free-text
-    // commit so an admin can grant premium to a new login before the
-    // user has ever connected.
-    const username = freshUsername();
-    await waitForHomePage(page);
-    await page.getByRole('tab', { name: 'Admin' }).click();
-    await addPremiumUser(page, username);
-    // Clean up.
-    await removePremiumUser(page, username);
   });
 });

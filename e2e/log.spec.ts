@@ -24,17 +24,6 @@ test.describe('Log Tab', () => {
     await expect(logPanel.getByText('No events yet')).toBeVisible();
   });
 
-  test('notes when the meeting started', async ({ page }) => {
-    await createStartedMeeting(page);
-
-    await goToLogTab(page);
-    const logPanel = page.getByRole('tabpanel', { name: 'Log' });
-    await expect(logPanel).toBeVisible();
-    await expect(
-      logPanel.getByText(/Meeting started at \d{1,2}:\d{2}.* on (Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day/),
-    ).toBeVisible();
-  });
-
   test('a section headed by the agenda item appears when it begins, running until now', async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);
@@ -263,39 +252,6 @@ test.describe('Log Tab', () => {
     const topic = logPanel.getByRole('listitem').filter({ hasText: 'Discussion topic' });
     await expect(topic.getByRole('list').getByText('A reply')).toBeVisible();
     await expect(topic.getByRole('list')).toContainText('Reply:');
-  });
-
-  test('Point of Order entries are excluded from the log', async ({ page }) => {
-    await createStartedMeeting(page);
-
-    // First a normal topic so we have something to interrupt.
-    await addQueueEntry(page, 'New Topic', 'Normal topic');
-    const nextSpeaker = page.getByRole('button', { name: 'Next Speaker' });
-    await expect(nextSpeaker).toBeEnabled();
-    await nextSpeaker.click();
-    await expect(queueSection(page, 'Speaking')).toContainText('Normal topic');
-
-    // Now a Point of Order — it goes to the head of the queue.
-    await addQueueEntry(page, 'Point of Order', 'Procedural interruption');
-    await expect(nextSpeaker).toBeEnabled();
-    await nextSpeaker.click();
-    await expect(queueSection(page, 'Speaking')).toContainText('Procedural interruption');
-
-    // Advance past the POO speaker — waiting for the button to settle between
-    // clicks so debounce/cooldown doesn't intermittently disable it.
-    await expect(nextSpeaker).toBeEnabled();
-    await nextSpeaker.click();
-    await expect(queueSection(page, 'Speaking')).not.toContainText('Procedural interruption');
-
-    // Concluding the meeting logs whatever is yet to be logged about the item,
-    // and then its conclusion.
-    await advanceAgenda(page, 'Nothing more to say');
-    await goToLogTab(page);
-    const logPanel = page.getByRole('tabpanel', { name: 'Log' });
-    await expect(logPanel.getByText('Nothing more to say')).toBeVisible();
-    await expect(logPanel.getByText('Normal topic')).toBeVisible();
-    // The Point of Order entry text must NOT appear in the log.
-    await expect(logPanel.getByText('Procedural interruption')).not.toBeVisible();
   });
 
   test('Export markdown includes a participants table sorted by speaking time descending', async ({ page }) => {

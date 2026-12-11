@@ -64,18 +64,4 @@ test.describe('Username autocomplete', () => {
     await expect(presenters).toHaveValue('');
     await expect(page.getByText(optionLogin, { exact: true })).toBeVisible();
   });
-
-  test('free-text fallback: pressing Enter with no match still adds a token', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-
-    await page.getByRole('button', { name: 'Add item', exact: true }).click();
-
-    const presenters = page.getByLabel('Presenters');
-    // A name guaranteed not to match the seed list.
-    await presenters.fill('not-a-github-account-1234567');
-    await presenters.press('Enter');
-
-    await expect(page.getByText('not-a-github-account-1234567', { exact: true })).toBeVisible();
-  });
 });

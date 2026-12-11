@@ -50,28 +50,22 @@ async function setUpDiscussion(page: Page): Promise<string> {
 }
 
 test.describe('Undoing Next Speaker', () => {
-  for (const [type, group] of [
-    ['Point of Order', 'Points of Order · 1'],
-    ['Clarifying Question', 'Clarifying Questions · 1'],
-    ['Reply', 'Replies · 1'],
-    ['New Topic', 'New Topics · 2'],
-  ] as const) {
-    test(`returns a ${type} to the front of its group, and the last speaker to the floor`, async ({ page }) => {
-      await setUpDiscussion(page);
-      await addQueueEntry(page, type, 'Called by mistake');
-      await addQueueEntry(page, 'New Topic', 'Further back');
-      await callNext(page, 'Called by mistake');
-      await expect(entries(page)).toHaveCount(1);
+  // The server's tests undo a call of every type of entry.
+  test('returns the entry called to the front of its group, and the last speaker to the floor', async ({ page }) => {
+    await setUpDiscussion(page);
+    await addQueueEntry(page, 'New Topic', 'Called by mistake');
+    await addQueueEntry(page, 'New Topic', 'Further back');
+    await callNext(page, 'Called by mistake');
+    await expect(entries(page)).toHaveCount(1);
 
-      await expect(undoToast(page)).toContainText('Queue advanced to Admin');
-      await undoToast(page).getByRole('button', { name: 'Undo' }).click();
+    await expect(undoToast(page)).toContainText('Queue advanced to Admin');
+    await undoToast(page).getByRole('button', { name: 'Undo' }).click();
 
-      await expect(speaking(page)).toContainText('Current topic');
-      await expect(entries(page)).toContainText([`${type}: Called by mistake`, 'New Topic: Further back']);
-      await expect(page.locator('[data-queue-group]').first()).toHaveText(group);
-      await expect(undoToast(page)).toHaveCount(0);
-    });
-  }
+    await expect(speaking(page)).toContainText('Current topic');
+    await expect(entries(page)).toContainText(['New Topic: Called by mistake', 'New Topic: Further back']);
+    await expect(page.locator('[data-queue-group]').first()).toHaveText('New Topics · 2');
+    await expect(undoToast(page)).toHaveCount(0);
+  });
 
   test('works with U after the toast has been closed, but only once', async ({ page }) => {
     await setUpDiscussion(page);

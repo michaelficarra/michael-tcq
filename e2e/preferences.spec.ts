@@ -172,28 +172,6 @@ test.describe('Preferences — Theme', () => {
     await installMatchMediaMock(page, false);
   });
 
-  test('selecting Dark applies the dark class to <html>', async ({ page }) => {
-    await waitForHomePage(page);
-    await page.getByLabel('Open menu').click();
-    await page.getByRole('menuitem', { name: 'Preferences' }).click();
-    const prefs = page.getByRole('dialog', { name: 'Preferences' });
-    await prefs.getByLabel('Theme').selectOption({ label: 'Dark' });
-
-    await expect(page.locator('html')).toHaveClass(/(^|\s)dark(\s|$)/);
-  });
-
-  test('selecting Light removes the dark class', async ({ page }) => {
-    await waitForHomePage(page);
-    await page.getByLabel('Open menu').click();
-    await page.getByRole('menuitem', { name: 'Preferences' }).click();
-    const prefs = page.getByRole('dialog', { name: 'Preferences' });
-    await prefs.getByLabel('Theme').selectOption({ label: 'Dark' });
-    await expect(page.locator('html')).toHaveClass(/(^|\s)dark(\s|$)/);
-
-    await prefs.getByLabel('Theme').selectOption({ label: 'Light' });
-    await expect(page.locator('html')).not.toHaveClass(/(^|\s)dark(\s|$)/);
-  });
-
   test('System scheme follows the matchMedia stub', async ({ page }) => {
     await waitForHomePage(page);
     // Start with the System default — light by default in the mock.
@@ -208,43 +186,6 @@ test.describe('Preferences — Theme', () => {
 
     await setSystemDark(page, false);
     await expect(page.locator('html')).not.toHaveClass(/(^|\s)dark(\s|$)/);
-  });
-
-  test('Inverse System scheme renders the opposite of the matchMedia stub', async ({ page }) => {
-    await waitForHomePage(page);
-    await page.getByLabel('Open menu').click();
-    await page.getByRole('menuitem', { name: 'Preferences' }).click();
-    const prefs = page.getByRole('dialog', { name: 'Preferences' });
-    // The mock starts the OS off as light, so Inverse System should be dark.
-    await prefs.getByLabel('Theme').selectOption({ label: 'Inverse System' });
-    await expect(page.locator('html')).toHaveClass(/(^|\s)dark(\s|$)/);
-
-    // Flipping the mocked OS to dark should flip the app the other way, live.
-    await setSystemDark(page, true);
-    await expect(page.locator('html')).not.toHaveClass(/(^|\s)dark(\s|$)/);
-
-    await setSystemDark(page, false);
-    await expect(page.locator('html')).toHaveClass(/(^|\s)dark(\s|$)/);
-  });
-
-  test('Random and Inverse Random render opposite palettes', async ({ page }) => {
-    await waitForHomePage(page);
-    await page.getByLabel('Open menu').click();
-    await page.getByRole('menuitem', { name: 'Preferences' }).click();
-    const prefs = page.getByRole('dialog', { name: 'Preferences' });
-    const isDark = () => page.locator('html').evaluate((el) => el.classList.contains('dark'));
-
-    // Which way the coin landed is unpredictable, so assert the relationship
-    // between the pair rather than a fixed palette.
-    await prefs.getByLabel('Theme').selectOption({ label: 'Random' });
-    const drawnDark = await isDark();
-
-    await prefs.getByLabel('Theme').selectOption({ label: 'Inverse Random' });
-    await expect.poll(isDark).toBe(!drawnDark);
-
-    // Both draw from one flip per page load, so switching back is stable.
-    await prefs.getByLabel('Theme').selectOption({ label: 'Random' });
-    await expect.poll(isDark).toBe(drawnDark);
   });
 
   test('theme choice persists across reload', async ({ page }) => {

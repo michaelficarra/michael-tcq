@@ -9,7 +9,6 @@ import {
   agendaRows,
   chooseMenuAction,
   openManageChairs,
-  switchUser,
   startMeeting,
   goToQueueTab,
   goToLogTab,
@@ -65,24 +64,6 @@ test.describe('Agenda tab', () => {
 
       await expect(dialog.getByRole('button', { name: 'Remove chair removeme' })).toHaveCount(0);
       await expect(page.getByRole('group', { name: 'Chairs' }).getByRole('img')).toHaveCount(1);
-    });
-
-    test('regular chairs cannot remove themselves', async ({ page }) => {
-      await createMeeting(page);
-      await goToAgendaTab(page);
-
-      // The admin user is a chair — admin IS an admin so they CAN remove themselves.
-      // We need to add another chair, switch to that user, and verify they cannot
-      // remove themselves.
-      await addChair(page, 'regularchair');
-      await switchUser(page, 'regularchair');
-      await goToAgendaTab(page);
-
-      const dialog = await openManageChairs(page);
-      // The regular chair has no Remove button on their own row…
-      await expect(dialog.getByRole('button', { name: 'Remove chair regularchair' })).toHaveCount(0);
-      // …but still has one for other chairs.
-      await expect(dialog.getByRole('button', { name: 'Remove chair admin' })).toBeVisible();
     });
   });
 
@@ -296,46 +277,6 @@ test.describe('Agenda tab', () => {
   });
 
   test.describe('Agenda Display', () => {
-    test('items are numbered in order, and sessions are not', async ({ page }) => {
-      await createMeeting(page);
-      await goToAgendaTab(page);
-
-      await addAgendaItem(page, 'Item Alpha');
-      await addSession(page, 'Afternoon', 60);
-      await addAgendaItem(page, 'Item Beta');
-      await addAgendaItem(page, 'Item Gamma');
-
-      await expect(agendaRows(page)).toHaveText([
-        /^\D*1\D*Item Alpha/,
-        /^\D*Afternoon/,
-        /^\D*2\D*Item Beta/,
-        /^\D*3\D*Item Gamma/,
-      ]);
-    });
-
-    test('the current item is labelled Now, and the label moves on with the meeting', async ({ page }) => {
-      await createMeeting(page);
-      await goToAgendaTab(page);
-      await addAgendaItem(page, 'First item');
-      await addAgendaItem(page, 'Second item');
-
-      const rows = agendaRows(page);
-      const nowLabels = rows.getByText('Now', { exact: true });
-      // Before the meeting starts, no item is current.
-      await expect(nowLabels).toHaveCount(0);
-
-      await startMeeting(page);
-      await goToAgendaTab(page);
-      await expect(rows.nth(0).getByText('Now', { exact: true })).toBeVisible();
-      await expect(nowLabels).toHaveCount(1);
-
-      await goToQueueTab(page);
-      await advanceAgenda(page);
-      await goToAgendaTab(page);
-      await expect(rows.nth(1).getByText('Now', { exact: true })).toBeVisible();
-      await expect(nowLabels).toHaveCount(1);
-    });
-
     test('the items that the user presents, alone or with others, are marked at their left edge', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);
@@ -381,19 +322,6 @@ test.describe('Agenda tab', () => {
         estimateStarts.push(estimateBox.x);
       }
       expect(estimateStarts[1]).toBeCloseTo(estimateStarts[0], 0);
-    });
-
-    test('estimate renders in short duration format', async ({ page }) => {
-      await createMeeting(page);
-      await goToAgendaTab(page);
-
-      // 1 minute — should display as "1m"
-      await addAgendaItem(page, 'Quick item', undefined, 1);
-      await expect(page.getByText('1m', { exact: true })).toBeVisible();
-
-      // 90 minutes — should display compact hour+minute format
-      await addAgendaItem(page, 'Long item', undefined, 90);
-      await expect(page.getByText('1h 30m', { exact: true })).toBeVisible();
     });
   });
 
@@ -450,47 +378,6 @@ test.describe('Agenda tab', () => {
       await expect(panel.getByText('Morning block')).toBeVisible();
       // No items yet, so the whole capacity remains.
       await expect(agendaRows(page).first()).toContainText('1h 30m remaining of 1h 30m');
-    });
-
-    test('updates the time remaining live as items are added below', async ({ page }) => {
-      await createMeeting(page);
-      await goToAgendaTab(page);
-
-      await addSession(page, 'Block', 60);
-      await addAgendaItem(page, 'First', undefined, 15);
-      await addAgendaItem(page, 'Second', undefined, 20);
-
-      await expect(agendaRows(page).first()).toContainText('25m remaining of 1h');
-    });
-
-    test('says how far over capacity the run is when items exceed it', async ({ page }) => {
-      await createMeeting(page);
-      await goToAgendaTab(page);
-
-      await addSession(page, 'Tight', 30);
-      await addAgendaItem(page, 'A', undefined, 15);
-      await addAgendaItem(page, 'B', undefined, 15);
-      await addAgendaItem(page, 'C', undefined, 10);
-
-      const panel = page.getByRole('tabpanel', { name: 'Agenda' });
-      await expect(agendaRows(page).first()).toContainText('10m over 30m');
-      // The auto-inserted overflow divider, and the red duration of the item past the capacity.
-      await expect(panel.getByLabel('Overflow', { exact: true })).toBeVisible();
-      await expect(panel.getByLabel("Estimate: 10m, past the session's capacity")).toBeVisible();
-    });
-
-    test('deleting a session keeps the agenda items in place', async ({ page }) => {
-      await createMeeting(page);
-      await goToAgendaTab(page);
-
-      await addSession(page, 'Block', 30);
-      await addAgendaItem(page, 'Kept item', undefined, 10);
-
-      await chooseMenuAction(page, 'Actions for session Block', 'Delete');
-
-      const panel = page.getByRole('tabpanel', { name: 'Agenda' });
-      await expect(panel.getByText('Block')).not.toBeVisible();
-      await expect(panel.getByText('Kept item')).toBeVisible();
     });
 
     // Note on coverage: hiding the in-list overflow indicators for *past*

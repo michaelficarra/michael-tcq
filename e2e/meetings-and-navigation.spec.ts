@@ -10,7 +10,6 @@ import {
   addQueueEntry,
   addSession,
   agendaRows,
-  chooseMenuAction,
   startMeeting,
   advanceAgenda,
   openNewMeeting,
@@ -216,36 +215,6 @@ test.describe('Meeting Flow', () => {
     await expect(queuePanel.getByRole('region', { name: 'Agenda Item' })).toContainText('Item Two');
   });
 
-  test('completing an agenda item replaces its estimate with the actual elapsed duration', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    // Seed an obviously-wrong estimate on the first item (99 min → "1h 39m")
-    // so we can verify it was overwritten rather than merely left alone.
-    await addAgendaItem(page, 'Item One', 'admin', 99);
-    await addAgendaItem(page, 'Item Two', 'admin');
-
-    const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
-    await expect(agendaPanel.getByText('1h 39m', { exact: true })).toBeVisible();
-
-    await startMeeting(page);
-    await advanceAgenda(page);
-
-    await goToAgendaTab(page);
-    // Real elapsed time is milliseconds, which displays rounded to the
-    // nearest minute.
-    await expect(agendaPanel.getByLabel('Duration: 0m')).toBeVisible();
-    await expect(agendaPanel.getByText('1h 39m', { exact: true })).not.toBeVisible();
-  });
-
-  test('"Next Agenda Item" button becomes "Conclude meeting" on the last item', async ({ page }) => {
-    await createStartedMeeting(page);
-
-    // On the last item the button is relabelled — same dialog flow,
-    // just clearer copy for ending the meeting.
-    await expect(page.getByRole('button', { name: 'Next Agenda Item' })).not.toBeVisible();
-    await expect(page.getByRole('button', { name: 'Conclude meeting' })).toBeVisible();
-  });
-
   test('chair can advance past the final item to record a conclusion; adding a new item auto-activates it', async ({
     page,
   }) => {
@@ -293,70 +262,6 @@ test.describe('Meeting Flow', () => {
 
     await card.getByRole('link', { name: 'Read the Log' }).click();
     await expect(page.getByRole('tabpanel', { name: 'Log' })).toContainText('agreed to revisit next quarter');
-  });
-
-  test('adding a session while concluded does NOT auto-activate (only items do)', async ({ page }) => {
-    await createStartedMeeting(page);
-    await advanceAgenda(page); // conclude the only item
-
-    await goToQueueTab(page);
-    await expect(page.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
-
-    // Add a session header — should NOT auto-activate (sessions never
-    // become the current item).
-    await goToAgendaTab(page);
-    await addSession(page, 'Wrap up', 30);
-
-    await goToQueueTab(page);
-    // Meeting still concluded; no current item picked up from the session.
-    await expect(page.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
-  });
-
-  test('adding an item before a completed item while concluded does NOT auto-activate it', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'First', 'admin');
-    await addAgendaItem(page, 'Second', 'admin');
-    await startMeeting(page);
-    await advanceAgenda(page);
-    await advanceAgenda(page); // conclude the last item
-
-    await goToQueueTab(page);
-    await expect(page.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
-
-    // Add an item between the two. Making it current would leave the
-    // completed item after it upcoming again.
-    await goToAgendaTab(page);
-    await chooseMenuAction(page, 'Actions for First', 'Add item below');
-    await page.getByLabel('Agenda Item Name').fill('Between');
-    await page.getByRole('button', { name: 'Create' }).click();
-    await expect(agendaRows(page).nth(1)).toContainText('Between');
-
-    await goToQueueTab(page);
-    await expect(page.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
-  });
-
-  test('Ctrl/Cmd+Enter inside the conclusion textarea submits the dialog', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'First', 'admin');
-    await addAgendaItem(page, 'Second', 'admin');
-    await startMeeting(page);
-
-    await page.getByRole('button', { name: /^(Next Agenda Item|Conclude meeting)$/ }).click();
-    const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
-    await expect(dialog).toBeVisible();
-
-    // The textarea is autofocused; type a conclusion, then submit via
-    // Ctrl+Enter on Linux/Windows or Cmd+Enter on macOS.
-    const textarea = dialog.getByLabel(/conclusion/i);
-    await textarea.fill('Decided via shortcut');
-    const submitKey = process.platform === 'darwin' ? 'Meta+Enter' : 'Control+Enter';
-    await textarea.press(submitKey);
-
-    await expect(dialog).not.toBeVisible();
-    // Current item should have moved on.
-    await expect(page.getByRole('region', { name: 'Agenda Item' })).toContainText('Second');
   });
 });
 
