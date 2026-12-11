@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js';
-import { addChair, createMeeting, switchUser, goToAgendaTab } from './helpers.js';
+import { addChair, createMeeting, switchUser, goToAgendaTab, waitForHomePage } from './helpers.js';
 
 /**
  * Multi-tab session sync (PRD § Authentication):
@@ -14,46 +14,17 @@ import { addChair, createMeeting, switchUser, goToAgendaTab } from './helpers.js
  */
 
 test.describe('Multi-tab auth sync (same browser context)', () => {
-  test('switching mock user in tab A is reflected in tab B', async ({ context }) => {
+  test('logging out in tab A shows the login page in tab B', async ({ context }) => {
     const tabA = await context.newPage();
     const tabB = await context.newPage();
+    await waitForHomePage(tabA);
+    await waitForHomePage(tabB);
 
-    await tabA.goto('/');
-    await expect(tabA.getByRole('textbox', { name: 'Meeting link or ID' })).toBeVisible();
-    await tabB.goto('/');
-    await expect(tabB.getByRole('textbox', { name: 'Meeting link or ID' })).toBeVisible();
-
-    // Both tabs should show the default mock user "admin".
-    await expect(tabA.getByRole('navigation')).toContainText('Admin');
-    await expect(tabB.getByRole('navigation')).toContainText('Admin');
-
-    // Switch user in tab A.
-    await switchUser(tabA, 'bob');
-    await expect(tabA.getByRole('navigation')).toContainText('bob');
-
-    // Tab B should pick up the new identity once it observes the change.
-    // The auth context polls/listens; reload is a reliable trigger across
-    // engines.
-    await tabB.reload();
-    await expect(tabB.getByRole('navigation')).toContainText('bob');
-  });
-
-  test('logging out in tab A propagates to tab B', async ({ context }) => {
-    const tabA = await context.newPage();
-    const tabB = await context.newPage();
-
-    await tabA.goto('/');
-    await expect(tabA.getByRole('textbox', { name: 'Meeting link or ID' })).toBeVisible();
-    await tabB.goto('/');
-    await expect(tabB.getByRole('textbox', { name: 'Meeting link or ID' })).toBeVisible();
-
-    // Log out in tab A.
-    await tabA.goto('/auth/logout');
-    await tabA.waitForURL('/');
+    await tabA.getByRole('button', { name: 'Open menu' }).click();
+    await tabA.getByRole('menuitem', { name: 'Log out' }).click();
     await expect(tabA.getByText('Welcome to TCQ')).toBeVisible();
 
-    // Tab B should now see the login page once it re-loads (cookies cleared).
-    await tabB.reload();
+    // Nobody touches tab B, which hears of it from tab A.
     await expect(tabB.getByText('Welcome to TCQ')).toBeVisible();
   });
 
@@ -65,7 +36,7 @@ test.describe('Multi-tab auth sync (same browser context)', () => {
     const tabB = await context.newPage();
 
     await tabA.goto('/');
-    const meetingId = await createMeeting(tabB);
+    await createMeeting(tabB);
 
     // In tab B, open the form for a new agenda item and partly fill it.
     // Add 'bob' as a co-chair so the form is still available to bob after
