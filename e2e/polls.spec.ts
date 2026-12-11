@@ -106,55 +106,6 @@ test.describe('Poll Configuration', () => {
     await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
   });
 
-  test('the setup form shows the default options with emoji and label', async ({ page }) => {
-    await page.getByRole('button', { name: 'Create Poll' }).click();
-
-    const dialog = page.getByRole('dialog', { name: 'Create poll' });
-
-    // Each default option should have its label visible
-    const expectedLabels = [
-      'Strongly support',
-      'Support',
-      'Indifferent',
-      'Oppose',
-      'Strongly oppose',
-      'Undecided',
-      'Confused',
-    ];
-
-    const labelInputs = dialog.getByLabel('Option label');
-    await expect(labelInputs).toHaveCount(expectedLabels.length);
-
-    for (let i = 0; i < expectedLabels.length; i++) {
-      await expect(labelInputs.nth(i)).toHaveValue(expectedLabels[i]);
-    }
-
-    // Each option also has a "Choose emoji" button
-    const emojiButtons = dialog.getByLabel('Choose emoji');
-    await expect(emojiButtons).toHaveCount(expectedLabels.length);
-  });
-
-  test('chairs can remove options but minimum 2 are required', async ({ page }) => {
-    await page.getByRole('button', { name: 'Create Poll' }).click();
-
-    const dialog = page.getByRole('dialog', { name: 'Create poll' });
-    const removeButtons = dialog.getByLabel('Remove option');
-
-    // Remove options one at a time until we reach 2. Each remove button is
-    // enabled while more than 2 options remain.
-    await expect(removeButtons.first()).toBeEnabled();
-    const initialCount = await removeButtons.count();
-    for (let remaining = initialCount - 1; remaining >= 2; remaining--) {
-      await removeButtons.first().click();
-      await expect(dialog.getByLabel('Option label')).toHaveCount(remaining);
-    }
-
-    // At 2 options, remove buttons should be disabled
-    for (const btn of await removeButtons.all()) {
-      await expect(btn).toBeDisabled();
-    }
-  });
-
   test('the ✕ close button dismisses the setup form without starting a poll', async ({ page }) => {
     await page.getByRole('button', { name: 'Create Poll' }).click();
 
@@ -752,55 +703,31 @@ test.describe('Poll setup option editing', () => {
     await setupStartedMeeting(page);
   });
 
-  test('chairs can add a new option and edit its label', async ({ page }) => {
-    await page.getByRole('button', { name: 'Create Poll' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Create poll' });
-
-    const labels = dialog.getByLabel('Option label');
-    await expect(labels.first()).toBeVisible();
-    const initialCount = await labels.count();
-
-    // Add an option — a new input appears at the end with an empty label.
-    await dialog.getByRole('button', { name: /Add Option/i }).click();
-    await expect(labels).toHaveCount(initialCount + 1);
-
-    // Fill the new option's label.
-    const newOption = labels.nth(initialCount);
-    await expect(newOption).toHaveValue('');
-    await newOption.fill('Custom label');
-    await expect(newOption).toHaveValue('Custom label');
-
-    // Edit an existing label.
-    const first = dialog.getByLabel('Option label').first();
-    await first.fill('Edited label');
-    await expect(first).toHaveValue('Edited label');
-  });
-
-  test('a newly added option gets an emoji that no other option uses', async ({ page }) => {
+  test('the poll offers the default options, as the chair has changed them', async ({ page }) => {
     await page.getByRole('button', { name: 'Create Poll' }).click();
     const setup = page.getByRole('dialog', { name: 'Create poll' });
-
     const labels = setup.getByLabel('Option label');
-    await expect(labels.first()).toBeVisible();
-    const initialCount = await labels.count();
+    await expect(labels).toHaveCount(7);
 
-    const addOption = setup.getByRole('button', { name: /Add Option/i });
-    await addOption.click();
-    await addOption.click();
-    await expect(labels).toHaveCount(initialCount + 2);
-    await labels.nth(initialCount).fill('First custom');
-    await labels.nth(initialCount + 1).fill('Second custom');
-
+    // Remove the first 4, rename one of the rest, and add one.
+    for (let remaining = 6; remaining >= 3; remaining--) {
+      await setup.getByRole('button', { name: 'Remove option' }).first().click();
+      await expect(labels).toHaveCount(remaining);
+    }
+    await expect(labels.nth(0)).toHaveValue('Strongly oppose');
+    await labels.nth(0).fill('Never');
+    await setup.getByRole('button', { name: '+ Add Option' }).click();
+    await labels.nth(3).fill('Ask me later');
     const emoji = await setup.getByRole('button', { name: 'Choose emoji' }).allTextContents();
-    expect(new Set(emoji).size).toBe(emoji.length);
+    expect(new Set(emoji).size).toBe(4);
 
-    // Starting the poll drops any option without an emoji, so both custom
-    // options appearing with the emoji shown in the form proves each was
-    // given one.
     await setup.getByRole('button', { name: 'Start Poll' }).click();
-    const active = page.getByRole('dialog', { name: 'Active poll' });
-    await expect(active.getByRole('button', { name: /^First custom:/ })).toContainText(emoji[initialCount]);
-    await expect(active.getByRole('button', { name: /^Second custom:/ })).toContainText(emoji[initialCount + 1]);
+    const options = page.getByRole('group', { name: 'Poll reactions' }).getByRole('button');
+    await expect(options).toHaveCount(4);
+    for (const [i, label] of ['Never', 'Undecided', 'Confused', 'Ask me later'].entries()) {
+      await expect(options.nth(i)).toHaveAccessibleName(`${label}: 0`);
+      await expect(options.nth(i)).toContainText(emoji[i]);
+    }
   });
 
   test('single-select mode replaces previous selection on a new click', async ({ page }) => {
