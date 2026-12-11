@@ -10,8 +10,8 @@
 // beneath them and the time they took in their pills, and are drawn
 // lighter in the 1st session's bar. The 3rd is running: it is
 // highlighted in teal and labelled Now, its piece of the bar is a deeper
-// teal than the rest, and the time it has run so far shows beside its
-// estimate, from a browser clock set 8 minutes into it.
+// teal than the rest, and the time it has run so far shows after its
+// presenter, from a browser clock set 8 minutes into it.
 //
 // Captured from a participant's perspective: the viewer, `domenic`, is
 // NOT a chair on this meeting, so the chair-only per-row ⋯ menus and
@@ -23,7 +23,7 @@
 // Sessions are added (server appends to end) and then reordered into
 // position via agenda:reorder. `afterIndex` is an index into the
 // `agenda` array above; -1 places the session at position 0.
-// Height ~672 fits the chairs, 2 sessions, and their items (including the
+// Height ~815 fits the chairs, 2 sessions, and their items (including the
 // conclusions and the overflow tail) snugly, above the entry buttons that
 // run below every tab. Any shorter, and the tab, which centres the running
 // item as it opens, would scroll.
@@ -70,7 +70,7 @@ const itemStart = Date.parse(chairSocket.getState().current.agendaItemStartTime)
 
 try {
   const options = {
-    viewport: { width: 800, height: 672 },
+    viewport: { width: 800, height: 815 },
     locale: 'en-GB',
     timezoneId: 'Europe/London',
     fixedTime: itemStart + (8 * 60 + 20) * 1000,
