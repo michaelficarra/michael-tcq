@@ -88,6 +88,18 @@ describe('SpeakerControls', () => {
     expect(reply).toHaveAttribute('title', 'No active topic to reply to');
   });
 
+  it('adds 1 entry for a double click', () => {
+    const { onAddEntry } = renderControls(makeMeeting());
+    const newTopic = screen.getByRole('button', { name: 'New Topic' });
+    // Browsers count the clicks made in quick succession in `detail`.
+    fireEvent.click(newTopic, { detail: 1 });
+    fireEvent.click(newTopic, { detail: 2 });
+    expect(onAddEntry).toHaveBeenCalledOnce();
+
+    fireEvent.click(newTopic, { detail: 1 });
+    expect(onAddEntry).toHaveBeenCalledTimes(2);
+  });
+
   describe('at the queue’s limits', () => {
     /** A queue of `count` New Topics, all added by `owner`. */
     const queueOf = (count: number, owner: User) => {

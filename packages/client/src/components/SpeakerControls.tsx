@@ -46,6 +46,7 @@
  * there is no topic to reply to.
  */
 
+import type { MouseEvent } from 'react';
 import type { QueueEntryType } from '@tcq/shared';
 import { QUEUE_ENTRY_EMOJI, QUEUE_ENTRY_LABELS, queueBlockReason, splitEomMarker } from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
@@ -311,7 +312,11 @@ function EntryTypeButton({
   const chrome = type === 'point-of-order' ? `${POINT_OF_ORDER_CHROME} ${text}` : NEUTRAL_CHROME;
   const button = {
     type: 'button',
-    onClick: () => onAdd(type),
+    // A double click, the habit of some, means 1 entry. `detail` counts the
+    // clicks made in quick succession.
+    onClick: (e: MouseEvent) => {
+      if (e.detail <= 1) onAdd(type);
+    },
     disabled: blockReason !== undefined,
     'aria-label': label,
     ...keyShortcutProps,
