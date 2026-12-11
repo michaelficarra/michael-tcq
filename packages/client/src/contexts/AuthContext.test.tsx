@@ -216,7 +216,7 @@ describe('AuthContext cross-tab sync', () => {
     observer.close();
   });
 
-  it('broadcasts a logout (ghid → empty) when the marker held a previous user', async () => {
+  it('broadcasts a logout (user key → empty) when the marker held a previous user', async () => {
     localStorage.setItem('tcq:auth:id', 'github:alice');
     mockMeOnce(null);
 

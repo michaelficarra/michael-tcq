@@ -2,7 +2,7 @@
  * Tests for `useSavedTopics` — per-user localStorage-backed list of
  * saved queue topics with a 5-item cap.
  *
- * Each test wraps the hook in an AuthProvider stub so `user.ghid` drives
+ * Each test wraps the hook in an AuthProvider stub so the user's key drives
  * the storage key. The module-level cache is cleared between tests so a
  * previous test's seed doesn't leak into the next.
  */

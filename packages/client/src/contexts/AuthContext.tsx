@@ -17,9 +17,7 @@ import { retryDelay } from '../lib/retryDelay.js';
 
 // Channel name and storage key used to keep the logged-in identity in sync
 // across tabs of the same browser. See the BroadcastChannel effect below.
-// The marker stores the canonical user key (`${provider}:${accountId}`);
-// the legacy `tcq:auth:ghid` marker is left untouched for the saved-topics
-// migration bridge (see useSavedTopics).
+// The marker stores the canonical user key (`${provider}:${accountId}`).
 const AUTH_CHANNEL_NAME = 'tcq:auth';
 const AUTH_ID_STORAGE_KEY = 'tcq:auth:id';
 
