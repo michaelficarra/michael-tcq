@@ -46,7 +46,7 @@ import {
 } from '@dnd-kit/sortable';
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
-import type { AgendaEditPayload, AgendaEntry, AgendaItem, Session, SessionEditPayload } from '@tcq/shared';
+import type { AgendaEditPayload, AgendaItem, Session, SessionEditPayload } from '@tcq/shared';
 import {
   isAgendaItem,
   isSession,
@@ -74,6 +74,7 @@ import { inputValidation } from '../lib/inputStyles.js';
 import { itemSectionId } from '../lib/logSections.js';
 import { liftedRow } from '../lib/rowStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
+import { survivingPredecessor } from '../lib/survivingPredecessor.js';
 import { displayLocale } from '../lib/timeFormat.js';
 import { useNow } from '../lib/secondClock.js';
 import { AgendaForm } from './AgendaForm.js';
@@ -126,19 +127,6 @@ interface Insertion {
    * anchor is deleted keeps it.
    */
   key: number;
-}
-
-/**
- * The id of the nearest entry before `id` in `previous` that is still in
- * `current`, or null when there is none: where a form that was open after
- * `id` belongs once `id` is gone.
- */
-function survivingPredecessor(previous: readonly AgendaEntry[], current: readonly AgendaEntry[], id: string) {
-  const currentIds = new Set(current.map((e) => e.id));
-  for (let i = previous.findIndex((e) => e.id === id) - 1; i >= 0; i--) {
-    if (currentIds.has(previous[i].id)) return previous[i].id;
-  }
-  return null;
 }
 
 interface AgendaPanelProps {

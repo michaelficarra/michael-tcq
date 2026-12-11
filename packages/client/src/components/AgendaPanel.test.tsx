@@ -520,6 +520,48 @@ describe('AgendaPanel', () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
       expect(emit).toHaveBeenCalledWith('agenda:reorder', { id: 's1', afterId: null });
     });
+
+    describe('when another chair deletes the row chosen to move after', () => {
+      const ROWS: MeetingState['agenda'] = ['First', 'Second', 'Third', 'Fourth'].map((name) => ({
+        kind: 'item',
+        id: name.toLowerCase(),
+        name,
+        presenterIds: [],
+      }));
+
+      /** Choose to move `row` after the third, which another chair then deletes, and return the dialog. */
+      function moveAfterDeletedThird(row: string, emit: (...args: unknown[]) => void) {
+        const socket = answeringSocket(emit);
+        const meeting = (agenda: MeetingState['agenda']) =>
+          makeMeeting({ users: { 'github:alice': chairUser }, chairIds: ['github:alice'], agenda });
+        const { rerender } = renderAgenda(meeting(ROWS), chairUser, socket);
+
+        chooseRowAction(row, 'Move to…');
+        const dialog = screen.getByRole('dialog', { name: `Move ${row}` });
+        fireEvent.change(within(dialog).getByLabelText('Position'), { target: { value: 'third' } });
+        rerender(
+          <TestMeetingProvider meeting={meeting(ROWS.filter((e) => e.id !== 'third'))} user={chairUser}>
+            <SocketContext value={socket}>
+              <AgendaPanel />
+            </SocketContext>
+          </TestMeetingProvider>,
+        );
+        return dialog;
+      }
+
+      it('chooses the nearest remaining row before it, which is the same place', () => {
+        const emit = vi.fn();
+        const dialog = moveAfterDeletedThird('First', emit);
+        expect(within(dialog).getByLabelText('Position')).toHaveDisplayValue('After 2. Second');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
+        expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:reorder', { id: 'first', afterId: 'second' });
+      });
+
+      it('passes over the row being moved, which can’t go after itself', () => {
+        const dialog = moveAfterDeletedThird('Second', vi.fn());
+        expect(within(dialog).getByLabelText('Position')).toHaveDisplayValue('After 1. First');
+      });
+    });
   });
 
   it('renders a badge per presenter when an item has multiple', () => {

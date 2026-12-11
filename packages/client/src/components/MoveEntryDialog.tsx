@@ -8,6 +8,7 @@ import { useState, type FormEvent } from 'react';
 import type { AgendaEntry } from '@tcq/shared';
 import { isSession } from '@tcq/shared';
 import { useNativeDialog, dialogAutoFocus } from '../hooks/useNativeDialog.js';
+import { survivingPredecessor } from '../lib/survivingPredecessor.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 
 /** The longest name an option shows before truncating it. */
@@ -54,6 +55,18 @@ export function MoveEntryDialog({ entryId, agenda, itemNumbers, onMove, onClose 
 
   const entry = agenda.find((e) => e.id === shownId);
   const others = agenda.filter((e) => e.id !== shownId);
+
+  // When another chair deletes the entry chosen to move after, the same place
+  // in the agenda is now after whichever entry came before it. The entry being
+  // moved is passed over, as it can't go after itself. Adjusted while
+  // rendering, against the agenda last seen.
+  const [seenAgenda, setSeenAgenda] = useState(agenda);
+  if (agenda !== seenAgenda) {
+    setSeenAgenda(agenda);
+    if (afterId !== AT_START && !others.some((e) => e.id === afterId)) {
+      setAfterId(survivingPredecessor(seenAgenda, others, afterId) ?? AT_START);
+    }
+  }
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
