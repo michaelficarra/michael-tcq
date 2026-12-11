@@ -97,12 +97,12 @@ function renderNode(node: HastRootContent, literal: boolean): ReactNode {
   }
 
   // Filter properties to the allow-listed set, validating href on `<a>`.
-  const props: Record<string, string | boolean> = {};
+  const props: Record<string, string | number | boolean> = {};
   const allowed = ALLOWED_BLOCK_HTML_ATTRS_BY_TAG[tag] ?? [];
   for (const [attr, raw] of Object.entries(el.properties ?? {})) {
     if (!(allowed as readonly string[]).includes(attr)) continue;
     if (tag === 'a' && attr === 'href' && (typeof raw !== 'string' || !isAllowedUrl(raw))) continue;
-    if (typeof raw === 'string' || typeof raw === 'boolean') props[attr] = raw;
+    if (typeof raw === 'string' || typeof raw === 'number' || typeof raw === 'boolean') props[attr] = raw;
   }
 
   // Block tags ---------------------------------------------------------
@@ -120,14 +120,12 @@ function renderNode(node: HastRootContent, literal: boolean): ReactNode {
     }
     case 'ul':
       return <ul className={UL_CLASS}>{renderChildren(el.children, literal)}</ul>;
-    case 'ol': {
-      const startAttr = typeof props.start === 'string' ? parseInt(props.start, 10) : undefined;
+    case 'ol':
       return (
-        <ol className={OL_CLASS} start={Number.isFinite(startAttr) ? startAttr : undefined}>
+        <ol className={OL_CLASS} start={typeof props.start === 'number' ? props.start : undefined}>
           {renderChildren(el.children, literal)}
         </ol>
       );
-    }
     case 'li':
       return <li>{renderChildren(el.children, literal)}</li>;
     case 'hr':

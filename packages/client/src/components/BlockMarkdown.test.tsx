@@ -4,6 +4,11 @@ import { BlockMarkdown } from './BlockMarkdown.js';
 import { formatLocalDateTime } from '../lib/timeFormat.js';
 
 describe('BlockMarkdown', () => {
+  it('numbers an ordered list from the number it starts with', () => {
+    const { container } = render(<BlockMarkdown>{'3. Third\n4. Fourth'}</BlockMarkdown>);
+    expect(container.querySelector('ol')).toHaveAttribute('start', '3');
+  });
+
   describe('zoned date-times', () => {
     // 2026-05-19T10:00 in Amsterdam, formatted for whoever runs the tests.
     const local = formatLocalDateTime(Date.UTC(2026, 4, 19, 8), { hasSeconds: false });
