@@ -8,7 +8,6 @@ import { test, expect, type Page } from './fixtures.js';
 import { io } from 'socket.io-client';
 import msgpackParser from 'socket.io-msgpack-parser';
 import {
-  addQueueEntry,
   createMeeting,
   goToAgendaTab,
   goToQueueTab,
@@ -103,9 +102,10 @@ test.describe('Per-meeting limits', () => {
 
       await goToQueueTab(participant);
       await expect(participant.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem')).toHaveCount(30);
-      await addQueueEntry(participant, 'New Topic');
 
-      await expect(participant.getByRole('alert')).toContainText('You can have at most 30 entries in the queue');
+      const newTopic = participant.getByRole('button', { name: 'New Topic' });
+      await expect(newTopic).toBeDisabled();
+      await expect(newTopic).toHaveAttribute('title', 'You can have at most 30 entries in the queue');
     } finally {
       await context.close();
     }

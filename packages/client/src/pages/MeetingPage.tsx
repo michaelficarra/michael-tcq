@@ -11,7 +11,7 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef, type ReactNode } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { queueBlockReason, userKey, MEETING_NOT_FOUND_ERROR, QUEUE_ENTRY_LABELS } from '@tcq/shared';
+import { userKey, MEETING_NOT_FOUND_ERROR, QUEUE_ENTRY_LABELS } from '@tcq/shared';
 import { MeetingProvider, useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { SocketContext, useSocket } from '../contexts/SocketContext.js';
 import { useAuth } from '../contexts/AuthContext.js';
@@ -22,6 +22,7 @@ import { useMeetingNotifications } from '../hooks/useMeetingNotifications.js';
 import { useAgendaBeside } from '../hooks/useAgendaBeside.js';
 import { useNextSpeaker } from '../hooks/useNextSpeaker.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
+import { entryTypeBlockReason } from '../lib/entryTypeBlock.js';
 import { TABS, tabOfFragment, type Tab } from '../lib/meetingTabs.js';
 import {
   AGENDA_SHORTCUT_KEY,
@@ -158,12 +159,8 @@ function MeetingPageInner() {
   const addQueueEntry = useCallback(
     (type: 'topic' | 'reply' | 'question' | 'point-of-order') => {
       if (!socket || !meeting) return;
-      // Reply only makes sense against a current topic — match the button's
-      // visibility gate so the `r` shortcut is a no-op when there's nothing
-      // to reply to.
-      if (type === 'reply' && !meeting.current.topic) return;
-      // Point of Order is always permitted, as a procedural interruption.
-      if (type !== 'point-of-order' && queueBlockReason(meeting, isChair)) return;
+      // The shortcut does nothing when its button is disabled.
+      if (entryTypeBlockReason(type, meeting, user, isChair)) return;
       // The new entry's editor opens in its row of the queue, so the Queue
       // tab must be showing, whichever tab the entry was added from.
       setActiveTab('queue');
@@ -173,7 +170,7 @@ function MeetingPageInner() {
       // No topic is sent — the server fills in the default-for-type.
       socket.emit('queue:add', { type, pending: true, currentTopicSpeakerId }, () => {});
     },
-    [socket, meeting, isChair],
+    [socket, meeting, user, isChair],
   );
 
   /**
@@ -183,10 +180,10 @@ function MeetingPageInner() {
    * user doesn't need to edit. The entry lands finished, so the focus stays
    * where the user left it.
    *
-   * The menu goes while the queue can't be joined, and disables a saved Reply
-   * with nothing to reply to, so the guards below only matter on a race
-   * (state changed between render and click). When they fire — or the server
-   * rejects the add — we surface the reason in a toast and don't enqueue
+   * The menu goes while the queue can't be joined, and disables a saved topic
+   * that can't be added, so the guard below only matters on a race (state
+   * changed between render and click). When it fires — or the server rejects
+   * the add — we surface the reason in a toast and don't enqueue
    * anything. With nothing to edit, the user stays on whichever tab they
    * added it from.
    */
@@ -195,13 +192,8 @@ function MeetingPageInner() {
       if (!socket || !meeting) return;
       const trimmed = topic.trim();
       if (!trimmed) return;
-      // A reply needs a live topic to attach to.
-      if (type === 'reply' && !meeting.current.topic) {
-        showToast({ message: 'No topic is currently active - you can not reply' });
-        return;
-      }
-      const blocked = queueBlockReason(meeting, isChair);
-      if (type !== 'point-of-order' && blocked) {
+      const blocked = entryTypeBlockReason(type, meeting, user, isChair);
+      if (blocked) {
         showToast({ message: blocked });
         return;
       }
@@ -211,7 +203,7 @@ function MeetingPageInner() {
         if (!response.ok) showToast({ message: response.error ?? 'Failed to add to the queue' });
       });
     },
-    [socket, meeting, isChair, showToast],
+    [socket, meeting, user, isChair, showToast],
   );
 
   // --- Keyboard shortcuts ---

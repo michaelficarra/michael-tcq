@@ -19,8 +19,6 @@ import {
   QUEUE_ENTRY_PRIORITY,
   MAX_AGENDA_ENTRIES,
   MAX_CHAIRS,
-  MAX_QUEUE_ENTRIES,
-  MAX_QUEUE_ENTRIES_PER_USER,
   MAX_EOM_SUPPORTERS,
   countSupporters,
   isAgendaItem,
@@ -35,6 +33,7 @@ import {
   splitEomMarker,
   indexAfterTypeChange,
   queueTypeFits,
+  queueCapacityReason,
 } from '@tcq/shared';
 import type { MeetingStore } from './store.js';
 import { generateMeetingId } from './meetingId.js';
@@ -803,18 +802,8 @@ export class MeetingManager {
       return `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries`;
     }
     if (queueEntries > 0) {
-      if (meeting.queue.orderedIds.length + queueEntries > MAX_QUEUE_ENTRIES) {
-        return `The queue can have at most ${MAX_QUEUE_ENTRIES} entries`;
-      }
-      if (change.queueOwner !== undefined) {
-        let own = 0;
-        for (const id of meeting.queue.orderedIds) {
-          if (meeting.queue.entries[id]?.userId === change.queueOwner) own++;
-        }
-        if (own + queueEntries > MAX_QUEUE_ENTRIES_PER_USER) {
-          return `You can have at most ${MAX_QUEUE_ENTRIES_PER_USER} entries in the queue`;
-        }
-      }
+      const queueFull = queueCapacityReason(meeting.queue, queueEntries, change.queueOwner);
+      if (queueFull) return queueFull;
     }
     if (change.users && change.users.length > 0) {
       const newcomers = new Set(change.users.map(userKey).filter((key) => !(key in meeting.users)));

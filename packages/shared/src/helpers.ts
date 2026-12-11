@@ -5,6 +5,7 @@ import type {
   AgendaEntry,
   AgendaItem,
   CurrentContext,
+  MeetingQueueState,
   MeetingState,
   QueueEntry,
   QueueEntryType,
@@ -14,6 +15,7 @@ import type {
 } from './types.js';
 import { QUEUE_ENTRY_LABELS, QUEUE_ENTRY_PRIORITY } from './constants.js';
 import { withEomMarker } from './eom.js';
+import { MAX_QUEUE_ENTRIES, MAX_QUEUE_ENTRIES_PER_USER } from './limits.js';
 
 /**
  * Derive the canonical user key from a User-like object: the
@@ -372,6 +374,23 @@ export function queueBlockReason(
   const notRunning = meetingNotRunningReason(meeting.current);
   if (notRunning) return notRunning;
   return meeting.queue.closed && !isChair ? 'The queue is closed' : undefined;
+}
+
+/**
+ * Why a meeting's queue has no room for `adding` more entries, or `undefined`
+ * when it has. `owner` is whoever adds them for themselves, whose own entries
+ * are capped too. Leave it out for a chair, who can add on others' behalf. The
+ * client disables the entry buttons, and the server enforces it.
+ */
+export function queueCapacityReason(queue: MeetingQueueState, adding: number, owner?: UserKey): string | undefined {
+  if (queue.orderedIds.length + adding > MAX_QUEUE_ENTRIES) {
+    return `The queue can have at most ${MAX_QUEUE_ENTRIES} entries`;
+  }
+  if (owner === undefined) return undefined;
+  const own = queue.orderedIds.filter((id) => queue.entries[id]?.userId === owner).length;
+  return own + adding > MAX_QUEUE_ENTRIES_PER_USER
+    ? `You can have at most ${MAX_QUEUE_ENTRIES_PER_USER} entries in the queue`
+    : undefined;
 }
 
 /**

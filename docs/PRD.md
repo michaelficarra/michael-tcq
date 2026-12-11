@@ -456,7 +456,7 @@ The queue is closed by default when a meeting is created; before the meeting sta
 
 ### Entering the Queue
 
-A row of entry type buttons runs along the bottom of the page, below whichever tab is open (see **Navigation**), so it stays in reach however far down the queue the participant has scrolled: **New Topic**, **Reply**, and **Clarifying Question**, then the **Saved** button (see **Saved Topics**) and, for non-chairs, **Request Poll** (see **Polls → Poll Requests**). **Point of Order**, which is rarely needed and jumps ahead of everyone else, is set apart at the end of the row and drawn in red, at the size of the others. Reply is always shown while the queue can be joined: while there is a current topic, hovering it names the topic being replied to ("Reply to: …"); while there is none, it is disabled and hovering it gives the reason. Each entry type button has a keyboard shortcut (see **Keyboard Shortcuts**).
+A row of entry type buttons runs along the bottom of the page, below whichever tab is open (see **Navigation**), so it stays in reach however far down the queue the participant has scrolled: **New Topic**, **Reply**, and **Clarifying Question**, then the **Saved** button (see **Saved Topics**) and, for non-chairs, **Request Poll** (see **Polls → Poll Requests**). **Point of Order**, which is rarely needed and jumps ahead of everyone else, is set apart at the end of the row and drawn in red, at the size of the others. Reply is always shown while the queue can be joined: while there is a current topic, hovering it names the topic being replied to ("Reply to: …"); while there is none, it is disabled and hovering it gives the reason. So is every entry type button once the queue, or the participant's share of it, is full (see **Limits**). Each entry type button has a keyboard shortcut (see **Keyboard Shortcuts**).
 
 While the participant can add nothing but a Point of Order (see **Point of Order Only When No Agenda Item Is Current** and **Queue Open / Close**), every other button in the row, **Saved** and **Request Poll** included, gives way to a notice saying why, for example "**The queue is closed.** You can still raise a Point of Order.", so that the reason is where the participant looks for the buttons, and reaches keyboard and touch users as well as those with a pointer to hover. Saved topics can still be edited in Preferences (see **Preferences**).
 
@@ -999,7 +999,7 @@ These apply to everyone, admins included:
 
 - **Chairs:** at most 60. Once a meeting has 60, the add-chair input is disabled.
 - **Agenda:** at most 600 entries, items and sessions together. Once the agenda has 600, the controls for adding an item or session are disabled. An import that would take the agenda past this is refused whole.
-- **Queue:** at most 400 entries. A participant who isn't a chair may have at most 30 entries in the queue at once, Points of Order included.
+- **Queue:** at most 400 entries. A participant who isn't a chair may have at most 30 entries in the queue at once, Points of Order included. At either limit, the entry type buttons are disabled.
 - **People:** at most 2,000 people recorded in a meeting by naming them as chairs or presenters, or by restoring queue entries on their behalf. Joining a meeting is never refused.
 - **Log:** at most 15,000 entries, or about 10 MB of text. Later events are not logged.
 - **Remaining queue:** the queue recorded in the log when the agenda advances lists at most 100 entries, followed by a line saying how many more there were.

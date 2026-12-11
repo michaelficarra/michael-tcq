@@ -187,6 +187,7 @@ export {
   introductionTopic,
   meetingNotRunningReason,
   queueBlockReason,
+  queueCapacityReason,
   meetingConcluded,
   currentAgendaItem,
   nextAgendaItem,

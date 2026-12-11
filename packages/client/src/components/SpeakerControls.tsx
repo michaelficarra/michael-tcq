@@ -46,7 +46,7 @@
  * there is no topic to reply to.
  */
 
-import type { QueueEntryType, MeetingState } from '@tcq/shared';
+import type { QueueEntryType } from '@tcq/shared';
 import { QUEUE_ENTRY_EMOJI, QUEUE_ENTRY_LABELS, queueBlockReason, splitEomMarker } from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { EomPill } from './EomPill.js';
@@ -58,25 +58,9 @@ import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
 import { useMenuButton } from '../hooks/useMenuButton.js';
 import { useSavedTopics, type SavedTopic } from '../hooks/useSavedTopics.js';
 import { useStepsToFit } from '../hooks/useStepsToFit.js';
+import { entryTypeBlockReason } from '../lib/entryTypeBlock.js';
 import { QUEUE_ENTRY_SHORTCUT_KEYS } from '../lib/shortcutKeys.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
-
-/** Whether an entry type can be added right now, and if not, why. */
-interface TypeBlock {
-  disabled: boolean;
-  reason?: string;
-}
-
-/**
- * Whether an entry of `type` can be added while the queue can be joined, and
- * if not, a short reason for the tooltip: a Reply needs an active topic.
- * While the queue can't be joined, the row offers only a Point of Order,
- * which is always permitted.
- */
-function entryTypeBlock(type: QueueEntryType, meeting: MeetingState): TypeBlock {
-  if (type === 'reply' && !meeting.current.topic) return { disabled: true, reason: 'No active topic to reply to' };
-  return { disabled: false };
-}
 
 /** The chrome of the neutral buttons in the row: the common entry types, Saved, and Request Poll. */
 const NEUTRAL_CHROME = `rounded-md border border-stone-300 dark:border-stone-600
@@ -200,7 +184,7 @@ export function SpeakerControls({ onAddEntry, onSavedTopic, onRequestPoll, compa
 
   if (!meeting) return null;
 
-  const block = (type: QueueEntryType) => entryTypeBlock(type, meeting);
+  const blockReason = (type: QueueEntryType) => entryTypeBlockReason(type, meeting, user, isChair);
   const topic = meeting.current.topic;
 
   /** Whether part of the row takes its short form: on a phone, all but Reply do from the start. */
@@ -221,16 +205,31 @@ export function SpeakerControls({ onAddEntry, onSavedTopic, onRequestPoll, compa
           <BlockedNotice reason={blocked} compact={compact} mayWrap={compact || mayWrap} />
         ) : (
           <>
-            <EntryTypeButton type="topic" block={block('topic')} short={isShort('topic')} {...entryButton} />
+            <EntryTypeButton
+              type="topic"
+              blockReason={blockReason('topic')}
+              short={isShort('topic')}
+              {...entryButton}
+            />
             <EntryTypeButton
               type="reply"
-              block={block('reply')}
+              blockReason={blockReason('reply')}
               title={topic ? `Reply to: ${plainDisplayText(topic.topic)}` : undefined}
               short={isShort('reply')}
               {...entryButton}
             />
-            <EntryTypeButton type="question" block={block('question')} short={isShort('question')} {...entryButton} />
-            <SavedTopicButton onSelect={onSavedTopic} typeBlock={block} iconOnly={isShort('saved')} compact={compact} />
+            <EntryTypeButton
+              type="question"
+              blockReason={blockReason('question')}
+              short={isShort('question')}
+              {...entryButton}
+            />
+            <SavedTopicButton
+              onSelect={onSavedTopic}
+              blockReason={blockReason}
+              iconOnly={isShort('saved')}
+              compact={compact}
+            />
             {hasRequestPoll && (
               <RequestPollButton
                 onClick={onRequestPoll}
@@ -243,7 +242,7 @@ export function SpeakerControls({ onAddEntry, onSavedTopic, onRequestPoll, compa
         )}
         <EntryTypeButton
           type="point-of-order"
-          block={block('point-of-order')}
+          blockReason={blockReason('point-of-order')}
           short={isShort('point-of-order')}
           {...entryButton}
         />
@@ -276,7 +275,8 @@ function BlockedNotice({ reason, compact, mayWrap }: { reason: string; compact: 
 
 interface EntryTypeButtonProps {
   type: QueueEntryType;
-  block: TypeBlock;
+  /** Why an entry of this type can't be added right now, which disables the button; its tooltip says so. */
+  blockReason: string | undefined;
   /** Tooltip while the button is enabled; a disabled button explains why instead. */
   title?: string;
   onAdd: (type: QueueEntryType) => void;
@@ -294,7 +294,16 @@ interface EntryTypeButtonProps {
 }
 
 /** One entry-type button, named by its type's full label however much of it shows. */
-function EntryTypeButton({ type, block, title, onAdd, short, keyHint, compact, mayShrink }: EntryTypeButtonProps) {
+function EntryTypeButton({
+  type,
+  blockReason,
+  title,
+  onAdd,
+  short,
+  keyHint,
+  compact,
+  mayShrink,
+}: EntryTypeButtonProps) {
   const shortcut = QUEUE_ENTRY_SHORTCUT_KEYS[type];
   const keyShortcutProps = useKeyShortcutProps(shortcut);
   const { Icon, text, tile } = ENTRY_TYPE_STYLES[type];
@@ -303,12 +312,12 @@ function EntryTypeButton({ type, block, title, onAdd, short, keyHint, compact, m
   const button = {
     type: 'button',
     onClick: () => onAdd(type),
-    disabled: block.disabled,
+    disabled: blockReason !== undefined,
     'aria-label': label,
     ...keyShortcutProps,
   } as const;
 
-  const tooltip = block.disabled ? block.reason : title;
+  const tooltip = blockReason ?? title;
 
   if (short && !(type in SHORT_LABELS)) {
     return (
@@ -380,16 +389,15 @@ function RequestPollButton({ onClick, disabledReason, iconOnly, compact }: Reque
  *  same file so it can sit naturally inside the entry-types flex row. */
 interface SavedTopicButtonProps {
   onSelect: (text: string, type: QueueEntryType) => void;
-  /** Whether a saved-topic of the given type can currently be added, plus a
-   *  reason for the tooltip when it can't. */
-  typeBlock: (type: QueueEntryType) => TypeBlock;
+  /** Why a saved topic of the given type can't be added right now, for its tooltip. */
+  blockReason: (type: QueueEntryType) => string | undefined;
   /** Show the button as a star alone. */
   iconOnly: boolean;
   /** Size the button for the compact row, where it is always a star alone. */
   compact: boolean;
 }
 
-function SavedTopicButton({ onSelect, typeBlock, iconOnly, compact }: SavedTopicButtonProps) {
+function SavedTopicButton({ onSelect, blockReason, iconOnly, compact }: SavedTopicButtonProps) {
   const { topics } = useSavedTopics();
   const { openPreferences } = usePreferences();
   const { open, close, buttonProps, menuProps } = useMenuButton('start');
@@ -447,7 +455,8 @@ function SavedTopicButton({ onSelect, typeBlock, iconOnly, compact }: SavedTopic
               // addable (a Reply with no active topic). Disable it and
               // explain why, so the runtime guard in the parent is only ever
               // hit on a network-delay race.
-              const { disabled: itemDisabled, reason } = typeBlock(r.type);
+              const reason = blockReason(r.type);
+              const itemDisabled = reason !== undefined;
               // Posted as-is: the server recognises the marker and strips it.
               const { topic: text, eom } = splitEomMarker(r.text);
               return (
@@ -457,7 +466,7 @@ function SavedTopicButton({ onSelect, typeBlock, iconOnly, compact }: SavedTopic
                   role="menuitem"
                   aria-disabled={itemDisabled}
                   disabled={itemDisabled}
-                  title={itemDisabled && reason ? reason : r.text}
+                  title={reason ?? r.text}
                   onClick={() => handleSelect(r)}
                   className={`flex w-full items-center gap-2 px-3 py-1.5 text-sm text-stone-700 dark:text-stone-200
                                transition-colors

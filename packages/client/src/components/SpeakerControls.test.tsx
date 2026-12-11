@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, within } from '@testing-library/react';
-import type { MeetingState, User } from '@tcq/shared';
+import { MAX_QUEUE_ENTRIES, MAX_QUEUE_ENTRIES_PER_USER, userKey, type MeetingState, type User } from '@tcq/shared';
 import { SpeakerControls } from './SpeakerControls.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
@@ -86,6 +86,50 @@ describe('SpeakerControls', () => {
     const reply = screen.getByRole('button', { name: 'Reply' });
     expect(reply).toBeDisabled();
     expect(reply).toHaveAttribute('title', 'No active topic to reply to');
+  });
+
+  describe('at the queue’s limits', () => {
+    /** A queue of `count` New Topics, all added by `owner`. */
+    const queueOf = (count: number, owner: User) => {
+      const ids = Array.from({ length: count }, (_, i) => `q${i}`);
+      const entry = { type: 'topic' as const, topic: 'A topic', userId: userKey(owner) };
+      return { orderedIds: ids, entries: Object.fromEntries(ids.map((id) => [id, { id, ...entry }])), closed: false };
+    };
+    const buttons = () => ['New Topic', 'Clarifying Question', 'Point of Order'];
+
+    it('disables every entry type, with the reason, for a participant with as many entries as they may have', () => {
+      renderControls(makeMeeting({ queue: queueOf(MAX_QUEUE_ENTRIES_PER_USER, testUser) }));
+      for (const name of buttons()) {
+        expect(screen.getByRole('button', { name })).toBeDisabled();
+        expect(screen.getByRole('button', { name })).toHaveAttribute(
+          'title',
+          `You can have at most ${MAX_QUEUE_ENTRIES_PER_USER} entries in the queue`,
+        );
+      }
+    });
+
+    it('leaves the entry types enabled with 1 entry fewer', () => {
+      renderControls(makeMeeting({ queue: queueOf(MAX_QUEUE_ENTRIES_PER_USER - 1, testUser) }));
+      for (const name of buttons()) expect(screen.getByRole('button', { name })).toBeEnabled();
+    });
+
+    it('lets a chair add more than that, until the queue is full', () => {
+      const chairing = { chairIds: [userKey(testUser)] };
+      const { unmount } = renderControls(
+        makeMeeting({ ...chairing, queue: queueOf(MAX_QUEUE_ENTRIES_PER_USER, testUser) }),
+      );
+      for (const name of buttons()) expect(screen.getByRole('button', { name })).toBeEnabled();
+      unmount();
+
+      renderControls(makeMeeting({ ...chairing, queue: queueOf(MAX_QUEUE_ENTRIES, testUser) }));
+      for (const name of buttons()) {
+        expect(screen.getByRole('button', { name })).toBeDisabled();
+        expect(screen.getByRole('button', { name })).toHaveAttribute(
+          'title',
+          `The queue can have at most ${MAX_QUEUE_ENTRIES} entries`,
+        );
+      }
+    });
   });
 
   it('enables the Reply button when there is a current topic, naming the topic in its tooltip', () => {
