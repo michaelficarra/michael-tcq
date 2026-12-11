@@ -12,6 +12,7 @@ import {
   queueSection,
   startMeeting,
 } from './helpers.js';
+import { stopClock } from './mocks.js';
 
 /*
  * Undoing Next Speaker, from the toast that follows it or with `U`. What an
@@ -119,11 +120,16 @@ test.describe('Undoing Next Speaker', () => {
     await setUpDiscussion(page);
     const toast = undoToast(page);
     await toast.hover();
+    await stopClock(page);
     // Longer than the toast lasts when left alone.
-    await page.waitForTimeout(9_000);
+    await page.clock.runFor(60_000);
     await expect(toast).toBeVisible();
     await page.mouse.move(0, 0);
-    await expect(toast).toHaveCount(0, { timeout: 9_000 });
+    // Retried, as the page may not have noticed the pointer leaving yet.
+    await expect(async () => {
+      await page.clock.runFor(9_000);
+      await expect(toast).toHaveCount(0, { timeout: 500 });
+    }).toPass({ timeout: 5_000 });
   });
 
   test('only the window that advanced offers to undo, though every chair can', async ({ browser, page }) => {
