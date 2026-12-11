@@ -422,6 +422,33 @@ test.describe('Finding an item in the Log', () => {
     await expect(page.getByRole('tab', { name: 'Log' })).toHaveAttribute('aria-selected', 'true');
   });
 
+  test('a contents list too long for the window scrolls to keep the marked item in view', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 360 });
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    const items = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India', 'Juliett'];
+    await discuss(page, items);
+    await goToLogTab(page);
+
+    const list = contents(page);
+    const marked = list.locator('[aria-current="location"]');
+    const scrolled = () => list.evaluate((el) => el.scrollTop);
+    expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+
+    // The minutes put the latest item first, so at their end is the first
+    // item, whose link ends the list.
+    await page.getByRole('main').evaluate((minutes) => minutes.scrollTo(0, minutes.scrollHeight));
+    await expect(marked).toHaveText(/Alpha/);
+    await expect(marked).toBeInViewport({ ratio: 1 });
+    expect(await scrolled()).toBeGreaterThan(0);
+
+    // Back at the latest, the list follows it to its start.
+    await page.getByRole('heading', { name: 'Juliett' }).evaluate((heading) => heading.scrollIntoView());
+    await expect(marked).toHaveText(/Juliett/);
+    await expect(marked).toBeInViewport({ ratio: 1 });
+    await expect.poll(scrolled).toBe(0);
+  });
+
   test('the contents list shows only where there is room beside the minutes', async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);
