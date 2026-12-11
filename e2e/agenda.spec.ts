@@ -819,8 +819,6 @@ test.describe('Agenda tab', () => {
       await addAgendaItem(page, 'Finished item', 'admin', 99);
       await addAgendaItem(page, 'Current item', 'admin');
       await startMeeting(page);
-      // Let a handful of ms elapse so the realised duration is positive.
-      await page.waitForTimeout(50);
       await advanceAgenda(page);
 
       // The completed item's realised duration is a fraction of a minute.

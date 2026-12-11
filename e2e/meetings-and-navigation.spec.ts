@@ -207,10 +207,6 @@ test.describe('Meeting Flow', () => {
     await expect(agendaPanel.getByText('1h 39m', { exact: true })).toBeVisible();
 
     await startMeeting(page);
-
-    // Let a handful of ms elapse so the server sees a non-zero duration.
-    await page.waitForTimeout(50);
-
     await advanceAgenda(page);
 
     await goToAgendaTab(page);
