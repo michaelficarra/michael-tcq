@@ -46,6 +46,7 @@ import {
   meetingNotRunningReason,
   queueBlockReason,
   queueMoveError,
+  QUEUE_CHANGED_REASON,
   queueEntryAsText,
 } from '@tcq/shared';
 import type { MeetingManager } from './meetings.js';
@@ -723,6 +724,17 @@ export function registerSocketHandlers(
       });
     });
 
+    /**
+     * Refuse to move an agenda entry or a queue entry. The client draws a move
+     * without waiting for the answer, so the error comes with the meeting as
+     * it is, which puts everything back where it belongs.
+     */
+    const refuseMove = (message: string) => {
+      sendError(message);
+      const meeting = joinedMeetingId && meetingManager.get(joinedMeetingId);
+      if (meeting) socket.emit('state', decorateMeetingForClient(meeting, appSettings, user));
+    };
+
     // Queue entries this socket added via the interactive (pending) path
     // and which haven't been finalised yet. On disconnect we finalise any
     // still-pending entries with the default-for-type topic so the row
@@ -1107,16 +1119,16 @@ export function registerSocketHandlers(
     socket.on('agenda:reorder', (payload) => {
       if (!joinedMeetingId) return;
       if (!meetingManager.isChair(joinedMeetingId, user)) {
-        socket.emit('error', 'Only chairs can reorder agenda items');
+        refuseMove('Only chairs can reorder agenda items');
         return;
       }
 
-      const parsed = parsePayload(AgendaReorderPayloadSchema, payload, sendError);
+      const parsed = parsePayload(AgendaReorderPayloadSchema, payload, refuseMove);
       if (!parsed) return;
 
       const reordered = meetingManager.reorderAgendaItem(joinedMeetingId, parsed.id, parsed.afterId);
       if (!reordered) {
-        socket.emit('error', 'Invalid reorder indices');
+        refuseMove('The agenda has changed — the entry was not moved');
         return;
       }
 
@@ -1608,13 +1620,13 @@ export function registerSocketHandlers(
     socket.on('queue:reorder', (payload) => {
       if (!joinedMeetingId) return;
 
-      const parsed = parsePayload(QueueReorderPayloadSchema, payload, sendError);
+      const parsed = parsePayload(QueueReorderPayloadSchema, payload, refuseMove);
       if (!parsed) return;
 
       const meeting = meetingManager.get(joinedMeetingId);
       const entry = meetingManager.getQueueEntry(joinedMeetingId, parsed.id);
       if (!meeting || !entry) {
-        socket.emit('error', 'Queue entry not found');
+        refuseMove(QUEUE_CHANGED_REASON);
         return;
       }
 
@@ -1625,7 +1637,7 @@ export function registerSocketHandlers(
       const others = orderedIds.filter((id) => id !== parsed.id);
       const afterIndex = parsed.afterId === null ? -1 : others.indexOf(parsed.afterId);
       if (parsed.afterId !== null && afterIndex === -1) {
-        socket.emit('error', 'Invalid queue reorder');
+        refuseMove(QUEUE_CHANGED_REASON);
         return;
       }
       const moveError = queueMoveError(
@@ -1636,7 +1648,7 @@ export function registerSocketHandlers(
         { isChair: meetingManager.isChair(joinedMeetingId, user), key: userKey(user) },
       );
       if (moveError) {
-        socket.emit('error', moveError);
+        refuseMove(moveError);
         return;
       }
       // Like retyping through queue:edit, a move mustn't turn the only entry
@@ -1644,14 +1656,14 @@ export function registerSocketHandlers(
       // into a discussion entry.
       const notRunning = meetingNotRunningReason(meeting.current);
       if (notRunning && parsed.type !== entry.type && parsed.type !== 'point-of-order') {
-        socket.emit('error', notRunning);
+        refuseMove(notRunning);
         return;
       }
 
       const typeBefore = entry.type;
       const reordered = meetingManager.reorderQueueEntry(joinedMeetingId, parsed.id, parsed.afterId, parsed.type);
       if (!reordered) {
-        socket.emit('error', 'Invalid queue reorder');
+        refuseMove(QUEUE_CHANGED_REASON);
         return;
       }
 

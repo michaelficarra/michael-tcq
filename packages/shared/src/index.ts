@@ -170,6 +170,7 @@ export {
   queueTypeFits,
   indexAfterTypeChange,
   queueMoveError,
+  QUEUE_CHANGED_REASON,
   placeholderUser,
   PLACEHOLDER_PROVIDER,
   queueEntryAsText,

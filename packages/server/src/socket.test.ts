@@ -842,6 +842,24 @@ describe('Socket.IO integration', () => {
 
       expect(state.agenda.map((e) => e.id)).toEqual([session.id, itemA.id, itemB.id]);
     });
+
+    it.each([
+      { why: 'after an entry that has been deleted', chair: 1, afterId: 'deleted', error: /agenda has changed/i },
+      { why: 'by somebody who is no longer a chair', chair: 2, afterId: null, error: /only chairs/i },
+    ])('refuses a move $why, and sends the agenda back as it is', async ({ chair, afterId, error }) => {
+      const meeting = ctx.meetingManager.create([githubUser({ id: chair, login: `user-${chair}` })]);
+      const itemA = ctx.meetingManager.addAgendaItem(meeting.id, 'A', [])!;
+      const itemB = ctx.meetingManager.addAgendaItem(meeting.id, 'B', [])!;
+      const client = await joinMeeting(meeting.id);
+
+      // The page has already drawn the move, so an error alone would leave it
+      // showing an order nobody else sees.
+      const refused = waitForEvent<string>(client, 'error');
+      const sentBack = waitForEvent<MeetingState>(client, 'state');
+      client.emit('agenda:reorder', { id: itemB.id, afterId });
+      expect(await refused).toMatch(error);
+      expect((await sentBack).agenda.map((e) => e.id)).toEqual([itemA.id, itemB.id]);
+    });
   });
 
   describe('agenda:edit', () => {
@@ -1649,6 +1667,20 @@ describe('Socket.IO integration', () => {
       }
     });
 
+    it('refuses a move after an entry that has left the queue, and sends the queue back as it is', async () => {
+      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
+      const meeting = createRunningMeeting([owner]);
+      const a = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'A', owner)!;
+      const b = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'B', owner)!;
+      const client = await joinMeeting(meeting.id);
+
+      const refused = waitForEvent<string>(client, 'error');
+      const sentBack = waitForEvent<MeetingState>(client, 'state');
+      client.emit('queue:reorder', { id: b.id, afterId: 'gone', type: 'topic' });
+      expect(await refused).toMatch(/queue has changed/i);
+      expect((await sentBack).queue.orderedIds).toEqual([a.id, b.id]);
+    });
+
     it("rejects a type that doesn't fit where the entry lands", async () => {
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
       const meeting = createRunningMeeting([owner]);
@@ -1660,7 +1692,7 @@ describe('Socket.IO integration', () => {
       // A New Topic above a Clarifying Question breaks priority order.
       client.emit('queue:reorder', { id: t.id, afterId: null, type: 'topic' });
 
-      expect(await errorPromise).toMatch(/invalid queue reorder/i);
+      expect(await errorPromise).toMatch(/queue has changed/i);
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toEqual([q.id, t.id]);
     });
 
@@ -1887,7 +1919,7 @@ describe('Socket.IO integration', () => {
       });
       const error = await errorPromise;
 
-      expect(error).toMatch(/entry not found/i);
+      expect(error).toMatch(/queue has changed/i);
     });
 
     it('rejects reorder with unknown afterId', async () => {
@@ -1909,7 +1941,7 @@ describe('Socket.IO integration', () => {
       });
       const error = await errorPromise;
 
-      expect(error).toMatch(/invalid queue reorder/i);
+      expect(error).toMatch(/queue has changed/i);
     });
   });
 

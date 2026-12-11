@@ -127,6 +127,12 @@ export function indexAfterTypeChange(types: readonly QueueEntryType[], index: nu
 }
 
 /**
+ * The refusal of a move that the queue has no place for. The client offers no
+ * such move, so the queue must have changed since it was offered.
+ */
+export const QUEUE_CHANGED_REASON = 'The queue has changed — the entry was not moved';
+
+/**
  * Why `mover` may not move the queue entry at `from` so that it lands at
  * index `to` (counted once it has moved) as an entry of `type`, or null if
  * they may. `queue` gives the queue's types and owners in order. The server
@@ -152,7 +158,7 @@ export function queueMoveError(
   const { types, owners } = queue;
   const others = [...types.slice(0, from), ...types.slice(from + 1)];
   if (from < 0 || from >= types.length || to < 0 || to > others.length || !queueTypeFits(others, to, type)) {
-    return 'Invalid queue reorder';
+    return QUEUE_CHANGED_REASON;
   }
   if (mover.isChair) return null;
 

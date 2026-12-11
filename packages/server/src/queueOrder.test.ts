@@ -4,6 +4,7 @@ import {
   indexAfterTypeChange,
   queueMoveError,
   queueTypeFits,
+  QUEUE_CHANGED_REASON,
   type QueueEntryType,
   type UserKey,
 } from '@tcq/shared';
@@ -79,8 +80,8 @@ describe('queueMoveError', () => {
 
   it("refuses a type that doesn't fit where the entry lands", () => {
     const q = queue([R, T, T], [bob, bob, bob]);
-    expect(queueMoveError(q, 2, 2, R, chair)).toMatch(/invalid/i);
-    expect(queueMoveError(q, 1, 0, T, chair)).toMatch(/invalid/i);
+    expect(queueMoveError(q, 2, 2, R, chair)).toBe(QUEUE_CHANGED_REASON);
+    expect(queueMoveError(q, 1, 0, T, chair)).toBe(QUEUE_CHANGED_REASON);
   });
 
   it("refuses moves of someone else's entry by a participant", () => {
