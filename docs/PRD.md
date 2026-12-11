@@ -182,12 +182,12 @@ The meeting view has 4 tabs:
 
 - **Agenda** — displays the chairs, the agenda's prologue and epilogue, and the ordered list of agenda items and sessions, with controls for managing them for chairs.
 - **Queue** — what is happening now, any pending poll requests, and the speaker queue, with the agenda beside them in a wide window (see **Queue**).
-- **Log** — the meeting's minutes: a section per agenda item, newest first, recording its conclusion, the topics discussed, and the polls run (see **Log**).
+- **Log** — the meeting's minutes: a section per agenda item, newest first, recording its conclusion, the topics discussed, and the polls run, with a contents list beside them in a wide window (see **Log**).
 - **Help** — a user guide to TCQ, meant to be read through before a first meeting, covering what most users need to know rather than every detail. It has 2 numbered parts, each of numbered sections. **For Everyone** covers how a meeting runs (the order of entry types, and the current topic), joining and inviting people, reading the agenda, what the top of the Queue tab shows (and the agenda beside it), entering the queue (including saved topics, and when only a Point of Order can be added), managing your own entries (including EOM entries and +1s, markdown, and local date-times), polls and poll requests, the meeting log and export, presentation mode, and preferences, notifications, and keyboard shortcuts. **For Chairs** covers setting up a meeting (including renaming it, managing chairs, and when **Start Meeting** appears), building the agenda (including import and export, and the prologue and epilogue), sessions, running the meeting (Start Meeting, Next Speaker, Next Agenda Item, Conclude meeting), managing the queue (reordering, changing types, closing, copying, and restoring it), running polls and reviewing poll requests, and how long a meeting is kept (see **Persistence**). The chairs' part is shown to chairs in a meeting and to everyone on the home page.
 
   The section on the top of the Queue tab opens with a picture of the whole tab, with numbered badges on the current agenda item, the speaker, who is up next, and the entry type buttons along the bottom, which a numbered list below the picture explains in turn. The picture follows the app's theme. Sections refer to each other by number, as links.
 
-  A contents list names every section shown, by number and title, as links, under its part with that part's reading time, and gives the reading time of the whole guide. On wider screens it sits beside the guide and stays in view as the guide scrolls, marking the section near the top of the screen as the one being read, or the last section once the end of the guide is in view. On narrower screens it comes between the guide's introduction and its first part.
+  A contents list names every section shown, by number and title, as links, under its part with that part's reading time, and gives the reading time of the whole guide. On wider screens it sits beside the guide and stays in view as the guide scrolls, marking the section being read, as the Log's does (see **Log → Contents List**). On narrower screens it comes between the guide's introduction and its first part.
 
   Each section can be linked to, and its link opens the Help tab scrolled to it: the URL fragment `#help/` followed by the section's name, such as `#help/now`.
 
@@ -199,7 +199,7 @@ On the meeting page, the title tells one meeting from another, so when the bar r
 
 On phones, the meeting page has a layout of its own, the **phone layout**, which it also uses in any window as narrow as a phone's, switching layouts as the window is resized; "on phones" refers to this layout throughout this document. Its top bar keeps only the logo, the meeting's title, the connection status, and the user's avatar, which in mock auth mode opens the user-switcher form. The tabs move to a tab bar along the bottom of the screen: **Agenda**, **Queue**, and **Log**, then **More**, which opens a menu holding **Help** and the hamburger menu's entries, so the top bar has no hamburger button. While the Help tab is open, **More** is marked as the active tab. While the user scrolls a tab's content down, the tab bar slides away off the bottom of the screen, giving its room to the content, so that more of the queue is in view; the poll's bar, the entry type buttons, and the chair dock stay. The tab bar slides back as soon as the user scrolls up or switches tabs, and while it holds keyboard focus, so that it can always be reached from the keyboard.
 
-The active tab is reflected in the URL as a hash fragment (`#queue`, `#agenda`, `#log`, `#help`). A fragment that names a section of the Help tab's guide, such as `#help/now`, selects the Help tab too (see **Help** above). Switching tabs pushes a new browser-history entry, so the back button returns to the previously viewed tab rather than leaving the meeting. The browser back/forward buttons update the active tab in place without pushing further entries. An empty or unrecognised hash resolves to the Queue tab.
+The active tab is reflected in the URL as a hash fragment (`#queue`, `#agenda`, `#log`, `#help`). A fragment can also name a place within a tab, and opens the tab there: `#help/now` names a section of the Help tab's guide (see **Help** above), and `#log/` followed by an agenda item's ID names that item's section of the Log (see **Log Display**). Switching tabs pushes a new browser-history entry, so the back button returns to the previously viewed tab rather than leaving the meeting. The browser back/forward buttons update the active tab in place without pushing further entries. An empty or unrecognised hash resolves to the Queue tab.
 
 ## Dialogs
 
@@ -361,6 +361,8 @@ In the presenters input, each committed user is a chip showing their avatar and 
 The Agenda tab shows the meeting's chairs at the top (see **Chair Management**), followed by a numbered list of agenda items. Each item shows its name on a line of its own. Beneath the name come its duration, if set, labelled as an "Estimate" for current and future items and as a "Duration" for past items (see the **Duration** field above); then a badge per presenter (each with avatar, display name, and organisation); and then, for the current item, the time elapsed since it started. The order is the same at every width, on phones included: the duration comes first so that the durations of successive items line up and can be compared at a glance. Items the current user presents are marked as theirs.
 
 The current agenda item — the one actively being discussed — is labelled **Now** and highlighted, along with its duration, so that it stands out from the rest of the list. Items that have already been covered (those above the current item) are dimmed, except while being edited or dragged, so that they can be read. Before the meeting starts, no item is labelled, highlighted, or dimmed. Dimmed past items remain fully interactable: chairs can still edit them, delete them, or drag them to reorder. Past items that have a saved conclusion show it at the bottom of the item, below the duration and presenters.
+
+Each item that has been discussed has a **Log →** link to its section of the Log, which opens the Log tab there (see **Log Display**). The link isn't dimmed with its row. An item has one only if the log records it finishing, and while it isn't the current item, so an item that chairs add above the current one, and that is never discussed, has none.
 
 Whenever the Agenda tab becomes visible — switching to it from another tab, or landing on it via the URL fragment — the current agenda item is automatically scrolled into the centre of the viewport, so a participant returning to the agenda doesn't have to hunt for the actively-discussed row. The scroll is a no-op when there is no current item (e.g. before the meeting starts or after it has concluded).
 
@@ -744,7 +746,24 @@ The Log tab reads as the meeting's minutes. Each agenda item has a section, and 
 
 Topics and polls from before the first agenda item started, or from between one item finishing and the next starting (as when a chair runs a poll after the meeting has concluded), are grouped under a heading of their own.
 
-The sections are grouped under a heading naming the day they started on (e.g. "Tuesday 8 December"), with the year when it isn't the current one, so the clock times of a meeting that runs over several days are unambiguous. The log ends with a line saying when the meeting started. Item names, topics, and conclusions render inline markdown.
+The sections are grouped under headings naming the agenda's sessions (see **Agenda → Sessions**), rather than the days they started on, as participants around the world don't share a calendar day: a single session may span midnight for some of them. Like the items' numbers, the headings follow the agenda as it is now:
+
+- Items above the agenda's first session are headed "Before the first session".
+- Anything that isn't in a session, because its item has been deleted or because it isn't an item's section, stays with the section before it in time.
+- The sections stay in order of time, so a session that the meeting left and came back to is headed more than once.
+- While the agenda has no sessions, there are no headings.
+
+The log ends with a line saying when the meeting started, with the date, and the year when it isn't the current one. Item names, session names, topics, and conclusions render inline markdown.
+
+#### Contents List
+
+In a window at least 1024px wide, a contents list sits beside the minutes, and stays in view as they scroll. It lists every section in the same order and under the same headings, each as a link with the item's number and its name as plain text, cut short to fit on 1 line, with the full name on hover. The current item is labelled **Now**.
+
+The list marks the section being read: the one nearest the top of the screen. The last few sections can't be scrolled that far, so once the end of the log is in view, it marks the one whose link was followed, if that is on the screen, or else the last one, unless the first is still at the top. The Help tab's contents list works the same way. A list too long for the window scrolls by itself to keep the marked link in view.
+
+#### Links to an Item
+
+Each agenda item's section can be linked to, as the contents list and the Agenda tab do: the URL fragment is `#log/` followed by the item's ID. An item that was discussed more than once has a section for each time, and its link leads to the latest. Opening such a link scrolls to the section and moves keyboard focus there.
 
 ### Export
 
@@ -849,7 +868,7 @@ Pressing `f` toggles presentation mode, for showing the meeting on a projector. 
 
 - The browser enters fullscreen.
 - The navigation bar is hidden (as, on phones, is the bottom tab bar), and the connection status it carries (see **Real-Time Updates**) moves to the bottom of the screen, below the tab's content rather than over it.
-- All interactive controls are hidden: forms, entry type buttons, drag handles, the queue entries' actions buttons and 👍 buttons, the chair dock, the agenda's controls for adding and exporting, the agenda rows' ⋯ menus, and the **Manage** chairs button.
+- All interactive controls are hidden: forms, entry type buttons, drag handles, the queue entries' actions buttons and 👍 buttons, the chair dock, the agenda's controls for adding and exporting, the agenda rows' ⋯ menus and **Log →** links, and the **Manage** chairs button.
 - The agenda items, the chairs' avatars, the running poll and its bar, and +1s on EOM entries remain visible, and the Queue tab shows what is happening now and the head of the queue, as below.
 
 Pressing `f` again (or exiting fullscreen via the browser) returns to normal mode.

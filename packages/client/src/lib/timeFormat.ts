@@ -71,12 +71,11 @@ export function formatClockTime(iso: string): string {
 }
 
 /**
- * Format the local calendar day of an instant as a heading, in the viewer's
- * time zone and {@link displayLocale}: e.g. "Thursday 1 January" or
- * "Thursday, January 1". The year appears only when it isn't the year of
- * `nowMs`.
+ * Format the local calendar day of an instant, in the viewer's time zone and
+ * {@link displayLocale}: e.g. "Thursday 1 January" or "Thursday, January 1".
+ * The year appears only when it isn't the year of `nowMs`.
  */
-export function formatDayHeading(iso: string, nowMs: number): string {
+export function formatLongDate(iso: string, nowMs: number): string {
   const date = new Date(iso);
   return date.toLocaleDateString(displayLocale(), {
     weekday: 'long',

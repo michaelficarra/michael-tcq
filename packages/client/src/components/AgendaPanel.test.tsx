@@ -46,11 +46,16 @@ const chairUser: User = {
 };
 
 /** Render the AgendaPanel with meeting context and optional socket. */
-function renderAgenda(meeting: MeetingState, user: User | null = null, socket: TypedSocket | null = null) {
+function renderAgenda(
+  meeting: MeetingState,
+  user: User | null = null,
+  socket: TypedSocket | null = null,
+  loggedItemIds?: ReadonlySet<string>,
+) {
   return render(
     <TestMeetingProvider meeting={meeting} user={user}>
       <SocketContext value={socket}>
-        <AgendaPanel />
+        <AgendaPanel loggedItemIds={loggedItemIds} />
       </SocketContext>
     </TestMeetingProvider>,
   );
@@ -613,6 +618,9 @@ describe('AgendaPanel', () => {
       avatarUrl: 'https://github.com/a.png?size=80',
     };
 
+    /** Whether an item's text is dimmed, by itself or by whatever it is in. */
+    const dimmed = (text: string) => screen.getByText(text).closest('.opacity-60') !== null;
+
     it('dims items strictly before the current one and highlights the current item', () => {
       const meeting = makeMeeting({
         users: { a },
@@ -630,15 +638,15 @@ describe('AgendaPanel', () => {
       const upcomingLi = screen.getByText('Upcoming item').closest('li')!;
 
       // Past: dimmed, NOT highlighted.
-      expect(pastLi.className).toMatch(/opacity-60/);
+      expect(dimmed('Past item')).toBe(true);
       expect(pastLi.className).not.toMatch(/bg-teal-100/);
 
       // Current: highlighted in the now card's teal, NOT dimmed.
       expect(currentLi.className).toMatch(/bg-teal-100/);
-      expect(currentLi.className).not.toMatch(/opacity-60/);
+      expect(dimmed('Current item')).toBe(false);
 
       // Upcoming: neither.
-      expect(upcomingLi.className).not.toMatch(/opacity-60/);
+      expect(dimmed('Upcoming item')).toBe(false);
       expect(upcomingLi.className).not.toMatch(/bg-teal-100/);
     });
 
@@ -692,9 +700,8 @@ describe('AgendaPanel', () => {
       renderAgenda(meeting);
 
       for (const name of ['Alpha', 'Beta']) {
-        const li = screen.getByText(name).closest('li')!;
-        expect(li.className).not.toMatch(/opacity-60/);
-        expect(li.className).not.toMatch(/bg-teal-100/);
+        expect(dimmed(name)).toBe(false);
+        expect(screen.getByText(name).closest('li')!.className).not.toMatch(/bg-teal-100/);
       }
       expect(screen.queryByText('Now')).toBeNull();
     });
@@ -762,6 +769,60 @@ describe('AgendaPanel', () => {
 
       expect(screen.queryByText('should be hidden — current')).not.toBeInTheDocument();
       expect(screen.queryByText('should be hidden — upcoming')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('links to the Log', () => {
+    const agenda: MeetingState['agenda'] = [
+      { kind: 'item', id: 'done', name: 'Done *item*', presenterIds: [], conclusion: 'Agreed' },
+      { kind: 'item', id: 'added', name: 'Added late', presenterIds: [] },
+      { kind: 'item', id: 'current', name: 'Current item', presenterIds: [] },
+      { kind: 'item', id: 'later', name: 'Later item', presenterIds: [] },
+    ];
+    const meeting = makeMeeting({ agenda, current: { agendaItemId: 'current', topicSpeakers: [] } });
+    const linksToLog = () => screen.queryAllByRole('link', { name: /^Log / }).map((link) => link.getAttribute('href'));
+
+    it('links an item that the log has a finished section for to that section', () => {
+      renderAgenda(meeting, null, null, new Set(['done']));
+
+      const link = screen.getByRole('link', { name: 'Log of Done item' });
+      expect(link).toHaveAttribute('href', '#log/done');
+      expect(link.closest('li')).toHaveTextContent('Done item');
+      // Not the item above the current one that was never discussed.
+      expect(linksToLog()).toEqual(['#log/done']);
+    });
+
+    it('has no link on the current item, though it may have finished before', () => {
+      renderAgenda(meeting, null, null, new Set(['done', 'current']));
+      expect(linksToLog()).toEqual(['#log/done']);
+    });
+
+    it('links an item moved back below the current one to its earlier section', () => {
+      renderAgenda(meeting, null, null, new Set(['later']));
+      expect(linksToLog()).toEqual(['#log/later']);
+    });
+
+    it('links every discussed item once the meeting has concluded', () => {
+      const concluded = makeMeeting({
+        agenda,
+        current: { topicSpeakers: [], startedAt: '2026-04-01T10:00:00.000Z' },
+      });
+      renderAgenda(concluded, null, null, new Set(['done', 'current', 'later']));
+      expect(linksToLog()).toEqual(['#log/done', '#log/current', '#log/later']);
+    });
+
+    it("leaves the link and a chair's menu at full strength on a dimmed row", () => {
+      renderAgenda(
+        { ...meeting, chairIds: ['github:alice'], users: { 'github:alice': chairUser } },
+        chairUser,
+        null,
+        new Set(['done']),
+      );
+      const link = screen.getByRole('link', { name: 'Log of Done item' });
+      const menu = screen.getByRole('button', { name: 'Actions for Done item' });
+      for (const control of [link, menu]) expect(control.closest('.opacity-60')).toBeNull();
+      expect(screen.getByText('Agreed').closest('.opacity-60')).not.toBeNull();
+      expect(precedes(link, menu)).toBe(true);
     });
   });
 

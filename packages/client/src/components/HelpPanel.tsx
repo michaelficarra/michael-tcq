@@ -25,6 +25,7 @@ import queueDark from '../assets/help/queue-dark.png';
 import queueLight from '../assets/help/queue-light.png';
 import pictureSizes from '../assets/help/sizes.json';
 import { useCurrentSection } from '../hooks/useCurrentSection.js';
+import { ContentsGroup, ContentsLink, ContentsList } from './ContentsList.js';
 import { EomPill } from './EomPill.js';
 
 /** The sections of the guide, by the IDs their links use. */
@@ -226,7 +227,9 @@ const PARTS: GuidePart[] = [
               The <strong>Agenda</strong> tab lists the meeting's items in order, each with its presenters and how long
               it's expected to take. The item under discussion is highlighted and labelled <strong>Now</strong>. Items
               already covered are dimmed, with the time they actually took in place of their estimate, and the
-              conclusion the chairs recorded below them. Items you present are marked as yours.
+              conclusion the chairs recorded below them. Their <strong>Log →</strong> links lead to what was said (see{' '}
+              <SectionRef to="log" />
+              ). Items you present are marked as yours.
             </p>
             <p className={PARAGRAPH}>
               Chairs may group items into sessions, such as a morning or an afternoon, each with a header saying how
@@ -392,10 +395,11 @@ const PARTS: GuidePart[] = [
         title: 'The Log',
         body: (
           <p className={PARAGRAPH}>
-            The <strong>Log</strong> tab holds the meeting's minutes, with the latest agenda item first. Each item gives
-            the times it ran between, its conclusion, who spoke on each topic, with replies and questions nested under
-            the topic they responded to, and the results of any polls. <strong>Export</strong> downloads the whole log
-            as a Markdown file, ending with how long each person spoke.
+            The <strong>Log</strong> tab holds the meeting's minutes, with the latest agenda item first, under the same
+            sessions as the agenda. Each item gives the times it ran between, its conclusion, who spoke on each topic,
+            with replies and questions nested under the topic they responded to, and the results of any polls. In a wide
+            window, a list beside the minutes takes you straight to any item. <strong>Export</strong> downloads the
+            whole log as a Markdown file, ending with how long each person spoke.
           </p>
         ),
       },
@@ -686,52 +690,35 @@ function HelpGuide({ showChairHelp }: { showChairHelp: boolean }) {
         </p>
       </header>
 
-      <nav
-        aria-label="Contents"
-        className="mb-8 md:col-start-1 md:row-span-2 md:row-start-1 md:sticky md:top-6 md:self-start md:max-h-[calc(100dvh-8rem-var(--tcq-dock-height,0px))] md:overflow-y-auto"
-      >
+      <ContentsList current={current} className="mb-8 md:col-start-1 md:row-span-2 md:row-start-1">
         <p className="mb-3 text-sm text-stone-500 dark:text-stone-400">≈ {minutes} min read</p>
         {parts.map((part) => (
-          <div key={part.id} className="mb-4">
-            <p
-              id={`help-contents-${part.id}`}
-              className="mb-1 text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400"
-            >
-              {part.title}{' '}
-              <span className="font-normal normal-case tracking-normal">· {PART_MINUTES.get(part.id)} min</span>
-            </p>
-            <ol
-              aria-labelledby={`help-contents-${part.id}`}
-              className="border-l border-stone-200 dark:border-stone-700"
-            >
-              {part.sections.map((section) => {
-                const id = sectionElementId(section.id);
-                const isCurrent = current === id;
-                return (
-                  <li key={section.id}>
-                    <a
-                      href={`#${id}`}
-                      aria-current={isCurrent ? 'location' : undefined}
-                      // A hanging indent, so that a title that wraps lines up
-                      // with itself rather than with its number.
-                      className={`-ml-px block border-l-2 py-0.5 pl-[calc(0.75rem+2.5em)] -indent-[2.5em] text-sm ${
-                        isCurrent
-                          ? 'border-teal-600 font-medium text-teal-800 dark:border-teal-400 dark:text-teal-300'
-                          : 'border-transparent text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100'
-                      }`}
-                    >
-                      <span className="inline-block w-[2.25em] indent-0 tabular-nums">
-                        {SECTIONS.get(section.id)!.number}
-                      </span>{' '}
-                      {section.title}
-                    </a>
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
+          <ContentsGroup
+            key={part.id}
+            heading={
+              <>
+                {part.title}{' '}
+                <span className="font-normal normal-case tracking-normal">· {PART_MINUTES.get(part.id)} min</span>
+              </>
+            }
+          >
+            {part.sections.map((section) => {
+              const id = sectionElementId(section.id);
+              return (
+                <ContentsLink
+                  key={section.id}
+                  sectionId={id}
+                  current={current === id}
+                  number={SECTIONS.get(section.id)!.number}
+                  numberClassName="w-[2.5em]"
+                >
+                  {section.title}
+                </ContentsLink>
+              );
+            })}
+          </ContentsGroup>
         ))}
-      </nav>
+      </ContentsList>
 
       <article ref={setArticle} className="max-w-prose text-base text-stone-600 dark:text-stone-400 md:col-start-2">
         {parts.map((part, p) => (
@@ -748,7 +735,7 @@ function HelpGuide({ showChairHelp }: { showChairHelp: boolean }) {
                 <section
                   key={section.id}
                   id={id}
-                  data-guide-section
+                  data-contents-section
                   aria-labelledby={`${id}-heading`}
                   className="mb-8 scroll-mt-6"
                 >
@@ -761,7 +748,7 @@ function HelpGuide({ showChairHelp }: { showChairHelp: boolean }) {
             })}
           </section>
         ))}
-        <div data-guide-end aria-hidden="true" />
+        <div data-contents-end aria-hidden="true" />
       </article>
     </div>
   );

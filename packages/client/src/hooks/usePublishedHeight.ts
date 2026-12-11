@@ -5,7 +5,8 @@
  * (`.tcq-toast` in index.css) read `--tcq-dock-height`, from the meeting's
  * footer (`MeetingFooter`), and `--tcq-tab-bar-height`, from the phone
  * layout's bottom tab bar (`BottomTabBar`). The contents list beside the
- * user guide (`HelpPanel`) reads the former too, to fit above the footer.
+ * user guide or the log (`ContentsList`) reads the former too, to fit above
+ * the footer.
  *
  * The height is measured, with a `ResizeObserver`, rather than fixed, as the
  * rows it stands for come and go: a poll's bar shows only while a poll runs,

@@ -19,14 +19,14 @@
  *   cooldown locks the Queue tab while its Poll Requests section shifts the
  *   layout, and the footer with it while that tab is open (on another tab,
  *   nothing shifts).
- * - The meeting's log, which the Log tab shows and the Queue tab's now card
- *   exports once the meeting has concluded. It is fetched here so that it is
- *   fetched once.
+ * - The meeting's log, which the Log tab shows, the Agenda tab links its
+ *   finished items to, and the Queue tab's now card exports once the meeting
+ *   has concluded. It is fetched here so that it is fetched once.
  * - Restore Queue: the dock's menu item opens the Queue tab, then its
  *   restore panel (see `QueuePanelHandle`).
  */
 
-import { Suspense, useCallback, useRef, useState } from 'react';
+import { Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { queueBlockReason, type QueueEntryType } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
@@ -35,6 +35,7 @@ import { useMeetingLog } from '../hooks/useMeetingLog.js';
 import { useNativeDialog } from '../hooks/useNativeDialog.js';
 import type { NextSpeaker } from '../hooks/useNextSpeaker.js';
 import { usePollRequestGuard } from '../hooks/usePollRequestGuard.js';
+import { finishedItemIds } from '../lib/logSections.js';
 import type { Tab } from '../lib/meetingTabs.js';
 import { AgendaPanel } from './AgendaPanel.js';
 import { HelpPanel } from './HelpPanel.js';
@@ -83,6 +84,7 @@ export function MeetingBody({
   // The log is fetched separately from the realtime state to keep broadcasts
   // small, and refetched whenever the server says it has grown.
   const { entries: log } = useMeetingLog(meeting?.id);
+  const loggedItemIds = useMemo(() => finishedItemIds(log), [log]);
 
   // Whether the poll setup form is open. Chairs use it to start a poll;
   // everyone else uses the same form to *request* one, so the dialog's label
@@ -133,7 +135,7 @@ export function MeetingBody({
         Scrolling either down stows the phone's tab bar (see useStowOnScroll).
       */}
       <main data-tab-scroller="" className="flex-1 overflow-y-auto min-h-0">
-        <AgendaPanel hidden={activeTab !== 'agenda'} />
+        <AgendaPanel hidden={activeTab !== 'agenda'} loggedItemIds={loggedItemIds} />
         <QueuePanel
           ref={queuePanelRef}
           hidden={activeTab !== 'queue'}

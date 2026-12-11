@@ -1,8 +1,10 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { AgendaEntry, MeetingState, User, LogEntry, TopicSpeaker } from '@tcq/shared';
-import { LogPanel } from './LogPanel.js';
-import { formatClockTime, formatDayHeading, formatFullTimestamp, formatLocalDateTime } from '../lib/timeFormat.js';
+import { LOG_CONTENTS_MEDIA_QUERY, LogPanel } from './LogPanel.js';
+import { formatClockTime, formatFullTimestamp, formatLocalDateTime, formatLongDate } from '../lib/timeFormat.js';
+import { fakeReading } from '../test/fakeReading.js';
+import { matchMediaQuery } from '../test/matchMediaQuery.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
 
@@ -53,13 +55,17 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
  */
 type LogFixture = DistributiveOmit<LogEntry, 'id'>;
 
-function renderLog(meeting: MeetingState, log: LogFixture[] = []) {
+function logPanel(meeting: MeetingState, log: LogFixture[] = []) {
   const entries = log.map((entry, i) => ({ ...entry, id: `e${i}` }) as LogEntry);
-  return render(
+  return (
     <TestMeetingProvider meeting={meeting}>
       <LogPanel log={entries} />
-    </TestMeetingProvider>,
+    </TestMeetingProvider>
   );
+}
+
+function renderLog(meeting: MeetingState, log: LogFixture[] = []) {
+  return render(logPanel(meeting, log));
 }
 
 /** An ISO timestamp `minutes` after 10:00 UTC on 1 January 2026. */
@@ -120,6 +126,10 @@ function pollRan(timestamp: string, extra?: object): LogFixture {
 
 function agendaItem(id: string, name: string): AgendaEntry {
   return { kind: 'item', id, name, presenterIds: [] };
+}
+
+function agendaSession(id: string, name: string): AgendaEntry {
+  return { kind: 'session', id, name, capacity: 60 };
 }
 
 /** Whether `a` comes before `b` in document order. */
@@ -415,35 +425,188 @@ describe('LogPanel', () => {
     expect(within(early).getByText('Early poll')).toBeTruthy();
   });
 
-  it('groups items under a heading for each day, newest first', () => {
-    // Local-time constructors keep the days apart in any time zone.
-    const day1 = new Date(2026, 0, 1, 9, 0).toISOString();
-    const day2 = new Date(2026, 0, 2, 9, 0).toISOString();
-    renderLog(makeMeeting(), [
-      started(day1, 'Day one item'),
-      finished(day2, 'Day one item', 24 * 60 * 60_000),
-      started(day2, 'Day two item'),
-    ]);
+  it("groups items under a heading for each of the agenda's sessions, newest first", () => {
+    renderLog(
+      makeMeeting({
+        agenda: [
+          agendaItem('item-a', 'Proposal A'),
+          agendaSession('am', 'Day 1 — `AM`'),
+          agendaItem('item-b', 'Proposal B'),
+          agendaSession('pm', 'Day 1 — PM'),
+          agendaItem('item-c', 'Proposal C'),
+        ],
+      }),
+      [
+        started(at(0), 'Proposal A', 'item-a'),
+        finished(at(5), 'Proposal A', 5 * 60_000),
+        started(at(5), 'Proposal B', 'item-b'),
+        finished(at(10), 'Proposal B', 5 * 60_000),
+        started(at(10), 'Proposal C', 'item-c'),
+      ],
+    );
 
-    const dayHeadings = screen.getAllByRole('heading', { level: 2 });
-    expect(dayHeadings.map((h) => h.textContent)).toEqual([
-      formatDayHeading(day2, Date.now()),
-      formatDayHeading(day1, Date.now()),
+    const headings = screen.getAllByRole('heading').map((h) => `${h.tagName} ${h.textContent}`);
+    expect(headings).toEqual([
+      'H2 Day 1 — PM',
+      'H3 Item 3·Proposal C',
+      'H2 Day 1 — AM',
+      'H3 Item 2·Proposal B',
+      'H2 Before the first session',
+      'H3 Item 1·Proposal A',
     ]);
-    expect(precedes(dayHeadings[1], itemSection(/Day one item/))).toBe(true);
-    expect(precedes(itemSection(/Day two item/), dayHeadings[1])).toBe(true);
+    // The session's name renders its inline markdown, as the Agenda tab does.
+    expect(screen.getByText('AM').tagName).toBe('CODE');
   });
 
-  it('notes when the meeting started after all its items, without the chair', () => {
+  it('heads no group when the agenda has no sessions', () => {
+    renderLog(makeMeeting({ agenda: [agendaItem('item-a', 'Proposal A')] }), [
+      started(at(0), 'Proposal A', 'item-a'),
+      finished(new Date(2026, 5, 1).toISOString(), 'Proposal A', 5 * 60_000),
+    ]);
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Export' })).toBeInTheDocument();
+  });
+
+  it('notes the time and date the meeting started after all its items, without the chair', () => {
     renderLog(makeMeeting(), [
       { type: 'meeting-started', timestamp: at(0), chairId: 'github:alice' },
       started(at(0), 'Proposal A'),
     ]);
 
     const note = screen.getByText(/Meeting started/);
-    expect(note.textContent).toBe(`Meeting started at ${formatClockTime(at(0))}`);
+    expect(note.textContent).toBe(
+      `Meeting started at ${formatClockTime(at(0))} on ${formatLongDate(at(0), Date.now())}`,
+    );
     expect(precedes(itemSection(/Proposal A/), note)).toBe(true);
     expect(screen.queryByText('Alice')).toBeNull();
+  });
+});
+
+describe('LogPanel contents list', () => {
+  let restoreMatchMedia: () => void;
+
+  beforeEach(() => {
+    restoreMatchMedia = matchMediaQuery(LOG_CONTENTS_MEDIA_QUERY, true);
+  });
+
+  afterEach(() => {
+    restoreMatchMedia();
+    vi.unstubAllGlobals();
+  });
+
+  const contents = () => screen.getByRole('navigation', { name: 'Contents' });
+
+  const meeting = makeMeeting({
+    agenda: [
+      agendaSession('am', 'Morning *session*'),
+      agendaItem('item-a', 'Proposal A'),
+      agendaSession('pm', 'Afternoon'),
+      agendaItem('item-b', 'Proposal [B](https://example.com)'),
+    ],
+    current: { agendaItemId: 'item-b', topicSpeakers: [] },
+  });
+  const log = [
+    started(at(0), 'Proposal A', 'item-a'),
+    finished(at(5), 'Proposal A', 5 * 60_000),
+    pollRan(at(6)),
+    started(at(10), 'Proposal [B](https://example.com)', 'item-b'),
+  ];
+
+  it('links to every section, newest first, under the sessions the log is headed by', () => {
+    renderLog(meeting, log);
+
+    const groups = within(contents()).getAllByRole('list');
+    expect(groups.map((group) => group.getAttribute('aria-labelledby'))).not.toContain(null);
+    expect(
+      ['Afternoon', 'Morning session'].map((name) =>
+        within(within(contents()).getByRole('list', { name }))
+          .getAllByRole('link')
+          .map((link) => link.textContent.trim()),
+      ),
+    ).toEqual([['2 Proposal B Now'], ['Between agenda items', '1 Proposal A']]);
+
+    for (const link of within(contents()).getAllByRole('link')) {
+      const target = document.getElementById(link.getAttribute('href')!.slice(1));
+      expect(target?.tagName).toBe('SECTION');
+    }
+    expect(within(contents()).getByRole('link', { name: /Proposal A/ })).toHaveAttribute('href', '#log/item-a');
+  });
+
+  it('gives the full name of an item on hover, as plain text', () => {
+    renderLog(meeting, log);
+    expect(within(contents()).getByTitle('Proposal B')).toHaveTextContent('Proposal B');
+  });
+
+  it('is a single list without headings when the agenda has no sessions', () => {
+    renderLog(makeMeeting({ agenda: [agendaItem('item-a', 'Proposal A')] }), log);
+    expect(within(contents()).getAllByRole('list')).toHaveLength(1);
+    expect(contents()).not.toHaveTextContent('session');
+  });
+
+  it('marks the section being read', () => {
+    const reading = fakeReading();
+    renderLog(meeting, log);
+    reading.top([itemSection(/Proposal A/), true]);
+
+    const marked = within(contents())
+      .getAllByRole('link')
+      .filter((link) => link.getAttribute('aria-current') === 'location');
+    expect(marked.map((link) => link.textContent)).toEqual(['1 Proposal A']);
+  });
+
+  it('is left out of a window without room for it, and of an empty log', () => {
+    const { unmount } = renderLog(meeting);
+    expect(screen.queryByRole('navigation')).toBeNull();
+    unmount();
+
+    restoreMatchMedia();
+    renderLog(meeting, log);
+    expect(screen.queryByRole('navigation')).toBeNull();
+  });
+});
+
+describe('LogPanel opened at a section', () => {
+  const meeting = makeMeeting({ agenda: [agendaItem('item-a', 'Proposal A'), agendaItem('item-b', 'Proposal B')] });
+  const log = [
+    started(at(0), 'Proposal A', 'item-a'),
+    finished(at(5), 'Proposal A', 5 * 60_000),
+    started(at(5), 'Proposal B', 'item-b'),
+  ];
+
+  let scrollIntoView: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '#log/item-a');
+    scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+  });
+
+  afterEach(() => {
+    window.history.replaceState(null, '', window.location.pathname);
+    scrollIntoView.mockRestore();
+  });
+
+  it('scrolls to the section the URL names, and focuses it', () => {
+    renderLog(meeting, log);
+    expect(scrollIntoView.mock.contexts).toEqual([itemSection(/Proposal A/)]);
+    expect(itemSection(/Proposal A/)).toHaveFocus();
+  });
+
+  it('waits for the log to arrive, then leaves the reader where they are as it grows', () => {
+    const { rerender } = renderLog(meeting);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    rerender(logPanel(meeting, log.slice(0, 2)));
+    expect(itemSection(/Proposal A/)).toHaveFocus();
+
+    rerender(logPanel(meeting, log));
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays at the top when the URL names only the tab', () => {
+    window.history.replaceState(null, '', '#log');
+    renderLog(meeting, log);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(document.body).toHaveFocus();
   });
 });
 

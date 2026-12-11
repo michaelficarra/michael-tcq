@@ -4,13 +4,16 @@
 //   - start the meeting, so the first presenter introduces the first item
 //   - call one queued topic, then a reply to it, which nests under it
 //   - run a poll, then stop it, so its results are logged under the item
-//   - advance past the item with a conclusion, leaving two topics queued
-// The second item is then running, with its presenter's introduction
-// still under way.
+//   - advance past the item with a conclusion, leaving two topics queued,
+//     and then past the second item
+// The third item is then running, with its presenter's introduction still
+// under way. It is in the agenda's second session, and the others in its
+// first, so the log has a heading for each.
 //
-// Height ~825 fits both sections, from the day heading down to the line
-// saying when the meeting started, above the footer of entry buttons and
-// chair dock that runs below every tab.
+// Width 1100 is enough for the contents list beside the minutes. Height
+// ~980 fits all 3 sections, down to the line saying when the meeting
+// started, above the footer of entry buttons and chair dock that runs below
+// every tab.
 
 import { DEFAULT_POLL_OPTIONS } from '@tcq/shared';
 import { getUrls, runScreenshot } from './lib.mjs';
@@ -29,10 +32,19 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
       duration: 30,
     },
     {
+      name: 'Decimal for Stage 2',
+      presenters: ['domenic'],
+      duration: 30,
+    },
+    {
       name: 'Pattern matching for Stage 2.7',
       presenters: ['hax'],
       duration: 45,
     },
+  ],
+  sessions: [
+    { name: 'Day 1 — Morning', capacity: 90, afterIndex: -1 },
+    { name: 'Day 1 — Afternoon', capacity: 120, afterIndex: 1 },
   ],
   start: true,
   queue: [
@@ -55,11 +67,12 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
     ],
     stop: true,
   },
-  advancePastAgendaItems: 1,
+  advancePastAgendaItems: 2,
+  conclusions: ['Iterator helpers reach Stage 4.', 'To return with a smaller API at a later meeting.'],
 });
 
 try {
-  await runScreenshot('meeting-log', { viewport: { width: 800, height: 825 } }, async ({ page, switchUser }) => {
+  await runScreenshot('meeting-log', { viewport: { width: 1100, height: 980 } }, async ({ page, switchUser }) => {
     await page.goto(`${clientUrl}/`);
     await switchUser('bakkot');
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#log`);

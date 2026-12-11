@@ -4,7 +4,8 @@
  *
  * Everyone sees the chairs, the prologue and epilogue, and a numbered list
  * of items with the current item highlighted, past items dimmed, and each
- * session's capacity bar.
+ * session's capacity bar. Items that have been discussed link to their
+ * sections of the Log tab.
  *
  * Chairs also get:
  * - an Export button beside the chairs;
@@ -67,6 +68,7 @@ import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { computeContainment, computePastSessions } from '../lib/containment.js';
 import { downloadFile } from '../lib/download.js';
 import { inputValidation } from '../lib/inputStyles.js';
+import { itemSectionId } from '../lib/logSections.js';
 import { liftedRow } from '../lib/rowStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { displayLocale } from '../lib/timeFormat.js';
@@ -101,6 +103,9 @@ const KEYBOARD_SENSOR_OPTIONS = {
 /** The run of a session with no items, shared so that its props stay equal between renders. */
 const EMPTY_RUN: AgendaItem[] = [];
 
+/** No items, for a meeting whose log has none finished. */
+const NO_ITEMS: ReadonlySet<string> = new Set();
+
 /** What a form for a new entry adds. */
 type NewEntryKind = 'item' | 'session';
 
@@ -133,7 +138,17 @@ function survivingPredecessor(previous: readonly AgendaEntry[], current: readonl
   return null;
 }
 
-export function AgendaPanel({ hidden = false }: { hidden?: boolean } = {}) {
+interface AgendaPanelProps {
+  hidden?: boolean;
+  /**
+   * The ids of the items with a finished section in the log (see
+   * `finishedItemIds`), to link to. An item above the current one may have
+   * none, as when a chair added it there after the meeting had moved on.
+   */
+  loggedItemIds?: ReadonlySet<string>;
+}
+
+export function AgendaPanel({ hidden = false, loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   const { meeting, user } = useMeetingState();
   const dispatch = useMeetingDispatch();
   const isChair = useIsChair();
@@ -401,6 +416,7 @@ export function AgendaPanel({ hidden = false }: { hidden?: boolean } = {}) {
           isCurrent={index === currentIndex}
           isIndented={containment.containedBy.has(entry.id) || overflowSessionId !== undefined}
           pastCapacity={pastCapacity}
+          linksToLog={index !== currentIndex && loggedItemIds.has(entry.id)}
           currentItemStartedAt={index === currentIndex ? meeting.current.agendaItemStartTime : undefined}
           agendaFull={agendaFull}
           onInsert={openInsertion}
@@ -593,6 +609,8 @@ interface SortableAgendaItemProps {
    * past; its duration is drawn in red.
    */
   pastCapacity: boolean;
+  /** Whether the row links to the item's section of the Log tab. */
+  linksToLog: boolean;
   /**
    * ISO timestamp at which the chair advanced onto this item, when this
    * item is the current one. Drives the live elapsed-time display.
@@ -618,6 +636,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
   isIndented,
   reorderable,
   pastCapacity,
+  linksToLog,
   currentItemStartedAt,
   agendaFull,
   onInsert,
@@ -707,13 +726,20 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
   // teal, wins over zebra striping. Dimming (reduced opacity + muted text)
   // applies to items strictly before the current one, never to the current
   // one, and only while the item is neither edited nor dragged. Dark mode dims
-  // less, as its surfaces sit closer to its text.
+  // less, as its surfaces sit closer to its text. It goes on what the row
+  // says rather than on the row, whose opacity its link and menu would share.
   const rowBackground = isCurrent
     ? 'bg-teal-100 dark:bg-teal-900/50'
     : index % 2 === 0
       ? 'bg-white dark:bg-stone-900'
       : 'bg-stone-100/50 dark:bg-stone-800/50';
   const dimClasses = isPast && !isDragging ? 'opacity-60 dark:opacity-70 text-stone-500 dark:text-stone-500' : '';
+  // The left border that marks the viewer's own items, dimmed to match.
+  const ownBorder = !isOwnItem
+    ? ''
+    : isPast && !isDragging && !editing
+      ? 'border-l-3 border-l-teal-600/60 dark:border-l-teal-500/70'
+      : 'border-l-3 border-l-teal-600 dark:border-l-teal-500';
   // Items belonging to a session run (contained or overflow) are indented
   // so the session visually "contains" them. Overflow items stay indented
   // alongside contained items; the boundary between them is signalled by
@@ -731,7 +757,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
       <li
         ref={setNodeRef}
         style={style}
-        className={`flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded ${rowBackground} ${containedClasses} ${currentMarker} ${isOwnItem ? 'border-l-3 border-l-teal-600 dark:border-l-teal-500' : ''}`}
+        className={`flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded ${rowBackground} ${containedClasses} ${currentMarker} ${ownBorder}`}
       >
         {dragHandle}
         <span className="text-lg font-semibold text-stone-600 dark:text-stone-300 tabular-nums min-w-[1.5rem] text-right select-none">
@@ -799,64 +825,83 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
       style={style}
       className={`tcq-row flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded ${
         isDragging ? `relative z-10 bg-white dark:bg-stone-800 ${liftedRow}` : rowBackground
-      } ${dimClasses} ${containedClasses} ${currentMarker} ${isOwnItem ? 'border-l-3 border-l-teal-600 dark:border-l-teal-500' : ''}`}
+      } ${containedClasses} ${currentMarker} ${ownBorder}`}
     >
-      {dragHandle}
+      <div className={`flex min-w-0 flex-1 items-center gap-3 ${dimClasses}`}>
+        {dragHandle}
 
-      {/* Item number */}
-      <span className="text-lg font-semibold text-stone-600 dark:text-stone-300 tabular-nums min-w-[1.5rem] text-right select-none">
-        {displayNumber}
-      </span>
+        {/* Item number */}
+        <span className="text-lg font-semibold text-stone-600 dark:text-stone-300 tabular-nums min-w-[1.5rem] text-right select-none">
+          {displayNumber}
+        </span>
 
-      <div className="flex-1 min-w-0">
-        {isCurrent && <NowChip className="mr-2 align-middle" />}
+        <div className="flex-1 min-w-0">
+          {isCurrent && <NowChip className="mr-2 align-middle" />}
 
-        {/* Item name — the current row uses bolder, higher-contrast text
-            so the actively-discussed item reads as emphatic. */}
-        <InlineMarkdown
-          className={`${isCurrent ? 'font-semibold text-stone-900 dark:text-stone-50' : 'font-medium text-stone-800 dark:text-stone-200'} align-middle`}
-        >
-          {item.name}
-        </InlineMarkdown>
+          {/* Item name — the current row uses bolder, higher-contrast text
+              so the actively-discussed item reads as emphatic. */}
+          <InlineMarkdown
+            className={`${isCurrent ? 'font-semibold text-stone-900 dark:text-stone-50' : 'font-medium text-stone-800 dark:text-stone-200'} align-middle`}
+          >
+            {item.name}
+          </InlineMarkdown>
 
-        {/* The item's duration, its presenters, and the time elapsed, on a
-            line of their own beneath the name, within which they wrap. The
-            duration leads, so that the durations of successive rows line up
-            for comparison. */}
-        {(estimateMs !== undefined || item.presenterIds.length > 0 || elapsedSince !== undefined) && (
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
-            {estimateMs !== undefined && (
-              <DurationPill durationMs={estimateMs} isPast={isPast} isCurrent={isCurrent} pastCapacity={pastCapacity} />
-            )}
+          {/* The item's duration, its presenters, and the time elapsed, on a
+              line of their own beneath the name, within which they wrap. The
+              duration leads, so that the durations of successive rows line up
+              for comparison. */}
+          {(estimateMs !== undefined || item.presenterIds.length > 0 || elapsedSince !== undefined) && (
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+              {estimateMs !== undefined && (
+                <DurationPill
+                  durationMs={estimateMs}
+                  isPast={isPast}
+                  isCurrent={isCurrent}
+                  pastCapacity={pastCapacity}
+                />
+              )}
 
-            {/* Presenter badges — one per presenter. Stone-500 falls short
-                of 4.5:1 on the current row's teal, so they take the item
-                number's stone-600 there. */}
-            {item.presenterIds.map((pid) => (
-              <UserBadge
-                key={pid}
-                user={meeting?.users[pid]}
-                size={16}
-                className={`text-sm ${isCurrent ? 'text-stone-600' : 'text-stone-500'} dark:text-stone-400`}
-              />
-            ))}
+              {/* Presenter badges — one per presenter. Stone-500 falls short
+                  of 4.5:1 on the current row's teal, so they take the item
+                  number's stone-600 there. */}
+              {item.presenterIds.map((pid) => (
+                <UserBadge
+                  key={pid}
+                  user={meeting?.users[pid]}
+                  size={16}
+                  className={`text-sm ${isCurrent ? 'text-stone-600' : 'text-stone-500'} dark:text-stone-400`}
+                />
+              ))}
 
-            {/* Live elapsed readout for the current row only. Mounted
-                conditionally so non-current rows don't subscribe to the
-                1-second clock. */}
-            {elapsedSince !== undefined && <CurrentItemElapsed startedAt={elapsedSince} />}
-          </div>
-        )}
+              {/* Live elapsed readout for the current row only. Mounted
+                  conditionally so non-current rows don't subscribe to the
+                  1-second clock. */}
+              {elapsedSince !== undefined && <CurrentItemElapsed startedAt={elapsedSince} />}
+            </div>
+          )}
 
-        {/* Conclusion — only shown for past items that have one. Authored
-            by the chair via the next-agenda confirmation dialog. */}
-        {isPast && item.conclusion && (
-          <div className="text-sm text-stone-600 dark:text-stone-400 mt-0.5">
-            <span className="text-xs text-stone-600 dark:text-stone-300 mr-1">Conclusion:</span>
-            <InlineMarkdown>{item.conclusion}</InlineMarkdown>
-          </div>
-        )}
+          {/* Conclusion — only shown for past items that have one. Authored
+              by the chair via the next-agenda confirmation dialog. */}
+          {isPast && item.conclusion && (
+            <div className="text-sm text-stone-600 dark:text-stone-400 mt-0.5">
+              <span className="text-xs text-stone-600 dark:text-stone-300 mr-1">Conclusion:</span>
+              <InlineMarkdown>{item.conclusion}</InlineMarkdown>
+            </div>
+          )}
+        </div>
       </div>
+
+      {/* Level with the item's name, however many lines the row takes. */}
+      {linksToLog && (
+        <a
+          href={`#${itemSectionId(item.id)}`}
+          aria-label={`Log of ${plainName}`}
+          className="presentation-hidden mt-0.5 shrink-0 self-start text-sm/6 font-medium text-teal-700 transition-colors
+                     hover:text-teal-800 dark:text-teal-400 dark:hover:text-teal-300"
+        >
+          Log →
+        </a>
+      )}
 
       {/* Delete is left out for the current agenda item: discussion is in
           progress, and the chair must advance off it (Next Agenda Item)

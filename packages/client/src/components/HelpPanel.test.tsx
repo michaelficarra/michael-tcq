@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import sizes from '../assets/help/sizes.json';
+import { fakeReading } from '../test/fakeReading.js';
 import { HelpPanel } from './HelpPanel.js';
 
 /** The guide's contents list. */
@@ -113,101 +114,28 @@ describe('HelpPanel', () => {
     expect(scrollIntoView.mock.contexts).toContain(section('polls'));
   });
 
-  describe('the section in view', () => {
-    interface FakeObserver {
-      callback: IntersectionObserverCallback;
-      options: IntersectionObserverInit | undefined;
-      targets: Element[];
-    }
+  it('marks the section being read in the contents list', () => {
+    const reading = fakeReading();
+    render(<HelpPanel showChairHelp={false} />);
+    expect(reading.sections()).toEqual(
+      screen.getAllByRole('heading', { level: 4 }).map((heading) => heading.closest('section')),
+    );
 
-    let observers: FakeObserver[];
+    reading.top([section('agenda'), true]);
+    const marked = within(contents())
+      .getAllByRole('link')
+      .filter((link) => link.getAttribute('aria-current') === 'location');
+    expect(marked.map((link) => link.textContent)).toEqual(['1.3 Reading the Agenda']);
+  });
 
-    beforeEach(() => {
-      observers = [];
-      vi.stubGlobal(
-        'IntersectionObserver',
-        class {
-          record: FakeObserver;
-          constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
-            this.record = { callback, options, targets: [] };
-            observers.push(this.record);
-          }
-          observe(target: Element) {
-            this.record.targets.push(target);
-          }
-          disconnect() {}
-        },
-      );
-    });
-
-    /** The observer watching for sections along the top of the screen. */
-    function bandObserver(): FakeObserver {
-      return observers.findLast((observer) => observer.options?.rootMargin !== undefined)!;
-    }
-
-    /** The observer watching for the end of the guide. */
-    function endObserver(): FakeObserver {
-      return observers.findLast((observer) => observer.options?.rootMargin === undefined)!;
-    }
-
-    /** Tell an observer which of its targets now intersect its root. */
-    function report(observer: FakeObserver, changes: [Element, boolean][]) {
-      act(() => {
-        observer.callback(
-          changes.map(([target, isIntersecting]) => ({ target, isIntersecting }) as IntersectionObserverEntry),
-          {} as IntersectionObserver,
-        );
-      });
-    }
-
-    /** The contents links marked as the section in view. */
-    function current(): (string | null)[] {
-      return within(contents())
-        .getAllByRole('link')
-        .filter((link) => link.getAttribute('aria-current') === 'location')
-        .map((link) => link.textContent);
-    }
-
-    it('watches every section within the top of the screen', () => {
-      render(<HelpPanel showChairHelp={false} />);
-      expect(bandObserver().options?.rootMargin).toBe('0px 0px -70% 0px');
-      expect(bandObserver().targets).toEqual(
-        screen.getAllByRole('heading', { level: 4 }).map((h) => h.closest('section')),
-      );
-    });
-
-    it('marks nothing before a section reaches the top of the screen', () => {
-      render(<HelpPanel showChairHelp={false} />);
-      expect(current()).toEqual([]);
-    });
-
-    it('marks the first section within the top of the screen', () => {
-      render(<HelpPanel showChairHelp={false} />);
-      report(bandObserver(), [
-        [section('agenda'), true],
-        [section('now'), true],
-      ]);
-      expect(current()).toEqual(['1.3 Reading the Agenda']);
-
-      report(bandObserver(), [[section('agenda'), false]]);
-      expect(current()).toEqual(["1.4 What's Happening Now"]);
-    });
-
-    it('keeps the last section marked while none is within the top of the screen', () => {
-      render(<HelpPanel showChairHelp={false} />);
-      report(bandObserver(), [[section('agenda'), true]]);
-      report(bandObserver(), [[section('agenda'), false]]);
-      expect(current()).toEqual(['1.3 Reading the Agenda']);
-    });
-
-    it('marks the last section once the end of the guide shows', () => {
-      render(<HelpPanel showChairHelp />);
-      report(bandObserver(), [[section('running'), true]]);
-      report(endObserver(), [[endObserver().targets[0], true]]);
-      expect(current()).toEqual(['2.7 How Long Meetings Are Kept']);
-
-      report(endObserver(), [[endObserver().targets[0], false]]);
-      expect(current()).toEqual(['2.4 Running the Meeting']);
-    });
+  it('marks its last section once the end of the guide shows', () => {
+    const reading = fakeReading();
+    render(<HelpPanel showChairHelp />);
+    reading.top([section('running'), true]);
+    reading.end(true);
+    expect(within(contents()).getByRole('link', { name: '2.7 How Long Meetings Are Kept' })).toHaveAttribute(
+      'aria-current',
+      'location',
+    );
   });
 });

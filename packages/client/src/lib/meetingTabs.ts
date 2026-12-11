@@ -17,8 +17,9 @@ export const TAB_LABELS: Record<Tab, string> = { agenda: 'Agenda', queue: 'Queue
 /**
  * The tab a URL fragment names, with or without its `#`: all of it up to any
  * `/`, after which a fragment names a place within the tab, as `#help/now`
- * names a section of the Help tab's guide. Both the meeting page and the home
- * page read their tab this way. The result may name no tab at all.
+ * names a section of the Help tab's guide and `#log/<agenda item id>` an
+ * item's section of the Log. Both the meeting page and the home page read
+ * their tab this way. The result may name no tab at all.
  */
 export function tabOfFragment(fragment: string): string {
   return fragment.replace(/^#/, '').split('/', 1)[0];
