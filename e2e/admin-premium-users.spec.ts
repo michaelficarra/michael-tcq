@@ -8,7 +8,16 @@
  */
 
 import { test, expect, type Page } from './fixtures.js';
-import { createMeeting, openSecondContext, switchUser, waitForHomePage } from './helpers.js';
+import {
+  addQueueEntry,
+  createMeeting,
+  createStartedMeeting,
+  freshUsername,
+  goToQueueTab,
+  openSecondContext,
+  switchUser,
+  waitForHomePage,
+} from './helpers.js';
 
 /**
  * Commit a username via the Premium Users combobox and wait for the
@@ -157,6 +166,32 @@ test.describe('Premium Users admin panel', () => {
       // Remove again — badge should disappear via the same path.
       await removePremiumUser(page, otherUser);
       await expect(otherAgendaPanel.getByTitle('TCQ Premium™')).toHaveCount(0, { timeout: 15_000 });
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('what moves for a premium user stays still for somebody who prefers reduced motion', async ({
+    browser,
+    page,
+  }) => {
+    const username = freshUsername();
+    const meetingId = await createStartedMeeting(page);
+    const { context, page: premium } = await openSecondContext(browser, meetingId, { asUser: username });
+    try {
+      await goToQueueTab(premium);
+      await addQueueEntry(premium, 'New Topic', 'Shiny');
+      await waitForHomePage(page);
+      await page.getByRole('tab', { name: 'Admin' }).click();
+      await addPremiumUser(page, username);
+
+      const entry = premium.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+      const animations = () => entry.evaluate((row) => row.getAnimations({ subtree: true }).length);
+      await expect.poll(animations).toBeGreaterThan(0);
+      await premium.emulateMedia({ reducedMotion: 'reduce' });
+      await expect.poll(animations).toBe(0);
+
+      await removePremiumUser(page, username);
     } finally {
       await context.close();
     }

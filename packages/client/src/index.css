@@ -432,8 +432,8 @@ emoji-picker.light {
  * premium user's display name in <UserBadge>. The image pulses subtly
  * in a lub-dub heartbeat rhythm: two quick beats followed by a longer
  * rest. transform-origin keeps the scale centred so the badge doesn't
- * drift sideways as it pulses. Disabled for users who prefer reduced
- * motion — the badge still appears, just static.
+ * drift sideways as it pulses. This and the glow above are disabled for
+ * users who prefer reduced motion — both still appear, just static.
  */
 .premium-badge {
   transform-origin: center;
@@ -458,7 +458,8 @@ emoji-picker.light {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .premium-badge {
+  .premium-badge,
+  .premium-border > div::after {
     animation: none;
   }
 }
