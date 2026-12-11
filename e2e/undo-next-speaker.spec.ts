@@ -117,6 +117,8 @@ test.describe('Undoing Next Speaker', () => {
   });
 
   test('the toast waits while the pointer is on it, and otherwise goes by itself', async ({ page }) => {
+    // Before the toast appears, so that its timer is one that the test controls.
+    await page.clock.install();
     await setUpDiscussion(page);
     const toast = undoToast(page);
     await toast.hover();
