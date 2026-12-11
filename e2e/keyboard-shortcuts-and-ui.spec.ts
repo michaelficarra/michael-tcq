@@ -570,46 +570,22 @@ test.describe('Real-Time Updates', () => {
 });
 
 test.describe('User Identity Display', () => {
-  test('user names are shown with avatars in the meeting', async ({ page }) => {
+  test("a person's avatar is shown beside their name, or a stand-in if it doesn't load", async ({ page }) => {
+    // Only 1 of the 2 presenters has an avatar to load.
+    await page.route('https://github.com/admin.png*', (route) =>
+      route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"/>' }),
+    );
     await createMeeting(page);
     await goToAgendaTab(page);
-    await addAgendaItem(page, 'Avatar Test Item', 'admin');
+    await addAgendaItem(page, 'Avatar Test Item', ['admin', 'otheruser']);
     await startMeeting(page);
 
-    // The queue panel should show the current agenda item owner with an avatar
-    const queuePanel = page.getByRole('tabpanel', { name: 'Queue' });
-    await expect(queuePanel.locator('img').first()).toBeVisible();
-  });
-
-  test('avatars that fail to load show a fallback', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Fallback Test', 'admin');
-    await startMeeting(page);
-
-    // Avatar images should be present in the queue panel
-    const queuePanel = page.getByRole('tabpanel', { name: 'Queue' });
-    const firstAvatar = queuePanel.locator('img').first();
-    await expect(firstAvatar).toBeVisible();
-
-    // Trigger the error handler by setting an invalid src
-    await firstAvatar.evaluate((img: HTMLImageElement) => {
-      img.onerror?.(new Event('error'));
-    });
-
-    // After the error, the image src should be replaced with a data URI fallback
-    await expect(firstAvatar).toHaveAttribute('src', /^data:image\/svg\+xml/);
-  });
-
-  test('user badge shows name alongside the avatar', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Badge Name Test', 'admin');
-    await startMeeting(page);
-
-    // The "admin" user name should be visible alongside an avatar
-    const queuePanel = page.getByRole('tabpanel', { name: 'Queue' });
-    await expect(queuePanel.getByText('admin').first()).toBeVisible();
-    await expect(queuePanel.locator('img').first()).toBeVisible();
+    const item = queueSection(page, 'Agenda Item');
+    await expect(item).toContainText('Admin');
+    await expect(item).toContainText('otheruser');
+    const avatars = item.locator('img');
+    await expect(avatars).toHaveCount(2);
+    await expect(avatars.nth(0)).toHaveAttribute('src', /^https:\/\/github\.com\/admin\.png/);
+    await expect(avatars.nth(1)).toHaveAttribute('src', /^data:image\/svg\+xml/);
   });
 });
