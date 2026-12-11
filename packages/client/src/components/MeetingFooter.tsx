@@ -36,16 +36,17 @@
  * Restore Queue open what MeetingBody and the Queue tab own.
  */
 
-import { useCallback, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { AgendaItem, QueueEntryType } from '@tcq/shared';
 import { isAgendaItem } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
-import { useAdvanceAction } from '../hooks/useAdvanceAction.js';
 import type { NextSpeaker } from '../hooks/useNextSpeaker.js';
+import { useAgendaStepHold } from '../hooks/useAdvanceAction.js';
 import { useInteractionLock } from '../hooks/useInteractionLock.js';
 import { useNativeDialog } from '../hooks/useNativeDialog.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { usePublishedHeight } from '../hooks/usePublishedHeight.js';
+import { useSubmission } from '../hooks/useSubmission.js';
 import { queueAsText } from '../lib/queueText.js';
 import { AdvanceAgendaConfirm } from './AdvanceAgendaConfirm.js';
 import { ChairDock } from './ChairDock.js';
@@ -89,14 +90,12 @@ export function MeetingFooter({
   const lockProps = useInteractionLock(locked);
 
   // The button that opens the advance dialog is held for a moment whenever a
-  // different entry comes to the front of the queue, so that a press already
-  // on its way doesn't set about ending the item before the chair has seen
-  // who it is (see useAdvanceAction). The dialog itself isn't held: it shows
-  // the queue as it stands.
-  const { fire: handleNextAgendaItem, disabled: agendaStepDisabled } = useAdvanceAction('meeting:nextAgendaItem');
+  // different entry comes to the front of the queue (see useAgendaStepHold).
+  const agendaStepDisabled = useAgendaStepHold();
 
   // Whether the "advance agenda item" confirmation modal is open
   const [showAdvanceConfirm, setShowAdvanceConfirm] = useState(false);
+  const { submit: submitAdvance, error: advanceError } = useSubmission({ open: showAdvanceConfirm, inDialog: true });
 
   // The items the advance dialog names: the current item, which confirming
   // finishes, and the one confirming makes current, if any. Captured as the
@@ -117,19 +116,20 @@ export function MeetingFooter({
     setShowAdvanceConfirm(false),
   );
 
-  // Commit the conclusion-dialog draft and advance to the next agenda item,
-  // or conclude the meeting on the last. Shared between the dialog's confirm
-  // button and the Ctrl/Cmd+Enter shortcut in its textarea so both paths
-  // emit identically.
-  const confirmAdvance = useCallback(() => {
-    // Capture the draft before resetting state. The server trims and
-    // treats blank as "clear conclusion".
-    const conclusion = conclusionDraft;
-    setShowAdvanceConfirm(false);
-    handleNextAgendaItem({ conclusion });
-  }, [conclusionDraft, handleNextAgendaItem]);
-
   if (!meeting) return null;
+
+  /**
+   * Start the meeting, or advance it past the current agenda item, recording
+   * the item's `conclusion`, which the server trims and, if blank, clears.
+   * The current item goes along as a precondition, so that the server refuses
+   * the step if another chair has taken it first.
+   */
+  const advanceAgenda = (conclusion?: string) =>
+    submitAdvance(
+      'meeting:nextAgendaItem',
+      { currentAgendaItemId: meeting.current.agendaItemId ?? null, conclusion },
+      () => setShowAdvanceConfirm(false),
+    );
 
   // Derive the current agenda item from the ID reference
   const currentAgendaItem = meeting.agenda.find(
@@ -182,11 +182,7 @@ export function MeetingFooter({
     // Starting needs at least one actual item (sessions don't count). It is
     // the one thing to do before the meeting starts, so it takes the
     // primary style.
-    chairAdvance = {
-      label: 'Start Meeting',
-      primary: true,
-      onClick: () => handleNextAgendaItem(),
-    };
+    chairAdvance = { label: 'Start Meeting', primary: true, onClick: () => advanceAgenda() };
   }
 
   return (
@@ -231,7 +227,8 @@ export function MeetingFooter({
             starting={advanceItems.starting}
             conclusion={conclusionDraft}
             onConclusionChange={setConclusionDraft}
-            onConfirm={confirmAdvance}
+            onConfirm={() => advanceAgenda(conclusionDraft)}
+            error={advanceError}
             onCancel={() => setShowAdvanceConfirm(false)}
             queueCount={meeting.queue.orderedIds.filter((id) => meeting.queue.entries[id]).length}
             getQueueText={getQueueText}

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { MeetingState, User } from '@tcq/shared';
 import { AgendaForm } from './AgendaForm.js';
+import { answeringSocket } from '../test/mockSocket.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 
@@ -64,7 +65,7 @@ describe('AgendaForm', () => {
 
   it('places the new item after the entry it was opened after, or first', () => {
     const emit = vi.fn();
-    const mockSocket = { emit } as unknown as TypedSocket;
+    const mockSocket = answeringSocket(emit);
 
     for (const afterId of ['entry-1', null]) {
       const { unmount } = renderForm(
@@ -82,7 +83,7 @@ describe('AgendaForm', () => {
 
   it('leaves afterId out when appending', () => {
     const emit = vi.fn();
-    renderForm({ emit } as unknown as TypedSocket);
+    renderForm(answeringSocket(emit));
 
     fireEvent.change(screen.getByLabelText('Agenda Item Name'), { target: { value: 'Appended' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
@@ -129,7 +130,7 @@ describe('AgendaForm', () => {
 
   it('emits agenda:add with correct payload on submit', () => {
     const emit = vi.fn();
-    const mockSocket = { emit } as unknown as TypedSocket;
+    const mockSocket = answeringSocket(emit);
     const onSubmit = vi.fn();
 
     renderForm(mockSocket, () => {}, onSubmit);
@@ -166,7 +167,7 @@ describe('AgendaForm', () => {
   // when each token is committed (Enter or comma).
   it('strips a leading @ and surrounding whitespace from each entered presenter', () => {
     const emit = vi.fn();
-    const mockSocket = { emit } as unknown as TypedSocket;
+    const mockSocket = answeringSocket(emit);
 
     renderForm(mockSocket);
 
@@ -191,7 +192,7 @@ describe('AgendaForm', () => {
 
   it('omits duration when the estimate field is empty', () => {
     const emit = vi.fn();
-    const mockSocket = { emit } as unknown as TypedSocket;
+    const mockSocket = answeringSocket(emit);
 
     renderForm(mockSocket);
 
@@ -216,7 +217,7 @@ describe('AgendaForm', () => {
     // Presenters are optional — a chair can create an agenda item without
     // committing anyone to introduce it; the floor stays open on advance.
     const emit = vi.fn();
-    const mockSocket = { emit } as unknown as TypedSocket;
+    const mockSocket = answeringSocket(emit);
     const onSubmit = vi.fn();
 
     renderForm(mockSocket, () => {}, onSubmit);

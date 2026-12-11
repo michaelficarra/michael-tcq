@@ -12,6 +12,7 @@
  * package, where a real Socket.IO server is available.
  */
 
+import type { AdvanceResponse } from '@tcq/shared';
 import type { TypedSocket } from '../contexts/SocketContext.js';
 
 /**
@@ -137,4 +138,31 @@ export function createMockSocket(): MockSocketHarness {
   };
 
   return harness;
+}
+
+/** The server's answer to a message sent by `useSubmission`, or an error if none came. */
+export type Answer = (error: Error | null, response?: AdvanceResponse) => void;
+
+/**
+ * A socket for component tests. Whatever is emitted goes to `emit`, less the
+ * ack of a message sent by `useSubmission`, which goes to `onSubmission`
+ * for the test to answer. By default the server accepts each at once. Events
+ * subscribed to are never delivered.
+ */
+export function answeringSocket(
+  emit: (...args: never[]) => unknown,
+  onSubmission: (answer: Answer) => void = (answer) => answer(null, { ok: true }),
+): TypedSocket {
+  const send = emit as (...args: unknown[]) => unknown;
+  return {
+    emit,
+    on: () => {},
+    off: () => {},
+    timeout: () => ({
+      emit(event: string, payload: unknown, answer: Answer) {
+        send(event, payload);
+        onSubmission(answer);
+      },
+    }),
+  } as unknown as TypedSocket;
 }

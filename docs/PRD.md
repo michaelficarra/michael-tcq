@@ -934,6 +934,7 @@ If the deployed server version changes while a participant is in a meeting — f
 - A link to a non-existent meeting shows a page for correcting it (see **Meetings → Joining a Meeting**).
 - Any other error that keeps a meeting from loading (e.g. having too many connections open; see **Limits**) is shown as a full-page error, giving the reason, with a link back to the home page.
 - Non-fatal errors (e.g. "Only chairs can...", "The queue is closed") are shown as transient, dismissible toasts (see **Toasts**).
+- A form that sends something the user typed (a new or edited agenda item, session, or queue entry, the prologue or epilogue, a conclusion, a poll or poll request, the meeting's title, or a queue to restore) stays open, with everything in it, until the server accepts it, and submitting it again meanwhile does nothing. If the server refuses it, the user can correct it and send it again. The reason is shown as a toast, or, for a form in a dialog, above the dialog's buttons, where it stays until the form is sent again. If no answer comes, because the connection was lost or 30 seconds have passed, the form stays open in the same way, with a message asking the user to check whether it was saved before trying again.
 
 ## Persistence
 
@@ -949,15 +950,15 @@ TCQ is a free service on a single small server, so it bounds what any single per
 
 Each signed-in user may perform these actions at most so often, counted over a rolling window. Admins are exempt from all of them.
 
-| Action                                                              | Limit              | When exceeded                                                         |
-| ------------------------------------------------------------------- | ------------------ | --------------------------------------------------------------------- |
-| Creating a meeting                                                  | 5 per 24 hours     | A toast saying how long until another can be created                  |
-| Importing an agenda (URL and file imports share a single allowance) | 15 per 24 hours    | The import's inline error, saying how long until the next import      |
-| Username autocomplete searches                                      | 50 per minute      | No suggestions appear until the minute has passed                     |
-| Actions in a meeting (adding, editing, reacting, and so on)         | 40 per 10 seconds  | The action is dropped; a single toast per burst says how long to wait |
-| Looking people up by username or account                            | 250 per hour       | The name is recorded as typed, as for someone without an account      |
-| Starting a sign-in, per network address                             | 100 per 15 minutes | A plain-text page saying how long to wait                             |
-| Opening a meeting's link while signed out, per network address      | 300 per 15 minutes | The login page doesn't name the meeting, but signing in still works   |
+| Action                                                              | Limit              | When exceeded                                                                                |
+| ------------------------------------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------- |
+| Creating a meeting                                                  | 5 per 24 hours     | A toast saying how long until another can be created                                         |
+| Importing an agenda (URL and file imports share a single allowance) | 15 per 24 hours    | The import's inline error, saying how long until the next import                             |
+| Username autocomplete searches                                      | 50 per minute      | No suggestions appear until the minute has passed                                            |
+| Actions in a meeting (adding, editing, reacting, and so on)         | 40 per 10 seconds  | The action is dropped; a single toast per burst, or each refused form, says how long to wait |
+| Looking people up by username or account                            | 250 per hour       | The name is recorded as typed, as for someone without an account                             |
+| Starting a sign-in, per network address                             | 100 per 15 minutes | A plain-text page saying how long to wait                                                    |
+| Opening a meeting's link while signed out, per network address      | 300 per 15 minutes | The login page doesn't name the meeting, but signing in still works                          |
 
 A user may also have at most 20 connections to the server open at once, across all their tabs, windows, and devices; a further connection shows an error asking them to close some. Admins are exempt.
 
@@ -993,6 +994,6 @@ These apply to everyone, admins included:
 - **Log:** at most 15,000 entries. Later events are not logged.
 - **Remaining queue:** the queue recorded in the log when the agenda advances lists at most 100 entries, followed by a line saying how many more there were.
 - **+1s:** at most 1,000 at a time, counted across the queue and the speakers of the topic under discussion. Once a meeting holds that many, the 👍 buttons for giving one are disabled; withdrawing one still works.
-- **Size:** once a meeting holds about 800 KB of content, actions that add content — renaming the meeting, adding or editing agenda items, sessions, queue entries, polls, the prologue or epilogue, giving a +1, and recording a conclusion — are refused with a toast asking the chair to delete content to make room. Deleting, reordering, advancing (without a conclusion), withdrawing a +1, and reacting to polls keep working, so the meeting can always continue and be cleaned up.
+- **Size:** once a meeting holds about 800 KB of content, actions that add content — renaming the meeting, adding or editing agenda items, sessions, queue entries, polls, the prologue or epilogue, giving a +1, and recording a conclusion — are refused with a message asking the chair to delete content to make room. Deleting, reordering, advancing (without a conclusion), withdrawing a +1, and reacting to polls keep working, so the meeting can always continue and be cleaned up.
 
-A refused action shows its reason as a toast, or, for agenda imports, as the import's inline error.
+A refused action shows its reason as a toast, or, for agenda imports, as the import's inline error. A refused form keeps what was typed in it, and one in a dialog shows the reason there (see **Error Handling**).

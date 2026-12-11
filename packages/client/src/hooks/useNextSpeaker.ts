@@ -75,7 +75,7 @@ export function useNextSpeaker(): NextSpeaker {
     });
   }, []);
 
-  const { fire, disabled: coolingDown } = useAdvanceAction('queue:next', handleAccepted);
+  const { fire, disabled: coolingDown } = useAdvanceAction(handleAccepted);
   // While the presenters have the floor and nobody is queued, there is nobody
   // to call, and ending the presenters' turn would leave them the floor.
   const nothingToDo = meeting !== null && nextSpeakerOutcome(meeting).kind === 'none';

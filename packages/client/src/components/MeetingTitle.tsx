@@ -9,13 +9,11 @@
 
 import { useState } from 'react';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
-import { useSocket } from '../contexts/SocketContext.js';
 import { RenameMeetingDialog } from './RenameMeetingDialog.js';
 
 export function MeetingTitle() {
   const { meeting } = useMeetingState();
   const isChair = useIsChair();
-  const socket = useSocket();
   const [renaming, setRenaming] = useState(false);
 
   // A chair who loses chair status mid-rename can no longer save, so the
@@ -62,7 +60,6 @@ export function MeetingTitle() {
         open={renaming}
         meetingId={meeting.id}
         currentTitle={title}
-        onSave={(next) => socket?.emit('meeting:setTitle', { title: next })}
         onClose={() => setRenaming(false)}
       />
     </>

@@ -193,16 +193,16 @@ export async function openMeetingSocket(serverUrl, meetingId, username) {
   }
 
   async function emitWithAckAndWait(event, payload, deltaEvent) {
-    const ackPromise = new Promise((resolve) => {
-      socket.emit(event, payload, (response) => resolve(response));
-    });
     // Both the ack and the broadcast delta arrive on success; only the
-    // ack arrives on a rejection. Race the ack against the delta and
-    // surface the ack's reason if it failed.
-    const [ack] = await Promise.all([ackPromise, waitFor(deltaEvent)]);
-    if (!ack?.ok) {
-      throw new Error(`${event} rejected: ${ack?.reason ?? 'unknown'}`);
-    }
+    // ack arrives on a rejection, so it fails the call at once with the
+    // ack's reason rather than leave it waiting for the delta.
+    const accepted = new Promise((resolve, reject) => {
+      socket.emit(event, payload, (response) => {
+        if (response.ok) resolve();
+        else reject(new Error(`${event} rejected: ${response.error ?? 'unknown'}`));
+      });
+    });
+    await Promise.all([accepted, waitFor(deltaEvent)]);
     return state;
   }
 

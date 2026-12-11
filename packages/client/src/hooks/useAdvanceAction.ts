@@ -1,19 +1,19 @@
 /**
- * Hook that provides advancement actions (Next Speaker, Next Agenda Item).
- *
- * Emits the appropriate payload based on the event type. If the server
- * rejects (e.g. because another chair already advanced), the client will
- * receive an updated state broadcast and the user can click again.
+ * Hooks for the chair's advancing controls. `useAdvanceAction` provides the
+ * Next Speaker action. If the server rejects it (e.g. because another chair
+ * already advanced), the client will receive an updated state broadcast and
+ * the user can click again. `useAgendaStepHold` says when to hold the button
+ * that opens the agenda step's dialog.
  *
  * Includes two layers of protection against advancing past someone unseen:
  * - **Debounce** (DEBOUNCE_MS ms): rapid repeated Next Speaker calls are
  *   ignored.
- * - **Cooldown** (COOLDOWN_MS ms): the action is disabled for a moment after
+ * - **Cooldown** (COOLDOWN_MS ms): a control is disabled for a moment after
  *   the floor changes in a way the chair may not have seen yet, so that a
- *   press already on its way can't act on it. See the detection effect below
- *   for which changes count for which action. For Next Agenda Item, the
- *   cooldown holds the button that opens its confirmation dialog, not the
- *   dialog's own confirmation.
+ *   press already on its way can't act on it. See `useCooldown` for which
+ *   changes count for which control. For the agenda step, the cooldown holds
+ *   the button that opens its confirmation dialog, not the dialog's own
+ *   confirmation.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -22,48 +22,22 @@ import { userKey } from '@tcq/shared';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 
-type AdvanceEvent = 'queue:next' | 'meeting:nextAgendaItem';
-
 export const DEBOUNCE_MS = 400;
 const COOLDOWN_MS = 2000;
 
-/**
- * Optional extras the caller can attach to a `meeting:nextAgendaItem` fire.
- * Only `conclusion` is supported today; ignored for `queue:next`.
- */
-export interface AdvanceExtras {
-  /** Conclusion text for the outgoing agenda item (next-agenda only). */
-  conclusion?: string;
-}
+/** A chair control that a cooldown holds, each after its own changes to the floor. */
+type HeldControl = 'next-speaker' | 'agenda-step';
 
 /**
- * Returns a `fire` function that emits an advancement event with the current
- * meeting state as a precondition payload, and a `disabled` flag that is
- * `true` while the debounce or cooldown period is active. For
- * `meeting:nextAgendaItem`, `fire` accepts optional extras (e.g. the
- * chair-authored conclusion) which are forwarded into the emit payload, and
- * isn't held by the cooldown: it confirms a dialog that shows the queue as it
- * stands, and `disabled` is for the button that opens that dialog.
- *
- * `onAccepted` is called once the server accepts an advancement fired here,
- * with its response and the meeting as it was when fired. The change itself
- * arrives as a broadcast, which React may not have rendered yet.
+ * Watch the floor for the changes that should hold `control`, and return when
+ * its cooldown ends, in epoch ms, or 0 while there is none.
  */
-export function useAdvanceAction(
-  event: AdvanceEvent,
-  onAccepted?: (response: AdvanceResponse, before: MeetingState) => void,
-): { fire: (extras?: AdvanceExtras) => void; disabled: boolean } {
-  const socket = useSocket();
+function useCooldown(control: HeldControl): number {
   const { meeting, user } = useMeetingState();
 
-  const lastFireRef = useRef<number>(0);
-
-  // Epoch-ms deadline until which the action is in cooldown; 0 means no
+  // Epoch-ms deadline until which the control is in cooldown; 0 means no
   // cooldown is active. Held in state so the UI re-renders on both edges.
   const [cooldownUntil, setCooldownUntil] = useState(0);
-
-  const [debounceActive, setDebounceActive] = useState(false);
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // Track previous values so we can detect changes between renders.
   // `undefined` means we haven't seen any state yet (initial render).
@@ -84,13 +58,13 @@ export function useAdvanceAction(
   const queueHeadId = meeting?.queue.orderedIds[0] ?? null;
   const lastAdvancementBy = meeting?.operational.lastAdvancementBy;
 
-  // Detect, from incoming server state, the changes that should pause the
-  // action, each of which a press already on its way would otherwise act on:
+  // Detect, from incoming server state, the changes that should hold the
+  // control, each of which a press already on its way would otherwise act on:
   //  1. A different entry is now at the head of the queue, however it got
   //     there: inserted ahead, reordered, retyped, the old head deleted, or
   //     the old head called by any chair, this one included. Next Speaker
-  //     would call someone the chair may not have seen was next, and Next
-  //     Agenda Item would set about ending the item before the chair had seen
+  //     would call someone the chair may not have seen was next, and the
+  //     agenda step would set about ending the item before the chair had seen
   //     who had come to the front. An empty queue gaining its first
   //     entry isn't a change of head, since there was nobody else to call;
   //     case 3 says when it matters to Next Speaker.
@@ -121,7 +95,7 @@ export function useAdvanceAction(
 
     const headReplaced = prevHead !== null && queueHeadId !== null && queueHeadId !== prevHead;
     let shouldCooldown = headReplaced;
-    if (event === 'queue:next') {
+    if (control === 'next-speaker') {
       const speakerChanged = currentSpeakerId !== prevSpeaker;
       // The chair's own advances are left to the debounce, unless they
       // replace the head (case 1).
@@ -143,7 +117,7 @@ export function useAdvanceAction(
       setCooldownUntil((prev) => Math.max(prev, deadline));
     }, 0);
     pendingTimersRef.current.add(timer);
-  }, [currentSpeakerId, queueTurn, queueHeadId, loaded, event, user, lastAdvancementBy]);
+  }, [currentSpeakerId, queueTurn, queueHeadId, loaded, control, user, lastAdvancementBy]);
 
   // Single timer that ends the cooldown when the deadline passes. Keyed on
   // `cooldownUntil` so it reschedules when the window is extended and is
@@ -168,56 +142,76 @@ export function useAdvanceAction(
 
   // Clear every outstanding timer on unmount so callbacks don't fire
   // `setState` on a gone component (happens in tests that unmount before a
-  // debounce or cooldown elapses).
+  // cooldown elapses).
   useEffect(() => {
     const pending = pendingTimersRef.current;
     return () => {
-      clearTimeout(debounceTimerRef.current);
       for (const timer of pending) clearTimeout(timer);
       pending.clear();
     };
   }, []);
 
-  const fire = useCallback(
-    (extras?: AdvanceExtras) => {
-      if (!socket || !meeting) return;
-      if (event === 'queue:next' && Date.now() < cooldownUntil) return;
+  return cooldownUntil;
+}
 
-      // Debounce only applies to speaker advancement — agenda advancement
-      // has its own confirmation dialog and doesn't need rapid-click protection.
-      if (event === 'queue:next') {
-        const now = Date.now();
-        if (now - lastFireRef.current < DEBOUNCE_MS) return;
-        lastFireRef.current = now;
-      }
+/**
+ * Whether to hold the button that opens the agenda step's dialog: for a moment
+ * whenever a different entry comes to the front of the queue, so that a press
+ * already on its way doesn't set about ending the item before the chair has
+ * seen who it is. The dialog itself isn't held: it shows the queue as it
+ * stands.
+ */
+export function useAgendaStepHold(): boolean {
+  return useCooldown('agenda-step') > 0;
+}
 
-      const handleResponse = (response: AdvanceResponse) => {
+/**
+ * Returns a `fire` function that advances to the next speaker, sending the
+ * current one as a precondition, and a `disabled` flag that is `true` while
+ * the debounce or cooldown period is active.
+ *
+ * `onAccepted` is called once the server accepts an advancement fired here,
+ * with its response and the meeting as it was when fired. The change itself
+ * arrives as a broadcast, which React may not have rendered yet.
+ */
+export function useAdvanceAction(onAccepted?: (response: AdvanceResponse, before: MeetingState) => void): {
+  fire: () => void;
+  disabled: boolean;
+} {
+  const socket = useSocket();
+  const { meeting } = useMeetingState();
+  const cooldownUntil = useCooldown('next-speaker');
+
+  const lastFireRef = useRef<number>(0);
+  const [debounceActive, setDebounceActive] = useState(false);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  // Clear the debounce timer on unmount, as for the cooldown's timers.
+  useEffect(() => () => clearTimeout(debounceTimerRef.current), []);
+
+  const fire = useCallback(() => {
+    if (!socket || !meeting) return;
+    if (Date.now() < cooldownUntil) return;
+
+    const now = Date.now();
+    if (now - lastFireRef.current < DEBOUNCE_MS) return;
+    lastFireRef.current = now;
+
+    socket.emit(
+      'queue:next',
+      { currentSpeakerEntryId: meeting.current.speaker?.id ?? null },
+      (response: AdvanceResponse) => {
         if (response.ok) onAccepted?.(response, meeting);
-        else if (response.error) console.warn(`[useAdvanceAction] ${event} rejected:`, response.error);
-      };
-      if (event === 'queue:next') {
-        socket.emit(event, { currentSpeakerEntryId: meeting.current.speaker?.id ?? null }, handleResponse);
-      } else {
-        socket.emit(
-          event,
-          {
-            currentAgendaItemId: meeting.current.agendaItemId ?? null,
-            ...(extras?.conclusion !== undefined ? { conclusion: extras.conclusion } : {}),
-          },
-          handleResponse,
-        );
-      }
+        else if (response.error) console.warn('[useAdvanceAction] queue:next rejected:', response.error);
+      },
+    );
 
-      // Disable the button for the debounce period so the user gets
-      // visual feedback that rapid clicks are being ignored.
-      if (event === 'queue:next') {
-        setDebounceActive(true);
-        clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = setTimeout(() => setDebounceActive(false), DEBOUNCE_MS);
-      }
-    },
-    [socket, meeting, event, cooldownUntil, onAccepted],
-  );
+    // Disable the button for the debounce period so the user gets
+    // visual feedback that rapid clicks are being ignored.
+    setDebounceActive(true);
+    clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = setTimeout(() => setDebounceActive(false), DEBOUNCE_MS);
+  }, [socket, meeting, cooldownUntil, onAccepted]);
 
   return { fire, disabled: cooldownUntil > 0 || debounceActive };
 }

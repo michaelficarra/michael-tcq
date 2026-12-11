@@ -14,6 +14,7 @@ import {
 } from '@tcq/shared';
 import { AgendaPanel } from './AgendaPanel.js';
 import { formatLocalDateTime } from '../lib/timeFormat.js';
+import { answeringSocket } from '../test/mockSocket.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
@@ -246,7 +247,7 @@ describe('AgendaPanel', () => {
 
   it('emits agenda:delete when Delete is chosen', () => {
     const emit = vi.fn();
-    const mockSocket = { emit } as unknown as TypedSocket;
+    const mockSocket = answeringSocket(emit);
 
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
@@ -376,7 +377,7 @@ describe('AgendaPanel', () => {
 
     it("opens the item form right after a row from the row's menu, and adds the item there", () => {
       const emit = vi.fn();
-      renderAgenda(chairMeeting(), chairUser, { emit } as unknown as TypedSocket);
+      renderAgenda(chairMeeting(), chairUser, answeringSocket(emit));
 
       chooseRowAction('First', 'Add item below');
       const form = formRow('Agenda Item Name');
@@ -411,7 +412,7 @@ describe('AgendaPanel', () => {
 
     it('keeps the form and its draft in place when another chair deletes the row it follows', () => {
       const emit = vi.fn();
-      const socket = { emit } as unknown as TypedSocket;
+      const socket = answeringSocket(emit);
       const { rerender } = renderAgenda(chairMeeting(), chairUser, socket);
 
       chooseRowAction('Second', 'Add item below');
@@ -441,7 +442,7 @@ describe('AgendaPanel', () => {
 
     it('moves the form to the start of the agenda when another chair deletes the first row, which it followed', () => {
       const emit = vi.fn();
-      const socket = { emit } as unknown as TypedSocket;
+      const socket = answeringSocket(emit);
       const { rerender } = renderAgenda(chairMeeting(), chairUser, socket);
 
       chooseRowAction('First', 'Add session below');
@@ -480,7 +481,7 @@ describe('AgendaPanel', () => {
           { kind: 'item', id: 'b', name: 'Second', presenterIds: [] },
         ],
       });
-      renderAgenda(meeting, chairUser, { emit } as unknown as TypedSocket);
+      renderAgenda(meeting, chairUser, answeringSocket(emit));
 
       chooseRowAction('Second', 'Move to…');
       const dialog = screen.getByRole('dialog', { name: 'Move Second' });
@@ -508,7 +509,7 @@ describe('AgendaPanel', () => {
           { kind: 'session', id: 's1', name: 'Morning', capacity: 60 },
         ],
       });
-      renderAgenda(meeting, chairUser, { emit } as unknown as TypedSocket);
+      renderAgenda(meeting, chairUser, answeringSocket(emit));
 
       chooseMenuAction('Actions for session Morning', 'Move to…');
       const dialog = screen.getByRole('dialog', { name: 'Move Morning' });
@@ -1041,7 +1042,7 @@ describe('AgendaPanel', () => {
         users: { 'github:alice': chairUser, 'github:bob': otherChair },
         chairIds: ['github:alice', 'github:bob'],
       });
-      renderAgenda(meeting, chairUser, { emit } as unknown as TypedSocket);
+      renderAgenda(meeting, chairUser, answeringSocket(emit));
 
       const dialog = openManageChairs();
       fireEvent.click(within(dialog).getByRole('button', { name: 'Remove chair bob' }));
@@ -1055,7 +1056,7 @@ describe('AgendaPanel', () => {
 
     it('emits meeting:updateChairs without the removed chair', () => {
       const emit = vi.fn();
-      const mockSocket = { emit } as unknown as TypedSocket;
+      const mockSocket = answeringSocket(emit);
       mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser, 'github:bob': otherChair },
@@ -1076,7 +1077,7 @@ describe('AgendaPanel', () => {
 
     it('emits meeting:updateChairs with new chair added', () => {
       const emit = vi.fn();
-      const mockSocket = { emit } as unknown as TypedSocket;
+      const mockSocket = answeringSocket(emit);
       mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };
       const meeting = makeMeeting({ users: { 'github:alice': chairUser }, chairIds: ['github:alice'] });
       renderAgenda(meeting, chairUser, mockSocket);
@@ -1095,7 +1096,7 @@ describe('AgendaPanel', () => {
 
     it('does not add a duplicate chair when re-picking an existing identity from suggestions', async () => {
       const emit = vi.fn();
-      const mockSocket = { emit } as unknown as TypedSocket;
+      const mockSocket = answeringSocket(emit);
       mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };
       const meeting = makeMeeting({ users: { 'github:alice': chairUser }, chairIds: ['github:alice'] });
 
@@ -1136,7 +1137,7 @@ describe('AgendaPanel', () => {
     // before the username is added.
     it('strips a leading @ and surrounding whitespace from the new chair username', () => {
       const emit = vi.fn();
-      const mockSocket = { emit } as unknown as TypedSocket;
+      const mockSocket = answeringSocket(emit);
       mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };
       const meeting = makeMeeting({ users: { 'github:alice': chairUser }, chairIds: ['github:alice'] });
       renderAgenda(meeting, chairUser, mockSocket);
@@ -1157,7 +1158,7 @@ describe('AgendaPanel', () => {
     // typed-and-Enter'd handle is normalised before becoming a token.
     it('strips a leading @ and surrounding whitespace from edited presenters', () => {
       const emit = vi.fn();
-      const mockSocket = { emit } as unknown as TypedSocket;
+      const mockSocket = answeringSocket(emit);
       mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser },
@@ -1189,7 +1190,7 @@ describe('AgendaPanel', () => {
     /** Render a chair's view of a completed item that took 10m 40s, with a later current item. */
     function renderPastItemForEditing() {
       const emit = vi.fn();
-      const mockSocket = { emit } as unknown as TypedSocket;
+      const mockSocket = answeringSocket(emit);
       mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser },
@@ -1345,7 +1346,7 @@ describe('AgendaPanel', () => {
   describe('sessions', () => {
     it('opens a session form at the end of the agenda and emits session:add on submit', () => {
       const emit = vi.fn();
-      const mockSocket = { emit } as unknown as TypedSocket;
+      const mockSocket = answeringSocket(emit);
       const meeting = makeMeeting({ users: { 'github:alice': chairUser }, chairIds: ['github:alice'] });
       renderAgenda(meeting, chairUser, mockSocket);
 
@@ -1637,7 +1638,7 @@ describe('AgendaPanel', () => {
 
     it('emits session:delete when the chair chooses Delete from the session menu', () => {
       const emit = vi.fn();
-      const mockSocket = { emit } as unknown as TypedSocket;
+      const mockSocket = answeringSocket(emit);
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser },
         chairIds: ['github:alice'],
@@ -1945,7 +1946,7 @@ describe('AgendaPanel', () => {
 
     it('Save emits agenda:setPrologue with the entered text', () => {
       const emit = vi.fn();
-      const mockSocket = { emit } as unknown as TypedSocket;
+      const mockSocket = answeringSocket(emit);
       const meeting = makeChairMeeting();
       renderAgenda(meeting, chairUser, mockSocket);
 
@@ -1959,7 +1960,7 @@ describe('AgendaPanel', () => {
 
     it('Save with an empty textarea emits an empty prologue (server treats as clear)', () => {
       const emit = vi.fn();
-      const mockSocket = { emit } as unknown as TypedSocket;
+      const mockSocket = answeringSocket(emit);
       const meeting = makeChairMeeting();
       renderAgenda(meeting, chairUser, mockSocket);
 
@@ -1971,7 +1972,7 @@ describe('AgendaPanel', () => {
 
     it('Ctrl+Enter inside the textarea submits', () => {
       const emit = vi.fn();
-      const mockSocket = { emit } as unknown as TypedSocket;
+      const mockSocket = answeringSocket(emit);
       const meeting = makeChairMeeting();
       renderAgenda(meeting, chairUser, mockSocket);
 
@@ -1985,7 +1986,7 @@ describe('AgendaPanel', () => {
 
     it('Cancel discards the draft and offers the Add prologue button again', () => {
       const emit = vi.fn();
-      const mockSocket = { emit } as unknown as TypedSocket;
+      const mockSocket = answeringSocket(emit);
       const meeting = makeChairMeeting();
       renderAgenda(meeting, chairUser, mockSocket);
 
@@ -2034,7 +2035,7 @@ describe('AgendaPanel', () => {
 
     it('choosing Delete… for the prologue opens a confirmation dialogue', () => {
       const emit = vi.fn();
-      const mockSocket = { emit } as unknown as TypedSocket;
+      const mockSocket = answeringSocket(emit);
       const meeting = makeChairMeeting({ prologue: 'to be deleted' });
       renderAgenda(meeting, chairUser, mockSocket);
 
@@ -2046,7 +2047,7 @@ describe('AgendaPanel', () => {
 
     it('opens the confirmation dialogue with its title focused, rather than Delete', () => {
       const meeting = makeChairMeeting({ prologue: 'to be deleted' });
-      renderAgenda(meeting, chairUser, { emit: vi.fn() } as unknown as TypedSocket);
+      renderAgenda(meeting, chairUser, answeringSocket(vi.fn()));
 
       chooseMenuAction('Prologue actions', 'Delete…');
       const dialog = screen.getByRole('dialog', { name: /delete prologue/i });
@@ -2055,7 +2056,7 @@ describe('AgendaPanel', () => {
 
     it('confirming the deletion emits an empty prologue', () => {
       const emit = vi.fn();
-      const mockSocket = { emit } as unknown as TypedSocket;
+      const mockSocket = answeringSocket(emit);
       const meeting = makeChairMeeting({ prologue: 'to be deleted' });
       renderAgenda(meeting, chairUser, mockSocket);
 
@@ -2068,7 +2069,7 @@ describe('AgendaPanel', () => {
 
     it('cancelling the deletion does not emit', () => {
       const emit = vi.fn();
-      const mockSocket = { emit } as unknown as TypedSocket;
+      const mockSocket = answeringSocket(emit);
       const meeting = makeChairMeeting({ prologue: 'to be deleted' });
       renderAgenda(meeting, chairUser, mockSocket);
 
@@ -2084,7 +2085,7 @@ describe('AgendaPanel', () => {
 
     it('opens the deletion confirmation as a native modal dialog', () => {
       const meeting = makeChairMeeting({ prologue: 'to be deleted' });
-      renderAgenda(meeting, chairUser, { emit: vi.fn() } as unknown as TypedSocket);
+      renderAgenda(meeting, chairUser, answeringSocket(vi.fn()));
 
       chooseMenuAction('Prologue actions', 'Delete…');
       // Shown with showModal(), which traps focus and closes on Esc and the
@@ -2097,7 +2098,7 @@ describe('AgendaPanel', () => {
     it('closing the deletion confirmation as Esc does cancels the deletion', () => {
       const emit = vi.fn();
       const meeting = makeChairMeeting({ prologue: 'to be deleted' });
-      renderAgenda(meeting, chairUser, { emit } as unknown as TypedSocket);
+      renderAgenda(meeting, chairUser, answeringSocket(emit));
 
       chooseMenuAction('Prologue actions', 'Delete…');
       const dialog = screen.getByRole('dialog', { name: /delete prologue/i }) as HTMLDialogElement;
@@ -2109,8 +2110,29 @@ describe('AgendaPanel', () => {
       expect(screen.getByText('to be deleted')).toBeInTheDocument();
     });
 
+    it('takes a change that matches the draft for no conflict', () => {
+      const panel = (meeting: MeetingState) => (
+        <TestMeetingProvider meeting={meeting} user={chairUser}>
+          <SocketContext value={answeringSocket(vi.fn(), () => {})}>
+            <AgendaPanel />
+          </SocketContext>
+        </TestMeetingProvider>
+      );
+      const { rerender } = render(panel(makeChairMeeting({ prologue: 'original' })));
+      chooseMenuAction('Prologue actions', 'Edit');
+      fireEvent.change(screen.getByRole('textbox', { name: /agenda prologue/i }), { target: { value: 'mine ' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      // The save took effect, but the connection dropped before the answer.
+      rerender(panel(makeChairMeeting({ prologue: 'mine' })));
+      expect(screen.queryByText(/another chair has updated/i)).not.toBeInTheDocument();
+
+      rerender(panel(makeChairMeeting({ prologue: 'theirs' })));
+      expect(screen.getByText(/another chair has updated/i)).toBeInTheDocument();
+    });
+
     describe('a deletion confirmation left open', () => {
-      const socket = { emit: vi.fn() } as unknown as TypedSocket;
+      const socket = answeringSocket(vi.fn());
       const panel = (meeting: MeetingState) => (
         <TestMeetingProvider meeting={meeting} user={chairUser}>
           <SocketContext value={socket}>
@@ -2145,7 +2167,7 @@ describe('AgendaPanel', () => {
 
     it('Save with the conflict toast up opens an overwrite confirmation', () => {
       const emit = vi.fn();
-      const mockSocket = { emit } as unknown as TypedSocket;
+      const mockSocket = answeringSocket(emit);
       const meeting = makeChairMeeting({ prologue: 'original' });
       const { rerender } = render(
         <TestMeetingProvider meeting={meeting} user={chairUser}>
@@ -2181,7 +2203,7 @@ describe('AgendaPanel', () => {
 
     it('confirming the overwrite emits the draft value', () => {
       const emit = vi.fn();
-      const mockSocket = { emit } as unknown as TypedSocket;
+      const mockSocket = answeringSocket(emit);
       const meeting = makeChairMeeting({ prologue: 'original' });
       const { rerender } = render(
         <TestMeetingProvider meeting={meeting} user={chairUser}>
@@ -2210,7 +2232,7 @@ describe('AgendaPanel', () => {
 
     it('cancelling the overwrite leaves the editor open with the draft intact', () => {
       const emit = vi.fn();
-      const mockSocket = { emit } as unknown as TypedSocket;
+      const mockSocket = answeringSocket(emit);
       const meeting = makeChairMeeting({ prologue: 'original' });
       const { rerender } = render(
         <TestMeetingProvider meeting={meeting} user={chairUser}>
@@ -2239,7 +2261,7 @@ describe('AgendaPanel', () => {
 
     it('closing the overwrite confirmation as Esc does leaves the editor open, unsaved', () => {
       const emit = vi.fn();
-      const mockSocket = { emit } as unknown as TypedSocket;
+      const mockSocket = answeringSocket(emit);
       const panel = (meeting: MeetingState) => (
         <TestMeetingProvider meeting={meeting} user={chairUser}>
           <SocketContext value={mockSocket}>
@@ -2266,7 +2288,7 @@ describe('AgendaPanel', () => {
 
     it('Save without the conflict banner submits directly (no overwrite dialogue)', () => {
       const emit = vi.fn();
-      const mockSocket = { emit } as unknown as TypedSocket;
+      const mockSocket = answeringSocket(emit);
       const meeting = makeChairMeeting({ prologue: 'original' });
       renderAgenda(meeting, chairUser, mockSocket);
 
@@ -2435,7 +2457,7 @@ describe('AgendaPanel on a phone', () => {
 
   it('leaves reordering to Move to…, with no drag handles', () => {
     const emit = vi.fn();
-    renderAgenda(meeting(), chairUser, { emit } as unknown as TypedSocket);
+    renderAgenda(meeting(), chairUser, answeringSocket(emit));
     expect(screen.queryByLabelText(/^Drag to reorder/)).not.toBeInTheDocument();
     // The session row is no longer a drag handle, so it isn't a button.
     const sessionRow = screen.getByText('Morning session: proposals seeking advancement').closest('li');

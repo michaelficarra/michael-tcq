@@ -8,8 +8,8 @@
  */
 
 import { useState, useRef, useEffect, type FormEvent } from 'react';
-import { useSocket } from '../contexts/SocketContext.js';
 import { useMeetingState } from '../contexts/MeetingContext.js';
+import { useSubmission } from '../hooks/useSubmission.js';
 import { UserCombobox, toUserSelection, type SelectedUser } from './UserCombobox.js';
 import { inputValidation } from '../lib/inputStyles.js';
 import { cancelOnEscape, inlineInputClasses } from '../lib/inlineForm.js';
@@ -23,11 +23,12 @@ interface AgendaFormProps {
    */
   afterId?: string | null;
   onCancel: () => void;
+  /** Called once the server has accepted the item. */
   onSubmit: () => void;
 }
 
 export function AgendaForm({ afterId, onCancel, onSubmit }: AgendaFormProps) {
-  const socket = useSocket();
+  const { submit } = useSubmission();
   const { meeting } = useMeetingState();
 
   const [name, setName] = useState('');
@@ -50,14 +51,16 @@ export function AgendaForm({ afterId, onCancel, onSubmit }: AgendaFormProps) {
     const estimateMinutes = parseInt(estimate, 10);
     const durationValue = estimateMinutes > 0 ? estimateMinutes : undefined;
 
-    socket?.emit('agenda:add', {
-      name: trimmedName,
-      presenters: presenters.map(toUserSelection),
-      duration: durationValue,
-      ...(afterId !== undefined ? { afterId } : {}),
-    });
-
-    onSubmit();
+    submit(
+      'agenda:add',
+      {
+        name: trimmedName,
+        presenters: presenters.map(toUserSelection),
+        duration: durationValue,
+        ...(afterId !== undefined ? { afterId } : {}),
+      },
+      onSubmit,
+    );
   }
 
   return (

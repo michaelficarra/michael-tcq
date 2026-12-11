@@ -506,6 +506,49 @@ test.describe('Error Handling', () => {
     // No error initially — no alert banner should be visible
     await expect(page.getByRole('alert')).not.toBeVisible();
   });
+
+  test('a refused form keeps what was typed, to correct and send again', async ({ page }) => {
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    await page.getByRole('button', { name: 'Add item', exact: true }).click();
+    const name = page.getByLabel('Agenda Item Name');
+
+    // A name is one line of text, so the server refuses one that makes a heading.
+    await name.fill('# Temporal update');
+    await name.press('Enter');
+    await expect(page.getByRole('alert')).toContainText('not supported');
+    await expect(name).toHaveValue('# Temporal update');
+    await expect(name).toBeFocused();
+
+    await name.fill('Temporal update');
+    await name.press('Enter');
+    await expect(name).not.toBeVisible();
+    await expect(page.getByRole('list', { name: 'Agenda items' })).toContainText('Temporal update');
+  });
+
+  test('a refused dialog stays open, with the reason in it', async ({ page }) => {
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    await addAgendaItem(page, 'First Item', 'admin');
+    await addAgendaItem(page, 'Second Item', 'admin');
+    await startMeeting(page);
+
+    await page.getByRole('button', { name: 'Next Agenda Item' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Confirm agenda advancement' });
+    const conclusion = dialog.getByLabel('Conclusion (optional)');
+    await conclusion.fill('- Stage 2\n- Back in May');
+    await dialog.getByRole('button', { name: 'Advance' }).click();
+
+    // Outside the dialog, the reason would be inert, which Playwright's role
+    // queries don't notice, and dismissing it would dismiss the dialog too.
+    await expect(dialog.getByRole('alert')).toContainText('not supported');
+    await expect(conclusion).toHaveValue('- Stage 2\n- Back in May');
+
+    await conclusion.fill('Stage 2, and back in May');
+    await dialog.getByRole('button', { name: 'Advance' }).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(page.getByRole('region', { name: 'Agenda Item' })).toContainText('Second Item');
+  });
 });
 
 test.describe('Real-Time Updates', () => {

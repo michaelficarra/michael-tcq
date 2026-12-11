@@ -2,9 +2,10 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MAX_MEETING_TITLE_LENGTH, userKey, type MeetingState, type User } from '@tcq/shared';
 import { MeetingTitle } from './MeetingTitle.js';
+import { answeringSocket } from '../test/mockSocket.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting } from '../test/makeMeeting.js';
-import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
+import { SocketContext } from '../contexts/SocketContext.js';
 
 const chair: User = {
   provider: 'github',
@@ -16,7 +17,7 @@ const chair: User = {
 const participant: User = { ...chair, accountId: '2', handle: 'bob', name: 'Bob' };
 
 function renderTitle({ meeting, user, emit = vi.fn() }: { meeting: MeetingState; user: User; emit?: () => void }) {
-  const socket = { emit } as unknown as TypedSocket;
+  const socket = answeringSocket(emit);
   const ui = (m: MeetingState) => (
     <TestMeetingProvider meeting={m} user={user}>
       <SocketContext value={socket}>

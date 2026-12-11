@@ -1,0 +1,279 @@
+/**
+ * Every form that sends something its user typed keeps it until the server
+ * accepts it, so that a refusal, or a lost connection, doesn't throw it away.
+ * Each form is put through the same steps here; what else it does is tested
+ * with its own component.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { MeetingState, PollRequest, User } from '@tcq/shared';
+import { asUserKey } from '@tcq/shared';
+import { MeetingBody } from './MeetingBody.js';
+import { MeetingTitle } from './MeetingTitle.js';
+import { PreferencesProvider } from '../contexts/PreferencesContext.js';
+import { SocketContext } from '../contexts/SocketContext.js';
+import type { Tab } from '../lib/meetingTabs.js';
+import { makeMeeting as buildMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
+import { answeringSocket, type Answer } from '../test/mockSocket.js';
+import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
+
+vi.mock('../contexts/AuthContext.js', () => ({
+  useAuth: () => ({ user: null, isAdmin: false, loading: false, mockAuth: true }),
+}));
+
+const chair: User = { provider: 'github', accountId: 'alice', handle: 'alice', name: 'Alice', organisation: '' };
+const participant: User = { provider: 'github', accountId: 'bob', handle: 'bob', name: 'Bob', organisation: '' };
+
+const pollRequest: PollRequest = {
+  id: 'request',
+  requesterId: asUserKey('github:bob'),
+  topic: 'Temp check',
+  multiSelect: true,
+  options: [
+    { id: 'yes', emoji: '👍', label: 'Yes' },
+    { id: 'no', emoji: '👎', label: 'No' },
+  ],
+  requestedAt: '2026-01-01T00:00:00.000Z',
+};
+
+/** A meeting on the first of 2 agenda items, with a session, an entry of the chair's queued, and a poll requested. */
+const meeting = buildMeeting(
+  {
+    agenda: [
+      { kind: 'item', id: 'item-1', name: 'First', presenterIds: [] },
+      { kind: 'session', id: 'session-1', name: 'Afternoon', capacity: 60 },
+      { kind: 'item', id: 'item-2', name: 'Second', presenterIds: [] },
+    ],
+    current: RUNNING_CURRENT,
+    queue: {
+      entries: { q1: { id: 'q1', type: 'topic', topic: 'A point', userId: 'github:alice' } },
+      orderedIds: ['q1'],
+      closed: false,
+    },
+    pollRequests: [pollRequest],
+  },
+  { users: { 'github:alice': chair, 'github:bob': participant }, chairIds: ['github:alice'] },
+);
+
+const clickButton = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+const chooseAction = (menu: string, action: string) => {
+  clickButton(menu);
+  fireEvent.click(screen.getByRole('menuitem', { name: action }));
+};
+
+interface Form {
+  name: string;
+  tab: Tab;
+  user?: User;
+  meeting?: MeetingState;
+  /** Open the form, and fill in whatever else it requires. */
+  open: () => void;
+  /** The name of the field typed in. */
+  field: string;
+  /** The button that sends it. */
+  submit: string;
+  /** The message it sends, with `TYPED` where the field's text goes. */
+  sends: [event: string, payload: object];
+}
+
+/** What is typed in each form. */
+const TYPED = 'What I typed';
+
+const forms: Form[] = [
+  {
+    name: 'a new agenda item',
+    tab: 'agenda',
+    open: () => clickButton('Add item'),
+    field: 'Agenda Item Name',
+    submit: 'Create',
+    sends: ['agenda:add', { name: TYPED }],
+  },
+  {
+    name: 'a new session',
+    tab: 'agenda',
+    open: () => {
+      chooseAction('More ways to add', 'Add session');
+      fireEvent.change(screen.getByLabelText('Capacity'), { target: { value: '90' } });
+    },
+    field: 'Session Name',
+    submit: 'Create',
+    sends: ['session:add', { name: TYPED, capacity: 90 }],
+  },
+  {
+    name: 'an agenda item being edited',
+    tab: 'agenda',
+    open: () => chooseAction('Actions for Second', 'Edit'),
+    field: 'Agenda item name',
+    submit: 'Save',
+    sends: ['agenda:edit', { id: 'item-2', name: TYPED }],
+  },
+  {
+    name: 'a session being edited',
+    tab: 'agenda',
+    open: () => chooseAction('Actions for session Afternoon', 'Edit'),
+    field: 'Session name',
+    submit: 'Save',
+    sends: ['session:edit', { id: 'session-1', name: TYPED }],
+  },
+  {
+    name: 'the prologue',
+    tab: 'agenda',
+    open: () => clickButton('Add prologue'),
+    field: 'Agenda prologue',
+    submit: 'Save',
+    sends: ['agenda:setPrologue', { prologue: TYPED }],
+  },
+  {
+    name: 'the epilogue',
+    tab: 'agenda',
+    open: () => clickButton('Add epilogue'),
+    field: 'Agenda epilogue',
+    submit: 'Save',
+    sends: ['agenda:setEpilogue', { epilogue: TYPED }],
+  },
+  {
+    name: 'a queue entry being edited',
+    tab: 'queue',
+    open: () => chooseAction('Actions for: A point', 'Edit'),
+    field: 'Topic description',
+    submit: 'Save',
+    sends: ['queue:edit', { id: 'q1', topic: TYPED }],
+  },
+  {
+    name: 'a new queue entry',
+    tab: 'queue',
+    // Its editor opens by itself, as the server adds it before it's written.
+    meeting: {
+      ...meeting,
+      queue: { ...meeting.queue, entries: { q1: { ...meeting.queue.entries.q1, pending: true } } },
+    },
+    open: () => {},
+    field: 'Topic description',
+    submit: 'Save',
+    sends: ['queue:edit', { id: 'q1', topic: TYPED }],
+  },
+  {
+    name: 'a conclusion',
+    tab: 'queue',
+    open: () => clickButton('Next Agenda Item'),
+    field: 'Conclusion (optional)',
+    submit: 'Advance',
+    sends: ['meeting:nextAgendaItem', { currentAgendaItemId: 'item-1', conclusion: TYPED }],
+  },
+  {
+    name: 'a new poll',
+    tab: 'queue',
+    open: () => clickButton('Create Poll'),
+    field: 'Poll topic',
+    submit: 'Start Poll',
+    sends: ['poll:start', { topic: TYPED }],
+  },
+  {
+    name: 'a poll request',
+    tab: 'queue',
+    user: participant,
+    meeting: { ...meeting, pollRequests: undefined },
+    open: () => clickButton('Request Poll'),
+    field: 'Poll topic',
+    submit: 'Request Poll',
+    sends: ['poll:request', { topic: TYPED }],
+  },
+  {
+    name: 'a poll request being reviewed',
+    tab: 'queue',
+    open: () => clickButton('Review'),
+    field: 'Poll topic',
+    submit: 'Approve & Start Poll',
+    sends: ['poll:approveRequest', { id: 'request', topic: TYPED }],
+  },
+  {
+    name: 'the meeting’s title',
+    tab: 'queue',
+    open: () => clickButton('test-meeting, rename meeting'),
+    field: 'Meeting title',
+    submit: 'Save',
+    sends: ['meeting:setTitle', { title: TYPED }],
+  },
+];
+
+describe('a form that sends what its user typed', () => {
+  beforeEach(() => {
+    // The poll form ignores a second submission that follows the first too
+    // closely. Only the clock is faked, for the tests to step past that.
+    vi.useFakeTimers({ toFake: ['Date'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Open `form`, type in it, and submit it. `answers` holds the server's answer to each submission. */
+  async function submitForm(form: Form) {
+    const emit = vi.fn();
+    const answers: Answer[] = [];
+    render(
+      <TestMeetingProvider meeting={form.meeting ?? meeting} user={form.user ?? chair}>
+        <PreferencesProvider>
+          <SocketContext value={answeringSocket(emit, (answer) => answers.push(answer))}>
+            <MeetingTitle />
+            <MeetingBody
+              activeTab={form.tab}
+              onTabChange={() => {}}
+              presenting={false}
+              nextSpeaker={{ advance: () => {}, disabled: false, undo: () => {} }}
+              autoEditEntryId={null}
+              onAddEntry={() => {}}
+              onSavedTopic={() => {}}
+              onAutoEditConsumed={() => {}}
+            />
+          </SocketContext>
+        </PreferencesProvider>
+      </TestMeetingProvider>,
+    );
+    form.open();
+    // The poll form loads when first opened.
+    const field = await screen.findByRole('textbox', { name: form.field });
+    fireEvent.change(field, { target: { value: TYPED } });
+    const container = field.closest('dialog') ?? field.closest('form')!;
+    const submit = () => {
+      vi.setSystemTime(Date.now() + 1000);
+      fireEvent.click(within(container).getByRole('button', { name: form.submit }));
+    };
+    submit();
+    const findField = () => screen.getByRole('textbox', { name: form.field });
+    return { emit, answers, findField, submit };
+  }
+
+  it.each(forms)('$name: keeps it until the server accepts it', async (form) => {
+    const { emit, answers, findField, submit } = await submitForm(form);
+    const [event, payload] = form.sends;
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(emit).toHaveBeenCalledWith(event, expect.objectContaining(payload));
+
+    // Still there while the server decides, and sent only once.
+    expect(findField()).toHaveValue(TYPED);
+    submit();
+    expect(emit).toHaveBeenCalledTimes(1);
+
+    // Refused: still there, with the reason, which is in the form's dialog
+    // if it has one, as nothing outside an open modal can be read or used.
+    act(() => answers[0](null, { ok: false, error: 'Refused for a reason' }));
+    expect(findField()).toHaveValue(TYPED);
+    const reason = screen.getByRole('alert');
+    expect(reason).toHaveTextContent('Refused for a reason');
+    expect(reason.closest('dialog')).toBe(findField().closest('dialog'));
+
+    // Sent again, and accepted.
+    submit();
+    expect(emit).toHaveBeenCalledTimes(2);
+    act(() => answers[1](null, { ok: true }));
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: form.field })).not.toBeInTheDocument());
+  });
+
+  it.each(forms)('$name: keeps it if the server never answers', async (form) => {
+    const { answers, findField } = await submitForm(form);
+    act(() => answers[0](new Error('socket has been disconnected')));
+    expect(findField()).toHaveValue(TYPED);
+    expect(screen.getByRole('alert')).toHaveTextContent(/didn’t answer/);
+  });
+});

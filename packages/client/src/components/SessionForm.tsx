@@ -7,7 +7,7 @@
  */
 
 import { useState, useRef, useEffect, type FormEvent } from 'react';
-import { useSocket } from '../contexts/SocketContext.js';
+import { useSubmission } from '../hooks/useSubmission.js';
 import { inputValidation } from '../lib/inputStyles.js';
 import { cancelOnEscape, inlineInputClasses } from '../lib/inlineForm.js';
 import { MAX_SESSION_NAME_LENGTH } from '@tcq/shared';
@@ -20,11 +20,12 @@ interface SessionFormProps {
    */
   afterId?: string | null;
   onCancel: () => void;
+  /** Called once the server has accepted the session. */
   onSubmit: () => void;
 }
 
 export function SessionForm({ afterId, onCancel, onSubmit }: SessionFormProps) {
-  const socket = useSocket();
+  const { submit } = useSubmission();
 
   const [name, setName] = useState('');
   const [capacity, setCapacity] = useState('');
@@ -41,13 +42,15 @@ export function SessionForm({ afterId, onCancel, onSubmit }: SessionFormProps) {
     const capacityMinutes = parseInt(capacity, 10);
     if (!trimmedName || !(capacityMinutes > 0)) return;
 
-    socket?.emit('session:add', {
-      name: trimmedName,
-      capacity: capacityMinutes,
-      ...(afterId !== undefined ? { afterId } : {}),
-    });
-
-    onSubmit();
+    submit(
+      'session:add',
+      {
+        name: trimmedName,
+        capacity: capacityMinutes,
+        ...(afterId !== undefined ? { afterId } : {}),
+      },
+      onSubmit,
+    );
   }
 
   return (

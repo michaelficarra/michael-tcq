@@ -28,9 +28,10 @@ import {
   MAX_POLL_TOPIC_LENGTH,
 } from '@tcq/shared';
 import type { PollRequest, User } from '@tcq/shared';
-import { useSocket } from '../contexts/SocketContext.js';
 import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
 import { usePopover } from '../hooks/usePopover.js';
+import { useSubmission } from '../hooks/useSubmission.js';
+import { DialogError } from './DialogError.js';
 import { EMOJI_PICKER_HEIGHT, EmojiPicker } from './EmojiPicker.js';
 import { UserBadge } from './UserBadge.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
@@ -150,7 +151,7 @@ interface PollSetupProps {
    */
   secondaryAction?: { label: string; onClick: () => void; disabled?: boolean };
   /**
-   * Called just before emitting; return `false` to swallow the submit
+   * Called just before sending; return `false` to swallow the submit
    * (used by the review dialog's debounce/cooldown guard). The form's
    * own rapid-resubmit debounce applies regardless.
    */
@@ -163,7 +164,7 @@ interface PollSetupProps {
    */
   notice?: { text: string; actionLabel: string; onAction: () => void };
   onCancel: () => void;
-  /** Called after the form has emitted (poll started, request sent, or request approved). */
+  /** Called once the server has accepted the form (poll started, request sent, or request approved). */
   onSubmitted: () => void;
 }
 
@@ -189,7 +190,7 @@ export function PollSetup({
   const isRequest = mode === 'request';
   const isApprove = mode === 'approve';
 
-  const socket = useSocket();
+  const { submit, error } = useSubmission({ inDialog: true });
   const [topic, setTopic] = useState(initial?.topic ?? '');
   const [multiSelect, setMultiSelect] = useState(initial?.multiSelect ?? true);
   const [options, setOptions] = useState<DraftOption[]>(() => (initial ? draftsFrom(initial) : createDefaults()));
@@ -274,14 +275,12 @@ export function PollSetup({
     // been approved yet, and approving sends the reviewed configuration
     // back so any chair edits are what actually runs.
     if (isApprove && initial) {
-      socket?.emit('poll:approveRequest', { id: approveRequestId ?? initial.id, ...payload });
+      submit('poll:approveRequest', { id: approveRequestId ?? initial.id, ...payload }, onSubmitted);
     } else if (isRequest) {
-      socket?.emit('poll:request', payload);
+      submit('poll:request', payload, onSubmitted);
     } else {
-      socket?.emit('poll:start', payload);
+      submit('poll:start', payload, onSubmitted);
     }
-
-    onSubmitted();
   }
 
   const heading = isApprove
@@ -448,6 +447,8 @@ export function PollSetup({
       >
         + Add Option
       </button>
+
+      <DialogError error={error} />
 
       {/* Footer: destructive secondary action (if any) on the left, the
           primary "continue" action furthest right. Any disabled-reason

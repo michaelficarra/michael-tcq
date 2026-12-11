@@ -15,7 +15,7 @@
  * — can raise toasts.
  */
 
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ToastRegion } from '../components/ToastRegion.js';
 
 /** `neutral` is for news that isn't a problem, such as an action that can be undone. */
@@ -109,8 +109,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     onDismiss?.();
   }, []);
 
+  // The same object whatever toasts are up, so that showing one doesn't
+  // re-render everything that can raise one.
+  const api = useMemo(() => ({ showToast, dismissToast }), [showToast, dismissToast]);
+
   return (
-    <ToastContext value={{ showToast, dismissToast }}>
+    <ToastContext value={api}>
       {children}
       <ToastRegion toasts={toasts} onDismiss={dismissToast} />
     </ToastContext>

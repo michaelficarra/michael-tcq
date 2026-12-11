@@ -8,6 +8,7 @@ import {
   MAX_POLL_TOPIC_LENGTH,
 } from '@tcq/shared';
 import { PollSetup } from './PollSetup.js';
+import { answeringSocket } from '../test/mockSocket.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 
@@ -106,7 +107,7 @@ describe('PollSetup', () => {
 
     it('gives the new option an emoji that is submitted with it', () => {
       const emit = vi.fn();
-      renderSetup({ emit } as unknown as TypedSocket);
+      renderSetup(answeringSocket(emit));
 
       fireEvent.click(screen.getByText('+ Add Option'));
       fireEvent.change(screen.getAllByLabelText('Option label').at(-1)!, { target: { value: 'Custom' } });
@@ -183,7 +184,7 @@ describe('PollSetup', () => {
 
   it('emits poll:start with the configured options', () => {
     const emit = vi.fn();
-    const mockSocket = { emit } as unknown as TypedSocket;
+    const mockSocket = answeringSocket(emit);
     const onStarted = vi.fn();
 
     renderSetup(mockSocket, () => {}, onStarted);
@@ -247,7 +248,7 @@ describe('PollSetup', () => {
 
   it('includes the poll topic in the emitted payload when provided', () => {
     const emit = vi.fn();
-    const mockSocket = { emit } as unknown as TypedSocket;
+    const mockSocket = answeringSocket(emit);
 
     renderSetup(mockSocket);
 
@@ -266,7 +267,7 @@ describe('PollSetup', () => {
 
   it('sends multiSelect: false when checkbox is unchecked', () => {
     const emit = vi.fn();
-    const mockSocket = { emit } as unknown as TypedSocket;
+    const mockSocket = answeringSocket(emit);
 
     renderSetup(mockSocket);
 
@@ -285,7 +286,7 @@ describe('PollSetup', () => {
 
   it('omits topic from payload when left empty', () => {
     const emit = vi.fn();
-    const mockSocket = { emit } as unknown as TypedSocket;
+    const mockSocket = answeringSocket(emit);
 
     renderSetup(mockSocket);
     fireEvent.click(screen.getByText('Start Poll'));
@@ -312,7 +313,7 @@ describe('PollSetup', () => {
 
     it('emits poll:request (not poll:start) with the same payload shape', () => {
       const emit = vi.fn();
-      const mockSocket = { emit } as unknown as TypedSocket;
+      const mockSocket = answeringSocket(emit);
       const onSubmitted = vi.fn();
 
       renderSetup(mockSocket, () => {}, onSubmitted, 'request');
@@ -354,7 +355,7 @@ describe('PollSetup', () => {
     it('emits poll:approveRequest with the request id and the (edited) configuration', () => {
       const emit = vi.fn();
       const onSubmitted = vi.fn();
-      renderSetup({ emit } as unknown as TypedSocket, () => {}, onSubmitted, 'approve', {
+      renderSetup(answeringSocket(emit), () => {}, onSubmitted, 'approve', {
         initial: pendingRequest,
         requester: bobUser,
       });
@@ -438,7 +439,7 @@ describe('PollSetup', () => {
     it('approves the on-screen form against the live request id', () => {
       const emit = vi.fn();
       renderSetup(
-        { emit } as unknown as TypedSocket,
+        answeringSocket(emit),
         () => {},
         () => {},
         'approve',
@@ -462,7 +463,7 @@ describe('PollSetup', () => {
     it('swallows the submit when beforeSubmit returns false', () => {
       const emit = vi.fn();
       const onSubmitted = vi.fn();
-      renderSetup({ emit } as unknown as TypedSocket, () => {}, onSubmitted, 'approve', {
+      renderSetup(answeringSocket(emit), () => {}, onSubmitted, 'approve', {
         initial: pendingRequest,
         beforeSubmit: () => false,
       });
@@ -473,7 +474,7 @@ describe('PollSetup', () => {
 
     it('ignores a rapid second submit (double-click)', () => {
       const emit = vi.fn();
-      renderSetup({ emit } as unknown as TypedSocket);
+      renderSetup(answeringSocket(emit));
       fireEvent.click(screen.getByText('Start Poll'));
       fireEvent.click(screen.getByText('Start Poll'));
       expect(emit).toHaveBeenCalledTimes(1);
@@ -502,7 +503,7 @@ describe('PollSetup', () => {
     it('pre-fills, relabels to Update Request, and re-emits poll:request', () => {
       const emit = vi.fn();
       renderSetup(
-        { emit } as unknown as TypedSocket,
+        answeringSocket(emit),
         () => {},
         () => {},
         'request',

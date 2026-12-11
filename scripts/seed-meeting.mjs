@@ -567,7 +567,16 @@ selectedSessions.forEach((session, k) => {
 // "starting from cold", which is the only case we ever hit here. The
 // server skips session headers, so this lands on the first real item.
 actions.push((state) =>
-  emitAsChair('meeting:nextAgendaItem', { currentAgendaItemId: state.current?.agendaItemId ?? null }, () => {}),
+  emitAsChair(
+    'meeting:nextAgendaItem',
+    { currentAgendaItemId: state.current?.agendaItemId ?? null },
+    // A message sent with an ack is refused through it, not by an `error` event.
+    (response) => {
+      if (response.ok) return;
+      console.error(`Server error: ${response.error}`);
+      process.exit(1);
+    },
+  ),
 );
 
 // Queue: each entry is added by a randomly-chosen author via a temp

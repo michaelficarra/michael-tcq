@@ -60,6 +60,7 @@ import {
 } from '@tcq/shared';
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
+import { useSubmission } from '../hooks/useSubmission.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { dialogTitleFocus, useNativeDialog } from '../hooks/useNativeDialog.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
@@ -461,7 +462,6 @@ export function AgendaPanel({ hidden = false, loggedItemIds = NO_ITEMS }: Agenda
         ariaLabel="Agenda prologue"
         editing={editingPrologue}
         onEditingChange={setEditingPrologue}
-        onSave={(v) => socket?.emit('agenda:setPrologue', { prologue: v })}
       />
 
       {rows.length === 0 ? (
@@ -513,7 +513,6 @@ export function AgendaPanel({ hidden = false, loggedItemIds = NO_ITEMS }: Agenda
         ariaLabel="Agenda epilogue"
         editing={editingEpilogue}
         onEditingChange={setEditingEpilogue}
-        onSave={(v) => socket?.emit('agenda:setEpilogue', { epilogue: v })}
       />
 
       {isChair && (
@@ -644,8 +643,8 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
   onDelete,
 }: SortableAgendaItemProps) {
   const { meeting } = useMeetingState();
-  const socket = useSocket();
   const [editing, setEditing] = useState(false);
+  const { submit } = useSubmission({ open: editing });
   const [editName, setEditName] = useState('');
   const [editPresenters, setEditPresenters] = useState<SelectedUser[]>([]);
   const [editDuration, setEditDuration] = useState('');
@@ -705,7 +704,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
     setEditing(true);
   }
 
-  /** Submit the edit and close the form. */
+  /** Submit the edit, closing the form once the server accepts it. */
   function handleEditSubmit(e: FormEvent) {
     e.preventDefault();
     const trimmedName = editName.trim();
@@ -713,13 +712,16 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
 
     const durationMinutes = parseInt(editDuration, 10);
 
-    socket?.emit('agenda:edit', {
-      id: item.id,
-      name: trimmedName,
-      presenters: editPresenters.map(toUserSelection),
-      ...(editDuration !== initialEditDuration ? { duration: durationMinutes > 0 ? durationMinutes : null } : {}),
-    });
-    setEditing(false);
+    submit(
+      'agenda:edit',
+      {
+        id: item.id,
+        name: trimmedName,
+        presenters: editPresenters.map(toUserSelection),
+        ...(editDuration !== initialEditDuration ? { duration: durationMinutes > 0 ? durationMinutes : null } : {}),
+      },
+      () => setEditing(false),
+    );
   }
 
   // Background for the row: the current item's highlight, in the now card's
@@ -968,8 +970,8 @@ const SortableSession = memo(function SortableSession({
   onMove,
   onDelete,
 }: SortableSessionProps) {
-  const socket = useSocket();
   const [editing, setEditing] = useState(false);
+  const { submit } = useSubmission({ open: editing });
   const [editName, setEditName] = useState('');
   const [editCapacity, setEditCapacity] = useState('');
 
@@ -1009,8 +1011,7 @@ const SortableSession = memo(function SortableSession({
     const trimmedName = editName.trim();
     const capacity = parseInt(editCapacity, 10);
     if (!trimmedName || !(capacity > 0)) return;
-    socket?.emit('session:edit', { id: session.id, name: trimmedName, capacity });
-    setEditing(false);
+    submit('session:edit', { id: session.id, name: trimmedName, capacity }, () => setEditing(false));
   }
 
   const baseClasses = 'border-y border-stone-300 dark:border-stone-600 px-2 py-1.5 bg-stone-100 dark:bg-stone-800';
@@ -1194,12 +1195,6 @@ interface EditableMarkdownSectionProps {
    */
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
-  /**
-   * Called with the trimmed editor contents on save. Empty string means
-   * the user emptied the textarea and saved — the server treats that as
-   * a clear (same as Delete).
-   */
-  onSave: (value: string) => void;
 }
 
 /**
@@ -1238,9 +1233,9 @@ function EditableMarkdownSection({
   ariaLabel,
   editing,
   onEditingChange,
-  onSave,
 }: EditableMarkdownSectionProps) {
   const { showToast, dismissToast } = useToast();
+  const { submit } = useSubmission({ open: editing });
   const [draft, setDraft] = useState('');
   const [conflict, setConflict] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
@@ -1267,7 +1262,9 @@ function EditableMarkdownSection({
     setConflict(false);
     setOverwriteConfirm(false);
   } else if (editing && value !== baseline) {
-    setConflict(true);
+    // A value the same as the draft leaves nothing to overwrite: it may be
+    // this editor's own, saved as the connection dropped.
+    if ((value ?? '') !== draft.trim()) setConflict(true);
     setBaseline(value);
   }
   // A deletion confirmation outlives neither the content it would delete,
@@ -1309,10 +1306,16 @@ function EditableMarkdownSection({
     };
   }, [dismissToast]);
 
-  /** Actually commit the current draft and exit edit mode. */
+  /** Send the section's new value. The server treats an empty one as clearing the section. */
+  function save(next: string, onAccepted: () => void) {
+    if (kind === 'prologue') submit('agenda:setPrologue', { prologue: next }, onAccepted);
+    else submit('agenda:setEpilogue', { epilogue: next }, onAccepted);
+  }
+
+  /** Actually commit the current draft, leaving edit mode once the server accepts it. */
   function commitDraft() {
-    onSave(draft.trim());
-    onEditingChange(false);
+    setOverwriteConfirm(false);
+    save(draft.trim(), () => onEditingChange(false));
   }
 
   function handleSaveClick(e?: FormEvent) {
@@ -1429,7 +1432,7 @@ function EditableMarkdownSection({
         onCancel={() => setDeleteConfirm(false)}
         onConfirm={() => {
           setDeleteConfirm(false);
-          onSave('');
+          save('', () => {});
         }}
       />
     </section>

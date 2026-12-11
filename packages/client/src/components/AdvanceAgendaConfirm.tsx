@@ -31,6 +31,7 @@ import { MAX_CONCLUSION_LENGTH, userDisplayName } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { dialogAutoFocus } from '../hooks/useNativeDialog.js';
 import { CopyButton } from './CopyButton.js';
+import { DialogError } from './DialogError.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 
 interface AdvanceAgendaConfirmProps {
@@ -43,6 +44,8 @@ interface AdvanceAgendaConfirmProps {
   onConclusionChange: (conclusion: string) => void;
   /** Record the conclusion and take the step. */
   onConfirm: () => void;
+  /** Why the server refused the step, if it did. */
+  error: string | null;
   onCancel: () => void;
   /** How many entries are queued, all of which confirming clears. */
   queueCount: number;
@@ -56,6 +59,7 @@ export function AdvanceAgendaConfirm({
   conclusion,
   onConclusionChange,
   onConfirm,
+  error,
   onCancel,
   queueCount,
   getQueueText,
@@ -125,6 +129,8 @@ export function AdvanceAgendaConfirm({
           </CopyButton>
         </div>
       )}
+
+      <DialogError error={error} />
 
       <div className="flex gap-3 justify-end">
         <button

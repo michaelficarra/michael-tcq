@@ -1,7 +1,7 @@
 import type { Server, Socket } from 'socket.io';
 import type { ZodType } from 'zod';
 import type {
-  AdvanceResponse,
+  Ack,
   AgendaItem,
   ClientToServerEvents,
   LogEntry,
@@ -98,14 +98,30 @@ const CONTENT_ADDING_EVENTS: ReadonlySet<string> = new Set<keyof ClientToServerE
 ]);
 
 /**
- * Events whose client shows the error in a refusing ack itself. A refused
- * event outside this set also gets an `error` event, which the client shows
- * as a toast, as its handler would have sent.
+ * Events whose client shows the error in a refusing ack itself, so whose
+ * handlers answer through `answerTo`. A refused event outside this set also
+ * gets an `error` event, which the client shows as a toast, as its handler
+ * would have sent.
  */
 const ACK_REPORTED_EVENTS: ReadonlySet<string> = new Set<keyof ClientToServerEvents>([
+  'agenda:add',
+  'agenda:edit',
+  'agenda:setPrologue',
+  'agenda:setEpilogue',
+  'meeting:nextAgendaItem',
+  'meeting:setTitle',
+  'session:add',
+  'session:edit',
+  'queue:edit',
   'queue:restore',
   'queue:undoNext',
+  'poll:start',
+  'poll:request',
+  'poll:approveRequest',
 ]);
+
+/** The answer to a message from a socket that is in no meeting, or whose meeting has gone. */
+const NOT_IN_MEETING_MESSAGE = 'You are not in a meeting';
 
 /**
  * Whether an inbound event adds content to the meeting. Advancing the
@@ -153,18 +169,36 @@ function remainingQueueText(meeting: MeetingState): string | undefined {
 }
 
 /**
- * Validate a wire payload against its Zod schema. On failure, emit an
- * `error` event to the socket (surfaced as a user-facing message) and
- * return null so the caller can early-return.
+ * The 2 ways a handler answers a message: `accept` once its change is made,
+ * or `refuse` with a user-facing reason. Both answer through the message's
+ * ack. Without one, as from a script, a refusal is an `error` event instead.
+ *
+ * The sender's form closes when its message is accepted, so a handler
+ * accepts before it broadcasts the change, as messages arrive in the order
+ * they are sent. The other way round, a form would still be open as its own
+ * change arrived: an agenda prologue's editor would take it for another
+ * chair's edit, and a new poll would open on top of its setup form.
  */
-function parsePayload<T>(
-  schema: ZodType<T>,
-  payload: unknown,
-  socket: Socket<ClientToServerEvents, ServerToClientEvents>,
-): T | null {
+function answerTo(socket: TypedSocket, ack: Ack | undefined) {
+  // The type is only the client's word for it.
+  const answer = typeof ack === 'function' ? ack : undefined;
+  return {
+    accept: () => answer?.({ ok: true }),
+    refuse: (message: string) => {
+      if (answer) answer({ ok: false, error: message });
+      else socket.emit('error', message);
+    },
+  };
+}
+
+/**
+ * Validate a wire payload against its Zod schema. On failure, call `refuse`
+ * with a user-facing message and return null so the caller can early-return.
+ */
+function parsePayload<T>(schema: ZodType<T>, payload: unknown, refuse: (message: string) => void): T | null {
   const result = schema.safeParse(payload);
   if (!result.success) {
-    socket.emit('error', result.error.issues[0]?.message ?? 'Invalid payload');
+    refuse(result.error.issues[0]?.message ?? 'Invalid payload');
     return null;
   }
   return result.data;
@@ -612,17 +646,20 @@ export function registerSocketHandlers(
     // too, so a handler that has yet to make its change must check that again.
     let joinedMeetingId: string | null = null;
 
+    /** Refuse a message that takes no ack, so that can't be answered through one (see `answerTo`). */
+    const sendError = (message: string) => socket.emit('error', message);
+
     // Limits middleware: drops an event that's over the user's rate limit,
     // or that would add content to a meeting over its size budget. Runs
     // before the logger below, so a flood of dropped events isn't logged.
     // A dropped event with an ack is answered through it (every ack is an
-    // `AdvanceResponse`), and the client is sent an `error` toast unless it
-    // reports the ack's error itself — for the rate limit, only on the
-    // first rejection of a run.
+    // `Ack`), and the client is sent an `error` toast unless it reports the
+    // ack's error itself — for the rate limit, only on the first rejection of
+    // a run.
     socket.use((packet, next) => {
       const [event, ...args] = packet as [string, ...unknown[]];
       const last = args.at(-1);
-      const ack = typeof last === 'function' ? (last as (response: AdvanceResponse) => void) : undefined;
+      const ack = typeof last === 'function' ? (last as Ack) : undefined;
       const refuse = (message: string, notify: boolean) => {
         if (ack) ack({ ok: false, error: message });
         if (notify && !(ack && ACK_REPORTED_EVENTS.has(event))) socket.emit('error', message);
@@ -796,7 +833,7 @@ export function registerSocketHandlers(
         return;
       }
 
-      const parsed = parsePayload(ChairsUpdatePayloadSchema, payload, socket);
+      const parsed = parsePayload(ChairsUpdatePayloadSchema, payload, sendError);
       if (!parsed) return;
       const selections = parsed.chairs;
 
@@ -860,16 +897,21 @@ export function registerSocketHandlers(
     // --- meeting:setTitle ---
     // Chair renames the meeting. A blank title (the schema trims it) resets
     // it to the meeting's ID, so the delta carries the title as stored.
-    socket.on('meeting:setTitle', (payload) => {
-      if (!joinedMeetingId) return;
-      if (!meetingManager.isChair(joinedMeetingId, user)) {
-        socket.emit('error', 'Only chairs can rename the meeting');
+    socket.on('meeting:setTitle', (payload, ack?) => {
+      const { accept, refuse } = answerTo(socket, ack);
+      if (!joinedMeetingId) {
+        refuse(NOT_IN_MEETING_MESSAGE);
         return;
       }
-      const parsed = parsePayload(MeetingSetTitlePayloadSchema, payload, socket);
+      if (!meetingManager.isChair(joinedMeetingId, user)) {
+        refuse('Only chairs can rename the meeting');
+        return;
+      }
+      const parsed = parsePayload(MeetingSetTitlePayloadSchema, payload, refuse);
       if (!parsed) return;
       const value = meetingManager.setTitle(joinedMeetingId, parsed.title);
       if (value === null) return;
+      accept();
       emitDelta(io, meetingManager, joinedMeetingId, 'meeting:titleSet', { value });
     });
 
@@ -877,21 +919,25 @@ export function registerSocketHandlers(
     // Chair adds a new agenda item. Presenters arrive as `UserSelection`s and
     // are resolved provider-neutrally via `resolveSelections` (picked accounts
     // re-resolved against the provider; unmatched free text → placeholders).
-    socket.on('agenda:add', async (payload) => {
-      if (!joinedMeetingId) return;
+    socket.on('agenda:add', async (payload, ack?) => {
+      const { accept, refuse } = answerTo(socket, ack);
+      if (!joinedMeetingId) {
+        refuse(NOT_IN_MEETING_MESSAGE);
+        return;
+      }
       const meetingId = joinedMeetingId;
       if (!meetingManager.isChair(meetingId, user)) {
-        socket.emit('error', 'Only chairs can add agenda items');
+        refuse('Only chairs can add agenda items');
         return;
       }
 
-      const parsed = parsePayload(AgendaAddPayloadSchema, payload, socket);
+      const parsed = parsePayload(AgendaAddPayloadSchema, payload, refuse);
       if (!parsed) return;
       const { name, presenters: presenterSelections } = parsed;
 
       const agendaFull = meetingManager.capacityError(meetingId, { agendaEntries: 1 });
       if (agendaFull) {
-        socket.emit('error', agendaFull);
+        refuse(agendaFull);
         return;
       }
 
@@ -902,12 +948,12 @@ export function registerSocketHandlers(
       // handler ordering everywhere else.
       const presenters = resolved instanceof Promise ? await resolved : resolved;
       if (!meetingManager.isChair(meetingId, user)) {
-        socket.emit('error', 'Only chairs can add agenda items');
+        refuse('Only chairs can add agenda items');
         return;
       }
       const overCapacity = meetingManager.capacityError(meetingId, { agendaEntries: 1, users: presenters });
       if (overCapacity) {
-        socket.emit('error', overCapacity);
+        refuse(overCapacity);
         return;
       }
 
@@ -915,7 +961,7 @@ export function registerSocketHandlers(
       // minutes; undefined = no estimate.
       const entry = meetingManager.addAgendaItem(meetingId, name, presenters, parsed.duration, parsed.afterId);
       if (!entry) {
-        socket.emit('error', ADDED_AFTER_MISSING_MESSAGE);
+        refuse(ADDED_AFTER_MISSING_MESSAGE);
         return;
       }
 
@@ -950,6 +996,7 @@ export function registerSocketHandlers(
       const usersForDelta: Record<UserKey, User> = usersRecordFor(presenters, appSettings);
       if (autoActivated && chairId) usersForDelta[chairId] = meetingAfter.users[chairId];
 
+      accept();
       emitDelta(io, meetingManager, meetingId, 'agenda:added', {
         entry,
         afterId: parsed.afterId,
@@ -976,15 +1023,19 @@ export function registerSocketHandlers(
 
     // --- agenda:edit ---
     // Chair edits an existing agenda item's name, presenters, or duration.
-    socket.on('agenda:edit', async (payload) => {
-      if (!joinedMeetingId) return;
+    socket.on('agenda:edit', async (payload, ack?) => {
+      const { accept, refuse } = answerTo(socket, ack);
+      if (!joinedMeetingId) {
+        refuse(NOT_IN_MEETING_MESSAGE);
+        return;
+      }
       const meetingId = joinedMeetingId;
       if (!meetingManager.isChair(meetingId, user)) {
-        socket.emit('error', 'Only chairs can edit agenda items');
+        refuse('Only chairs can edit agenda items');
         return;
       }
 
-      const parsed = parsePayload(AgendaEditPayloadSchema, payload, socket);
+      const parsed = parsePayload(AgendaEditPayloadSchema, payload, refuse);
       if (!parsed) return;
 
       const updates: { name?: string; presenters?: User[]; durationMinutes?: number | null } = {};
@@ -996,12 +1047,12 @@ export function registerSocketHandlers(
         const resolved = resolveSelections(user, meeting, parsed.presenters);
         updates.presenters = resolved instanceof Promise ? await resolved : resolved;
         if (!meetingManager.isChair(meetingId, user)) {
-          socket.emit('error', 'Only chairs can edit agenda items');
+          refuse('Only chairs can edit agenda items');
           return;
         }
         const tooManyPeople = meetingManager.capacityError(meetingId, { users: updates.presenters });
         if (tooManyPeople) {
-          socket.emit('error', tooManyPeople);
+          refuse(tooManyPeople);
           return;
         }
       }
@@ -1013,13 +1064,14 @@ export function registerSocketHandlers(
 
       const edited = meetingManager.editAgendaItem(meetingId, parsed.id, updates);
       if (!edited) {
-        socket.emit('error', 'Agenda item not found');
+        refuse('Agenda item not found');
         return;
       }
 
       const meeting = meetingManager.get(meetingId);
       const entry = meeting?.agenda.find((e) => e.id === parsed.id);
       if (!entry) return;
+      accept();
       emitDelta(io, meetingManager, meetingId, 'agenda:edited', {
         id: parsed.id,
         entry,
@@ -1036,7 +1088,7 @@ export function registerSocketHandlers(
         return;
       }
 
-      const parsed = parsePayload(AgendaDeletePayloadSchema, payload, socket);
+      const parsed = parsePayload(AgendaDeletePayloadSchema, payload, sendError);
       if (!parsed) return;
 
       // The current agenda item is off-limits — the chair must advance
@@ -1070,7 +1122,7 @@ export function registerSocketHandlers(
         return;
       }
 
-      const parsed = parsePayload(AgendaReorderPayloadSchema, payload, socket);
+      const parsed = parsePayload(AgendaReorderPayloadSchema, payload, sendError);
       if (!parsed) return;
 
       const reordered = meetingManager.reorderAgendaItem(joinedMeetingId, parsed.id, parsed.afterId);
@@ -1091,73 +1143,92 @@ export function registerSocketHandlers(
     // above the agenda list). Empty or whitespace-only input is
     // normalised to "cleared" — saving with an empty editor is the
     // documented way to delete.
-    socket.on('agenda:setPrologue', (payload) => {
-      if (!joinedMeetingId) return;
-      if (!meetingManager.isChair(joinedMeetingId, user)) {
-        socket.emit('error', 'Only chairs can edit the agenda prologue');
+    socket.on('agenda:setPrologue', (payload, ack?) => {
+      const { accept, refuse } = answerTo(socket, ack);
+      if (!joinedMeetingId) {
+        refuse(NOT_IN_MEETING_MESSAGE);
         return;
       }
-      const parsed = parsePayload(AgendaSetProloguePayloadSchema, payload, socket);
+      if (!meetingManager.isChair(joinedMeetingId, user)) {
+        refuse('Only chairs can edit the agenda prologue');
+        return;
+      }
+      const parsed = parsePayload(AgendaSetProloguePayloadSchema, payload, refuse);
       if (!parsed) return;
       const value = parsed.prologue && parsed.prologue.length > 0 ? parsed.prologue : undefined;
       const ok = meetingManager.setPrologue(joinedMeetingId, value);
       if (!ok) return;
+      accept();
       emitDelta(io, meetingManager, joinedMeetingId, 'agenda:prologueSet', { value });
     });
 
     // --- agenda:setEpilogue ---
     // Same shape as `agenda:setPrologue` but for the epilogue section.
-    socket.on('agenda:setEpilogue', (payload) => {
-      if (!joinedMeetingId) return;
-      if (!meetingManager.isChair(joinedMeetingId, user)) {
-        socket.emit('error', 'Only chairs can edit the agenda epilogue');
+    socket.on('agenda:setEpilogue', (payload, ack?) => {
+      const { accept, refuse } = answerTo(socket, ack);
+      if (!joinedMeetingId) {
+        refuse(NOT_IN_MEETING_MESSAGE);
         return;
       }
-      const parsed = parsePayload(AgendaSetEpiloguePayloadSchema, payload, socket);
+      if (!meetingManager.isChair(joinedMeetingId, user)) {
+        refuse('Only chairs can edit the agenda epilogue');
+        return;
+      }
+      const parsed = parsePayload(AgendaSetEpiloguePayloadSchema, payload, refuse);
       if (!parsed) return;
       const value = parsed.epilogue && parsed.epilogue.length > 0 ? parsed.epilogue : undefined;
       const ok = meetingManager.setEpilogue(joinedMeetingId, value);
       if (!ok) return;
+      accept();
       emitDelta(io, meetingManager, joinedMeetingId, 'agenda:epilogueSet', { value });
     });
 
     // --- session:add ---
     // Chair adds a new session header, appended or placed by `afterId`.
-    socket.on('session:add', (payload) => {
-      if (!joinedMeetingId) return;
+    socket.on('session:add', (payload, ack?) => {
+      const { accept, refuse } = answerTo(socket, ack);
+      if (!joinedMeetingId) {
+        refuse(NOT_IN_MEETING_MESSAGE);
+        return;
+      }
       if (!meetingManager.isChair(joinedMeetingId, user)) {
-        socket.emit('error', 'Only chairs can add sessions');
+        refuse('Only chairs can add sessions');
         return;
       }
 
-      const parsed = parsePayload(SessionAddPayloadSchema, payload, socket);
+      const parsed = parsePayload(SessionAddPayloadSchema, payload, refuse);
       if (!parsed) return;
 
       const agendaFull = meetingManager.capacityError(joinedMeetingId, { agendaEntries: 1 });
       if (agendaFull) {
-        socket.emit('error', agendaFull);
+        refuse(agendaFull);
         return;
       }
 
       const session = meetingManager.addSession(joinedMeetingId, parsed.name, parsed.capacity, parsed.afterId);
       if (!session) {
-        socket.emit('error', ADDED_AFTER_MISSING_MESSAGE);
+        refuse(ADDED_AFTER_MISSING_MESSAGE);
         return;
       }
       // Sessions are agenda entries — they share the `agenda:added` channel.
+      accept();
       emitDelta(io, meetingManager, joinedMeetingId, 'agenda:added', { entry: session, afterId: parsed.afterId });
     });
 
     // --- session:edit ---
     // Chair edits an existing session's name or capacity.
-    socket.on('session:edit', (payload) => {
-      if (!joinedMeetingId) return;
+    socket.on('session:edit', (payload, ack?) => {
+      const { accept, refuse } = answerTo(socket, ack);
+      if (!joinedMeetingId) {
+        refuse(NOT_IN_MEETING_MESSAGE);
+        return;
+      }
       if (!meetingManager.isChair(joinedMeetingId, user)) {
-        socket.emit('error', 'Only chairs can edit sessions');
+        refuse('Only chairs can edit sessions');
         return;
       }
 
-      const parsed = parsePayload(SessionEditPayloadSchema, payload, socket);
+      const parsed = parsePayload(SessionEditPayloadSchema, payload, refuse);
       if (!parsed) return;
 
       const updates: { name?: string; capacity?: number } = {};
@@ -1166,13 +1237,14 @@ export function registerSocketHandlers(
 
       const edited = meetingManager.editSession(joinedMeetingId, parsed.id, updates);
       if (!edited) {
-        socket.emit('error', 'Session not found');
+        refuse('Session not found');
         return;
       }
 
       const meeting = meetingManager.get(joinedMeetingId);
       const entry = meeting?.agenda.find((e) => e.id === parsed.id);
       if (!entry) return;
+      accept();
       emitDelta(io, meetingManager, joinedMeetingId, 'agenda:edited', { id: parsed.id, entry });
     });
 
@@ -1186,7 +1258,7 @@ export function registerSocketHandlers(
         return;
       }
 
-      const parsed = parsePayload(SessionDeletePayloadSchema, payload, socket);
+      const parsed = parsePayload(SessionDeletePayloadSchema, payload, sendError);
       if (!parsed) return;
 
       const deleted = meetingManager.deleteSession(joinedMeetingId, parsed.id);
@@ -1218,7 +1290,7 @@ export function registerSocketHandlers(
 
       if (!joinedMeetingId) return;
 
-      const parsed = parsePayload(QueueAddPayloadSchema, payload, socket);
+      const parsed = parsePayload(QueueAddPayloadSchema, payload, sendError);
       if (!parsed) {
         respond({ ok: false, error: 'Invalid payload' });
         return;
@@ -1331,24 +1403,20 @@ export function registerSocketHandlers(
     // no agenda item is current, Points of Order included: restoring a
     // queue only makes sense against the item it was captured from.
     socket.on('queue:restore', async (payload, ack?) => {
-      const refuse = (message: string) => {
-        if (typeof ack === 'function') ack({ ok: false, error: message });
-        else socket.emit('error', message);
-      };
-
-      if (!joinedMeetingId) return;
+      const { accept, refuse } = answerTo(socket, ack);
+      if (!joinedMeetingId) {
+        refuse(NOT_IN_MEETING_MESSAGE);
+        return;
+      }
       const meetingId = joinedMeetingId;
       if (!meetingManager.isChair(meetingId, user)) {
         refuse('Only chairs can restore the queue');
         return;
       }
 
-      const parsed = QueueRestorePayloadSchema.safeParse(payload);
-      if (!parsed.success) {
-        refuse(parsed.error.issues[0]?.message ?? 'Invalid payload');
-        return;
-      }
-      const { entries } = parsed.data;
+      const parsed = parsePayload(QueueRestorePayloadSchema, payload, refuse);
+      if (!parsed) return;
+      const { entries } = parsed;
 
       const meeting = meetingManager.get(meetingId);
       if (!meeting) return;
@@ -1379,7 +1447,6 @@ export function registerSocketHandlers(
 
       // …and again once they're resolved, as the meeting and its chairs may
       // have changed during the lookups.
-      if (!meetingManager.has(meetingId)) return;
       if (!meetingManager.isChair(meetingId, user)) {
         refuse('Only chairs can restore the queue');
         return;
@@ -1398,30 +1465,34 @@ export function registerSocketHandlers(
       // entry, as for a bulk agenda import. Like an import, it bypasses
       // `emitDelta`, so it records its activity itself.
       meetingManager.recordActivity(meetingId);
+      accept();
       emitFullState(io, meetingManager, meetingId, appSettings);
-      if (typeof ack === 'function') ack({ ok: true });
     });
 
     // --- queue:edit ---
     // Edit an existing queue entry's topic or type. The entry owner
     // can edit their own entry; chairs can edit any entry.
-    socket.on('queue:edit', (payload) => {
-      if (!joinedMeetingId) return;
+    socket.on('queue:edit', (payload, ack?) => {
+      const { accept, refuse } = answerTo(socket, ack);
+      if (!joinedMeetingId) {
+        refuse(NOT_IN_MEETING_MESSAGE);
+        return;
+      }
 
-      const parsed = parsePayload(QueueEditPayloadSchema, payload, socket);
+      const parsed = parsePayload(QueueEditPayloadSchema, payload, refuse);
       if (!parsed) return;
 
       // Check permissions: owner can edit their own, chairs can edit any
       const entry = meetingManager.getQueueEntry(joinedMeetingId, parsed.id);
       if (!entry) {
-        socket.emit('error', 'Queue entry not found');
+        refuse('Queue entry not found');
         return;
       }
 
       const isOwner = entry.userId === userKey(user);
       const isChairUser = meetingManager.isChair(joinedMeetingId, user);
       if (!isOwner && !isChairUser) {
-        socket.emit('error', 'You can only edit your own queue entries');
+        refuse('You can only edit your own queue entries');
         return;
       }
 
@@ -1429,7 +1500,7 @@ export function registerSocketHandlers(
       if (parsed.topic !== undefined) updates.topic = parsed.topic;
       if (parsed.type !== undefined) {
         if (!isChairUser) {
-          socket.emit('error', 'Only chairs can change entry types');
+          refuse('Only chairs can change entry types');
           return;
         }
         // Retyping is the back door around the queue:add gate — a Point of
@@ -1438,7 +1509,7 @@ export function registerSocketHandlers(
         const editMeeting = meetingManager.get(joinedMeetingId);
         const notRunning = editMeeting && meetingNotRunningReason(editMeeting.current);
         if (notRunning && parsed.type !== 'point-of-order') {
-          socket.emit('error', notRunning);
+          refuse(notRunning);
           return;
         }
         updates.type = parsed.type;
@@ -1447,7 +1518,7 @@ export function registerSocketHandlers(
       const indexBefore = meetingManager.get(joinedMeetingId)?.queue.orderedIds.indexOf(parsed.id);
       const edited = meetingManager.editQueueEntry(joinedMeetingId, parsed.id, updates);
       if (!edited) {
-        socket.emit('error', 'Queue entry not found');
+        refuse('Queue entry not found');
         return;
       }
 
@@ -1461,6 +1532,7 @@ export function registerSocketHandlers(
       const updatedEntry = meetingManager.getQueueEntry(joinedMeetingId, parsed.id);
       const queueAfter = meetingManager.get(joinedMeetingId)?.queue;
       if (!updatedEntry || !queueAfter) return;
+      accept();
       // A new type that doesn't fit where the entry was moves it. Then one
       // delta carries both the new order and the retyped entry, so no client
       // ever draws the entry under its new type in its old place.
@@ -1483,7 +1555,7 @@ export function registerSocketHandlers(
     socket.on('queue:support', (payload) => {
       if (!joinedMeetingId) return;
 
-      const parsed = parsePayload(QueueSupportPayloadSchema, payload, socket);
+      const parsed = parsePayload(QueueSupportPayloadSchema, payload, sendError);
       if (!parsed) return;
 
       const entry = meetingManager.getQueueEntry(joinedMeetingId, parsed.id);
@@ -1523,7 +1595,7 @@ export function registerSocketHandlers(
     socket.on('queue:remove', (payload) => {
       if (!joinedMeetingId) return;
 
-      const parsed = parsePayload(QueueRemovePayloadSchema, payload, socket);
+      const parsed = parsePayload(QueueRemovePayloadSchema, payload, sendError);
       if (!parsed) return;
 
       // Check permissions: user can remove their own entry, chairs can remove any
@@ -1551,7 +1623,7 @@ export function registerSocketHandlers(
     socket.on('queue:reorder', (payload) => {
       if (!joinedMeetingId) return;
 
-      const parsed = parsePayload(QueueReorderPayloadSchema, payload, socket);
+      const parsed = parsePayload(QueueReorderPayloadSchema, payload, sendError);
       if (!parsed) return;
 
       const meeting = meetingManager.get(joinedMeetingId);
@@ -1617,7 +1689,7 @@ export function registerSocketHandlers(
         socket.emit('error', 'Only chairs can open or close the queue');
         return;
       }
-      const parsed = parsePayload(QueueSetClosedPayloadSchema, payload, socket);
+      const parsed = parsePayload(QueueSetClosedPayloadSchema, payload, sendError);
       if (!parsed) return;
       meetingManager.setQueueClosed(joinedMeetingId, parsed.closed);
       emitDelta(io, meetingManager, joinedMeetingId, 'queue:closedChanged', {
@@ -1638,7 +1710,7 @@ export function registerSocketHandlers(
       const meeting = meetingManager.get(meetingId);
       if (!meeting) return;
 
-      const parsed = parsePayload(NextSpeakerPayloadSchema, payload, socket);
+      const parsed = parsePayload(NextSpeakerPayloadSchema, payload, sendError);
       if (!parsed) {
         respond({ ok: false, error: 'Invalid payload' });
         return;
@@ -1714,49 +1786,50 @@ export function registerSocketHandlers(
     // ack as queue:next, so that a chair whose view is out of date can't undo
     // an advance they haven't seen.
     socket.on('queue:undoNext', (payload, ack?) => {
-      const respond = typeof ack === 'function' ? ack : () => {};
-
-      if (!joinedMeetingId) return;
-      const meetingId = joinedMeetingId;
-      const meeting = meetingManager.get(meetingId);
-      if (!meeting) return;
-
-      const parsed = parsePayload(NextSpeakerPayloadSchema, payload, socket);
-      if (!parsed) {
-        respond({ ok: false, error: 'Invalid payload' });
+      const { accept, refuse } = answerTo(socket, ack);
+      const meeting = joinedMeetingId ? meetingManager.get(joinedMeetingId) : undefined;
+      if (!meeting) {
+        refuse(NOT_IN_MEETING_MESSAGE);
         return;
       }
 
-      if (!meetingManager.isChair(meetingId, user)) {
-        respond({ ok: false, error: 'Only chairs can undo Next Speaker' });
+      const parsed = parsePayload(NextSpeakerPayloadSchema, payload, refuse);
+      if (!parsed) return;
+
+      if (!meetingManager.isChair(meeting.id, user)) {
+        refuse('Only chairs can undo Next Speaker');
         return;
       }
 
-      const result = meetingManager.undoNextSpeaker(meetingId, parsed.currentSpeakerEntryId);
+      const result = meetingManager.undoNextSpeaker(meeting.id, parsed.currentSpeakerEntryId);
       if (!result.ok) {
-        respond(result);
+        refuse(result.error);
         return;
       }
 
       emitSpeakerChange(io, meetingManager, meeting, ensureUser(meeting, user), 'speaker_advance_undone');
       if (result.logEntryId !== null) {
-        meetingManager.removeLogEntry(meetingId, result.logEntryId);
-        io.to(meetingId).emit('log:reset');
+        meetingManager.removeLogEntry(meeting.id, result.logEntryId);
+        io.to(meeting.id).emit('log:reset');
       }
-      respond({ ok: true });
+      accept();
     });
 
     // --- poll:start ---
     // Chair starts a poll with custom options.
     // Minimum 2 options required; each must have emoji and label.
-    socket.on('poll:start', (payload) => {
-      if (!joinedMeetingId) return;
+    socket.on('poll:start', (payload, ack?) => {
+      const { accept, refuse } = answerTo(socket, ack);
+      if (!joinedMeetingId) {
+        refuse(NOT_IN_MEETING_MESSAGE);
+        return;
+      }
       if (!meetingManager.isChair(joinedMeetingId, user)) {
-        socket.emit('error', 'Only chairs can start a poll');
+        refuse('Only chairs can start a poll');
         return;
       }
 
-      const parsed = parsePayload(PollStartPayloadSchema, payload, socket);
+      const parsed = parsePayload(PollStartPayloadSchema, payload, refuse);
       if (!parsed) return;
 
       const meeting = meetingManager.get(joinedMeetingId);
@@ -1772,6 +1845,7 @@ export function registerSocketHandlers(
 
       const updated = meetingManager.get(joinedMeetingId);
       if (!updated?.poll) return;
+      accept();
       emitDelta(io, meetingManager, joinedMeetingId, 'poll:started', { poll: updated.poll });
     });
 
@@ -1841,7 +1915,7 @@ export function registerSocketHandlers(
     socket.on('poll:react', (payload) => {
       if (!joinedMeetingId) return;
 
-      const parsed = parsePayload(PollReactPayloadSchema, payload, socket);
+      const parsed = parsePayload(PollReactPayloadSchema, payload, sendError);
       if (!parsed) return;
 
       const toggled = meetingManager.toggleReaction(joinedMeetingId, parsed.optionId, user);
@@ -1862,10 +1936,14 @@ export function registerSocketHandlers(
     // approve, while the queue is open to them. Same validation as
     // poll:start. One pending request per user — a new one replaces the
     // requester's earlier request.
-    socket.on('poll:request', (payload) => {
-      if (!joinedMeetingId) return;
+    socket.on('poll:request', (payload, ack?) => {
+      const { accept, refuse } = answerTo(socket, ack);
+      if (!joinedMeetingId) {
+        refuse(NOT_IN_MEETING_MESSAGE);
+        return;
+      }
 
-      const parsed = parsePayload(PollRequestPayloadSchema, payload, socket);
+      const parsed = parsePayload(PollRequestPayloadSchema, payload, refuse);
       if (!parsed) return;
 
       // A new request is refused whenever the queue takes only Points of
@@ -1875,7 +1953,7 @@ export function registerSocketHandlers(
       const requestMeeting = meetingManager.get(joinedMeetingId);
       const blocked = requestMeeting && queueBlockReason(requestMeeting, meetingManager.isChair(joinedMeetingId, user));
       if (blocked && !requestMeeting.pollRequests?.some((r) => r.requesterId === userKey(user))) {
-        socket.emit('error', blocked);
+        refuse(blocked);
         return;
       }
 
@@ -1886,13 +1964,17 @@ export function registerSocketHandlers(
         parsed.topic || undefined,
         parsed.multiSelect !== false,
       );
-      if (!request) return;
+      if (!request) {
+        refuse(NOT_IN_MEETING_MESSAGE);
+        return;
+      }
 
       // Poll-request events are unversioned, so they bypass `emitDelta`
       // and record their activity directly.
       meetingManager.recordActivity(joinedMeetingId);
       const meeting = meetingManager.get(joinedMeetingId);
       if (!meeting) return;
+      accept();
       // Chairs and the requester only. Carry the requester's User record so
       // chairs can render their badge on the request row immediately.
       emitToPollRequestAudience(io, meeting, request, 'poll:requested', {
@@ -1907,14 +1989,18 @@ export function registerSocketHandlers(
     // The request is consumed in the same delta (`requestId` on
     // poll:started) so clients never see the poll running with its
     // request still listed.
-    socket.on('poll:approveRequest', (payload) => {
-      if (!joinedMeetingId) return;
+    socket.on('poll:approveRequest', (payload, ack?) => {
+      const { accept, refuse } = answerTo(socket, ack);
+      if (!joinedMeetingId) {
+        refuse(NOT_IN_MEETING_MESSAGE);
+        return;
+      }
       if (!meetingManager.isChair(joinedMeetingId, user)) {
-        socket.emit('error', 'Only chairs can approve a poll request');
+        refuse('Only chairs can approve a poll request');
         return;
       }
 
-      const parsed = parsePayload(PollApproveRequestPayloadSchema, payload, socket);
+      const parsed = parsePayload(PollApproveRequestPayloadSchema, payload, refuse);
       if (!parsed) return;
 
       const meeting = meetingManager.get(joinedMeetingId);
@@ -1922,11 +2008,11 @@ export function registerSocketHandlers(
 
       const request = meetingManager.getPollRequest(joinedMeetingId, parsed.id);
       if (!request) {
-        socket.emit('error', 'That poll request is no longer pending');
+        refuse('That poll request is no longer pending');
         return;
       }
       if (meeting.poll) {
-        socket.emit('error', 'A poll is already running — stop it before approving another');
+        refuse('A poll is already running — stop it before approving another');
         return;
       }
 
@@ -1942,6 +2028,7 @@ export function registerSocketHandlers(
 
       const updated = meetingManager.get(joinedMeetingId);
       if (!updated?.poll) return;
+      accept();
       emitDelta(io, meetingManager, joinedMeetingId, 'poll:started', {
         poll: updated.poll,
         requestId: request.id,
@@ -1954,7 +2041,7 @@ export function registerSocketHandlers(
     socket.on('poll:dismissRequest', (payload) => {
       if (!joinedMeetingId) return;
 
-      const parsed = parsePayload(PollRequestIdPayloadSchema, payload, socket);
+      const parsed = parsePayload(PollRequestIdPayloadSchema, payload, sendError);
       if (!parsed) return;
 
       const request = meetingManager.getPollRequest(joinedMeetingId, parsed.id);
@@ -1982,21 +2069,19 @@ export function registerSocketHandlers(
     // double-advancement, and persists immediately as a high-value mutation.
     // Uses an ack callback so the client can detect conflicts.
     socket.on('meeting:nextAgendaItem', (payload, ack?) => {
-      // ack is optional — clients may emit without a callback
-      const respond = typeof ack === 'function' ? ack : () => {};
-
-      if (!joinedMeetingId) return;
+      const { accept, refuse } = answerTo(socket, ack);
+      if (!joinedMeetingId) {
+        refuse(NOT_IN_MEETING_MESSAGE);
+        return;
+      }
       const meetingId = joinedMeetingId;
       if (!meetingManager.isChair(meetingId, user)) {
-        respond({ ok: false, error: 'Only chairs can advance the agenda' });
+        refuse('Only chairs can advance the agenda');
         return;
       }
 
-      const parsed = parsePayload(NextAgendaItemPayloadSchema, payload, socket);
-      if (!parsed) {
-        respond({ ok: false, error: 'Invalid payload' });
-        return;
-      }
+      const parsed = parsePayload(NextAgendaItemPayloadSchema, payload, refuse);
+      if (!parsed) return;
 
       // Precondition check: reject if another chair already advanced the agenda.
       // The client sends the currentAgendaItemId it sees; if it doesn't match
@@ -2005,7 +2090,7 @@ export function registerSocketHandlers(
       if (!meeting) return;
       if (parsed.currentAgendaItemId !== (meeting.current.agendaItemId ?? null)) {
         socket.emit('state', decorateMeetingForClient(meeting, appSettings, user));
-        respond({ ok: false, error: 'Another chair already advanced the agenda' });
+        refuse('Another chair already advanced the agenda');
         return;
       }
 
@@ -2084,7 +2169,7 @@ export function registerSocketHandlers(
       // for display / duration purposes.
       const advanceResult = meetingManager.nextAgendaItem(meetingId);
       if (advanceResult.kind === 'none') {
-        respond({ ok: false, error: 'No more agenda items' });
+        refuse('No more agenda items');
         // Even if we can't advance, prior appendLog calls (topic group
         // finalisation, agenda-item-finished) may have produced log
         // entries that connected clients should learn about.
@@ -2121,6 +2206,7 @@ export function registerSocketHandlers(
 
       meeting.operational.lastAdvancementBy = chairId;
       meetingManager.markDirty(meetingId);
+      accept();
       emitDelta(io, meetingManager, meetingId, 'agenda:advanced', {
         current: meeting.current,
         queue: meeting.queue,
@@ -2132,7 +2218,6 @@ export function registerSocketHandlers(
       });
       delete meeting.operational.lastAdvancementBy;
       emitLogDirty(io, meetingId, latestLogId);
-      respond({ ok: true });
 
       // Persist immediately — agenda advancement is a high-value event
       meetingManager.syncOne(meetingId).catch((err) => {

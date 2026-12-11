@@ -80,6 +80,7 @@ import {
 } from '@tcq/shared';
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
+import { useSubmission } from '../hooks/useSubmission.js';
 import { useToast } from '../contexts/ToastContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { useInteractionLock } from '../hooks/useInteractionLock.js';
@@ -448,7 +449,7 @@ export function QueuePanel({
   const restoreTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [restoreText, setRestoreText] = useState('');
   // Set while a restore awaits the server's answer.
-  const [restoring, setRestoring] = useState(false);
+  const { submit: submitRestore, sending: restoring } = useSubmission();
   const { showToast } = useToast();
 
   // Restore Queue is chair-only and unavailable while no agenda item is
@@ -529,15 +530,9 @@ export function QueuePanel({
       });
     }
 
-    setRestoring(true);
-    socket.emit('queue:restore', payload, (response) => {
-      setRestoring(false);
-      if (response.ok) {
-        setRestoreText('');
-        setShowRestore(false);
-      } else {
-        showToast({ message: response.error ?? 'The queue could not be restored.' });
-      }
+    submitRestore('queue:restore', payload, () => {
+      setRestoreText('');
+      setShowRestore(false);
     });
   }
 
@@ -914,6 +909,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   // also clears via the server delta, so we won't reopen.
   const shouldOpenInitially = (isPending && isOwnEntry) || initialEditing;
   const [editing, setEditing] = useState(shouldOpenInitially);
+  const { submit } = useSubmission({ open: editing });
   // Both pending entries (server stamps the default-for-type as the
   // topic) and pencil-edits on already-saved entries pre-fill with the
   // current topic. The input is pre-selected on mount so the author can
@@ -1081,7 +1077,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   }
 
   /**
-   * Submit the edit and close the form.
+   * Submit the edit, closing the form once the server accepts it.
    *
    * - Non-empty input on a pending entry: emit `queue:edit` with the
    *   typed topic. The server clears `pending` as part of handling the
@@ -1095,18 +1091,8 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   function handleEditSubmit(e: FormEvent) {
     e.preventDefault();
     const trimmed = editTopic.trim();
-    if (isPending) {
-      if (trimmed) {
-        socket?.emit('queue:edit', { id: entry.id, topic: trimmed });
-      } else {
-        socket?.emit('queue:remove', { id: entry.id });
-      }
-      setEditing(false);
-      return;
-    }
-    if (!trimmed) return;
-    socket?.emit('queue:edit', { id: entry.id, topic: trimmed });
-    setEditing(false);
+    if (trimmed) submit('queue:edit', { id: entry.id, topic: trimmed }, () => setEditing(false));
+    else if (isPending) handleEditCancel();
   }
 
   /**

@@ -708,9 +708,8 @@ export const NextAgendaItemPayloadSchema = z.object({
 export type NextAgendaItemPayload = z.infer<typeof NextAgendaItemPayloadSchema>;
 
 /**
- * Response sent back via Socket.IO acknowledgement callback for advancement
- * events. On success, `ok` is true. On rejection, `ok` is false with an
- * error message.
+ * The server's answer to a message sent with an `Ack`. On success, `ok` is
+ * true. On rejection, `ok` is false with an error message.
  */
 export interface AdvanceResponse {
   ok: boolean;
@@ -723,6 +722,13 @@ export interface AdvanceResponse {
    */
   turnId?: string | null;
 }
+
+/**
+ * Socket.IO acknowledgement callback, through which the server answers a
+ * message. Every message that carries something its sender typed takes one,
+ * so that the form it was typed in can stay open until it is accepted.
+ */
+export type Ack = (response: AdvanceResponse) => void;
 
 // -- REST payloads --
 
@@ -974,7 +980,7 @@ export interface ClientToServerEvents {
   'state:resync': () => void;
 
   /** Edit an existing agenda item (chair only). */
-  'agenda:edit': (payload: AgendaEditPayload) => void;
+  'agenda:edit': (payload: AgendaEditPayload, ack?: Ack) => void;
 
   /** Update the list of meeting chairs. Chair only. At least one must remain. */
   'meeting:updateChairs': (payload: ChairsUpdatePayload) => void;
@@ -984,17 +990,17 @@ export interface ClientToServerEvents {
    * empty string. Chair only. The server trims the title and broadcasts the
    * resulting title in a `meeting:titleSet` delta.
    */
-  'meeting:setTitle': (payload: MeetingSetTitlePayload) => void;
+  'meeting:setTitle': (payload: MeetingSetTitlePayload, ack?: Ack) => void;
 
   /**
    * Edit an existing queue entry (owner or chair). When the targeted
    * entry is in the "pending initial-edit" state, the server additionally
    * clears the `pending` flag — editing the topic constitutes finalising.
    */
-  'queue:edit': (payload: QueueEditPayload) => void;
+  'queue:edit': (payload: QueueEditPayload, ack?: Ack) => void;
 
   /** Add a new agenda item (chair only). */
-  'agenda:add': (payload: AgendaAddPayload) => void;
+  'agenda:add': (payload: AgendaAddPayload, ack?: Ack) => void;
 
   /** Delete an agenda item by ID (chair only). */
   'agenda:delete': (payload: AgendaDeletePayload) => void;
@@ -1012,16 +1018,16 @@ export interface ClientToServerEvents {
    * only. The server normalises empty/whitespace-only input to "cleared"
    * and broadcasts an `agenda:prologueSet` delta with `value: undefined`.
    */
-  'agenda:setPrologue': (payload: AgendaSetProloguePayload) => void;
+  'agenda:setPrologue': (payload: AgendaSetProloguePayload, ack?: Ack) => void;
 
   /** Set (or clear) the agenda epilogue. Same shape as `agenda:setPrologue`. */
-  'agenda:setEpilogue': (payload: AgendaSetEpiloguePayload) => void;
+  'agenda:setEpilogue': (payload: AgendaSetEpiloguePayload, ack?: Ack) => void;
 
   /** Add a new session header (chair only). Appended to the end of the agenda. */
-  'session:add': (payload: SessionAddPayload) => void;
+  'session:add': (payload: SessionAddPayload, ack?: Ack) => void;
 
   /** Edit an existing session header (chair only). */
-  'session:edit': (payload: SessionEditPayload) => void;
+  'session:edit': (payload: SessionEditPayload, ack?: Ack) => void;
 
   /**
    * Delete a session header by ID (chair only). Does not delete the
@@ -1035,7 +1041,7 @@ export interface ClientToServerEvents {
    * Chair only. The agenda item's first presenter becomes the current speaker.
    * Includes precondition (current agenda item ID) to prevent double-advancement.
    */
-  'meeting:nextAgendaItem': (payload: NextAgendaItemPayload, ack: (response: AdvanceResponse) => void) => void;
+  'meeting:nextAgendaItem': (payload: NextAgendaItemPayload, ack: Ack) => void;
 
   /**
    * Add the current user to the speaker queue. The entry is automatically
@@ -1044,14 +1050,14 @@ export interface ClientToServerEvents {
    * `currentTopicSpeakerId` as a precondition and rejects when the topic
    * has moved on — callers pass an ack to detect this.
    */
-  'queue:add': (payload: QueueAddPayload, ack?: (response: AdvanceResponse) => void) => void;
+  'queue:add': (payload: QueueAddPayload, ack?: Ack) => void;
 
   /**
    * Chair only: re-add a copied queue on behalf of its original authors
    * ("Restore Queue"). Accepted or rejected as a whole; the ack reports
    * which.
    */
-  'queue:restore': (payload: QueueRestorePayload, ack?: (response: AdvanceResponse) => void) => void;
+  'queue:restore': (payload: QueueRestorePayload, ack?: Ack) => void;
 
   /**
    * Remove an entry from the speaker queue. A user can remove their own
@@ -1085,7 +1091,7 @@ export interface ClientToServerEvents {
    * empty, clears the current speaker.
    * Includes precondition (current speaker entry ID) to prevent double-advancement.
    */
-  'queue:next': (payload: NextSpeakerPayload, ack: (response: AdvanceResponse) => void) => void;
+  'queue:next': (payload: NextSpeakerPayload, ack: Ack) => void;
 
   /**
    * Undo the last `queue:next`, whichever chair sent it. Chair only. Brings
@@ -1099,7 +1105,7 @@ export interface ClientToServerEvents {
    * Start a poll with custom options (chair only).
    * Clears any existing reactions. Minimum 2 options required.
    */
-  'poll:start': (payload: PollStartPayload) => void;
+  'poll:start': (payload: PollStartPayload, ack?: Ack) => void;
 
   /** Stop a poll (chair only). Clears all reactions. */
   'poll:stop': () => void;
@@ -1116,7 +1122,7 @@ export interface ClientToServerEvents {
    * request — a new one replaces their earlier one. Same shape and
    * validation as `poll:start`.
    */
-  'poll:request': (payload: PollRequestPayload) => void;
+  'poll:request': (payload: PollRequestPayload, ack?: Ack) => void;
 
   /**
    * Approve a pending poll request (chair only): starts a poll with the
@@ -1125,7 +1131,7 @@ export interface ClientToServerEvents {
    * still attributed to the original requester. Rejected while another
    * poll is already running.
    */
-  'poll:approveRequest': (payload: PollApproveRequestPayload) => void;
+  'poll:approveRequest': (payload: PollApproveRequestPayload, ack?: Ack) => void;
 
   /**
    * Remove a pending poll request without starting it. Chairs can dismiss

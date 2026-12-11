@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { CurrentSpeaker, MeetingState, QueueEntry, User } from '@tcq/shared';
-import { useAdvanceAction } from './useAdvanceAction.js';
+import { useAdvanceAction, useAgendaStepHold } from './useAdvanceAction.js';
 import { MeetingStateContext, MeetingDispatchContext, type MeetingContextState } from '../contexts/MeetingContext.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
@@ -90,13 +90,13 @@ function makeMutableWrapper(stateRef: { current: WrapperState }, socket: TypedSo
 }
 
 /**
- * Render the hook for `event` as Alice sees `before`, then show Alice `after`,
- * and let any cooldown that the change starts begin.
+ * Render `useHook` as Alice sees `before`, then show Alice `after`, and let any
+ * cooldown that the change starts begin.
  */
-function renderAcross(event: Parameters<typeof useAdvanceAction>[0], before: MeetingState, after: MeetingState) {
+function renderAcross<T>(useHook: () => T, before: MeetingState, after: MeetingState) {
   const socket = makeSocket();
   const stateRef: { current: WrapperState } = { current: { meeting: before, user: alice } };
-  const hook = renderHook(() => useAdvanceAction(event), { wrapper: makeMutableWrapper(stateRef, socket) });
+  const hook = renderHook(() => useHook(), { wrapper: makeMutableWrapper(stateRef, socket) });
   stateRef.current = { meeting: after, user: alice };
   hook.rerender();
   act(() => vi.advanceTimersByTime(0));
@@ -120,7 +120,7 @@ describe('useAdvanceAction', () => {
   it('starts no cooldown when the meeting loads with someone already speaking', () => {
     const socket = makeSocket();
     const stateRef: { current: WrapperState } = { current: { meeting: null, user: alice } };
-    const { result, rerender } = renderHook(() => useAdvanceAction('queue:next'), {
+    const { result, rerender } = renderHook(() => useAdvanceAction(), {
       wrapper: makeMutableWrapper(stateRef, socket),
     });
 
@@ -139,7 +139,7 @@ describe('useAdvanceAction', () => {
       current: { meeting: makeMeeting({ speakerId: 'entry-1' }), user: null },
     };
 
-    const { result } = renderHook(() => useAdvanceAction('queue:next'), {
+    const { result } = renderHook(() => useAdvanceAction(), {
       wrapper: makeMutableWrapper(stateRef, socket),
     });
 
@@ -152,7 +152,7 @@ describe('useAdvanceAction', () => {
     const socket = makeSocket();
     const stateRef = { current: { meeting: makeMeeting(), user: null } };
 
-    const { result } = renderHook(() => useAdvanceAction('queue:next'), {
+    const { result } = renderHook(() => useAdvanceAction(), {
       wrapper: makeMutableWrapper(stateRef, socket),
     });
 
@@ -167,7 +167,7 @@ describe('useAdvanceAction', () => {
     const socket = makeSocket();
     const stateRef = { current: { meeting: makeMeeting(), user: null } };
 
-    const { result } = renderHook(() => useAdvanceAction('queue:next'), {
+    const { result } = renderHook(() => useAdvanceAction(), {
       wrapper: makeMutableWrapper(stateRef, socket),
     });
 
@@ -190,7 +190,7 @@ describe('useAdvanceAction', () => {
       current: { meeting: makeMeeting({ speakerId: 'entry-1' }), user: alice },
     };
 
-    const { result, rerender } = renderHook(() => useAdvanceAction('queue:next'), {
+    const { result, rerender } = renderHook(() => useAdvanceAction(), {
       wrapper: makeMutableWrapper(stateRef, socket),
     });
 
@@ -217,7 +217,7 @@ describe('useAdvanceAction', () => {
       current: { meeting: makeMeeting({ speakerId: 'entry-1' }), user: alice },
     };
 
-    const { result, rerender } = renderHook(() => useAdvanceAction('queue:next'), {
+    const { result, rerender } = renderHook(() => useAdvanceAction(), {
       wrapper: makeMutableWrapper(stateRef, socket),
     });
 
@@ -239,7 +239,7 @@ describe('useAdvanceAction', () => {
       current: { meeting: makeMeeting({ speakerId: 'entry-1' }), user: alice },
     };
 
-    const { result, rerender } = renderHook(() => useAdvanceAction('queue:next'), {
+    const { result, rerender } = renderHook(() => useAdvanceAction(), {
       wrapper: makeMutableWrapper(stateRef, socket),
     });
 
@@ -265,29 +265,10 @@ describe('useAdvanceAction', () => {
       current: { meeting: makeMeeting({ speakerId: 'entry-1' }), user: null },
     };
 
-    const { result } = renderHook(() => useAdvanceAction('queue:next'), {
+    const { result } = renderHook(() => useAdvanceAction(), {
       wrapper: makeMutableWrapper(stateRef, socket),
     });
 
-    act(() => vi.advanceTimersByTime(0));
-    expect(result.current.disabled).toBe(false);
-  });
-
-  it('does not trigger cooldown for meeting:nextAgendaItem when speaker changes', () => {
-    const socket = makeSocket();
-    const stateRef = {
-      current: { meeting: makeMeeting({ speakerId: 'entry-1' }), user: alice },
-    };
-
-    const { result, rerender } = renderHook(() => useAdvanceAction('meeting:nextAgendaItem'), {
-      wrapper: makeMutableWrapper(stateRef, socket),
-    });
-
-    stateRef.current = {
-      meeting: makeMeeting({ speakerId: 'entry-2', lastAdvancementBy: 'github:bob' }),
-      user: alice,
-    };
-    rerender();
     act(() => vi.advanceTimersByTime(0));
     expect(result.current.disabled).toBe(false);
   });
@@ -305,7 +286,7 @@ describe('useAdvanceAction', () => {
       },
     };
 
-    const { result, rerender } = renderHook(() => useAdvanceAction('queue:next'), {
+    const { result, rerender } = renderHook(() => useAdvanceAction(), {
       wrapper: makeMutableWrapper(stateRef, socket),
     });
 
@@ -335,7 +316,7 @@ describe('useAdvanceAction', () => {
     // chair reaches for the button. The entries are Alice's own: whoever
     // queued it, the chair needs a moment to see who is next now.
     const { result } = renderAcross(
-      'queue:next',
+      () => useAdvanceAction(),
       makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-a', 'entry-b'] }),
       makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-question', 'entry-a', 'entry-b'] }),
     );
@@ -349,7 +330,7 @@ describe('useAdvanceAction', () => {
     // While the presenters have the floor, Next Speaker had nothing to do
     // until the entry arrived, so the chair can't have been about to press it.
     const { result } = renderAcross(
-      'queue:next',
+      () => useAdvanceAction(),
       makeMeeting({ ...turn }),
       makeMeeting({ ...turn, queueIds: ['entry-1'] }),
     );
@@ -360,7 +341,7 @@ describe('useAdvanceAction', () => {
     // A chair handing the floor back to the presenters would call the
     // newcomer instead.
     const { result } = renderAcross(
-      'queue:next',
+      () => useAdvanceAction(),
       makeMeeting({ speakerId: 'entry-current' }),
       makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-1'] }),
     );
@@ -369,7 +350,7 @@ describe('useAdvanceAction', () => {
 
   it('enters cooldown when a reorder brings a different entry to the front', () => {
     const { result } = renderAcross(
-      'queue:next',
+      () => useAdvanceAction(),
       makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-a', 'entry-b'] }),
       makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-b', 'entry-a'] }),
     );
@@ -387,7 +368,7 @@ describe('useAdvanceAction', () => {
       },
     };
 
-    const { result, rerender } = renderHook(() => useAdvanceAction('queue:next'), {
+    const { result, rerender } = renderHook(() => useAdvanceAction(), {
       wrapper: makeMutableWrapper(stateRef, socket),
     });
 
@@ -406,7 +387,7 @@ describe('useAdvanceAction', () => {
     // but a second press in quick succession must not call entry-3 before
     // Alice has seen who is next.
     const { result } = renderAcross(
-      'queue:next',
+      () => useAdvanceAction(),
       makeMeeting({ speakerId: 'entry-1', queueIds: ['entry-2', 'entry-3'] }),
       makeMeeting({ speakerId: 'entry-2', queueIds: ['entry-3'], lastAdvancementBy: 'github:alice' }),
     );
@@ -415,7 +396,7 @@ describe('useAdvanceAction', () => {
 
   it('does not enter cooldown when the user’s own advance calls the last queued entry', () => {
     const { result } = renderAcross(
-      'queue:next',
+      () => useAdvanceAction(),
       makeMeeting({ speakerId: 'entry-1', queueIds: ['entry-2'] }),
       makeMeeting({ speakerId: 'entry-2', queueIds: [], lastAdvancementBy: 'github:alice' }),
     );
@@ -426,7 +407,7 @@ describe('useAdvanceAction', () => {
     // A press already on its way would now hand the floor back to the
     // presenters instead of calling the person the chair meant to call.
     const { result } = renderAcross(
-      'queue:next',
+      () => useAdvanceAction(),
       makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-next'] }),
       makeMeeting({ speakerId: 'entry-current', queueIds: [] }),
     );
@@ -441,7 +422,7 @@ describe('useAdvanceAction', () => {
     const stateRef: { current: WrapperState } = {
       current: { meeting: makeMeeting({ queueIds: ['entry-withdrawn'] }), user: alice },
     };
-    const { result, rerender } = renderHook(() => useAdvanceAction('queue:next'), {
+    const { result, rerender } = renderHook(() => useAdvanceAction(), {
       wrapper: makeMutableWrapper(stateRef, socket),
     });
 
@@ -463,44 +444,21 @@ describe('useAdvanceAction', () => {
     expect(result.current.disabled).toBe(false);
   });
 
-  it('enters cooldown on meeting:nextAgendaItem when a different entry comes to the front, still letting fire() through', () => {
-    // The cooldown holds the button that opens the agenda step's dialog. The
-    // dialog shows the queue as it stands, so its confirm, which fires, isn't
-    // held.
-    const { result, socket } = renderAcross(
-      'meeting:nextAgendaItem',
+  it('holds the agenda step when a different entry comes to the front', () => {
+    const { result } = renderAcross(
+      () => ({ disabled: useAgendaStepHold() }),
       makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-a'] }),
       makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-question', 'entry-a'] }),
-    );
-    act(() => result.current.fire());
-    expect(socket.emit).toHaveBeenCalledWith(
-      'meeting:nextAgendaItem',
-      { currentAgendaItemId: null },
-      expect.any(Function),
     );
     expectCooldown(result);
   });
 
-  it('does not enter cooldown on meeting:nextAgendaItem when the queue empties', () => {
-    const socket = makeSocket();
-    const stateRef = {
-      current: {
-        meeting: makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-a'] }),
-        user: alice,
-      },
-    };
-
-    const { result, rerender } = renderHook(() => useAdvanceAction('meeting:nextAgendaItem'), {
-      wrapper: makeMutableWrapper(stateRef, socket),
-    });
-
-    stateRef.current = {
-      meeting: makeMeeting({ speakerId: 'entry-current', queueIds: [] }),
-      user: alice,
-    };
-    rerender();
-    act(() => vi.advanceTimersByTime(0));
-
+  it('does not hold the agenda step when the queue empties', () => {
+    const { result } = renderAcross(
+      () => ({ disabled: useAgendaStepHold() }),
+      makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-a'] }),
+      makeMeeting({ speakerId: 'entry-current', queueIds: [] }),
+    );
     expect(result.current.disabled).toBe(false);
   });
 
@@ -510,7 +468,7 @@ describe('useAdvanceAction', () => {
       current: { meeting: makeMeeting({ speakerId: 'entry-1' }), user: alice },
     };
 
-    const { result, rerender } = renderHook(() => useAdvanceAction('queue:next'), {
+    const { result, rerender } = renderHook(() => useAdvanceAction(), {
       wrapper: makeMutableWrapper(stateRef, socket),
     });
 

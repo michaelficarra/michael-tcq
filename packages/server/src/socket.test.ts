@@ -1235,12 +1235,19 @@ describe('Socket.IO integration', () => {
     });
   });
 
-  /** Emit a `queue:restore` and resolve with its ack. */
-  function restoreQueue(
+  /**
+   * Emit a `queue:restore` and resolve with its ack. An accepted restore's
+   * broadcast, which follows the ack, has arrived by then too, so that it
+   * can't be taken for the change a test goes on to wait for.
+   */
+  async function restoreQueue(
     client: TypedClientSocket,
     entries: { type: QueueEntryType; topic: string; asUsername?: string }[],
   ): Promise<AdvanceResponse> {
-    return new Promise((resolve) => client.emit('queue:restore', { entries }, resolve));
+    const broadcast = new Promise<void>((resolve) => client.once('state', () => resolve()));
+    const ack = await new Promise<AdvanceResponse>((resolve) => client.emit('queue:restore', { entries }, resolve));
+    if (ack.ok) await broadcast;
+    return ack;
   }
 
   describe('queue:restore', () => {
@@ -2816,6 +2823,113 @@ describe('Socket.IO integration', () => {
       await resynced;
 
       expect(own).toEqual(before);
+    });
+  });
+
+  describe('answering a message that carries something its sender typed', () => {
+    const otherChair = githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' });
+    let meeting: MeetingState;
+    let item: AgendaEntry;
+    let session: AgendaEntry;
+    let entryId: string;
+    let requestId: string;
+
+    beforeEach(() => {
+      meeting = createRunningMeeting([TEST_USER, otherChair]);
+      item = ctx.meetingManager.addAgendaItem(meeting.id, 'Second item', [])!;
+      session = ctx.meetingManager.addSession(meeting.id, 'Morning', 60)!;
+      entryId = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'A topic', otherChair)!.id;
+      requestId = ctx.meetingManager.requestPoll(meeting.id, samplePollOptions, otherChair, 'A poll', true)!.id;
+    });
+
+    /** Each such message, with a payload to accept and one to refuse for what was typed. */
+    const messages: Array<[event: keyof ClientToServerEvents, good: () => object, bad: () => object]> = [
+      ['agenda:add', () => ({ name: 'Added', presenters: [] }), () => ({ name: '# A heading', presenters: [] })],
+      ['agenda:edit', () => ({ id: item.id, name: 'Renamed' }), () => ({ id: item.id, name: '# A heading' })],
+      ['agenda:setPrologue', () => ({ prologue: 'Hello' }), () => ({ prologue: '>'.repeat(200) + 'a' })],
+      ['agenda:setEpilogue', () => ({ epilogue: 'Bye' }), () => ({ epilogue: '>'.repeat(200) + 'a' })],
+      ['session:add', () => ({ name: 'Added', capacity: 60 }), () => ({ name: '# A heading', capacity: 60 })],
+      ['session:edit', () => ({ id: session.id, name: 'Renamed' }), () => ({ id: session.id, name: '# A heading' })],
+      ['queue:edit', () => ({ id: entryId, topic: 'Reworded' }), () => ({ id: entryId, topic: '- a list' })],
+      ['meeting:setTitle', () => ({ title: 'Renamed' }), () => ({ title: 'a'.repeat(1000) })],
+      [
+        'poll:start',
+        () => ({ options: samplePollOptions, topic: 'Ship it?' }),
+        () => ({ options: samplePollOptions, topic: '1. a list' }),
+      ],
+      [
+        'poll:request',
+        () => ({ options: samplePollOptions, topic: 'Ship it?' }),
+        () => ({ options: samplePollOptions, topic: '1. a list' }),
+      ],
+      ['poll:approveRequest', () => ({ id: requestId }), () => ({ id: requestId, topic: '1. a list' })],
+      [
+        'meeting:nextAgendaItem',
+        () => ({ currentAgendaItemId: meeting.current.agendaItemId, conclusion: 'Approved' }),
+        () => ({ currentAgendaItemId: meeting.current.agendaItemId, conclusion: '- one\n- two' }),
+      ],
+    ];
+
+    /** Emit a message and resolve with its answer, and with whatever else arrived before it. */
+    function ask(client: TypedClientSocket, event: string, payload: object) {
+      const received: string[] = [];
+      client.onAny((name: string) => received.push(name));
+      return new Promise<{ answer: AdvanceResponse; earlier: string[] }>((resolve) =>
+        (client.emit as (...args: unknown[]) => void)(event, payload, (answer: AdvanceResponse) =>
+          // Copied now, as what follows the answer can arrive in the same task.
+          resolve({ answer, earlier: [...received] }),
+        ),
+      );
+    }
+
+    // The answer closes the sender's form, which must happen before their own
+    // change reaches the page (see `answerTo`).
+    it.each(messages)('%s is answered once accepted, ahead of the change it makes', async (event, good) => {
+      const client = await joinMeeting(meeting.id);
+      const version = meeting.operational.version;
+      const activity = meeting.operational.lastActivityTime;
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      expect(await ask(client, event, good())).toEqual({ answer: { ok: true }, earlier: [] });
+      // Poll requests are the only unversioned change here, but they count as activity.
+      expect([meeting.operational.version, meeting.operational.lastActivityTime]).not.toEqual([version, activity]);
+    });
+
+    // The reason comes with the answer alone: an `error` event as well would
+    // show the same message twice.
+    it.each(messages)('%s is answered with the reason what was typed is refused', async (event, _, bad) => {
+      const client = await joinMeeting(meeting.id);
+      const before = structuredClone(meeting);
+      const { answer, earlier } = await ask(client, event, bad());
+      expect(answer).toEqual({ ok: false, error: expect.stringMatching(/not supported|at most/) });
+      expect(earlier).toEqual([]);
+      expect(meeting).toEqual(before);
+    });
+
+    it.each(messages.filter(([event]) => event !== 'poll:request'))(
+      '%s is answered when its sender may not send it',
+      async (event, good) => {
+        ctx.meetingManager.updateChairs(meeting.id, [otherChair]);
+        const client = await joinMeeting(meeting.id);
+        expect(await ask(client, event, good())).toEqual({
+          answer: { ok: false, error: expect.stringMatching(/Only chairs can|your own/) },
+          earlier: [],
+        });
+      },
+    );
+
+    it.each(messages)('%s is answered when its sender is in no meeting', async (event, good) => {
+      const client = makeClient();
+      expect(await ask(client, event, good())).toEqual({
+        answer: { ok: false, error: 'You are not in a meeting' },
+        earlier: [],
+      });
+    });
+
+    it.each(messages)('%s sends an error event instead when no answer is asked for', async (event, _, bad) => {
+      const client = await joinMeeting(meeting.id);
+      const refused = waitForEvent<string>(client, 'error');
+      (client.emit as (...args: unknown[]) => void)(event, bad());
+      expect(await refused).toMatch(/not supported|at most/);
     });
   });
 

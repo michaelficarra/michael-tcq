@@ -1,12 +1,15 @@
 /**
  * Modal dialog in which a chair renames the meeting. Opened from the title in
  * the nav (`MeetingTitle`). Saving an empty field resets the title to the
- * meeting's ID, which the empty field shows as its placeholder.
+ * meeting's ID, which the empty field shows as its placeholder. The dialog
+ * closes once the server accepts the title.
  */
 
 import { useId, useState } from 'react';
 import { MAX_MEETING_TITLE_LENGTH } from '@tcq/shared';
 import { useNativeDialog, dialogAutoFocus } from '../hooks/useNativeDialog.js';
+import { useSubmission } from '../hooks/useSubmission.js';
+import { DialogError } from './DialogError.js';
 
 interface RenameMeetingDialogProps {
   open: boolean;
@@ -14,13 +17,12 @@ interface RenameMeetingDialogProps {
   meetingId: string;
   /** The meeting's title when the dialog opens. */
   currentTitle: string;
-  /** Called with the trimmed new title; the empty string resets it to the ID. */
-  onSave: (title: string) => void;
   onClose: () => void;
 }
 
-export function RenameMeetingDialog({ open, meetingId, currentTitle, onSave, onClose }: RenameMeetingDialogProps) {
+export function RenameMeetingDialog({ open, meetingId, currentTitle, onClose }: RenameMeetingDialogProps) {
   const { dialogRef, renderContents } = useNativeDialog(open, onClose);
+  const { submit, error } = useSubmission({ open, inDialog: true });
   const inputId = useId();
 
   // Each opening starts from the meeting's current title, not from whatever
@@ -47,8 +49,7 @@ export function RenameMeetingDialog({ open, meetingId, currentTitle, onSave, onC
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            onSave(draft.trim());
-            onClose();
+            submit('meeting:setTitle', { title: draft.trim() }, onClose);
           }}
         >
           <div className="flex items-center justify-between mb-4">
@@ -79,8 +80,9 @@ export function RenameMeetingDialog({ open, meetingId, currentTitle, onSave, onC
             className="w-full border border-field rounded px-3 py-2 text-sm
                        dark:bg-stone-700 dark:text-stone-100"
           />
-          <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">Leave empty to use the meeting ID.</p>
-          <div className="flex gap-3 justify-end mt-4">
+          <p className="mt-1 mb-4 text-xs text-stone-500 dark:text-stone-400">Leave empty to use the meeting ID.</p>
+          <DialogError error={error} />
+          <div className="flex gap-3 justify-end">
             <button
               type="button"
               onClick={onClose}

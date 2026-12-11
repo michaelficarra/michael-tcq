@@ -54,6 +54,7 @@ export type {
   PollApproveRequestPayload,
   NextSpeakerPayload,
   NextAgendaItemPayload,
+  Ack,
   AdvanceResponse,
   CreateMeetingBody,
   UserSelection,

@@ -11,7 +11,7 @@ import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 import { TABS, TAB_LABELS, type Tab } from '../lib/meetingTabs.js';
 import { makeMeeting as buildMeeting, makePoll, RUNNING_CURRENT } from '../test/makeMeeting.js';
 import { matchPhone } from '../test/matchPhone.js';
-import { createMockSocket } from '../test/mockSocket.js';
+import { answeringSocket, createMockSocket } from '../test/mockSocket.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 
 const chairUser: User = {
@@ -173,15 +173,16 @@ describe('MeetingBody footer', () => {
 
   it('holds Next Agenda Item for a moment when a different entry comes to the front, but not its dialog', () => {
     vi.useFakeTimers();
-    const harness = createMockSocket();
-    const { container, rerender } = render(scene(makeMeeting(), { tab: 'log', socket: harness.socket }));
+    const emit = vi.fn();
+    const socket = answeringSocket(emit);
+    const { container, rerender } = render(scene(makeMeeting(), { tab: 'log', socket }));
     const step = within(chairDock()).getByRole('button', { name: 'Next Agenda Item' });
 
     // Bob's Clarifying Question goes ahead of their topic.
     const question = { id: 'q2', type: 'question' as const, topic: 'Which one?', userId: asUserKey('github:bob') };
     const { queue } = makeMeeting();
     const asked = { ...queue, entries: { ...queue.entries, q2: question }, orderedIds: ['q2', 'q1'] };
-    rerender(scene(makeMeeting({ queue: asked }), { tab: 'log', socket: harness.socket }));
+    rerender(scene(makeMeeting({ queue: asked }), { tab: 'log', socket }));
     act(() => vi.advanceTimersByTime(0));
     expect(step).toBeDisabled();
     act(() => vi.advanceTimersByTime(2000));
@@ -191,17 +192,18 @@ describe('MeetingBody footer', () => {
     // Bob withdrawing the question, doesn't hold its confirmation.
     fireEvent.click(step);
     const dialog = container.querySelector<HTMLDialogElement>('dialog[aria-label="Confirm agenda advancement"]')!;
-    rerender(scene(makeMeeting(), { tab: 'log', socket: harness.socket }));
+    rerender(scene(makeMeeting(), { tab: 'log', socket }));
     act(() => vi.advanceTimersByTime(0));
     expect(step).toBeDisabled();
     expect(within(dialog).getByRole('button', { name: 'Advance' })).toBeEnabled();
     fireEvent.keyDown(within(dialog).getByLabelText('Conclusion (optional)'), { key: 'Enter', ctrlKey: true });
-    expect(harness.emitted.filter((e) => e.event === 'meeting:nextAgendaItem')).toHaveLength(1);
+    expect(emit.mock.calls.filter(([event]) => event === 'meeting:nextAgendaItem')).toHaveLength(1);
   });
 
   it('doesn’t hold Start Meeting when a different entry comes to the front', () => {
     vi.useFakeTimers();
-    const harness = createMockSocket();
+    const emit = vi.fn();
+    const socket = answeringSocket(emit);
     // Before the meeting starts, only Points of Order can be queued, and
     // starting clears them all, whichever is at the front.
     const pointOfOrder = (id: string) => ({
@@ -215,14 +217,14 @@ describe('MeetingBody footer', () => {
         current: { topicSpeakers: [] },
         queue: { entries: Object.fromEntries(ids.map((id) => [id, pointOfOrder(id)])), orderedIds: ids, closed: false },
       });
-    const { rerender } = render(scene(notStarted(['p1', 'p2']), { tab: 'queue', socket: harness.socket }));
+    const { rerender } = render(scene(notStarted(['p1', 'p2']), { tab: 'queue', socket }));
     const start = within(chairDock()).getByRole('button', { name: 'Start Meeting' });
 
-    rerender(scene(notStarted(['p2']), { tab: 'queue', socket: harness.socket }));
+    rerender(scene(notStarted(['p2']), { tab: 'queue', socket }));
     act(() => vi.advanceTimersByTime(0));
     expect(start).toBeEnabled();
     fireEvent.click(start);
-    expect(harness.emitted.filter((e) => e.event === 'meeting:nextAgendaItem')).toHaveLength(1);
+    expect(emit.mock.calls.filter(([event]) => event === 'meeting:nextAgendaItem')).toHaveLength(1);
   });
 
   it('opens Create Poll over the Agenda tab, without leaving it', async () => {
