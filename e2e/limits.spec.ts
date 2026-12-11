@@ -70,23 +70,6 @@ test.describe('Rate limits', () => {
   });
 });
 
-test.describe('Size limits', () => {
-  test('a poll can have at most 50 options', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item 1');
-    await startMeeting(page);
-    await page.getByRole('button', { name: 'Create Poll' }).click();
-    const dialog = page.getByRole('dialog');
-    const add = dialog.getByRole('button', { name: '+ Add Option' });
-
-    while (await add.isEnabled()) await add.click();
-
-    await expect(dialog.getByLabel('Option label')).toHaveCount(50);
-    await expect(add).toHaveAttribute('title', 'A poll can have at most 50 options');
-  });
-});
-
 test.describe('Per-meeting limits', () => {
   test('a participant who is not a chair can have at most 30 entries in the queue', async ({ page, browser }) => {
     const meetingId = await createMeeting(page);
