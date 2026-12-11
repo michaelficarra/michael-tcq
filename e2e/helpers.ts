@@ -321,27 +321,39 @@ export async function startMeeting(page: Page) {
 }
 
 /**
- * Advance past the current agenda item via the "Next Agenda Item" button,
- * from whichever tab is open. Always opens the confirmation dialog (so the
- * chair can record a conclusion); this helper fills the conclusion if one is
+ * Advance past the current agenda item via the "Next Agenda Item" button, from
+ * the Queue or Agenda tab. Always opens the confirmation dialog (so the chair
+ * can record a conclusion); this helper fills the conclusion if one is
  * provided and then confirms.
  *
- * Returns once the dialog closes, which is before the server's advancement
- * reaches the page. Wait for the new current item to show before advancing
- * again: until then the dialog opens for the item being left, and closes
- * itself as soon as that item stops being current.
+ * Returns once the page shows the next item as the current one, or that the
+ * meeting has concluded.
  */
 export async function advanceAgenda(page: Page, conclusion?: string) {
   // On the last item the button is relabelled "Conclude meeting"; either
   // form opens the same confirmation dialog, whose button follows suit.
-  await page.getByRole('button', { name: /^(Next Agenda Item|Conclude meeting)$/ }).click();
+  const advance = page.getByRole('button', { name: /^(Next Agenda Item|Conclude meeting)$/ });
+  await advance.click();
   const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
   await expect(dialog).toBeVisible();
   if (conclusion !== undefined) {
     await dialog.getByLabel(/conclusion/i).fill(conclusion);
   }
+  // The item being left, then the one to come, if any, each over its presenters.
+  const items = dialog.getByRole('definition');
+  const next = (await items.count()) > 1 ? await items.nth(1).locator('> *').first().innerText() : null;
   await dialog.getByRole('button', { name: /^(Advance|Conclude meeting)$/ }).click();
   await expect(dialog).not.toBeVisible();
+
+  // The dialog can close a moment before the page hears of the new state.
+  if (next === null) {
+    await expect(advance).toHaveCount(0);
+  } else {
+    const current = queueSection(page, 'Agenda Item')
+      .or(agendaRows(page).filter({ has: page.getByText('Now', { exact: true }) }))
+      .filter({ hasText: next });
+    await expect(current.first()).toBeVisible();
+  }
 }
 
 /**
