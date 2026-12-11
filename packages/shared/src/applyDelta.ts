@@ -303,8 +303,11 @@ function applyDeltaInner(meeting: MeetingState, action: MeetingDeltaAction): Mee
     }
     case 'poll:stopped':
       return { ...meeting, poll: undefined };
-    case 'poll:reacted':
-      return meeting.poll ? { ...meeting, poll: { ...meeting.poll, reactions: action.delta.reactions } } : meeting;
+    case 'poll:reacted': {
+      if (!meeting.poll) return meeting;
+      const poll = { ...meeting.poll, reactions: action.delta.reactions };
+      return { ...meeting, poll, users: mergeUsers(meeting.users, action.delta.users) };
+    }
   }
 }
 

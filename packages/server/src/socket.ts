@@ -1942,7 +1942,11 @@ export function registerSocketHandlers(
       }
       // If the choice was already as asked, there's nothing to send.
       if (!meetingManager.setReaction(joinedMeetingId, parsed.optionId, user, parsed.reacted)) return;
-      emitDelta(io, meetingManager, joinedMeetingId, 'poll:reacted', { reactions: [...poll.reactions] });
+      emitDelta(io, meetingManager, joinedMeetingId, 'poll:reacted', {
+        reactions: [...poll.reactions],
+        // A new voter may be someone other clients have no record of.
+        ...(parsed.reacted ? { users: usersRecordFor([user], appSettings) } : {}),
+      });
     });
 
     // --- poll:request ---

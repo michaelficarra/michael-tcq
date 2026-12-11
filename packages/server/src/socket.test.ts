@@ -12,6 +12,7 @@ import type {
   ClientToServerEvents,
   MeetingState,
   MeetingTitleSetDelta,
+  PollReactedDelta,
   QueueEditedDelta,
   QueueEntryType,
   QueueReorderedDelta,
@@ -21,6 +22,7 @@ import type {
   User,
 } from '@tcq/shared';
 import {
+  applyDelta,
   isAgendaItem,
   MS_PER_MINUTE,
   userKey,
@@ -3362,6 +3364,19 @@ describe('Socket.IO integration', () => {
       expect(state.poll!.reactions).toHaveLength(1);
       expect(state.poll!.reactions[0].optionId).toBe(optionId);
       expect(state.users[state.poll!.reactions[0].userId].handle).toBe('testuser');
+    });
+
+    it('introduces whoever reacted to the pages of those who joined before them', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER]);
+      ctx.meetingManager.startPoll(meeting.id, samplePollOptions, userKey(TEST_USER), undefined, true);
+      const client = await joinMeeting(meeting.id);
+      // Joining isn't broadcast, so this is what an earlier arrival's page has.
+      const earlier: MeetingState = { ...structuredClone(ctx.meetingManager.get(meeting.id)!), users: {} };
+
+      const reacted = waitForEvent<PollReactedDelta>(client, 'poll:reacted');
+      client.emit('poll:react', { optionId: meeting.poll!.options[0].id, reacted: true });
+      const { users, poll } = applyDelta(earlier, { type: 'poll:reacted', delta: await reacted });
+      expect(users[poll!.reactions[0].userId]).toMatchObject({ name: TEST_USER.name });
     });
 
     it('withdraws a reaction, and tells nobody of a repeated one', async () => {
