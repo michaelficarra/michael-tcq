@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures.js';
+import { test, expect, type Page } from './fixtures.js';
 import {
   createMeeting,
   goToAgendaTab,
@@ -435,6 +435,42 @@ test.describe('Queue Editing', () => {
     // Verify the updated text
     await expect(item).toContainText('Updated topic');
     await expect(input).not.toBeVisible();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A participant's own entries
+// ---------------------------------------------------------------------------
+
+test.describe("A Participant's Own Entries", () => {
+  test("participants can edit and delete their own entries, and not anyone else's", async ({ browser, page }) => {
+    const meetingId = await createStartedMeeting(page);
+    await addQueueEntry(page, 'New Topic', "The chair's topic");
+    const bob = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await goToQueueTab(bob.page);
+      await addQueueEntry(bob.page, 'New Topic', 'First draft');
+      const entriesOn = (at: Page) => at.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+      await expect(entriesOn(bob.page)).toContainText(["The chair's topic", 'First draft']);
+      await expect(
+        entriesOn(bob.page)
+          .first()
+          .getByRole('button', { name: /^Actions for: / }),
+      ).toHaveCount(0);
+
+      await entryAction(entriesOn(bob.page).filter({ hasText: 'First draft' }), 'Edit');
+      await bob.page.getByLabel('Topic description').fill('Second thoughts');
+      await bob.page.getByRole('button', { name: 'Save', exact: true }).click();
+      for (const at of [bob.page, page]) await expect(entriesOn(at).last()).toContainText('Second thoughts');
+
+      await entryAction(entriesOn(bob.page).filter({ hasText: 'Second thoughts' }), 'Delete');
+      for (const at of [bob.page, page]) {
+        await expect(entriesOn(at)).toHaveCount(1);
+        await expect(entriesOn(at)).toContainText("The chair's topic");
+      }
+    } finally {
+      await bob.context.close();
+    }
   });
 });
 
