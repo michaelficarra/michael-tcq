@@ -33,14 +33,10 @@ async function removePremiumUser(page: Page, username: string) {
     (r) =>
       r.url().includes(`/api/admin/premium-users/${encodeURIComponent(username)}`) && r.request().method() === 'DELETE',
   );
-  // `force: true` bypasses Playwright's stability check on the button.
-  // The pill re-renders every 10 s when the shared AdminSection
-  // refreshTick fires a fresh GET on the panel, which races the click's
-  // actionability gate; the click semantics themselves are fine. Same
-  // technique would apply to `addPremiumUser`, but the add input is a
-  // text field rather than a pill in the polled list so it doesn't see
-  // the same churn.
-  await page.getByLabel(`Remove ${username}`).click({ force: true });
+  // With the keyboard, as the pills may move at any moment, when the panel
+  // refreshes and finds that a parallel test has added or removed one of its
+  // own. A click could then land on the pill beside this one.
+  await page.getByLabel(`Remove ${username}`).press('Enter');
   await responsePromise;
   await expect(page.getByLabel(`Remove ${username}`)).toHaveCount(0);
 }
