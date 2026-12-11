@@ -31,25 +31,14 @@ interface DropdownMenuProps {
   /** Which edge of the trigger the menu lines up with. Defaults to `end`. */
   align?: 'start' | 'end';
   triggerClassName?: string;
-  /** Hover text for the trigger. */
-  title?: string;
-  disabled?: boolean;
 }
 
-export function DropdownMenu({
-  label,
-  children,
-  items,
-  align = 'end',
-  triggerClassName = '',
-  title,
-  disabled = false,
-}: DropdownMenuProps) {
+export function DropdownMenu({ label, children, items, align = 'end', triggerClassName = '' }: DropdownMenuProps) {
   const { open, close, buttonProps, menuProps } = useMenuButton(align);
 
   return (
     <>
-      <button {...buttonProps} aria-label={label} title={title} disabled={disabled} className={triggerClassName}>
+      <button {...buttonProps} aria-label={label} className={triggerClassName}>
         {children}
       </button>
       {open && (
