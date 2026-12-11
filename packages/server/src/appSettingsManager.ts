@@ -20,6 +20,9 @@ export class AppSettingsManager {
    *  canonicalised, deduped, sorted. */
   private usernames: string[] = [];
 
+  /** Whether `usernames` came from the store, rather than being empty for want of reading it. */
+  private loaded = false;
+
   /**
    * Index derived from `usernames`; rebuilt on every mutation. Keeps
    * `isPremium` O(1) (key-set + GitHub-handle-set membership).
@@ -38,13 +41,12 @@ export class AppSettingsManager {
   constructor(private readonly store: AppSettingsStore) {}
 
   /**
-   * Load the persisted settings into memory. Call once during server
-   * startup. Idempotent: re-running replaces the in-memory cache.
+   * Load the persisted settings into memory, unless they already are. Call
+   * during server startup, and again should that fail. Until it succeeds,
+   * nobody is premium, and each change tries again before anything else.
    */
-  async restore(): Promise<void> {
-    const settings = await this.store.load();
-    this.usernames = canonicalise(settings.premiumUsernames);
-    this.rebuildIndex();
+  ensureLoaded(): Promise<void> {
+    return this.enqueue(async () => {});
   }
 
   /**
@@ -108,14 +110,25 @@ export class AppSettingsManager {
    * of all prior writes rather than a pre-write snapshot. The chain
    * uses `.catch(noop)` for the wait so an earlier failure doesn't
    * poison subsequent writes — each task surfaces its own error.
+   *
+   * The settings are loaded first if they haven't been. If they can't be,
+   * `task` doesn't run, as a change made to a list that only looks empty
+   * would be saved over the real one.
    */
   private enqueue<T>(task: () => Promise<T>): Promise<T> {
-    const run = this.writeTail.then(
-      () => task(),
-      () => task(),
-    );
+    const run = this.writeTail.then(async () => {
+      if (!this.loaded) await this.load();
+      return task();
+    });
     this.writeTail = run.catch(() => {});
     return run;
+  }
+
+  private async load(): Promise<void> {
+    const settings = await this.store.load();
+    this.usernames = canonicalise(settings.premiumUsernames);
+    this.rebuildIndex();
+    this.loaded = true;
   }
 
   private rebuildIndex(): void {

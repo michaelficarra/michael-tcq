@@ -88,7 +88,7 @@ describe('isAdmin', () => {
 describe('AppSettingsManager.isPremium', () => {
   it('matches bare handles, github:<id>, and provider-qualified ids; stores canonical', async () => {
     const manager = new AppSettingsManager(new InMemoryAppSettingsStore());
-    await manager.restore();
+    await manager.ensureLoaded();
 
     expect(await manager.addPremiumUsername('github:12345')).toBe('github:12345');
     expect(await manager.addPremiumUsername('google:10657')).toBe('google:10657');

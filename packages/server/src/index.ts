@@ -90,6 +90,9 @@ const HOST = process.env.NODE_ENV === 'production' ? '127.0.0.1' : undefined;
 const SESSION_SECRET = process.env.SESSION_SECRET ?? 'dev-secret-replace-me';
 const STORE_TYPE = process.env.STORE ?? 'file';
 
+/** How long to wait before another attempt to load the app settings. */
+const APP_SETTINGS_RETRY_MS = 30_000;
+
 // --- Persistence layer selection ---
 // "file" (default) writes JSON files to .data/meetings/ — for local dev.
 // "firestore" uses Google Cloud Firestore — for production.
@@ -251,15 +254,18 @@ async function start() {
     logError('restore_failed', { error: serialiseError(err) });
   }
 
-  // Restore admin-managed app settings (currently: the premium-tier
-  // user list). Best-effort: a failure here only loses the premium
-  // badge, which is cosmetic. The manager keeps its default empty
-  // list and the server still boots.
-  try {
-    await appSettingsManager.restore();
-  } catch (err) {
-    logError('appsettings_restore_failed', { error: serialiseError(err) });
-  }
+  // Load admin-managed app settings (currently: the premium-tier user list).
+  // The server starts even if that fails, as it only costs premium users
+  // their badge until a later attempt succeeds.
+  const loadAppSettings = async () => {
+    try {
+      await appSettingsManager.ensureLoaded();
+    } catch (err) {
+      logError('appsettings_load_failed', { error: serialiseError(err) });
+      setTimeout(() => void loadAppSettings(), APP_SETTINGS_RETRY_MS).unref();
+    }
+  };
+  await loadAppSettings();
 
   // Start periodic sync (writes dirty meetings to the store every 30 seconds)
   meetingManager.startPeriodicSync();

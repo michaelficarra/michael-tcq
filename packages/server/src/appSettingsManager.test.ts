@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AppSettingsManager } from './appSettingsManager.js';
 import { InMemoryAppSettingsStore } from './test/inMemoryAppSettingsStore.js';
 import { githubUser } from './auth/githubUser.js';
@@ -12,10 +12,10 @@ describe('AppSettingsManager', () => {
   beforeEach(async () => {
     store = new InMemoryAppSettingsStore();
     manager = new AppSettingsManager(store);
-    await manager.restore();
+    await manager.ensureLoaded();
   });
 
-  describe('restore', () => {
+  describe('ensureLoaded', () => {
     it('starts with an empty list when nothing is persisted', () => {
       expect(manager.getPremiumUsernames()).toEqual([]);
     });
@@ -23,7 +23,7 @@ describe('AppSettingsManager', () => {
     it('hydrates from the store on construction', async () => {
       await store.save({ premiumUsernames: ['alice', 'bob'] });
       const fresh = new AppSettingsManager(store);
-      await fresh.restore();
+      await fresh.ensureLoaded();
       // The premium list stores bare GitHub handles.
       expect(fresh.getPremiumUsernames()).toEqual(['alice', 'bob']);
     });
@@ -33,8 +33,45 @@ describe('AppSettingsManager', () => {
       // in non-canonical shapes. The manager should clean them up on load.
       await store.save({ premiumUsernames: ['  Alice ', 'BOB', 'alice', 'charlie'] });
       const fresh = new AppSettingsManager(store);
-      await fresh.restore();
+      await fresh.ensureLoaded();
       expect(fresh.getPremiumUsernames()).toEqual(['alice', 'bob', 'charlie']);
+    });
+  });
+
+  describe('when the store can’t be read at first', () => {
+    beforeEach(async () => {
+      await store.save({ premiumUsernames: ['alice', 'bob'] });
+      manager = new AppSettingsManager(store);
+      vi.spyOn(store, 'load').mockRejectedValueOnce(new Error('Firestore is unavailable'));
+      await expect(manager.ensureLoaded()).rejects.toThrow('Firestore is unavailable');
+    });
+
+    const stored = async () => (await store.load()).premiumUsernames;
+
+    it('adds to the stored list, rather than replacing it', async () => {
+      await manager.addPremiumUsername('carol');
+      expect(manager.getPremiumUsernames()).toEqual(['alice', 'bob', 'carol']);
+      expect(await stored()).toEqual(['alice', 'bob', 'carol']);
+    });
+
+    it('removes from the stored list', async () => {
+      expect(await manager.removePremiumUsername('alice')).toBe('alice');
+      expect(await stored()).toEqual(['bob']);
+    });
+
+    it('refuses a change for as long as the list can’t be read', async () => {
+      vi.mocked(store.load).mockRejectedValueOnce(new Error('Still unavailable'));
+      await expect(manager.addPremiumUsername('carol')).rejects.toThrow('Still unavailable');
+      expect(await stored()).toEqual(['alice', 'bob']);
+    });
+
+    it('reads the list once the store recovers, and not again after that', async () => {
+      await manager.ensureLoaded();
+      expect(manager.isPremium(user('alice'))).toBe(true);
+      const reads = vi.mocked(store.load).mock.calls.length;
+      await manager.ensureLoaded();
+      await manager.addPremiumUsername('carol');
+      expect(store.load).toHaveBeenCalledTimes(reads);
     });
   });
 
@@ -83,7 +120,7 @@ describe('AppSettingsManager', () => {
       // sees the change — proves the write actually went through, not
       // just the in-memory cache.
       const witness = new AppSettingsManager(store);
-      await witness.restore();
+      await witness.ensureLoaded();
       expect(witness.getPremiumUsernames()).toEqual(['alice']);
     });
   });

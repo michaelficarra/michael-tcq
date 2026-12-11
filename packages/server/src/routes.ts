@@ -707,6 +707,8 @@ export function createMeetingRoutes(
       res.status(403).json({ error: 'Admin access required' });
       return;
     }
+    // Should the list be unreadable, answer with an error, not an empty list.
+    await appSettings.ensureLoaded();
     const response: PremiumUsersResponse = { users: await resolvePremiumUsers(appSettings.getPremiumUsernames()) };
     res.json(response);
   });
