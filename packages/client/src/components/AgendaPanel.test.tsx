@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import type { MeetingState, User } from '@tcq/shared';
 import {
@@ -2324,6 +2324,8 @@ describe('AgendaPanel', () => {
     });
 
     it('shows a sticky conflict toast when the value changes mid-edit', () => {
+      vi.useFakeTimers();
+      onTestFinished(() => void vi.useRealTimers());
       const meeting = makeChairMeeting({ prologue: 'original' });
       const { rerender } = renderAgenda(meeting, chairUser);
 
@@ -2343,8 +2345,10 @@ describe('AgendaPanel', () => {
 
       expect(screen.getByText(/another chair has updated the prologue/i)).toBeInTheDocument();
 
-      // The toast is sticky: a further update doesn't dismiss it and doesn't
-      // raise a second one — exactly one stays.
+      // The toast is sticky: it outlasts any other, and a further update
+      // doesn't dismiss it or raise a second one — exactly one stays.
+      act(() => vi.advanceTimersByTime(60_000));
+      expect(screen.getByText(/another chair has updated the prologue/i)).toBeInTheDocument();
       const updatedAgain = makeChairMeeting({ prologue: 'another remote change' });
       rerender(
         <TestMeetingProvider meeting={updatedAgain} user={chairUser}>
