@@ -821,8 +821,8 @@ Pressing `?` opens a dialog listing the keyboard shortcuts in groups, each under
 | `a`     | Agenda beside the queue        | Queue tab          |
 | `f`     | Toggle presentation mode       | Meeting page       |
 | `1`–`4` | Switch to the _n_th tab        | Any tabbed page    |
-| `?`     | Toggle shortcuts dialog        | Anywhere signed in |
-| `,`     | Toggle preferences dialog      | Anywhere signed in |
+| `?`     | Open shortcuts dialog          | Anywhere signed in |
+| `,`     | Open preferences dialog        | Anywhere signed in |
 
 A numeric key selects the _n_th tab of whichever page the user is on, counting the tab bar from left to right; a key with no corresponding tab does nothing. The meeting page has 4 tabs (Agenda, Queue, Log, Help). The home page has Home and Help, plus — for admins only — Admin in second place, so an admin's `2` and `3` select Admin and Help while everyone else's `2` selects Help and `3` is unbound. The `?` dialog lists only the shortcuts the current page and user actually have: chair-only shortcuts only for chairs, and numeric keys only where they select a tab, each described by the tab it selects.
 
@@ -840,7 +840,7 @@ Context-specific editing shortcuts are documented with their features: Ctrl/Cmd+
 
 ## Preferences
 
-The hamburger menu contains a **Preferences** entry that opens a modal for user-facing settings. The modal can also be toggled with the `,` keyboard shortcut, on the home page as well as inside a meeting. It is a modal dialog (see **Dialogs** for its dismissal behaviour). Changes are saved immediately to `localStorage` and applied right away — there is no explicit Save button. Each on/off setting is a switch, shown with the setting's name, its current state in words ("On" or "Off"), and a line describing what it does. Current preferences:
+The hamburger menu contains a **Preferences** entry that opens a modal for user-facing settings. The modal can also be opened with the `,` keyboard shortcut, on the home page as well as inside a meeting. It is a modal dialog (see **Dialogs** for its dismissal behaviour). Changes are saved immediately to `localStorage` and applied right away — there is no explicit Save button. Each on/off setting is a switch, shown with the setting's name, its current state in words ("On" or "Off"), and a line describing what it does. Current preferences:
 
 - **Keyboard shortcuts** — a switch that enables or disables global keyboard shortcuts. Mirrors the switch inside the `?` dialog; both locations read and write the same value.
 - **Notifications** — a top-level switch plus a checkbox per event (see the **Notifications** section below).
