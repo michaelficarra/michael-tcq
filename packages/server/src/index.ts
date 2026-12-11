@@ -21,7 +21,6 @@ import './session.js'; // session type augmentation
 import { MeetingManager } from './meetings.js';
 import { FileMeetingStore } from './fileStore.js';
 import { FirestoreMeetingStore } from './firestoreStore.js';
-import { sessionDocParser } from './sessionDocParser.js';
 import type { MeetingStore } from './store.js';
 import { AppSettingsManager } from './appSettingsManager.js';
 import { FileAppSettingsStore, FirestoreAppSettingsStore, type AppSettingsStore } from './appSettingsStore.js';
@@ -100,25 +99,15 @@ if (STORE_TYPE === 'firestore') {
   // Application Default Credentials (`gcloud auth application-default login`)
   // in local development.
   const { Firestore } = await import('@google-cloud/firestore');
-  // firestore-store uses the connect-style factory: require('firestore-store')(session)
-  const firestoreStoreModule = await import('firestore-store');
-  const FirestoreStore = (firestoreStoreModule.default ?? firestoreStoreModule)(session);
+  const { createFirestoreSessionStore } = await import('./firestoreSessionStore.js');
 
   // Use the FIRESTORE_DATABASE_ID env var if set, otherwise default.
   // Named databases (e.g. "mtcq-db") require this to be specified.
   const databaseId = process.env.FIRESTORE_DATABASE_ID;
   const firestoreOpts = databaseId ? { databaseId } : {};
-  const db = new Firestore(firestoreOpts);
   meetingStore = new FirestoreMeetingStore(firestoreOpts);
   appSettingsStore = new FirestoreAppSettingsStore(firestoreOpts);
-  sessionStore = new FirestoreStore({
-    database: db,
-    collection: 'sessions',
-    // Custom parser writes a top-level `expireAt` Timestamp so the Firestore
-    // TTL policy on `sessions.expireAt` can prune expired session docs. See
-    // sessionDocParser.ts for the buffer rationale.
-    parser: sessionDocParser,
-  });
+  sessionStore = createFirestoreSessionStore(new Firestore(firestoreOpts));
 } else {
   // File-based store for local development
   const dataDir = process.env.DATA_DIR ?? join(process.cwd(), '.data', 'meetings');
