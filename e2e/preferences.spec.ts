@@ -20,12 +20,6 @@ test.describe('Preferences modal', () => {
     await expect(page.getByRole('dialog', { name: 'Preferences' })).toBeVisible();
   });
 
-  test('opens via the "," keyboard shortcut', async ({ page }) => {
-    await createMeeting(page);
-    await page.locator('body').press(',');
-    await expect(page.getByRole('dialog', { name: 'Preferences' })).toBeVisible();
-  });
-
   // The dialog is a native modal <dialog>, so the platform provides Esc and
   // back-gesture dismissal, light dismiss, focus trapping, and focus
   // restoration. These tests pin those behaviours down in real browsers

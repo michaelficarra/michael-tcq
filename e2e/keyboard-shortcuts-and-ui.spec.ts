@@ -316,8 +316,6 @@ test.describe('Keyboard Shortcuts', () => {
     await createMeeting(page);
     await page.locator('body').press(',');
     await expect(page.getByRole('dialog', { name: 'Preferences' })).toBeVisible();
-    // Close so cleanup is tidy.
-    await page.locator('body').press('Escape');
   });
 
   // -- Shortcut toggle persists across reload --
