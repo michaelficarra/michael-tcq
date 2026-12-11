@@ -1,6 +1,7 @@
-import { readFile, writeFile, readdir, unlink, mkdir } from 'node:fs/promises';
+import { readFile, readdir, unlink, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { LogEntry, MeetingState } from '@tcq/shared';
+import { writeJsonAtomically } from './atomicFile.js';
 import type { MeetingStore } from './store.js';
 
 /**
@@ -29,8 +30,7 @@ export class FileMeetingStore implements MeetingStore {
   }
 
   async save(meeting: MeetingState): Promise<void> {
-    const filePath = join(this.dir, `${meeting.id}.json`);
-    await writeFile(filePath, JSON.stringify(meeting, null, 2), 'utf-8');
+    await writeJsonAtomically(join(this.dir, `${meeting.id}.json`), meeting);
   }
 
   async load(meetingId: string): Promise<MeetingState | null> {
@@ -107,8 +107,7 @@ export class FileMeetingStore implements MeetingStore {
   private async changeLog(meetingId: string, change: (log: LogEntry[]) => LogEntry[]): Promise<void> {
     const changed = this.logChanges.then(async () => {
       const log = change(await this.loadLog(meetingId));
-      const logPath = join(this.dir, `${meetingId}.log.json`);
-      await writeFile(logPath, JSON.stringify(log, null, 2), 'utf-8');
+      await writeJsonAtomically(join(this.dir, `${meetingId}.log.json`), log);
     });
     this.logChanges = changed.catch(() => {});
     return changed;

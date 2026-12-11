@@ -14,10 +14,10 @@
  */
 
 import { Firestore } from '@google-cloud/firestore';
-import { randomBytes } from 'node:crypto';
-import { readFile, rename, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { DEFAULT_APP_SETTINGS, type AppSettings } from '@tcq/shared';
+import { writeJsonAtomically } from './atomicFile.js';
 
 export interface AppSettingsStore {
   /**
@@ -36,11 +36,8 @@ function cloneDefaults(): AppSettings {
 }
 
 /**
- * Filesystem-backed app-settings store. Writes go to a temporary
- * sibling file and then `rename` into place — `rename` is atomic on
- * a single filesystem, so a concurrent reader either sees the prior
- * complete document or the new one, never a torn write. Only one
- * document on disk, so we don't bother with batching.
+ * Filesystem-backed app-settings store. Only one document on disk, so we
+ * don't bother with batching.
  */
 export class FileAppSettingsStore implements AppSettingsStore {
   constructor(private readonly filePath: string) {}
@@ -63,14 +60,7 @@ export class FileAppSettingsStore implements AppSettingsStore {
     // never-used dataDir, the meetings/ subdir's parent may not have
     // been created yet by the file meeting store's init().
     await mkdir(dirname(this.filePath), { recursive: true });
-    // Per-write random suffix on the tmp filename so concurrent saves
-    // (e.g. parallel e2e workers sharing the same dataDir, or two
-    // requests racing) don't clobber each other's tmp file between
-    // writeFile and rename. Rename is itself atomic on a single
-    // filesystem, so the last successful rename wins cleanly.
-    const tmpPath = `${this.filePath}.${randomBytes(8).toString('hex')}.tmp`;
-    await writeFile(tmpPath, JSON.stringify(settings, null, 2), 'utf-8');
-    await rename(tmpPath, this.filePath);
+    await writeJsonAtomically(this.filePath, settings);
   }
 }
 

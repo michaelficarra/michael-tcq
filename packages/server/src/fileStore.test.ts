@@ -98,6 +98,21 @@ describe('FileMeetingStore', () => {
 
   // -- Log methods --
 
+  it('never shows a meeting half written', async () => {
+    // Long enough to take several writes to the disk.
+    const prologue = 'Long. '.repeat(500_000);
+    const meeting = { ...makeMeeting('half-written'), prologue };
+    await store.save(meeting);
+
+    let saving = true;
+    const saves = (async () => {
+      for (let i = 0; i < 20; i++) await store.save(meeting);
+      saving = false;
+    })();
+    while (saving) expect(await store.loadAll()).toHaveLength(1);
+    await saves;
+  });
+
   it('appendLog/loadLog round-trip log entries in append order', async () => {
     await store.appendLog('calm-wave', {
       id: 'e1',

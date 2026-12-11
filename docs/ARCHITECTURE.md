@@ -619,7 +619,7 @@ interface MeetingStore {
 
 Two implementations are provided:
 
-- **`FileMeetingStore`** — Writes each meeting, and beside it its log, as JSON files in a local directory (`.data/meetings/` unless `DATA_DIR` names another). Used in development. Simple, inspectable, no dependencies.
+- **`FileMeetingStore`** — Writes each meeting, and beside it its log, as JSON files in a local directory (`.data/meetings/` unless `DATA_DIR` names another). Used in development. Each file is replaced atomically, via tmp + rename. Simple, inspectable, no dependencies.
 - **`FirestoreMeetingStore`** — Reads and writes meeting documents, and their log subcollections, in Firestore (see **Meeting Log**). Used in production.
 
 The active implementation is selected by the `STORE` environment variable (`file` or `firestore`), defaulting to `file` when not set.
