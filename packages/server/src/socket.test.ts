@@ -3238,16 +3238,14 @@ describe('Socket.IO integration', () => {
       const meeting = ctx.meetingManager.create([OTHER]);
       const client = await joinMeeting(meeting.id);
 
-      for (const change of [
-        () => client.emit('meeting:addChair', { user: { handle: 'testuser' } }),
-        () => client.emit('meeting:removeChair', account(OTHER)),
-        () => client.emit('meeting:removeChair', account(TEST_USER)),
-      ]) {
-        const changed = waitForChange(client, ctx.meetingManager, meeting.id);
-        change();
-        await changed;
-      }
-      expect(meeting.chairIds).toEqual([]);
+      // Someone whose own role changes is sent 2 events, so this waits for the
+      // chairs themselves to change rather than for an event.
+      client.emit('meeting:addChair', { user: { handle: 'testuser' } });
+      await vi.waitFor(() => expect(meeting.chairIds).toEqual([userKey(OTHER), userKey(TEST_USER)]));
+      client.emit('meeting:removeChair', account(OTHER));
+      await vi.waitFor(() => expect(meeting.chairIds).toEqual([userKey(TEST_USER)]));
+      client.emit('meeting:removeChair', account(TEST_USER));
+      await vi.waitFor(() => expect(meeting.chairIds).toEqual([]));
     });
 
     it('refuses a chair past the limit', async () => {
