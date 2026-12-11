@@ -79,14 +79,21 @@ function persistNotificationsEnabled(enabled: boolean): void {
   }
 }
 
+/**
+ * The stored choices, with the default for each that isn't there, such as a
+ * preference added since they were stored.
+ */
 function getNotificationPrefs(): NotificationPrefs {
+  const prefs = { ...DEFAULT_NOTIFICATION_PREFS };
   try {
-    const stored = localStorage.getItem(NOTIFICATION_PREFS_STORAGE_KEY);
-    if (!stored) return DEFAULT_NOTIFICATION_PREFS;
-    return JSON.parse(stored) as NotificationPrefs;
+    const stored = JSON.parse(localStorage.getItem(NOTIFICATION_PREFS_STORAGE_KEY) ?? 'null');
+    for (const name of Object.keys(prefs) as (keyof NotificationPrefs)[]) {
+      if (typeof stored?.[name] === 'boolean') prefs[name] = stored[name];
+    }
   } catch {
-    return DEFAULT_NOTIFICATION_PREFS;
+    // Use the defaults if what is stored can't be read.
   }
+  return prefs;
 }
 
 function persistNotificationPrefs(prefs: NotificationPrefs): void {
