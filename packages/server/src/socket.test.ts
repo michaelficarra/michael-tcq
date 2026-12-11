@@ -215,17 +215,8 @@ describe('Socket.IO integration', () => {
     ]);
 
     // Connect a client and join the meeting
-    const client = makeClient();
-    const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-
-    await new Promise<void>((resolve) => {
-      client.on('connect', () => {
-        client.emit('join', meeting.id);
-        resolve();
-      });
-    });
-
-    const state = await statePromise;
+    const client = makeClient({ meetingId: meeting.id });
+    const state = await waitForChange(client, ctx.meetingManager, meeting.id);
     expect(state.id).toBe(meeting.id);
     expect(state.chairIds).toHaveLength(1);
     expect(state.users[state.chairIds[0]].handle).toBe('testuser');
@@ -238,21 +229,11 @@ describe('Socket.IO integration', () => {
       githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' }),
     ]);
 
-    const client1 = makeClient();
-    const client2 = makeClient();
-
-    // Wait for both to connect
-    await Promise.all([
-      new Promise<void>((r) => client1.on('connect', r)),
-      new Promise<void>((r) => client2.on('connect', r)),
-    ]);
-
     // Both join the same meeting
+    const client1 = makeClient({ meetingId: meeting.id });
+    const client2 = makeClient({ meetingId: meeting.id });
     const state1Promise = waitForEvent<MeetingState>(client1, 'state');
     const state2Promise = waitForEvent<MeetingState>(client2, 'state');
-
-    client1.emit('join', meeting.id);
-    client2.emit('join', meeting.id);
 
     const [state1, state2] = await Promise.all([state1Promise, state2Promise]);
 
@@ -270,11 +251,8 @@ describe('Socket.IO integration', () => {
     const meeting = ctx.meetingManager.create([chairUser]);
     expect(Object.keys(meeting.users)).toEqual([userKey(chairUser)]);
 
-    const client = makeClient();
-    const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-    await new Promise<void>((r) => client.on('connect', r));
-    client.emit('join', meeting.id);
-    await statePromise;
+    const client = makeClient({ meetingId: meeting.id });
+    await waitForChange(client, ctx.meetingManager, meeting.id);
 
     const updated = ctx.meetingManager.get(meeting.id)!;
     expect(updated.users[userKey(TEST_USER)]).toMatchObject({
@@ -287,18 +265,15 @@ describe('Socket.IO integration', () => {
   });
 
   it('does not receive state when joining a non-existent meeting', async () => {
-    const client = makeClient();
-
-    await new Promise<void>((r) => client.on('connect', r));
-
     // Join a meeting that doesn't exist
-    client.emit('join', 'no-such-meeting');
+    const client = makeClient({ meetingId: 'no-such-meeting' });
+    const stateArrived = waitForEvent<MeetingState>(client, 'state').then(() => true);
 
     // Wait a short time — no `state` event should arrive (the server
     // emits `error` for an unknown meeting, but that's a different event
     // and isn't what this test is asserting against).
     const received = await Promise.race([
-      waitForEvent<MeetingState>(client, 'state').then(() => true),
+      stateArrived,
       new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 200)),
     ]);
 
@@ -311,16 +286,14 @@ describe('Socket.IO integration', () => {
     const meeting = ctx.meetingManager.create([TEST_USER]);
     await ctx.meetingManager.softDelete(meeting.id);
 
-    const client = makeClient();
-    await new Promise<void>((r) => client.on('connect', r));
-
+    const client = makeClient({ meetingId: meeting.id });
     const errorPromise = waitForEvent<string>(client, 'error');
-    client.emit('join', meeting.id);
+    const statePromise = waitForEvent<MeetingState>(client, 'state').then(() => true);
 
     expect(await errorPromise).toBe('Meeting not found');
 
     const stateArrived = await Promise.race([
-      waitForEvent<MeetingState>(client, 'state').then(() => true),
+      statePromise,
       new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 200)),
     ]);
     expect(stateArrived).toBe(false);
@@ -330,23 +303,21 @@ describe('Socket.IO integration', () => {
     const signedIn: SessionUser = { ...TEST_USER, isAdmin: false, accessToken: 'secret-token' };
     const tokenCtx = createTestServer(signedIn);
     await listen(tokenCtx);
-    const actor = connectClient(tokenCtx.baseUrl);
-    const observer = connectClient(tokenCtx.baseUrl);
-    clients.push(actor, observer);
+    const otherChair = githubUser({ id: 7, login: 'other-chair', name: 'Other', organisation: '' });
+    const meeting = tokenCtx.meetingManager.create([TEST_USER, otherChair]);
+    tokenCtx.meetingManager.addAgendaItem(meeting.id, 'First', [TEST_USER]);
+    const statement = tokenCtx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Agreed (EOM)', otherChair)!;
     const logged = vi.spyOn(console, 'log');
+    // The observer joins first, so that it hears of the actor joining.
+    const observer = connectClient(tokenCtx.baseUrl, { meetingId: meeting.id });
+    clients.push(observer);
+    const received: unknown[] = [];
+    observer.onAny((event, ...args) => received.push([event, ...args]));
     try {
-      const otherChair = githubUser({ id: 7, login: 'other-chair', name: 'Other', organisation: '' });
-      const meeting = tokenCtx.meetingManager.create([TEST_USER, otherChair]);
-      tokenCtx.meetingManager.addAgendaItem(meeting.id, 'First', [TEST_USER]);
-      const statement = tokenCtx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Agreed (EOM)', otherChair)!;
-
-      const received: unknown[] = [];
-      observer.onAny((event, ...args) => received.push([event, ...args]));
-      for (const client of [observer, actor]) {
-        const joined = waitForEvent<MeetingState>(client, 'state');
-        client.emit('join', meeting.id);
-        await joined;
-      }
+      await waitForEvent<MeetingState>(observer, 'state');
+      const actor = connectClient(tokenCtx.baseUrl, { meetingId: meeting.id });
+      clients.push(actor);
+      await waitForEvent<MeetingState>(actor, 'state');
 
       // Every event whose broadcast carries the acting user's record, or
       // whose logged payload is expanded to include it.
@@ -386,19 +357,22 @@ describe('Socket.IO integration', () => {
       expect(JSON.stringify(logged.mock.calls)).not.toContain('secret-token');
     } finally {
       logged.mockRestore();
-      actor.disconnect();
       observer.disconnect();
       tokenCtx.io.close();
     }
   });
 
   describe('joining the meeting named in the handshake', () => {
-    it('sends the meeting state without a join event', async () => {
-      const meeting = ctx.meetingManager.create([TEST_USER]);
-      const client = makeClient({ meetingId: meeting.id });
+    it('stays in that meeting, though asked to join another as it once could be', async () => {
+      const own = ctx.meetingManager.create([TEST_USER]);
+      const other = ctx.meetingManager.create([TEST_USER]);
+      const client = await joinMeeting(own.id);
 
-      const state = await waitForEvent<MeetingState>(client, 'state');
-      expect(state.id).toBe(meeting.id);
+      (client as unknown as { emit: (event: string, ...args: unknown[]) => void }).emit('join', other.id);
+      const resynced = waitForEvent<MeetingState>(client, 'state');
+      client.emit('state:resync');
+      expect((await resynced).id).toBe(own.id);
+      expect(getActiveConnectionCount(other.id)).toBe(0);
     });
 
     it('handles events emitted before the socket connected', async () => {
@@ -437,11 +411,8 @@ describe('Socket.IO integration', () => {
 
   /** Helper: connect a client, as `TEST_USER` unless told otherwise, join a meeting, and wait for initial state. */
   async function joinMeeting(meetingId: string, as?: User): Promise<TypedClientSocket> {
-    const client = makeClient(undefined, as);
-    const statePromise = waitForChange(client, ctx.meetingManager, meetingId);
-    await new Promise<void>((r) => client.on('connect', r));
-    client.emit('join', meetingId);
-    await statePromise;
+    const client = makeClient({ meetingId }, as);
+    await waitForChange(client, ctx.meetingManager, meetingId);
     return client;
   }
 
@@ -450,10 +421,8 @@ describe('Socket.IO integration', () => {
    * has to be listening before the page joins to hear of its first `state`.
    */
   async function joinWithSurrogate(meetingId: string, as?: User) {
-    const socket = makeClient(undefined, as);
-    await new Promise<void>((r) => socket.on('connect', r));
+    const socket = makeClient({ meetingId }, as);
     const surrogate = createClientSurrogate(socket);
-    socket.emit('join', meetingId);
     await surrogate.waitForVersion(0);
     return { socket, surrogate };
   }
@@ -568,13 +537,9 @@ describe('Socket.IO integration', () => {
       return meeting;
     }
 
-    it.each(['handshake', 'join event'])('reads the log before handling anything else (%s)', async (way) => {
+    it('reads the log before handling anything else', async () => {
       const meeting = await idleMeeting();
-      const client = makeClient(way === 'handshake' ? { meetingId: meeting.id } : undefined);
-      if (way === 'join event') {
-        client.emit('join', meeting.id);
-        await waitForEvent(client, 'state');
-      }
+      const client = makeClient({ meetingId: meeting.id });
       const { agendaItemId } = meeting.current;
       const response = await client
         .timeout(2000)
@@ -603,11 +568,10 @@ describe('Socket.IO integration', () => {
       expect(ctx.meetingManager.isLogLoaded(meeting.id)).toBe(false);
     });
 
-    it.each(['handshake', 'join event'])('says so and disconnects if it can’t be read (%s)', async (way) => {
+    it('says so and disconnects if it can’t be read', async () => {
       const meeting = await idleMeeting();
       vi.spyOn(ctx.meetingManager, 'loadLog').mockRejectedValue(new Error('Firestore is unavailable'));
-      const client = makeClient(way === 'handshake' ? { meetingId: meeting.id } : undefined);
-      if (way === 'join event') client.emit('join', meeting.id);
+      const client = makeClient({ meetingId: meeting.id });
       expect(await waitForEvent<string>(client, 'error')).toMatch(/couldn’t load this meeting/);
       await vi.waitFor(() => expect(client.connected).toBe(false));
       expect(getActiveConnectionCount(meeting.id)).toBe(0);
@@ -617,12 +581,8 @@ describe('Socket.IO integration', () => {
   describe('activeConnections broadcast', () => {
     it('reports 1 to the first client that joins', async () => {
       const meeting = ctx.meetingManager.create([TEST_USER]);
-      const client = makeClient();
-      // Register the listener before `join` so we don't miss the event.
-      const countPromise = waitForEvent<number>(client, 'activeConnections');
-      await new Promise<void>((r) => client.on('connect', r));
-      client.emit('join', meeting.id);
-      expect(await countPromise).toBe(1);
+      const client = makeClient({ meetingId: meeting.id });
+      expect(await waitForEvent<number>(client, 'activeConnections')).toBe(1);
     });
 
     it('reports 2 to both clients when a second client joins', async () => {
@@ -634,11 +594,8 @@ describe('Socket.IO integration', () => {
 
       // Listeners for the NEXT activeConnections event on each client.
       const client1Update = waitForEvent<number>(client1, 'activeConnections');
-      const client2 = makeClient();
+      const client2 = makeClient({ meetingId: meeting.id });
       const client2Initial = waitForEvent<number>(client2, 'activeConnections');
-
-      await new Promise<void>((r) => client2.on('connect', r));
-      client2.emit('join', meeting.id);
 
       expect(await client1Update).toBe(2);
       expect(await client2Initial).toBe(2);
@@ -647,7 +604,9 @@ describe('Socket.IO integration', () => {
     it('reports the decremented count to remaining clients on disconnect', async () => {
       const meeting = ctx.meetingManager.create([TEST_USER]);
       const client1 = await joinMeeting(meeting.id);
+      const client1SeesSecond = waitForEvent<number>(client1, 'activeConnections');
       const client2 = await joinMeeting(meeting.id);
+      expect(await client1SeesSecond).toBe(2);
 
       // Register a listener on client1 for the NEXT activeConnections event
       // (the one triggered by client2 disconnecting).
@@ -2996,36 +2955,6 @@ describe('Socket.IO integration', () => {
       ],
     ];
 
-    it.each(changes)(
-      '%s applies to the meeting it was sent in, though its sender has since joined another',
-      async (_, emit, check) => {
-        const target = createRunningMeeting([otherChair]);
-        const observer = await joinMeeting(target.id);
-        const client = await joinMeeting(own.id);
-
-        emit(client);
-        await vi.waitFor(() => expect(held).not.toHaveLength(0));
-        const joined = waitForEvent(client, 'state');
-        client.emit('join', target.id);
-        await joined;
-
-        const before = structuredClone(target);
-        const logBefore = [...ctx.meetingManager.getLog(target.id)];
-        const seen: string[] = [];
-        observer.onAny((event) => seen.push(event));
-        for (const finish of held.splice(0)) finish();
-        await vi.waitFor(check);
-
-        expect(target).toEqual(before);
-        expect(ctx.meetingManager.getLog(target.id)).toEqual(logBefore);
-        // Anything sent to the other meeting by mistake would arrive before this.
-        const resynced = waitForEvent(observer, 'state');
-        observer.emit('state:resync');
-        await resynced;
-        expect(seen).toEqual(['state']);
-      },
-    );
-
     it.each(changes)('%s is refused if its sender stops being a chair while names are looked up', async (_, emit) => {
       const client = await joinMeeting(own.id);
       emit(client);
@@ -3063,8 +2992,8 @@ describe('Socket.IO integration', () => {
       manager.requestPoll(meeting.id, samplePollOptions, by, 'A poll', true)!;
     const account = ({ provider, accountId }: User) => ({ provider, accountId });
 
-    /** Every message but the 2 that ask only to be sent the meeting. */
-    const MESSAGES: Record<Exclude<keyof ClientToServerEvents, 'join' | 'state:resync'>, Message> = {
+    /** Every message but the one that asks only to be sent the meeting. */
+    const MESSAGES: Record<Exclude<keyof ClientToServerEvents, 'state:resync'>, Message> = {
       'meeting:addChair': { chairsOnly: 'change the chairs', payload: () => ({ user: account(OTHER) }) },
       'meeting:removeChair': {
         chairsOnly: 'change the chairs',
@@ -3886,13 +3815,11 @@ describe('Socket.IO integration', () => {
         reconnection: false,
         transports: ['websocket'],
         parser: msgpackParser,
+        auth: { meetingId },
         query: { as: who },
       }) as TypedClientSocket;
       multiClients.push(socket);
-      await new Promise<void>((r) => socket.on('connect', r));
-      const statePromise = waitForEvent<MeetingState>(socket, 'state');
-      socket.emit('join', meetingId);
-      return { socket, state: await statePromise };
+      return { socket, state: await waitForEvent<MeetingState>(socket, 'state') };
     }
 
     /** Record every poll-request event a socket receives. */
@@ -4455,30 +4382,6 @@ describe('Socket.IO integration', () => {
       const first = asItem(state2.agenda.find((i) => i.id === firstId));
       expect(first.durationMs).toBeGreaterThan(0);
     });
-  });
-
-  it('client can switch meetings by joining a different one', async () => {
-    const meeting1 = ctx.meetingManager.create([
-      githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' }),
-    ]);
-    const meeting2 = ctx.meetingManager.create([
-      githubUser({ id: 2, login: 'other', name: 'Other User', organisation: 'Other Org' }),
-    ]);
-
-    const client = makeClient();
-    await new Promise<void>((r) => client.on('connect', r));
-
-    // Join meeting 1
-    let statePromise = waitForChange(client, ctx.meetingManager, meeting1.id);
-    client.emit('join', meeting1.id);
-    let state = await statePromise;
-    expect(state.id).toBe(meeting1.id);
-
-    // Switch to meeting 2
-    statePromise = waitForChange(client, ctx.meetingManager, meeting2.id);
-    client.emit('join', meeting2.id);
-    state = await statePromise;
-    expect(state.id).toBe(meeting2.id);
   });
 
   // -- Meeting log tests --
@@ -5246,13 +5149,12 @@ describe('Socket.IO integration', () => {
     it('drops events beyond the per-user rate limit, notifying once and answering acks', async () => {
       const meeting = createRunningMeeting([OTHER_CHAIR]);
       ctx.meetingManager.setQueueClosed(meeting.id, false);
-      // `join` is the first event counted.
       const client = await joinMeeting(meeting.id);
       const errors: string[] = [];
       client.on('error', (message) => errors.push(message));
 
-      // Use up the rest of the budget with harmless resyncs, then go over.
-      for (let i = 1; i < EVENT_LIMIT; i++) client.emit('state:resync');
+      // Use up the budget with harmless resyncs, then go over.
+      for (let i = 0; i < EVENT_LIMIT; i++) client.emit('state:resync');
       client.emit('state:resync');
       client.emit('state:resync');
       const ack = await addToQueue(client, 'One too many');
@@ -5636,11 +5538,10 @@ describe('Socket.IO integration', () => {
         check();
       });
 
-      // Reconnect and re-join — the server emits a fresh state event,
-      // the surrogate re-seeds and now reflects the away-period mutation.
+      // Reconnect, which joins the meeting again: the server emits a fresh
+      // state event, and the surrogate re-seeds and now reflects the
+      // away-period mutation.
       observer.connect();
-      await new Promise<void>((r) => observer.once('connect', r));
-      observer.emit('join', meeting.id);
       await surrogate.waitForVersion(versionBeforeDisconnect + 1);
       expect(surrogate.state?.agenda).toHaveLength(2);
 
@@ -5689,10 +5590,8 @@ describe('Socket.IO integration', () => {
       const meeting = openedBefore(createRunningMeeting([owner]));
       const entry = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Support (EOM)', author)!;
       const driver = await joinMeeting(meeting.id);
-      const observerSocket = makeClient();
-      await new Promise<void>((r) => observerSocket.on('connect', r));
+      const observerSocket = makeClient({ meetingId: meeting.id });
       const surrogate = createClientSurrogate(observerSocket);
-      observerSocket.emit('join', meeting.id);
       await surrogate.waitForVersion(ctx.meetingManager.get(meeting.id)!.operational.version);
 
       const support = (supported: boolean) => () => driver.emit('queue:support', { id: entry.id, supported });
@@ -5784,10 +5683,8 @@ describe('Socket.IO integration', () => {
       const first = ctx.meetingManager.addAgendaItem(meeting.id, 'First', [])!;
       ctx.meetingManager.addAgendaItem(meeting.id, 'Second', []);
       const driver = await joinMeeting(meeting.id);
-      const observerSocket = makeClient();
-      await new Promise<void>((r) => observerSocket.on('connect', r));
+      const observerSocket = makeClient({ meetingId: meeting.id });
       const surrogate = createClientSurrogate(observerSocket);
-      observerSocket.emit('join', meeting.id);
       await surrogate.waitForVersion(ctx.meetingManager.get(meeting.id)!.operational.version);
 
       await runStep('agenda:added (item at the start)', driver, surrogate, meeting.id, () => {
@@ -5802,10 +5699,8 @@ describe('Socket.IO integration', () => {
     it('surrogate state matches server state byte-for-byte after every mutation type', async () => {
       const meeting = openedBefore(ctx.meetingManager.create([owner]));
       const driver = await joinMeeting(meeting.id);
-      const observerSocket = makeClient();
-      await new Promise<void>((r) => observerSocket.on('connect', r));
+      const observerSocket = makeClient({ meetingId: meeting.id });
       const surrogate = createClientSurrogate(observerSocket);
-      observerSocket.emit('join', meeting.id);
       await surrogate.waitForVersion(0);
 
       // Capture ids as the test creates entries — needed for the
@@ -6413,9 +6308,9 @@ describe('Socket.IO integration', () => {
   // Three scenarios that *can't* easily be tested through the live
   // socket and are intentionally absent:
   //
-  //   - **Bootstrap state arriving after deltas.** Socket.IO emits
-  //     `state` in response to `join` before any delta is broadcast
-  //     to the joining socket, so a real wire can't produce this
+  //   - **Bootstrap state arriving after deltas.** The server sends
+  //     `state` as a socket joins, before any delta is broadcast
+  //     to it, so a real wire can't produce this
   //     ordering without a custom transport.
   //
   //   - **Optimistic UI under delayed acks.** The client doesn't
@@ -6438,11 +6333,8 @@ describe('Socket.IO integration', () => {
       const otherChair: User = githubUser({ id: 5, login: 'plainuser', name: 'Plain User', organisation: '' });
       const meeting = ctx.meetingManager.create([TEST_USER, otherChair]);
 
-      const client = makeClient();
-      const statePromise = waitForEvent<MeetingState>(client, 'state');
-      await new Promise<void>((r) => client.on('connect', r));
-      client.emit('join', meeting.id);
-      const state = await statePromise;
+      const client = makeClient({ meetingId: meeting.id });
+      const state = await waitForEvent<MeetingState>(client, 'state');
 
       expect(state.users[userKey(TEST_USER)].isPremium).toBe(true);
       expect('isPremium' in state.users[userKey(otherChair)]).toBe(false);

@@ -83,12 +83,16 @@ test.describe('Per-meeting limits', () => {
         .filter((c) => baseURL.includes(c.domain))
         .map((c) => `${c.name}=${c.value}`)
         .join('; ');
-      const socket = io(baseURL, { transports: ['websocket'], extraHeaders: { cookie }, parser: msgpackParser });
+      const socket = io(baseURL, {
+        transports: ['websocket'],
+        extraHeaders: { cookie },
+        parser: msgpackParser,
+        auth: { meetingId },
+      });
       try {
         await new Promise<void>((resolve, reject) => {
           socket.once('state', () => resolve());
           socket.once('connect_error', reject);
-          socket.emit('join', meetingId);
         });
         for (let i = 0; i < 30; i++) {
           const ack = await new Promise<{ ok: boolean; error?: string }>((resolve) =>

@@ -159,10 +159,10 @@ describe('denormalisePayload', () => {
     expect(out).toEqual({ id: 'item-1', afterId: null });
   });
 
-  it('passes non-object payloads through (e.g. the `join` meetingId string)', () => {
+  it('passes non-object payloads, as a malformed message may carry, through', () => {
     const meeting = makeMeeting();
-    const out = denormalisePayload('join', 'meeting-x', meeting);
-    expect(out).toBe('meeting-x');
+    const out = denormalisePayload('queue:remove', 'entry-x', meeting);
+    expect(out).toBe('entry-x');
   });
 });
 

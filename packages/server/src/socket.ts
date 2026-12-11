@@ -467,10 +467,12 @@ function usersRecordFor(users: User[], appSettings: AppSettingsManager): Record<
  * Register Socket.IO event handlers.
  *
  * Each socket goes through this flow:
- * 1. Connect — session is available via the shared Express middleware.
- * 2. `join` — client sends a meeting ID; socket joins that room and
- *    receives the full current state.
- * 3. (Future steps add more event handlers here for queue/agenda actions.)
+ * 1. Connect — the session is available via the shared Express middleware,
+ *    and the meeting's log is loaded before the connection completes.
+ * 2. Join — the socket joins the room of the meeting its handshake names,
+ *    and receives the full current state. It stays in that meeting for as
+ *    long as it is connected.
+ * 3. Events — the handlers below act on that meeting.
  * 4. Disconnect — decrement the client count; start cleanup timer if zero.
  */
 export function registerSocketHandlers(
@@ -546,11 +548,11 @@ export function registerSocketHandlers(
       ...(handshakeMeetingId !== undefined ? { meetingId: truncateForLog(handshakeMeetingId) } : {}),
     });
 
-    // Track which meeting this socket has joined (at most one). The client can
-    // join another at any time, so a handler that awaits must copy this first
-    // and use only the copy: otherwise, it would finish in a meeting where it
-    // never checked what the user may do. Their role can change during the wait
-    // too, so a handler that has yet to make its change must check that again.
+    // The meeting this socket is in, if any: the one its handshake names,
+    // which it joins once every handler is registered (see the end of this
+    // function), and never leaves for another. A user's role can change while
+    // a handler awaits something, so a handler that has yet to make its change
+    // after a wait must check again what they may do.
     let joinedMeetingId: string | null = null;
 
     /** Refuse a message that takes no ack, so that can't be answered through one (see `answerTo`). */
@@ -608,8 +610,8 @@ export function registerSocketHandlers(
 
     // Per-event logger — fires once per inbound packet before dispatch.
     // Logs the event name, the payload arguments (minus any ack
-    // callbacks, which aren't serialisable), and a convenience top-level
-    // `meetingId`. Entity IDs inside the payload are denormalised — we
+    // callbacks, which aren't serialisable), and the socket's meeting as a
+    // convenience top-level `meetingId`. Entity IDs inside the payload are denormalised — we
     // look each one up in the meeting state and substitute the entity
     // itself, so a line like `agenda:reorder` shows the full agenda item
     // being moved rather than an opaque UUID. The payload hasn't been
@@ -618,18 +620,8 @@ export function registerSocketHandlers(
       const [event, ...args] = packet as [string, ...unknown[]];
       // Drop functions (ack callbacks) from the serialised payload.
       const rawArgs = args.filter((a) => typeof a !== 'function');
-      const firstArg = rawArgs[0];
-      const meetingId =
-        typeof firstArg === 'string'
-          ? firstArg
-          : firstArg && typeof firstArg === 'object' && 'meetingId' in firstArg
-            ? (firstArg as { meetingId?: string }).meetingId
-            : undefined;
-      // Resolve the meeting: prefer the already-joined room, fall back
-      // to the meetingId on the payload (covers the initial `join`).
-      const meeting =
-        (joinedMeetingId ? meetingManager.get(joinedMeetingId) : undefined) ??
-        (meetingId ? meetingManager.get(meetingId) : undefined);
+      const meetingId = joinedMeetingId;
+      const meeting = meetingId ? meetingManager.get(meetingId) : undefined;
       const loggedArgs = rawArgs.map((a) => truncateForLog(denormalisePayload(event, a, meeting)));
       const start = process.hrtime.bigint();
       next();
@@ -643,9 +635,8 @@ export function registerSocketHandlers(
         socketId: socket.id,
         ...attributionFields(user),
         ...(meetingId ? { meetingId: truncateForLog(meetingId) } : {}),
-        // Single-arg events (like `join: meetingId`) flatten to one value;
-        // multi-arg events keep the array form so positional relationships
-        // are preserved.
+        // Single-arg events flatten to one value; multi-arg events keep the
+        // array form so positional relationships are preserved.
         args: loggedArgs.length === 1 ? loggedArgs[0] : loggedArgs,
         middlewareLatency: latency,
       });
@@ -673,10 +664,8 @@ export function registerSocketHandlers(
 
     // --- join ---
     // Add the socket to the meeting's Socket.IO room and send it the full
-    // current state. The app's client names its meeting in the handshake,
-    // and is joined to it once every handler is registered (below); the
-    // `join` event serves other clients, such as the seed and load-test
-    // scripts.
+    // current state. Every client names its meeting in the handshake, and is
+    // joined to it once every handler is registered (below).
     const joinMeeting = (meetingId: string) => {
       const meeting = meetingManager.get(meetingId);
       // Soft-deleted meetings are indistinguishable from non-existent
@@ -694,12 +683,6 @@ export function registerSocketHandlers(
         socket.emit('error', 'The server couldn’t load this meeting. Trying again…');
         socket.disconnect(true);
         return;
-      }
-
-      // Leave any previously joined meeting room
-      if (joinedMeetingId) {
-        socket.leave(joinedMeetingId);
-        decrementClientCount(io, joinedMeetingId, meetingManager);
       }
 
       // Record the user as a participant, unless they have been here before.
@@ -721,7 +704,6 @@ export function registerSocketHandlers(
         emitDelta(io, meetingManager, appSettings, meetingId, 'participant:joined', { userId: joinerKey });
       }
 
-      // Join the new meeting room
       joinedMeetingId = meetingId;
       socket.join(meetingId);
       incrementClientCount(io, meetingId, meetingManager);
@@ -734,19 +716,6 @@ export function registerSocketHandlers(
       // Send the full current state to this socket only
       socket.emit('state', decorateMeetingForClient(meeting, appSettings, user));
     };
-    socket.on('join', (requested) => {
-      const meetingId = requestedMeetingId(requested) ?? '';
-      // Join at once if possible, so that events sent straight after this one
-      // find the socket in the meeting.
-      if (!meetingManager.has(meetingId) || meetingManager.isLogLoaded(meetingId)) {
-        joinMeeting(meetingId);
-        return;
-      }
-      void prepareLog(meetingId).then(() => {
-        if (socket.connected) joinMeeting(meetingId);
-      });
-    });
-
     // --- state:resync ---
     // Client noticed a gap in the delta-version sequence and wants a
     // fresh full-state snapshot. Reply only to the requesting socket so

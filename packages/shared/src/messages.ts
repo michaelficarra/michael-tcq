@@ -984,9 +984,6 @@ export interface ServerToClientEvents extends DeltaEvents {
 
 /** Events clients send to the server. */
 export interface ClientToServerEvents {
-  /** Join a meeting room by ID. */
-  join: (meetingId: string) => void;
-
   /**
    * Request a full-state replay. Sent when a delta event arrives with a
    * `version` greater than `lastSeen + 1` — i.e. the client missed at

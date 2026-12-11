@@ -139,10 +139,9 @@ type BufferedDelta = { eventType: DeltaEventName; delta: DeltaEnvelope };
 
 /**
  * Have a connected Socket.IO client follow its meeting, as the app does, with
- * the faults that a test asks for injected between the two. The socket should already
- * have completed the `join` handshake (so a `state` event is incoming
- * or about to arrive) — the surrogate seeds itself off the first
- * `state` event it sees.
+ * the faults that a test asks for injected between the two. The socket should
+ * name its meeting in its handshake, and have yet to receive its first `state`
+ * event, which the surrogate seeds itself off.
  */
 export function createClientSurrogate(socket: TypedClientSocket, options: SurrogateOptions = {}): ClientSurrogate {
   let state: MeetingState | null = null;
