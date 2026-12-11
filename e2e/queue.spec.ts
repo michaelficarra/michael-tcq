@@ -18,7 +18,7 @@ import {
   openQueueMenu,
   chooseFromQueueMenu,
 } from './helpers.js';
-import { installClipboardMock, getClipboard } from './mocks.js';
+import { installClipboardMock, getClipboard, stopClock } from './mocks.js';
 
 /**
  * Helper: create a meeting with one agenda item and start it.
@@ -480,9 +480,9 @@ test.describe('EOM Entries', () => {
     await expect(queueSection(page, 'Speaker Queue').getByTitle(/end of message/i)).toBeVisible();
 
     await chooseFromQueueMenu(page, 'Copy Queue');
-    await expect(page.getByText('Copied')).toBeVisible();
-
-    expect((await getClipboard(page)).at(-1)!).toMatch(/^New Topic: \+1 support \(EOM\) \(.+\)$/m);
+    await expect
+      .poll(() => getClipboard(page))
+      .toEqual([expect.stringMatching(/^New Topic: \+1 support \(EOM\) \(.+\)$/)]);
   });
 
   test("others can +1 an EOM entry and withdraw it, and editing the entry's text clears its +1s", async ({
@@ -741,20 +741,17 @@ test.describe('Copy Queue confirmation', () => {
 
   test('"Copy Queue" copies the queue text and shows a self-dismissing confirmation', async ({ page }) => {
     await addQueueEntry(page, 'New Topic', 'Copy test');
+    await stopClock(page);
 
     // The menu closes as the item is chosen; the confirmation outlives it,
     // shown above the menu's button.
     await chooseFromQueueMenu(page, 'Copy Queue');
-
-    // A brief "Copied" tooltip confirms the write happened.
     await expect(page.getByText('Copied')).toBeVisible();
-
-    const writes = await getClipboard(page);
-    expect(writes.length).toBeGreaterThan(0);
     // One entry per line, "Type: topic (username)".
-    expect(writes.at(-1)!).toMatch(/^New Topic: Copy test \(.+\)$/m);
+    expect(await getClipboard(page)).toEqual([expect.stringMatching(/^New Topic: Copy test \(.+\)$/)]);
 
     // The confirmation disappears on its own, with no dismissal action.
+    await page.clock.runFor(2000);
     await expect(page.getByText('Copied')).toBeHidden();
   });
 });

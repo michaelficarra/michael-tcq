@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { createMeeting, openSecondContext, waitForHomePage } from './helpers.js';
-import { getClipboard, installClipboardMock } from './mocks.js';
+import { getClipboard, installClipboardMock, stopClock } from './mocks.js';
 
 /**
  * Meeting titles (PRD: Meetings → Meeting Title) and the Invite people
@@ -123,6 +123,7 @@ test.describe('Sharing a meeting', () => {
     await expect(dialog.getByRole('img', { name: 'QR code for the meeting link' })).toBeVisible();
     await expect(dialog.getByText(meetingId)).toBeVisible();
 
+    await stopClock(page);
     await dialog.getByRole('button', { name: 'Copy link' }).click();
     const copied = page.getByRole('status').filter({ hasText: 'Copied' });
     await expect(copied).toBeVisible();

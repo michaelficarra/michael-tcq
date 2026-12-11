@@ -177,6 +177,18 @@ export async function installMatchMediaMock(page: Page, initialDark = false): Pr
   }, initialDark);
 }
 
+// -- Time --
+
+/**
+ * Stop the page's clock, so that whatever goes away after a while stays for as
+ * long as the test needs it. `page.clock.runFor` then lets time pass. Meetings
+ * go on working meanwhile, as what the server sends doesn't wait for a timer.
+ */
+export async function stopClock(page: Page): Promise<void> {
+  // The clock can't be stopped in the past, so this jumps ahead a little.
+  await page.clock.pauseAt(Date.now() + 1000);
+}
+
 // -- Clipboard --
 // Captures every `navigator.clipboard.writeText` call into `window.__clipboard`
 // so tests can assert on copied text without depending on real clipboard

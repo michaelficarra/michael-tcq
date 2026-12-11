@@ -559,8 +559,9 @@ test.describe('Agenda tab', () => {
 
       // Copying keeps the dialog open, so the chair can go on to advance.
       await dialog.getByRole('button', { name: 'Copy Queue' }).click();
-      await expect(page.getByRole('status').filter({ hasText: 'Copied' })).toBeVisible();
-      expect(await getClipboard(page)).toEqual(['New Topic: First point (admin)\nNew Topic: Second point (admin)']);
+      await expect
+        .poll(() => getClipboard(page))
+        .toEqual(['New Topic: First point (admin)\nNew Topic: Second point (admin)']);
       await expect(dialog).toBeVisible();
 
       await dialog.getByRole('button', { name: 'Advance' }).click();
