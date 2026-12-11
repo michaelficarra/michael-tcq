@@ -8,6 +8,7 @@ TCQ is a real-time web application for managing a structured discussion queue du
 
 All authenticated users are participants. They can:
 
+- Create meetings, each of which they then chair
 - Join an existing meeting by its meeting ID
 - View the agenda and current meeting state (current agenda item, current speaker, queue)
 - Add themselves to the speaker queue with a topic description and entry type
@@ -19,7 +20,6 @@ All authenticated users are participants. They can:
 
 The meeting creator is the initial chair. In addition to all participant capabilities, chairs can:
 
-- Create meetings
 - Rename the meeting (see **Meetings → Meeting Title**)
 - Edit the list of chairs (add or remove others, but cannot remove themselves)
 - Add, edit, delete, and reorder agenda items
