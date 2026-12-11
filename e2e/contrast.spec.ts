@@ -61,7 +61,8 @@ for (const theme of ['light', 'dark'] as const) {
       await expectVisible(row('Bravo').getByLabel(/^Drag to reorder/), 'text');
       await expectVisible(row('Bravo'), 'left border');
 
-      // Alpha is over, so it's dimmed, but not while it's edited or dragged.
+      // Alpha is over, so it's dimmed, but not its link to the Log, nor while it's edited or dragged.
+      await expectReadable(row('Alpha').getByRole('link', { name: 'Log of Alpha' }));
       await chooseMenuAction(page, 'Actions for Alpha', 'Edit');
       const name = page.getByLabel('Agenda item name', { exact: true });
       await expectReadable(name);

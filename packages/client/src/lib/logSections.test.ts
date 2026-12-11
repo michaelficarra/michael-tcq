@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import type { CurrentContext, LogEntry, TopicSpeaker } from '@tcq/shared';
-import { buildLogSections, groupSectionsByDay, sectionStartTime } from './logSections.js';
+import type { AgendaEntry, CurrentContext, LogEntry, TopicSpeaker } from '@tcq/shared';
+import {
+  buildLogSections,
+  finishedItemIds,
+  groupSectionsBySession,
+  logSectionIds,
+  sectionStartTime,
+} from './logSections.js';
 
 /** `Omit` applied to each member of a union, so the members stay distinct. */
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -203,23 +209,121 @@ describe('sectionStartTime', () => {
   });
 });
 
-describe('groupSectionsByDay', () => {
-  it('groups consecutive sections by the local day they started on, keeping their order', () => {
-    // Local-time constructors keep the day boundaries independent of the
-    // zone the tests run in.
-    const day1Morning = new Date(2026, 0, 1, 9, 0).toISOString();
-    const day1Evening = new Date(2026, 0, 1, 23, 30).toISOString();
-    const day2Morning = new Date(2026, 0, 2, 0, 30).toISOString();
+describe('groupSectionsBySession', () => {
+  function item(id: string): AgendaEntry {
+    return { kind: 'item', id, name: `Item ${id}`, presenterIds: [] };
+  }
+
+  function session(id: string): AgendaEntry {
+    return { kind: 'session', id, name: `Session ${id}`, capacity: 60 };
+  }
+
+  /** Each group's place, and the names of its sections' items, or of their kind for a gap between items. */
+  function grouped(entries: LogEntry[], agenda: AgendaEntry[]) {
+    const { sections } = buildLogSections(entries, NOT_RUNNING);
+    return groupSectionsBySession(sections, agenda).map((group) => [
+      typeof group.place === 'object' ? group.place.name : group.place,
+      group.sections.map((section) => section.started?.itemName ?? section.kind),
+    ]);
+  }
+
+  it("groups sections by their item's session, newest first", () => {
+    const entries = log(started(0, 'One', '1'), started(5, 'Two', '2'), started(10, 'Three', '3'));
+    const agenda = [session('am'), item('1'), item('2'), session('pm'), item('3')];
+    expect(grouped(entries, agenda)).toEqual([
+      ['Session pm', ['Three']],
+      ['Session am', ['Two', 'One']],
+    ]);
+  });
+
+  it('keeps every section in 1 group, with no place, when the agenda has no sessions', () => {
+    const entries = log(started(0, 'One', '1'), started(5, 'Two', '2'));
+    expect(grouped(entries, [item('1'), item('2')])).toEqual([[undefined, ['Two', 'One']]]);
+  });
+
+  it('sets apart the items above the first session', () => {
+    const entries = log(started(0, 'One', '1'), started(5, 'Two', '2'));
+    expect(grouped(entries, [item('1'), session('am'), item('2')])).toEqual([
+      ['Session am', ['Two']],
+      ['before-sessions', ['One']],
+    ]);
+  });
+
+  it('keeps deleted items, items without an id, and gaps with the section before them', () => {
     const entries = log(
-      { ...started(0, 'One'), timestamp: day1Morning },
-      { ...started(0, 'Two'), timestamp: day1Evening },
-      { ...started(0, 'Three'), timestamp: day2Morning },
+      started(0, 'One', '1'),
+      finished(5, 'One', 5),
+      poll(6, 'In the gap'),
+      started(10, 'Deleted', 'deleted'),
+      started(15, 'Without an id'),
+      started(20, 'Two', '2'),
     );
-    const newestFirst = buildLogSections(entries, NOT_RUNNING).sections.reverse();
+    expect(grouped(entries, [session('am'), item('1'), session('pm'), item('2')])).toEqual([
+      ['Session pm', ['Two']],
+      ['Session am', ['Without an id', 'Deleted', 'between', 'One']],
+    ]);
+  });
 
-    const days = groupSectionsByDay(newestFirst);
+  it('keeps sections from before the first item still on the agenda with that item', () => {
+    const entries = log(poll(0, 'Early'), started(5, 'Deleted', 'deleted'), started(10, 'One', '1'));
+    expect(grouped(entries, [session('am'), item('1')])).toEqual([['Session am', ['One', 'Deleted', 'before']]]);
+  });
 
-    expect(days.map((d) => d.sections.map((s) => s.started?.itemName))).toEqual([['Three'], ['Two', 'One']]);
-    expect(days.map((d) => d.date)).toEqual([day2Morning, day1Evening]);
+  it('gives no place to a log with no item still on the agenda', () => {
+    expect(grouped(log(started(0, 'Deleted', 'deleted')), [session('am'), item('1')])).toEqual([
+      [undefined, ['Deleted']],
+    ]);
+  });
+
+  it('lists a session again when an item from another came up part-way through it', () => {
+    const entries = log(started(0, 'One', '1'), started(5, 'Three', '3'), started(10, 'Two', '2'));
+    expect(grouped(entries, [session('am'), item('1'), item('2'), session('pm'), item('3')])).toEqual([
+      ['Session am', ['Two']],
+      ['Session pm', ['Three']],
+      ['Session am', ['One']],
+    ]);
+  });
+
+  it('keys each group by its oldest section, so that a group keeps its key as it grows', () => {
+    const agenda = [session('am'), item('1'), item('2')];
+    const keysOf = (entries: LogEntry[]) =>
+      groupSectionsBySession(buildLogSections(entries, NOT_RUNNING).sections, agenda).map((group) => group.key);
+    expect(keysOf(log(started(0, 'One', '1')))).toEqual(['e0']);
+    expect(keysOf(log(started(0, 'One', '1'), started(5, 'Two', '2')))).toEqual(['e0']);
+  });
+});
+
+describe('finishedItemIds', () => {
+  it('holds each item that has both started and finished', () => {
+    const entries = log(started(0, 'One', '1'), topic(1, 'Topic'), finished(5, 'One', 5), started(5, 'Two', '2'));
+    expect(finishedItemIds(entries)).toEqual(new Set(['1']));
+  });
+
+  it('keeps an item that has started again since it finished', () => {
+    const entries = log(started(0, 'One', '1'), finished(5, 'One', 5), started(5, 'One', '1'));
+    expect(finishedItemIds(entries)).toEqual(new Set(['1']));
+  });
+
+  it('leaves out items that the log does not identify', () => {
+    const entries = log(finished(5, 'Zero', 5), started(5, 'One'), finished(10, 'One', 5));
+    expect(finishedItemIds(entries)).toEqual(new Set());
+  });
+});
+
+describe('logSectionIds', () => {
+  it("names an item's latest section after the item, and every other section after its first entry", () => {
+    const entries = log(
+      poll(0, 'Early'),
+      started(1, 'One', '1'),
+      finished(5, 'One', 4),
+      started(5, 'Two', '2'),
+      finished(10, 'Two', 5),
+      started(10, 'One', '1'),
+      finished(15, 'One', 5),
+      started(15, 'Without an id'),
+    );
+    const { sections } = buildLogSections(entries, NOT_RUNNING);
+    const ids = logSectionIds(sections);
+    expect(sections.map((section) => ids.get(section.key))).toEqual(['log/e0', 'log/e1', 'log/2', 'log/1', 'log/e7']);
   });
 });

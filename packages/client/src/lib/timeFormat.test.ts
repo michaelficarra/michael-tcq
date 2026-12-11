@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { displayLocale, formatClockTime, formatDayHeading, formatDeadline, formatLocalDateTime } from './timeFormat.js';
+import { displayLocale, formatClockTime, formatLongDate, formatDeadline, formatLocalDateTime } from './timeFormat.js';
 
 // All timestamps below are constructed via `new Date(y, m, d, h, m)` which
 // interprets its arguments in the viewer's local time zone — that's the
@@ -52,20 +52,20 @@ describe('formatClockTime', () => {
   });
 });
 
-describe('formatDayHeading', () => {
+describe('formatLongDate', () => {
   // 1 January 2026, a Thursday, at midday local time.
   const day = new Date(2026, 0, 1, 12, 0).toISOString();
 
   it('names the weekday, day, and month in full', () => {
-    const heading = formatDayHeading(day, new Date(2026, 5, 1).getTime());
-    expect(heading).toMatch(/Thursday/);
-    expect(heading).toMatch(/January/);
-    expect(heading).toMatch(/\b1\b/);
+    const formatted = formatLongDate(day, new Date(2026, 5, 1).getTime());
+    expect(formatted).toMatch(/Thursday/);
+    expect(formatted).toMatch(/January/);
+    expect(formatted).toMatch(/\b1\b/);
   });
 
   it('adds the year only when it is not the current year', () => {
-    expect(formatDayHeading(day, new Date(2026, 5, 1).getTime())).not.toMatch(/2026/);
-    expect(formatDayHeading(day, new Date(2027, 0, 1).getTime())).toMatch(/2026/);
+    expect(formatLongDate(day, new Date(2026, 5, 1).getTime())).not.toMatch(/2026/);
+    expect(formatLongDate(day, new Date(2027, 0, 1).getTime())).toMatch(/2026/);
   });
 });
 

@@ -462,12 +462,14 @@ test.describe('Navigation', () => {
     expect(helpX).toBeGreaterThan(agendaX);
   });
 
-  test('the Log and Help panels occupy the same centred column', async ({ page }) => {
+  test('an empty Log and the Help panel occupy the same centred column', async ({ page }) => {
     await createMeeting(page);
 
     // The default viewport is wider than either panel's maximum width, so a
     // panel pinned to the left edge rather than centred would sit at a
-    // different x, and switching tabs would shift the content sideways.
+    // different x, and switching tabs would shift the content sideways. The
+    // log is empty, as once it has items it is wider, to fit its contents
+    // list beside them.
     await goToLogTab(page);
     const logBox = (await page.getByRole('tabpanel', { name: 'Log' }).boundingBox())!;
     await goToHelpTab(page);

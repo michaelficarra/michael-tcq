@@ -7,11 +7,12 @@
 // pills).
 //
 // The first 2 items are done: they are dimmed, with their conclusions
-// beneath them and the time they took in their pills, and are drawn
-// lighter in the 1st session's bar. The 3rd is running: it is
-// highlighted in teal and labelled Now, its piece of the bar is a deeper
-// teal than the rest, and the time it has run so far shows after its
-// presenter, from a browser clock set 8 minutes into it.
+// beneath them, the time they took in their pills, and links to their
+// sections of the Log, and are drawn lighter in the 1st session's bar.
+// The 3rd is running: it is highlighted in teal and labelled Now, its
+// piece of the bar is a deeper teal than the rest, and the time it has
+// run so far shows after its presenter, from a browser clock set 8
+// minutes into it.
 //
 // Captured from a participant's perspective: the viewer, `domenic`, is
 // NOT a chair on this meeting, so the chair-only per-row ⋯ menus and

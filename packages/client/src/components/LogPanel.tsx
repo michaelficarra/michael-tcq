@@ -6,22 +6,38 @@
  * between. Its conclusion follows as a callout, then what happened during
  * the item, oldest first, as minutes read: each topic discussed, with the
  * replies and clarifying questions it drew nested under it, and each poll
- * run, with its results. Sections are grouped under a heading for the day
- * they started on, since a meeting can run for several days.
+ * run, with its results. Sections are grouped under the agenda's sessions,
+ * rather than by day, as a session can span midnight for some participants
+ * and not for others.
+ *
+ * In a wide window, a contents list beside the minutes links to every
+ * section and marks the one being read. A section's element ID is its URL
+ * fragment, so `#log/<agenda item id>` opens the Log tab at that item, as
+ * the Agenda tab's links do.
  *
  * `lib/logSections.ts` works out the sections from the log, and
  * `lib/logMarkdown.ts` writes the log out in full, oldest first, for Export.
  */
 
-import { Fragment, useId, useMemo } from 'react';
+import { Fragment, useEffect, useId, useMemo, useState } from 'react';
 import type { LogEntry, MeetingState, PollRanLog, QueueEntryType, TopicSpeaker, User } from '@tcq/shared';
 import { QUEUE_ENTRY_LABELS, introductionTopic } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
+import { useCurrentSection } from '../hooks/useCurrentSection.js';
+import { useMediaQuery } from '../hooks/useMediaQuery.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { exportLog } from '../lib/logMarkdown.js';
-import type { LogSection, SectionEvent } from '../lib/logSections.js';
-import { buildLogSections, groupSectionsByDay, sectionStartTime } from '../lib/logSections.js';
-import { formatClockTime, formatDayHeading, formatDuration, formatFullTimestamp, useNow } from '../lib/timeFormat.js';
+import type { LogGroup, LogSection, SectionEvent } from '../lib/logSections.js';
+import {
+  LOG_SECTION_ID_PREFIX,
+  buildLogSections,
+  groupSectionsBySession,
+  logSectionIds,
+  sectionStartTime,
+} from '../lib/logSections.js';
+import { formatClockTime, formatDuration, formatFullTimestamp, formatLongDate, useNow } from '../lib/timeFormat.js';
+import { plainDisplayText } from '../lib/zonedDateTime.js';
+import { ContentsGroup, ContentsLink, ContentsList } from './ContentsList.js';
 import { CountUpTimer } from './CountUpTimer.js';
 import { EomPill } from './EomPill.js';
 import { EomSupport } from './EomSupport.js';
@@ -32,6 +48,12 @@ import { LocalisedText } from './LocalisedText.js';
 import { NowChip } from './NowChip.js';
 import { PollResultBar } from './PollResultBar.js';
 import { UserBadge } from './UserBadge.js';
+
+/**
+ * Matches windows with room for the contents list beside the minutes: 1024px
+ * at the default text size.
+ */
+export const LOG_CONTENTS_MEDIA_QUERY = '(width >= 64rem)';
 
 /**
  * The labels for the types of turn the log records. A topic was new when it
@@ -49,8 +71,8 @@ const MUTED = 'text-stone-600 dark:text-stone-300';
  */
 const LIVE = 'font-medium text-teal-700 dark:text-teal-400';
 
-/** The small uppercase label that heads each day. */
-const DAY_HEADING_CLASSES = 'text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400';
+/** The heading of the items above the agenda's first session (see `LogGroup`). */
+const BEFORE_SESSIONS_HEADING = 'Before the first session';
 
 /** The headings of sections that aren't an agenda item (see `LogSection`). */
 const GAP_HEADINGS = {
@@ -67,16 +89,28 @@ function ClockTime({ iso }: { iso: string }) {
   );
 }
 
-// -- Day headings --
+// -- Session headings --
 
-/** The heading over the sections that started on the day of `date`. */
-function DayHeading({ date }: { date: string }) {
-  // Only the year depends on the time, so the 15-second clock is plenty.
-  const now = useNow();
-  return <h2 className={DAY_HEADING_CLASSES}>{formatDayHeading(date, now)}</h2>;
+/** The heading over a group of sections, unless the agenda has no sessions to tell apart. */
+function GroupHeading({ group }: { group: LogGroup }) {
+  if (group.place === undefined) return null;
+  return (
+    <h2 className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+      {group.place === 'before-sessions' ? (
+        BEFORE_SESSIONS_HEADING
+      ) : (
+        <InlineMarkdown>{group.place.name}</InlineMarkdown>
+      )}
+    </h2>
+  );
 }
 
 // -- Section headings --
+
+/** The name of a section's agenda item, as logged, or undefined for one that isn't an item's. */
+function sectionItemName(section: LogSection): string | undefined {
+  return section.started?.itemName ?? section.finished?.itemName;
+}
 
 /**
  * When a section's stretch of the meeting ran. A finished item gives its
@@ -273,6 +307,8 @@ function PollCard({ entry, users }: { entry: PollRanLog; users: Record<string, U
 
 interface LogSectionViewProps {
   section: LogSection;
+  /** The section's element ID, and so its URL fragment. */
+  id: string;
   itemNumbers: Map<string, number>;
   users: Record<string, User>;
 }
@@ -281,16 +317,29 @@ interface LogSectionViewProps {
  * A section of the minutes: its heading and times, the item's conclusion,
  * what happened during it, and the queue that was left when it finished.
  */
-function LogSectionView({ section, itemNumbers, users }: LogSectionViewProps) {
+function LogSectionView({ section, id, itemNumbers, users }: LogSectionViewProps) {
   const headingId = useId();
-  const itemName = section.started?.itemName ?? section.finished?.itemName;
+  const itemName = sectionItemName(section);
   const itemId = section.started?.itemId;
   const itemNumber = itemId !== undefined ? itemNumbers.get(itemId) : undefined;
   const conclusion = section.finished?.conclusion;
   const remainingQueue = section.finished?.remainingQueue;
 
   return (
-    <section aria-labelledby={headingId}>
+    <section
+      id={id}
+      data-contents-section
+      // Takes focus from a link to the section, so that reading and tabbing
+      // carry on from there. It isn't a control, so it draws no focus ring.
+      tabIndex={-1}
+      aria-labelledby={headingId}
+      // Sections stand apart by margins, with a rule midway, so that the one
+      // before is out of view once a link has scrolled to this one, and
+      // isn't marked in the contents list in its place. The first of a group
+      // leaves its session's heading in view.
+      className="scroll-mt-1 border-stone-200 outline-none not-first:mt-5 not-first:border-t not-first:pt-5
+                 first:scroll-mt-14 dark:border-stone-700"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h3 id={headingId} className="min-w-0 font-semibold text-stone-900 dark:text-stone-50">
           {section.kind !== 'item' ? (
@@ -352,6 +401,77 @@ function LogSectionView({ section, itemNumbers, users }: LogSectionViewProps) {
   );
 }
 
+// -- Contents list --
+
+interface LogContentsProps {
+  groups: LogGroup[];
+  /** Each section's element ID, by its key. */
+  sectionIds: Map<string, string>;
+  itemNumbers: Map<string, number>;
+  /** The element that holds the sections, once rendered. */
+  minutes: HTMLElement | null;
+}
+
+/**
+ * Links to every section of the minutes, grouped and ordered as they are. A
+ * component of its own so that only the list renders again as the reader
+ * scrolls from one section to the next.
+ */
+function LogContents({ groups, sectionIds, itemNumbers, minutes }: LogContentsProps) {
+  // Names the groups too, as a section that changes group is a new element.
+  const rendered = groups.map((group) => [group.key, ...group.sections.map((section) => section.key)].join()).join(';');
+  const current = useCurrentSection(minutes, rendered);
+
+  return (
+    // Lowered to bring its first heading level with that of the minutes, which
+    // shares a taller row with the Export button, except while presenting.
+    <ContentsList current={current} className="pt-0.75 [.presentation-mode_&]:pt-0">
+      {groups.map((group) => (
+        <ContentsGroup
+          key={group.key}
+          heading={
+            group.place === 'before-sessions'
+              ? BEFORE_SESSIONS_HEADING
+              : group.place && plainDisplayText(group.place.name)
+          }
+        >
+          {group.sections.map((section) => {
+            const id = sectionIds.get(section.key)!;
+            const itemId = section.started?.itemId;
+            const title =
+              section.kind === 'item' ? plainDisplayText(sectionItemName(section) ?? '') : GAP_HEADINGS[section.kind];
+            return (
+              <ContentsLink
+                key={section.key}
+                sectionId={id}
+                current={current === id}
+                number={itemId !== undefined && itemNumbers.get(itemId)}
+                numberClassName="mr-2 min-w-[1.5em] text-right"
+              >
+                <span className="flex items-baseline gap-1.5">
+                  <span className="truncate" title={title}>
+                    {title}
+                  </span>
+                  {/* Plainer than the heading's `NowChip`, whose outline would compete with the mark. */}
+                  {section.live && (
+                    <>
+                      {' '}
+                      <span className={`inline-flex shrink-0 items-center gap-1 ${LIVE}`}>
+                        <span aria-hidden="true" className="size-2 rounded-full bg-current" />
+                        Now
+                      </span>
+                    </>
+                  )}
+                </span>
+              </ContentsLink>
+            );
+          })}
+        </ContentsGroup>
+      ))}
+    </ContentsList>
+  );
+}
+
 // -- Main component --
 
 interface LogPanelProps {
@@ -368,14 +488,34 @@ export function LogPanel({ log, hidden = false }: LogPanelProps) {
   // mount/unmount race on tab switch that motivated this refactor; skipping
   // the inner content avoids re-rendering every log entry on every state
   // broadcast for tabs the user isn't currently looking at.
+  //
+  // The panel is as wide as the minutes, and with the contents list, as wide
+  // as both, the gap between them, and the padding.
   return (
-    <div id="panel-log" role="tabpanel" aria-label="Log" hidden={hidden} className="p-4 sm:p-6 max-w-3xl mx-auto">
+    <div
+      id="panel-log"
+      role="tabpanel"
+      aria-label="Log"
+      hidden={hidden}
+      className="mx-auto max-w-3xl p-4 has-[nav]:max-w-[68.5rem] sm:p-6"
+    >
       {!hidden && meeting && <Minutes meeting={meeting} log={log} />}
     </div>
   );
 }
 
-/** The panel's content: the log as minutes, with the Export button. */
+/** When the meeting started. The only date in the minutes that shows without hovering over a time. */
+function MeetingStart({ iso }: { iso: string }) {
+  // Only the year depends on the time, so the 15-second clock is plenty.
+  const now = useNow();
+  return (
+    <p className={`mt-6 text-xs ${MUTED}`}>
+      Meeting started at <ClockTime iso={iso} /> on {formatLongDate(iso, now)}
+    </p>
+  );
+}
+
+/** The panel's content: the log as minutes, with the Export button, and the contents list where there is room. */
 function Minutes({ meeting, log }: { meeting: MeetingState; log: readonly LogEntry[] }) {
   const { agenda, current, users } = meeting;
   const { agendaItemId, topicSpeakers } = current;
@@ -383,10 +523,26 @@ function Minutes({ meeting, log }: { meeting: MeetingState; log: readonly LogEnt
     () => buildLogSections(log, { agendaItemId, topicSpeakers }),
     [log, agendaItemId, topicSpeakers],
   );
-  const days = useMemo(() => groupSectionsByDay([...sections].reverse()), [sections]);
+  const groups = useMemo(() => groupSectionsBySession(sections, agenda), [sections, agenda]);
+  const sectionIds = useMemo(() => logSectionIds(sections), [sections]);
   const itemNumbers = useMemo(() => agendaItemNumbers(agenda), [agenda]);
 
-  if (sections.length === 0 && !meetingStarted) {
+  const hasSections = sections.length > 0;
+  const showContents = useMediaQuery(LOG_CONTENTS_MEDIA_QUERY) && hasSections;
+  const [minutes, setMinutes] = useState<HTMLElement | null>(null);
+
+  // The browser looks for the section a URL names before there is one: the
+  // tab renders its content only once it is open, and the log has to be
+  // fetched. So when both are done, go there now.
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (!hasSections || !id.startsWith(LOG_SECTION_ID_PREFIX)) return;
+    const section = document.getElementById(id);
+    section?.scrollIntoView();
+    section?.focus({ preventScroll: true });
+  }, [hasSections]);
+
+  if (!hasSections && !meetingStarted) {
     return (
       <p className="text-stone-500 dark:text-stone-400 text-sm">
         No events yet. The log will populate as the meeting progresses.
@@ -394,37 +550,46 @@ function Minutes({ meeting, log }: { meeting: MeetingState; log: readonly LogEnt
     );
   }
 
-  // The newest day's heading shares a row with the Export button; each
-  // older day is headed above its sections.
   return (
-    <>
-      <div className="mb-4 flex items-center justify-between gap-4">
-        {days.length > 0 ? <DayHeading date={days[0].date} /> : <span />}
-        <ExportButton onClick={() => exportLog(meeting, log)} />
-      </div>
-
-      {days.map((day, i) => (
-        <Fragment key={day.key}>
-          {i > 0 && (
-            <div className="mt-8 mb-4">
-              <DayHeading date={day.date} />
-            </div>
-          )}
-          {/* Padding rather than margins, so each rule falls midway between
-              the sections it separates. */}
-          <div className="divide-y divide-stone-200 dark:divide-stone-700 *:py-5 *:first:pt-0 *:last:pb-0">
-            {day.sections.map((section) => (
-              <LogSectionView key={section.key} section={section} itemNumbers={itemNumbers} users={users} />
-            ))}
-          </div>
-        </Fragment>
-      ))}
-
-      {meetingStarted && (
-        <p className={`mt-6 text-xs ${MUTED}`}>
-          Meeting started at <ClockTime iso={meetingStarted.timestamp} />
-        </p>
+    <div
+      className={showContents ? 'grid grid-cols-[clamp(16rem,24vw,18rem)_minmax(0,45rem)] justify-center gap-x-10' : ''}
+    >
+      {showContents && (
+        <LogContents groups={groups} sectionIds={sectionIds} itemNumbers={itemNumbers} minutes={minutes} />
       )}
-    </>
+
+      <div ref={setMinutes}>
+        {/* The newest group's heading shares a row with the Export button;
+            each older group is headed above its sections. */}
+        <div className="mb-4 flex items-center justify-between gap-4">
+          <div className="min-w-0">{hasSections && <GroupHeading group={groups[0]} />}</div>
+          <ExportButton onClick={() => exportLog(meeting, log)} />
+        </div>
+
+        {groups.map((group, i) => (
+          <Fragment key={group.key}>
+            {i > 0 && (
+              <div className="mt-8 mb-4">
+                <GroupHeading group={group} />
+              </div>
+            )}
+            <div>
+              {group.sections.map((section) => (
+                <LogSectionView
+                  key={section.key}
+                  id={sectionIds.get(section.key)!}
+                  section={section}
+                  itemNumbers={itemNumbers}
+                  users={users}
+                />
+              ))}
+            </div>
+          </Fragment>
+        ))}
+
+        {meetingStarted && <MeetingStart iso={meetingStarted.timestamp} />}
+        <div data-contents-end aria-hidden="true" />
+      </div>
+    </div>
   );
 }

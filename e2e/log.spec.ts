@@ -1,5 +1,6 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import {
+  addSession,
   createMeeting,
   goToAgendaTab,
   goToQueueTab,
@@ -31,7 +32,9 @@ test.describe('Log Tab', () => {
     await goToLogTab(page);
     const logPanel = page.getByRole('tabpanel', { name: 'Log' });
     await expect(logPanel).toBeVisible();
-    await expect(logPanel.getByText(/Meeting started at \d{1,2}:\d{2}/)).toBeVisible();
+    await expect(
+      logPanel.getByText(/Meeting started at \d{1,2}:\d{2}.* on (Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day/),
+    ).toBeVisible();
   });
 
   test('a section headed by the agenda item appears when it begins, running until now', async ({ page }) => {
@@ -71,9 +74,7 @@ test.describe('Log Tab', () => {
     await expect(headings).toHaveText([/Beta Item/, /Alpha Item/]);
   });
 
-  test('items show the clock time they started, with the full timestamp on hover, under a day heading', async ({
-    page,
-  }) => {
+  test('items show the clock time they started, with the full timestamp on hover', async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);
     await addAgendaItem(page, 'Timed Item', 'admin');
@@ -81,10 +82,6 @@ test.describe('Log Tab', () => {
 
     await goToLogTab(page);
     const logPanel = page.getByRole('tabpanel', { name: 'Log' });
-    await expect(logPanel.getByRole('heading', { level: 2 })).toHaveText(
-      /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/i,
-    );
-
     const startTime = logPanel
       .getByRole('region', { name: /Timed Item/ })
       .locator('time')
@@ -371,7 +368,7 @@ test.describe('Log Tab', () => {
 
     // Should already see the meeting started and first agenda item
     await expect(logPanel.getByText('Meeting started')).toBeVisible();
-    await expect(logPanel.getByText('Real-Time Item', { exact: true })).toBeVisible();
+    await expect(logPanel.getByRole('heading', { name: 'Real-Time Item' })).toBeVisible();
 
     // Now advance to next item while staying on the log tab
     // Need to go to queue tab to click the button, then back to log
@@ -382,6 +379,104 @@ test.describe('Log Tab', () => {
 
     await goToLogTab(page);
     await expect(logPanel).toBeVisible();
-    await expect(logPanel.getByText('Second RT Item', { exact: true })).toBeVisible();
+    await expect(logPanel.getByRole('heading', { name: 'Second RT Item' })).toBeVisible();
+  });
+});
+
+test.describe('Finding an item in the Log', () => {
+  /** Start a meeting with these items, and advance to the last of them. */
+  async function discuss(page: Page, items: string[]) {
+    for (const item of items) await addAgendaItem(page, item, 'admin');
+    await startMeeting(page);
+    for (const item of items.slice(1)) {
+      await advanceAgenda(page);
+      await expect(queueSection(page, 'Agenda Item')).toContainText(item);
+    }
+  }
+
+  const contents = (page: Page) => page.getByRole('navigation', { name: 'Contents' });
+
+  test("the minutes and their contents list are grouped by the agenda's sessions", async ({ page }) => {
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    await addSession(page, 'Morning', 60);
+    await addAgendaItem(page, 'Alpha Item', 'admin');
+    await addSession(page, 'Afternoon', 60);
+    await discuss(page, ['Bravo Item']);
+    await advanceAgenda(page);
+    await expect(queueSection(page, 'Agenda Item')).toContainText('Bravo Item');
+    await goToLogTab(page);
+
+    const logPanel = page.getByRole('tabpanel', { name: 'Log' });
+    await expect(logPanel.getByRole('heading')).toHaveText([/^Afternoon$/, /Bravo Item/, /^Morning$/, /Alpha Item/]);
+    await expect(contents(page).getByRole('list', { name: 'Afternoon' }).getByRole('link')).toHaveText([
+      /2\s*Bravo Item/,
+    ]);
+    await expect(contents(page).getByRole('list', { name: 'Morning' }).getByRole('link')).toHaveText([
+      /1\s*Alpha Item/,
+    ]);
+  });
+
+  test('the contents list links to each item, marking the one in view', async ({ page }) => {
+    // Short enough that the log scrolls, and that its last few items can't reach the top.
+    await page.setViewportSize({ width: 1280, height: 480 });
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    await discuss(page, ['Alpha Item', 'Bravo Item', 'Charlie Item', 'Delta Item', 'Echo Item']);
+    await goToLogTab(page);
+
+    const link = (name: string) => contents(page).getByRole('link', { name });
+    const marked = contents(page).locator('[aria-current="location"]');
+    await expect(marked).toHaveText(/Echo Item/);
+
+    for (const name of ['Alpha Item', 'Bravo Item', 'Delta Item', 'Echo Item']) {
+      await link(name).click();
+      await expect(page.getByRole('heading', { name })).toBeInViewport();
+      await expect(marked).toHaveText(new RegExp(name));
+    }
+    await expect(page).toHaveURL(/#log\/[^/]+$/);
+    await expect(page.getByRole('tab', { name: 'Log' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('the contents list shows only where there is room beside the minutes', async ({ page }) => {
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    await discuss(page, ['Alpha Item']);
+    await goToLogTab(page);
+
+    await page.setViewportSize({ width: 1024, height: 720 });
+    await expect(contents(page)).toBeVisible();
+    await page.setViewportSize({ width: 1023, height: 720 });
+    await expect(page.getByRole('heading', { name: 'Alpha Item' })).toBeVisible();
+    await expect(contents(page)).toHaveCount(0);
+  });
+
+  test('a finished item on the Agenda links to its section of the Log', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 480 });
+    const meetingId = await createMeeting(page);
+    await goToAgendaTab(page);
+    await discuss(page, ['Alpha Item', 'Bravo Item', 'Charlie Item', 'Delta Item']);
+    await goToAgendaTab(page);
+
+    // Not the current item.
+    const links = page.getByRole('tabpanel', { name: 'Agenda' }).getByRole('link', { name: /^Log of/ });
+    await expect(links).toHaveCount(3);
+
+    const section = page.getByRole('region', { name: /Bravo Item/ });
+    await page.getByRole('link', { name: 'Log of Bravo Item' }).click();
+    await expect(page.getByRole('tab', { name: 'Log' })).toHaveAttribute('aria-selected', 'true');
+    await expect(section.getByRole('heading')).toBeInViewport();
+    await expect(section).toBeFocused();
+    await expect(page).toHaveURL(/#log\/[^/]+$/);
+    const { hash } = new URL(page.url());
+
+    await page.goBack();
+    await expect(page.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
+
+    // The link opens the Log there from outside the meeting too, once the log has loaded.
+    await page.goto('/');
+    await page.goto(`/meeting/${encodeURIComponent(meetingId)}${hash}`);
+    await expect(section.getByRole('heading')).toBeInViewport();
+    await expect(section).toBeFocused();
   });
 });

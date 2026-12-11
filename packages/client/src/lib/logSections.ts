@@ -1,7 +1,7 @@
 /**
  * Arranges a meeting's log into the sections the Log tab shows as minutes,
  * one per agenda item, each listing what happened during the item in the
- * order it happened.
+ * order it happened, and groups them by the agenda's sessions.
  *
  * The log can't be read in append order for this, because the server
  * appends a topic group only when it's finalised: when the next topic
@@ -11,15 +11,18 @@
  */
 
 import type {
+  AgendaEntry,
   AgendaItemFinishedLog,
   AgendaItemStartedLog,
   CurrentContext,
   LogEntry,
   MeetingStartedLog,
   PollRanLog,
+  Session,
   TopicDiscussedLog,
   TopicSpeaker,
 } from '@tcq/shared';
+import { isSession } from '@tcq/shared';
 
 /** A topic group or a poll, as a section lists them. */
 export type SectionEvent =
@@ -164,32 +167,103 @@ export function sectionStartTime(section: LogSection): string {
   return section.events[0].startTime;
 }
 
-/** A run of sections that started on the same local calendar day. */
-export interface LogDay {
-  /** The day as `year-month-day`, for a React key. */
+/** A run of log sections from the same part of the agenda, which the Log tab heads together. */
+export interface LogGroup {
+  /** A stable React key: that of the group's oldest section, as a group grows with the meeting. */
   key: string;
-  /** ISO timestamp of an instant on the day, to format its heading. */
-  date: string;
+  /**
+   * The part of the agenda its items are in: a session, or whatever comes
+   * above the first one. Undefined when there is nothing to tell apart,
+   * because the agenda has no sessions, and when none of the log's items is
+   * still on the agenda.
+   */
+  place: Session | 'before-sessions' | undefined;
+  /** Newest first. */
   sections: LogSection[];
 }
 
 /**
- * Group `sections` into runs that started on the same day in the viewer's
- * time zone, keeping their order. Sections are given in time order (either
- * way), so each day forms a single run.
+ * Group `sections`, given oldest first, by the session each one's item is
+ * in, newest first. The log doesn't record sessions, so this follows the
+ * agenda as it is now, as the items' numbers do.
+ *
+ * A section whose item has left the agenda, or that isn't an item's, is in
+ * no session, so it joins the sections before it in time; when there are
+ * none, it joins those after it. The groups keep the order of the log, so a
+ * session that the meeting left and came back to has more than one.
  */
-export function groupSectionsByDay(sections: readonly LogSection[]): LogDay[] {
-  const days: LogDay[] = [];
-  for (const section of sections) {
-    const start = sectionStartTime(section);
-    const date = new Date(start);
-    const key = `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
-    const day = days.at(-1);
-    if (day?.key === key) {
-      day.sections.push(section);
-    } else {
-      days.push({ key, date: start, sections: [section] });
+export function groupSectionsBySession(sections: readonly LogSection[], agenda: readonly AgendaEntry[]): LogGroup[] {
+  // Where each item is, if the agenda has sessions to tell apart.
+  const places = new Map<string, Session | 'before-sessions'>();
+  if (agenda.some(isSession)) {
+    let place: Session | 'before-sessions' = 'before-sessions';
+    for (const entry of agenda) {
+      if (isSession(entry)) place = entry;
+      else places.set(entry.id, place);
     }
   }
-  return days;
+
+  const groups: LogGroup[] = [];
+  for (const section of sections) {
+    const itemId = section.started?.itemId;
+    const place = itemId === undefined ? undefined : places.get(itemId);
+    const group = groups.at(-1);
+    if (group && (place === undefined || group.place === undefined || place === group.place)) {
+      group.place ??= place;
+      group.sections.push(section);
+    } else {
+      groups.push({ key: section.key, place, sections: [section] });
+    }
+  }
+  for (const group of groups) group.sections.reverse();
+  return groups.reverse();
+}
+
+/**
+ * The ids of the agenda items that have a finished section in the log, which
+ * the Agenda tab links to. A `finished` entry doesn't say which item it is
+ * for, so each is paired with the `started` entry before it, as
+ * `buildLogSections` does.
+ */
+export function finishedItemIds(log: readonly LogEntry[]): ReadonlySet<string> {
+  const ids = new Set<string>();
+  let openItemId: string | undefined;
+  for (const entry of log) {
+    if (entry.type === 'agenda-item-started') {
+      openItemId = entry.itemId;
+    } else if (entry.type === 'agenda-item-finished') {
+      if (openItemId !== undefined) ids.add(openItemId);
+      openItemId = undefined;
+    }
+  }
+  return ids;
+}
+
+/**
+ * The prefix of a log section's element ID, and so of its URL fragment,
+ * which opens the Log tab at that section (see `tabOfFragment`).
+ */
+export const LOG_SECTION_ID_PREFIX = 'log/';
+
+/** The element ID of the latest section for the agenda item with `itemId`. */
+export function itemSectionId(itemId: string): string {
+  return `${LOG_SECTION_ID_PREFIX}${itemId}`;
+}
+
+/**
+ * Each section's element ID, by its key. An item's latest section is named
+ * after the item, so that the Agenda tab can link to it knowing only that.
+ * Every other section is named after its own key: gaps between items, items
+ * the log doesn't identify, and the earlier sections of an item that was
+ * discussed more than once.
+ */
+export function logSectionIds(sections: readonly LogSection[]): Map<string, string> {
+  const ids = new Map<string, string>();
+  const latest = new Map<string, LogSection>();
+  for (const section of sections) {
+    ids.set(section.key, `${LOG_SECTION_ID_PREFIX}${section.key}`);
+    if (section.started?.itemId !== undefined) latest.set(section.started.itemId, section);
+  }
+  for (const [itemId, section] of latest) ids.set(section.key, itemSectionId(itemId));
+  return ids;
 }

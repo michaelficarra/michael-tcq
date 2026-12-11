@@ -37,7 +37,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Customisable polls** ([bterlson/tcq#67](https://github.com/bterlson/tcq/pull/67)) — chairs choose each poll's options, emoji and label alike, and can copy the results.
 - **Polls that step aside** — anyone can hide a running poll to follow the meeting, and bring it back from a bar on every tab; on phones it is a swipeable sheet.
 - **Poll requests** — participants can propose a poll for a chair to review and start.
-- **Meeting log** — the Log tab reads as the meeting's minutes: each agenda item with its conclusion, the topics discussed, and poll results.
+- **Meeting log** — the Log tab reads as the meeting's minutes: each agenda item with its conclusion, the topics discussed, and poll results, grouped by session, with a contents list and links from the agenda's finished items.
 - **Log export** — download the log as Markdown, with a summary of who spoke for how long.
 
 ### Content and display
@@ -124,7 +124,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 </figure>
 
 <figure>
-<figcaption>Sessions group a contiguous run of agenda items by capacity. Each session header says how much of its capacity remains, or how far over it the run goes, above a bar with a piece per item. Items already covered are dimmed, with their conclusions, and the current item is highlighted.</figcaption>
+<figcaption>Sessions group a contiguous run of agenda items by capacity. Each session header says how much of its capacity remains, or how far over it the run goes, above a bar with a piece per item. Items already covered are dimmed, with their conclusions and links to their minutes in the Log, and the current item is highlighted.</figcaption>
 <img src="docs/screenshots/sessions.png" alt="Agenda with sessions">
 </figure>
 
@@ -154,7 +154,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 </figure>
 
 <figure>
-<figcaption>The Log tab reads as the meeting's minutes: a section per agenda item with its conclusion, the topics discussed, and the polls run.</figcaption>
+<figcaption>The Log tab reads as the meeting's minutes: a section per agenda item with its conclusion, the topics discussed, and the polls run, under the agenda's sessions. A contents list beside them marks the item being read.</figcaption>
 <img src="docs/screenshots/meeting-log.png" alt="Meeting log">
 </figure>
 

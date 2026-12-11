@@ -1,0 +1,108 @@
+/**
+ * The contents list of a long document, linking to each of its sections and
+ * marking the one being read (see `useCurrentSection`). The Help tab's guide
+ * and the Log tab each have one.
+ *
+ * On wider screens it stays in view beside the document as that scrolls, and
+ * once it is taller than the window allows, it scrolls by itself, keeping the
+ * marked link in view. The caller places it beside the document.
+ *
+ * A `ContentsList` holds `ContentsGroup`s, and each of those `ContentsLink`s.
+ */
+
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+
+/** How close to either end of the list, in pixels, the marked link may come before the list scrolls. */
+const MARKED_LINK_MARGIN_PX = 24;
+
+interface ContentsListProps {
+  /** The element ID of the section being read, which its link marks. */
+  current: string | null;
+  /** Classes that place the list beside the document. */
+  className?: string;
+  children: ReactNode;
+}
+
+export function ContentsList({ current, className = '', children }: ContentsListProps) {
+  const ref = useRef<HTMLElement>(null);
+
+  // Scrolls only the list: `scrollIntoView` could move the document too, and
+  // so interrupt the very scrolling that changed the section.
+  useEffect(() => {
+    const list = ref.current;
+    const marked = list?.querySelector('[aria-current]');
+    if (!list || !marked) return;
+    const listBox = list.getBoundingClientRect();
+    const markedBox = marked.getBoundingClientRect();
+    const above = listBox.top + MARKED_LINK_MARGIN_PX - markedBox.top;
+    const below = markedBox.bottom - (listBox.bottom - MARKED_LINK_MARGIN_PX);
+    if (above > 0) list.scrollTop -= above;
+    else if (below > 0) list.scrollTop += below;
+  }, [current]);
+
+  return (
+    <nav
+      ref={ref}
+      aria-label="Contents"
+      className={`md:sticky md:top-6 md:max-h-[calc(100dvh-8rem-var(--tcq-dock-height,0px))] md:self-start
+                  md:overflow-y-auto ${className}`}
+    >
+      {children}
+    </nav>
+  );
+}
+
+/** A run of links under a heading, if it has one. */
+export function ContentsGroup({ heading, children }: { heading?: ReactNode; children: ReactNode }) {
+  const headingId = useId();
+  return (
+    <div className="mb-4">
+      {heading !== undefined && (
+        <p
+          id={headingId}
+          className="mb-1 text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400"
+        >
+          {heading}
+        </p>
+      )}
+      <ol
+        aria-labelledby={heading !== undefined ? headingId : undefined}
+        className="border-l border-stone-200 dark:border-stone-700"
+      >
+        {children}
+      </ol>
+    </div>
+  );
+}
+
+interface ContentsLinkProps {
+  /** The element ID of the section it links to. */
+  sectionId: string;
+  /** Whether that section is the one being read. */
+  current: boolean;
+  /** The section's number, if it has one. */
+  number: ReactNode;
+  /** Classes for the number's column, such as its width. */
+  numberClassName: string;
+  /** The section's title. One that wraps lines up with itself rather than with the number. */
+  children: ReactNode;
+}
+
+export function ContentsLink({ sectionId, current, number, numberClassName, children }: ContentsLinkProps) {
+  return (
+    <li>
+      <a
+        href={`#${sectionId}`}
+        aria-current={current ? 'location' : undefined}
+        className={`-ml-px flex border-l-2 py-0.5 pl-3 text-sm ${
+          current
+            ? 'border-teal-600 font-medium text-teal-800 dark:border-teal-400 dark:text-teal-300'
+            : 'border-transparent text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100'
+        }`}
+      >
+        <span className={`shrink-0 tabular-nums ${numberClassName}`}>{number}</span>{' '}
+        <span className="min-w-0 flex-1">{children}</span>
+      </a>
+    </li>
+  );
+}
