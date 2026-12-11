@@ -38,7 +38,4 @@ export class InMemoryStore implements MeetingStore {
   async loadLog(meetingId: string): Promise<LogEntry[]> {
     return [...(this.logs.get(meetingId) ?? [])];
   }
-  async loadAllLogs(): Promise<Map<string, LogEntry[]>> {
-    return new Map([...this.logs.entries()].map(([k, v]) => [k, [...v]]));
-  }
 }

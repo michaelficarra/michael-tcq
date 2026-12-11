@@ -2235,6 +2235,7 @@ describe('MeetingManager limits', () => {
 
       const after = new MeetingManager(store);
       await after.restore();
+      await after.loadLog(id);
       expect(after.getLog(id)).toHaveLength(1);
       expect(after.appendLog(id, finishedItem(''))).toBeNull();
     });
@@ -2277,6 +2278,135 @@ describe('MeetingManager limits', () => {
       save();
       await mgr.flush();
       expect(await store.loadLog(id)).toEqual([later]);
+    });
+  });
+
+  describe('keeping logs in memory only while they are needed', () => {
+    const IDLE_MS = 10 * 60 * 1000;
+    let store: InMemoryStore;
+    let mgr: MeetingManager;
+    let id: string;
+
+    const names = () => mgr.getLog(id).map((e) => (e.type === 'agenda-item-started' ? e.itemName : e.type));
+    const startItem = (itemName: string) =>
+      mgr.appendLog(id, {
+        type: 'agenda-item-started',
+        timestamp: new Date().toISOString(),
+        chairId: userKey(testUser),
+        itemName,
+        itemPresenterIds: [],
+      });
+
+    /** Let the time that a log is kept after its last use pass. */
+    const idle = () => {
+      vi.setSystemTime(Date.now() + IDLE_MS);
+      mgr.unloadIdleLogs();
+    };
+
+    // A meeting with 1 entry in its log, on a server that has just started.
+    beforeEach(async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      store = new InMemoryStore();
+      mgr = new MeetingManager(store);
+      ({ id } = mgr.create([testUser]));
+      startItem('First');
+      mgr.get(id)!.current.startedAt = new Date().toISOString();
+      await mgr.flush();
+      vi.spyOn(store, 'loadLog');
+      mgr = new MeetingManager(store);
+      await mgr.restore();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('reads no log on starting', () => {
+      expect(mgr.has(id)).toBe(true);
+      expect(mgr.isLogLoaded(id)).toBe(false);
+      expect(store.loadLog).not.toHaveBeenCalled();
+    });
+
+    it('reads a log once, however many ask for it', async () => {
+      await Promise.all([mgr.loadLog(id), mgr.loadLog(id)]);
+      await mgr.loadLog(id);
+      expect(store.loadLog).toHaveBeenCalledExactlyOnceWith(id);
+      expect(names()).toEqual(['First']);
+      startItem('Second');
+      expect(names()).toEqual(['First', 'Second']);
+    });
+
+    it('tries again after a log couldn’t be read', async () => {
+      vi.mocked(store.loadLog).mockRejectedValueOnce(new Error('Firestore is unavailable'));
+      await expect(mgr.loadLog(id)).rejects.toThrow('Firestore is unavailable');
+      expect(mgr.isLogLoaded(id)).toBe(false);
+      await mgr.loadLog(id);
+      expect(names()).toEqual(['First']);
+    });
+
+    it('needs no reading for a meeting created since', () => {
+      const created = mgr.create([testUser]);
+      expect(mgr.isLogLoaded(created.id)).toBe(true);
+    });
+
+    it('lets a log go once it has been idle for a while, and can read it back', async () => {
+      await mgr.loadLog(id);
+      startItem('Second');
+      await mgr.flush();
+      mgr.unloadIdleLogs();
+      expect(mgr.isLogLoaded(id)).toBe(true);
+      idle();
+      expect(mgr.isLogLoaded(id)).toBe(false);
+      await mgr.loadLog(id);
+      expect(names()).toEqual(['First', 'Second']);
+    });
+
+    it('keeps the log of a meeting that anyone has open', async () => {
+      await mgr.loadLog(id);
+      mgr.holdLog(id);
+      mgr.holdLog(id);
+      mgr.releaseLog(id);
+      idle();
+      expect(mgr.isLogLoaded(id)).toBe(true);
+
+      // The time counts from when the last of them left.
+      mgr.releaseLog(id);
+      mgr.unloadIdleLogs();
+      expect(mgr.isLogLoaded(id)).toBe(true);
+      idle();
+      expect(mgr.isLogLoaded(id)).toBe(false);
+    });
+
+    it('keeps a log with an entry that is still being saved, or couldn’t be', async () => {
+      await mgr.loadLog(id);
+      let save!: () => void;
+      vi.spyOn(store, 'appendLog').mockReturnValueOnce(new Promise((resolve) => (save = resolve)));
+      startItem('Slow');
+      idle();
+      expect(mgr.isLogLoaded(id)).toBe(true);
+      save();
+      await mgr.flush();
+
+      vi.mocked(store.appendLog).mockRejectedValueOnce(new Error('Firestore is unavailable'));
+      startItem('Lost');
+      await mgr.flush();
+      idle();
+      expect(names()).toEqual(['First', 'Slow', 'Lost']);
+    });
+
+    it('keeps a log with a removed entry that the store still has', async () => {
+      await mgr.loadLog(id);
+      vi.spyOn(store, 'removeLogEntry').mockRejectedValueOnce(new Error('Firestore is unavailable'));
+      mgr.removeLogEntry(id, mgr.getLog(id)[0].id);
+      await mgr.flush();
+      idle();
+      expect(mgr.isLogLoaded(id)).toBe(true);
+      expect(names()).toEqual([]);
+    });
+
+    it('reads nothing for a meeting that doesn’t exist', async () => {
+      await mgr.loadLog('no-such-meeting');
+      expect(store.loadLog).not.toHaveBeenCalled();
+      expect(mgr.isLogLoaded('no-such-meeting')).toBe(false);
     });
   });
 

@@ -258,11 +258,26 @@ export type UndoNextSpeakerResult =
       error: string;
     };
 
+/** How long (in ms) a meeting's log stays in memory after its last use. */
+const LOG_IDLE_MS = 10 * 60 * 1000; // 10 minutes
+
 /** A meeting's log as held in memory. */
 interface MeetingLog {
   entries: LogEntry[];
   /** The total size of `entries`, as `MAX_LOG_BYTES` measures it. */
   bytes: number;
+  /** How many connections have the meeting open, each of which may add to the log at any time. */
+  holders: number;
+  /** When the log was last needed, in ms since the epoch. */
+  usedAt: number;
+  /** How many changes to `entries` the store doesn't have: those still being saved, and those it refused. */
+  unsaved: number;
+}
+
+/** A log just read from the store, or the empty one of a new meeting. */
+function newMeetingLog(entries: LogEntry[] = []): MeetingLog {
+  const bytes = entries.reduce((total, entry) => total + logEntryBytes(entry), 0);
+  return { entries, bytes, holders: 0, usedAt: Date.now(), unsaved: 0 };
 }
 
 /** The size of a log entry, as `MAX_LOG_BYTES` measures it. */
@@ -275,11 +290,14 @@ export class MeetingManager {
   private meetings = new Map<string, MeetingState>();
 
   /**
-   * Per-meeting log entries in append order. Held in memory alongside
-   * the meeting state but kept off `MeetingState` itself so it never
-   * rides on the realtime broadcast — clients fetch it via the dedicated
-   * `GET /api/meetings/:id/log` endpoint and are notified of new
-   * entries via the `log:dirty` socket event.
+   * Per-meeting log entries in append order. Kept off `MeetingState` itself
+   * so they never ride on the realtime broadcast — clients fetch them via
+   * the dedicated `GET /api/meetings/:id/log` endpoint and are notified of
+   * new entries via the `log:dirty` socket event.
+   *
+   * Logs can be large, and most are of meetings that nobody has open, so a
+   * log is here only while it is needed: from `loadLog` until it has been
+   * idle for `LOG_IDLE_MS` (see `unloadIdleLogs`).
    */
   private logs = new Map<string, MeetingLog>();
 
@@ -293,6 +311,12 @@ export class MeetingManager {
 
   /** The log entries being saved, by ID, each with a promise that settles once it has been. */
   private logSaves = new Map<string, Promise<void>>();
+
+  /** The logs being read from the store. */
+  private logLoads = new Map<string, Promise<void>>();
+
+  /** For meetings restored in an old shape, how to bring their logs' user keys up to date. */
+  private logKeyRemaps = new Map<string, ReturnType<typeof buildKeyRemap>>();
 
   /** Tracks which meetings have unsaved changes. */
   private dirty = new Set<string>();
@@ -324,8 +348,8 @@ export class MeetingManager {
   }
 
   /**
-   * Restore meetings (and their per-meeting logs) from the persistent
-   * store into memory. Called once on server startup.
+   * Restore meetings from the persistent store into memory, leaving their
+   * logs to be read when needed. Called once on server startup.
    *
    * Rejects if the store can't be read, as a server that carried on would
    * tell everyone that their meetings don't exist. A single meeting that
@@ -333,12 +357,11 @@ export class MeetingManager {
    */
   async restore(): Promise<void> {
     const meetings = await this.store.loadAll();
-    const allLogs = await this.store.loadAllLogs();
     const now = Date.now();
     const counts = { restored: 0, expired: 0, migrated: 0 };
     for (const rawMeeting of meetings) {
       try {
-        counts[await this.restoreMeeting(rawMeeting, allLogs.get(rawMeeting.id) ?? [], now)]++;
+        counts[await this.restoreMeeting(rawMeeting, now)]++;
       } catch (err) {
         logError('meeting_restore_failed', { meetingId: rawMeeting.id, error: serialiseError(err) });
       }
@@ -352,11 +375,7 @@ export class MeetingManager {
   }
 
   /** Restore one meeting, or remove it from the store if it has expired. */
-  private async restoreMeeting(
-    rawMeeting: MeetingState,
-    rawLogs: LogEntry[],
-    now: number,
-  ): Promise<'restored' | 'expired' | 'migrated'> {
+  private async restoreMeeting(rawMeeting: MeetingState, now: number): Promise<'restored' | 'expired' | 'migrated'> {
     // Lazy migration: upgrade a meeting persisted in the pre-abstraction
     // shape (bare-login keys, `{ ghid, ghUsername }` users) to the
     // provider-prefixed shape (`github:<ghid>`), and mark it dirty so the
@@ -378,7 +397,10 @@ export class MeetingManager {
       return 'expired';
     }
 
-    if (wasLegacy) this.markDirty(meeting.id);
+    if (keyRemap) {
+      this.logKeyRemaps.set(meeting.id, keyRemap);
+      this.markDirty(meeting.id);
+    }
     // Backfill `operational.version` for meetings persisted before
     // the field existed. Without this, the first `bumpVersion` would
     // compute `undefined + 1 === NaN` and emit a corrupt version.
@@ -395,10 +417,6 @@ export class MeetingManager {
       meeting.title = meeting.id;
       this.markDirty(meeting.id);
     }
-    // Log entries are upgraded in memory only (append-only, read through
-    // memory), reusing the meeting's key remap. We avoid expanding the
-    // store with a log-rewrite path; re-running on each boot is cheap.
-    const meetingLogs = keyRemap ? upgradeLog(rawLogs, keyRemap) : rawLogs;
     // Backfill `current.startedAt` for meetings persisted before
     // the field existed. The `meeting-started` log entry's timestamp
     // is the authoritative record of when the meeting first
@@ -406,14 +424,10 @@ export class MeetingManager {
     // started keep `startedAt` undefined — which correctly leaves
     // them in pre-start UI on next load.
     if (meeting.current.startedAt === undefined) {
-      const started = meetingLogs.find((entry) => entry.type === 'meeting-started');
+      const started = (await this.store.loadLog(meeting.id)).find((entry) => entry.type === 'meeting-started');
       if (started) meeting.current.startedAt = started.timestamp;
     }
     this.meetings.set(meeting.id, meeting);
-    this.logs.set(meeting.id, {
-      entries: meetingLogs,
-      bytes: meetingLogs.reduce((total, entry) => total + logEntryBytes(entry), 0),
-    });
     // Rebuild the known-users cache from the persisted participants, so a
     // user referenced in any restored meeting resolves to a real name +
     // avatar after a restart — without needing a provider lookup (which
@@ -476,7 +490,7 @@ export class MeetingManager {
     };
 
     this.meetings.set(id, meeting);
-    this.logs.set(id, { entries: [], bytes: 0 });
+    this.logs.set(id, newMeetingLog());
     this.markDirty(id);
     return meeting;
   }
@@ -524,6 +538,7 @@ export class MeetingManager {
     this.meetings.delete(id);
     this.logs.delete(id);
     this.speakerAdvances.delete(id);
+    this.logKeyRemaps.delete(id);
     this.dirty.delete(id);
     this.fullLogsReported.delete(id);
     await this.store.remove(id);
@@ -596,14 +611,12 @@ export class MeetingManager {
    * Once a meeting's log holds `MAX_LOG_ENTRIES` or `MAX_LOG_BYTES`, further
    * entries are dropped (returning null, as for a missing meeting) and a
    * warning is logged once.
+   *
+   * The log must be loaded (see `loadLog`).
    */
   appendLog(meetingId: string, entry: LogEntryInput): LogEntry | null {
-    if (!this.meetings.has(meetingId)) return null;
-    let log = this.logs.get(meetingId);
-    if (!log) {
-      log = { entries: [], bytes: 0 };
-      this.logs.set(meetingId, log);
-    }
+    const log = this.loadedLog(meetingId);
+    if (!log) return null;
     if (log.entries.length >= MAX_LOG_ENTRIES || log.bytes >= MAX_LOG_BYTES) {
       if (!this.fullLogsReported.has(meetingId)) {
         this.fullLogsReported.add(meetingId);
@@ -614,16 +627,22 @@ export class MeetingManager {
     const stored = { ...entry, id: randomUUID() } as LogEntry;
     log.entries.push(stored);
     log.bytes += logEntryBytes(stored);
-    const save = this.tracked(this.store.appendLog(meetingId, stored))
-      .catch((err) => {
+    log.usedAt = Date.now();
+    log.unsaved++;
+    const save = this.tracked(this.store.appendLog(meetingId, stored)).then(
+      () => {
+        log.unsaved--;
+      },
+      (err) => {
         logError('log_append_failed', {
           meetingId,
           entryId: stored.id,
           error: serialiseError(err),
         });
-      })
-      .finally(() => this.logSaves.delete(stored.id));
+      },
+    );
     this.logSaves.set(stored.id, save);
+    void save.then(() => this.logSaves.delete(stored.id));
     return stored;
   }
 
@@ -636,21 +655,95 @@ export class MeetingManager {
    * so callers must follow it with a `log:reset`.
    */
   removeLogEntry(meetingId: string, entryId: string): void {
-    const log = this.logs.get(meetingId);
+    const log = this.loadedLog(meetingId);
     const index = log?.entries.findIndex((entry) => entry.id === entryId) ?? -1;
     if (!log || index === -1) return;
     const [removed] = log.entries.splice(index, 1);
     log.bytes -= logEntryBytes(removed);
+    log.usedAt = Date.now();
+    log.unsaved++;
     // An entry still being saved would reappear if it were removed first.
     const saved = this.logSaves.get(entryId) ?? Promise.resolve();
-    this.tracked(saved.then(() => this.store.removeLogEntry(meetingId, entryId))).catch((err) => {
-      logError('log_remove_failed', { meetingId, entryId, error: serialiseError(err) });
-    });
+    this.tracked(saved.then(() => this.store.removeLogEntry(meetingId, entryId))).then(
+      () => {
+        log.unsaved--;
+      },
+      (err) => {
+        logError('log_remove_failed', { meetingId, entryId, error: serialiseError(err) });
+      },
+    );
   }
 
-  /** Return the full log for a meeting in append order. */
+  /** Return the full log for a meeting in append order. It must be loaded (see `loadLog`). */
   getLog(meetingId: string): LogEntry[] {
-    return this.logs.get(meetingId)?.entries ?? [];
+    return this.loadedLog(meetingId)?.entries ?? [];
+  }
+
+  /**
+   * Read a meeting's log into memory, unless it is there already. Await this
+   * before reading or adding to the log, as both are synchronous. Rejects if
+   * the log can't be read.
+   */
+  async loadLog(meetingId: string): Promise<void> {
+    if (!this.meetings.has(meetingId)) return;
+    const log = this.logs.get(meetingId);
+    if (log) {
+      log.usedAt = Date.now();
+      return;
+    }
+    let load = this.logLoads.get(meetingId);
+    if (!load) {
+      load = this.readLog(meetingId).finally(() => this.logLoads.delete(meetingId));
+      this.logLoads.set(meetingId, load);
+    }
+    return load;
+  }
+
+  private async readLog(meetingId: string): Promise<void> {
+    const entries = await this.store.loadLog(meetingId);
+    if (!this.meetings.has(meetingId)) return;
+    // Log entries are upgraded in memory only. We avoid expanding the store
+    // with a log-rewrite path; re-running on each load is cheap.
+    const keyRemap = this.logKeyRemaps.get(meetingId);
+    this.logs.set(meetingId, newMeetingLog(keyRemap ? upgradeLog(entries, keyRemap) : entries));
+  }
+
+  /** Whether a meeting's log is in memory, so that it can be read and added to. */
+  isLogLoaded(meetingId: string): boolean {
+    return this.logs.has(meetingId);
+  }
+
+  /** A meeting's log, which it is a mistake in the code to ask for before it is loaded. */
+  private loadedLog(meetingId: string): MeetingLog | undefined {
+    const log = this.logs.get(meetingId);
+    if (!log && this.meetings.has(meetingId)) logError('log_not_loaded', { meetingId });
+    return log;
+  }
+
+  /** Keep a meeting's log, which must be loaded, in memory until a matching `releaseLog`. */
+  holdLog(meetingId: string): void {
+    const log = this.loadedLog(meetingId);
+    if (log) log.holders++;
+  }
+
+  /** End one `holdLog`. */
+  releaseLog(meetingId: string): void {
+    const log = this.logs.get(meetingId);
+    if (!log) return;
+    log.holders--;
+    log.usedAt = Date.now();
+  }
+
+  /**
+   * Forget the logs that nobody has needed for `LOG_IDLE_MS`. One with a
+   * change that isn't in the store is kept, as reading it back would lose the
+   * change.
+   */
+  unloadIdleLogs(): void {
+    const idleSince = Date.now() - LOG_IDLE_MS;
+    for (const [id, log] of this.logs) {
+      if (log.holders === 0 && log.unsaved === 0 && log.usedAt <= idleSince) this.logs.delete(id);
+    }
   }
 
   /**
@@ -1789,6 +1882,7 @@ export class MeetingManager {
    */
   startPeriodicSync(intervalMs = 30_000): () => void {
     const timer = setInterval(() => {
+      this.unloadIdleLogs();
       const start = process.hrtime.bigint();
       this.sync()
         .then(({ saved, failures }) => {

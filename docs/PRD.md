@@ -936,7 +936,7 @@ If the deployed server version changes while a participant is in a meeting — f
 ## Error Handling
 
 - A link to a non-existent meeting shows a page for correcting it (see **Meetings → Joining a Meeting**). A meeting that an admin deletes while it is open gives way to the same page.
-- Any other error that keeps a meeting from loading (e.g. having too many connections open; see **Limits**) is shown as a full-page error, giving the reason, with a link back to the home page.
+- Any other error that keeps a meeting from loading (e.g. having too many connections open; see **Limits**) is shown as a full-page error, giving the reason, with a link back to the home page. If the server can't load the meeting for the moment, the page says so and keeps trying, and shows the meeting once it can.
 - Nobody is treated as signed out because the server failed to answer, for example while it restarts: a page that is loading keeps loading, one that is open stays as it is, and both keep asking until the server answers.
 - If something in a meeting stops a tab from being displayed, the tab says so in place of its content, and the rest of the page keeps working. The tab recovers by itself once whatever stopped it has gone, for example because a chair edited it. If the whole page can't be displayed, it says "Something went wrong", with a **Reload** button.
 - Non-fatal errors (e.g. "Only chairs can...", "The queue is closed") are shown as transient, dismissible toasts (see **Toasts**).

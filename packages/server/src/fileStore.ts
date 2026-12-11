@@ -54,7 +54,7 @@ export class FileMeetingStore implements MeetingStore {
 
       for (const file of files) {
         // Only main meeting documents — skip the parallel `.log.json`
-        // files (which are loaded by `loadAllLogs`).
+        // files (which are loaded by `loadLog`).
         if (!file.endsWith('.json')) continue;
         if (file.endsWith('.log.json')) continue;
         const data = await readFile(join(this.dir, file), 'utf-8');
@@ -122,25 +122,6 @@ export class FileMeetingStore implements MeetingStore {
     } catch (err: unknown) {
       if (err instanceof Error && 'code' in err && (err as NodeJS.ErrnoException).code === 'ENOENT') {
         return [];
-      }
-      throw err;
-    }
-  }
-
-  async loadAllLogs(): Promise<Map<string, LogEntry[]>> {
-    const logs = new Map<string, LogEntry[]>();
-    try {
-      const files = await readdir(this.dir);
-      for (const file of files) {
-        if (!file.endsWith('.log.json')) continue;
-        const meetingId = file.slice(0, -'.log.json'.length);
-        const data = await readFile(join(this.dir, file), 'utf-8');
-        logs.set(meetingId, JSON.parse(data) as LogEntry[]);
-      }
-      return logs;
-    } catch (err: unknown) {
-      if (err instanceof Error && 'code' in err && (err as NodeJS.ErrnoException).code === 'ENOENT') {
-        return logs;
       }
       throw err;
     }

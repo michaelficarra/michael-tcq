@@ -325,12 +325,14 @@ export function createMeetingRoutes(
   // skip the response body entirely (returns 304). The optional
   // `?since=<entryId>` query returns only entries strictly after that
   // cursor — the typical case for refetches triggered by `log:dirty`.
-  router.get('/meetings/:id/log', (req, res) => {
+  router.get('/meetings/:id/log', async (req, res) => {
     const meetingId = req.params.id;
     if (!meetingManager.has(meetingId) || meetingManager.isDeleted(meetingId)) {
       res.status(404).json({ error: 'Meeting not found' });
       return;
     }
+
+    await meetingManager.loadLog(meetingId);
 
     // The ETag identifies the full log, whatever slice of it we return in
     // the body: the id of the latest entry, or empty string if the log is

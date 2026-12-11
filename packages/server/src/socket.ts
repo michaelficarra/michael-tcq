@@ -611,6 +611,32 @@ export function registerSocketHandlers(
   const eventLimiter = new RateLimiter({ name: 'socket_events', ...RATE_LIMITS.socketEvents });
   const connectionsPerUser = new Map<UserKey, number>();
 
+  /**
+   * Read the log of the meeting that a socket is about to join, if it isn't in
+   * memory already. A failure is only logged, as `joinMeeting` finds that the
+   * log is missing.
+   */
+  const prepareLog = async (meetingId: string): Promise<void> => {
+    if (meetingManager.isDeleted(meetingId)) return;
+    try {
+      await meetingManager.loadLog(meetingId);
+    } catch (err) {
+      logError('log_load_failed', { meetingId, error: serialiseError(err) });
+    }
+  };
+
+  // The handlers below read and add to the meeting's log without waiting for
+  // it, so this waits for it first. The client isn't told that it's connected
+  // until then, and holds on to anything it sends.
+  io.use((socket, next) => {
+    const meetingId: unknown = socket.handshake.auth.meetingId;
+    if (!getSocketUser(socket) || typeof meetingId !== 'string') {
+      next();
+      return;
+    }
+    void prepareLog(meetingId).then(() => next());
+  });
+
   io.on('connection', (socket: TypedSocket) => {
     // The user was attached to the session by the mock auth (or real OAuth later).
     // Socket.IO shares the Express session via middleware configured in index.ts.
@@ -792,6 +818,13 @@ export function registerSocketHandlers(
         return;
       }
 
+      if (!meetingManager.isLogLoaded(meetingId)) {
+        // The client tries again a little later.
+        socket.emit('error', 'The server couldn’t load this meeting. Trying again…');
+        socket.disconnect(true);
+        return;
+      }
+
       // Leave any previously joined meeting room
       if (joinedMeetingId) {
         socket.leave(joinedMeetingId);
@@ -830,7 +863,17 @@ export function registerSocketHandlers(
       // Send the full current state to this socket only
       socket.emit('state', decorateMeetingForClient(meeting, appSettings, user));
     };
-    socket.on('join', joinMeeting);
+    socket.on('join', (meetingId) => {
+      // Join at once if possible, so that events sent straight after this one
+      // find the socket in the meeting.
+      if (!meetingManager.has(meetingId) || meetingManager.isLogLoaded(meetingId)) {
+        joinMeeting(meetingId);
+        return;
+      }
+      void prepareLog(meetingId).then(() => {
+        if (socket.connected) joinMeeting(meetingId);
+      });
+    });
 
     // --- state:resync ---
     // Client noticed a gap in the delta-version sequence and wants a
@@ -2325,6 +2368,7 @@ function incrementClientCount(
   const current = meetingClientCounts.get(meetingId) ?? 0;
   const next = current + 1;
   meetingClientCounts.set(meetingId, next);
+  meetingManager.holdLog(meetingId);
 
   // Update the persisted last-connection timestamp shown on the admin
   // dashboard (connections don't count as activity for retention), and
@@ -2352,6 +2396,7 @@ function decrementClientCount(
 ): void {
   const current = meetingClientCounts.get(meetingId) ?? 0;
   const next = Math.max(0, current - 1);
+  meetingManager.releaseLog(meetingId);
 
   if (next === 0) {
     meetingClientCounts.delete(meetingId);

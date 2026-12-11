@@ -111,7 +111,7 @@ describe('FirestoreMeetingStore log', () => {
 
     // A restarted server numbers entries from what it loads.
     const restarted = storeOver(docs);
-    await restarted.loadAllLogs();
+    await restarted.loadLog('meeting-1');
     await restarted.appendLog('meeting-1', entry('e4'));
 
     const numbers = [...docs.values()].map((data) => data._seq);

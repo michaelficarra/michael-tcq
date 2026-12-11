@@ -43,10 +43,4 @@ export interface MeetingStore {
    * array if no entries are persisted.
    */
   loadLog(meetingId: string): Promise<LogEntry[]>;
-
-  /**
-   * Load logs for every persisted meeting (used on server startup for
-   * recovery alongside `loadAll`). Returns a map keyed by meeting id.
-   */
-  loadAllLogs(): Promise<Map<string, LogEntry[]>>;
 }

@@ -511,6 +511,23 @@ describe('Meeting REST routes', () => {
       expect(res.status).toBe(404);
     });
 
+    it('reads a log that isn’t in memory', async () => {
+      const meeting = manager.create([TEST_USER]);
+      const entry = manager.appendLog(meeting.id, {
+        type: 'meeting-started',
+        timestamp: new Date().toISOString(),
+        chairId: userKey(TEST_USER),
+      });
+      await manager.flush();
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60 * 60 * 1000);
+      manager.unloadIdleLogs();
+      clock.mockRestore();
+      expect(manager.isLogLoaded(meeting.id)).toBe(false);
+
+      const res = await fetch(`${baseUrl}/api/meetings/${meeting.id}/log`);
+      expect(await res.json()).toEqual([entry]);
+    });
+
     it('returns the empty array and an empty log’s ETag for a meeting with no log entries', async () => {
       const meeting = manager.create([githubUser({ id: 10, login: 'a', name: 'A', organisation: '' })]);
       const res = await fetch(`${baseUrl}/api/meetings/${meeting.id}/log`);

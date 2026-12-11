@@ -407,8 +407,8 @@ The per-meeting **log** (the minutes shown on the Log tab — `meeting-started`,
 
 **Decoupling.** Logs are stored separately from the main meeting document:
 
-- In memory, `MeetingManager` holds a parallel `Map<meetingId, LogEntry[]>`.
-- In Firestore, each meeting has a `log` subcollection (`meetings/{id}/log/{entryId}`), one document per entry. Each persisted doc carries an internal `_seq` field so `loadLog`/`loadAllLogs` can return entries in append order — the `LogEntry.timestamp` field is the _event time_ (e.g. a `topic-discussed` carries the speaker's start time), which can predate the append, so it is not a valid sort key. After a restart, numbering carries on from the last entry's `_seq` rather than from the number of entries, which a removal leaves lower.
+- In memory, `MeetingManager` holds the logs that are in use, apart from the meetings. A log can be large, and most belong to meetings that nobody has open, so none is read at startup. Socket handlers read and add to the log without waiting, so a Socket.IO middleware (`io.use`) reads the log of the meeting that a client is joining before the client counts as connected, and the log endpoint does the same. A log stays in memory while any socket is in the meeting, and is dropped once it has been idle for 10 minutes (`unloadIdleLogs`), unless it has an entry that the store doesn't. If a log can't be read, the client is told, and disconnected, and tries again.
+- In Firestore, each meeting has a `log` subcollection (`meetings/{id}/log/{entryId}`), one document per entry. Each persisted doc carries an internal `_seq` field so `loadLog` can return entries in append order — the `LogEntry.timestamp` field is the _event time_ (e.g. a `topic-discussed` carries the speaker's start time), which can predate the append, so it is not a valid sort key. When a log is read back, numbering carries on from the last entry's `_seq` rather than from the number of entries, which is lower once an entry has been removed, or couldn’t be saved.
 - The server records an entry in memory at once, and saves it in the background. Handlers don't wait for the write, so a change that logs something, such as advancing the agenda, is made in a single step. Anything else that arrives, such as another chair's click or a new queue entry, is handled entirely before it or entirely after it. Undoing Next Speaker removes an entry in the same way, deleting it from the store only after the entry's own save has finished.
 - In the file store (local dev), each meeting's log is a sibling JSON file (`{id}.log.json`) — the simplest read-modify-write loop is fine at dev volumes.
 
@@ -614,7 +614,6 @@ interface MeetingStore {
   appendLog(meetingId: string, entry: LogEntry): Promise<void>;
   removeLogEntry(meetingId: string, entryId: string): Promise<void>;
   loadLog(meetingId: string): Promise<LogEntry[]>;
-  loadAllLogs(): Promise<Map<string, LogEntry[]>>;
 }
 ```
 

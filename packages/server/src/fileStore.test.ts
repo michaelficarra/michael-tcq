@@ -152,34 +152,6 @@ describe('FileMeetingStore', () => {
     expect(all[0].id).toBe('bright-pine');
   });
 
-  it('loadAllLogs returns logs keyed by meeting id', async () => {
-    await store.appendLog('alpha', {
-      id: 'a1',
-      type: 'meeting-started',
-      timestamp: '2026-01-01T00:00:00.000Z',
-      chairId: asUserKey('a'),
-    });
-    await store.appendLog('beta', {
-      id: 'b1',
-      type: 'meeting-started',
-      timestamp: '2026-01-02T00:00:00.000Z',
-      chairId: asUserKey('b'),
-    });
-    await store.appendLog('beta', {
-      id: 'b2',
-      type: 'agenda-item-started',
-      timestamp: '2026-01-02T00:01:00.000Z',
-      chairId: asUserKey('b'),
-      itemName: 'First',
-      itemPresenterIds: [asUserKey('b')],
-    });
-
-    const all = await store.loadAllLogs();
-    expect(all.size).toBe(2);
-    expect(all.get('alpha')!.map((e) => e.id)).toEqual(['a1']);
-    expect(all.get('beta')!.map((e) => e.id)).toEqual(['b1', 'b2']);
-  });
-
   it('removeLogEntry removes one entry, wherever it is, and ignores an unknown one', async () => {
     for (const id of ['e1', 'e2', 'e3']) {
       await store.appendLog('bright-pine', {

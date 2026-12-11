@@ -47,7 +47,7 @@ export class FirestoreMeetingStore implements MeetingStore {
 
   /**
    * Per-meeting counter tracking the next `_seq` to assign on append.
-   * Primed by `loadAllLogs` on restore; otherwise starts at 0 for
+   * Primed by reading the log; otherwise starts at 0 for
    * freshly-created meetings (which by definition have no prior log
    * entries on disk). Mutations to this map are synchronous, so the
    * single-event-loop assumption keeps appendLog free of races even
@@ -112,7 +112,7 @@ export class FirestoreMeetingStore implements MeetingStore {
 
   async appendLog(meetingId: string, entry: LogEntry): Promise<void> {
     // `?? 0` is correct for both freshly-created meetings (no prior
-    // entries) and meetings restored via loadAllLogs (counter primed).
+    // entries) and meetings whose log has been read (counter primed).
     // The synchronous get/set pair before the await makes this race-free
     // under the single-event-loop guarantee.
     const seq = this.logSeqs.get(meetingId) ?? 0;
@@ -133,23 +133,14 @@ export class FirestoreMeetingStore implements MeetingStore {
       .collection(LOG_SUBCOLLECTION)
       .orderBy(SEQ_FIELD)
       .get();
-    return snapshot.docs.map((doc) => stripSeq(doc.data()));
-  }
-
-  async loadAllLogs(): Promise<Map<string, LogEntry[]>> {
-    const logs = new Map<string, LogEntry[]>();
-    const meetingsSnapshot = await this.db.collection(MEETINGS_COLLECTION).get();
-    for (const meetingDoc of meetingsSnapshot.docs) {
-      const logSnapshot = await meetingDoc.ref.collection(LOG_SUBCOLLECTION).orderBy(SEQ_FIELD).get();
-      const entries = logSnapshot.docs.map((doc) => stripSeq(doc.data()));
-      logs.set(meetingDoc.id, entries);
-      // Prime the per-meeting seq counter so the next appendLog picks
-      // up where this load left off. Entries can be removed, so the count
-      // of them may be below a number that is still in use.
-      const lastSeq: number = logSnapshot.docs.at(-1)?.data()[SEQ_FIELD] ?? -1;
-      this.logSeqs.set(meetingDoc.id, lastSeq + 1);
-    }
-    return logs;
+    const docs = snapshot.docs.map((doc) => doc.data());
+    // Prime the counter so the next appendLog picks up after the last entry.
+    // Its `_seq` may be higher than the number of entries, as one that was
+    // removed, or couldn't be saved, leaves a gap. The counter may already be
+    // higher still, if entries are being saved as this reads.
+    const next = docs.length > 0 ? Number(docs.at(-1)![SEQ_FIELD]) + 1 : 0;
+    this.logSeqs.set(meetingId, Math.max(next, this.logSeqs.get(meetingId) ?? 0));
+    return docs.map(stripSeq);
   }
 }
 

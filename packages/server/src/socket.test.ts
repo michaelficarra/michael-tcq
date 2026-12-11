@@ -440,6 +440,73 @@ describe('Socket.IO integration', () => {
     return meeting;
   }
 
+  describe('opening a meeting whose log isn’t in memory', () => {
+    /** Run `unloadIdleLogs` as if an hour had passed. */
+    function unloadIdleLogs() {
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60 * 60 * 1000);
+      ctx.meetingManager.unloadIdleLogs();
+      clock.mockRestore();
+    }
+
+    /** A meeting under way that nobody has had open for a while, with 1 entry in its log. */
+    async function idleMeeting() {
+      const meeting = createRunningMeeting([TEST_USER]);
+      ctx.meetingManager.appendLog(meeting.id, {
+        type: 'meeting-started',
+        timestamp: new Date().toISOString(),
+        chairId: userKey(TEST_USER),
+      });
+      await ctx.meetingManager.flush();
+      unloadIdleLogs();
+      expect(ctx.meetingManager.isLogLoaded(meeting.id)).toBe(false);
+      return meeting;
+    }
+
+    it.each(['handshake', 'join event'])('reads the log before handling anything else (%s)', async (way) => {
+      const meeting = await idleMeeting();
+      const client = makeClient(way === 'handshake' ? { meetingId: meeting.id } : undefined);
+      if (way === 'join event') {
+        client.emit('join', meeting.id);
+        await waitForEvent(client, 'state');
+      }
+      const { agendaItemId } = meeting.current;
+      const response = await client
+        .timeout(2000)
+        .emitWithAck('meeting:nextAgendaItem', { currentAgendaItemId: agendaItemId ?? null });
+      expect(response).toMatchObject({ ok: true });
+      expect(ctx.meetingManager.getLog(meeting.id).map((e) => e.type)).toEqual([
+        'meeting-started',
+        'agenda-item-finished',
+      ]);
+    });
+
+    it('keeps the log in memory until everyone has left', async () => {
+      const meeting = await idleMeeting();
+      const [first, second] = [makeClient({ meetingId: meeting.id }), makeClient({ meetingId: meeting.id })];
+      await Promise.all([waitForEvent(first, 'state'), waitForEvent(second, 'state')]);
+
+      first.disconnect();
+      await vi.waitFor(() => expect(getActiveConnectionCount(meeting.id)).toBe(1));
+      unloadIdleLogs();
+      expect(ctx.meetingManager.isLogLoaded(meeting.id)).toBe(true);
+
+      second.disconnect();
+      await vi.waitFor(() => expect(getActiveConnectionCount(meeting.id)).toBe(0));
+      unloadIdleLogs();
+      expect(ctx.meetingManager.isLogLoaded(meeting.id)).toBe(false);
+    });
+
+    it.each(['handshake', 'join event'])('says so and disconnects if it can’t be read (%s)', async (way) => {
+      const meeting = await idleMeeting();
+      vi.spyOn(ctx.meetingManager, 'loadLog').mockRejectedValue(new Error('Firestore is unavailable'));
+      const client = makeClient(way === 'handshake' ? { meetingId: meeting.id } : undefined);
+      if (way === 'join event') client.emit('join', meeting.id);
+      expect(await waitForEvent<string>(client, 'error')).toMatch(/couldn’t load this meeting/);
+      await vi.waitFor(() => expect(client.connected).toBe(false));
+      expect(getActiveConnectionCount(meeting.id)).toBe(0);
+    });
+  });
+
   describe('activeConnections broadcast', () => {
     it('reports 1 to the first client that joins', async () => {
       const meeting = ctx.meetingManager.create([TEST_USER]);
