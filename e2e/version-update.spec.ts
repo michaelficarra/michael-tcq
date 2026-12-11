@@ -66,7 +66,9 @@ test.describe('New version', () => {
     const reloadNow = banner(page).getByRole('button', { name: 'Reload now' });
     expect(await contrast(reloadNow, 'focus ring')).toBeGreaterThanOrEqual(AA.nonText);
 
-    const reloaded = page.waitForEvent('load');
+    // Well before the countdown would reload the page by itself.
+    await expect(banner(page)).toContainText(/Reloading in ([6-9]|10) seconds/);
+    const reloaded = page.waitForEvent('load', { timeout: 5_000 });
     await reloadNow.click();
     await reloaded;
   });

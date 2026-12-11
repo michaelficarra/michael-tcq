@@ -7,7 +7,6 @@ import {
   startMeeting,
   addQueueEntry,
   advanceAgenda,
-  switchUser,
   openSecondContext,
   createStartedMeeting,
   startDefaultPoll,
@@ -38,6 +37,7 @@ test.describe('Notifications — permission flow', () => {
       Notif.requestPermission = async () => {
         const result: NotificationPermission = 'granted';
         await original.call(Notif); // no-op recording
+        localStorage.setItem('permission-requests', String(Number(localStorage.getItem('permission-requests')) + 1));
         (
           window as unknown as { __setNotificationPermission: (p: NotificationPermission) => void }
         ).__setNotificationPermission(result);
@@ -52,6 +52,7 @@ test.describe('Notifications — permission flow', () => {
     await expect(toggle).not.toBeChecked();
     await toggle.check();
     await expect(toggle).toBeChecked();
+    expect(await page.evaluate(() => localStorage.getItem('permission-requests'))).toBe('1');
   });
 
   test('first enabling notifications stays off when permission is denied', async ({ page }) => {
@@ -62,6 +63,7 @@ test.describe('Notifications — permission flow', () => {
         window as unknown as { Notification: { requestPermission: () => Promise<NotificationPermission> } }
       ).Notification;
       Notif.requestPermission = async () => {
+        localStorage.setItem('permission-requests', String(Number(localStorage.getItem('permission-requests')) + 1));
         (
           window as unknown as { __setNotificationPermission: (p: NotificationPermission) => void }
         ).__setNotificationPermission('denied');
@@ -74,8 +76,10 @@ test.describe('Notifications — permission flow', () => {
     const prefs = page.getByRole('dialog', { name: 'Preferences' });
     const toggle = prefs.getByLabel('Notifications', { exact: true });
     // .check() asserts the box becomes checked, which doesn't happen here
-    // (denial flips it back off). Use a raw click and assert the end state.
+    // (denial flips it back off). Use a raw click and assert the end state,
+    // once the browser has been asked.
     await toggle.click();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('permission-requests'))).toBe('1');
     await expect(toggle).not.toBeChecked();
   });
 
@@ -105,28 +109,31 @@ test.describe('Notifications — permission flow', () => {
 });
 
 test.describe('Notifications — events', () => {
-  test("a notification fires when the user's queue entry reaches the head", async ({ page }) => {
-    await installNotificationMock(page, 'granted');
-    // Set up meeting in admin's session.
-    await createStartedMeeting(page);
+  test("a notification fires when the user's queue entry reaches the head", async ({ browser, page }) => {
+    const meetingId = await createStartedMeeting(page);
+    await addQueueEntry(page, 'New Topic', 'Ahead of Bob');
+    const bob = await openSecondContext(browser, meetingId, {
+      asUser: 'bob',
+      init: (context) => installNotificationMock(context, 'granted'),
+    });
+    try {
+      await bob.page.locator('body').press(',');
+      await bob.page.getByRole('dialog', { name: 'Preferences' }).getByLabel('Notifications', { exact: true }).check();
+      await bob.page.locator('body').press('Escape');
+      await goToQueueTab(bob.page);
+      await clearNotifications(bob.page);
 
-    // Switch the same page to bob (so we test bob's notifications).
-    await switchUser(page, 'bob');
-    // Bob enables notifications.
-    await page.locator('body').press(',');
-    await page.getByRole('dialog', { name: 'Preferences' }).getByLabel('Notifications', { exact: true }).check();
-    await page.locator('body').press('Escape');
+      // Behind someone else, Bob isn't up next yet.
+      await addQueueEntry(bob.page, 'New Topic', "Bob's topic");
+      await expect(bob.page.getByRole('list', { name: 'Queued speakers' })).toContainText("Bob's topic");
+      expect(await getNotifications(bob.page)).toEqual([]);
 
-    // Bob queues a New Topic. Once it's the head of the queue, the
-    // "You're up next" notification should fire.
-    await goToQueueTab(page);
-    await clearNotifications(page);
-    await addQueueEntry(page, 'New Topic', "Bob's topic");
-
-    // The hook diffs prev vs current state and fires when head changes.
-    await expect
-      .poll(async () => (await getNotifications(page)).some((n) => n.title === "You're up next"))
-      .toBeTruthy();
+      // Once the entry ahead is called, Bob's is the head of the queue.
+      await page.getByRole('button', { name: 'Next Speaker' }).click();
+      await expect.poll(async () => (await getNotifications(bob.page)).map((n) => n.title)).toEqual(["You're up next"]);
+    } finally {
+      await bob.context.close();
+    }
   });
 
   test('"Meeting started" notification fires on the initial transition; agenda-advance does not also fire', async ({

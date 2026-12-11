@@ -104,6 +104,9 @@ test.describe('Entering the Queue', () => {
     await expect(input).toBeVisible();
     await expect(input).toBeFocused();
     await expect(input).toHaveValue('New topic');
+    // Selected, so that typing replaces it.
+    await page.keyboard.type('Mine');
+    await expect(input).toHaveValue('Mine');
   });
 
   test('pressing Escape during initial edit removes the entry', async ({ page }) => {
@@ -262,17 +265,31 @@ test.describe('Queue Display', () => {
   });
 
   test('Point of Order entries have a highlighted background', async ({ page }) => {
-    await addQueueEntry(page, 'New Topic', 'Ordinary');
-    await addQueueEntry(page, 'Point of Order', 'Urgent');
+    // 2 of each, as the other rows alternate between 2 backgrounds.
+    for (const topic of ['Ordinary', 'Also ordinary']) await addQueueEntry(page, 'New Topic', topic);
+    for (const topic of ['Urgent', 'Also urgent']) await addQueueEntry(page, 'Point of Order', topic);
 
     const rows = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+    /** The background of the row with `topic`, as "red,green,blue". */
     const background = (topic: string) =>
       rows
         .filter({ hasText: topic })
         .locator('> div')
         .first()
-        .evaluate((row) => getComputedStyle(row).backgroundColor);
-    expect(await background('Urgent')).not.toBe(await background('Ordinary'));
+        .evaluate((row) => {
+          // A canvas converts any CSS colour, `oklch()` included, to sRGB.
+          const context = document.createElement('canvas').getContext('2d')!;
+          context.fillStyle = getComputedStyle(row).backgroundColor;
+          context.fillRect(0, 0, 1, 1);
+          return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)].join(',');
+        });
+    const highlight = await background('Urgent');
+    expect(await background('Also urgent')).toBe(highlight);
+    expect([await background('Ordinary'), await background('Also ordinary')]).not.toContain(highlight);
+    // Red stands out from the white and grey of the other rows.
+    const [red, green, blue] = highlight.split(',').map(Number);
+    expect(red).toBeGreaterThan(green);
+    expect(red).toBeGreaterThan(blue);
   });
 });
 
@@ -409,37 +426,6 @@ test.describe('Queue Advancement', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Queue Editing
-// ---------------------------------------------------------------------------
-
-test.describe('Queue Editing', () => {
-  test.beforeEach(async ({ page }) => {
-    await createStartedMeeting(page);
-  });
-
-  test('chairs can edit an entry topic inline', async ({ page }) => {
-    await addQueueEntry(page, 'New Topic', 'Original topic');
-
-    // Open the editor from the entry's actions menu
-    const item = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').first();
-    await entryAction(item, 'Edit');
-
-    // The edit input should appear with the current topic
-    const input = page.getByLabel('Topic description');
-    await expect(input).toBeVisible();
-    await expect(input).toHaveValue('Original topic');
-
-    // Change the topic and save
-    await input.fill('Updated topic');
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-
-    // Verify the updated text
-    await expect(item).toContainText('Updated topic');
-    await expect(input).not.toBeVisible();
-  });
-});
-
-// ---------------------------------------------------------------------------
 // A participant's own entries
 // ---------------------------------------------------------------------------
 
@@ -473,6 +459,28 @@ test.describe("A Participant's Own Entries", () => {
       await bob.context.close();
     }
   });
+
+  test("chairs can edit and delete anyone's entry", async ({ browser, page }) => {
+    const meetingId = await createStartedMeeting(page);
+    const bob = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await goToQueueTab(bob.page);
+      await addQueueEntry(bob.page, 'New Topic', "Bob's wording");
+      const entriesOn = (at: Page) => at.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+
+      await entryAction(entriesOn(page).filter({ hasText: "Bob's wording" }), 'Edit');
+      const input = page.getByLabel('Topic description');
+      await expect(input).toHaveValue("Bob's wording");
+      await input.fill("The chair's wording");
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      for (const at of [page, bob.page]) await expect(entriesOn(at)).toHaveText([/The chair's wording/]);
+
+      await entryAction(entriesOn(page).first(), 'Delete');
+      for (const at of [page, bob.page]) await expect(entriesOn(at)).toHaveCount(0);
+    } finally {
+      await bob.context.close();
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -480,7 +488,7 @@ test.describe("A Participant's Own Entries", () => {
 // ---------------------------------------------------------------------------
 
 test.describe('EOM Entries', () => {
-  // Installed before setupStartedMeeting navigates; see "Copy Queue confirmation".
+  // Installed before createStartedMeeting navigates; see "Copy Queue confirmation".
   test.beforeEach(async ({ page }) => {
     await installClipboardMock(page);
     await createStartedMeeting(page);
@@ -762,7 +770,7 @@ test.describe('Copy and Restore Queue', () => {
 
 test.describe('Copy Queue confirmation', () => {
   // The clipboard mock is an addInitScript, so it must be installed *before*
-  // the page navigates in setupStartedMeeting — otherwise navigator.clipboard
+  // the page navigates in createStartedMeeting — otherwise navigator.clipboard
   // isn't stubbed on the loaded page and the write never resolves.
   test.beforeEach(async ({ page }) => {
     await installClipboardMock(page);
@@ -1477,21 +1485,9 @@ test.describe('Queue Reordering', () => {
     await expect(headers).toHaveText(['Replies · 2']);
   });
 
-  test('participants see no drag handle on entries they do not own', async ({ page }) => {
-    await createStartedMeeting(page);
-
-    // Chair (admin) adds an entry on the chair's behalf, then a non-chair joins.
-    await addQueueEntry(page, 'New Topic', "Chair's entry");
-
-    await switchUser(page, 'bob');
-    await goToQueueTab(page);
-
-    const item = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').first();
-    // No drag handle should be present for Bob since he doesn't own this entry.
-    await expect(item.getByLabel(/Drag to reorder:/)).not.toBeVisible();
-  });
-
-  test('participant can defer their own entry downward but not jump ahead of someone else', async ({ page }) => {
+  test('a participant can drag only their own entry, deferring it but not jumping ahead of someone else', async ({
+    page,
+  }) => {
     await createStartedMeeting(page);
     await addQueueEntry(page, 'New Topic', 'A1');
     await switchUser(page, 'bob');
@@ -1506,6 +1502,8 @@ test.describe('Queue Reordering', () => {
     const rows = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
     const handle = rows.getByLabel(/^Drag to reorder:/);
     await expect(rows).toContainText(['A1', 'B1', 'A2']);
+    await expect(handle).toHaveCount(1);
+    await expect(rows.filter({ hasText: 'B1' }).getByLabel(/^Drag to reorder:/)).toBeVisible();
 
     // Dropped on the entry above, which is someone else's, it goes back.
     await dragAndDrop(page, handle, rows.filter({ hasText: 'A1' }));
@@ -1769,9 +1767,14 @@ test.describe('Chair dock', () => {
     await expect(nextSpeaker).toHaveAccessibleDescription('The queue is empty');
     await expect(nextSpeaker).toBeDisabled();
 
+    // Someone other than the chair, whose name the button must find.
+    await switchUser(page, 'bob');
+    await goToQueueTab(page);
     await addQueueEntry(page, 'New Topic', 'First up');
-    await expect(nextSpeaker).toHaveAccessibleDescription('Up next: Admin');
-    await expect(chairDock(page)).toContainText('Admin');
+    await switchUser(page, 'admin');
+    await goToQueueTab(page);
+    await expect(nextSpeaker).toHaveAccessibleDescription('Up next: bob');
+    await expect(chairDock(page)).toContainText('bob');
 
     await nextSpeaker.click();
     await expect(queueSection(page, 'Speaking')).toContainText('First up');

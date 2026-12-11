@@ -99,7 +99,10 @@ test.describe('Agenda tab', () => {
       const presentersInput = page.getByLabel('Presenters');
       await expect(presentersInput).toBeVisible();
       // Presenters field starts empty — the chair adds presenters explicitly.
+      // Each presenter is a chip beside the field, which a button removes.
       await expect(presentersInput).toHaveValue('');
+      const form = page.getByRole('form', { name: 'New agenda item' });
+      await expect(form.getByRole('button', { name: /^Remove / })).toHaveCount(0);
       await expect(page.getByLabel('Estimate')).toBeVisible();
 
       // Submit and cancel buttons
@@ -343,10 +346,16 @@ test.describe('Agenda tab', () => {
       const leftEdge = (name: string) =>
         agendaRows(page)
           .filter({ hasText: name })
-          .evaluate((row) => getComputedStyle(row).borderLeft);
+          .evaluate((row) => {
+            const { borderLeftColor, borderLeftStyle, borderLeftWidth } = getComputedStyle(row);
+            return { drawn: borderLeftStyle !== 'none' && parseFloat(borderLeftWidth) > 0, borderLeftColor };
+          });
       const unmarked = await leftEdge('Theirs');
-      expect(await leftEdge('Mine')).not.toBe(unmarked);
-      expect(await leftEdge('Ours')).not.toBe(unmarked);
+      for (const name of ['Mine', 'Ours']) {
+        const marked = await leftEdge(name);
+        expect(marked.drawn).toBe(true);
+        expect(marked).not.toEqual(unmarked);
+      }
     });
 
     test('each item’s estimate and presenters sit beneath its name, with the estimates lined up', async ({ page }) => {
@@ -511,7 +520,9 @@ test.describe('Agenda tab', () => {
 
       await page.keyboard.press('Escape');
       await expect(dialog).not.toBeVisible();
-      // Dismissing does not advance — the first item is still current.
+      // Dismissing does not advance — the first item is still current, as the
+      // server has it, which an advance sent by mistake would have changed.
+      await page.reload();
       const queuePanel = page.getByRole('tabpanel', { name: 'Queue' });
       await expect(queuePanel.getByRole('region', { name: 'Agenda Item' })).toContainText('First Item');
     });

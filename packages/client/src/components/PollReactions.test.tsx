@@ -94,9 +94,10 @@ describe('PollReactions', () => {
     });
     renderPoll(meeting);
 
-    expect(screen.getByLabelText(/strong positive: 2/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^positive: 1/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/following: 0/i)).toBeInTheDocument();
+    // The name, for screen readers, and the number on the button, for everyone else.
+    expect(screen.getByLabelText(/strong positive: 2/i)).toHaveTextContent(/2$/);
+    expect(screen.getByLabelText(/^positive: 1/i)).toHaveTextContent(/1$/);
+    expect(screen.getByLabelText(/following: 0/i)).toHaveTextContent(/0$/);
   });
 
   it('scales the bars so the option with the most votes fills its bar', () => {

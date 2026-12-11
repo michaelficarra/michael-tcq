@@ -10,6 +10,7 @@ import {
   meetingIdOf,
   createStartedMeeting,
   startDefaultPoll,
+  interceptSocket,
 } from './helpers.js';
 
 import { installClipboardMock, getClipboard } from './mocks.js';
@@ -181,21 +182,25 @@ test.describe('Reactions', () => {
   test('clicking a reaction button toggles the selection and updates the count', async ({ page }) => {
     const dialog = page.getByRole('dialog', { name: 'Active poll' });
 
-    // Click "Strongly support" — count should go from 0 to 1
+    // Click "Strongly support" — count should go from 0 to 1, in its name and
+    // in the number shown at the end of the button.
     const button = dialog.getByRole('button', { name: /^Strongly support:/ });
     await expect(button).toHaveAttribute('aria-pressed', 'false');
     await expect(button).toHaveAccessibleName('Strongly support: 0');
+    await expect(button).toHaveText(/0$/);
 
     await button.click();
 
     await expect(button).toHaveAttribute('aria-pressed', 'true');
     await expect(button).toHaveAccessibleName('Strongly support: 1');
+    await expect(button).toHaveText(/1$/);
 
     // Click again — count should go back to 0
     await button.click();
 
     await expect(button).toHaveAttribute('aria-pressed', 'false');
     await expect(button).toHaveAccessibleName('Strongly support: 0');
+    await expect(button).toHaveText(/0$/);
   });
 
   test('user can select multiple reactions when multi-select is enabled', async ({ page }) => {
@@ -878,9 +883,8 @@ test.describe('Copy Results', () => {
     await startDefaultPoll(page);
     const active = page.getByRole('dialog', { name: 'Active poll' });
 
-    // React to two distinct options so the sort has work to do. With one
-    // viewer we can only produce counts of 0 or 1, but the sort criterion
-    // ("sort by count descending") still distinguishes reacted vs unreacted.
+    // Vote for the second option, so that sorting has to move it to the top.
+    // With one viewer the counts can only be 0 or 1, which is enough.
     const support = active.getByRole('button', { name: /^Support:/ });
     await support.click();
     // Wait for the server round-trip to apply before copying — Copy Results
@@ -893,9 +897,16 @@ test.describe('Copy Results', () => {
     await active.getByRole('button', { name: 'Copy Results' }).click();
     await expect.poll(() => getClipboard(page)).toHaveLength(1);
     const [summary] = await getClipboard(page);
-    // The first non-zero line should be the reacted option.
-    const firstLine = summary.split('\n').find((l) => /\b1\b/.test(l));
-    expect(firstLine).toMatch(/Support/);
+    // The option voted for, then the rest in their usual order.
+    expect(summary.split('\n')).toEqual([
+      '👍 Support: 1',
+      '❤️ Strongly support: 0',
+      '😐 Indifferent: 0',
+      '👎 Oppose: 0',
+      '🚫 Strongly oppose: 0',
+      '🤔 Undecided: 0',
+      '😕 Confused: 0',
+    ]);
   });
 });
 
@@ -1183,7 +1194,16 @@ test.describe('Poll requests', () => {
   test("other participants never receive someone else's request", async ({ browser, page }) => {
     await createStartedMeeting(page);
     const bob = await openSecondContext(browser, meetingIdOf(page), { asUser: 'bob' });
-    const carol = await openSecondContext(browser, meetingIdOf(page), { asUser: 'carol' });
+    /** Everything the server sends Carol's page. */
+    const received: Buffer[] = [];
+    const carol = await openSecondContext(browser, meetingIdOf(page), {
+      asUser: 'carol',
+      init: (context) =>
+        interceptSocket(context, (message) => {
+          received.push(Buffer.from(message));
+          return message;
+        }).then(() => {}),
+    });
     try {
       await goToQueueTab(bob.page);
       await goToQueueTab(carol.page);
@@ -1193,13 +1213,15 @@ test.describe('Poll requests', () => {
       await expect(
         page.getByRole('region', { name: 'Poll Requests' }).getByText('Secret-ish topic text'),
       ).toBeVisible();
-      // …Carol's page never has the text anywhere in its DOM (not even
-      // hidden), because the server redacts it before sending. By the time
-      // Carol sees Bob's next entry, the request would have arrived too.
+      // …but the server never sends it to Carol, whose page would hide it
+      // anyway. By the time she has Bob's next entry, the request would have
+      // arrived too. MessagePack sends text as plain UTF-8.
       await addQueueEntry(bob.page, 'New Topic', 'For everyone');
       await expect(carol.page.getByRole('list', { name: 'Queued speakers' })).toContainText('For everyone');
       await expect(carol.page.getByRole('region', { name: 'Poll Requests' })).toHaveCount(0);
-      await expect(carol.page.locator('body')).not.toContainText('Secret-ish topic text');
+      const everything = Buffer.concat(received);
+      expect(everything.includes('For everyone')).toBe(true);
+      expect(everything.includes('Secret-ish topic text')).toBe(false);
     } finally {
       await bob.context.close();
       await carol.context.close();

@@ -94,10 +94,8 @@ test.describe('broadcast convergence', () => {
 
       await page.getByRole('button', { name: 'Next Speaker' }).click();
 
-      // After the advance, the topic text moves out of the queue
-      // section and into the speaking/topic region. The strongest
-      // cross-context signal is that the queue list is now empty
-      // (or at least no longer contains the topic).
+      // The topic leaves the queue and is spoken to.
+      await expect(queueSection(second.page, 'Speaking')).toContainText('first speaker topic');
       const secondQueueList = second.page.getByRole('list', { name: 'Queued speakers' });
       await expect(secondQueueList.getByText('first speaker topic')).toHaveCount(0);
     } finally {
@@ -226,15 +224,13 @@ test.describe('presence and identity', () => {
     const second = await openSecondContext(browser, meetingId, { asUser: 'alice' });
     try {
       await goToQueueTab(second.page);
-      await addQueueEntry(second.page, 'New Topic', 'alice topic');
+      // A topic that doesn't name its author, who must be named by the entry.
+      await addQueueEntry(second.page, 'New Topic', 'A point to make');
 
-      // The original (admin) context observes the entry attributed to
-      // alice. We assert on a queue entry whose surrounding container
-      // contains both the topic and the identity — a `getByText`
-      // alone could match navigation chrome.
-      const aliceEntry = page.getByRole('listitem').filter({ hasText: 'alice topic' });
-      await expect(aliceEntry).toBeVisible();
-      await expect(aliceEntry).toContainText('alice');
+      const entry = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').filter({
+        hasText: 'A point to make',
+      });
+      await expect(entry.getByTitle('@alice · github')).toBeVisible();
     } finally {
       await second.context.close();
     }

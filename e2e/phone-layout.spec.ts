@@ -64,10 +64,20 @@ async function box(locator: Locator) {
  * an `evaluateAll` on the chair dock's buttons.
  */
 async function expectOneRow(locator: Locator) {
-  const centres = await locator.evaluate((row) =>
-    Array.from(row.querySelectorAll('button'), (b) => Math.round(b.getBoundingClientRect().top + b.offsetHeight / 2)),
+  const buttons = await locator.evaluate((row) =>
+    Array.from(row.querySelectorAll('button'), (b) => {
+      const { top, left, right } = b.getBoundingClientRect();
+      return { centre: Math.round(top + b.offsetHeight / 2), left, right };
+    }),
   );
-  expect(new Set(centres).size).toBe(1);
+  expect(buttons.length).toBeGreaterThan(0);
+  expect(new Set(buttons.map(({ centre }) => centre)).size).toBe(1);
+  // Within the window, as nothing scrolls the row sideways to bring the rest in.
+  const width = locator.page().viewportSize()!.width;
+  for (const { left, right } of buttons) {
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(right).toBeLessThanOrEqual(width + 0.5);
+  }
 }
 
 /** Whether `upper` ends where `lower` starts. */
@@ -77,13 +87,21 @@ async function expectDirectlyAbove(upper: Locator, lower: Locator) {
   expect(a.y + a.height).toBeCloseTo(b.y, 0);
 }
 
-/** Check that neither the page nor any tab, each of which scrolls in a box of its own, scrolls sideways. */
+/**
+ * Check that neither the page, nor any tab, nor the header scrolls sideways.
+ * Each tab scrolls in a box of its own, as does the header's row.
+ */
 async function expectNoSidewaysOverflow(page: Page) {
-  const overflows = await page.evaluate(() =>
-    [document.documentElement, ...document.querySelectorAll('[data-tab-scroller]')].map(
+  const overflows = await page.evaluate(() => {
+    const header = document.querySelector('[aria-label="Main navigation"]')!;
+    // What scrolls in the header, rather than what it cuts short, as its title.
+    const headerScrollers = [header, ...header.querySelectorAll('*')].filter((element) =>
+      ['auto', 'scroll'].includes(getComputedStyle(element).overflowX),
+    );
+    return [document.documentElement, ...document.querySelectorAll('[data-tab-scroller]'), ...headerScrollers].map(
       (scroller) => scroller.scrollWidth - scroller.clientWidth,
-    ),
-  );
+    );
+  });
   expect(Math.max(...overflows)).toBe(0);
 }
 
@@ -139,6 +157,14 @@ test.describe('Phone layout', () => {
     test('More opens upwards, holding Help and the menu', async ({ page }) => {
       await createMeeting(page);
       const more = tabBar(page).getByRole('button', { name: 'More' });
+      /** How a tab-bar item is coloured, which is how the active one is marked. */
+      const colours = (item: Locator) =>
+        item.evaluate((el) => {
+          const { color, borderTopColor } = getComputedStyle(el);
+          return { color, borderTopColor };
+        });
+      const active = await colours(tabBar(page).getByRole('tab', { selected: true }));
+      expect(await colours(more)).not.toEqual(active);
       await more.click();
       const menu = page.getByRole('menu', { name: 'More' });
       await expect(menu.getByRole('menuitem')).toHaveText([
@@ -153,7 +179,8 @@ test.describe('Phone layout', () => {
 
       await menu.getByRole('menuitem', { name: 'Help' }).click();
       await expect(page.locator('#panel-help')).toBeVisible();
-      await expect(more).toHaveAttribute('data-active', 'true');
+      // With Help open, More is marked as the active tab is.
+      await expect.poll(() => colours(more)).toEqual(active);
 
       await more.click();
       await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: 'Share' }).click();

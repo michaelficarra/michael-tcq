@@ -65,12 +65,13 @@ test.describe('Preferences modal', () => {
     const prefs = page.getByRole('dialog', { name: 'Preferences' });
     await expect(prefs).toBeVisible();
 
-    // showModal() moves focus into the dialog and traps it there; Tabbing a
-    // few times must never escape the dialog subtree.
-    for (let i = 0; i < 6; i++) {
-      await page.keyboard.press('Tab');
-      expect(await prefs.evaluate((d) => d.contains(document.activeElement))).toBe(true);
-    }
+    // showModal() moves focus into the dialog and makes the rest of the page
+    // inert, so that nothing behind it can take focus.
+    expect(await prefs.evaluate((d) => d.matches(':modal') && d.contains(document.activeElement))).toBe(true);
+    await queueTab.focus();
+    expect(await prefs.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press('Tab');
+    expect(await prefs.evaluate((d) => d.contains(document.activeElement))).toBe(true);
 
     // Escape from a control that leaves it to the dialog: a saved topic's
     // field, which the Tabs may have reached, keeps it to cancel its edit.

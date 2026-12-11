@@ -59,7 +59,7 @@ test.describe('Premium Users admin panel', () => {
     // Use a per-test username (with a unique suffix) so this test is
     // independent of any pills other tests in the same run may have added
     // or removed. Allowed-chars-only so the server schema accepts it.
-    const username = `premium-add-${Date.now()}`;
+    const username = freshUsername();
     await waitForHomePage(page);
     await page.getByRole('tab', { name: 'Admin' }).click();
     await addPremiumUser(page, username);
@@ -93,9 +93,12 @@ test.describe('Premium Users admin panel', () => {
   });
 
   test('removing a pill via × deletes it and the removal persists across a reload', async ({ page }) => {
-    const username = `premium-rm-${Date.now()}`;
+    const username = freshUsername();
+    // Kept, to show when the list has loaded again.
+    const kept = freshUsername();
     await waitForHomePage(page);
     await page.getByRole('tab', { name: 'Admin' }).click();
+    await addPremiumUser(page, kept);
     await addPremiumUser(page, username);
 
     await removePremiumUser(page, username);
@@ -103,7 +106,9 @@ test.describe('Premium Users admin panel', () => {
     // Reload and confirm the pill is still gone.
     await page.reload();
     await page.getByRole('tab', { name: 'Admin' }).click();
+    await expect(page.getByLabel(`Remove ${kept}`)).toBeVisible();
     await expect(page.getByLabel(`Remove ${username}`)).toHaveCount(0);
+    await removePremiumUser(page, kept);
   });
 
   test('admin toggling premium updates the badge live for clients viewing a meeting where the user is present', async ({
@@ -126,7 +131,7 @@ test.describe('Premium Users admin panel', () => {
     // 3. The first context toggles otherUser's premium status from the
     //    Admin tab. The second context should see the verification badge
     //    on the presenter pill appear and disappear without reloading.
-    const otherUser = `premium-live-${Date.now()}`;
+    const otherUser = freshUsername();
     const meetingId = await createMeeting(page);
     const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
     await page.getByRole('button', { name: 'Add item', exact: true }).click();
@@ -201,6 +206,9 @@ test.describe('Premium Users admin panel', () => {
     await waitForHomePage(page);
     await switchUser(page, 'plain-jane');
     await expect(page.getByRole('tab', { name: 'Admin' })).toHaveCount(0);
+    // Asking for the Admin tab by its address shows Home instead.
+    await page.goto('/#admin');
+    await expect(page.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('heading', { name: 'Premium Users' })).toHaveCount(0);
   });
 
@@ -209,7 +217,7 @@ test.describe('Premium Users admin panel', () => {
     // off-org users), but UserCombobox single-mode supports free-text
     // commit so an admin can grant premium to a new login before the
     // user has ever connected.
-    const username = `unknown-${Date.now()}`;
+    const username = freshUsername();
     await waitForHomePage(page);
     await page.getByRole('tab', { name: 'Admin' }).click();
     await addPremiumUser(page, username);

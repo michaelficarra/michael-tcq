@@ -57,7 +57,10 @@ test.describe('Agenda prologue and epilogue', () => {
     await chooseMenuAction(page, 'Prologue actions', 'Delete…');
     const deleteDialog = page.getByRole('dialog', { name: /delete prologue/i });
     await deleteDialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(deleteDialog).toBeHidden();
 
+    // As the server has it, which a delete sent by mistake would have changed.
+    await page.reload();
     await expect(agendaPanel.getByText('keep me around')).toBeVisible();
   });
 
@@ -81,9 +84,12 @@ test.describe('Agenda prologue and epilogue', () => {
 
     await page.keyboard.press('Escape');
     await expect(deleteDialog).toBeHidden();
-    await expect(agendaPanel.getByText('keep me around')).toBeVisible();
     // The menu item that opened the dialog closed with the menu.
     await expect(agendaPanel.getByRole('button', { name: 'Prologue actions' })).toBeFocused();
+
+    // As the server has it, which a delete sent by mistake would have changed.
+    await page.reload();
+    await expect(agendaPanel.getByText('keep me around')).toBeVisible();
   });
 
   test('chair adds an epilogue and Ctrl+Enter submits', async ({ page }) => {

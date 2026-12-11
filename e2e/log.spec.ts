@@ -138,6 +138,8 @@ test.describe('Log Tab', () => {
   test('Export button is hidden when log is empty', async ({ page }) => {
     await createMeeting(page);
     await goToLogTab(page);
+    // Once the log has loaded, and is empty.
+    await expect(page.getByText(/^No events yet/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Export' })).not.toBeVisible();
   });
 
@@ -188,12 +190,12 @@ test.describe('Log Tab', () => {
     // Participants by switching users and adding queue entries.
     await switchUser(page, 'bob');
     await goToQueueTab(page);
-    await addQueueEntry(page, 'New Topic', "Bob's topic");
+    await addQueueEntry(page, 'New Topic', 'A point to discuss');
     // Advance Bob to the floor so his speaking-time accumulates.
     await switchUser(page, 'admin');
     await goToQueueTab(page);
     await page.getByRole('button', { name: 'Next Speaker' }).click();
-    await expect(queueSection(page, 'Speaking')).toContainText("Bob's topic");
+    await expect(queueSection(page, 'Speaking')).toContainText('A point to discuss');
 
     // Leave a remaining entry in the queue so the disclosure renders.
     await switchUser(page, 'carol');
@@ -209,7 +211,9 @@ test.describe('Log Tab', () => {
     await goToLogTab(page);
     const logPanel = page.getByRole('tabpanel', { name: 'Log' });
     const first = logPanel.getByRole('region', { name: /First/ });
-    await expect(first.getByRole('listitem').filter({ hasText: "Bob's topic" })).toContainText('Bob');
+    await expect(
+      first.getByRole('listitem').filter({ hasText: 'A point to discuss' }).getByTitle('@bob · github'),
+    ).toBeVisible();
 
     // The remaining-queue <details> disclosure is present and expandable.
     const remainingSummary = first.getByText('Remaining queue');
@@ -297,21 +301,26 @@ test.describe('Log Tab', () => {
   test('Export markdown includes a participants table sorted by speaking time descending', async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);
-    await addAgendaItem(page, 'Export item', 'admin');
+    // With no presenter, nobody speaks as the item starts.
+    await addAgendaItem(page, 'Export item');
     await startMeeting(page);
-
-    // Get bob to attend (count as participant) without speaking.
+    await addQueueEntry(page, 'New Topic', 'Admin speaks');
     await switchUser(page, 'bob');
     await goToQueueTab(page);
+    await addQueueEntry(page, 'New Topic', 'Bob speaks');
 
-    // Back to admin, who speaks the topic.
+    // Admin, who joined first, speaks briefly, and then Bob for longer, so
+    // that the order of the table is neither that of joining nor of names.
     await switchUser(page, 'admin');
     await goToQueueTab(page);
-    await addQueueEntry(page, 'New Topic', 'Admin speaks');
+    const speaking = queueSection(page, 'Speaking');
     await page.getByRole('button', { name: 'Next Speaker' }).click();
-    await expect(queueSection(page, 'Speaking')).toContainText('Admin speaks');
-    // Advance past so the topic finalises with a duration.
+    await expect(speaking).toContainText('Admin speaks');
     await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await expect(speaking).toContainText('Bob speaks');
+    await expect(speaking).toContainText(/0:0[2-9]/, { timeout: 10_000 });
+    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await expect(speaking).not.toContainText('Bob speaks');
 
     await goToLogTab(page);
     const downloadPromise = page.waitForEvent('download');
@@ -323,17 +332,9 @@ test.describe('Log Tab', () => {
     expect(content).toContain('## Export item');
     expect(content).toContain('**New Topic:** Admin speaks');
     expect(content).toContain('## Participants');
-    expect(content).toMatch(/\|\s*Speaker\s*\|\s*Time\s*\|/);
-    // Both attendees appear in the participants table — bob with 0s.
-    expect(content).toContain('@admin');
-    expect(content).toContain('@bob');
-    // Admin has a non-zero duration, so should sort before bob (0s) in the
-    // table. We locate the two rows and assert admin appears first.
-    const tableMatch = content.split('## Participants')[1] ?? '';
-    const adminIndex = tableMatch.indexOf('@admin');
-    const bobIndex = tableMatch.indexOf('@bob');
-    expect(adminIndex).toBeGreaterThan(-1);
-    expect(bobIndex).toBeGreaterThan(adminIndex);
+    const table = (content.split('## Participants')[1] ?? '').split('\n').filter((line) => line.startsWith('|'));
+    expect(table.slice(0, 2)).toEqual(['| Speaker | Time |', '| --- | --- |']);
+    expect(table.slice(2).map((row) => row.split('|')[1].trim())).toEqual(['@bob', '@admin']);
     // All timestamps are UTC.
     expect(content).toMatch(/UTC/);
   });

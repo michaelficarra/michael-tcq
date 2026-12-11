@@ -19,8 +19,11 @@ import {
 test.describe('Authentication / Login', () => {
   test('mock auth auto-logs in as default user', async ({ page }) => {
     await waitForHomePage(page);
-    // The nav bar should show the "Admin" display name
-    await expect(page.getByRole('navigation')).toContainText('Admin');
+    // The user's name, in the nav, is the button for their menu. (The home
+    // page's Admin tab has the same name, but isn't a button.)
+    await expect(
+      page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Admin', exact: true }),
+    ).toBeVisible();
   });
 
   test('unauthenticated users see the login page', async ({ page }) => {
@@ -47,7 +50,9 @@ test.describe('Authentication / Login', () => {
     // Re-authenticate via the mock auth flow
     await page.goto('/auth/github');
     await waitForHomePage(page);
-    await expect(page.getByRole('navigation')).toContainText('Admin');
+    await expect(
+      page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Admin', exact: true }),
+    ).toBeVisible();
   });
 
   test('logging in from a meeting deep-link returns to that meeting', async ({ page }) => {
@@ -64,8 +69,9 @@ test.describe('Authentication / Login', () => {
 
     await page.getByRole('link', { name: 'Enter dev mode' }).click();
     await page.waitForURL(`**/meeting/${encodeURIComponent(id)}`);
-    // The meeting page renders (Queue tab is the default).
+    // The meeting itself, on the Queue tab, which is the default.
     await expect(page.getByRole('tab', { name: 'Queue' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('heading', { name: 'No agenda yet' })).toBeVisible();
   });
 
   test("a signed-out visitor at a meeting's link sees which meeting it is, and that it is live", async ({
@@ -226,16 +232,12 @@ test.describe('Full-height page scrolling', () => {
     expect(overflows).toBe(true);
     expect(await documentScrolls(page)).toBe(false);
 
-    // And the overflow is actually reachable. This is what `m-auto` buys over
-    // `justify-center`, which would strand the top of the card above the
-    // scrollport's origin where scrollTop can never reach it.
-    const scrolledTo = await main.evaluate((el) => {
-      el.scrollTop = el.scrollHeight;
-      return el.scrollTop;
-    });
-    expect(scrolledTo).toBeGreaterThan(0);
-    // The sign-in button is the bottom-most content — scrolling must expose it.
-    await expect(page.getByRole('link', { name: 'Enter dev mode' })).toBeInViewport();
+    // And all of it can be scrolled to: the top as well as the bottom, which
+    // centring it in the scroller would leave above where scrolling can reach.
+    await main.evaluate((el) => (el.scrollTop = 0));
+    await expect(page.getByRole('heading', { name: 'Welcome to TCQ' })).toBeInViewport({ ratio: 1 });
+    await main.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await expect(page.getByRole('link', { name: 'Enter dev mode' })).toBeInViewport({ ratio: 1 });
   });
 
   test('the home page does not produce a document-level scrollbar', async ({ page }) => {
@@ -883,7 +885,7 @@ test.describe('Admin soft-delete and restore', () => {
     // through to the live view (default tab is Queue) instead of falling
     // through to the not-found UI.
     await page.goto(`/meeting/${id}`);
-    await expect(page.getByRole('tab', { name: 'Queue' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('heading', { name: 'No agenda yet' })).toBeVisible();
     await expect(page.getByRole('heading', { name: /There’s no meeting/ })).toHaveCount(0);
   });
 });
