@@ -569,7 +569,7 @@ When there is nothing to undo, or the undo is refused, an error toast says why: 
 
 ### Queue Reordering
 
-Chairs can drag-and-drop any queue entry to reorder it. Participants can drag their own entries downward freely (deferring their position) and upward only across other entries they themselves own — that is, they may reorder among their own contiguous block but never jump ahead of someone else's entry.
+Chairs can drag-and-drop any queue entry to reorder it. Participants can drag their own entries downward freely (deferring their position) and upward only across other entries they themselves own — that is, they may reorder among their own contiguous block but never jump ahead of someone else's entry. Dragging works with a mouse, trackpad, or keyboard; dragging by touch is not supported for now.
 
 The cursor over each drag handle shows which directions that entry can move: up, down, or both. The handle is omitted entirely when no move is possible (for example, a chair viewing a single-entry queue, or a participant whose only entry sits at the bottom under someone else's).
 
