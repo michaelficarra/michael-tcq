@@ -46,7 +46,7 @@ import {
 } from '@dnd-kit/sortable';
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
-import type { AgendaEntry, AgendaItem, Session } from '@tcq/shared';
+import type { AgendaEditPayload, AgendaEntry, AgendaItem, Session, SessionEditPayload } from '@tcq/shared';
 import {
   isAgendaItem,
   isSession,
@@ -652,10 +652,11 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
   const [editName, setEditName] = useState('');
   const [editPresenters, setEditPresenters] = useState<SelectedUser[]>([]);
   const [editDuration, setEditDuration] = useState('');
-  // The duration field's value when the form opened. Saving with the field
-  // still at this value leaves the duration out of the edit, so a completed
-  // item's exact realised duration isn't replaced by its rounded display.
-  const [initialEditDuration, setInitialEditDuration] = useState('');
+  // The fields as they were when the form opened. Saving leaves out whichever
+  // are still the same, so it neither undoes what another chair has changed
+  // meanwhile, nor replaces a completed item's exact realised duration by its
+  // rounded display.
+  const [initialFields, setInitialFields] = useState({ name: '', presenters: editPresenters, duration: '' });
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: item.id,
@@ -691,20 +692,19 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
 
   /** Open the inline edit form, pre-populated with current values. */
   function startEditing() {
-    setEditName(item.name);
     // Seed chips from the item's presenter keys. A key that resolves to a
     // known user becomes a `{user}` chip (so the avatar renders during
     // edit); an unresolved key (rare — a free-text presenter the directory
     // never matched) degrades to a `{handle}` chip carrying the raw key.
-    setEditPresenters(
-      item.presenterIds.map((k): SelectedUser => {
-        const u = meeting?.users[k];
-        return u ? { user: u } : { handle: k };
-      }),
-    );
-    const durationField = item.durationMs != null && item.durationMs > 0 ? String(roundToMinutes(item.durationMs)) : '';
-    setEditDuration(durationField);
-    setInitialEditDuration(durationField);
+    const presenters = item.presenterIds.map((k): SelectedUser => {
+      const u = meeting?.users[k];
+      return u ? { user: u } : { handle: k };
+    });
+    const duration = item.durationMs != null && item.durationMs > 0 ? String(roundToMinutes(item.durationMs)) : '';
+    setInitialFields({ name: item.name, presenters, duration });
+    setEditName(item.name);
+    setEditPresenters(presenters);
+    setEditDuration(duration);
     setEditing(true);
   }
 
@@ -714,18 +714,18 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
     const trimmedName = editName.trim();
     if (!trimmedName) return;
 
-    const durationMinutes = parseInt(editDuration, 10);
-
-    submit(
-      'agenda:edit',
-      {
-        id: item.id,
-        name: trimmedName,
-        presenters: editPresenters.map(toUserSelection),
-        ...(editDuration !== initialEditDuration ? { duration: durationMinutes > 0 ? durationMinutes : null } : {}),
-      },
-      () => setEditing(false),
-    );
+    const changes: Omit<AgendaEditPayload, 'id'> = {};
+    if (trimmedName !== initialFields.name) changes.name = trimmedName;
+    if (editPresenters !== initialFields.presenters) changes.presenters = editPresenters.map(toUserSelection);
+    if (editDuration !== initialFields.duration) {
+      const minutes = parseInt(editDuration, 10);
+      changes.duration = minutes > 0 ? minutes : null;
+    }
+    if (Object.keys(changes).length === 0) {
+      setEditing(false);
+      return;
+    }
+    submit('agenda:edit', { id: item.id, ...changes }, () => setEditing(false));
   }
 
   // Background for the row: the current item's highlight, in the now card's
@@ -978,6 +978,9 @@ const SortableSession = memo(function SortableSession({
   const { submit } = useSubmission({ open: editing });
   const [editName, setEditName] = useState('');
   const [editCapacity, setEditCapacity] = useState('');
+  // The session as it was when the form opened, for the same reason as an
+  // item's `initialFields`.
+  const [initialSession, setInitialSession] = useState(session);
 
   const draggable = isChair && reorderable;
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -1005,6 +1008,7 @@ const SortableSession = memo(function SortableSession({
   const plainName = useMemo(() => plainDisplayText(session.name), [session.name]);
 
   function startEditing() {
+    setInitialSession(session);
     setEditName(session.name);
     setEditCapacity(String(session.capacity));
     setEditing(true);
@@ -1015,7 +1019,14 @@ const SortableSession = memo(function SortableSession({
     const trimmedName = editName.trim();
     const capacity = parseInt(editCapacity, 10);
     if (!trimmedName || !(capacity > 0)) return;
-    submit('session:edit', { id: session.id, name: trimmedName, capacity }, () => setEditing(false));
+    const changes: Omit<SessionEditPayload, 'id'> = {};
+    if (trimmedName !== initialSession.name) changes.name = trimmedName;
+    if (capacity !== initialSession.capacity) changes.capacity = capacity;
+    if (Object.keys(changes).length === 0) {
+      setEditing(false);
+      return;
+    }
+    submit('session:edit', { id: session.id, ...changes }, () => setEditing(false));
   }
 
   const baseClasses = 'border-y border-stone-300 dark:border-stone-600 px-2 py-1.5 bg-stone-100 dark:bg-stone-800';

@@ -428,8 +428,9 @@ export type AgendaReorderPayload = z.infer<typeof AgendaReorderPayloadSchema>;
  * optional; omitted fields leave that attribute unchanged. `duration` is in
  * whole minutes (stored as `AgendaItem.durationMs`); `null`, 0, or a
  * negative value explicitly clears a previously-set duration. Clients omit
- * `duration` when the chair didn't change it, so a completed item's exact
- * realised duration isn't replaced by its rounded display value.
+ * whatever the chair didn't change, so that an edit can't undo what another
+ * chair has changed since the form was opened, or replace a completed item's
+ * exact realised duration by its rounded display value.
  */
 export const AgendaEditPayloadSchema = z.object({
   id: z.string(),

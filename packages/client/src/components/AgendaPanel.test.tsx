@@ -1136,9 +1136,8 @@ describe('AgendaPanel', () => {
 
       fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
-      expect(emit).toHaveBeenCalledWith('agenda:edit', {
+      expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:edit', {
         id: '1',
-        name: 'Topic',
         presenters: [{ handle: 'alice' }, { handle: 'bob' }, { handle: 'charlie' }],
       });
     });
@@ -1176,12 +1175,36 @@ describe('AgendaPanel', () => {
       fireEvent.change(screen.getByLabelText('Agenda item name'), { target: { value: 'Done (renamed)' } });
       fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
-      // …but saving without touching it leaves the exact value alone.
-      expect(emit).toHaveBeenCalledTimes(1);
-      const [event, payload] = emit.mock.calls[0];
-      expect(event).toBe('agenda:edit');
-      expect(payload).toMatchObject({ id: '1', name: 'Done (renamed)' });
-      expect(payload).not.toHaveProperty('duration');
+      // …but saving without touching it leaves the exact value alone, and
+      // the presenters too, which another chair may have changed meanwhile.
+      expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:edit', { id: '1', name: 'Done (renamed)' });
+    });
+
+    it('closes without sending anything when nothing was changed', () => {
+      const emit = renderPastItemForEditing();
+      fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+      expect(emit).not.toHaveBeenCalled();
+      expect(screen.queryByLabelText('Agenda item name')).not.toBeInTheDocument();
+    });
+
+    it('sends only what was changed of a session', () => {
+      const emit = vi.fn();
+      mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };
+      const meeting = makeMeeting({
+        users: { 'github:alice': chairUser },
+        chairIds: ['github:alice'],
+        agenda: [{ kind: 'session', id: 's1', name: 'Morning', capacity: 90 }],
+      });
+      renderAgenda(meeting, chairUser, answeringSocket(emit));
+
+      chooseRowAction('session Morning', 'Edit');
+      fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+      expect(emit).not.toHaveBeenCalled();
+
+      chooseRowAction('session Morning', 'Edit');
+      fireEvent.change(screen.getByLabelText('Session capacity in minutes'), { target: { value: '120' } });
+      fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+      expect(emit).toHaveBeenCalledExactlyOnceWith('session:edit', { id: 's1', capacity: 120 });
     });
 
     it('sends the new whole minutes when the duration is edited', () => {
@@ -1190,7 +1213,7 @@ describe('AgendaPanel', () => {
       fireEvent.change(screen.getByLabelText('Duration in minutes'), { target: { value: '12' } });
       fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
-      expect(emit).toHaveBeenCalledWith('agenda:edit', expect.objectContaining({ id: '1', duration: 12 }));
+      expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:edit', { id: '1', duration: 12 });
     });
 
     it('sends null when the duration field is cleared', () => {
@@ -1199,7 +1222,7 @@ describe('AgendaPanel', () => {
       fireEvent.change(screen.getByLabelText('Duration in minutes'), { target: { value: '' } });
       fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
-      expect(emit).toHaveBeenCalledWith('agenda:edit', expect.objectContaining({ id: '1', duration: null }));
+      expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:edit', { id: '1', duration: null });
     });
   });
 
