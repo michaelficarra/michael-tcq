@@ -1031,7 +1031,7 @@ export interface ClientToServerEvents {
   /** Set (or clear) the agenda epilogue. Same shape as `agenda:setPrologue`. */
   'agenda:setEpilogue': (payload: AgendaSetEpiloguePayload, ack?: Ack) => void;
 
-  /** Add a new session header (chair only). Appended to the end of the agenda. */
+  /** Add a new session header (chair only), at the end of the agenda unless `afterId` says where. */
   'session:add': (payload: SessionAddPayload, ack?: Ack) => void;
 
   /** Edit an existing session header (chair only). */
@@ -1080,9 +1080,9 @@ export interface ClientToServerEvents {
   'queue:support': (payload: QueueSupportPayload) => void;
 
   /**
-   * Reorder a queue entry to a new position. Chair only. When the entry
-   * crosses a type priority boundary, its type changes to match its
-   * neighbours at the new position.
+   * Move a queue entry to a new position, as the type it is dropped as. A
+   * chair can move any entry; a participant can move only their own, and not
+   * ahead of anyone else's (see `queueMoveError`).
    */
   'queue:reorder': (payload: QueueReorderPayload) => void;
 
