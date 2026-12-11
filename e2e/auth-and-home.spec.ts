@@ -457,11 +457,14 @@ function recent(page: Page) {
 test.describe('Live now and Recent meetings', () => {
   test('are hidden for a user with no associated meetings', async ({ page }) => {
     await waitForHomePage(page);
-    // Switch to a fresh login that has never appeared in any meeting on this
-    // server, so the caller's UserKey is not in any `meeting.users` map and
-    // not in any `meeting.participantIds`. Neither list renders in that
-    // state.
-    await switchUser(page, 'mymeetings-fresh-noone');
+    // The lists are empty from the moment the user changes, so wait for the
+    // server to say what is in them.
+    const answered = page.waitForResponse(async (response) => {
+      if (!response.url().endsWith('/api/my-meetings')) return false;
+      return (await response.json()).length === 0;
+    });
+    await switchUser(page, freshUsername());
+    await answered;
     await expect(page.getByRole('heading', { name: 'Live now' })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Recent' })).toHaveCount(0);
   });
