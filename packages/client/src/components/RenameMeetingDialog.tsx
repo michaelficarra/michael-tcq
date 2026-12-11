@@ -10,6 +10,7 @@ import { MAX_MEETING_TITLE_LENGTH } from '@tcq/shared';
 import { dialogAutoFocus } from '../hooks/useNativeDialog.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { Dialog } from './Dialog.js';
+import { DialogHeader } from './DialogHeader.js';
 import { DialogError } from './DialogError.js';
 
 interface RenameMeetingDialogProps {
@@ -45,17 +46,7 @@ export function RenameMeetingDialog({ open, meetingId, currentTitle, onClose }: 
           submit('meeting:setTitle', { title: draft.trim() }, onClose);
         }}
       >
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold text-stone-800 dark:text-stone-200">Rename meeting</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100 cursor-pointer text-lg"
-            aria-label="Close"
-          >
-            ✕
-          </button>
-        </div>
+        <DialogHeader title="Rename meeting" onClose={onClose} focusTitle={false} className="mb-3" />
         <label htmlFor={inputId} className="block text-xs font-medium text-stone-600 dark:text-stone-400 mb-1">
           Meeting title
         </label>

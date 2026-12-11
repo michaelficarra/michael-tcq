@@ -28,10 +28,10 @@ import {
   MAX_POLL_TOPIC_LENGTH,
 } from '@tcq/shared';
 import type { PollRequest, User } from '@tcq/shared';
-import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
 import { usePopover } from '../hooks/usePopover.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { DialogError } from './DialogError.js';
+import { DialogHeader } from './DialogHeader.js';
 import { EMOJI_PICKER_HEIGHT, EmojiPicker } from './EmojiPicker.js';
 import { UserBadge } from './UserBadge.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
@@ -305,21 +305,8 @@ export function PollSetup({
     <form onSubmit={handleSubmit} className="p-6">
       {/* Header: title + close (✕). Cancel lives here, not in the footer,
           so the footer's rightmost button is always the "continue" action.
-          Focus starts on the title, which a stray Enter can't press, as
-          it would the ✕ (see dialogTitleFocus). */}
-      <div className="flex items-start justify-between gap-4 mb-3">
-        <h3 {...dialogTitleFocus} className="text-lg font-semibold text-stone-800 outline-none dark:text-stone-200">
-          {heading}
-        </h3>
-        <button
-          type="button"
-          onClick={onCancel}
-          aria-label="Close"
-          className="text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100 cursor-pointer text-lg leading-none -mr-1 -mt-0.5"
-        >
-          ✕
-        </button>
-      </div>
+          Focus starts on the title. */}
+      <DialogHeader title={heading} onClose={onCancel} />
       {notice && (
         <div
           role="status"

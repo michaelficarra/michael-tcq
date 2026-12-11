@@ -7,6 +7,7 @@
 import { Fragment, type ReactNode } from 'react';
 import { dialogAutoFocus } from '../hooks/useNativeDialog.js';
 import { Dialog } from './Dialog.js';
+import { DialogHeader } from './DialogHeader.js';
 import { CopyButton } from './CopyButton.js';
 import { QrCode } from './QrCode.js';
 import { meetingUrl } from '../lib/meetingLink.js';
@@ -40,19 +41,16 @@ export function ShareMeetingDialog({ open, meetingId, title, onClose }: ShareMee
 
   return (
     <Dialog open={open} onClose={onClose} label="Invite people" size="2xl">
-      <div className="flex items-start justify-between gap-4 mb-4">
-        <h2 className="text-lg font-semibold text-stone-800 dark:text-stone-200">
-          Invite people <span className="text-sm font-normal text-stone-500 dark:text-stone-400">to {title}</span>
-        </h2>
-        <button
-          type="button"
-          onClick={onClose}
-          className="text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100 cursor-pointer text-lg"
-          aria-label="Close"
-        >
-          ✕
-        </button>
-      </div>
+      <DialogHeader
+        title={
+          <>
+            Invite people <span className="text-sm font-normal text-stone-500 dark:text-stone-400">to {title}</span>
+          </>
+        }
+        onClose={onClose}
+        focusTitle={false}
+        className="mb-3"
+      />
 
       <div className="flex gap-2">
         <input
