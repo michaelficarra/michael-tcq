@@ -25,7 +25,9 @@ beforeEach(() => {
     vi.fn(async (url: string) =>
       url === '/api/my-meetings'
         ? { ok: true, json: () => Promise.resolve(mine) }
-        : { ok: known.has(url.replace('/api/meetings/', '')) },
+        : known.has(url.replace('/api/meetings/', ''))
+          ? { ok: true, status: 200 }
+          : { ok: false, status: 404 },
     ),
   );
 });

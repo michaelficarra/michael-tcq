@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { MEETING_NOT_FOUND_ERROR } from '@tcq/shared';
 import { useToast } from '../contexts/ToastContext.js';
 import { inputValidation, textField } from '../lib/inputStyles.js';
 import { meetingIdFromInput } from '../lib/meetingLink.js';
@@ -23,9 +24,10 @@ export function JoinMeetingForm({ initialInput = '' }: JoinMeetingFormProps) {
     if (!meetingId) return;
 
     // Check the meeting exists before navigating
-    const res = await fetch(`/api/meetings/${encodeURIComponent(meetingId)}`);
-    if (!res.ok) {
-      showToast({ message: 'Meeting not found' });
+    const res = await fetch(`/api/meetings/${encodeURIComponent(meetingId)}`).catch(() => null);
+    if (!res?.ok) {
+      // Anything but a 404 says nothing about whether the meeting exists.
+      showToast({ message: res?.status === 404 ? MEETING_NOT_FOUND_ERROR : 'Failed to look up the meeting' });
       return;
     }
 

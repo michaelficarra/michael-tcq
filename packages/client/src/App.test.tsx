@@ -362,7 +362,7 @@ describe('HomePage', () => {
       expect(screen.getByLabelText('Meeting link or ID')).toBeInTheDocument();
     });
 
-    queueResponse('/api/meetings/no-such-meeting', { ok: false });
+    queueResponse('/api/meetings/no-such-meeting', { ok: false, status: 404 });
 
     fireEvent.change(screen.getByLabelText('Meeting link or ID'), {
       target: { value: 'no-such-meeting' },
