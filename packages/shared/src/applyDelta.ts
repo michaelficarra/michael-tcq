@@ -17,7 +17,7 @@ import type { AgendaEntry, MeetingState, PollRequest, QueueEntry, User, UserKey 
 export type MeetingDeltaAction = { [E in DeltaEventName]: { type: E; delta: MeetingDeltas[E] } }[DeltaEventName];
 
 /** Whether 2 records of a user say the same. Every field of a user is a primitive. */
-function isSameUserRecord(a: User, b: User): boolean {
+export function isSameUserRecord(a: User, b: User): boolean {
   const fields = Object.keys({ ...a, ...b }) as (keyof User)[];
   return fields.every((field) => a[field] === b[field]);
 }
@@ -73,6 +73,11 @@ function withPollRequests(meeting: MeetingState, requests: PollRequest[]): Meeti
  * and its users.
  */
 const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingDeltas[E]) => MeetingState } = {
+  'participant:joined'(meeting, delta) {
+    if (meeting.participantIds.includes(delta.userId)) return meeting;
+    return { ...meeting, participantIds: [...meeting.participantIds, delta.userId] };
+  },
+
   'chairs:updated'(meeting, delta) {
     return {
       ...meeting,

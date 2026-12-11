@@ -13,7 +13,6 @@ import type {
   LogEntry,
   MeetingState,
   MeetingTitleSetDelta,
-  PollReactedDelta,
   QueueEditedDelta,
   QueueEntryType,
   QueueReorderedDelta,
@@ -23,7 +22,6 @@ import type {
   User,
 } from '@tcq/shared';
 import {
-  applyDelta,
   isAgendaItem,
   MS_PER_MINUTE,
   userKey,
@@ -428,6 +426,47 @@ describe('Socket.IO integration', () => {
     client.emit('join', meetingId);
     await statePromise;
     return client;
+  }
+
+  /**
+   * Helper: a page that has a meeting open, as the app would. Anything else
+   * has to be listening before the page joins to hear of its first `state`.
+   */
+  async function joinWithSurrogate(meetingId: string, as?: User) {
+    const socket = makeClient(undefined, as);
+    await new Promise<void>((r) => socket.on('connect', r));
+    const surrogate = createClientSurrogate(socket);
+    socket.emit('join', meetingId);
+    await surrogate.waitForVersion(0);
+    return { socket, surrogate };
+  }
+
+  /**
+   * Helper: a meeting's state without what its clients may be behind on.
+   * `lastAdvancementBy` is cleared on the server after each advance, and the
+   * others are kept for admins and for expiring old meetings, and change
+   * without clients being told.
+   */
+  function normalise(state: MeetingState | null | undefined) {
+    if (!state) return state;
+    const {
+      lastAdvancementBy: _by,
+      lastConnectionTime: _connected,
+      lastActivityTime: _active,
+      maxConcurrent: _concurrent,
+      ...operational
+    } = state.operational;
+    return { ...state, operational };
+  }
+
+  /**
+   * Helper: say that the chairs of `meeting` have opened it before. Their
+   * joining it is then no change to it, so a test's own first change is
+   * version 1.
+   */
+  function openedBefore(meeting: MeetingState): MeetingState {
+    meeting.participantIds.push(...meeting.chairIds);
+    return meeting;
   }
 
   /**
@@ -2228,7 +2267,7 @@ describe('Socket.IO integration', () => {
       return { meeting, entry };
     }
 
-    it("adds a +1 and broadcasts it with the supporter's user record", async () => {
+    it('adds a +1 and broadcasts it', async () => {
       const { meeting, entry } = meetingWithEomEntry();
       const client = await joinMeeting(meeting.id);
 
@@ -2237,11 +2276,10 @@ describe('Socket.IO integration', () => {
       const delta = await deltaPromise;
 
       expect(delta).toMatchObject({ id: entry.id, supporters: [userKey(TEST_USER)] });
-      expect(delta.users).toHaveProperty(userKey(TEST_USER));
       expect(ctx.meetingManager.get(meeting.id)!.queue.entries[entry.id].supporters).toEqual([userKey(TEST_USER)]);
     });
 
-    it('withdraws a +1, broadcasting the emptied list without user records', async () => {
+    it('withdraws a +1, broadcasting the emptied list', async () => {
       const { meeting, entry } = meetingWithEomEntry();
       ctx.meetingManager.setQueueEntrySupport(meeting.id, entry.id, TEST_USER, true);
       const client = await joinMeeting(meeting.id);
@@ -3435,19 +3473,6 @@ describe('Socket.IO integration', () => {
       expect(state.poll!.reactions).toHaveLength(1);
       expect(state.poll!.reactions[0].optionId).toBe(optionId);
       expect(state.users[state.poll!.reactions[0].userId].handle).toBe('testuser');
-    });
-
-    it('introduces whoever reacted to the pages of those who joined before them', async () => {
-      const meeting = ctx.meetingManager.create([TEST_USER]);
-      ctx.meetingManager.startPoll(meeting.id, samplePollOptions, userKey(TEST_USER), undefined, true);
-      const client = await joinMeeting(meeting.id);
-      // Joining isn't broadcast, so this is what an earlier arrival's page has.
-      const earlier: MeetingState = { ...structuredClone(ctx.meetingManager.get(meeting.id)!), users: {} };
-
-      const reacted = waitForEvent<PollReactedDelta>(client, 'poll:reacted');
-      client.emit('poll:react', { optionId: meeting.poll!.options[0].id, reacted: true });
-      const { users, poll } = applyDelta(earlier, { type: 'poll:reacted', delta: await reacted });
-      expect(users[poll!.reactions[0].userId]).toMatchObject({ name: TEST_USER.name });
     });
 
     it('withdraws a reaction, and tells nobody of a repeated one', async () => {
@@ -5254,26 +5279,8 @@ describe('Socket.IO integration', () => {
   describe('delta gap detection and resync', () => {
     const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
 
-    /**
-     * Attach a surrogate *before* the join handshake so the bootstrap
-     * `state` event fires the surrogate's listener (the regular
-     * `joinMeeting` consumes the state event itself, so listeners
-     * attached after the await never see the bootstrap).
-     */
-    async function joinWithSurrogate(meetingId: string) {
-      const socket = makeClient();
-      await new Promise<void>((r) => socket.on('connect', r));
-      const surrogate = createClientSurrogate(socket);
-      socket.emit('join', meetingId);
-      // Bootstrap `state` carries the meeting's current `operational.version`
-      // (which is `0` for a freshly-created meeting), so waiting for >= 0
-      // resolves on the first state event regardless of timing.
-      await surrogate.waitForVersion(0);
-      return { socket, surrogate };
-    }
-
     it('detects a missing delta and recovers via state:resync', async () => {
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
       const driver = await joinMeeting(meeting.id);
       const { socket: observer, surrogate } = await joinWithSurrogate(meeting.id);
 
@@ -5311,7 +5318,7 @@ describe('Socket.IO integration', () => {
       const { resetSocketCounters, getSocketCounters } = await import('./socketCounters.js');
       resetSocketCounters();
 
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
       const driver = await joinMeeting(meeting.id);
       const { socket: observer, surrogate } = await joinWithSurrogate(meeting.id);
 
@@ -5329,7 +5336,7 @@ describe('Socket.IO integration', () => {
     });
 
     it('resync converges even after multiple consecutive dropped deltas', async () => {
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
       const driver = await joinMeeting(meeting.id);
       const { socket: observer, surrogate } = await joinWithSurrogate(meeting.id);
 
@@ -5353,7 +5360,7 @@ describe('Socket.IO integration', () => {
     });
 
     it('reconnect re-emits state and re-seeds the surrogate', async () => {
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
       const driver = await joinMeeting(meeting.id);
       // Apply a mutation before the observer joins, so the post-join
       // state is non-trivially different from the initial empty meeting.
@@ -5408,23 +5415,6 @@ describe('Socket.IO integration', () => {
     const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
 
     /**
-     * Strip the fields that are intentionally divergent. The server's
-     * `emitDelta` clears `operational.lastAdvancementBy` after emitting
-     * each `speaker:advanced` / `agenda:advanced` (it's a one-shot
-     * attribution signal), but the client surrogate keeps it on local
-     * state until the next advance overwrites it. This is acceptable
-     * production behaviour — the client uses the field for transient
-     * cooldown UI — but it's not part of the equivalence we're
-     * asserting. `emitDelta` also stamps `operational.lastActivityTime`,
-     * retention bookkeeping that deltas don't carry.
-     */
-    function normalise(state: import('@tcq/shared').MeetingState | null) {
-      if (!state) return state;
-      const { lastAdvancementBy: _ignored, lastActivityTime: _a, ...operationalRest } = state.operational;
-      return { ...state, operational: operationalRest };
-    }
-
-    /**
      * Each step of the sequence: emit a client-to-server action via the
      * driver, wait for the surrogate to see the resulting delta, and
      * assert byte-equivalence with the server's state.
@@ -5449,7 +5439,7 @@ describe('Socket.IO integration', () => {
 
     it('surrogate state matches server state through the +1 lifecycle of an EOM entry', async () => {
       const author = githubUser({ id: 2, login: 'author', name: 'Author', organisation: '' });
-      const meeting = createRunningMeeting([owner]);
+      const meeting = openedBefore(createRunningMeeting([owner]));
       const entry = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Support (EOM)', author)!;
       const driver = await joinMeeting(meeting.id);
       const observerSocket = makeClient();
@@ -5484,10 +5474,66 @@ describe('Socket.IO integration', () => {
       expect(surrogate.state!.queue.entries[entry.id].supporters).toEqual([userKey(owner)]);
     });
 
+    // The people in a meeting are offered as presenters and chairs, and named
+    // in the exported log, so each page has to know of those who came later.
+    describe('people who join after the page was opened', () => {
+      const late = githubUser({ id: 2, login: 'late', name: 'Late Joiner', organisation: '' });
+
+      it('are known to it', async () => {
+        const meeting = openedBefore(ctx.meetingManager.create([owner]));
+        const { surrogate } = await joinWithSurrogate(meeting.id);
+        const joiner = await joinWithSurrogate(meeting.id, late);
+
+        await vi.waitFor(() => expect(surrogate.state!.participantIds).toEqual([userKey(owner), userKey(late)]));
+        expect(surrogate.state!.users[userKey(late)].name).toBe('Late Joiner');
+        for (const page of [surrogate, joiner.surrogate]) {
+          expect(normalise(page.state)).toEqual(normalise(ctx.meetingManager.get(meeting.id)!));
+          expect(page.resyncRequestCount).toBe(0);
+        }
+      });
+
+      it('are known by the name they have now, if they were in the meeting before', async () => {
+        const meeting = ctx.meetingManager.create([owner, late]);
+        const { surrogate } = await joinWithSurrogate(meeting.id);
+        const first = await joinWithSurrogate(meeting.id, late);
+        first.socket.disconnect();
+
+        await joinWithSurrogate(meeting.id, { ...late, name: 'New Name' });
+        await vi.waitFor(() => expect(surrogate.state!.users[userKey(late)].name).toBe('New Name'));
+        expect(surrogate.state!.participantIds).toEqual([userKey(owner), userKey(late)]);
+        expect(normalise(surrogate.state)).toEqual(normalise(ctx.meetingManager.get(meeting.id)!));
+      });
+
+      it('are not announced again for each tab they open', async () => {
+        const meeting = openedBefore(ctx.meetingManager.create([owner]));
+        const { surrogate } = await joinWithSurrogate(meeting.id);
+        await joinWithSurrogate(meeting.id, late);
+        const { version } = ctx.meetingManager.get(meeting.id)!.operational;
+        await surrogate.waitForVersion(version);
+
+        await joinWithSurrogate(meeting.id, late);
+        expect(ctx.meetingManager.get(meeting.id)!.operational.version).toBe(version);
+      });
+    });
+
+    // A poll that was started by approving a request, for example, is in the
+    // name of whoever asked for it.
+    it('a profile that no page has been sent goes out with the next change, whatever that is', async () => {
+      const someone = githubUser({ id: 3, login: 'someone', name: 'Someone', organisation: '' });
+      const meeting = openedBefore(createRunningMeeting([owner]));
+      const { socket, surrogate } = await joinWithSurrogate(meeting.id);
+      const request = ctx.meetingManager.requestPoll(meeting.id, samplePollOptions, someone, undefined, false)!;
+
+      await runStep('poll:started (approving a request)', socket, surrogate, meeting.id, () => {
+        socket.emit('poll:approveRequest', { id: request.id });
+      });
+      expect(surrogate.state!.users[userKey(someone)].name).toBe('Someone');
+    });
+
     // Kept apart from the sequence below, which already sends close to the
     // per-user event rate limit's worth of events from its one driver.
     it('surrogate state matches server state through positioned agenda adds', async () => {
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
       const first = ctx.meetingManager.addAgendaItem(meeting.id, 'First', [])!;
       ctx.meetingManager.addAgendaItem(meeting.id, 'Second', []);
       const driver = await joinMeeting(meeting.id);
@@ -5507,7 +5553,7 @@ describe('Socket.IO integration', () => {
     });
 
     it('surrogate state matches server state byte-for-byte after every mutation type', async () => {
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
       const driver = await joinMeeting(meeting.id);
       const observerSocket = makeClient();
       await new Promise<void>((r) => observerSocket.on('connect', r));
@@ -5780,41 +5826,8 @@ describe('Socket.IO integration', () => {
   describe('multi-client convergence', () => {
     const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
 
-    /**
-     * Same `joinWithSurrogate` shape as the gap-detection block, but
-     * inlined here to keep the two test suites independent.
-     */
-    async function joinWithSurrogate(meetingId: string) {
-      const socket = makeClient();
-      await new Promise<void>((r) => socket.on('connect', r));
-      const surrogate = createClientSurrogate(socket);
-      socket.emit('join', meetingId);
-      await surrogate.waitForVersion(0);
-      return { socket, surrogate };
-    }
-
-    /**
-     * Strip operational fields that legitimately diverge between
-     * server and clients: `lastAdvancementBy` is a one-shot signal
-     * cleared on the server after each advance, and
-     * `lastConnectionTime` / `lastActivityTime` / `maxConcurrent` are
-     * retention and admin-dashboard bookkeeping the server updates
-     * without propagating via deltas.
-     */
-    function normalise(state: import('@tcq/shared').MeetingState | null | undefined) {
-      if (!state) return state;
-      const {
-        lastAdvancementBy: _ignored,
-        lastConnectionTime: _t,
-        lastActivityTime: _a,
-        maxConcurrent: _m,
-        ...operationalRest
-      } = state.operational;
-      return { ...state, operational: operationalRest };
-    }
-
     it('three surrogates converge after a sequence of mutations', async () => {
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
       const driver = await joinMeeting(meeting.id);
       const a = await joinWithSurrogate(meeting.id);
       const b = await joinWithSurrogate(meeting.id);
@@ -5843,7 +5856,7 @@ describe('Socket.IO integration', () => {
     });
 
     it('a delta dropped on one socket does not affect convergence on others', async () => {
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
       const driver = await joinMeeting(meeting.id);
       const a = await joinWithSurrogate(meeting.id);
       const b = await joinWithSurrogate(meeting.id);
@@ -5877,7 +5890,7 @@ describe('Socket.IO integration', () => {
     });
 
     it('surrogates that join late see post-mutation state via bootstrap', async () => {
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
       const driver = await joinMeeting(meeting.id);
 
       // Apply some mutations before the late observer joins.
@@ -5925,31 +5938,8 @@ describe('Socket.IO integration', () => {
   describe('out-of-order delivery', () => {
     const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
 
-    /** Same join-with-surrogate shape as the convergence block above. */
-    async function joinWithSurrogate(meetingId: string) {
-      const socket = makeClient();
-      await new Promise<void>((r) => socket.on('connect', r));
-      const surrogate = createClientSurrogate(socket);
-      socket.emit('join', meetingId);
-      await surrogate.waitForVersion(0);
-      return { socket, surrogate };
-    }
-
-    /** Strip server-only operational fields, same as the convergence block. */
-    function normalise(state: import('@tcq/shared').MeetingState | null | undefined) {
-      if (!state) return state;
-      const {
-        lastAdvancementBy: _ignored,
-        lastConnectionTime: _t,
-        lastActivityTime: _a,
-        maxConcurrent: _m,
-        ...operationalRest
-      } = state.operational;
-      return { ...state, operational: operationalRest };
-    }
-
     it('stale agenda:reorder applied after newer one — converges via resync', async () => {
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
       const driver = await joinMeeting(meeting.id);
       const a = await joinWithSurrogate(meeting.id);
 
@@ -5980,7 +5970,7 @@ describe('Socket.IO integration', () => {
     });
 
     it('stale queue:reorder applied after newer one — converges via resync', async () => {
-      const meeting = createRunningMeeting([owner]);
+      const meeting = openedBefore(createRunningMeeting([owner]));
       const driver = await joinMeeting(meeting.id);
       const a = await joinWithSurrogate(meeting.id);
 
@@ -6003,7 +5993,7 @@ describe('Socket.IO integration', () => {
     });
 
     it('stale chairs:updated applied after newer one — converges via resync', async () => {
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
       const driver = await joinMeeting(meeting.id);
       const a = await joinWithSurrogate(meeting.id);
 
@@ -6023,7 +6013,7 @@ describe('Socket.IO integration', () => {
     });
 
     it('queue:next arrives before its prerequisite queue:add — converges via resync', async () => {
-      const meeting = createRunningMeeting([owner]);
+      const meeting = openedBefore(createRunningMeeting([owner]));
       const driver = await joinMeeting(meeting.id);
       const a = await joinWithSurrogate(meeting.id);
 
@@ -6046,7 +6036,7 @@ describe('Socket.IO integration', () => {
     });
 
     it('after a reorder-induced resync, subsequent in-order deltas apply normally', async () => {
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
       const driver = await joinMeeting(meeting.id);
       const a = await joinWithSurrogate(meeting.id);
 
@@ -6072,7 +6062,7 @@ describe('Socket.IO integration', () => {
     });
 
     it('reorder around a precondition-protected event — converges via resync', async () => {
-      const meeting = createRunningMeeting([owner]);
+      const meeting = openedBefore(createRunningMeeting([owner]));
       const driver = await joinMeeting(meeting.id);
       const a = await joinWithSurrogate(meeting.id);
 
@@ -6100,7 +6090,7 @@ describe('Socket.IO integration', () => {
     });
 
     it('three surrogates with divergent reorderings all converge to server state', async () => {
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
       const driver = await joinMeeting(meeting.id);
       const a = await joinWithSurrogate(meeting.id);
       const b = await joinWithSurrogate(meeting.id);
@@ -6143,7 +6133,7 @@ describe('Socket.IO integration', () => {
     });
 
     it('mixed-type reorder (agenda:add and meeting:nextAgendaItem) — converges via resync', async () => {
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
       const driver = await joinMeeting(meeting.id);
       // Create an initial agenda item the meeting can advance into.
       driver.emit('agenda:add', { name: 'I1', presenters: [{ handle: 'testuser' }] });
@@ -6211,49 +6201,15 @@ describe('Socket.IO integration', () => {
       expect('isPremium' in state.users[userKey(otherChair)]).toBe(false);
     });
 
-    it('stamps isPremium on delta-piggybacked user records too', async () => {
-      // Make the joining client premium; when they add a queue entry, the
-      // resulting queue:added delta piggybacks their User record — which
-      // should also carry the isPremium flag.
+    it('stamps the records that a delta carries', async () => {
       await ctx.appSettings.addPremiumUsername('testuser');
-      const meeting = ctx.meetingManager.create([TEST_USER]);
-      // Advance to an agenda item so the queue is open for entries.
-      const item: AgendaItem = { kind: 'item', id: 'a1', name: 'Item 1', presenterIds: [] };
-      const mgr = ctx.meetingManager.get(meeting.id)!;
-      mgr.agenda.push(item);
-      mgr.current.agendaItemId = item.id;
-
-      const client = await joinMeeting(meeting.id);
-      const deltaPromise = waitForEvent<{ users?: Record<string, User> }>(client, 'queue:added');
-      client.emit('queue:add', { type: 'topic', topic: 'Hello' });
-      const delta = await deltaPromise;
-      const piggybacked = delta.users?.[userKey(TEST_USER)];
-      expect(piggybacked?.isPremium).toBe(true);
-    });
-
-    it('stamps the chair’s record, which advancing the meeting sends again', async () => {
-      await ctx.appSettings.addPremiumUsername('testuser');
-      const meeting = ctx.meetingManager.create([TEST_USER]);
-      ctx.meetingManager.addAgendaItem(meeting.id, 'Item 1', [TEST_USER]);
-      const client = await joinMeeting(meeting.id);
-      type Delta = { users?: Record<string, User> };
-      const chairIn = (delta: Delta) => delta.users?.[userKey(TEST_USER)];
-
-      const agendaAdvanced = waitForEvent<Delta>(client, 'agenda:advanced');
-      client.emit('meeting:nextAgendaItem', { currentAgendaItemId: null }, () => {});
-      expect(chairIn(await agendaAdvanced)).toMatchObject({ isPremium: true });
-
-      const speakerAdvanced = waitForEvent<Delta>(client, 'speaker:advanced');
-      client.emit('queue:next', { currentSpeakerEntryId: meeting.current.speaker?.id ?? null }, () => {});
-      expect(chairIn(await speakerAdvanced)).toMatchObject({ isPremium: true });
-
-      // Past the last item, the meeting is concluded, and a new item resumes it.
-      const concluded = waitForEvent<Delta>(client, 'agenda:advanced');
-      client.emit('meeting:nextAgendaItem', { currentAgendaItemId: meeting.current.agendaItemId! }, () => {});
-      await concluded;
-      const added = waitForEvent<Delta>(client, 'agenda:added');
-      client.emit('agenda:add', { name: 'Item 2', presenters: [] });
-      expect(chairIn(await added)).toMatchObject({ isPremium: true });
+      const meeting = ctx.meetingManager.create([
+        githubUser({ id: 2, login: 'other', name: 'Other', organisation: '' }),
+      ]);
+      const { surrogate } = await joinWithSurrogate(meeting.id, meeting.users[meeting.chairIds[0]]);
+      await joinMeeting(meeting.id);
+      await vi.waitFor(() => expect(surrogate.state!.users[userKey(TEST_USER)]).toMatchObject({ isPremium: true }));
+      expect(surrogate.state!.users[meeting.chairIds[0]]).not.toHaveProperty('isPremium');
     });
 
     it('broadcastPremiumChange re-emits state to rooms where the affected user is present', async () => {
@@ -6301,29 +6257,8 @@ describe('Socket.IO integration', () => {
   describe('delay and partition', () => {
     const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
 
-    async function joinWithSurrogate(meetingId: string) {
-      const socket = makeClient();
-      await new Promise<void>((r) => socket.on('connect', r));
-      const surrogate = createClientSurrogate(socket);
-      socket.emit('join', meetingId);
-      await surrogate.waitForVersion(0);
-      return { socket, surrogate };
-    }
-
-    function normalise(state: import('@tcq/shared').MeetingState | null | undefined) {
-      if (!state) return state;
-      const {
-        lastAdvancementBy: _ignored,
-        lastConnectionTime: _t,
-        lastActivityTime: _a,
-        maxConcurrent: _m,
-        ...operationalRest
-      } = state.operational;
-      return { ...state, operational: operationalRest };
-    }
-
     it('a single delayed delta eventually applies and produces no resync', async () => {
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
       const driver = await joinMeeting(meeting.id);
       const a = await joinWithSurrogate(meeting.id);
 
@@ -6346,7 +6281,7 @@ describe('Socket.IO integration', () => {
     });
 
     it('a delayed delta followed by a fresh one triggers gap detection on the fresh one', async () => {
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
       const driver = await joinMeeting(meeting.id);
       const a = await joinWithSurrogate(meeting.id);
 
@@ -6377,7 +6312,7 @@ describe('Socket.IO integration', () => {
     });
 
     it('partition flushes a buffered burst in arrival order without resyncing', async () => {
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
       const driver = await joinMeeting(meeting.id);
       const a = await joinWithSurrogate(meeting.id);
 
@@ -6410,7 +6345,7 @@ describe('Socket.IO integration', () => {
     });
 
     it('a stale delayed delta arriving after a resync is discarded as a late duplicate', async () => {
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
       const driver = await joinMeeting(meeting.id);
       const a = await joinWithSurrogate(meeting.id);
 
@@ -6467,27 +6402,6 @@ describe('Socket.IO integration', () => {
   describe('concurrent emits', () => {
     const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
 
-    async function joinWithSurrogate(meetingId: string) {
-      const socket = makeClient();
-      await new Promise<void>((r) => socket.on('connect', r));
-      const surrogate = createClientSurrogate(socket);
-      socket.emit('join', meetingId);
-      await surrogate.waitForVersion(0);
-      return { socket, surrogate };
-    }
-
-    function normalise(state: import('@tcq/shared').MeetingState | null | undefined) {
-      if (!state) return state;
-      const {
-        lastAdvancementBy: _ignored,
-        lastConnectionTime: _t,
-        lastActivityTime: _a,
-        maxConcurrent: _m,
-        ...operationalRest
-      } = state.operational;
-      return { ...state, operational: operationalRest };
-    }
-
     /** Convenience: emit with an ack and resolve with the response. */
     function emitWithAck(
       socket: TypedClientSocket,
@@ -6507,7 +6421,7 @@ describe('Socket.IO integration', () => {
     }
 
     it('two concurrent queue:next emits — exactly one wins via the precondition guard', async () => {
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
       ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'First', owner);
       ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Second', owner);
 
@@ -6537,7 +6451,7 @@ describe('Socket.IO integration', () => {
     });
 
     it('two concurrent meeting:nextAgendaItem emits — exactly one wins via the precondition guard', async () => {
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
       ctx.meetingManager.addAgendaItem(meeting.id, 'I1', [owner]);
       ctx.meetingManager.addAgendaItem(meeting.id, 'I2', [owner]);
 
@@ -6560,7 +6474,7 @@ describe('Socket.IO integration', () => {
     });
 
     it('two concurrent agenda:reorder emits on different items — both succeed and observers converge', async () => {
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
       ctx.meetingManager.addAgendaItem(meeting.id, 'A', [owner]);
       ctx.meetingManager.addAgendaItem(meeting.id, 'B', [owner]);
       ctx.meetingManager.addAgendaItem(meeting.id, 'C', [owner]);
@@ -6589,7 +6503,7 @@ describe('Socket.IO integration', () => {
     });
 
     it('two concurrent queue:add emits — both entries land and observers converge', async () => {
-      const meeting = createRunningMeeting([owner]);
+      const meeting = openedBefore(createRunningMeeting([owner]));
       const a = await joinMeeting(meeting.id);
       const b = await joinMeeting(meeting.id);
       const observer = await joinWithSurrogate(meeting.id);
@@ -6625,7 +6539,7 @@ describe('Socket.IO integration', () => {
     }
 
     it('concurrent queue:add and queue:next — final state is internally consistent', async () => {
-      const meeting = createRunningMeeting([owner]);
+      const meeting = openedBefore(createRunningMeeting([owner]));
       const driver = await joinMeeting(meeting.id);
       // Seed via real emit so the user record on `meeting.users` matches
       // what the session-driven mutations below will produce.
@@ -6664,7 +6578,7 @@ describe('Socket.IO integration', () => {
     });
 
     it('concurrent queue:next and queue:edit on a non-head entry — both succeed, no lost edit', async () => {
-      const meeting = createRunningMeeting([owner]);
+      const meeting = openedBefore(createRunningMeeting([owner]));
       const driver = await joinMeeting(meeting.id);
       await seedQueue(driver, meeting.id, ['head', 'second']);
       const seedQueueIds = ctx.meetingManager.get(meeting.id)!.queue.orderedIds;
@@ -6704,7 +6618,7 @@ describe('Socket.IO integration', () => {
     });
 
     it('storm: ten concurrent queue:add emits — all land, version sequence is contiguous', async () => {
-      const meeting = createRunningMeeting([owner]);
+      const meeting = openedBefore(createRunningMeeting([owner]));
       const observer = await joinWithSurrogate(meeting.id);
 
       // Ten distinct sockets, each firing a queue:add at the same
@@ -6760,7 +6674,7 @@ describe('Socket.IO integration', () => {
   describe('at-least-once emit semantics', () => {
     it('two queue:add emits on the same socket create two distinct entries', async () => {
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
-      const meeting = createRunningMeeting([owner]);
+      const meeting = openedBefore(createRunningMeeting([owner]));
       const driver = await joinMeeting(meeting.id);
 
       // Same socket, same payload, fired back-to-back without any

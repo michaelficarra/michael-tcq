@@ -23,6 +23,7 @@ import {
   MAX_EOM_SUPPORTERS,
   countSupporters,
   isAgendaItem,
+  isSameUserRecord,
   introductionTopic,
   currentAgendaItem,
   nextAgendaItem,
@@ -45,6 +46,12 @@ import type { LogEntryInput } from './logEntries.js';
 import { agendaItemFinished, agendaItemStarted, endLastTurn, pollRan, topicDiscussed } from './logEntries.js';
 
 /**
+ * Whose records in each meeting are new, or have changed, since its clients
+ * were last sent it or a change to it. The next one to be sent carries them.
+ */
+const unsentUsers = new WeakMap<MeetingState, Set<UserKey>>();
+
+/**
  * Register a user in a meeting's users map, returning their canonical key.
  * Always updates the stored user so name/organisation changes are picked up.
  * Also records the user in the server-wide known-users cache — this is the
@@ -56,9 +63,25 @@ import { agendaItemFinished, agendaItemStarted, endLastTurn, pollRan, topicDiscu
  */
 export function ensureUser(meeting: MeetingState, user: User): UserKey {
   const key = userKey(user);
+  const known = meeting.users[key];
   meeting.users[key] = toPlainUser(user);
+  if (!known || !isSameUserRecord(known, meeting.users[key])) {
+    unsentUsers.set(meeting, (unsentUsers.get(meeting) ?? new Set()).add(key));
+  }
   recordUser(user);
   return key;
+}
+
+/** Whether `meeting` has user records that its clients haven't been sent. */
+export function hasUnsentUsers(meeting: MeetingState): boolean {
+  return unsentUsers.has(meeting);
+}
+
+/** The user records of `meeting` that its clients haven't been sent, which the caller is about to send. */
+export function takeUnsentUsers(meeting: MeetingState): User[] {
+  const keys = unsentUsers.get(meeting) ?? [];
+  unsentUsers.delete(meeting);
+  return Array.from(keys, (key) => meeting.users[key]);
 }
 
 /**

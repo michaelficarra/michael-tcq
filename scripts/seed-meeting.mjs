@@ -672,7 +672,8 @@ for (const event of DELTA_EVENTS) {
     if (meetingState) {
       meetingState = applyDelta(meetingState, { type: event, delta });
     }
-    step();
+    // The authors of the queue's entries join too, but nothing waits for that.
+    if (event !== 'participant:joined') step();
   });
 }
 

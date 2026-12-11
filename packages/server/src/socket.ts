@@ -52,7 +52,7 @@ import {
   QUEUE_CHANGED_REASON,
 } from '@tcq/shared';
 import type { MeetingManager } from './meetings.js';
-import { ensureUser, MEETING_FULL_MESSAGE } from './meetings.js';
+import { ensureUser, hasUnsentUsers, MEETING_FULL_MESSAGE, takeUnsentUsers } from './meetings.js';
 import { resolveOneSelection, resolveSelections, resolveUserRef } from './resolveUser.js';
 import type { AppSettingsManager } from './appSettingsManager.js';
 import { info, warning, error as logError, serialiseError, formatLatency } from './logger.js';
@@ -220,14 +220,10 @@ function emitSpeakerChange(
   actorId: UserKey,
   trigger: 'speaker_advanced' | 'speaker_advance_undone',
 ): void {
-  emitDelta(io, meetingManager, meeting.id, 'speaker:advanced', {
+  emitDelta(io, meetingManager, appSettings, meeting.id, 'speaker:advanced', {
     current: meeting.current,
     queue: meeting.queue,
     lastAdvancementBy: actorId,
-    // The actor's User record may have just been refreshed by `ensureUser`,
-    // so carry it on the delta so the client cache picks up the latest
-    // profile.
-    users: usersRecordFor([meeting.users[actorId]], appSettings),
   });
 
   meetingManager.syncOne(meeting.id).catch((err) => {
@@ -284,6 +280,8 @@ export function emitFullState(
     // value could be misattributed if a future code path changes the
     // current speaker without explicitly setting operational.lastAdvancementBy.
     delete meeting.operational.lastAdvancementBy;
+    // That was everyone's record, so the next delta needn't carry any of them.
+    takeUnsentUsers(meeting);
   }
 }
 
@@ -336,20 +334,25 @@ export function broadcastPremiumChange(
 function emitDelta<E extends DeltaEventName>(
   io: Server<ClientToServerEvents, ServerToClientEvents>,
   meetingManager: MeetingManager,
+  appSettings: AppSettingsManager,
   meetingId: string,
   event: E,
-  payload: Omit<MeetingDeltas[E], 'version'>,
+  payload: Omit<MeetingDeltas[E], 'version' | 'users'>,
 ): void {
+  const meeting = meetingManager.get(meetingId);
   const version = meetingManager.bumpVersion(meetingId);
-  if (version === null) return;
-  meetingManager.recordActivity(meetingId);
+  if (!meeting || version === null) return;
+  // Opening a meeting isn't activity in it.
+  if (event !== 'participant:joined') meetingManager.recordActivity(meetingId);
+  const unsent = takeUnsentUsers(meeting);
+  const users = unsent.length > 0 ? { users: usersRecordFor(unsent, appSettings) } : {};
   // Socket.IO's typed `emit` resolves to a per-event signature derived
   // from `ServerToClientEvents[E]`, and TypeScript can't reconcile that
   // with a generic `E`. The public `payload` type above
   // still gives the call site full type safety; we route through `any`
   // only at the emit boundary.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (io.to(meetingId).emit as (event: E, payload: any) => void)(event, { ...payload, version });
+  (io.to(meetingId).emit as (event: E, payload: any) => void)(event, { ...payload, ...users, version });
 }
 
 /**
@@ -441,16 +444,10 @@ function emitToPollRequestAudience<E extends 'poll:requested' | 'poll:requestRem
 }
 
 /**
- * Build a small `users` map containing just the User records relevant to
- * a delta — used to piggy-back newly-introduced user records onto the
- * delta that first referenced them. The client merges these into its
- * locally-cached `users` so it can render badges immediately without an
- * extra fetch. Idempotent; passing already-known users is harmless.
- *
- * Each User is run through `stampPremium` so deltas carry the premium
- * flag on the same broadcast boundary as full-state emits, and reduced to
- * their profile, since callers pass the acting session user. Every delta's
- * `users` must come from here, as clients replace their records with these.
+ * The `users` of an event that carries the records of `users`, which clients
+ * replace their own records with. Each is run through `stampPremium`, as in a
+ * full `state`, and reduced to their profile. Every event's `users` must come
+ * from here.
  */
 function usersRecordFor(users: User[], appSettings: AppSettingsManager): Record<UserKey, User> {
   const out: Record<UserKey, User> = {};
@@ -700,29 +697,29 @@ export function registerSocketHandlers(
         decrementClientCount(io, joinedMeetingId, meetingManager);
       }
 
+      // Record the user as a participant, unless they have been here before.
+      // Distinct from `users`, which also grows when someone is named on an
+      // agenda item, or has an entry restored, without connecting.
+      const joinerKey = userKey(user);
+      const isNew = !meeting.participantIds.includes(joinerKey);
+      if (isNew) meeting.participantIds.push(joinerKey);
+
+      // Also record them in `meeting.users`, even if they never do anything,
+      // so that they surface in the username-autocomplete's first candidates
+      // (people in the same meeting). Doing so on every join also picks up
+      // display-name / company changes between sessions.
+      ensureUser(meeting, user);
+
+      // Tell everyone else of them before joining the room, as this client's
+      // own copy of the meeting, which follows, already has them in it.
+      if (isNew || hasUnsentUsers(meeting)) {
+        emitDelta(io, meetingManager, appSettings, meetingId, 'participant:joined', { userId: joinerKey });
+      }
+
       // Join the new meeting room
       joinedMeetingId = meetingId;
       socket.join(meetingId);
       incrementClientCount(io, meetingId, meetingManager);
-
-      // Record this user in the persisted participants list if they
-      // haven't already joined. Distinct from `users`, which also grows
-      // when someone is referenced in an agenda item or queue entry even
-      // without connecting.
-      const joinerKey = userKey(user);
-      if (!meeting.participantIds.includes(joinerKey)) {
-        meeting.participantIds.push(joinerKey);
-        meetingManager.markDirty(meetingId);
-      }
-
-      // Also record the joining user in `meeting.users` so they surface in
-      // the username-autocomplete tier-1 candidates (people in the same
-      // meeting). Without this, a user who connects but never grabs the
-      // floor / is named on an agenda item / enters the queue would be
-      // invisible to tier 1 even though they're sitting in the room.
-      // `ensureUser` overwrites in place, so refreshing on every join also
-      // picks up display-name / company changes between sessions.
-      ensureUser(meeting, user);
 
       // Tell the client which deploy this server came from, so that a page
       // from before it can reload. `K_REVISION` is set by scripts/deploy.sh,
@@ -800,9 +797,8 @@ export function registerSocketHandlers(
      * are also sent a fresh, correctly filtered snapshot.
      */
     const broadcastChairs = (meeting: MeetingState, changed: User) => {
-      emitDelta(io, meetingManager, meeting.id, 'chairs:updated', {
+      emitDelta(io, meetingManager, appSettings, meeting.id, 'chairs:updated', {
         chairIds: meeting.chairIds,
-        users: usersRecordFor([changed], appSettings),
       });
       for (const s of roomSockets(io, meeting.id)) {
         const viewer = getSocketUser(s);
@@ -869,7 +865,7 @@ export function registerSocketHandlers(
       const value = meetingManager.setTitle(meetingId, parsed.title);
       if (value === null) return;
       accept();
-      emitDelta(io, meetingManager, meetingId, 'meeting:titleSet', { value });
+      emitDelta(io, meetingManager, appSettings, meetingId, 'meeting:titleSet', { value });
     });
 
     // --- agenda:add ---
@@ -915,22 +911,19 @@ export function registerSocketHandlers(
 
       // Adding to the end of a concluded meeting resumes it: the new item is
       // already the current one. That is logged, and the new state goes with
-      // the item, so that clients show both at once. So does the chair's User
-      // record, which may have changed.
+      // the item, so that clients show both at once.
       const resumed = meeting.current.agendaItemId === entry.id;
       const chairId = resumed ? ensureUser(meeting, user) : undefined;
       const logged = chairId ? meetingManager.logResumption(meeting, entry, chairId) : [];
-      const resumedBy = chairId ? [meeting.users[chairId]] : [];
 
       accept();
       emitLogAppended(io, meetingManager, meetingId, logged);
-      emitDelta(io, meetingManager, meetingId, 'agenda:added', {
+      emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:added', {
         entry,
         afterId: parsed.afterId,
         current: resumed ? meeting.current : undefined,
         queue: resumed ? meeting.queue : undefined,
         lastAdvancementBy: chairId,
-        users: usersRecordFor([...presenters, ...resumedBy], appSettings),
       });
       if (resumed) {
         // Auto-activation is a high-value event (it transitions the
@@ -987,10 +980,9 @@ export function registerSocketHandlers(
       const entry = meeting?.agenda.find((e) => e.id === parsed.id);
       if (!entry) return;
       accept();
-      emitDelta(io, meetingManager, meetingId, 'agenda:edited', {
+      emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:edited', {
         id: parsed.id,
         entry,
-        users: updates.presenters ? usersRecordFor(updates.presenters, appSettings) : undefined,
       });
     });
 
@@ -1019,7 +1011,7 @@ export function registerSocketHandlers(
         return;
       }
 
-      emitDelta(io, meetingManager, meetingId, 'agenda:deleted', {
+      emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:deleted', {
         id: parsed.id,
         currentCleared: false,
       });
@@ -1042,7 +1034,7 @@ export function registerSocketHandlers(
 
       const meeting = meetingManager.get(meetingId);
       if (!meeting) return;
-      emitDelta(io, meetingManager, meetingId, 'agenda:reordered', {
+      emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:reordered', {
         orderedIds: meeting.agenda.map((e) => e.id),
       });
     });
@@ -1062,7 +1054,7 @@ export function registerSocketHandlers(
       const ok = meetingManager.setPrologue(meetingId, value);
       if (!ok) return;
       accept();
-      emitDelta(io, meetingManager, meetingId, 'agenda:prologueSet', { value });
+      emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:prologueSet', { value });
     });
 
     // --- agenda:setEpilogue ---
@@ -1077,7 +1069,7 @@ export function registerSocketHandlers(
       const ok = meetingManager.setEpilogue(meetingId, value);
       if (!ok) return;
       accept();
-      emitDelta(io, meetingManager, meetingId, 'agenda:epilogueSet', { value });
+      emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:epilogueSet', { value });
     });
 
     // --- session:add ---
@@ -1103,7 +1095,10 @@ export function registerSocketHandlers(
       }
       // Sessions are agenda entries — they share the `agenda:added` channel.
       accept();
-      emitDelta(io, meetingManager, meetingId, 'agenda:added', { entry: session, afterId: parsed.afterId });
+      emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:added', {
+        entry: session,
+        afterId: parsed.afterId,
+      });
     });
 
     // --- session:edit ---
@@ -1130,7 +1125,7 @@ export function registerSocketHandlers(
       const entry = meeting?.agenda.find((e) => e.id === parsed.id);
       if (!entry) return;
       accept();
-      emitDelta(io, meetingManager, meetingId, 'agenda:edited', { id: parsed.id, entry });
+      emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:edited', { id: parsed.id, entry });
     });
 
     // --- session:delete ---
@@ -1151,7 +1146,7 @@ export function registerSocketHandlers(
 
       // Sessions can't be the current agenda item (only items can), so
       // `currentCleared` is always false here.
-      emitDelta(io, meetingManager, meetingId, 'agenda:deleted', {
+      emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:deleted', {
         id: parsed.id,
         currentCleared: false,
       });
@@ -1265,10 +1260,9 @@ export function registerSocketHandlers(
       const meeting = meetingManager.get(joinedMeetingId);
       if (!meeting) return;
       const position = meeting.queue.orderedIds.indexOf(entry.id);
-      emitDelta(io, meetingManager, joinedMeetingId, 'queue:added', {
+      emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'queue:added', {
         entry,
         position,
-        users: usersRecordFor([user], appSettings),
       });
       respond({ ok: true });
     });
@@ -1405,13 +1399,13 @@ export function registerSocketHandlers(
       // delta carries both the new order and the retyped entry, so no client
       // ever draws the entry under its new type in its old place.
       if (queueAfter.orderedIds.indexOf(parsed.id) !== indexBefore) {
-        emitDelta(io, meetingManager, joinedMeetingId, 'queue:reordered', {
+        emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'queue:reordered', {
           orderedIds: [...queueAfter.orderedIds],
           updatedEntries: { [parsed.id]: updatedEntry },
         });
         return;
       }
-      emitDelta(io, meetingManager, joinedMeetingId, 'queue:edited', {
+      emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'queue:edited', {
         id: parsed.id,
         entry: updatedEntry,
       });
@@ -1450,11 +1444,9 @@ export function registerSocketHandlers(
       // Null means the +1 was already as asked, so there's nothing to send.
       const supporters = meetingManager.setQueueEntrySupport(joinedMeetingId, parsed.id, user, parsed.supported);
       if (!supporters) return;
-      emitDelta(io, meetingManager, joinedMeetingId, 'queue:supported', {
+      emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'queue:supported', {
         id: parsed.id,
         supporters,
-        // A new supporter may be someone other clients have no record of.
-        ...(parsed.supported ? { users: usersRecordFor([user], appSettings) } : {}),
       });
     });
 
@@ -1481,7 +1473,7 @@ export function registerSocketHandlers(
       }
 
       meetingManager.removeQueueEntry(joinedMeetingId, parsed.id);
-      emitDelta(io, meetingManager, joinedMeetingId, 'queue:removed', { id: parsed.id });
+      emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'queue:removed', { id: parsed.id });
     });
 
     // --- queue:reorder ---
@@ -1543,7 +1535,7 @@ export function registerSocketHandlers(
       // new ordering.
       const movedAfter = meeting.queue.entries[parsed.id];
       const updatedEntries = movedAfter && movedAfter.type !== typeBefore ? { [parsed.id]: movedAfter } : undefined;
-      emitDelta(io, meetingManager, joinedMeetingId, 'queue:reordered', {
+      emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'queue:reordered', {
         orderedIds: [...meeting.queue.orderedIds],
         updatedEntries,
       });
@@ -1557,7 +1549,7 @@ export function registerSocketHandlers(
       const parsed = parsePayload(QueueSetClosedPayloadSchema, payload, sendError);
       if (!parsed) return;
       meetingManager.setQueueClosed(meetingId, parsed.closed);
-      emitDelta(io, meetingManager, meetingId, 'queue:closedChanged', {
+      emitDelta(io, meetingManager, appSettings, meetingId, 'queue:closedChanged', {
         closed: parsed.closed,
       });
     });
@@ -1659,7 +1651,7 @@ export function registerSocketHandlers(
       const updated = meetingManager.get(meetingId);
       if (!updated?.poll) return;
       accept();
-      emitDelta(io, meetingManager, meetingId, 'poll:started', { poll: updated.poll });
+      emitDelta(io, meetingManager, appSettings, meetingId, 'poll:started', { poll: updated.poll });
     });
 
     // --- poll:stop ---
@@ -1673,7 +1665,7 @@ export function registerSocketHandlers(
 
       const logged = meetingManager.stopPoll(meetingId, ensureUser(meeting, user));
       emitLogAppended(io, meetingManager, meetingId, logged);
-      emitDelta(io, meetingManager, meetingId, 'poll:stopped', {});
+      emitDelta(io, meetingManager, appSettings, meetingId, 'poll:stopped', {});
     });
 
     // --- poll:react ---
@@ -1692,10 +1684,8 @@ export function registerSocketHandlers(
       }
       // If the choice was already as asked, there's nothing to send.
       if (!meetingManager.setReaction(joinedMeetingId, parsed.optionId, user, parsed.reacted)) return;
-      emitDelta(io, meetingManager, joinedMeetingId, 'poll:reacted', {
+      emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'poll:reacted', {
         reactions: [...poll.reactions],
-        // A new voter may be someone other clients have no record of.
-        ...(parsed.reacted ? { users: usersRecordFor([user], appSettings) } : {}),
       });
     });
 
@@ -1791,7 +1781,7 @@ export function registerSocketHandlers(
       const updated = meetingManager.get(meetingId);
       if (!updated?.poll) return;
       accept();
-      emitDelta(io, meetingManager, meetingId, 'poll:started', {
+      emitDelta(io, meetingManager, appSettings, meetingId, 'poll:started', {
         poll: updated.poll,
         requestId: request.id,
       });
@@ -1866,7 +1856,7 @@ export function registerSocketHandlers(
 
       accept();
       emitLogAppended(io, meetingManager, meetingId, logged);
-      emitDelta(io, meetingManager, meetingId, 'agenda:advanced', {
+      emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:advanced', {
         current: meeting.current,
         queue: meeting.queue,
         // What advancing changed about the item it ended.
@@ -1874,9 +1864,6 @@ export function registerSocketHandlers(
           [finished.id]: { durationMs: finished.durationMs, conclusion: finished.conclusion },
         },
         lastAdvancementBy: chairId,
-        // Carry the chair's current User record, which `ensureUser` may
-        // have just refreshed, so that client caches pick it up.
-        users: usersRecordFor([meeting.users[chairId]], appSettings),
       });
 
       // Persist immediately — agenda advancement is a high-value event
@@ -1910,7 +1897,7 @@ export function registerSocketHandlers(
           const current = meetingManager.getQueueEntry(joinedMeetingId, entryId);
           if (!current || !current.pending) continue;
           if (meetingManager.removeQueueEntry(joinedMeetingId, entryId)) {
-            emitDelta(io, meetingManager, joinedMeetingId, 'queue:removed', {
+            emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'queue:removed', {
               id: entryId,
             });
           }

@@ -62,14 +62,20 @@ import {
 /**
  * Common envelope for every typed state-mutation delta. The `version`
  * lets clients detect missed deltas (gap between expected and received)
- * and request a `state:resync`. The `users` slot piggy-backs newly-
- * introduced user records onto whatever delta first referenced them so
- * the client can render badges immediately without an extra fetch.
+ * and request a `state:resync`. `users` carries every user record that is
+ * new or has changed since the last delta, so that the client has one for
+ * everybody that the meeting refers to.
  */
 interface DeltaEnvelope {
   version: number;
   users?: Record<UserKey, User>;
 }
+
+/**
+ * Payload for `participant:joined`: somebody connected to the meeting for the
+ * first time, or under a new name or photo, which `users` then carries.
+ */
+export type ParticipantJoinedDelta = DeltaEnvelope & { userId: UserKey };
 
 /** Payload for `chairs:updated` — chair list replaced wholesale. */
 export type ChairsUpdatedDelta = DeltaEnvelope & { chairIds: UserKey[] };
@@ -155,8 +161,7 @@ export type QueueRemovedDelta = DeltaEnvelope & { id: string };
 
 /**
  * Payload for `queue:supported` — the entry's full, updated list of +1s,
- * empty once the last is withdrawn. `users` carries the record of someone
- * who has just +1'd, so every client can draw their avatar.
+ * empty once the last is withdrawn.
  */
 export type QueueSupportedDelta = DeltaEnvelope & { id: string; supporters: UserKey[] };
 
@@ -909,6 +914,7 @@ export interface LogAppended {
  * everything that sends, receives, or tests changes follows.
  */
 export interface MeetingDeltas {
+  'participant:joined': ParticipantJoinedDelta;
   'chairs:updated': ChairsUpdatedDelta;
   'meeting:titleSet': MeetingTitleSetDelta;
   'agenda:added': AgendaAddedDelta;
