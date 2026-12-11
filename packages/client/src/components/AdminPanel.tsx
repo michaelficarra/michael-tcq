@@ -6,6 +6,7 @@
 
 import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { useToast } from '../contexts/ToastContext.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 
@@ -21,6 +22,7 @@ interface MeetingInfo {
 }
 
 export function AdminPanel({ refreshTick }: { refreshTick: number }) {
+  const { showToast } = useToast();
   const [meetings, setMeetings] = useState<MeetingInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
@@ -56,29 +58,30 @@ export function AdminPanel({ refreshTick }: { refreshTick: number }) {
     fetchMeetings();
   }, [fetchMeetings, refreshTick]);
 
-  /** Delete a meeting after confirmation. Soft-delete server-side: the
-   *  row stays in the list but flips to a struck-through "deleted" state. */
-  async function handleDelete(meetingId: string) {
-    const res = await fetch(`/api/admin/meetings/${encodeURIComponent(meetingId)}`, {
-      method: 'DELETE',
-    });
-    if (res.ok) {
-      // Stamp a client-side `deletedAt` so the row updates immediately;
-      // the next poll will overwrite with the server-canonical timestamp.
-      const now = new Date().toISOString();
-      setMeetings((prev) => prev.map((m) => (m.id === meetingId ? { ...m, deletedAt: now } : m)));
+  /**
+   * Ask the server to delete or restore a meeting, and once it has, update the
+   * meeting's row at once. The next refresh brings the server's own timestamp.
+   * If it can't be done, the row stays as it is and a toast says so.
+   */
+  async function setDeleted(meetingId: string, deleted: boolean) {
+    const url = `/api/admin/meetings/${encodeURIComponent(meetingId)}`;
+    const request = deleted ? fetch(url, { method: 'DELETE' }) : fetch(`${url}/restore`, { method: 'POST' });
+    const succeeded = await request.then(
+      (res) => res.ok,
+      () => false,
+    );
+    if (!succeeded) {
+      showToast({ message: `Failed to ${deleted ? 'delete' : 'restore'} ${meetingId}` });
+      return;
     }
-    setDeleteConfirm(null);
+    const deletedAt = deleted ? new Date().toISOString() : null;
+    setMeetings((prev) => prev.map((m) => (m.id === meetingId ? { ...m, deletedAt } : m)));
   }
 
-  /** Restore a soft-deleted meeting — flips it back to live without confirmation. */
-  async function handleRestore(meetingId: string) {
-    const res = await fetch(`/api/admin/meetings/${encodeURIComponent(meetingId)}/restore`, {
-      method: 'POST',
-    });
-    if (res.ok) {
-      setMeetings((prev) => prev.map((m) => (m.id === meetingId ? { ...m, deletedAt: null } : m)));
-    }
+  /** Delete a meeting after confirmation. Its row stays in the list, struck through. */
+  async function handleDelete(meetingId: string) {
+    await setDeleted(meetingId, true);
+    setDeleteConfirm(null);
   }
 
   /** Format the last connection time for display. */
@@ -158,7 +161,7 @@ export function AdminPanel({ refreshTick }: { refreshTick: number }) {
                     <td className="px-4 py-2 text-right">
                       {isDeleted ? (
                         <button
-                          onClick={() => handleRestore(m.id)}
+                          onClick={() => setDeleted(m.id, false)}
                           className="text-xs text-stone-600 dark:text-stone-300 hover:text-teal-700 dark:hover:text-teal-400
                                      transition-colors cursor-pointer"
                         >

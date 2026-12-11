@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AdminPanel } from './AdminPanel.js';
+import { ToastProvider } from '../contexts/ToastContext.js';
 import { formatFullTimestamp } from '../lib/timeFormat.js';
 
 const mockFetch = vi.fn();
@@ -13,7 +14,9 @@ beforeEach(() => {
 function renderPanel() {
   return render(
     <MemoryRouter>
-      <AdminPanel refreshTick={0} />
+      <ToastProvider>
+        <AdminPanel refreshTick={0} />
+      </ToastProvider>
     </MemoryRouter>,
   );
 }
@@ -293,5 +296,37 @@ describe('AdminPanel', () => {
     // meeting in a <strong>).
     expect(screen.queryByRole('dialog', { name: 'Delete Meeting' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'bright-pine-lake' })).toBeInTheDocument();
+  });
+
+  describe('when the server can’t be reached, or refuses', () => {
+    const failures = {
+      'no answer': () => mockFetch.mockRejectedValueOnce(new TypeError('Failed to fetch')),
+      'an error': () => mockFetch.mockResolvedValueOnce({ ok: false, status: 500, json: () => Promise.reject() }),
+    };
+
+    it.each(Object.entries(failures))('says that a meeting was not deleted, given %s', async (_, fail) => {
+      mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(sampleMeetings) });
+      renderPanel();
+      fireEvent.click((await screen.findAllByRole('button', { name: 'Delete' }))[0]);
+      fail();
+      const dialog = screen.getByRole('dialog', { name: 'Delete Meeting' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+      expect(await screen.findByText('Failed to delete bright-pine-lake')).toBeInTheDocument();
+      expect(dialog).not.toHaveAttribute('open');
+      expect(screen.getByRole('link', { name: 'bright-pine-lake' })).toBeInTheDocument();
+    });
+
+    it.each(Object.entries(failures))('says that a meeting was not restored, given %s', async (_, fail) => {
+      const deleted = { ...sampleMeetings[0], deletedAt: '2026-04-23T09:00:00.000Z' };
+      mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve([deleted]) });
+      renderPanel();
+      const restore = await screen.findByRole('button', { name: 'Restore' });
+      fail();
+      fireEvent.click(restore);
+
+      expect(await screen.findByText('Failed to restore bright-pine-lake')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Restore' })).toBeInTheDocument();
+    });
   });
 });
