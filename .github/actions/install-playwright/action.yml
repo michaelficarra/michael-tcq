@@ -1,14 +1,9 @@
-# Installs one Playwright browser and the system packages it needs, trying
-# again if the install fails.
+# Installs one Playwright browser and the system packages it needs.
 #
-# `--with-deps` installs those packages with apt, and on GitHub's Ubuntu
-# runners its `apt-get update` occasionally reads only Microsoft's package
-# repository and none of Ubuntu's (the log never mentions the runner's
-# `/etc/apt/apt-mirrors.txt`). The install then fails with "Unable to locate
-# package" for every dependency. The same runner image installs cleanly most of
-# the time, so the action waits and tries again rather than failing the job. A
-# warning annotation marks each failed attempt, so that a run which recovered
-# still shows how often the install is failing.
+# `--with-deps` installs those packages with apt, so the install depends on the
+# apt sources of the GitHub-hosted Ubuntu runner it lands on. The first step
+# corrects faults in those sources that last as long as the runner does, which
+# the second step's retries therefore cannot outlast.
 name: Install Playwright browser
 description: Install a Playwright browser and its system dependencies, retrying on failure.
 inputs:
@@ -18,7 +13,30 @@ inputs:
 runs:
   using: composite
   steps:
-    - shell: bash
+    # Some runners start with an empty `ubuntu.sources`, which leaves apt unable
+    # to locate any Ubuntu package. cloud-init writes that file from a template
+    # in which the runner image keeps the intended contents, so copying the
+    # template restores it. The check can go once this issue is resolved:
+    # https://github.com/actions/runner-images/issues/15501
+    #
+    # Runners also list Microsoft's package repository. `apt-get update` fails if
+    # any repository does, and Playwright needs nothing from that one, so removing
+    # it keeps its outages from failing the install.
+    - name: Correct the runner's apt sources
+      shell: bash
+      run: |
+        ubuntu_sources=/etc/apt/sources.list.d/ubuntu.sources
+        if [ ! -s "$ubuntu_sources" ]; then
+          echo "::notice::This runner's $ubuntu_sources is missing or empty; restoring it from cloud-init's template."
+          sudo cp /etc/cloud/templates/sources.list.ubuntu.deb822.tmpl "$ubuntu_sources"
+        fi
+        sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
+
+    # The retries are for faults that pass, such as an interrupted download. A
+    # warning annotation marks each failed attempt, so that a run which recovered
+    # still shows how often the install is failing.
+    - name: Install the browser
+      shell: bash
       env:
         BROWSER: ${{ inputs.browser }}
       run: |

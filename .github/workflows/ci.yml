@@ -87,8 +87,8 @@ jobs:
           cache: npm
       - run: npm ci
       # Project names in `playwright.config.ts` double as browser names. The
-      # action retries the install, which fails now and then for reasons
-      # outside this repository.
+      # action works around faults in the runners that make a plain
+      # `npx playwright install` fail now and then.
       - uses: ./.github/actions/install-playwright
         with:
           browser: ${{ matrix.project }}
