@@ -65,5 +65,7 @@ ENV NODE_ENV=production
 
 EXPOSE 8080
 
-# Run the compiled server
-CMD ["npm", "start", "-w", "packages/server"]
+# Run the compiled server, directly rather than through npm, so that the server
+# itself gets the SIGTERM that asks it to save and stop (see shutdown.ts).
+WORKDIR /app/packages/server
+CMD ["node", "dist/index.js"]

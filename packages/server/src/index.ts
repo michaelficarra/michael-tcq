@@ -37,6 +37,7 @@ import { registerSocketHandlers } from './socket.js';
 import { versionHandler } from './versionRoute.js';
 import { httpLogger } from './httpLogger.js';
 import { errorHandler } from './errorHandler.js';
+import { saveBeforeExit } from './shutdown.js';
 import { info, error as logError, critical, serialiseError } from './logger.js';
 
 const app = express();
@@ -334,6 +335,8 @@ async function start() {
 
   // Start periodic sync (writes dirty meetings to the store every 30 seconds)
   meetingManager.startPeriodicSync();
+
+  saveBeforeExit(io, meetingManager);
 
   // Start periodic expiry sweep (removes meetings with no interaction in 90 days)
   meetingManager.startExpirySweep();

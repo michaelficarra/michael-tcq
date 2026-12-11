@@ -274,6 +274,9 @@ export class MeetingManager {
   /** Tracks which meetings have unsaved changes. */
   private dirty = new Set<string>();
 
+  /** The writes to the store that are under way (see `flush`). */
+  private pendingWrites = new Set<Promise<void>>();
+
   /** Meetings whose log has reached `MAX_LOG_ENTRIES` and been reported. */
   private fullLogsReported = new Set<string>();
 
@@ -571,8 +574,7 @@ export class MeetingManager {
     }
     const stored = { ...entry, id: randomUUID() } as LogEntry;
     log.push(stored);
-    const save = this.store
-      .appendLog(meetingId, stored)
+    const save = this.tracked(this.store.appendLog(meetingId, stored))
       .catch((err) => {
         logError('log_append_failed', {
           meetingId,
@@ -600,11 +602,9 @@ export class MeetingManager {
     log.splice(index, 1);
     // An entry still being saved would reappear if it were removed first.
     const saved = this.logSaves.get(entryId) ?? Promise.resolve();
-    saved
-      .then(() => this.store.removeLogEntry(meetingId, entryId))
-      .catch((err) => {
-        logError('log_remove_failed', { meetingId, entryId, error: serialiseError(err) });
-      });
+    this.tracked(saved.then(() => this.store.removeLogEntry(meetingId, entryId))).catch((err) => {
+      logError('log_remove_failed', { meetingId, entryId, error: serialiseError(err) });
+    });
   }
 
   /** Return the full log for a meeting in append order. */
@@ -1677,7 +1677,7 @@ export class MeetingManager {
     const saves: { meetingId: string; promise: Promise<void> }[] = [];
     for (const meetingId of ids) {
       const meeting = this.meetings.get(meetingId);
-      if (meeting) saves.push({ meetingId, promise: this.store.save(meeting) });
+      if (meeting) saves.push({ meetingId, promise: this.tracked(this.store.save(meeting)) });
     }
 
     const results = await Promise.allSettled(saves.map((save) => save.promise));
@@ -1702,11 +1702,33 @@ export class MeetingManager {
     // As in `sync`: clear the mark first so concurrent changes re-mark it.
     this.dirty.delete(id);
     try {
-      await this.store.save(meeting);
+      await this.tracked(this.store.save(meeting));
     } catch (err) {
       this.dirty.add(id);
       throw err;
     }
+  }
+
+  /** Note a write to the store as under way until it settles, for `flush` to wait for. */
+  private tracked(write: Promise<void>): Promise<void> {
+    this.pendingWrites.add(write);
+    const settled = () => this.pendingWrites.delete(write);
+    write.then(settled, settled);
+    return write;
+  }
+
+  /**
+   * Write everything not yet in the store to it, for when the server stops.
+   * Resolves once every write has finished, including those already under way,
+   * with the meetings that couldn't be saved.
+   */
+  async flush(): Promise<{ meetingId: string; error: unknown }[]> {
+    // A save under way marks its meeting dirty again if it fails, so `sync`
+    // must wait for it to know what is left.
+    await Promise.allSettled(this.pendingWrites);
+    const { failures } = await this.sync();
+    await Promise.allSettled(this.pendingWrites);
+    return failures;
   }
 
   /**

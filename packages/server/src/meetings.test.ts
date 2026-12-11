@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import type { AgendaEntry, AgendaItem, MeetingState } from '@tcq/shared';
+import type { AgendaEntry, AgendaItem, LogEntry, MeetingState } from '@tcq/shared';
 import {
   isAgendaItem,
   MS_PER_MINUTE,
@@ -2203,7 +2203,7 @@ describe('MeetingManager limits', () => {
       expect(mgr.getLog(id)).toEqual([]);
       const later = log();
       save();
-      await new Promise((resolve) => setImmediate(resolve));
+      await mgr.flush();
       expect(await store.loadLog(id)).toEqual([later]);
     });
   });
@@ -2256,6 +2256,38 @@ describe('MeetingManager limits', () => {
       release();
       await syncing;
       expect(mgr.getPersistenceHealth().dirtyCount).toBe(1);
+    });
+
+    it('flushes every change, waiting for the writes already under way', async () => {
+      const releases: Array<() => void> = [];
+      class HeldStore extends InMemoryStore {
+        async save(meeting: MeetingState): Promise<void> {
+          const snapshot = structuredClone(meeting);
+          await new Promise<void>((resolve) => releases.push(resolve));
+          return super.save(snapshot);
+        }
+        async appendLog(meetingId: string, entry: LogEntry): Promise<void> {
+          await new Promise<void>((resolve) => releases.push(resolve));
+          return super.appendLog(meetingId, entry);
+        }
+      }
+      const store = new HeldStore();
+      const mgr = new MeetingManager(store);
+      const meeting = mgr.create([testUser]);
+      void mgr.sync();
+      mgr.appendLog(meeting.id, { type: 'meeting-started', timestamp: '', chairId: userKey(testUser) });
+      mgr.setPrologue(meeting.id, 'Changed mid-save');
+
+      let flushed = false;
+      const flushing = mgr.flush().then(() => (flushed = true));
+      while (!flushed) {
+        releases.shift()?.();
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      await flushing;
+      expect((await store.load(meeting.id))!.prologue).toBe('Changed mid-save');
+      expect(await store.loadLog(meeting.id)).toHaveLength(1);
+      expect(mgr.getPersistenceHealth().dirtyCount).toBe(0);
     });
 
     it('keeps a meeting dirty when syncOne fails', async () => {
