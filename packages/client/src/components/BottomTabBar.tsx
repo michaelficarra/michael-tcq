@@ -26,6 +26,7 @@ import { useStowOnScroll } from '../hooks/useStowOnScroll.js';
 import { TAB_LABELS, tabLinkClick, type Tab } from '../lib/meetingTabs.js';
 import { AppMenuItems } from './UserMenu.js';
 import { CalendarDaysIcon, ChatBubbleLeftRightIcon, EllipsisHorizontalIcon, NotepadIcon } from './icons.js';
+import { MenuPanel } from './Menu.js';
 
 /** The views with a tab of their own, and each one's icon. */
 const TABS = [
@@ -122,14 +123,9 @@ function MoreMenu({ helpOpen, onHelp, onShare }: MoreMenuProps) {
         More
       </button>
       {open && (
-        <div
-          {...menuProps}
-          aria-label="More"
-          className="tcq-popover fixed min-w-44 rounded border border-stone-200 bg-white py-1 shadow-lg
-                     dark:border-stone-700 dark:bg-stone-800"
-        >
+        <MenuPanel menuProps={menuProps} label="More" className="min-w-44">
           <AppMenuItems onHelp={onHelp} onShare={onShare} close={close} />
-        </div>
+        </MenuPanel>
       )}
     </>
   );

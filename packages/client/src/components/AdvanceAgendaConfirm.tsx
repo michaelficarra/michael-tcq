@@ -34,6 +34,7 @@ import { nameIn } from '../lib/userNames.js';
 import { CopyButton } from './CopyButton.js';
 import { DialogError } from './DialogError.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
+import { primaryButton, textButton } from '../lib/buttonStyles.js';
 
 interface AdvanceAgendaConfirmProps {
   /** The current item, which confirming finishes. */
@@ -133,12 +134,7 @@ export function AdvanceAgendaConfirm({
       <DialogError error={error} />
 
       <div className="flex gap-3 justify-end">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100
-                     transition-colors cursor-pointer"
-        >
+        <button type="button" onClick={onCancel} className={textButton}>
           Cancel
         </button>
         <button
@@ -146,8 +142,7 @@ export function AdvanceAgendaConfirm({
           onClick={onConfirm}
           // A screen reader hears what confirming clears with the button.
           aria-describedby={queueCount > 0 ? warningId : undefined}
-          className="bg-teal-700 hover:bg-teal-800 text-white px-4 py-1.5 rounded text-sm font-medium
-                     transition-colors cursor-pointer"
+          className={`${primaryButton} px-4 py-1.5`}
         >
           {starting ? 'Advance' : action}
         </button>

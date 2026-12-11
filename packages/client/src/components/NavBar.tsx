@@ -21,9 +21,10 @@ import { ConnectionStatus } from './ConnectionStatus.js';
 import { UserMenu } from './UserMenu.js';
 import { Logo } from './Logo.js';
 import { MeetingTitle } from './MeetingTitle.js';
+import { TabLink } from './TabLink.js';
 import { useSlidingTabUnderline } from '../hooks/useSlidingTabUnderline.js';
 import { useStepsToFit } from '../hooks/useStepsToFit.js';
-import { TABS, TAB_LABELS, tabLinkClick, type Tab } from '../lib/meetingTabs.js';
+import { TABS, TAB_LABELS, type Tab } from '../lib/meetingTabs.js';
 
 /** A part of the bar that can take a short form. */
 type NavPart = 'user-name' | 'status' | 'gaps';
@@ -43,63 +44,6 @@ interface NavBarProps {
   onShare?: () => void;
   /** Lay the bar out for a phone, leaving the tabs and the ≡ menu to the bottom tab bar. */
   compact?: boolean;
-}
-
-/** Shared tab button styling. */
-function TabButton({
-  tab,
-  activeTab,
-  onTabChange,
-  label,
-  onSpanRef,
-}: {
-  tab: Tab;
-  activeTab: Tab;
-  onTabChange: (tab: Tab) => void;
-  label: string;
-  // Registers the inner <span> so NavBar can measure it to position the sliding underline.
-  onSpanRef?: (el: HTMLElement | null) => void;
-}) {
-  const isActive = activeTab === tab;
-  // Rendered as an <a> (rather than a <button>) so middle-click and modifier-
-  // click fall through to the browser and open the tab's URL in a new tab.
-  // The outer anchor provides the full-nav-height click area, and its padding
-  // around the span sets the nav's height; the inner span carries the
-  // active-state underline so it stays close to the text. The span draws the
-  // anchor's focus ring too: the nav clips what overflows it, which would cut
-  // off the top and bottom of a ring around the anchor.
-  return (
-    <a
-      role="tab"
-      href={`#${tab}`}
-      aria-selected={isActive}
-      aria-controls={`panel-${tab}`}
-      className={`group flex items-center py-2.25 text-base font-medium cursor-pointer transition-colors focus-visible:outline-none ${
-        isActive
-          ? 'text-stone-900 dark:text-stone-100'
-          : 'text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100'
-      }`}
-      onClick={tabLinkClick(tab, onTabChange)}
-    >
-      {/*
-        The active tab's teal underline is drawn by the single sliding indicator in NavBar
-        (so it can animate between tabs), not by this border. All tabs keep a transparent
-        border-b-2 to reserve the space and to host the faint hover hint on inactive tabs.
-        The top padding matches the bottom padding and border, so the label is centred in
-        the nav, level with the meeting title and the user's name.
-      */}
-      <span
-        ref={onSpanRef}
-        className={`pt-1.5 pb-1 border-b-2 transition-colors group-focus-visible:focus-ring ${
-          isActive
-            ? 'border-transparent'
-            : 'border-transparent group-hover:border-stone-300 dark:group-hover:border-stone-600'
-        }`}
-      >
-        {label}
-      </span>
-    </a>
-  );
 }
 
 /**
@@ -125,13 +69,14 @@ function NavTabs({
       aria-label="Meeting views"
     >
       {TABS.map((tab) => (
-        <TabButton
+        <TabLink
           key={tab}
           tab={tab}
-          activeTab={activeTab}
-          onTabChange={onTabChange}
           label={TAB_LABELS[tab]}
-          onSpanRef={registerTab(tab)}
+          selected={activeTab === tab}
+          onSelect={onTabChange}
+          controls={`panel-${tab}`}
+          onLabelRef={registerTab(tab)}
         />
       ))}
       {/* Decorative sliding underline tracking the active tab. */}

@@ -1,7 +1,9 @@
 /**
  * The shared clocks, for every consumer that needs a live-updating elapsed or
  * wall-clock value: one that ticks each second, for count-up timers and the
- * like, and one that ticks every 15 seconds, for times shown in minutes.
+ * like, and one that ticks every 15 seconds, for times shown in minutes. A
+ * third ticks every 10 seconds for polling the server (see `usePolled`), so
+ * that everything polling asks at once.
  *
  * A clock advances by a single self-correcting `setTimeout` chain, rather
  * than each subscriber starting its own `setInterval`. The schedule is
@@ -39,8 +41,16 @@ function currentSecond() {
   return Math.floor(Date.now() / 1000) * 1000;
 }
 
-/** Make the hook that reads a clock ticking every `periodMs`, a whole number of seconds. */
-function createClock(periodMs: number): () => number {
+/** A clock ticking every so many seconds, from `createClock`. */
+interface Clock {
+  /** The hook that reads the clock, re-rendering its caller at each tick. */
+  use: () => number;
+  /** Call `listener` at each tick until the returned function is called. */
+  subscribe: (listener: () => void) => () => void;
+}
+
+/** Make a clock ticking every `periodMs`, a whole number of seconds. */
+function createClock(periodMs: number): Clock {
   const listeners = new Set<() => void>();
   let scheduledId: ReturnType<typeof setTimeout> | null = null;
 
@@ -83,8 +93,9 @@ function createClock(periodMs: number): () => number {
     return now;
   }
 
-  return function useClock() {
-    return useSyncExternalStore(subscribe, getSnapshot);
+  return {
+    use: () => useSyncExternalStore(subscribe, getSnapshot),
+    subscribe,
   };
 }
 
@@ -94,11 +105,21 @@ function createClock(periodMs: number): () => number {
  * caller every second. The clock runs only while at least one consumer is
  * mounted.
  */
-export const useNow = createClock(1000);
+export const useNow = createClock(1000).use;
 
 /**
  * Subscribe to the shared 15-second clock, which is like `useNow` but
  * re-renders the caller only every 15 seconds, so the time may be that far
  * behind. Use it for times shown in minutes, such as "5 min ago".
  */
-export const useCoarseNow = createClock(15_000);
+export const useCoarseNow = createClock(15_000).use;
+
+/** How often everything that polls the server asks it again. */
+export const POLL_INTERVAL_MS = 10_000;
+
+/**
+ * Call `listener` every `POLL_INTERVAL_MS`, at the same moment as every other
+ * listener, however long ago each subscribed, until the returned function is
+ * called.
+ */
+export const onPollTick = createClock(POLL_INTERVAL_MS).subscribe;

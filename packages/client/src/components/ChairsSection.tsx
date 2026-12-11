@@ -21,6 +21,7 @@ import { Dialog } from './Dialog.js';
 import { AvatarStack } from './AvatarStack.js';
 import { UserBadge } from './UserBadge.js';
 import { UserCombobox, toUserSelection, type SelectedUser } from './UserCombobox.js';
+import { primaryButton } from '../lib/buttonStyles.js';
 
 /** Why no more chairs can be added. */
 const CHAIRS_FULL_MESSAGE = `A meeting can have at most ${MAX_CHAIRS} chairs`;
@@ -167,11 +168,7 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
       {chairsFull && <p className="text-xs text-stone-600 dark:text-stone-300 mt-1">{CHAIRS_FULL_MESSAGE}</p>}
 
       <div className="flex justify-end mt-5">
-        <button
-          type="button"
-          onClick={onClose}
-          className="bg-teal-700 hover:bg-teal-800 text-white px-4 py-1.5 rounded text-sm font-medium cursor-pointer"
-        >
+        <button type="button" onClick={onClose} className={`${primaryButton} px-4 py-1.5`}>
           Done
         </button>
       </div>

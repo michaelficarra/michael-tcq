@@ -54,6 +54,7 @@ import { EomPill } from './EomPill.js';
 import { ENTRY_TYPE_STYLES } from './entryTypes.js';
 import { ChartBarIcon, ChevronDownIcon, LockClosedIcon, StarIcon } from './icons.js';
 import { KeyHint } from './KeyHint.js';
+import { MenuItem, MenuPanel, MenuSeparator } from './Menu.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
 import { useMenuButton } from '../hooks/useMenuButton.js';
@@ -446,12 +447,7 @@ function SavedTopicButton({ onSelect, blockReason, iconOnly, compact }: SavedTop
         )}
       </button>
       {open && (
-        <div
-          {...menuProps}
-          aria-label="Saved topics"
-          className="tcq-popover fixed min-w-48 max-w-64 rounded border border-stone-200 dark:border-stone-700
-                     bg-white dark:bg-stone-800 shadow-lg py-1"
-        >
+        <MenuPanel menuProps={menuProps} label="Saved topics" className="min-w-48 max-w-64">
           {topics.length === 0 ? (
             <p className="px-3 py-1.5 text-xs italic text-stone-500 dark:text-stone-400">No saved topics yet.</p>
           ) : (
@@ -465,21 +461,12 @@ function SavedTopicButton({ onSelect, blockReason, iconOnly, compact }: SavedTop
               // Posted as-is: the server recognises the marker and strips it.
               const { topic: text, eom } = splitEomMarker(r.text);
               return (
-                <button
+                <MenuItem
                   key={r.id}
-                  type="button"
-                  role="menuitem"
                   aria-disabled={itemDisabled}
                   disabled={itemDisabled}
                   title={reason ?? r.text}
                   onClick={() => handleSelect(r)}
-                  className={`flex w-full items-center gap-2 px-3 py-1.5 text-sm text-stone-700 dark:text-stone-200
-                               transition-colors
-                               ${
-                                 itemDisabled
-                                   ? 'opacity-50 cursor-not-allowed'
-                                   : 'hover:bg-stone-100 dark:hover:bg-stone-700 cursor-pointer'
-                               }`}
                 >
                   {/* Leading priority emoji so the type is visible at a glance. */}
                   <span aria-hidden="true" className="shrink-0">
@@ -495,21 +482,15 @@ function SavedTopicButton({ onSelect, blockReason, iconOnly, compact }: SavedTop
                   <span className="min-w-0 flex-1 text-left whitespace-nowrap overflow-hidden text-ellipsis">
                     {text}
                   </span>
-                </button>
+                </MenuItem>
               );
             })
           )}
-          <div role="separator" className="my-1 border-t border-stone-200 dark:border-stone-700" />
-          <button
-            type="button"
-            role="menuitem"
-            onClick={handleEdit}
-            className="block w-full text-left px-3 py-1.5 text-sm text-stone-600 dark:text-stone-400
-                         hover:bg-stone-100 dark:hover:bg-stone-700 transition-colors cursor-pointer italic"
-          >
+          <MenuSeparator />
+          <MenuItem tone="quiet" onClick={handleEdit}>
             Edit saved topics&hellip;
-          </button>
-        </div>
+          </MenuItem>
+        </MenuPanel>
       )}
     </>
   );

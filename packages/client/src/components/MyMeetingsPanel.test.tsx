@@ -216,7 +216,7 @@ describe('MyMeetingsPanel', () => {
 
   it('renders nothing for a user with no meetings', async () => {
     const { container } = renderPanel([]);
-    await waitFor(() => expect(mockFetch).toHaveBeenCalledWith('/api/my-meetings'));
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledWith('/api/my-meetings', expect.anything()));
     expect(container).toBeEmptyDOMElement();
   });
 });

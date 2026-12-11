@@ -47,6 +47,7 @@ import { NEXT_SPEAKER_SHORTCUT_KEY } from '../lib/shortcutKeys.js';
 import { nameIn } from '../lib/userNames.js';
 import { ChevronDownIcon, EllipsisHorizontalIcon } from './icons.js';
 import { KeyHint } from './KeyHint.js';
+import { MenuItem, MenuPanel, MenuSeparator } from './Menu.js';
 
 /** The teal primary-button chrome, shared by Next Speaker and Start Meeting. */
 const PRIMARY_BUTTON =
@@ -384,12 +385,7 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
       {open && (
         // Rendered in place, right after its button, so Tab flows into the
         // items and the panel's interaction lock still covers them.
-        <div
-          {...menuProps}
-          aria-label={menuName}
-          className="tcq-popover fixed min-w-44 rounded border border-stone-200 bg-white py-1 shadow-lg
-                     dark:border-stone-700 dark:bg-stone-800"
-        >
+        <MenuPanel menuProps={menuProps} label={menuName} className="min-w-44">
           {leadingItems.map((item) => (
             <DockMenuItem
               key={item.label}
@@ -402,9 +398,7 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
               {item.label}
             </DockMenuItem>
           ))}
-          {leadingItems.length > 0 && (
-            <div role="separator" className="my-1 border-t border-stone-200 dark:border-stone-700" />
-          )}
+          {leadingItems.length > 0 && <MenuSeparator />}
           <DockMenuItem
             disabledReason={notRunningReason}
             onClick={() => {
@@ -434,7 +428,7 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
           >
             Restore Queue
           </DockMenuItem>
-        </div>
+        </MenuPanel>
       )}
       {confirmation}
     </>
@@ -451,21 +445,8 @@ interface DockMenuItemProps {
 function DockMenuItem({ disabledReason, onClick, children }: DockMenuItemProps) {
   const disabled = disabledReason !== undefined;
   return (
-    <button
-      type="button"
-      role="menuitem"
-      disabled={disabled}
-      aria-disabled={disabled}
-      title={disabledReason}
-      onClick={onClick}
-      className={`block w-full px-3 py-1.5 text-left text-sm text-stone-700 transition-colors dark:text-stone-200 ${
-        disabled
-          ? 'cursor-not-allowed opacity-50'
-          : 'cursor-pointer hover:bg-stone-100 dark:hover:bg-stone-700 ' +
-            'focus-visible:bg-stone-100 dark:focus-visible:bg-stone-700'
-      }`}
-    >
+    <MenuItem disabled={disabled} aria-disabled={disabled} title={disabledReason} onClick={onClick}>
       {children}
-    </button>
+    </MenuItem>
   );
 }

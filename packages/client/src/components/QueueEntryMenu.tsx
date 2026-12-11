@@ -12,6 +12,7 @@
 import { QUEUE_ENTRY_LABELS, type QueueEntryType } from '@tcq/shared';
 import { EntryTypeIcon } from './entryTypes.js';
 import { EllipsisHorizontalIcon } from './icons.js';
+import { MenuItem, MenuPanel, MenuSeparator } from './Menu.js';
 import { useMenuButton } from '../hooks/useMenuButton.js';
 
 interface QueueEntryMenuProps {
@@ -32,10 +33,6 @@ interface QueueEntryMenuProps {
   onDelete: () => void;
   onChangeType: (type: QueueEntryType) => void;
 }
-
-const ITEM_CLASSES = `flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors
-  enabled:cursor-pointer enabled:hover:bg-stone-100 dark:enabled:hover:bg-stone-700 disabled:cursor-not-allowed
-  disabled:opacity-50 focus-visible:bg-stone-100 dark:focus-visible:bg-stone-700`;
 
 export function QueueEntryMenu({
   topic,
@@ -62,30 +59,22 @@ export function QueueEntryMenu({
         <EllipsisHorizontalIcon className="h-5 w-5" />
       </button>
       {open && (
-        <div
-          {...menuProps}
-          aria-label={label}
-          className="tcq-popover fixed min-w-48 rounded border border-stone-200 dark:border-stone-700
-                     bg-white dark:bg-stone-800 py-1 text-stone-700 dark:text-stone-200 shadow-lg"
-        >
+        <MenuPanel menuProps={menuProps} label={label} className="min-w-48">
           {canEdit && (
             // Edit focuses the editor that replaces the row, and the button
             // with it.
-            <button
-              type="button"
-              role="menuitem"
-              className={ITEM_CLASSES}
+            <MenuItem
               onClick={() => {
                 close({ returnFocus: false });
                 onEdit();
               }}
             >
               Edit
-            </button>
+            </MenuItem>
           )}
           {canChangeType && (
             <div role="group" aria-label="Change type">
-              {canEdit && <div role="separator" className="my-1 border-t border-stone-200 dark:border-stone-700" />}
+              {canEdit && <MenuSeparator />}
               <p
                 aria-hidden="true"
                 className="px-3 pt-1 pb-0.5 text-xs font-medium uppercase tracking-wide text-stone-500 dark:text-stone-400"
@@ -95,15 +84,14 @@ export function QueueEntryMenu({
               {types.map((option) => {
                 const current = option === type;
                 return (
-                  <button
+                  <MenuItem
                     key={option}
-                    type="button"
                     role="menuitemradio"
                     aria-checked={current}
                     disabled={current}
                     aria-disabled={current}
                     title={current ? `The entry is already a ${QUEUE_ENTRY_LABELS[option]}` : undefined}
-                    className={`${ITEM_CLASSES} ${current ? 'font-semibold' : ''}`}
+                    className={current ? 'font-semibold' : ''}
                     onClick={() => {
                       close();
                       onChangeType(option);
@@ -111,30 +99,26 @@ export function QueueEntryMenu({
                   >
                     <EntryTypeIcon type={option} />
                     {QUEUE_ENTRY_LABELS[option]}
-                  </button>
+                  </MenuItem>
                 );
               })}
             </div>
           )}
           {canDelete && (
             <>
-              {(canEdit || canChangeType) && (
-                <div role="separator" className="my-1 border-t border-stone-200 dark:border-stone-700" />
-              )}
-              <button
-                type="button"
-                role="menuitem"
-                className={`${ITEM_CLASSES} text-red-700 dark:text-red-400`}
+              {(canEdit || canChangeType) && <MenuSeparator />}
+              <MenuItem
+                tone="danger"
                 onClick={() => {
                   close({ returnFocus: false });
                   onDelete();
                 }}
               >
                 Delete
-              </button>
+              </MenuItem>
             </>
           )}
-        </div>
+        </MenuPanel>
       )}
     </>
   );

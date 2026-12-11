@@ -43,7 +43,7 @@ function mockMutationResponse(usernames: string[], ok = true, error?: string) {
 function renderPanel() {
   return render(
     <ToastProvider>
-      <PremiumUsersPanel refreshTick={0} />
+      <PremiumUsersPanel />
     </ToastProvider>,
   );
 }

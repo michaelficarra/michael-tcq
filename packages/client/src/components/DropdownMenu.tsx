@@ -7,6 +7,7 @@
 
 import type { ReactNode } from 'react';
 import { useMenuButton } from '../hooks/useMenuButton.js';
+import { MenuItem, MenuPanel, MenuSeparator } from './Menu.js';
 
 /** One action in a menu. */
 interface DropdownMenuItem {
@@ -42,43 +43,26 @@ export function DropdownMenu({ label, children, items, align = 'end', triggerCla
         {children}
       </button>
       {open && (
-        <div
-          {...menuProps}
-          aria-label={label}
-          className="tcq-popover fixed min-w-40 rounded border border-stone-200 dark:border-stone-700
-                     bg-white dark:bg-stone-800 shadow-lg py-1 text-left font-normal normal-case tracking-normal"
-        >
+        <MenuPanel menuProps={menuProps} label={label} className="min-w-40">
           {items.map((item, i) =>
             item === 'separator' ? (
-              <div
-                key={`separator-${i}`}
-                role="separator"
-                className="my-1 border-t border-stone-200 dark:border-stone-700"
-              />
+              <MenuSeparator key={`separator-${i}`} />
             ) : (
-              <button
+              <MenuItem
                 key={item.label}
-                type="button"
-                role="menuitem"
+                tone={item.variant}
                 onClick={() => {
                   close();
                   item.onSelect();
                 }}
                 disabled={item.disabled}
                 title={item.title}
-                className={`block w-full text-left px-3 py-1.5 text-sm transition-colors cursor-pointer
-                            hover:bg-stone-100 dark:hover:bg-stone-700 focus-visible:bg-stone-100 dark:focus-visible:bg-stone-700
-                            disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent ${
-                              item.variant === 'danger'
-                                ? 'text-red-700 dark:text-red-400'
-                                : 'text-stone-700 dark:text-stone-200'
-                            }`}
               >
                 {item.label}
-              </button>
+              </MenuItem>
             ),
           )}
-        </div>
+        </MenuPanel>
       )}
     </>
   );

@@ -31,6 +31,7 @@ import { inputValidation, textField } from '../lib/inputStyles.js';
 import { ADD_LINK_CLASSES, AddSectionButton } from './AddSectionButton.js';
 import { DropdownMenu } from './DropdownMenu.js';
 import { ChevronDownIcon, DocumentTextIcon, LinkIcon, PlusIcon } from './icons.js';
+import { primaryButton, textButton } from '../lib/buttonStyles.js';
 
 /** Why nothing more can be added to the agenda. */
 export const AGENDA_FULL_MESSAGE = `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries`;
@@ -233,13 +234,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen, onAddEpilogue }: AgendaAdd
             aria-label="Agenda markdown URL"
             className={`${textField} px-2 py-1 flex-1 min-w-[200px] ${inputValidation}`}
           />
-          <button
-            type="submit"
-            disabled={importing}
-            className="bg-teal-700 text-white px-3 py-1 rounded text-sm font-medium
-                       enabled:hover:bg-teal-800 transition-colors cursor-pointer
-                       disabled:opacity-50 disabled:cursor-not-allowed"
-          >
+          <button type="submit" disabled={importing} className={`${primaryButton} px-3 py-1`}>
             {importing ? 'Importing…' : 'Import'}
           </button>
           <button
@@ -248,7 +243,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen, onAddEpilogue }: AgendaAdd
               closeImport();
               setImportError(null);
             }}
-            className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100 transition-colors cursor-pointer"
+            className={textButton}
           >
             Cancel
           </button>

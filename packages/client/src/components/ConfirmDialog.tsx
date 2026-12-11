@@ -7,6 +7,7 @@
 import type { ReactNode } from 'react';
 import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
 import { Dialog } from './Dialog.js';
+import { textButton } from '../lib/buttonStyles.js';
 
 interface ConfirmDialogProps {
   /** Whether the dialog is open. */
@@ -38,12 +39,7 @@ export function ConfirmDialog({
       </h3>
       <p className="text-sm text-stone-600 dark:text-stone-400 mb-4">{body}</p>
       <div className="flex gap-3 justify-end">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100
-                         transition-colors cursor-pointer"
-        >
+        <button type="button" onClick={onCancel} className={textButton}>
           Cancel
         </button>
         <button

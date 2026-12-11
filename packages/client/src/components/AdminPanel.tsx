@@ -4,9 +4,10 @@
  * statistics and a delete button for each.
  */
 
-import { useState, useEffect, useCallback, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useToast } from '../contexts/ToastContext.js';
+import { usePolled } from '../hooks/usePolled.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 
@@ -21,12 +22,9 @@ interface MeetingInfo {
   deletedAt: string | null;
 }
 
-export function AdminPanel({ refreshTick }: { refreshTick: number }) {
+export function AdminPanel() {
   const { showToast } = useToast();
-  const [meetings, setMeetings] = useState<MeetingInfo[]>([]);
-  const [loading, setLoading] = useState(true);
-  // Whether the list has ever arrived. Until it has, an empty one means nothing.
-  const [loaded, setLoaded] = useState(false);
+  const { data: meetings = [], status, set: setMeetings } = usePolled<MeetingInfo[]>('/api/admin/meetings');
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
 
   // The contents linger through the close animation, but `deleteConfirm` is
@@ -35,31 +33,6 @@ export function AdminPanel({ refreshTick }: { refreshTick: number }) {
   const [retainedDeleteId, setRetainedDeleteId] = useState<string | null>(null);
   if (deleteConfirm !== null && deleteConfirm !== retainedDeleteId) setRetainedDeleteId(deleteConfirm);
   const deleteId = deleteConfirm ?? retainedDeleteId;
-
-  /** Fetch the list of meetings from the admin endpoint. */
-  const fetchMeetings = useCallback(async () => {
-    try {
-      const res = await fetch('/api/admin/meetings');
-      if (res.ok) {
-        setMeetings(await res.json());
-        setLoaded(true);
-      }
-    } catch {
-      // Keep showing the last list that arrived, as the next refresh may succeed.
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  // Refresh cadence is owned by the parent AdminSection so this panel and
-  // the DiagnosticsPanel beside it actually fetch on the same tick rather
-  // than drifting apart on independent intervals.
-  useEffect(() => {
-    // Intentional polled fetch; the eventual setState updates are async,
-    // not synchronous within the effect body.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchMeetings();
-  }, [fetchMeetings, refreshTick]);
 
   /**
    * Ask the server to delete or restore a meeting, and once it has, update the
@@ -78,7 +51,7 @@ export function AdminPanel({ refreshTick }: { refreshTick: number }) {
       return;
     }
     const deletedAt = deleted ? new Date().toISOString() : null;
-    setMeetings((prev) => prev.map((m) => (m.id === meetingId ? { ...m, deletedAt } : m)));
+    setMeetings((prev) => prev?.map((m) => (m.id === meetingId ? { ...m, deletedAt } : m)));
   }
 
   /** Delete a meeting after confirmation. Its row stays in the list, struck through. */
@@ -94,7 +67,7 @@ export function AdminPanel({ refreshTick }: { refreshTick: number }) {
     return <RelativeTime timestamp={m.lastConnection} />;
   }
 
-  if (loading) {
+  if (status === 'loading') {
     return null;
   }
 
@@ -106,7 +79,7 @@ export function AdminPanel({ refreshTick }: { refreshTick: number }) {
 
       {meetings.length === 0 ? (
         <p className="text-sm text-stone-600 dark:text-stone-300 italic">
-          {loaded ? 'No active meetings.' : 'Couldn’t load the meetings. Trying again every few seconds…'}
+          {status === 'loaded' ? 'No active meetings.' : 'Couldn’t load the meetings. Trying again every few seconds…'}
         </p>
       ) : (
         <div className="bg-white dark:bg-stone-900 rounded-lg shadow-sm dark:shadow-stone-950/50 border border-stone-200 dark:border-stone-700 overflow-hidden">

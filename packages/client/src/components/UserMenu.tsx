@@ -18,6 +18,8 @@ import { useMenuButton } from '../hooks/useMenuButton.js';
 import { textField } from '../lib/inputStyles.js';
 import { UserBadge } from './UserBadge.js';
 import { UserCombobox, type SelectedUser } from './UserCombobox.js';
+import { MenuItem, MenuPanel } from './Menu.js';
+import { textButton } from '../lib/buttonStyles.js';
 
 interface UserMenuProps {
   /** Opens the meeting's Share dialog. When omitted, the menu has no Share item. */
@@ -66,11 +68,6 @@ export function UserMenu({ onShare, compact = false, avatarOnly = compact }: Use
 
 // -- The app menu's items --
 
-/** The chrome of an item in the ≡ menu and in More. */
-const MENU_ITEM_CLASSES =
-  'block w-full text-left px-3 py-1.5 text-sm text-stone-700 dark:text-stone-200 ' +
-  'hover:bg-stone-100 dark:hover:bg-stone-700 transition-colors cursor-pointer';
-
 interface AppMenuItemsProps {
   /**
    * Opens the Help tab. Only the phone layout's More offers Help, as wider
@@ -98,17 +95,14 @@ export function AppMenuItems({ onHelp, onShare, close }: AppMenuItemsProps) {
   /** An item that closes the menu, then acts within the page. */
   function actionItem(label: string, act: () => void) {
     return (
-      <button
-        type="button"
-        role="menuitem"
+      <MenuItem
         onClick={() => {
           close();
           act();
         }}
-        className={MENU_ITEM_CLASSES}
       >
         {label}
-      </button>
+      </MenuItem>
     );
   }
 
@@ -117,19 +111,12 @@ export function AppMenuItems({ onHelp, onShare, close }: AppMenuItemsProps) {
       {onHelp && actionItem('Help', onHelp)}
       {onShare && actionItem('Share', onShare)}
       {actionItem('Preferences', openPreferences)}
-      <a
-        href="https://github.com/michaelficarra/michael-tcq"
-        target="_blank"
-        rel="noopener noreferrer"
-        role="menuitem"
-        // `external-link` appends the NE arrow indicator — see index.css.
-        className={`external-link ${MENU_ITEM_CLASSES}`}
-      >
-        Report an issue
-      </a>
-      <a href="/auth/logout" role="menuitem" className={MENU_ITEM_CLASSES}>
-        Log out
-      </a>
+      <MenuItem href="https://github.com/michaelficarra/michael-tcq" target="_blank" rel="noopener noreferrer">
+        {/* `external-link` appends the NE arrow indicator (see index.css),
+            which follows the label only within it, as the item is a flex box. */}
+        <span className="external-link">Report an issue</span>
+      </MenuItem>
+      <MenuItem href="/auth/logout">Log out</MenuItem>
     </>
   );
 }
@@ -197,13 +184,9 @@ function HamburgerMenu({ onShare }: Pick<UserMenuProps, 'onShare'>) {
         )}
       </button>
       {open && (
-        <div
-          {...menuProps}
-          className="tcq-popover fixed min-w-32 rounded border border-stone-200 dark:border-stone-700
-                     bg-white dark:bg-stone-800 shadow-lg py-1"
-        >
+        <MenuPanel menuProps={menuProps} className="min-w-32">
           <AppMenuItems onShare={onShare} close={close} />
-        </div>
+        </MenuPanel>
       )}
     </>
   );
@@ -264,11 +247,7 @@ function DevUserSwitcher({ user, switchUser, onShare, compact, avatarOnly }: Dev
         onCancel={() => setOpen(false)}
         inputClassName={`${textField} px-2 py-0.5 w-32`}
       />
-      <button
-        type="button"
-        onClick={() => setOpen(false)}
-        className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-600 dark:hover:text-stone-300 transition-colors cursor-pointer"
-      >
+      <button type="button" onClick={() => setOpen(false)} className={textButton}>
         Cancel
       </button>
     </span>

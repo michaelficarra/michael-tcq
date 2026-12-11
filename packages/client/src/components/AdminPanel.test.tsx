@@ -1,9 +1,24 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AdminPanel } from './AdminPanel.js';
 import { ToastProvider } from '../contexts/ToastContext.js';
 import { formatFullTimestamp } from '../lib/timeFormat.js';
+
+// The polling clock's listeners, which `pollTick` calls in place of the clock.
+const pollListeners = vi.hoisted(() => new Set<() => void>());
+vi.mock('../lib/clock.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/clock.js')>()),
+  onPollTick: (listener: () => void) => {
+    pollListeners.add(listener);
+    return () => pollListeners.delete(listener);
+  },
+}));
+
+/** Make the panel ask for the meetings again, as it does every 10 seconds. */
+function pollTick() {
+  act(() => pollListeners.forEach((listener) => listener()));
+}
 
 const mockFetch = vi.fn();
 beforeEach(() => {
@@ -11,16 +26,14 @@ beforeEach(() => {
   mockFetch.mockReset();
 });
 
-const panelTree = (refreshTick: number) => (
-  <MemoryRouter>
-    <ToastProvider>
-      <AdminPanel refreshTick={refreshTick} />
-    </ToastProvider>
-  </MemoryRouter>
-);
-
 function renderPanel() {
-  return render(panelTree(0));
+  return render(
+    <MemoryRouter>
+      <ToastProvider>
+        <AdminPanel />
+      </ToastProvider>
+    </MemoryRouter>,
+  );
 }
 
 // Synthetic usernames for sample meetings: 12 for the first, 4 for the
@@ -233,6 +246,28 @@ describe('AdminPanel', () => {
     });
   });
 
+  it('keeps a deletion shown when a refresh already under way brings the list from before it', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(sampleMeetings) });
+    renderPanel();
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Delete' }))[0]);
+
+    let answerRefresh!: () => void;
+    mockFetch.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answerRefresh = () => resolve({ ok: true, json: () => Promise.resolve(sampleMeetings) });
+      }),
+    );
+    pollTick();
+    mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ ok: true }) });
+    const dialog = screen.getByRole('dialog', { name: 'Delete Meeting' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByRole('button', { name: 'Restore' })).toBeInTheDocument();
+
+    await act(async () => answerRefresh());
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'bright-pine-lake' })).not.toBeInTheDocument();
+  });
+
   it('restores a soft-deleted meeting when Restore is clicked', async () => {
     // Server returns one live meeting and one already-deleted meeting;
     // the deleted row shows Restore and POSTs to the restore endpoint.
@@ -308,16 +343,16 @@ describe('AdminPanel', () => {
 
     it.each(Object.entries(failures))('doesn’t claim that there are no meetings, given %s', async (_, fail) => {
       fail();
-      const { rerender } = renderPanel();
+      renderPanel();
       expect(await screen.findByText(/couldn’t load the meetings/i)).toBeInTheDocument();
       expect(screen.queryByText(/no active meetings/i)).not.toBeInTheDocument();
 
       // The next refresh succeeds, and a later failure keeps what it brought.
       mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(sampleMeetings) });
-      rerender(panelTree(1));
+      pollTick();
       expect(await screen.findByRole('link', { name: 'bright-pine-lake' })).toBeInTheDocument();
       fail();
-      rerender(panelTree(2));
+      pollTick();
       await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(3));
       expect(screen.getByRole('link', { name: 'bright-pine-lake' })).toBeInTheDocument();
       expect(screen.queryByText(/couldn’t load the meetings/i)).not.toBeInTheDocument();

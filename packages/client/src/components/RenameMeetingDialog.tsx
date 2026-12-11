@@ -13,6 +13,7 @@ import { textField } from '../lib/inputStyles.js';
 import { Dialog } from './Dialog.js';
 import { DialogHeader } from './DialogHeader.js';
 import { DialogError } from './DialogError.js';
+import { primaryButton, textButton } from '../lib/buttonStyles.js';
 
 interface RenameMeetingDialogProps {
   open: boolean;
@@ -67,19 +68,10 @@ export function RenameMeetingDialog({ open, meetingId, currentTitle, onClose }: 
         <p className="mt-1 mb-4 text-xs text-stone-500 dark:text-stone-400">Leave empty to use the meeting ID.</p>
         <DialogError error={error} />
         <div className="flex gap-3 justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100
-                         transition-colors cursor-pointer"
-          >
+          <button type="button" onClick={onClose} className={textButton}>
             Cancel
           </button>
-          <button
-            type="submit"
-            className="bg-teal-700 text-white px-4 py-1.5 rounded text-sm font-medium
-                         hover:bg-teal-800 transition-colors cursor-pointer"
-          >
+          <button type="submit" className={`${primaryButton} px-4 py-1.5`}>
             Save
           </button>
         </div>

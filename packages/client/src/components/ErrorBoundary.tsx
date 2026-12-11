@@ -10,6 +10,7 @@
 
 import { Component, type ReactNode } from 'react';
 import { useMeetingState } from '../contexts/MeetingContext.js';
+import { primaryButton } from '../lib/buttonStyles.js';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -70,11 +71,7 @@ export function ErrorPage() {
     >
       <h1 className="text-xl font-semibold text-stone-800 dark:text-stone-200 mb-2">Something went wrong</h1>
       <p className="text-stone-600 dark:text-stone-400 mb-4">TCQ couldn’t show this page. Reloading may fix it.</p>
-      <button
-        type="button"
-        onClick={() => window.location.reload()}
-        className="bg-teal-700 text-white px-4 py-1.5 rounded text-sm font-medium hover:bg-teal-800 transition-colors cursor-pointer"
-      >
+      <button type="button" onClick={() => window.location.reload()} className={`${primaryButton} px-4 py-1.5`}>
         Reload
       </button>
     </main>

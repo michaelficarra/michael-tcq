@@ -12,6 +12,7 @@ import { useToast } from '../contexts/ToastContext.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { textField } from '../lib/inputStyles.js';
 import { parseRestoreText } from '../lib/queueText.js';
+import { primaryButton, textButton } from '../lib/buttonStyles.js';
 
 interface RestoreQueueFormProps {
   /**
@@ -97,17 +98,11 @@ export function RestoreQueueForm({ text: restoreText, onTextChange, textareaRef,
         <button
           onClick={handleRestoreQueue}
           disabled={!restoreText.trim() || restoring}
-          className="bg-teal-700 text-white px-4 py-1.5 rounded text-sm font-medium
-                           enabled:hover:bg-teal-800 transition-colors cursor-pointer
-                           disabled:opacity-50 disabled:cursor-not-allowed"
+          className={`${primaryButton} px-4 py-1.5`}
         >
           Add to Queue
         </button>
-        <button
-          onClick={onClose}
-          className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100
-                           transition-colors cursor-pointer"
-        >
+        <button onClick={onClose} className={textButton}>
           Cancel
         </button>
       </div>

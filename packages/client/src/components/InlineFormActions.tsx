@@ -1,3 +1,5 @@
+import { primaryButton, textButton } from '../lib/buttonStyles.js';
+
 interface InlineFormActionsProps {
   onCancel: () => void;
 }
@@ -9,18 +11,10 @@ interface InlineFormActionsProps {
 export function InlineFormActions({ onCancel }: InlineFormActionsProps) {
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <button
-        type="submit"
-        className="bg-teal-700 text-white px-4 py-1.5 rounded text-sm font-medium
-                   hover:bg-teal-800 transition-colors cursor-pointer"
-      >
+      <button type="submit" className={`${primaryButton} px-4 py-1.5`}>
         Create
       </button>
-      <button
-        type="button"
-        onClick={onCancel}
-        className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 cursor-pointer"
-      >
+      <button type="button" onClick={onCancel} className={textButton}>
         Cancel
       </button>
       <span className="ml-auto text-xs text-stone-600 dark:text-stone-300">Enter to save · Esc to cancel</span>

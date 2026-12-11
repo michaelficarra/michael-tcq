@@ -5,6 +5,7 @@ import { useToast } from '../contexts/ToastContext.js';
 import { inputValidation, textField } from '../lib/inputStyles.js';
 import { meetingIdFromInput } from '../lib/meetingLink.js';
 import { LinkIcon } from './icons.js';
+import { primaryButton } from '../lib/buttonStyles.js';
 
 interface JoinMeetingFormProps {
   /** What the field holds to begin with, such as a mistyped meeting ID to correct. */
@@ -67,11 +68,7 @@ export function JoinMeetingForm({ initialInput = '' }: JoinMeetingFormProps) {
         />
       </div>
 
-      <button
-        type="submit"
-        className="bg-teal-700 text-white px-4 py-2 rounded text-sm font-medium
-                   hover:bg-teal-800 transition-colors cursor-pointer"
-      >
+      <button type="submit" className={`${primaryButton} px-4 py-2`}>
         Join
       </button>
     </form>

@@ -1,8 +1,7 @@
 /**
  * PremiumUsersPanel — admin-only section for managing the TCQ Premium™
- * user list at runtime. Previously a static `PREMIUM_USERNAMES` env var;
- * now mutated through `/api/admin/premium-users` and persisted in the
- * `AppSettings` document.
+ * user list at runtime, which the server keeps in the `AppSettings` document
+ * and changes through `/api/admin/premium-users`.
  *
  * Layout, top to bottom:
  *   1. Section header.
@@ -14,14 +13,13 @@
  *
  * State sync follows the same optimistic + 10-second-poll pattern used
  * by AdminPanel for soft-delete: local state updates immediately on
- * commit, and the shared `refreshTick` GETs the canonical list so any
- * drift self-heals.
+ * commit, and `usePolled` asks for the canonical list every 10 seconds, so
+ * any drift heals itself.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PremiumUser, PremiumUsersResponse } from '@tcq/shared';
-import { userKey, userOfRef } from '@tcq/shared';
+import { userKey, userOfRef, type PremiumUser, type PremiumUsersResponse } from '@tcq/shared';
 import { useToast } from '../contexts/ToastContext.js';
+import { usePolled } from '../hooks/usePolled.js';
 import { textField } from '../lib/inputStyles.js';
 import { UserBadge } from './UserBadge.js';
 import { UserCombobox, type SelectedUser } from './UserCombobox.js';
@@ -39,59 +37,23 @@ function selectionToPremiumRef(sel: SelectedUser): string {
   return user.provider === 'github' ? (user.handle ?? user.accountId) : userKey(user);
 }
 
-export function PremiumUsersPanel({ refreshTick }: { refreshTick: number }) {
+export function PremiumUsersPanel() {
   const { showToast } = useToast();
   // Resolved entries (canonical ref + display profile), sorted by ref to match
   // the server. The ref is the identity key for dedup/remove; the user drives
   // the badge.
-  const [entries, setEntries] = useState<PremiumUser[]>([]);
-  const [loading, setLoading] = useState(true);
-  // Whether the list has ever arrived. Until it has, an empty one means nothing.
-  const [loaded, setLoaded] = useState(false);
-  // Monotonic generation counter for response ordering. Bumped on every
-  // mutation (add / remove); GET responses that resolve with an older
-  // generation than the latest mutation are discarded — they would
-  // otherwise overwrite a freshly-applied canonical list with stale
-  // data from a poll that was in flight before the mutation fired.
-  const generationRef = useRef(0);
+  const { data, status, set } = usePolled<PremiumUsersResponse>('/api/admin/premium-users');
+  const entries = data?.users ?? [];
 
-  /** Show the canonical list that a response from the server brought. */
-  const showList = useCallback((body: PremiumUsersResponse) => {
+  /** Show a list of entries: the server's, or one changed ahead of its answer. */
+  function setEntries(users: PremiumUser[]) {
+    set({ users });
+  }
+
+  /** Show the canonical list that the server answered a change with. */
+  function showList(body: PremiumUsersResponse) {
     setEntries(body.users);
-    setLoaded(true);
-  }, []);
-
-  // GET the canonical list from the server. Called on mount and on
-  // every shared refresh tick — same pattern as AdminPanel so any
-  // optimistic local divergence is reconciled within ~10 s.
-  const fetchEntries = useCallback(async () => {
-    // Capture the generation at fetch start so we can compare on resolve.
-    const myGen = generationRef.current;
-    try {
-      const res = await fetch('/api/admin/premium-users');
-      if (res.ok) {
-        const body: PremiumUsersResponse = await res.json();
-        // Discard if a mutation has happened since this GET fired — the
-        // mutation's response is authoritative and has already updated
-        // state.
-        if (myGen !== generationRef.current) return;
-        showList(body);
-      }
-    } catch {
-      // Silently swallow — same posture as AdminPanel. The next tick
-      // will retry; transient network blips shouldn't replace the list
-      // with an empty state.
-    } finally {
-      setLoading(false);
-    }
-  }, [showList]);
-
-  useEffect(() => {
-    // Intentional polled fetch — setState lands asynchronously after
-    // the response, not synchronously inside the effect body.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchEntries();
-  }, [fetchEntries, refreshTick]);
+  }
 
   /** Add a reference — called when the combobox commits. The server
    *  canonicalises (case, `@`, provider prefix); we send the raw value. */
@@ -103,7 +65,6 @@ export function PremiumUsersPanel({ refreshTick }: { refreshTick: number }) {
     // carries only what the reference says until the server's resolved entry
     // (real display name + avatar) replaces it. Sort by ref to match the server.
     const optimistic = [...entries, { ref: value, user: userOfRef(value) }].sort((a, b) => a.ref.localeCompare(b.ref));
-    generationRef.current++;
     setEntries(optimistic);
     try {
       const res = await fetch('/api/admin/premium-users', {
@@ -132,7 +93,6 @@ export function PremiumUsersPanel({ refreshTick }: { refreshTick: number }) {
   /** Remove a premium user via the × button on a pill, keyed by canonical ref. */
   async function handleRemove(ref: string) {
     const previous = entries;
-    generationRef.current++;
     setEntries(entries.filter((e) => e.ref !== ref));
     try {
       const res = await fetch(`/api/admin/premium-users/${encodeURIComponent(ref)}`, { method: 'DELETE' });
@@ -150,7 +110,7 @@ export function PremiumUsersPanel({ refreshTick }: { refreshTick: number }) {
     }
   }
 
-  if (loading) return null;
+  if (status === 'loading') return null;
 
   return (
     <div className="mt-8">
@@ -172,7 +132,9 @@ export function PremiumUsersPanel({ refreshTick }: { refreshTick: number }) {
 
         {entries.length === 0 ? (
           <p className="text-sm text-stone-600 dark:text-stone-300 italic">
-            {loaded ? 'No premium users yet.' : 'Couldn’t load the premium users. Trying again every few seconds…'}
+            {status === 'loaded'
+              ? 'No premium users yet.'
+              : 'Couldn’t load the premium users. Trying again every few seconds…'}
           </p>
         ) : (
           // Scrollable wrapped pill list — works for a handful of pills

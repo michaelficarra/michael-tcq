@@ -11,10 +11,10 @@
  * in it, and keep the server's most-recently-active-first order.
  */
 
-import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { userKey, type MyMeetingSummary } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
+import { usePolled } from '../hooks/usePolled.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 
@@ -37,38 +37,16 @@ export function MyMeetingsPanel() {
 
 /** The lists of the signed-in user's meetings. */
 function MeetingLists() {
-  const [meetings, setMeetings] = useState<MyMeetingSummary[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Asked for again every 10 seconds, which is also how meetings move between
+  // the two lists. A failure shows nothing: the panel is best-effort
+  // discovery, and a transient network blip shouldn't paint an error onto the
+  // home page.
+  const { data: meetings } = usePolled<MyMeetingSummary[]>('/api/my-meetings');
 
-  /** Fetch the caller's meetings from the server. */
-  const fetchMeetings = useCallback(async () => {
-    try {
-      const res = await fetch('/api/my-meetings');
-      if (res.ok) {
-        setMeetings(await res.json());
-      }
-    } catch {
-      // Silently fail — the panel is best-effort discovery; a transient
-      // network blip shouldn't paint an error onto the home page.
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  // Fetch on mount, and every 10 s while mounted, which is also how meetings
-  // move between the two lists.
-  useEffect(() => {
-    // The state is set once the response arrives, not within the effect.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchMeetings();
-    const interval = setInterval(fetchMeetings, 10_000);
-    return () => clearInterval(interval);
-  }, [fetchMeetings]);
-
-  // Hide everything until the first fetch resolves and when the caller has
-  // no associated meetings — empty lists are just noise on the join screen
-  // for a brand-new user.
-  if (loading || meetings.length === 0) {
+  // Hide everything until the meetings arrive and when the caller has no
+  // associated meetings — empty lists are just noise on the join screen for a
+  // brand-new user.
+  if (!meetings || meetings.length === 0) {
     return null;
   }
 

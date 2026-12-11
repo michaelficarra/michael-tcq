@@ -32,7 +32,7 @@ export function tabOfFragment(fragment: string): string {
  * browser; a middle click fires `auxclick`, not `click`, so never reaches
  * here. A plain click switches view in place.
  */
-export function tabLinkClick(tab: Tab, onTabChange: (tab: Tab) => void) {
+export function tabLinkClick<T extends string>(tab: T, onTabChange: (tab: T) => void) {
   return (e: MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
@@ -51,7 +51,7 @@ export function tabLinkClick(tab: Tab, onTabChange: (tab: Tab) => void) {
  * any text in it would focus it, and the arrow keys would then scroll what the
  * panel is in, rather than the part of the Queue tab that was clicked.
  */
-export function focusPanel(tab: Tab) {
+export function focusPanel(tab: string) {
   const panel = document.getElementById(`panel-${tab}`);
   if (!panel || panel.contains(document.activeElement)) return;
   panel.tabIndex = -1;

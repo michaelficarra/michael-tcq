@@ -9,8 +9,7 @@
  * Registers keyboard shortcuts for common actions, which work on every tab.
  */
 
-import { useState, useEffect, useMemo, useCallback, useRef, type ReactNode } from 'react';
-import { flushSync } from 'react-dom';
+import { useState, useEffect, useMemo, useCallback, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import { canonicalMeetingId, userKey, MEETING_NOT_FOUND_ERROR, QUEUE_ENTRY_LABELS } from '@tcq/shared';
 import { MeetingProvider, useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
@@ -21,10 +20,11 @@ import { useSocketConnection } from '../hooks/useSocketConnection.js';
 import { type Shortcut } from '../hooks/useKeyboardShortcuts.js';
 import { useMeetingNotifications } from '../hooks/useMeetingNotifications.js';
 import { useAgendaBeside } from '../hooks/useAgendaBeside.js';
+import { useFragmentTab } from '../hooks/useFragmentTab.js';
 import { useNextSpeaker } from '../hooks/useNextSpeaker.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { entryTypeBlockReason } from '../lib/entryTypeBlock.js';
-import { focusPanel, TABS, tabOfFragment, type Tab } from '../lib/meetingTabs.js';
+import { TABS } from '../lib/meetingTabs.js';
 import {
   AGENDA_SHORTCUT_KEY,
   NEXT_SPEAKER_SHORTCUT_KEY,
@@ -56,48 +56,15 @@ function MeetingSocketProvider({ children }: { children: ReactNode }) {
 /** Inner component that uses the MeetingContext (must be inside MeetingProvider). */
 function MeetingPageInner() {
   const { id: meetingId = '' } = useParams<{ id: string }>();
-  const [activeTab, setActiveTab] = useState<Tab>(() => {
-    const tab = tabOfFragment(window.location.hash);
-    return TABS.includes(tab as Tab) ? (tab as Tab) : 'queue';
+  // Opens at the tab the URL's fragment names, or else the Queue. Each change
+  // of tab is a history entry of its own, so the browser's Back button returns
+  // to the tab before rather than leaving the meeting.
+  const [activeTab, setActiveTab] = useFragmentTab({
+    tabs: TABS,
+    fallback: 'queue',
+    history: 'push',
+    onUnknown: 'fallback',
   });
-
-  // Sync tab state → URL fragment via `pushState` so each tab change is a
-  // distinct history entry. The browser back button then returns to the
-  // previous tab instead of skipping past the meeting page entirely. The
-  // ref skips the initial mount (prev matches current). Hashchange-driven
-  // updates (browser back/forward) set a flag that suppresses the next
-  // push, otherwise we'd ping-pong history.
-  const prevActiveTabRef = useRef<Tab>(activeTab);
-  const skipNextPushRef = useRef(false);
-  useEffect(() => {
-    if (prevActiveTabRef.current === activeTab) return;
-    prevActiveTabRef.current = activeTab;
-    if (skipNextPushRef.current) {
-      skipNextPushRef.current = false;
-      return;
-    }
-    window.history.pushState(null, '', `#${activeTab}`);
-  }, [activeTab]);
-
-  // Listen for hashchange events (browser back/forward, and links within a
-  // tab, such as the guide's contents). An empty/unknown hash maps to the
-  // default tab so navigating back to the bare URL still resolves to a real
-  // tab. The skip flag prevents the resulting state change from being
-  // treated as a fresh tab click and re-pushed. Only a change of tab clears
-  // the flag, so it is set only when the tab changes.
-  useEffect(() => {
-    function handleHashChange() {
-      const tab = tabOfFragment(window.location.hash);
-      const next: Tab = TABS.includes(tab as Tab) ? (tab as Tab) : 'queue';
-      if (next === prevActiveTabRef.current) return;
-      skipNextPushRef.current = true;
-      const focusInPanel = document.activeElement?.closest('[role="tabpanel"]') != null;
-      flushSync(() => setActiveTab(next));
-      if (focusInPanel) focusPanel(next);
-    }
-    window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
-  }, []);
 
   const [presentationMode, setPresentationMode] = useState(false);
   const { meeting, connected, activeConnections, error, outdated } = useMeetingState();
@@ -173,7 +140,7 @@ function MeetingPageInner() {
       // No topic is sent — the server fills in the default-for-type.
       socket.emit('queue:add', { type, pending: true, currentTopicSpeakerId });
     },
-    [socket, meeting, user, isChair],
+    [socket, meeting, user, isChair, setActiveTab],
   );
 
   /**
@@ -278,7 +245,7 @@ function MeetingPageInner() {
       // The General group (`?` and `,`) is appended by <KeyboardShortcuts>,
       // which also registers this list and renders the help dialogue.
     ],
-    [addQueueEntry, advanceNextSpeaker, undoNextSpeaker, activeTab, toggleAgenda, togglePresentationMode],
+    [addQueueEntry, advanceNextSpeaker, undoNextSpeaker, activeTab, setActiveTab, toggleAgenda, togglePresentationMode],
   );
 
   useMeetingNotifications();

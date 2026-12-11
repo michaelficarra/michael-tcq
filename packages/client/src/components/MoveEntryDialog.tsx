@@ -11,6 +11,7 @@ import { dialogAutoFocus } from '../hooks/useNativeDialog.js';
 import { survivingPredecessor } from '../lib/survivingPredecessor.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { Dialog } from './Dialog.js';
+import { primaryButton, textButton } from '../lib/buttonStyles.js';
 
 /** The longest name an option shows before truncating it. */
 const MAX_OPTION_NAME_LENGTH = 80;
@@ -101,17 +102,10 @@ export function MoveEntryDialog({ entryId, agenda, itemNumbers, onMove, onClose 
             ))}
           </select>
           <div className="flex justify-end gap-3 mt-5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100 cursor-pointer"
-            >
+            <button type="button" onClick={onClose} className={textButton}>
               Cancel
             </button>
-            <button
-              type="submit"
-              className="bg-teal-700 hover:bg-teal-800 text-white px-4 py-1.5 rounded text-sm font-medium cursor-pointer"
-            >
+            <button type="submit" className={`${primaryButton} px-4 py-1.5`}>
               Move
             </button>
           </div>

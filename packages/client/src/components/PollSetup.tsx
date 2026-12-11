@@ -37,6 +37,7 @@ import { UserBadge } from './UserBadge.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { randomEmoji } from '../lib/randomEmoji.js';
 import { textField } from '../lib/inputStyles.js';
+import { primaryButton } from '../lib/buttonStyles.js';
 
 /** A draft option being configured before the poll starts. */
 interface DraftOption {
@@ -459,9 +460,7 @@ export function PollSetup({
           type="submit"
           disabled={validCount < 2 || submitDisabledReason !== undefined}
           title={submitDisabledReason}
-          className={`${submitDisabledReason ? '' : 'ml-auto '}bg-teal-700 text-white px-4 py-1.5 rounded text-sm font-medium
-                     enabled:hover:bg-teal-800 transition-colors cursor-pointer
-                     disabled:opacity-50 disabled:cursor-not-allowed`}
+          className={`${primaryButton} px-4 py-1.5 ${submitDisabledReason ? '' : 'ml-auto'}`}
         >
           {submitLabel}
         </button>

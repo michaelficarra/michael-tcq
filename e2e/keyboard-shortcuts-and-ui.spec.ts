@@ -14,6 +14,7 @@ import {
   chooseFromQueueMenu,
   createStartedMeeting,
 } from './helpers.js';
+import { contrast } from './contrast.js';
 
 test.describe('Keyboard Shortcuts', () => {
   // These tests dispatch keys via `page.locator('body').press(...)` instead of
@@ -428,6 +429,22 @@ test.describe('Focus indicators', () => {
     await page.keyboard.press('Tab');
     expect(await page.evaluate(() => document.activeElement!.tagName)).toBe('BUTTON');
     expect(await focusRing(page)).toEqual(fieldRing);
+  });
+
+  test('the arrow keys highlight the menu item they move to, and only that one', async ({ page }) => {
+    await createMeeting(page);
+    await page.getByLabel('Open menu').click();
+    const preferences = page.getByRole('menuitem', { name: 'Preferences' });
+    await expect(preferences).toBeVisible();
+
+    // Opening the menu focused Share, its first item. Neither item is under
+    // the pointer, which is on the menu's button.
+    await page.keyboard.press('ArrowDown');
+    await expect(preferences).toBeFocused();
+    // A background of its own sets the item apart from the menu, which an item
+    // without one matches exactly.
+    expect(await contrast(preferences, 'background')).toBeGreaterThan(1.05);
+    expect(await contrast(page.getByRole('menuitem', { name: 'Share' }), 'background')).toBe(1);
   });
 });
 

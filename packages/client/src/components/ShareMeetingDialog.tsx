@@ -11,6 +11,7 @@ import { DialogHeader } from './DialogHeader.js';
 import { CopyButton } from './CopyButton.js';
 import { QrCode } from './QrCode.js';
 import { meetingUrl } from '../lib/meetingLink.js';
+import { primaryButton } from '../lib/buttonStyles.js';
 
 interface ShareMeetingDialogProps {
   open: boolean;
@@ -69,8 +70,7 @@ export function ShareMeetingDialog({ open, meetingId, title, onClose }: ShareMee
           // Above the button, the confirmation would cover the dialog's
           // close button.
           confirmationPlacement="below"
-          className="shrink-0 bg-teal-700 text-white px-4 py-2 rounded text-sm font-medium
-                         hover:bg-teal-800 transition-colors cursor-pointer"
+          className={`${primaryButton} shrink-0 px-4 py-2`}
         >
           Copy link
         </CopyButton>

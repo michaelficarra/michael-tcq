@@ -8,16 +8,7 @@
  * - "Help" — usage guide (shared HelpPanel component).
  */
 
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-  type KeyboardEvent,
-} from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MAX_MEETING_TITLE_LENGTH } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
@@ -29,15 +20,17 @@ import { HelpPanel } from '../components/HelpPanel.js';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts.js';
 import { JoinMeetingForm } from '../components/JoinMeetingForm.js';
 import { PlusIcon } from '../components/icons.js';
+import { TabLink } from '../components/TabLink.js';
 import { Logo } from '../components/Logo.js';
 import { MyMeetingsPanel } from '../components/MyMeetingsPanel.js';
 import { UserMenu } from '../components/UserMenu.js';
 import { type Shortcut } from '../hooks/useKeyboardShortcuts.js';
 import { useMenuPlacement } from '../hooks/useMenuPlacement.js';
 import { usePopover } from '../hooks/usePopover.js';
+import { useFragmentTab } from '../hooks/useFragmentTab.js';
 import { useSlidingTabUnderline } from '../hooks/useSlidingTabUnderline.js';
-import { tabOfFragment } from '../lib/meetingTabs.js';
 import { textField } from '../lib/inputStyles.js';
+import { primaryButton } from '../lib/buttonStyles.js';
 
 type HomeTab = 'home' | 'admin' | 'help';
 const HOME_TABS: readonly HomeTab[] = ['home', 'admin', 'help'];
@@ -50,124 +43,31 @@ const HOME_TAB_LABELS: Record<HomeTab, string> = {
   help: 'Help',
 };
 
-/**
- * One tab in the home-page nav. Anchor-based so middle-click and modifier-
- * click hand off to the browser (open in new tab/window); plain left-click
- * is intercepted to drive the SPA tab state.
- */
-function HomeTabLink({
-  tab,
-  visibleTab,
-  setActiveTab,
-  onSpanRef,
-}: {
-  tab: HomeTab;
-  visibleTab: HomeTab;
-  setActiveTab: (tab: HomeTab) => void;
-  // Registers the inner <span> so the nav can measure it for the sliding underline.
-  onSpanRef?: (el: HTMLElement | null) => void;
-}) {
-  const isActive = visibleTab === tab;
-  const label = HOME_TAB_LABELS[tab];
-  return (
-    <a
-      role="tab"
-      href={`#${tab}`}
-      aria-selected={isActive}
-      className={`group flex items-center py-2.25 text-base font-medium cursor-pointer transition-colors focus-visible:outline-none ${
-        isActive
-          ? 'text-stone-900 dark:text-stone-100'
-          : 'text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100'
-      }`}
-      onClick={(e) => {
-        // Modifier-clicks fall through so the browser opens a new tab/window;
-        // middle-click fires `auxclick`, not `click`, and is handled natively.
-        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        e.preventDefault();
-        setActiveTab(tab);
-      }}
-    >
-      {/*
-        The active tab's teal underline is drawn by the single sliding indicator in the nav
-        (so it can animate between tabs), not by this border. All tabs keep a transparent
-        border-b-2 to reserve the space and to host the faint hover hint on inactive tabs.
-        The top padding matches the bottom padding and border, so the label is centred in
-        the nav, level with the logo and the user's name. The span also draws the tab's
-        focus ring, which the nav would clip around the full-height anchor.
-      */}
-      <span
-        ref={onSpanRef}
-        className={`pt-1.5 pb-1 border-b-2 transition-colors group-focus-visible:focus-ring ${
-          isActive
-            ? 'border-transparent'
-            : 'border-transparent group-hover:border-stone-300 dark:group-hover:border-stone-600'
-        }`}
-      >
-        {label}
-      </span>
-    </a>
-  );
-}
-
 export function HomePage() {
   const { isAdmin } = useAuth();
-  // Initialise from the URL fragment so /#admin or /#help link directly into
-  // a tab, as does /#help/now, which names a section of the guide. Falls
-  // through to 'home' for missing/invalid hashes.
-  const [activeTab, setActiveTab] = useState<HomeTab>(() => {
-    const tab = tabOfFragment(window.location.hash);
-    return HOME_TABS.includes(tab as HomeTab) ? (tab as HomeTab) : 'home';
-  });
+  // The tabs this user actually gets, in nav order. Both the nav and the
+  // number-key shortcuts render from this one list, so the `?` dialogue can't
+  // drift from the tabs on screen — adding or re-gating a tab updates both.
+  // (Distinct from `visibleTab` below, which is the single *active* tab.)
+  const availableTabs = useMemo(() => HOME_TABS.filter((tab) => tab !== 'admin' || isAdmin), [isAdmin]);
 
-  // The Admin tab is admin-gated. Derive the displayed tab so that if the user
-  // loses admin access while parked on Admin (e.g. via the dev user-switcher),
-  // they fall back to Home without us needing a state-sync effect (which would
-  // trip `react-hooks/set-state-in-effect`).
-  const visibleTab = activeTab === 'admin' && !isAdmin ? 'home' : activeTab;
+  // Opens at the tab the URL's fragment names, so /#admin or /#help link
+  // directly into a tab, as does /#help/now, which names a section of the
+  // guide. A fragment that names no tab is ignored, and a non-admin sees Home
+  // in place of Admin. Choosing a tab replaces the fragment, rather than
+  // adding to the history.
+  const [visibleTab, selectTab] = useFragmentTab({
+    tabs: HOME_TABS,
+    available: availableTabs,
+    fallback: 'home',
+    history: 'replace',
+    onUnknown: 'ignore',
+  });
 
   // Sliding teal underline that tracks the visible tab. The Admin tab is
   // conditionally rendered, so the hook's ResizeObserver repositions the
   // underline when it appears/disappears and shifts the other tabs.
   const { tablistRef, registerTab, indicator } = useSlidingTabUnderline(visibleTab);
-
-  // Sync the *visible* tab to the URL fragment, but only when activeTab
-  // actually changes — not on initial mount. Mounting at a hashless `/`
-  // should leave it as `/` (the visible default tab is still 'home');
-  // rewriting it on mount creates a brief `/` → `/#home` history flicker
-  // that races Playwright's `waitForURL('/')` in Firefox. We compare the
-  // current activeTab against a ref of the last value we synced from, so
-  // StrictMode's double-invoke of effects in dev is also a no-op (the ref
-  // and the current value match the second time round). An in-session
-  // hashchange to #admin by a non-admin still flips activeTab and trips
-  // the comparison, so the URL gets corrected back to #home. A fragment
-  // that already names the visible tab is left alone, so that a hashchange
-  // to a section of the guide (#help/now) keeps the section.
-  const prevActiveTabRef = useRef<HomeTab>(activeTab);
-  useEffect(() => {
-    if (prevActiveTabRef.current === activeTab) return;
-    prevActiveTabRef.current = activeTab;
-    if (tabOfFragment(window.location.hash) === visibleTab) return;
-    window.history.replaceState(null, '', `#${visibleTab}`);
-  }, [activeTab, visibleTab]);
-
-  // Listen for hashchange events so browser back/forward, and links to a
-  // section of the guide, update the tab.
-  useEffect(() => {
-    function handleHashChange() {
-      const tab = tabOfFragment(window.location.hash);
-      if (HOME_TABS.includes(tab as HomeTab)) {
-        setActiveTab(tab as HomeTab);
-      }
-    }
-    window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
-  }, []);
-
-  // The tabs this user actually gets, in nav order. Both the nav and the
-  // number-key shortcuts render from this one list, so the `?` dialogue can't
-  // drift from the tabs on screen — adding or re-gating a tab updates both.
-  // (Distinct from `visibleTab` above, which is the single *active* tab.)
-  const availableTabs = useMemo(() => HOME_TABS.filter((tab) => tab !== 'admin' || isAdmin), [isAdmin]);
 
   // Number keys select tabs by position in the nav rather than by identity, so
   // they always match what the user sees left-to-right. Since the Admin tab is
@@ -179,10 +79,10 @@ export function HomePage() {
       availableTabs.map((tab, index) => ({
         key: String(index + 1),
         description: `${HOME_TAB_LABELS[tab]} tab`,
-        action: () => setActiveTab(tab),
+        action: () => selectTab(tab),
         category: 'Navigation',
       })),
-    [availableTabs],
+    [availableTabs, selectTab],
   );
 
   return (
@@ -206,12 +106,13 @@ export function HomePage() {
           aria-label="Home views"
         >
           {availableTabs.map((tab) => (
-            <HomeTabLink
+            <TabLink
               key={tab}
               tab={tab}
-              visibleTab={visibleTab}
-              setActiveTab={setActiveTab}
-              onSpanRef={registerTab(tab)}
+              label={HOME_TAB_LABELS[tab]}
+              selected={visibleTab === tab}
+              onSelect={selectTab}
+              onLabelRef={registerTab(tab)}
             />
           ))}
           {/* Decorative sliding underline tracking the active tab. */}
@@ -260,40 +161,15 @@ function HomeTabContent() {
   );
 }
 
-// -- Admin tab (active meetings + diagnostics) --
+// -- Admin tab (active meetings, premium users, and diagnostics) --
 
 function AdminTab() {
   return (
     <div className="p-6 max-w-3xl mx-auto">
-      <AdminSection />
+      <AdminPanel />
+      <PremiumUsersPanel />
+      <DiagnosticsPanel />
     </div>
-  );
-}
-
-// -- Admin section (owns the shared refresh timer) --
-
-/**
- * Wraps the two admin panels and drives both of their refreshes from a
- * single setInterval, so the meetings list and the diagnostics snapshot
- * fetch on exactly the same tick rather than on two independent timers
- * that happen to share a cadence.
- */
-function AdminSection() {
-  const [refreshTick, setRefreshTick] = useState(0);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setRefreshTick((t) => t + 1);
-    }, 10_000);
-    return () => clearInterval(interval);
-  }, []);
-
-  return (
-    <>
-      <AdminPanel refreshTick={refreshTick} />
-      <PremiumUsersPanel refreshTick={refreshTick} />
-      <DiagnosticsPanel refreshTick={refreshTick} />
-    </>
   );
 }
 
@@ -461,12 +337,7 @@ function NewMeetingButton() {
               >
                 Cancel
               </button>
-              <button
-                type="submit"
-                disabled={loading || !user}
-                className="rounded bg-teal-700 px-4 py-1.5 text-sm font-medium text-white transition-colors
-                           enabled:cursor-pointer enabled:hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
-              >
+              <button type="submit" disabled={loading || !user} className={`${primaryButton} px-4 py-1.5`}>
                 {loading ? 'Creating…' : 'Start meeting'}
               </button>
             </div>

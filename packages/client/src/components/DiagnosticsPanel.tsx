@@ -5,8 +5,8 @@
  * operators can triage issues without shelling into Cloud Logging.
  */
 
-import { useState, useEffect, useCallback } from 'react';
 import { formatDuration } from '@tcq/shared';
+import { usePolled } from '../hooks/usePolled.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 
 interface ProcessInfo {
@@ -45,34 +45,10 @@ interface Diagnostics {
   errors: { totalSinceStart: number; recent: ErrorEntry[] };
 }
 
-export function DiagnosticsPanel({ refreshTick }: { refreshTick: number }) {
-  const [data, setData] = useState<Diagnostics | null>(null);
-  const [loading, setLoading] = useState(true);
+export function DiagnosticsPanel() {
+  const { data } = usePolled<Diagnostics>('/api/admin/diagnostics');
 
-  const fetchDiagnostics = useCallback(async () => {
-    try {
-      const res = await fetch('/api/admin/diagnostics');
-      if (res.ok) {
-        setData(await res.json());
-      }
-    } catch {
-      // Silently fail — the panel will keep showing the last good snapshot.
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  // The shared timer in AdminSection drives both this panel and the
-  // AdminPanel above it on the same tick — so they stay in lockstep
-  // instead of drifting on two independent intervals.
-  useEffect(() => {
-    // Intentional polled fetch; the eventual setState updates are async,
-    // not synchronous within the effect body.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchDiagnostics();
-  }, [fetchDiagnostics, refreshTick]);
-
-  if (loading || !data) {
+  if (!data) {
     return null;
   }
 
