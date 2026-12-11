@@ -11,7 +11,7 @@ import type {
   UserKey,
   MeetingState,
 } from '@tcq/shared';
-import type { SessionUser } from './session.js';
+import { toPlainUser, type SessionUser } from './session.js';
 import {
   MEETING_NOT_FOUND_ERROR,
   QUEUE_ENTRY_LABELS,
@@ -287,10 +287,9 @@ function emitSpeakerChange(
     current: meeting.current,
     queue: meeting.queue,
     lastAdvancementBy: actorId,
-    // The actor's User record may have just been refreshed by `ensureUser`
-    // (e.g. acquiring the session-only `isAdmin` flag), so carry it on the
-    // delta so the client cache picks up the latest fields rather than
-    // retaining an older placeholder.
+    // The actor's User record may have just been refreshed by `ensureUser`,
+    // so carry it on the delta so the client cache picks up the latest
+    // profile.
     users: { [actorId]: meeting.users[actorId] },
   });
   // Mirror the historical full-state broadcast behaviour: clear
@@ -537,12 +536,13 @@ function emitToPollRequestAudience<E extends 'poll:requested' | 'poll:requestRem
  * extra fetch. Idempotent; passing already-known users is harmless.
  *
  * Each User is run through `stampPremium` so deltas carry the premium
- * flag on the same broadcast boundary as full-state emits.
+ * flag on the same broadcast boundary as full-state emits, and reduced to
+ * their profile, since callers pass the acting session user.
  */
 function usersRecordFor(users: User[], appSettings: AppSettingsManager): Record<UserKey, User> {
   const out: Record<UserKey, User> = {};
   for (const u of users) {
-    out[userKey(u)] = stampPremium(u, appSettings);
+    out[userKey(u)] = stampPremium(toPlainUser(u), appSettings);
   }
   return out;
 }
@@ -931,8 +931,7 @@ export function registerSocketHandlers(
       }
 
       // The chair's User record always rides along on auto-activation so
-      // any field upgrades (e.g. acquiring `isAdmin` on first connect)
-      // propagate to client caches. Plain presenter records cover the
+      // any profile changes propagate to client caches. Plain presenter records cover the
       // standard "added an item with new presenters" case.
       const usersForDelta: Record<UserKey, User> = usersRecordFor(presenters, appSettings);
       if (autoActivated && chairId) usersForDelta[chairId] = meetingAfter.users[chairId];
@@ -2107,9 +2106,8 @@ export function registerSocketHandlers(
         queue: meeting.queue,
         agendaUpdates: Object.keys(agendaUpdates).length > 0 ? agendaUpdates : undefined,
         lastAdvancementBy: chairId,
-        // Carry the chair's current User record so any field upgrades
-        // (e.g. promoting from a placeholder to a session-flagged
-        // record with `isAdmin`) propagate to client caches.
+        // Carry the chair's current User record, which `ensureUser` may
+        // have just refreshed, so that client caches pick it up.
         users: { [chairId]: meeting.users[chairId] },
       });
       delete meeting.operational.lastAdvancementBy;

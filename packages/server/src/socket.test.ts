@@ -35,7 +35,7 @@ import { RATE_LIMITS } from './rateLimit.js';
 import { githubUser } from './auth/githubUser.js';
 import { googleUser } from './auth/googleUser.js';
 import { getActiveConnectionCount, registerSocketHandlers, MAX_SOCKETS_PER_USER } from './socket.js';
-import { toSessionUser } from './session.js';
+import { toSessionUser, type SessionUser } from './session.js';
 import { InMemoryStore } from './test/inMemoryStore.js';
 import { createClientSurrogate } from './test/clientSurrogate.js';
 import { emitInParallel } from './test/concurrency.js';
@@ -317,6 +317,66 @@ describe('Socket.IO integration', () => {
       new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 200)),
     ]);
     expect(stateArrived).toBe(false);
+  });
+
+  it('never sends, stores, or logs the access token of a signed-in user', async () => {
+    const signedIn: SessionUser = { ...TEST_USER, isAdmin: false, accessToken: 'secret-token' };
+    const tokenCtx = createTestServer(signedIn);
+    await listen(tokenCtx);
+    const actor = connectClient(tokenCtx.baseUrl);
+    const observer = connectClient(tokenCtx.baseUrl);
+    clients.push(actor, observer);
+    const logged = vi.spyOn(console, 'log');
+    try {
+      const otherChair = githubUser({ id: 7, login: 'other-chair', name: 'Other', organisation: '' });
+      const meeting = tokenCtx.meetingManager.create([TEST_USER, otherChair]);
+      tokenCtx.meetingManager.addAgendaItem(meeting.id, 'First', [TEST_USER]);
+      const statement = tokenCtx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Agreed (EOM)', otherChair)!;
+
+      const received: unknown[] = [];
+      observer.onAny((event, ...args) => received.push([event, ...args]));
+      for (const client of [observer, actor]) {
+        const joined = waitForEvent<MeetingState>(client, 'state');
+        client.emit('join', meeting.id);
+        await joined;
+      }
+
+      // Every event whose broadcast carries the acting user's record, or
+      // whose logged payload is expanded to include it.
+      const broadcasts = [
+        'agenda:added',
+        'agenda:advanced',
+        'queue:added',
+        'queue:supported',
+        'speaker:advanced',
+        'poll:started',
+        'chairs:updated',
+      ].map((event) => waitForEvent(observer, event));
+      const self = { provider: TEST_USER.provider, accountId: TEST_USER.accountId };
+      const other = { provider: otherChair.provider, accountId: otherChair.accountId };
+      actor.emit('queue:support', { id: statement.id, supported: true });
+      actor.emit('agenda:add', { name: 'Second', presenters: [self] });
+      await new Promise<AdvanceResponse>((resolve) =>
+        actor.emit('meeting:nextAgendaItem', { currentAgendaItemId: null }, resolve),
+      );
+      await new Promise<AdvanceResponse>((resolve) =>
+        actor.emit('queue:add', { type: 'topic', topic: 'A topic' }, resolve),
+      );
+      const speaker = tokenCtx.meetingManager.get(meeting.id)!.current.speaker;
+      actor.emit('queue:next', { currentSpeakerEntryId: speaker?.id ?? null }, () => {});
+      actor.emit('poll:start', { options: samplePollOptions });
+      actor.emit('meeting:updateChairs', { chairs: [self, other] });
+      await Promise.all(broadcasts);
+
+      expect(JSON.stringify(received)).not.toContain('secret-token');
+      expect(JSON.stringify(tokenCtx.meetingManager.get(meeting.id))).not.toContain('secret-token');
+      expect(JSON.stringify(logged.mock.calls)).not.toContain('secret-token');
+    } finally {
+      logged.mockRestore();
+      actor.disconnect();
+      observer.disconnect();
+      tokenCtx.io.close();
+    }
   });
 
   describe('joining the meeting named in the handshake', () => {
@@ -5982,14 +6042,7 @@ describe('Socket.IO integration', () => {
       observer.socket.disconnect();
     });
 
-    /**
-     * Seed a meeting's queue via real emits (rather than the
-     * `meetingManager.*` helpers) so the user records on the meeting
-     * state include the same `isAdmin` field the session middleware
-     * adds. Mixing direct-manager seeds with emit-driven mutations
-     * leaves a divergence in `users[testuser]` that the convergence
-     * assertion would otherwise pick up.
-     */
+    /** Seed a meeting's queue via real emits, and wait for them all to land. */
     async function seedQueue(driver: TypedClientSocket, meetingId: string, topics: string[]) {
       for (const topic of topics) driver.emit('queue:add', { type: 'topic', topic });
       await new Promise<void>((resolve) => {

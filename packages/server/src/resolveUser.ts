@@ -26,7 +26,7 @@
 
 import type { MeetingState, User, UserKey, UserSelection } from '@tcq/shared';
 import { userKey, placeholderUser } from '@tcq/shared';
-import type { SessionUser } from './session.js';
+import { toPlainUser, type SessionUser } from './session.js';
 import { isMockAuthEnabled } from './mockAuth.js';
 import { providerById } from './auth/registry.js';
 import { findUserByHandle } from './auth/githubUser.js';
@@ -133,15 +133,6 @@ export function selectionIsSelf(
   return user.provider === sel.provider && user.accountId === sel.accountId;
 }
 
-/** Strip server-only session fields so a resolved acting user is stored as a
- *  plain `User` (no `isAdmin` / `accessToken` leaking into meeting state). */
-function sessionAsUser(session: SessionUser): User {
-  const { isAdmin: _isAdmin, accessToken: _accessToken, ...user } = session;
-  void _isAdmin;
-  void _accessToken;
-  return user;
-}
-
 /**
  * Resolve one selection without any network call, or return `null` when a
  * provider API round-trip is required (OAuth-mode account/handle not already
@@ -154,7 +145,7 @@ function resolveSelectionSync(
 ): User | null {
   if ('handle' in sel) {
     const handle = sel.handle;
-    if (session.handle?.toLowerCase() === handle.toLowerCase()) return sessionAsUser(session);
+    if (session.handle?.toLowerCase() === handle.toLowerCase()) return toPlainUser(session);
     const known = findUserByHandle(meeting, handle);
     if (known) return known;
     // Server-wide known-users fallback: a handle seen on this server (in
@@ -166,7 +157,7 @@ function resolveSelectionSync(
     return null;
   }
   const key = userKey(sel);
-  if (userKey(session) === key) return sessionAsUser(session);
+  if (userKey(session) === key) return toPlainUser(session);
   const known = meeting?.users[key as UserKey];
   if (known) return known;
   // Server-wide known-users fallback: an account seen anywhere on this server

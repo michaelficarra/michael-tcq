@@ -8,6 +8,7 @@ import {
   getKnownUserByHandle,
   resetKnownUsersForTesting,
 } from './knownUsers.js';
+import { toPlainUser, type SessionUser } from './session.js';
 
 const ada: User = {
   provider: 'google',
@@ -62,5 +63,11 @@ describe('knownUsers', () => {
     const renamed: User = { ...ada, name: 'Ada, Countess of Lovelace', avatarUrl: 'https://example.test/new.png' };
     recordUser(renamed);
     expect(getKnownUserByProviderAccount('google', 'sub-ada')).toEqual(renamed);
+  });
+
+  it('keeps only profile fields, so a session user leaves its credentials behind', () => {
+    const signedIn: SessionUser = { ...ada, isAdmin: true, accessToken: 'secret-token' };
+    recordUser(signedIn);
+    expect(getKnownUserByProviderAccount('google', 'sub-ada')).toStrictEqual(toPlainUser(ada));
   });
 });

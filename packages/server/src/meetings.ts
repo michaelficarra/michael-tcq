@@ -37,6 +37,7 @@ import type { MeetingStore } from './store.js';
 import { generateMeetingId } from './meetingId.js';
 import { info, notice, warning, error as logError, serialiseError } from './logger.js';
 import { recordUser } from './knownUsers.js';
+import { isPlainUser, toPlainUser } from './session.js';
 
 /**
  * Register a user in a meeting's users map, returning their canonical key.
@@ -44,10 +45,13 @@ import { recordUser } from './knownUsers.js';
  * Also records the user in the server-wide known-users cache — this is the
  * single central write for meeting participants, so the cache stays current
  * with every chair add, presenter, queue entry, and reaction.
+ *
+ * Only the user's profile is stored: the meeting is sent to everyone in it,
+ * and callers pass the acting session user, which holds an access token.
  */
 export function ensureUser(meeting: MeetingState, user: User): UserKey {
   const key = userKey(user);
-  meeting.users[key] = user;
+  meeting.users[key] = toPlainUser(user);
   recordUser(user);
   return key;
 }
@@ -106,6 +110,22 @@ function upgradeAgendaDurations(meeting: MeetingState): boolean {
     const item = entry as LegacyAgendaItem;
     if (typeof item.duration === 'number') item.durationMs = item.duration * MS_PER_MINUTE;
     delete item.duration;
+    changed = true;
+  }
+  return changed;
+}
+
+/**
+ * Reduce, in place, any user records saved with more than a profile, as
+ * `ensureUser` once stored session users whole, access tokens included.
+ * Returns whether anything changed, so the caller can mark the meeting dirty
+ * and have the next sync overwrite the saved copy.
+ */
+function stripServerOnlyUserFields(meeting: MeetingState): boolean {
+  let changed = false;
+  for (const [key, user] of Object.entries(meeting.users)) {
+    if (isPlainUser(user)) continue;
+    meeting.users[key as UserKey] = toPlainUser(user);
     changed = true;
   }
   return changed;
@@ -304,6 +324,7 @@ export class MeetingManager {
         // Convert agenda items persisted with whole-minute `duration`s
         // (before items stored `durationMs`), writing the result back.
         if (upgradeAgendaDurations(meeting)) this.markDirty(meeting.id);
+        if (stripServerOnlyUserFields(meeting)) this.markDirty(meeting.id);
         // Title meetings persisted before titles existed with their ID, as
         // `create` titles a new meeting created without one.
         if (!meeting.title) {
@@ -353,7 +374,7 @@ export class MeetingManager {
     const users: Record<string, User> = {};
     const chairIds = chairs.map((c) => {
       const key = userKey(c);
-      users[key] = c;
+      users[key] = toPlainUser(c);
       // The meeting object doesn't exist yet, so this bypasses `ensureUser`;
       // record the chair in the known-users cache directly to match it.
       recordUser(c);

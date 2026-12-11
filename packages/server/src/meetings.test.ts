@@ -17,6 +17,7 @@ import {
   MEETING_SIZE_BUDGET_BYTES,
 } from './meetings.js';
 import { githubUser } from './auth/githubUser.js';
+import type { SessionUser } from './session.js';
 import { InMemoryStore } from './test/inMemoryStore.js';
 
 /** Narrow an entry we expect to be an agenda item — fails the test if it's not. */
@@ -392,6 +393,47 @@ describe('MeetingManager', () => {
     expect(agenda[2]).toEqual({ kind: 'session', id: 'session', name: 'Session', capacity: 60 });
     // Marked dirty so the next sync writes the upgraded shape back.
     expect(mgr.getPersistenceHealth().dirtyCount).toBe(1);
+  });
+
+  // -- Session users in meeting state --
+
+  describe('session users', () => {
+    /** What the OAuth callback stores on the session: a profile, plus server-only fields. */
+    const signedIn: SessionUser = { ...testUser, isAdmin: true, accessToken: 'secret-token' };
+
+    it('are recorded in a new meeting as plain profiles', () => {
+      const meeting = manager.create([signedIn]);
+      expect(meeting.users[userKey(testUser)]).toStrictEqual(testUser);
+    });
+
+    it('are recorded in an existing meeting as plain profiles', () => {
+      const meeting = manager.create([otherUser]);
+      ensureUser(meeting, signedIn);
+      expect(meeting.users[userKey(testUser)]).toStrictEqual(testUser);
+    });
+
+    it('restore strips server-only fields saved with a meeting, and writes the result back', async () => {
+      const store = new InMemoryStore();
+      const meeting = manager.create([otherUser]);
+      // As saved before session users were reduced to their profiles.
+      meeting.users[userKey(testUser)] = signedIn;
+      await store.save(meeting);
+
+      const mgr = new MeetingManager(store);
+      await mgr.restore();
+      expect(mgr.get(meeting.id)!.users[userKey(testUser)]).toStrictEqual(testUser);
+
+      await mgr.sync();
+      expect(JSON.stringify(await store.load(meeting.id))).not.toContain('secret-token');
+    });
+
+    it('restore leaves a meeting holding only plain profiles unchanged', async () => {
+      const store = new InMemoryStore();
+      await store.save(manager.create([testUser]));
+      const mgr = new MeetingManager(store);
+      await mgr.restore();
+      expect(mgr.getPersistenceHealth().dirtyCount).toBe(0);
+    });
   });
 
   // -- Activity and expiry --

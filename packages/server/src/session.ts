@@ -19,14 +19,47 @@ import type { AppSettingsManager } from './appSettingsManager.js';
  * `accessToken` is the OAuth bearer obtained at the end of the GitHub
  * OAuth callback. It is held server-side only and used for autocomplete-
  * directory refreshes and tier-3 GitHub user search on behalf of the
- * logged-in user. Strip it before serialising the session user to any
- * client (see `toClientUser`).
+ * logged-in user. Because a `SessionUser` is accepted wherever a `User` is,
+ * the type checker doesn't notice one escaping: anything that stores or
+ * sends a user must reduce it with `toPlainUser` or `toClientUser` first.
  */
 export type SessionUser = User & { isAdmin: boolean; accessToken?: string };
 
 /** Attach `isAdmin` to a User to produce the session-shaped record. */
 export function toSessionUser(user: User): SessionUser {
   return { ...user, isAdmin: isAdmin(user) };
+}
+
+/**
+ * The fields of a `User` that make up their profile. Requiring every field
+ * here makes adding one to `User` a compile error until it is listed.
+ * `isPremium` is excluded because it is never stored, only stamped on users
+ * as they are sent to clients.
+ */
+const PROFILE_FIELDS = Object.keys({
+  provider: true,
+  accountId: true,
+  handle: true,
+  name: true,
+  organisation: true,
+  avatarUrl: true,
+  email: true,
+} satisfies Record<Exclude<keyof User, 'isPremium'>, true>) as (keyof User)[];
+
+/**
+ * Reduce a user to their profile, leaving behind anything else the object
+ * carries, such as a session user's `accessToken` and `isAdmin`. Always
+ * returns a new object.
+ */
+export function toPlainUser(user: User): Omit<User, 'isPremium'> {
+  return Object.fromEntries(
+    PROFILE_FIELDS.filter((field) => user[field] !== undefined).map((field) => [field, user[field]]),
+  ) as unknown as Omit<User, 'isPremium'>;
+}
+
+/** Whether a user carries nothing beyond their profile. */
+export function isPlainUser(user: User): boolean {
+  return Object.keys(user).every((key) => (PROFILE_FIELDS as string[]).includes(key));
 }
 
 /**
@@ -46,10 +79,10 @@ export function upgradeSessionUser(raw: SessionUser): SessionUser {
 }
 
 /**
- * Strip server-only fields (currently `accessToken`) from a SessionUser
- * before sending it to the client. Use at every API boundary that returns
- * the current user, so a credential never leaks even if another endpoint
- * grows a careless `res.json(req.session.user)`.
+ * Reduce a SessionUser to what its own client may see: the user's profile
+ * and the two flags below, but not their `accessToken`. Use at every API
+ * boundary that returns the current user, so a credential never leaks even
+ * if another endpoint grows a careless `res.json(req.session.user)`.
  *
  * Both `isAdmin` and `isPremium` use the omit-when-false strategy: each
  * field is only present (`: true`) when the user qualifies and is omitted
@@ -66,14 +99,9 @@ export function toClientUser(
   user: SessionUser,
   appSettings: AppSettingsManager,
 ): User & { isAdmin?: true; isPremium?: true } {
-  // Strip `isPremium` from the input as well — this function is the
-  // authority on the wire-side flag, recomputed from the manager below.
-  const { accessToken: _accessToken, isAdmin, isPremium: _isPremium, ...rest } = user;
-  void _accessToken;
-  void _isPremium;
-  const result: User & { isAdmin?: true; isPremium?: true } = { ...rest };
-  if (isAdmin) result.isAdmin = true;
-  if (appSettings.isPremium(rest)) result.isPremium = true;
+  const result: User & { isAdmin?: true; isPremium?: true } = toPlainUser(user);
+  if (user.isAdmin) result.isAdmin = true;
+  if (appSettings.isPremium(user)) result.isPremium = true;
   return result;
 }
 

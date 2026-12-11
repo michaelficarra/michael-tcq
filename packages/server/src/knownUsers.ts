@@ -21,6 +21,7 @@
 
 import type { User, UserKey } from '@tcq/shared';
 import { userKey, PLACEHOLDER_PROVIDER } from '@tcq/shared';
+import { toPlainUser } from './session.js';
 
 const knownUsers = new Map<UserKey, User>();
 
@@ -28,12 +29,13 @@ const knownUsers = new Map<UserKey, User>();
  * Record a real user in the cache (idempotent upsert). Placeholder users —
  * unresolved free-text names — are ignored so they never poison a real key,
  * as are users with an empty provider/accountId. Last write wins, so a fresher
- * profile (a rename, a new avatar) supersedes an older cached entry.
+ * profile (a rename, a new avatar) supersedes an older cached entry. Only the
+ * profile is kept, since a cached user can end up in any meeting.
  */
 export function recordUser(user: User): void {
   if (user.provider === PLACEHOLDER_PROVIDER) return;
   if (user.provider === '' || user.accountId === '') return;
-  knownUsers.set(userKey(user), user);
+  knownUsers.set(userKey(user), toPlainUser(user));
 }
 
 /** Look up a known user by canonical key. O(1). */
