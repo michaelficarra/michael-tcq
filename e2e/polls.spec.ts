@@ -451,6 +451,34 @@ test.describe('The running poll’s layout', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Coming back to a meeting while a poll is running
+// ---------------------------------------------------------------------------
+
+test.describe('Reloading during a poll', () => {
+  test('brings back the running poll with your vote in it, which you can still change', async ({ page }) => {
+    await createStartedMeeting(page);
+    await startDefaultPoll(page);
+    const poll = page.getByRole('dialog', { name: 'Active poll' });
+    const support = poll.getByRole('button', { name: /^Support:/ });
+    await support.click();
+    await expect(support).toHaveAccessibleName('Support: 1');
+
+    await page.reload();
+    await expect(support).toHaveAccessibleName('Support: 1');
+    await expect(support).toHaveAttribute('aria-pressed', 'true');
+    await expect(poll.getByText('1 voted')).toBeVisible();
+
+    await support.click();
+    await expect(support).toHaveAccessibleName('Support: 0');
+    await expect(support).toHaveAttribute('aria-pressed', 'false');
+
+    // The meeting is where it was behind the poll.
+    await poll.getByRole('button', { name: 'Stop Poll' }).click();
+    await expect(page.getByRole('region', { name: 'Agenda Item' })).toContainText('Item 1');
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Hiding the poll, and the poll on phones
 // ---------------------------------------------------------------------------
 
