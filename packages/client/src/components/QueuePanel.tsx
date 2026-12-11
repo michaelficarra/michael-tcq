@@ -89,6 +89,7 @@ import { useOutOfView } from '../hooks/useOutOfView.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { POLL_REQUEST_COOLDOWN_REASON, type PollRequestGuard } from '../hooks/usePollRequestGuard.js';
 import { Dialog } from './Dialog.js';
+import { EditActions } from './EditActions.js';
 import { AgendaBeside } from './AgendaBeside.js';
 import { CHIP_CLASSES, ENTRY_TYPE_STYLES, EntryTypeIcon, QueueGroupLabel } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
@@ -1118,19 +1119,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
             className={`border border-field rounded px-2 py-0.5 text-sm max-sm:text-base flex-1 min-w-[100px]
                          dark:bg-stone-700 dark:text-stone-100 ${inputValidation}`}
           />
-          <button
-            type="submit"
-            className="text-xs text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 font-medium cursor-pointer"
-          >
-            Save
-          </button>
-          <button
-            type="button"
-            onClick={handleEditCancel}
-            className="text-xs text-stone-600 dark:text-stone-300 hover:text-stone-600 dark:hover:text-stone-300 cursor-pointer"
-          >
-            Cancel
-          </button>
+          <EditActions onCancel={handleEditCancel} />
         </form>
       </QueueEntryRow>,
     );

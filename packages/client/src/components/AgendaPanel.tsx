@@ -78,6 +78,7 @@ import { survivingPredecessor } from '../lib/survivingPredecessor.js';
 import { displayLocale } from '../lib/timeFormat.js';
 import { useNow } from '../lib/secondClock.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
+import { EditActions } from './EditActions.js';
 import { AgendaForm } from './AgendaForm.js';
 import { AddSectionButton } from './AddSectionButton.js';
 import { AGENDA_FULL_MESSAGE, AgendaAddBar } from './AgendaAddBar.js';
@@ -797,19 +798,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
             className={`border border-field rounded px-2 py-0.5 text-sm w-16
                        dark:bg-stone-700 dark:text-stone-100 ${inputValidation}`}
           />
-          <button
-            type="submit"
-            className="text-xs text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 font-medium cursor-pointer"
-          >
-            Save
-          </button>
-          <button
-            type="button"
-            onClick={() => setEditing(false)}
-            className="text-xs text-stone-600 dark:text-stone-300 hover:text-stone-600 dark:hover:text-stone-300 cursor-pointer"
-          >
-            Cancel
-          </button>
+          <EditActions onCancel={() => setEditing(false)} />
         </form>
       </li>
     );
@@ -1054,19 +1043,7 @@ const SortableSession = memo(function SortableSession({
             className={`border border-field rounded px-2 py-0.5 text-sm w-20
                        dark:bg-stone-700 dark:text-stone-100 ${inputValidation}`}
           />
-          <button
-            type="submit"
-            className="text-xs text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 font-medium cursor-pointer"
-          >
-            Save
-          </button>
-          <button
-            type="button"
-            onClick={() => setEditing(false)}
-            className="text-xs text-stone-600 dark:text-stone-300 hover:text-stone-600 dark:hover:text-stone-300 cursor-pointer"
-          >
-            Cancel
-          </button>
+          <EditActions onCancel={() => setEditing(false)} />
         </form>
       </li>
     );
@@ -1368,19 +1345,7 @@ function EditableMarkdownSection({
                        dark:bg-stone-700 dark:text-stone-100 font-mono"
           />
           <div className="flex items-center gap-3">
-            <button
-              type="submit"
-              className="text-xs text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 font-medium cursor-pointer"
-            >
-              Save
-            </button>
-            <button
-              type="button"
-              onClick={() => onEditingChange(false)}
-              className="text-xs text-stone-600 dark:text-stone-300 hover:text-stone-600 dark:hover:text-stone-300 cursor-pointer"
-            >
-              Cancel
-            </button>
+            <EditActions onCancel={() => onEditingChange(false)} />
             <span className="text-xs text-stone-600 dark:text-stone-300">
               {/* Hint mirrors the queue-edit shortcut for muscle-memory consistency. */}
               Ctrl/Cmd+Enter to save
