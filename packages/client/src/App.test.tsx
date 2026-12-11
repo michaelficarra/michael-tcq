@@ -7,6 +7,7 @@ import { PreferencesProvider } from './contexts/PreferencesContext.js';
 import { ToastProvider } from './contexts/ToastContext.js';
 import { LoginPage } from './pages/LoginPage.js';
 import { HomePage } from './pages/HomePage.js';
+import App from './App.js';
 
 // Mock fetch globally for these tests. URL-routed rather than FIFO so the
 // HomePage's background `<MyMeetingsPanel/>` fetch can't accidentally consume
@@ -75,6 +76,36 @@ function renderHomePage() {
     </PreferencesProvider>,
   );
 }
+
+describe('App', () => {
+  it('shows the page at its address as soon as the sign-in check answers', async () => {
+    let answerSignIn!: () => void;
+    queueResponse(
+      '/api/me',
+      new Promise((resolve) => {
+        answerSignIn = () =>
+          resolve({ ok: true, json: () => Promise.resolve({ provider: 'github', accountId: 'alice', name: 'Alice' }) });
+      }),
+    );
+    render(<App />);
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+
+    // The page's code loads alongside the check, which takes longer.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    // In a browser, React keeps a loading screen that Suspense shows for at
+    // least 300 ms. Here it takes it down at once, so watch for it.
+    const shown: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const { addedNodes } of records) for (const node of addedNodes) shown.push(node.textContent ?? '');
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    await act(async () => answerSignIn());
+    observer.disconnect();
+
+    expect(screen.getByRole('textbox', { name: 'Meeting link or ID' })).toBeInTheDocument();
+    expect(shown.filter((text) => text.includes('Loading…'))).toEqual([]);
+  });
+});
 
 describe('LoginPage', () => {
   // LoginPage reads useLocation() to attach the current URL to the login
