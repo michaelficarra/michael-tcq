@@ -27,8 +27,8 @@ import {
   MAX_AGENDA_ENTRIES,
   MAX_QUEUE_ENTRIES,
   MAX_QUEUE_ENTRIES_PER_USER,
-  MAX_EOM_SUPPORTERS,
   MAX_QUEUE_TOPIC_LENGTH,
+  MAX_EOM_SUPPORTERS,
 } from '@tcq/shared';
 import { MeetingManager, ensureUser, MAX_MEETING_USERS, MEETING_SIZE_BUDGET_BYTES } from './meetings.js';
 import { RATE_LIMITS } from './rateLimit.js';
@@ -4490,6 +4490,18 @@ describe('Socket.IO integration', () => {
       // Only the first rejection of the run raises an error toast.
       expect(errors).toEqual([expect.stringMatching(/too quickly/)]);
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(0);
+    });
+
+    it('refuses a topic nested too deeply, and carries on', async () => {
+      const meeting = createRunningMeeting([OTHER_CHAIR]);
+      const client = await joinMeeting(meeting.id);
+
+      const refused = waitForEvent<string>(client, 'error');
+      client.emit('queue:add', { type: 'topic', topic: '>'.repeat(MAX_QUEUE_TOPIC_LENGTH) });
+      expect(await refused).toBe('Topic: Formatting can be nested at most 100 levels deep');
+
+      expect((await addToQueue(client, 'An ordinary topic')).ok).toBe(true);
+      expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(1);
     });
 
     it('does not rate-limit admins', async () => {

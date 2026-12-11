@@ -37,6 +37,14 @@ export const MAX_CONCLUSION_LENGTH = 7_500;
 /** The agenda prologue and epilogue, each. */
 export const MAX_PROLOGUE_EPILOGUE_LENGTH = 10_000;
 
+/**
+ * How many levels deep the markdown in any field may nest. Each list adds 2
+ * levels (the list and its item), and a paragraph and its text are 2 more, so
+ * real content stays under about 12. Everything that walks a parsed document
+ * recurses, so without a limit, a run of `>` exhausts the stack.
+ */
+export const MAX_MARKDOWN_DEPTH = 100;
+
 /** Poll option labels. */
 export const MAX_POLL_OPTION_LABEL_LENGTH = 200;
 

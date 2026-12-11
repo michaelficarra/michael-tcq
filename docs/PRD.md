@@ -978,6 +978,8 @@ Text fields stop accepting input at these lengths, in characters, and the server
 | Username or free-text name          | 200    |
 | Agenda import URL                   | 500    |
 
+In every field that supports markdown, formatting may nest at most 100 levels deep (a list inside another list is 2 levels deeper). An entry nested deeper is refused with an error saying so.
+
 An agenda item may have at most 15 presenters, and a poll at most 50 options. An agenda file may be at most 64 KB; a larger one is refused before it is uploaded. An agenda import that breaks any of these limits is refused whole, naming the first entry at fault.
 
 ### Per-Meeting Limits

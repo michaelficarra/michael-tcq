@@ -16,6 +16,7 @@ import {
   AgendaSetEpiloguePayloadSchema,
   QueueAddPayloadSchema,
   NextAgendaItemPayloadSchema,
+  MAX_MARKDOWN_DEPTH,
 } from '@tcq/shared';
 
 /**
@@ -490,6 +491,52 @@ describe('Prologue / epilogue schema integration', () => {
       expect(r.data.epilogue).toContain('<script>');
       expect(r.data.epilogue).toContain('</script>');
     }
+  });
+});
+
+describe('nesting limit', () => {
+  // Everything that walks a parsed document recurses, so before there was a
+  // limit, each of these exhausted the stack within the length limits.
+  const tooDeep: Array<[string, string]> = [
+    ['blockquotes', '>'.repeat(5000) + 'a'],
+    ['lists', '1. '.repeat(1500) + 'a'],
+    ['lists within blockquotes', '> - '.repeat(1500) + 'a'],
+    ['emphasis', '*a '.repeat(1200) + 'a' + ' a*'.repeat(1200)],
+    ['bold text', '*'.repeat(3000) + 'a' + '*'.repeat(3000)],
+    ['footnotes', '[^a]: '.repeat(1500) + 'a'],
+    ['raw HTML elements', '<ul><li>'.repeat(1200)],
+    ['raw HTML templates', '<details>' + '<template>'.repeat(900)],
+  ];
+
+  it.each(tooDeep)('refuses %s nested too deeply, with a specific reason', (_, source) => {
+    const inline = validateInlineMarkdown(sanitiseInlineMarkdown(source));
+    const block = validateBlockMarkdown(sanitiseBlockMarkdown(source));
+    for (const result of [inline, block]) {
+      expect(result).toEqual({ ok: false, reason: expect.stringContaining(`${MAX_MARKDOWN_DEPTH} levels`) });
+    }
+  });
+
+  it.each(tooDeep)('shows stored %s nested too deeply as written', (_, source) => {
+    // The stripped source is parsed again by the renderer, so what matters is
+    // the text that comes out of it, not how that text was escaped.
+    const asWritten = source.replace(/\s+/g, ' ');
+    expect(extractPlainText(stripUnsupportedMarkdown(source))).toBe(asWritten);
+    expect(extractPlainText(stripUnsupportedBlockMarkdown(source))).toBe(asWritten);
+    expect(extractPlainText(source)).toBe(asWritten);
+  });
+
+  it('accepts nesting up to the limit', () => {
+    // A paragraph and its text are the 2 levels inside the innermost quote.
+    const quoted = (depth: number) => '> '.repeat(depth - 2) + 'a';
+    const atLimit = quoted(MAX_MARKDOWN_DEPTH);
+    expect(sanitiseBlockMarkdown(atLimit)).toBe(atLimit);
+    expect(validateBlockMarkdown(atLimit)).toEqual({ ok: true });
+    expect(validateBlockMarkdown(quoted(MAX_MARKDOWN_DEPTH + 1)).ok).toBe(false);
+  });
+
+  it('keeps long raw HTML that nests within the limit', () => {
+    const list = `<ul>${'<li>a</li>'.repeat(500)}</ul>`;
+    expect(sanitiseBlockMarkdown(list)).toBe(list);
   });
 });
 

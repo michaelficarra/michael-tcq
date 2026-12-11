@@ -37,14 +37,15 @@
  * below for the precise lists.
  */
 
-import { unified } from 'unified';
+import { unified, type Processor } from 'unified';
 import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
 import remarkStringify from 'remark-stringify';
 import remarkRehype from 'remark-rehype';
 import rehypeRaw from 'rehype-raw';
 import { toString as mdastToString } from 'mdast-util-to-string';
-import { fromHtml } from 'hast-util-from-html';
+import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5';
+import { fromParse5 } from 'hast-util-from-parse5';
 import type {
   Root,
   RootContent,
@@ -60,6 +61,7 @@ import type {
   BlockContent,
 } from 'mdast';
 import type { Element, Root as HastRoot, RootContent as HastRootContent, ElementContent } from 'hast';
+import { MAX_MARKDOWN_DEPTH } from './limits.js';
 
 // -- Allowlists ----------------------------------------------------------
 
@@ -235,9 +237,58 @@ export const ALLOWED_BLOCK_HTML_ATTRS_BY_TAG: Record<string, readonly string[]> 
   summary: [],
 };
 
+// -- Nesting limit -------------------------------------------------------
+
+/** Why content nested more than `MAX_MARKDOWN_DEPTH` levels deep is refused. */
+const TOO_DEEP_REASON = `Formatting can be nested at most ${MAX_MARKDOWN_DEPTH} levels deep`;
+
+/**
+ * Thrown while parsing markdown, or the raw HTML within it, that is nested
+ * more than `MAX_MARKDOWN_DEPTH` levels deep. Callers never see it: the
+ * exported functions that accept unchecked input run inside `unlessTooDeep`.
+ */
+class NestingError extends Error {
+  constructor() {
+    super(TOO_DEEP_REASON);
+  }
+}
+
+/**
+ * Whether anything under `root` is more than `MAX_MARKDOWN_DEPTH` levels
+ * below it. Visits the tree a level at a time: recursing would exhaust the
+ * stack on just the trees this exists to find.
+ */
+function isTooDeep<T>(root: T, childrenOf: (node: T) => readonly T[]): boolean {
+  let level: readonly T[] = [root];
+  for (let depth = 0; level.length > 0; depth++) {
+    if (depth > MAX_MARKDOWN_DEPTH) return true;
+    level = level.flatMap(childrenOf);
+  }
+  return false;
+}
+
+/**
+ * Plugin that makes parsing throw a `NestingError` for markdown nested too
+ * deeply. It must come before any plugin that walks the tree as part of
+ * parsing, as `remarkGfm` does to find bare URLs, because transforms run in
+ * the order their plugins are added.
+ */
+function remarkLimitNesting(this: Processor): void {
+  const data = this.data();
+  (data.fromMarkdownExtensions ??= []).push({
+    transforms: [
+      (tree) => {
+        if (isTooDeep<Root | RootContent>(tree, (node) => ('children' in node ? node.children : []))) {
+          throw new NestingError();
+        }
+      },
+    ],
+  });
+}
+
 // -- Parsers (cached) ----------------------------------------------------
 
-const parser = unified().use(remarkParse).use(remarkGfm);
+const parser = unified().use(remarkParse).use(remarkLimitNesting).use(remarkGfm);
 const stringifier = unified()
   // GFM is needed both ways: parsing recognises strikethrough/autolinks
   // (above) and stringifying must know how to emit `delete` and table
@@ -254,6 +305,22 @@ const stringifier = unified()
     fences: true,
     rule: '-',
   });
+
+/** The result of `process`, or of `ifTooDeep` when its input turns out to be nested too deeply. */
+function unlessTooDeep<T>(process: () => T, ifTooDeep: () => T): T {
+  try {
+    return process();
+  } catch (err) {
+    if (err instanceof NestingError) return ifTooDeep();
+    throw err;
+  }
+}
+
+/** Markdown source that renders as `text` exactly as written, formatting characters included. */
+function literalMarkdown(text: string): string {
+  const tree: Root = { type: 'root', children: [{ type: 'paragraph', children: [{ type: 'text', value: text }] }] };
+  return stringifier.stringify(tree).trim();
+}
 
 // -- URL validation ------------------------------------------------------
 
@@ -285,12 +352,18 @@ interface HtmlCheck {
   reason?: string;
 }
 
+/** A parsed HTML node's children, including the content a `<template>` holds separately. */
+function htmlChildren(node: DefaultTreeAdapterTypes.Node): DefaultTreeAdapterTypes.Node[] {
+  const children = 'childNodes' in node ? node.childNodes : [];
+  return 'content' in node ? [...children, node.content] : children;
+}
+
 /**
  * Validate one raw HTML fragment (i.e. one mdast `html` node's `value`)
  * against the supplied tag / attribute allowlists. mdast emits each tag
  * as its own `html` node, so the value is typically a single open /
- * close / void tag. `hast-util-from-html` parses it as an HTML fragment
- * so we can inspect tag and attributes uniformly.
+ * close / void tag. `parse5` parses it as an HTML fragment so we can
+ * inspect tag and attributes uniformly.
  *
  * Pass `ALLOWED_HTML_TAGS` + `ALLOWED_HTML_ATTRS_BY_TAG` for inline
  * contexts (existing behaviour) or the block-level supersets to validate
@@ -301,10 +374,13 @@ function checkHtml(
   allowedTags: readonly string[],
   allowedAttrsByTag: Record<string, readonly string[]>,
 ): HtmlCheck {
-  // `fromHtml` always returns a Root; in fragment mode each top-level
-  // node is the parsed element / text. Comments, doctypes, scripts in the
-  // input show up as their respective hast types and are rejected below.
-  const tree = fromHtml(value, { fragment: true }) as HastRoot;
+  const fragment = parseFragment(value, { scriptingEnabled: false });
+  // Checked before the conversion to hast, which recurses.
+  if (isTooDeep<DefaultTreeAdapterTypes.Node>(fragment, htmlChildren)) throw new NestingError();
+  // Each top-level node is the parsed element / text. Comments, doctypes,
+  // scripts in the input show up as their respective hast types and are
+  // rejected below.
+  const tree = fromParse5(fragment) as HastRoot;
   for (const node of tree.children as HastRootContent[]) {
     if (node.type === 'text') continue; // adjacent text in the html span — fine
     if (node.type !== 'element') {
@@ -335,7 +411,7 @@ function checkHtml(
         const childCheck = checkHtml(`<${child.tagName}></${child.tagName}>`, allowedTags, allowedAttrsByTag);
         // The recursion is shallow on purpose: we re-check the tag/attr
         // shape. To validate attrs on the actual child, we walk through
-        // the element directly rather than via fromHtml again.
+        // the element directly rather than by parsing it again.
         if (!childCheck.ok) return childCheck;
       }
     }
@@ -405,13 +481,13 @@ export type ValidationResult = { ok: true } | { ok: false; reason: string };
  * helpful error like *"Headings are not supported"*.
  */
 export function validateInlineMarkdown(input: string): ValidationResult {
-  let tree: Root;
-  try {
-    tree = parser.parse(input) as Root;
-  } catch (err) {
-    return { ok: false, reason: (err as Error).message };
-  }
+  return unlessTooDeep(
+    () => checkInlineDocument(parser.parse(input) as Root),
+    () => ({ ok: false, reason: TOO_DEEP_REASON }),
+  );
+}
 
+function checkInlineDocument(tree: Root): ValidationResult {
   // Empty input — handled upstream by Zod's `.min(1)`. Treat as ok here
   // so the validator composes cleanly.
   if (tree.children.length === 0) return { ok: true };
@@ -511,13 +587,13 @@ type BlockContainer = Blockquote | ListItem;
  * rules apply uniformly regardless of context.
  */
 export function validateBlockMarkdown(input: string): ValidationResult {
-  let tree: Root;
-  try {
-    tree = parser.parse(input) as Root;
-  } catch (err) {
-    return { ok: false, reason: (err as Error).message };
-  }
-  if (tree.children.length === 0) return { ok: true };
+  return unlessTooDeep(
+    () => checkBlockDocument(parser.parse(input) as Root),
+    () => ({ ok: false, reason: TOO_DEEP_REASON }),
+  );
+}
+
+function checkBlockDocument(tree: Root): ValidationResult {
   for (const child of tree.children) {
     const r = checkBlockNode(child);
     if (!r.ok) return r;
@@ -647,11 +723,10 @@ function linkSourceLiteral(node: {
  * links with disallowed URL schemes are likewise escaped to their literal
  * source. Other markdown constructs are left untouched so the strict
  * validator can flag them with a specific reason at the write boundary.
+ * So is the whole of a document nested too deeply to process.
  */
 export function sanitiseInlineMarkdown(input: string): string {
-  const tree = parser.parse(input) as Root;
-  tree.children = escapeNodes(tree.children) as RootContent[];
-  return stringifier.stringify(tree).trim();
+  return sanitise(input, /* block */ false);
 }
 
 /**
@@ -661,9 +736,18 @@ export function sanitiseInlineMarkdown(input: string): string {
  * unsupported tags get escaped.
  */
 export function sanitiseBlockMarkdown(input: string): string {
-  const tree = parser.parse(input) as Root;
-  tree.children = escapeNodes(tree.children, /* block */ true) as RootContent[];
-  return stringifier.stringify(tree).trim();
+  return sanitise(input, /* block */ true);
+}
+
+function sanitise(input: string, block: boolean): string {
+  return unlessTooDeep(
+    () => {
+      const tree = parser.parse(input) as Root;
+      tree.children = escapeNodes(tree.children, block) as RootContent[];
+      return stringifier.stringify(tree).trim();
+    },
+    () => input,
+  );
 }
 
 // -- Public: lenient strip-and-reserialise -------------------------------
@@ -679,15 +763,23 @@ export function sanitiseBlockMarkdown(input: string): string {
  *   - the agenda import parser, where pre-existing TC39 markdown often
  *     includes constructs we don't render but the surviving inline
  *     content is still useful.
+ *
+ * A document nested too deeply to process is escaped whole, so it appears
+ * as written.
  */
 export function stripUnsupportedMarkdown(input: string): string {
-  const tree = parser.parse(input) as Root;
-  const flat = flattenToInline(tree.children);
-  const cleaned: Root = {
-    type: 'root',
-    children: flat.length > 0 ? [{ type: 'paragraph', children: flat }] : [],
-  };
-  return stringifier.stringify(cleaned).trim();
+  return unlessTooDeep(
+    () => {
+      const tree = parser.parse(input) as Root;
+      const flat = flattenToInline(tree.children);
+      const cleaned: Root = {
+        type: 'root',
+        children: flat.length > 0 ? [{ type: 'paragraph', children: flat }] : [],
+      };
+      return stringifier.stringify(cleaned).trim();
+    },
+    () => literalMarkdown(input),
+  );
 }
 
 /**
@@ -868,15 +960,21 @@ function escapeNodes(
  * to their link text — while preserving the block structure (paragraphs,
  * headings, lists, code blocks, tables, …) so the rendered output keeps
  * its shape. Used by the client renderer as a pre-pass for legacy or
- * partially-corrupted stored content.
+ * partially-corrupted stored content. A document nested too deeply to
+ * process is escaped whole, so it appears as written.
  */
 export function stripUnsupportedBlockMarkdown(input: string): string {
-  const tree = parser.parse(input) as Root;
-  const cleaned: Root = {
-    type: 'root',
-    children: cleanBlockNodes(tree.children) as RootContent[],
-  };
-  return stringifier.stringify(cleaned).trim();
+  return unlessTooDeep(
+    () => {
+      const tree = parser.parse(input) as Root;
+      const cleaned: Root = {
+        type: 'root',
+        children: cleanBlockNodes(tree.children) as RootContent[],
+      };
+      return stringifier.stringify(cleaned).trim();
+    },
+    () => literalMarkdown(input),
+  );
 }
 
 /**
@@ -978,18 +1076,22 @@ function cleanBlockNodes(nodes: ReadonlyArray<RootContent | BlockContent | Phras
  * `mapText`, if given, rewrites each run of prose text before it is joined.
  * Code and link text are left as written, matching the client's renderers,
  * which rewrite only prose (the client uses this to localise date-times).
+ * A document nested too deeply to process is returned with its formatting
+ * characters, which is how the renderers show it.
  */
 export function extractPlainText(input: string, mapText?: (text: string) => string): string {
-  const tree = parser.parse(input) as Root;
-  if (mapText) mapProseText(tree, mapText);
-  // Walk top-level children and join with a single space — `mdastToString`
-  // applied to the root concatenates paragraphs without any separator,
-  // which mashes "foo\n\nbar" into "foobar".
-  return tree.children
-    .map((child) => mdastToString(child))
-    .join(' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const text = unlessTooDeep(
+    () => {
+      const tree = parser.parse(input) as Root;
+      if (mapText) mapProseText(tree, mapText);
+      // Walk top-level children and join with a single space — `mdastToString`
+      // applied to the root concatenates paragraphs without any separator,
+      // which mashes "foo\n\nbar" into "foobar".
+      return tree.children.map((child) => mdastToString(child)).join(' ');
+    },
+    () => input,
+  );
+  return text.replace(/\s+/g, ' ').trim();
 }
 
 /**

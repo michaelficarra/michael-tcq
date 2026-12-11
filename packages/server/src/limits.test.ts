@@ -27,6 +27,7 @@ import {
   MAX_CONCLUSION_LENGTH,
   MAX_ID_LENGTH,
   MAX_IMPORT_URL_LENGTH,
+  MAX_MARKDOWN_DEPTH,
   MAX_MEETING_TITLE_LENGTH,
   MAX_POLL_OPTION_EMOJI_LENGTH,
   MAX_POLL_OPTION_LABEL_LENGTH,
@@ -127,6 +128,40 @@ describe('text length limits', () => {
   it('caps the prologue and epilogue', () => {
     expectStringLimit(AgendaSetProloguePayloadSchema, (prologue) => ({ prologue }), MAX_PROLOGUE_EPILOGUE_LENGTH);
     expectStringLimit(AgendaSetEpiloguePayloadSchema, (epilogue) => ({ epilogue }), MAX_PROLOGUE_EPILOGUE_LENGTH);
+  });
+
+  it('caps how deeply the markdown in every markdown field nests', () => {
+    const poll = { options: [option(0), option(1)] };
+    const inlineFields: Array<[ZodType, Build]> = [
+      [AgendaAddPayloadSchema, (name) => ({ name, presenters: [] })],
+      [AgendaEditPayloadSchema, (name) => ({ id: 'a', name })],
+      [SessionAddPayloadSchema, (name) => ({ name, capacity: 60 })],
+      [SessionEditPayloadSchema, (name) => ({ id: 's', name })],
+      [QueueAddPayloadSchema, (topic) => ({ type: 'topic', topic })],
+      [QueueEditPayloadSchema, (topic) => ({ id: 'q', topic })],
+      [QueueRestorePayloadSchema, (topic) => ({ entries: [{ type: 'topic', topic }] })],
+      [PollStartPayloadSchema, (topic) => ({ ...poll, topic })],
+      [PollRequestPayloadSchema, (topic) => ({ ...poll, topic })],
+      [PollApproveRequestPayloadSchema, (topic) => ({ id: 'p', topic })],
+      [NextAgendaItemPayloadSchema, (conclusion) => ({ currentAgendaItemId: 'a', conclusion })],
+    ];
+    const blockFields: Array<[ZodType, Build]> = [
+      [AgendaSetProloguePayloadSchema, (prologue) => ({ prologue })],
+      [AgendaSetEpiloguePayloadSchema, (epilogue) => ({ epilogue })],
+    ];
+    // Blockquotes nest once per character, so the limit fits in the shortest
+    // field. The innermost holds a paragraph and its text, 2 more levels.
+    const quoted = (depth: number) => '>'.repeat(depth - 2) + 'a';
+    const refusal = (schema: ZodType, value: unknown) => schema.safeParse(value).error?.issues[0]?.message;
+    for (const [schema, build] of inlineFields) {
+      // At the limit, inline fields still refuse blockquotes for what they are.
+      expect(refusal(schema, build(quoted(MAX_MARKDOWN_DEPTH)))).toContain('Blockquotes');
+      expect(refusal(schema, build(quoted(MAX_MARKDOWN_DEPTH + 1)))).toContain(`${MAX_MARKDOWN_DEPTH} levels`);
+    }
+    for (const [schema, build] of blockFields) {
+      expect(refusal(schema, build(quoted(MAX_MARKDOWN_DEPTH)))).toBeUndefined();
+      expect(refusal(schema, build(quoted(MAX_MARKDOWN_DEPTH + 1)))).toContain(`${MAX_MARKDOWN_DEPTH} levels`);
+    }
   });
 
   it('caps the meeting title on rename and creation', () => {
