@@ -353,6 +353,18 @@ describe('useMeetingNotifications', () => {
     });
   });
 
+  it('says nothing of the first agenda item being next once the meeting has concluded', () => {
+    seedPreferences({ enabled: true });
+    const agenda = [{ kind: 'item' as const, id: 'a', name: 'My item', presenterIds: ['github:alice'] }];
+    const startedAt = '2026-01-01T01:00:00.000Z';
+    const { rerender } = render(
+      <Scene meeting={makeMeeting({ agenda, current: { topicSpeakers: [], startedAt, agendaItemId: 'a' } })} />,
+    );
+    rerender(<Scene meeting={makeMeeting({ agenda, current: { topicSpeakers: [], startedAt } })} />);
+
+    expect(notificationCtor).not.toHaveBeenCalled();
+  });
+
   it('fires "Your agenda item is next" when you are a co-presenter', () => {
     seedPreferences({ enabled: true });
     const prev = makeMeeting({

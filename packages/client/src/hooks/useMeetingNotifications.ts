@@ -18,15 +18,13 @@
  */
 
 import { useEffect, useRef } from 'react';
-import type { MeetingState } from '@tcq/shared';
-import { userKey } from '@tcq/shared';
+import type { AgendaItem, MeetingState } from '@tcq/shared';
+import { isAgendaItem, meetingConcluded, roundToMinutes, userKey } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { showNotification } from '../lib/notifications.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { nameIn } from '../lib/userNames.js';
-import { isAgendaItem, roundToMinutes } from '@tcq/shared';
-import type { AgendaItem } from '@tcq/shared';
 
 /**
  * Show a notification about the meeting `meetingId`; clicking it brings that
@@ -56,12 +54,13 @@ function notify(meetingId: string, event: string, title: string, body: string): 
 }
 
 /**
- * The agenda item immediately after the current one, or `undefined` if
- * none. Session headers are skipped — they're not agenda items and should
+ * The agenda item immediately after the current one, or the first one before
+ * the meeting starts. `undefined` if there is none, as once the meeting has
+ * concluded. Session headers are skipped — they're not agenda items and should
  * never be the next thing to advance to.
  */
 function nextAgendaItem(state: MeetingState): AgendaItem | undefined {
-  if (state.agenda.length === 0) return undefined;
+  if (meetingConcluded(state.current)) return undefined;
   let searchFrom: number;
   if (state.current.agendaItemId) {
     const idx = state.agenda.findIndex((e) => isAgendaItem(e) && e.id === state.current.agendaItemId);
