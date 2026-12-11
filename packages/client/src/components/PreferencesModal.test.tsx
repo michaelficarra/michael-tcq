@@ -2,7 +2,13 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { PreferencesModal } from './PreferencesModal.js';
 import { PreferencesProvider, usePreferences } from '../contexts/PreferencesContext.js';
+import { __resetSavedTopicsCacheForTests } from '../hooks/useSavedTopics.js';
 import { registerNotificationWorker } from '../lib/notifications.js';
+
+// Saved topics are kept for whoever is signed in.
+vi.mock('../contexts/AuthContext.js', () => ({
+  useAuth: () => ({ user: { provider: 'github', accountId: 'alice', handle: 'alice', name: 'Alice' } }),
+}));
 
 // Record service-worker registration rather than attempt it; how registration
 // itself behaves is covered by `lib/notifications.test.ts`.
@@ -45,6 +51,7 @@ function renderWithModal() {
 
 beforeEach(() => {
   localStorage.clear();
+  __resetSavedTopicsCacheForTests();
   document.documentElement.classList.remove('dark');
   vi.mocked(registerNotificationWorker).mockClear();
 });
@@ -201,6 +208,43 @@ describe('PreferencesModal', () => {
     fireEvent.click(screen.getByRole('heading', { name: 'Preferences' }));
 
     expect(screen.getByRole('dialog', { name: 'Preferences' })).toBeInTheDocument();
+  });
+});
+
+describe('PreferencesModal — saved topics', () => {
+  /** Each saved topic's field, in the order listed. */
+  const fields = () => screen.queryAllByRole<HTMLInputElement>('textbox', { name: 'Saved topic text' });
+  const DEFAULT_TEXT = '👍 I support this. (EOM)';
+
+  /** What is stored, rather than what a field shows. */
+  const storedTexts = () =>
+    (JSON.parse(localStorage.getItem('tcq:saved-topics:github:alice') ?? '[]') as { text: string }[]).map(
+      (t) => t.text,
+    );
+
+  /** Open the preferences and type `text` over the first saved topic, leaving the field focused. */
+  function typeOverFirst(text: string) {
+    renderWithModal();
+    fireEvent.click(screen.getByText('open'));
+    const [field] = fields();
+    act(() => field.focus());
+    fireEvent.change(field, { target: { value: text } });
+    return field;
+  }
+
+  it('saves what was typed on Enter', () => {
+    const field = typeOverFirst('Strongly agree');
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(field).not.toHaveFocus();
+    expect(storedTexts()).toEqual(['Strongly agree']);
+  });
+
+  it('puts back what was saved on Escape', () => {
+    const field = typeOverFirst('Strongly agree');
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(field).not.toHaveFocus();
+    expect(field).toHaveValue(DEFAULT_TEXT);
+    expect(storedTexts()).toEqual([DEFAULT_TEXT]);
   });
 });
 

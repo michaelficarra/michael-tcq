@@ -114,6 +114,25 @@ test.describe('Saved topics', () => {
     await expect(menu2.getByRole('menuitem', { name: 'EOM 👍 LGTM.' })).toHaveCount(0);
   });
 
+  test('Escape puts back the text of a saved topic, leaving the editor open', async ({ page }) => {
+    await setupStartedMeeting(page);
+    await goToQueueTab(page);
+
+    await page.getByRole('button', { name: 'Saved topics' }).click();
+    await page.getByRole('menuitem', { name: /Edit saved topics/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Preferences' });
+    const field = dialog.getByRole('textbox', { name: 'Saved topic text' });
+    await expect(field).toHaveValue('👍 I support this. (EOM)');
+    await field.fill('Half a tho');
+    await field.press('Escape');
+
+    await expect(field).toHaveValue('👍 I support this. (EOM)');
+    await expect(dialog).toBeVisible();
+    // A second Escape, with nothing left to put back, closes the editor.
+    await page.keyboard.press('Escape');
+    await expect(dialog).not.toBeVisible();
+  });
+
   test('closing the editor returns focus to the dropdown button', async ({ page }) => {
     await setupStartedMeeting(page);
     await goToQueueTab(page);

@@ -18,6 +18,7 @@
  */
 
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
 import {
   DndContext,
   closestCenter,
@@ -322,11 +323,12 @@ function SortableSavedTopicRow({
       e.preventDefault();
       inputRef.current?.blur();
     } else if (e.key === 'Escape') {
-      // Stop propagation so the modal's document-level listener doesn't
-      // close the dialog when the user only wants to revert this row.
+      // Keep the browser from closing the dialog, as the user only wants to
+      // revert this row.
       e.preventDefault();
       e.stopPropagation();
-      setDraft(topic.text);
+      // Leaving the field saves its draft, so put the saved text back first.
+      flushSync(() => setDraft(topic.text));
       inputRef.current?.blur();
     }
   }
