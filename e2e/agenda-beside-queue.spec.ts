@@ -235,6 +235,11 @@ test.describe('The agenda beside the queue', () => {
         { width: ROOM, height: 360 },
       ]) {
         await page.setViewportSize(size);
+        // Once the page has laid itself out for the new size, which it does
+        // in part after the browser's own layout.
+        await page.evaluate(
+          () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        );
         // Measured, as headless browsers draw no scrollbars to look for.
         const scrolling = await page.evaluate(() =>
           [...document.querySelectorAll('*')]
@@ -243,7 +248,13 @@ test.describe('The agenda beside the queue', () => {
                 el.scrollHeight > el.clientHeight + 1 &&
                 (el === document.documentElement || /auto|scroll/.test(getComputedStyle(el).overflowY)),
             )
-            .map((el) => el.getAttribute('aria-label') ?? (el.closest('#panel-queue') ? 'Queue' : el.tagName)),
+            .map((el) =>
+              el.matches('[role="group"][aria-label="Agenda items"]')
+                ? 'Agenda items'
+                : el.matches('#panel-queue [data-tab-scroller]')
+                  ? 'Queue'
+                  : el.outerHTML.slice(0, 120),
+            ),
         );
         expect(scrolling.filter((name) => name !== 'Agenda items' && name !== 'Queue')).toEqual([]);
         expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(
