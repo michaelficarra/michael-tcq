@@ -8,7 +8,8 @@
  *
  * Undoing isn't tied to the toast. The server remembers the last advance until
  * the next one, whoever made it, so `undo` always asks the server, and says
- * why in a toast if it can't be done.
+ * why in a toast if it can't be done. It names the turn that it means to undo,
+ * so straight after `advance` it waits to be told which that is.
  *
  * The meeting page calls this once and shares the result between its shortcuts
  * and the chair dock, so that both go through one debounce and cooldown.
@@ -61,22 +62,55 @@ function speakerName(meeting: MeetingState): string | undefined {
 
 export function useNextSpeaker(): NextSpeaker {
   const socket = useSocket();
-  const { meeting } = useMeetingState();
+  const { meeting, connected } = useMeetingState();
   const isChair = useIsChair();
   const { showToast, dismissToast } = useToast();
 
-  const [ownAdvance, setOwnAdvance] = useState<OwnAdvance | null>(null);
-  const handleAccepted = useCallback((response: AdvanceResponse, before: MeetingState) => {
-    // Without a turn ID, the advance changed nothing, so there's nothing to undo.
-    if (response.turnId === undefined) return;
-    setOwnAdvance({
-      turnId: response.turnId,
-      endedName: speakerName(before),
-      agendaItemId: before.current.agendaItemId,
-    });
-  }, []);
+  const lastUndoRef = useRef(0);
+  const failureToastRef = useRef<string | null>(null);
+  /** Ask the server to undo the advance that began the turn `turnId`, or that left the floor empty if null. */
+  const sendUndo = useCallback(
+    (turnId: string | null) => {
+      lastUndoRef.current = Date.now();
+      socket?.emit('queue:undoNext', { currentSpeakerEntryId: turnId }, (response) => {
+        if (response.ok) return;
+        // Trying again replaces the last explanation rather than piling up copies.
+        if (failureToastRef.current !== null) dismissToast(failureToastRef.current);
+        failureToastRef.current = showToast({ message: response.error ?? 'Could not undo Next Speaker' });
+      });
+    },
+    [socket, showToast, dismissToast],
+  );
 
-  const { fire, disabled: coolingDown } = useAdvanceAction(handleAccepted);
+  // The advance that the server hasn't answered yet, and whether to undo it
+  // once it has. Until then this page can't say which turn to undo.
+  const unansweredRef = useRef<{ undo: boolean } | null>(null);
+  useEffect(() => {
+    if (!connected) unansweredRef.current = null;
+  }, [connected]);
+
+  const [ownAdvance, setOwnAdvance] = useState<OwnAdvance | null>(null);
+  const handleSent = useCallback(
+    (before: MeetingState) => {
+      const sent = { undo: false };
+      unansweredRef.current = sent;
+      return ({ ok, turnId }: AdvanceResponse) => {
+        if (unansweredRef.current === sent) unansweredRef.current = null;
+        // Refused, as someone else changed the speaker first.
+        if (!ok) return;
+        if (sent.undo) {
+          // Without a turn ID, the advance changed nothing, so this undoes the
+          // one before it, as it would have if pressed later.
+          sendUndo(turnId === undefined ? (before.current.speaker?.id ?? null) : turnId);
+        } else if (turnId !== undefined) {
+          setOwnAdvance({ turnId, endedName: speakerName(before), agendaItemId: before.current.agendaItemId });
+        }
+      };
+    },
+    [sendUndo],
+  );
+
+  const { fire, disabled: coolingDown } = useAdvanceAction(handleSent);
   // While the presenters have the floor and nobody is queued, there is nobody
   // to call, and ending the presenters' turn would leave them the floor.
   const nothingToDo = meeting !== null && nextSpeakerOutcome(meeting).kind === 'none';
@@ -84,22 +118,16 @@ export function useNextSpeaker(): NextSpeaker {
     if (isChair && !nothingToDo) fire();
   }, [isChair, nothingToDo, fire]);
 
-  const lastUndoRef = useRef(0);
-  const failureToastRef = useRef<string | null>(null);
   const undo = useCallback(() => {
     if (!socket || !meeting || !isChair) return;
+    if (unansweredRef.current) {
+      unansweredRef.current.undo = true;
+      return;
+    }
     // A double press means one undo, as it means one advance.
-    const now = Date.now();
-    if (now - lastUndoRef.current < DEBOUNCE_MS) return;
-    lastUndoRef.current = now;
-
-    socket.emit('queue:undoNext', { currentSpeakerEntryId: meeting.current.speaker?.id ?? null }, (response) => {
-      if (response.ok) return;
-      // Trying again replaces the last explanation rather than piling up copies.
-      if (failureToastRef.current !== null) dismissToast(failureToastRef.current);
-      failureToastRef.current = showToast({ message: response.error ?? 'Could not undo Next Speaker' });
-    });
-  }, [socket, meeting, isChair, showToast, dismissToast]);
+    if (Date.now() - lastUndoRef.current < DEBOUNCE_MS) return;
+    sendUndo(meeting.current.speaker?.id ?? null);
+  }, [socket, meeting, isChair, sendUndo]);
 
   // The toast's button outlives the render that raised it.
   const undoRef = useRef(undo);

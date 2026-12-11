@@ -76,9 +76,9 @@ describe('useNextSpeaker', () => {
       hook = useNextSpeaker();
       return null;
     }
-    const tree = (state: MeetingState, onPage = true) => (
+    const tree = (state: MeetingState, { onPage = true, connected = true } = {}) => (
       <PreferencesProvider>
-        <TestMeetingProvider meeting={state} user={alice}>
+        <TestMeetingProvider meeting={state} user={alice} connected={connected}>
           <SocketContext value={socket}>{onPage && <Runner />}</SocketContext>
         </TestMeetingProvider>
       </PreferencesProvider>
@@ -87,12 +87,12 @@ describe('useNextSpeaker', () => {
     return {
       emitted,
       /** Leave the meeting page, for one that can still show toasts. */
-      leave: () => rerender(tree(meeting, false)),
+      leave: () => rerender(tree(meeting, { onPage: false })),
       advance: () => act(() => hook.advance()),
       disabled: () => hook.disabled,
       undo: () => act(() => hook.undo()),
-      /** Show the state the server has broadcast. */
-      receive: (state: MeetingState) => rerender(tree(state)),
+      /** Show the state the server has broadcast, or the last there was if the connection is lost. */
+      receive: (state: MeetingState, connected = true) => rerender(tree(state, { connected })),
       /** Answer the last event sent. */
       ack: (response: AdvanceResponse) =>
         act(() => (emitted.at(-1)!.args[1] as (response: AdvanceResponse) => void)(response)),
@@ -211,6 +211,53 @@ describe('useNextSpeaker', () => {
     page.undo();
     page.undo();
     expect(page.emitted.filter((e) => e.event === 'queue:undoNext')).toHaveLength(1);
+  });
+
+  describe('undoing before the server has answered the advance', () => {
+    const undos = (page: ReturnType<typeof setUp>) =>
+      page.emitted.filter((e) => e.event === 'queue:undoNext').map((e) => e.args[0]);
+
+    /** Alice presses Next Speaker, then undo, before hearing anything back. */
+    function advanceAndUndo() {
+      const page = setUp(meetingWith(floor('turn-a', ALICE)));
+      page.advance();
+      page.undo();
+      return page;
+    }
+
+    it('waits for the answer, then undoes the turn it names', () => {
+      const page = advanceAndUndo();
+      expect(undos(page)).toEqual([]);
+      page.receive(meetingWith(floor('turn-b')));
+      page.ack({ ok: true, turnId: 'turn-b' });
+      expect(undos(page)).toEqual([{ currentSpeakerEntryId: 'turn-b' }]);
+      // There's nothing left to offer to undo.
+      expect(toast(ADVANCED)).not.toBeInTheDocument();
+    });
+
+    it('undoes the advance before it, if this one changed nothing', () => {
+      const page = setUp(meetingWith(floor(null)));
+      page.advance();
+      page.undo();
+      page.ack({ ok: true });
+      expect(undos(page)).toEqual([{ currentSpeakerEntryId: null }]);
+    });
+
+    it('undoes nothing if the advance was refused, as another chair’s came first', () => {
+      const page = advanceAndUndo();
+      page.receive(meetingWith(floor('turn-b')));
+      page.ack({ ok: false, error: 'Speaker already advanced' });
+      expect(undos(page)).toEqual([]);
+    });
+
+    it('stops waiting once the connection is lost, as no answer can come then', () => {
+      const page = advanceAndUndo();
+      page.receive(meetingWith(floor('turn-a', ALICE)), false);
+      page.receive(meetingWith(floor('turn-b')));
+      act(() => vi.advanceTimersByTime(1000));
+      page.undo();
+      expect(undos(page)).toEqual([{ currentSpeakerEntryId: 'turn-b' }]);
+    });
   });
 
   it('does nothing for someone who is not a chair', () => {

@@ -114,11 +114,12 @@ export function useAgendaStepHold(): boolean {
  * current one as a precondition, and a `disabled` flag that is `true` while
  * the debounce or cooldown period is active.
  *
- * `onAccepted` is called once the server accepts an advancement fired here,
- * with its response and the meeting as it was when fired. The change itself
- * arrives as a broadcast, which React may not have rendered yet.
+ * `onSent` is called with the meeting as it was when an advancement is sent,
+ * and what it returns with the server's answer. The change itself arrives as a
+ * broadcast, which React may not have rendered by then. No answer comes if the
+ * connection is lost first.
  */
-export function useAdvanceAction(onAccepted?: (response: AdvanceResponse, before: MeetingState) => void): {
+export function useAdvanceAction(onSent?: (before: MeetingState) => (response: AdvanceResponse) => void): {
   fire: () => void;
   disabled: boolean;
 } {
@@ -130,17 +131,14 @@ export function useAdvanceAction(onAccepted?: (response: AdvanceResponse, before
 
   const fire = useCallback(() => {
     if (!socket || !meeting) return;
-    attempt(() =>
-      socket.emit(
-        'queue:next',
-        { currentSpeakerEntryId: meeting.current.speaker?.id ?? null },
-        (response: AdvanceResponse) => {
-          if (response.ok) onAccepted?.(response, meeting);
-          else if (response.error) console.warn('[useAdvanceAction] queue:next rejected:', response.error);
-        },
-      ),
-    );
-  }, [socket, meeting, attempt, onAccepted]);
+    attempt(() => {
+      const onAnswer = onSent?.(meeting);
+      socket.emit('queue:next', { currentSpeakerEntryId: meeting.current.speaker?.id ?? null }, (response) => {
+        if (response.error) console.warn('[useAdvanceAction] queue:next rejected:', response.error);
+        onAnswer?.(response);
+      });
+    });
+  }, [socket, meeting, attempt, onSent]);
 
   return { fire, disabled: paused };
 }

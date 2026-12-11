@@ -561,7 +561,7 @@ On phones, the dock holds only 2 buttons: the main action, and the **Chair actio
 
 A stray press of **Next Speaker** ends someone's turn, so a chair can undo it. After each one, the window it was made in shows a toast reading "Queue advanced to _name_" or, when the queue was empty, "_name_'s turn ended", with an **Undo** button. There is no toast when the press changed nothing, or in any other window, such as another chair's. An advancement before a press that changed nothing can still be undone. The toast shows how much of its 8 seconds is left, as a bar along its bottom edge, and waits while the pointer or keyboard focus is on it. It goes early once the speaker or agenda item changes, so it only ever offers to undo what is on screen.
 
-Pressing `u` does the same as **Undo**, for any chair, on any tab, and in any window. It works after the toast has gone, until the next advancement, whether by **Next Speaker** or **Next Agenda Item**. Only the last advancement can be undone, and only once.
+Pressing `u` does the same as **Undo**, for any chair, on any tab, and in any window. It works after the toast has gone, until the next advancement, whether by **Next Speaker** or **Next Agenda Item**. Only the last advancement can be undone, and only once. Pressed so soon after **Next Speaker** that its change has yet to arrive, `u` takes effect once it has.
 
 Undoing isn't a step back in time, but a step forward that puts the floor and the queue back as they were before the advancement:
 
