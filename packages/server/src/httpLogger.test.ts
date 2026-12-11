@@ -118,7 +118,7 @@ describe('httpLogger middleware', () => {
     expect(boom?.severity).toBe('ERROR');
   });
 
-  it('skips /api/health to avoid log spam from Cloud Run uptime probes', async () => {
+  it('skips /api/health to avoid log spam from uptime probes', async () => {
     await fetch(`${baseUrl}/api/health`);
     await new Promise((r) => setImmediate(r));
 

@@ -1,9 +1,9 @@
 /**
  * Structured JSON logger for Cloud Logging.
  *
- * Emits one JSON object per line to stdout via `console.log`. Cloud Run's
- * log agent ingests stdout/stderr and treats entries with a recognised
- * `severity` field as structured LogEntry records. See:
+ * Emits one JSON object per line to stdout via `console.log`. In production,
+ * the VM's logging agent ingests stdout/stderr and treats entries with a
+ * recognised `severity` field as structured LogEntry records. See:
  *   - https://cloud.google.com/logging/docs/structured-logging
  *   - https://cloud.google.com/logging/docs/reference/v2/rest/v2/LogEntry
  *

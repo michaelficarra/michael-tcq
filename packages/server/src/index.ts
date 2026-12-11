@@ -145,7 +145,8 @@ const sessionMiddleware = session({
   },
 });
 
-// Trust the Cloud Run reverse proxy so secure cookies work
+// Trust the reverse proxy in front of the server (Caddy), which says whether a
+// request came over HTTPS, so that secure cookies work.
 if (process.env.NODE_ENV === 'production') {
   app.set('trust proxy', 1);
 }
@@ -211,7 +212,7 @@ registerSocketHandlers(io, meetingManager, appSettingsManager);
 // --- Start ---
 
 // --- Process-level error handlers ---
-// Cloud Run recycles the instance on exit(1), which is safer than letting
+// systemd restarts the server on exit(1), which is safer than letting
 // the process continue in an undefined state after an uncaught error. We
 // log a CRITICAL entry first so the cause shows up in Cloud Logging even
 // though the exit will terminate any buffered writes.

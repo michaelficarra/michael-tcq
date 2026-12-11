@@ -23,7 +23,7 @@ import { recordHttpResponse } from './httpCounters.js';
 const USER_AGENT_MAX = 200;
 
 /**
- * Paths that should not be logged. Cloud Run's uptime probe hits
+ * Paths that should not be logged. Whatever watches over the server hits
  * `/api/health` very frequently and it would dominate the log volume.
  */
 const SKIP_PATHS = new Set(['/api/health']);
@@ -92,8 +92,7 @@ export function buildUserFields(req: {
  * once the response is done.
  */
 export const httpLogger: RequestHandler = (req, res, next) => {
-  // Bypass health checks to avoid a constant stream of identical entries
-  // from Cloud Run's uptime probe.
+  // Bypass health checks to avoid a constant stream of identical entries.
   if (SKIP_PATHS.has(req.path)) {
     next();
     return;

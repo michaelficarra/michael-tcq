@@ -633,9 +633,8 @@ export function createMeetingRoutes(
     const uptimeSeconds = Math.floor(process.uptime());
     const mem = process.memoryUsage();
     // CPU time only ticks while the kernel actually schedules this process,
-    // so on Cloud Run (where CPU is throttled outside of request handling)
-    // it lags wall-clock uptime. The gap is a useful signal of how active
-    // the instance has been.
+    // so it lags wall-clock uptime. The gap is a useful signal of how active
+    // the server has been.
     const cpu = process.cpuUsage();
     const cpuSeconds = (cpu.user + cpu.system) / 1_000_000;
 
