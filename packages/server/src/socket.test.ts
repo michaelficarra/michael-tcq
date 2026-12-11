@@ -27,6 +27,7 @@ import {
   MAX_AGENDA_ENTRIES,
   MAX_QUEUE_ENTRIES,
   MAX_QUEUE_ENTRIES_PER_USER,
+  MAX_MARKDOWN_DEPTH,
   MAX_QUEUE_TOPIC_LENGTH,
   MAX_EOM_SUPPORTERS,
 } from '@tcq/shared';
@@ -4844,7 +4845,7 @@ describe('Socket.IO integration', () => {
 
       const refused = waitForEvent<string>(client, 'error');
       client.emit('queue:add', { type: 'topic', topic: '>'.repeat(MAX_QUEUE_TOPIC_LENGTH) });
-      expect(await refused).toBe('Topic: Formatting can be nested at most 100 levels deep');
+      expect(await refused).toBe(`Topic: Formatting can be nested at most ${MAX_MARKDOWN_DEPTH} levels deep`);
 
       expect((await addToQueue(client, 'An ordinary topic')).ok).toBe(true);
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(1);

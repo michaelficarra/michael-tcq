@@ -49,6 +49,7 @@ import { fromParse5 } from 'hast-util-from-parse5';
 import type {
   Root,
   RootContent,
+  Html,
   PhrasingContent,
   Paragraph,
   Heading,
@@ -61,7 +62,13 @@ import type {
   BlockContent,
 } from 'mdast';
 import type { Element, Root as HastRoot, RootContent as HastRootContent, ElementContent } from 'hast';
-import { MAX_MARKDOWN_DEPTH } from './limits.js';
+import {
+  MAX_MARKDOWN_DEPTH,
+  MAX_MARKDOWN_FORMATTING,
+  MAX_MARKDOWN_SOURCE_LENGTH,
+  MAX_MARKDOWN_WORD_PUNCTUATION,
+} from './limits.js';
+import { remarkQuickAutolinks } from './remarkQuickAutolinks.js';
 
 // -- Allowlists ----------------------------------------------------------
 
@@ -237,20 +244,59 @@ export const ALLOWED_BLOCK_HTML_ATTRS_BY_TAG: Record<string, readonly string[]> 
   summary: [],
 };
 
-// -- Nesting limit -------------------------------------------------------
+// -- Limits on what is processed ----------------------------------------
 
 /** Why content nested more than `MAX_MARKDOWN_DEPTH` levels deep is refused. */
 const TOO_DEEP_REASON = `Formatting can be nested at most ${MAX_MARKDOWN_DEPTH} levels deep`;
 
+/** Why content with more than `MAX_MARKDOWN_FORMATTING` formatting characters is refused. */
+const TOO_MUCH_FORMATTING_REASON = `At most ${MAX_MARKDOWN_FORMATTING.toLocaleString('en-US')} formatting characters and line breaks are supported`;
+
+/** Why content with more than `MAX_MARKDOWN_WORD_PUNCTUATION` punctuation marks in one word is refused. */
+const TOO_MUCH_PUNCTUATION_REASON = `At most ${MAX_MARKDOWN_WORD_PUNCTUATION} punctuation marks without a space between them are supported`;
+
+/** Why content that is too long once sanitised is refused. */
+const TOO_LARGE_REASON = 'Tables and nested formatting this large are not supported';
+
 /**
- * Thrown while parsing markdown, or the raw HTML within it, that is nested
- * more than `MAX_MARKDOWN_DEPTH` levels deep. Callers never see it: the
- * exported functions that accept unchecked input run inside `unlessTooDeep`.
+ * Thrown on parsing markdown, or the raw HTML within it, that would cost too
+ * much to process, with the reason in its message. Callers never see it: the
+ * exported functions that accept unchecked input run inside `unlessTooCostly`.
  */
-class NestingError extends Error {
-  constructor() {
-    super(TOO_DEEP_REASON);
-  }
+class CostError extends Error {}
+
+/**
+ * What `MAX_MARKDOWN_FORMATTING` counts: the characters on which the parser
+ * looks back through everything before them, or which stand for more of the
+ * rewritten document than themselves, as a table's `|` does. A run of line
+ * breaks counts once, as blank lines cost nothing and sanitising adds them.
+ */
+const FORMATTING_REGEX = /[[\]*_~<`|]|[\r\n]+/g;
+
+/**
+ * What `MAX_MARKDOWN_WORD_PUNCTUATION` counts: the characters that might follow
+ * a URL rather than end it, at each of which the parser looks ahead, and those
+ * that separate the parts of a domain or email address.
+ */
+const PUNCTUATION_REGEX = /[!"'),.:;?_~&@+-]/g;
+
+/** A run of characters that the parser might take to be one URL. */
+const WORD_REGEX = /[^ \t\r\n]+/g;
+
+/**
+ * A line that opens as many blockquotes, lists, and footnotes as may be
+ * nested. The parser checks every later line against each one it has open, so
+ * this is refused before parsing, where `remarkLimitNesting` would only see
+ * the result. A line of one repeated `-` or `*` is a thematic break instead.
+ */
+const TOO_MANY_CONTAINERS_REGEX = new RegExp(
+  String.raw`^(?![ \t]*([-*])(?:[ \t]*\1)*[ \t]*$)[ \t]*(?:(?:>|(?:[-+*]|\d{1,9}[.)])[ \t]|\[\^[^\]\s]+\]:)[ \t]*){${MAX_MARKDOWN_DEPTH}}`,
+  'm',
+);
+
+/** How many times a global pattern matches. */
+function countMatches(text: string, pattern: RegExp): number {
+  return text.match(pattern)?.length ?? 0;
 }
 
 /**
@@ -268,7 +314,7 @@ function isTooDeep<T>(root: T, childrenOf: (node: T) => readonly T[]): boolean {
 }
 
 /**
- * Plugin that makes parsing throw a `NestingError` for markdown nested too
+ * Plugin that makes parsing throw a `CostError` for markdown nested too
  * deeply. It must come before any plugin that walks the tree as part of
  * parsing, as `remarkGfm` does to find bare URLs, because transforms run in
  * the order their plugins are added.
@@ -279,7 +325,7 @@ function remarkLimitNesting(this: Processor): void {
     transforms: [
       (tree) => {
         if (isTooDeep<Root | RootContent>(tree, (node) => ('children' in node ? node.children : []))) {
-          throw new NestingError();
+          throw new CostError(TOO_DEEP_REASON);
         }
       },
     ],
@@ -288,7 +334,21 @@ function remarkLimitNesting(this: Processor): void {
 
 // -- Parsers (cached) ----------------------------------------------------
 
-const parser = unified().use(remarkParse).use(remarkLimitNesting).use(remarkGfm);
+const parser = unified().use(remarkParse).use(remarkLimitNesting).use(remarkGfm).use(remarkQuickAutolinks);
+
+/** Parse markdown source, throwing a `CostError` if it would cost too much to process. */
+function parse(input: string): Root {
+  if (input.length > MAX_MARKDOWN_SOURCE_LENGTH) throw new CostError(TOO_LARGE_REASON);
+  if (countMatches(input, FORMATTING_REGEX) > MAX_MARKDOWN_FORMATTING) {
+    throw new CostError(TOO_MUCH_FORMATTING_REASON);
+  }
+  if (input.match(WORD_REGEX)?.some((word) => countMatches(word, PUNCTUATION_REGEX) > MAX_MARKDOWN_WORD_PUNCTUATION)) {
+    throw new CostError(TOO_MUCH_PUNCTUATION_REASON);
+  }
+  if (TOO_MANY_CONTAINERS_REGEX.test(input)) throw new CostError(TOO_DEEP_REASON);
+  return parser.parse(input);
+}
+
 const stringifier = unified()
   // GFM is needed both ways: parsing recognises strikethrough/autolinks
   // (above) and stringifying must know how to emit `delete` and table
@@ -306,12 +366,12 @@ const stringifier = unified()
     rule: '-',
   });
 
-/** The result of `process`, or of `ifTooDeep` when its input turns out to be nested too deeply. */
-function unlessTooDeep<T>(process: () => T, ifTooDeep: () => T): T {
+/** The result of `process`, or, if its input would cost too much to process, of `otherwise`, given the reason. */
+function unlessTooCostly<T>(process: () => T, otherwise: (reason: string) => T): T {
   try {
     return process();
   } catch (err) {
-    if (err instanceof NestingError) return ifTooDeep();
+    if (err instanceof CostError) return otherwise(err.message);
     throw err;
   }
 }
@@ -376,7 +436,7 @@ function checkHtml(
 ): HtmlCheck {
   const fragment = parseFragment(value, { scriptingEnabled: false });
   // Checked before the conversion to hast, which recurses.
-  if (isTooDeep<DefaultTreeAdapterTypes.Node>(fragment, htmlChildren)) throw new NestingError();
+  if (isTooDeep<DefaultTreeAdapterTypes.Node>(fragment, htmlChildren)) throw new CostError(TOO_DEEP_REASON);
   // Each top-level node is the parsed element / text. Comments, doctypes,
   // scripts in the input show up as their respective hast types and are
   // rejected below.
@@ -481,24 +541,36 @@ export type ValidationResult = { ok: true } | { ok: false; reason: string };
  * helpful error like *"Headings are not supported"*.
  */
 export function validateInlineMarkdown(input: string): ValidationResult {
-  return unlessTooDeep(
-    () => checkInlineDocument(parser.parse(input) as Root),
-    () => ({ ok: false, reason: TOO_DEEP_REASON }),
+  return unlessTooCostly(
+    () => checkInlineDocument(parse(input)),
+    (reason) => ({ ok: false, reason }),
   );
 }
 
-function checkInlineDocument(tree: Root): ValidationResult {
+/**
+ * Whether a document is a single paragraph, the mdast wrapper for inline
+ * content, or a single run of raw HTML, rather than headings, lists, tables,
+ * blockquotes, code blocks, and so on.
+ */
+function checkInlineStructure(tree: Root): ValidationResult {
   // Empty input — handled upstream by Zod's `.min(1)`. Treat as ok here
   // so the validator composes cleanly.
   if (tree.children.length === 0) return { ok: true };
-
-  // Structural: the document must be a single paragraph (no headings,
-  // lists, tables, blockquotes, code blocks, etc.). `paragraph` is the
-  // mdast wrapper for inline content.
   if (tree.children.length > 1) {
     return { ok: false, reason: 'Multiple paragraphs are not supported' };
   }
-  const top = tree.children[0];
+  const { type } = tree.children[0];
+  if (type !== 'paragraph' && type !== 'html') {
+    return { ok: false, reason: `${describeBlock(type)} are not supported` };
+  }
+  return { ok: true };
+}
+
+function checkInlineDocument(tree: Root): ValidationResult {
+  const structure = checkInlineStructure(tree);
+  if (!structure.ok || tree.children.length === 0) return structure;
+
+  const top = tree.children[0] as Paragraph | Html;
   if (top.type === 'html') {
     // mdast classifies certain tags (`<script>`, `<iframe>`, `<style>`,
     // bare-tags-on-own-line, ...) as block-level HTML and emits them at
@@ -507,10 +579,6 @@ function checkInlineDocument(tree: Root): ValidationResult {
     const check = checkInlineHtml(top.value);
     return check.ok ? { ok: true } : { ok: false, reason: check.reason ?? 'HTML is not allowed' };
   }
-  if (top.type !== 'paragraph') {
-    return { ok: false, reason: `${describeBlock(top.type)} are not supported` };
-  }
-
   // Inline: every descendant of the paragraph must be in the inline
   // allowlist; HTML fragments must use only allowed tags + attrs; URLs
   // must use an allowed scheme.
@@ -587,9 +655,9 @@ type BlockContainer = Blockquote | ListItem;
  * rules apply uniformly regardless of context.
  */
 export function validateBlockMarkdown(input: string): ValidationResult {
-  return unlessTooDeep(
-    () => checkBlockDocument(parser.parse(input) as Root),
-    () => ({ ok: false, reason: TOO_DEEP_REASON }),
+  return unlessTooCostly(
+    () => checkBlockDocument(parse(input)),
+    (reason) => ({ ok: false, reason }),
   );
 }
 
@@ -723,7 +791,8 @@ function linkSourceLiteral(node: {
  * links with disallowed URL schemes are likewise escaped to their literal
  * source. Other markdown constructs are left untouched so the strict
  * validator can flag them with a specific reason at the write boundary.
- * So is the whole of a document nested too deeply to process.
+ * So is the whole of a document with such constructs at its top level, or
+ * one that would cost too much to process.
  */
 export function sanitiseInlineMarkdown(input: string): string {
   return sanitise(input, /* block */ false);
@@ -740,9 +809,12 @@ export function sanitiseBlockMarkdown(input: string): string {
 }
 
 function sanitise(input: string, block: boolean): string {
-  return unlessTooDeep(
+  return unlessTooCostly(
     () => {
-      const tree = parser.parse(input) as Root;
+      const tree = parse(input);
+      // The validator refuses this whatever its HTML, and rewriting it could
+      // make it many times longer, as it does a table with rows short of cells.
+      if (!block && !checkInlineStructure(tree).ok) return input;
       tree.children = escapeNodes(tree.children, block) as RootContent[];
       return stringifier.stringify(tree).trim();
     },
@@ -764,13 +836,13 @@ function sanitise(input: string, block: boolean): string {
  *     includes constructs we don't render but the surviving inline
  *     content is still useful.
  *
- * A document nested too deeply to process is escaped whole, so it appears
+ * A document that would cost too much to process is escaped whole, so it appears
  * as written.
  */
 export function stripUnsupportedMarkdown(input: string): string {
-  return unlessTooDeep(
+  return unlessTooCostly(
     () => {
-      const tree = parser.parse(input) as Root;
+      const tree = parse(input);
       const flat = flattenToInline(tree.children);
       const cleaned: Root = {
         type: 'root',
@@ -960,13 +1032,13 @@ function escapeNodes(
  * to their link text — while preserving the block structure (paragraphs,
  * headings, lists, code blocks, tables, …) so the rendered output keeps
  * its shape. Used by the client renderer as a pre-pass for legacy or
- * partially-corrupted stored content. A document nested too deeply to
+ * partially-corrupted stored content. A document that would cost too much to
  * process is escaped whole, so it appears as written.
  */
 export function stripUnsupportedBlockMarkdown(input: string): string {
-  return unlessTooDeep(
+  return unlessTooCostly(
     () => {
-      const tree = parser.parse(input) as Root;
+      const tree = parse(input);
       const cleaned: Root = {
         type: 'root',
         children: cleanBlockNodes(tree.children) as RootContent[],
@@ -1076,13 +1148,13 @@ function cleanBlockNodes(nodes: ReadonlyArray<RootContent | BlockContent | Phras
  * `mapText`, if given, rewrites each run of prose text before it is joined.
  * Code and link text are left as written, matching the client's renderers,
  * which rewrite only prose (the client uses this to localise date-times).
- * A document nested too deeply to process is returned with its formatting
+ * A document that would cost too much to process is returned with its formatting
  * characters, which is how the renderers show it.
  */
 export function extractPlainText(input: string, mapText?: (text: string) => string): string {
-  const text = unlessTooDeep(
+  const text = unlessTooCostly(
     () => {
-      const tree = parser.parse(input) as Root;
+      const tree = parse(input);
       if (mapText) mapProseText(tree, mapText);
       // Walk top-level children and join with a single space — `mdastToString`
       // applied to the root concatenates paragraphs without any separator,
@@ -1114,7 +1186,7 @@ function mapProseText(node: Root | RootContent, mapText: (text: string) => strin
  * not enforce the allowlist.
  */
 export function parseInlineMarkdown(input: string): Root {
-  return parser.parse(input) as Root;
+  return parse(input);
 }
 
 /**
@@ -1125,6 +1197,7 @@ export function parseInlineMarkdown(input: string): Root {
 const renderPipeline = unified()
   .use(remarkParse)
   .use(remarkGfm)
+  .use(remarkQuickAutolinks)
   .use(remarkRehype, { allowDangerousHtml: true })
   .use(rehypeRaw);
 

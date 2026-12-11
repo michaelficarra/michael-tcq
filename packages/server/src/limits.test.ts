@@ -28,6 +28,8 @@ import {
   MAX_ID_LENGTH,
   MAX_IMPORT_URL_LENGTH,
   MAX_MARKDOWN_DEPTH,
+  MAX_MARKDOWN_FORMATTING,
+  MAX_MARKDOWN_WORD_PUNCTUATION,
   MAX_MEETING_TITLE_LENGTH,
   MAX_POLL_OPTION_EMOJI_LENGTH,
   MAX_POLL_OPTION_LABEL_LENGTH,
@@ -161,6 +163,27 @@ describe('text length limits', () => {
     for (const [schema, build] of blockFields) {
       expect(refusal(schema, build(quoted(MAX_MARKDOWN_DEPTH)))).toBeUndefined();
       expect(refusal(schema, build(quoted(MAX_MARKDOWN_DEPTH + 1)))).toContain(`${MAX_MARKDOWN_DEPTH} levels`);
+    }
+  });
+
+  it('caps the formatting and punctuation in markdown fields', () => {
+    // Every other markdown field is too short to hold the limit on formatting.
+    const fields: Array<[ZodType, Build]> = [
+      [AgendaAddPayloadSchema, (name) => ({ name, presenters: [] })],
+      [AgendaEditPayloadSchema, (name) => ({ id: 'a', name })],
+      [NextAgendaItemPayloadSchema, (conclusion) => ({ currentAgendaItemId: 'a', conclusion })],
+      [AgendaSetProloguePayloadSchema, (prologue) => ({ prologue })],
+      [AgendaSetEpiloguePayloadSchema, (epilogue) => ({ epilogue })],
+    ];
+    for (const [schema, build] of fields) {
+      for (const [character, max] of [
+        ['[', MAX_MARKDOWN_FORMATTING],
+        ['?', MAX_MARKDOWN_WORD_PUNCTUATION],
+      ] as const) {
+        expect(schema.safeParse(build(character.repeat(max))).success).toBe(true);
+        const over = schema.safeParse(build(character.repeat(max + 1)));
+        expect(over.error?.issues[0]?.message).toContain(max.toLocaleString('en-US'));
+      }
     }
   });
 

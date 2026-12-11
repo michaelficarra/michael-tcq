@@ -1,4 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import { unified } from 'unified';
+import remarkParse from 'remark-parse';
+import remarkGfm from 'remark-gfm';
+import { toString as treeToString } from 'mdast-util-to-string';
 import {
   validateInlineMarkdown,
   validateBlockMarkdown,
@@ -7,6 +11,9 @@ import {
   stripUnsupportedMarkdown,
   stripUnsupportedBlockMarkdown,
   extractPlainText,
+  parseInlineMarkdown,
+  parseInlineToHast,
+  parseBlockToHast,
   ALLOWED_HTML_TAGS,
   ALLOWED_BLOCK_HTML_TAGS,
   ALLOWED_URL_SCHEMES,
@@ -17,6 +24,9 @@ import {
   QueueAddPayloadSchema,
   NextAgendaItemPayloadSchema,
   MAX_MARKDOWN_DEPTH,
+  MAX_MARKDOWN_FORMATTING,
+  MAX_MARKDOWN_WORD_PUNCTUATION,
+  MAX_PROLOGUE_EPILOGUE_LENGTH,
 } from '@tcq/shared';
 
 /**
@@ -500,11 +510,12 @@ describe('nesting limit', () => {
   const tooDeep: Array<[string, string]> = [
     ['blockquotes', '>'.repeat(5000) + 'a'],
     ['lists', '1. '.repeat(1500) + 'a'],
+    ['lists on lines of their own', Array.from({ length: 60 }, (_, i) => `${' '.repeat(2 * i)}- a`).join('\n')],
     ['lists within blockquotes', '> - '.repeat(1500) + 'a'],
-    ['emphasis', '*a '.repeat(1200) + 'a' + ' a*'.repeat(1200)],
-    ['bold text', '*'.repeat(3000) + 'a' + '*'.repeat(3000)],
-    ['footnotes', '[^a]: '.repeat(1500) + 'a'],
-    ['raw HTML elements', '<ul><li>'.repeat(1200)],
+    ['emphasis', '*a '.repeat(700) + 'a' + ' a*'.repeat(700)],
+    ['bold text', '*'.repeat(700) + 'a' + '*'.repeat(700)],
+    ['footnotes', '[^a]: '.repeat(700) + 'a'],
+    ['raw HTML elements', '<ul><li>'.repeat(700)],
     ['raw HTML templates', '<details>' + '<template>'.repeat(900)],
   ];
 
@@ -537,6 +548,144 @@ describe('nesting limit', () => {
   it('keeps long raw HTML that nests within the limit', () => {
     const list = `<ul>${'<li>a</li>'.repeat(500)}</ul>`;
     expect(sanitiseBlockMarkdown(list)).toBe(list);
+    expect(validateBlockMarkdown(list)).toEqual({ ok: true });
+  });
+});
+
+/** How many milliseconds `work` takes. Compare two in one test, as machines differ. */
+function timeTaken(work: () => unknown): number {
+  const began = performance.now();
+  work();
+  return performance.now() - began;
+}
+
+// On meeting some characters, the markdown parser rescans what it has read, so
+// its time grows with the square of their number, and a table or quote can be
+// far longer once rewritten than as typed. Within the length limits alone, one
+// message took the server 40 seconds.
+describe('limits on what markdown costs to process', () => {
+  const tooDeep = { ok: false, reason: expect.stringContaining(`${MAX_MARKDOWN_DEPTH} levels`) };
+  const tooMuchFormatting = { ok: false, reason: expect.stringContaining('1,500 formatting characters') };
+  const tooMuchPunctuation = { ok: false, reason: expect.stringContaining('500 punctuation marks') };
+  const tooLarge = { ok: false, reason: expect.stringContaining('this large') };
+
+  /** A table whose rows, after its header, leave out every cell but the first. */
+  const sparseTable = (columns: number, rows: number) =>
+    `${'|a'.repeat(columns)}\n${'|-'.repeat(columns)}\n${'a\n'.repeat(rows)}`;
+
+  it.each(['[', ']', '*', '_', '~', '<', '`', '|', '\n', '\r'])('limits how many %j a document has', (character) => {
+    const source = (count: number) => `a ${`${character} a `.repeat(count)}`;
+    expect(validateBlockMarkdown(source(MAX_MARKDOWN_FORMATTING + 1))).toEqual(tooMuchFormatting);
+    expect(validateBlockMarkdown(source(MAX_MARKDOWN_FORMATTING))).not.toEqual(tooMuchFormatting);
+  });
+
+  it('counts a run of blank lines as one line break', () => {
+    const paragraphs = 'a\n\n\n'.repeat(MAX_MARKDOWN_FORMATTING);
+    expect(validateBlockMarkdown(sanitiseBlockMarkdown(paragraphs))).toEqual({ ok: true });
+  });
+
+  it('limits the punctuation in one word', () => {
+    const word = (count: number) => `https://example.com/${'?a'.repeat(count)}`;
+    // The URL's own `:` and `.` count as well.
+    const atLimit = word(MAX_MARKDOWN_WORD_PUNCTUATION - 2);
+    expect(validateBlockMarkdown(`${atLimit} ${atLimit}`)).toEqual({ ok: true });
+    expect(validateBlockMarkdown(word(MAX_MARKDOWN_WORD_PUNCTUATION - 1))).toEqual(tooMuchPunctuation);
+  });
+
+  it('accepts a prologue that is a table of links from end to end', () => {
+    const row =
+      '| 10:00–10:45 | [Temporal for Stage 4](https://github.com/tc39/proposal-temporal) | **Alice** & _Bob_ | [slides](https://example.com/a_b_c.pdf) |\n';
+    const header = '| Time | Topic | Presenters | Links |\n| --- | --- | --- | --- |\n';
+    const rows = Math.floor((MAX_PROLOGUE_EPILOGUE_LENGTH - header.length) / row.length);
+    const schedule = (header + row.repeat(rows)).trim();
+    expect(validateBlockMarkdown(sanitiseBlockMarkdown(schedule))).toEqual({ ok: true });
+  });
+
+  it('accepts a prologue that is one URL full of encoded data', () => {
+    const bytes = Uint8Array.from({ length: 7000 }, (_, i) => (i * 7919) % 251);
+    const url = `https://example.com/play#code/${Buffer.from(bytes).toString('base64url')}`;
+    expect(validateBlockMarkdown(sanitiseBlockMarkdown(url))).toEqual({ ok: true });
+  });
+
+  it.each([
+    ['rows short of cells', sparseTable(200, 700)],
+    ['a wide column and many rows', `|a|b|\n|-|-|\n|${'x'.repeat(7000)}|y|\n${'a\n'.repeat(1000)}`],
+    ['a list that many lines continue', `${'- '.repeat(20)}a\n${'b\n'.repeat(1400)}`],
+  ])('refuses what would be far longer once rewritten: %s', (_, source) => {
+    expect(validateBlockMarkdown(source)).toEqual({ ok: true });
+    expect([tooMuchFormatting, tooLarge]).toContainEqual(validateBlockMarkdown(sanitiseBlockMarkdown(source)));
+  });
+
+  // Rewriting one first would cost the server its full size, only to refuse it.
+  it('leaves a block document in an inline field as typed, for the validator to refuse', () => {
+    const table = sparseTable(100, 100);
+    expect(sanitiseInlineMarkdown(table)).toBe(table);
+    expect(validateInlineMarkdown(table)).toEqual({ ok: false, reason: 'Tables are not supported' });
+  });
+
+  it.each([
+    ['formatting', '[a] '.repeat(MAX_MARKDOWN_FORMATTING).trim()],
+    ['punctuation', '?'.repeat(MAX_MARKDOWN_WORD_PUNCTUATION + 1)],
+  ])('shows stored text with too much %s as written', (_, source) => {
+    expect(treeToString(parseInlineToHast(stripUnsupportedMarkdown(source)))).toBe(source);
+    expect(treeToString(parseBlockToHast(stripUnsupportedBlockMarkdown(source)))).toBe(source);
+    expect(extractPlainText(source)).toBe(source);
+  });
+
+  // Each took the server from a quarter of a second to 40 seconds.
+  it.each([
+    ['closing brackets', tooMuchFormatting, ']'],
+    ['unclosed links', tooMuchFormatting, '[a]('],
+    ['table rows short of cells', tooMuchFormatting, 'a\n', sparseTable(370, 0)],
+    ['lines that continue a nested quote', tooMuchFormatting, 'a\r', '> '.repeat(40)],
+    ['URLs joined by underscores', tooMuchFormatting, '_www.'],
+    ['punctuation in a URL', tooMuchPunctuation, '?&amp;', 'https://example.com/', 'a'],
+    ['list markers', tooDeep, '+ '],
+    ['lists within blockquotes', tooDeep, '- >'],
+    ['lists within a footnote', tooDeep, '+ ', '[^a]: '],
+  ])('refuses a prologue full of %s', (_, refusal, repeated, start = '', end = '') => {
+    const room = MAX_PROLOGUE_EPILOGUE_LENGTH - start.length - end.length;
+    const prologue = start + repeated.repeat(room).slice(0, room) + end;
+    expect(sanitiseBlockMarkdown(prologue)).toBe(prologue);
+    expect(validateBlockMarkdown(prologue)).toEqual(refusal);
+  });
+
+  // Parsing finds these too deeply nested as well, after half a second.
+  it('refuses a line that opens thousands of lists without parsing it', () => {
+    const source = '+ '.repeat(5000);
+    const parsing = timeTaken(() => unified().use(remarkParse).parse(source));
+    expect(timeTaken(() => validateBlockMarkdown(source))).toBeLessThan(parsing / 5);
+  });
+
+  it('accepts a thematic break of any length', () => {
+    expect(validateBlockMarkdown('- '.repeat(1000))).toEqual({ ok: true });
+  });
+});
+
+// `remarkQuickAutolinks` only makes the GFM extension faster: what it
+// recognises depends on which brackets are open, so that must stay the same.
+describe('bare URLs and email addresses around brackets', () => {
+  const gfmParser = unified().use(remarkParse).use(remarkGfm);
+
+  it.each([
+    ['in a link', '[see www.example.com and a@example.com](https://example.com)'],
+    ['in brackets that are not a link', '[see www.example.com and a@example.com] https://example.com'],
+    ['in brackets never closed', '[see www.example.com [and] a@example.com https://example.com'],
+    ['in an image', '![www.example.com](https://example.com) www.example.com'],
+    ['between links', '[a](b) www.example.com [c](d) a@example.com [e'],
+    ['in brackets around a link', '[a [b](c) www.example.com] www.example.com'],
+    ['in a link around brackets', '[a [b] www.example.com](c) www.example.com'],
+    ['after escaped brackets', '\\[www.example.com \\[a@example.com'],
+    ['in other paragraphs and cells', '[a\n\nwww.example.com\n\n|[a|www.example.com|\n|-|-|'],
+  ])('are found as they are without the plugin: %s', (_, source) => {
+    expect(parseInlineMarkdown(source)).toEqual(gfmParser.parse(source));
+  });
+
+  // Without the plugin, this takes over 50 times as long. Should this fail
+  // because `remark-gfm` has become as quick, the plugin is no longer needed.
+  it('are found far more quickly than without the plugin after an open bracket', () => {
+    const source = `[${'a! '.repeat(13_000)}`;
+    expect(timeTaken(() => parseInlineMarkdown(source))).toBeLessThan(timeTaken(() => gfmParser.parse(source)) / 5);
   });
 });
 

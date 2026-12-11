@@ -45,6 +45,32 @@ export const MAX_PROLOGUE_EPILOGUE_LENGTH = 10_000;
  */
 export const MAX_MARKDOWN_DEPTH = 100;
 
+/**
+ * How many formatting characters and line breaks the markdown in any field
+ * may have (see `FORMATTING_REGEX` in `markdown.ts`). Parsing takes time
+ * proportional to the square of their number. The TC39 agendas peak at about
+ * 500 in any 10,000 characters, and a prologue that is a table of links from
+ * end to end has about 1,250.
+ */
+export const MAX_MARKDOWN_FORMATTING = 1_500;
+
+/**
+ * How many punctuation marks the markdown in any field may have without a
+ * space between them (see `PUNCTUATION_REGEX` in `markdown.ts`). Finding where
+ * a URL or email address ends takes time proportional to their number
+ * multiplied by the length of the word. Even a URL that fills the prologue
+ * with encoded data has only about 300.
+ */
+export const MAX_MARKDOWN_WORD_PUNCTUATION = 500;
+
+/**
+ * The longest markdown source worth parsing. It is above every field's own
+ * limit, so only a sanitised field can exceed it: rewriting one fills in the
+ * missing cells of its tables, pads each column to its widest cell, and
+ * repeats the prefix of a quote or list on every line it contains.
+ */
+export const MAX_MARKDOWN_SOURCE_LENGTH = 50_000;
+
 /** Poll option labels. */
 export const MAX_POLL_OPTION_LABEL_LENGTH = 200;
 

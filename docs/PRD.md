@@ -979,7 +979,7 @@ Text fields stop accepting input at these lengths, in characters, and the server
 | Username or free-text name          | 200    |
 | Agenda import URL                   | 500    |
 
-In every field that supports markdown, formatting may nest at most 100 levels deep (a list inside another list is 2 levels deeper). An entry nested deeper is refused with an error saying so.
+In every field that supports markdown, formatting may nest at most 100 levels deep (a list inside another list is 2 levels deeper). A field may also have at most 1,500 formatting characters (`[`, `]`, `*`, `_`, `~`, `<`, `` ` ``, and `|`) and line breaks, at most 500 punctuation marks without a space between them, and no table or nested formatting that would be longer than 50,000 characters with every table cell and indentation written out. Real content comes nowhere near these limits: a prologue that is one table of links from end to end has about 1,250 formatting characters. An entry that exceeds one is refused with an error saying which.
 
 An agenda item may have at most 15 presenters, and a poll at most 50 options. An agenda file may be at most 64 KB; a larger one is refused before it is uploaded. An agenda import that breaks any of these limits is refused whole, naming the first entry at fault.
 
