@@ -125,21 +125,8 @@ interface CommonProps {
   meetingId?: string;
   /** Placeholder text for the input. */
   placeholder?: string;
-  /** Extra classes for the input element. */
-  inputClassName?: string;
-  /**
-   * Extra classes for the positioning wrapper around the input. The wrapper
-   * is `inline-block` by default (compact, content-width — right for the
-   * dev user-switcher and chair-add inputs); pass `w-full` here when the
-   * field should fill its container (e.g. so a long placeholder is readable).
-   */
-  wrapperClassName?: string;
   /** ARIA label for the input. */
   ariaLabel?: string;
-  /** Whether to autofocus the input on mount. */
-  autoFocus?: boolean;
-  /** Disables the input. */
-  disabled?: boolean;
 }
 
 interface SingleProps extends CommonProps {
@@ -154,6 +141,19 @@ interface SingleProps extends CommonProps {
   onCommit: (selection: SelectedUser) => void;
   /** Called when the user presses Escape on the input. */
   onCancel?: () => void;
+  /** Extra classes for the input element. */
+  inputClassName?: string;
+  /**
+   * Extra classes for the positioning wrapper around the input. The wrapper
+   * is `inline-block` by default (compact, content-width — right for the
+   * dev user-switcher and chair-add inputs); pass `w-full` here when the
+   * field should fill its container (e.g. so a long placeholder is readable).
+   */
+  wrapperClassName?: string;
+  /** Whether to autofocus the input on mount. */
+  autoFocus?: boolean;
+  /** Disables the input. */
+  disabled?: boolean;
 }
 
 interface MultiProps extends CommonProps {
@@ -363,7 +363,7 @@ function SingleCombobox(props: SingleProps) {
 // -- Multi-select (chip) variant ----------------------------------------
 
 function MultiCombobox(props: MultiProps) {
-  const { meetingId, placeholder, inputClassName, ariaLabel, autoFocus, disabled, values, onChange, maxValues } = props;
+  const { meetingId, placeholder, ariaLabel, values, onChange, maxValues } = props;
   const full = maxValues !== undefined && values.length >= maxValues;
 
   const [draft, setDraft] = useState('');
@@ -549,10 +549,8 @@ function MultiCombobox(props: MultiProps) {
             showing && highlighted >= 0 && filteredResults[highlighted] ? `${listboxId}-${highlighted}` : undefined
           }
           role="combobox"
-          autoFocus={autoFocus}
-          disabled={disabled}
           autoComplete="off"
-          className={`flex-1 min-w-[6rem] bg-transparent outline-none text-sm dark:text-stone-100 ${inputClassName ?? ''}`}
+          className="flex-1 min-w-[6rem] bg-transparent outline-none text-sm dark:text-stone-100"
         />
       </div>
       {showing && (
