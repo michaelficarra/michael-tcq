@@ -63,12 +63,13 @@ jobs:
       - run: npm ci
       - run: npm test
 
-  # The e2e suite is by far the slowest part of CI, so it is fanned out
-  # across one job per browser, each split into `shardTotal` shards. Each
-  # job installs only its own browser and starts its own server via the
-  # Playwright `webServer` config, so shards share no state. Firefox is
-  # the slowest browser and so sets the pace; raise `shardTotal` if its
-  # shards grow much past a few minutes.
+  # The e2e suite is by far the slowest part of CI, so it is fanned out across
+  # one job per browser, each split into `shardTotal` shards. Each job
+  # installs only its own browser, which is cached between runs, and starts
+  # its own server via the Playwright `webServer` config, so shards share no
+  # state. Each runs 3 workers (see `playwright.config.ts`). Firefox is the
+  # slowest browser and so sets the pace; raise `shardTotal` if its shards
+  # grow much past a few minutes.
   test-e2e:
     name: E2E Tests (${{ matrix.project }}, ${{ matrix.shardIndex }}/${{ matrix.shardTotal }})
     runs-on: ubuntu-latest

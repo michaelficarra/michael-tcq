@@ -1,4 +1,6 @@
-# Installs one Playwright browser and the system packages it needs.
+# Installs one Playwright browser and the system packages it needs. The
+# browser is cached between runs, keyed by Playwright's version, which decides
+# the browser's; the system packages aren't, and are installed every time.
 #
 # `--with-deps` installs those packages with apt, so the install depends on the
 # apt sources of the GitHub-hosted Ubuntu runner it lands on. The first step
@@ -32,6 +34,18 @@ runs:
         fi
         sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
 
+    - name: Find Playwright's version
+      id: playwright
+      shell: bash
+      run: echo "version=$(npx playwright --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore the browser
+      id: cache
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-${{ inputs.browser }}
+
     # The retries are for faults that pass, such as an interrupted download. A
     # warning annotation marks each failed attempt, so that a run which recovered
     # still shows how often the install is failing.
@@ -39,10 +53,16 @@ runs:
       shell: bash
       env:
         BROWSER: ${{ inputs.browser }}
+        CACHED: ${{ steps.cache.outputs.cache-hit }}
       run: |
+        if [ "$CACHED" = true ]; then
+          install=(npx playwright install-deps "$BROWSER")
+        else
+          install=(npx playwright install --with-deps "$BROWSER")
+        fi
         attempts=3
         for attempt in $(seq "$attempts"); do
-          if npx playwright install --with-deps "$BROWSER"; then
+          if "${install[@]}"; then
             exit 0
           fi
           if [ "$attempt" -lt "$attempts" ]; then

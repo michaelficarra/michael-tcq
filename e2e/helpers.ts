@@ -498,10 +498,10 @@ export async function openMeeting(page: Page, meetingId: string) {
  * so the caller can drive both sides of a multi-client interaction
  * and clean up both contexts at the end of the test.
  *
- * The dev user-switcher requires landing on a page first, so when
- * `asUser` is supplied we visit the home page, switch user, then
- * navigate to the meeting. `init` runs on the new context before any
- * navigation, e.g. to install a context-level mock.
+ * `asUser` signs the context in with the request that the dev user-switcher
+ * sends (see `switchUser`), before the meeting is opened, which is quicker than
+ * using the switcher. `init` runs on the new context before any navigation,
+ * e.g. to install a context-level mock.
  */
 export async function openSecondContext(
   browser: Browser,
@@ -511,11 +511,11 @@ export async function openSecondContext(
   const context = await browser.newContext();
   await blockOtherSites(context);
   await options?.init?.(context);
-  const page = await context.newPage();
   if (options?.asUser !== undefined) {
-    await waitForHomePage(page);
-    await switchUser(page, options.asUser);
+    const res = await context.request.post('/api/dev/switch-user', { data: { username: options.asUser } });
+    expect(res.ok()).toBe(true);
   }
+  const page = await context.newPage();
   await openMeeting(page, meetingId);
   return { context, page };
 }

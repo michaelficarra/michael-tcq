@@ -32,6 +32,10 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
+  // GitHub's runners have 4 cores, of which Playwright would use half. The
+  // tests spend much of their time waiting on the server and the browser, so a
+  // third worker shortens each job. Locally, the default suits the machine.
+  workers: process.env.CI ? 3 : undefined,
   reporter: 'list',
   use: {
     baseURL: `http://localhost:${PORT}`,
