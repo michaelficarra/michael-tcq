@@ -10,7 +10,7 @@ import { useState, useRef, useEffect, type FormEvent } from 'react';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { inputValidation } from '../lib/inputStyles.js';
 import { cancelOnEscape, inlineInputClasses } from '../lib/inlineForm.js';
-import { MAX_SESSION_NAME_LENGTH } from '@tcq/shared';
+import { MAX_AGENDA_MINUTES, MAX_SESSION_NAME_LENGTH } from '@tcq/shared';
 import { InlineFormActions } from './InlineFormActions.js';
 
 interface SessionFormProps {
@@ -79,7 +79,7 @@ export function SessionForm({ afterId, onCancel, onSubmit }: SessionFormProps) {
           <input
             type="number"
             min="1"
-            max="9999"
+            max={MAX_AGENDA_MINUTES}
             value={capacity}
             onChange={(e) => setCapacity(e.target.value)}
             required

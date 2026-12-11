@@ -3,6 +3,7 @@ import type { DirectorySuggestion, MeetingState, User } from '@tcq/shared';
 import {
   placeholderUser,
   MAX_AGENDA_ITEM_NAME_LENGTH,
+  MAX_AGENDA_MINUTES,
   MAX_PRESENTERS_PER_ITEM,
   MAX_SESSION_NAME_LENGTH,
   MAX_USER_HANDLE_LENGTH,
@@ -45,6 +46,10 @@ export function importLimitError(entries: ParsedAgendaImportEntry[]): string | n
     const maxName = entry.kind === 'session' ? MAX_SESSION_NAME_LENGTH : MAX_AGENDA_ITEM_NAME_LENGTH;
     if (entry.name.length > maxName) {
       return `${which} has a name longer than ${maxName.toLocaleString('en-US')} characters`;
+    }
+    const minutes = entry.kind === 'session' ? entry.capacity : (entry.duration ?? 0);
+    if (minutes > MAX_AGENDA_MINUTES) {
+      return `${which} is longer than ${MAX_AGENDA_MINUTES.toLocaleString('en-US')} minutes`;
     }
     if (entry.kind !== 'item') continue;
     if (entry.presenters.length > MAX_PRESENTERS_PER_ITEM) {

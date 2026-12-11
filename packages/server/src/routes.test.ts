@@ -8,6 +8,7 @@ import {
   userKey,
   MAX_AGENDA_ENTRIES,
   MAX_AGENDA_ITEM_NAME_LENGTH,
+  MAX_AGENDA_MINUTES,
   MAX_MEETING_TITLE_LENGTH,
   MAX_PRESENTERS_PER_ITEM,
   MAX_USER_HANDLE_LENGTH,
@@ -1268,6 +1269,19 @@ describe('Meeting REST routes', () => {
       expect(await res.json()).toEqual({
         error: `Entry 2 (“Crowded”) has more than ${MAX_PRESENTERS_PER_ITEM} presenters`,
       });
+    });
+
+    it.each([
+      ['an item', { type: 'topic', name: 'Endless', duration: 1e308 }],
+      ['a session', { type: 'session', name: 'Endless', capacity: MAX_AGENDA_MINUTES + 1 }],
+    ])('names %s that is too long', async (_, entry) => {
+      const meetingId = createMeetingWith();
+      const res = await importAgendaFile(meetingId, JSON.stringify([{ type: 'topic', name: 'Fine' }, entry]));
+      expect(res.status).toBe(422);
+      expect(await res.json()).toEqual({
+        error: `Entry 2 (“Endless”) is longer than ${MAX_AGENDA_MINUTES.toLocaleString('en-US')} minutes`,
+      });
+      expect(manager.get(meetingId)!.agenda).toHaveLength(0);
     });
 
     it('names an item with a presenter name that is too long', async () => {

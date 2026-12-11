@@ -36,6 +36,7 @@ import { QueueEntryTypeSchema } from './types.js';
 import {
   MAX_AGENDA_FILE_BYTES,
   MAX_AGENDA_ITEM_NAME_LENGTH,
+  MAX_AGENDA_MINUTES,
   MAX_CHAIRS,
   MAX_CONCLUSION_LENGTH,
   MAX_ID_LENGTH,
@@ -376,6 +377,13 @@ const presentersTooMany = tooManyMessage('presenters per agenda item', MAX_PRESE
 /** Over-limit message for a chair list. */
 const chairsTooMany = tooManyMessage('chairs', MAX_CHAIRS);
 
+/** A whole number of minutes, for an agenda item's estimate or a session's capacity. */
+const agendaMinutes = (field: string) =>
+  z
+    .number()
+    .int()
+    .max(MAX_AGENDA_MINUTES, `${field} must be at most ${MAX_AGENDA_MINUTES.toLocaleString('en-US')} minutes`);
+
 // -- Payloads for client-to-server events --
 
 /**
@@ -393,7 +401,7 @@ export const AgendaAddPayloadSchema = z.object({
    * Estimated duration in whole minutes; omit for no estimate. The server
    * stores it as `AgendaItem.durationMs`.
    */
-  duration: z.number().int().positive().optional(),
+  duration: agendaMinutes('Estimate').positive().optional(),
   afterId: addedAfterId,
 });
 export type AgendaAddPayload = z.infer<typeof AgendaAddPayloadSchema>;
@@ -428,7 +436,7 @@ export const AgendaEditPayloadSchema = z.object({
   name: optionalMarkdownString('Agenda item name', MAX_AGENDA_ITEM_NAME_LENGTH),
   // Omitted = unchanged; an empty array explicitly clears the presenter list.
   presenters: z.array(UserSelectionSchema).max(MAX_PRESENTERS_PER_ITEM, presentersTooMany).optional(),
-  duration: z.number().int().nullable().optional(),
+  duration: agendaMinutes('Estimate').nullable().optional(),
 });
 export type AgendaEditPayload = z.infer<typeof AgendaEditPayloadSchema>;
 
@@ -452,7 +460,7 @@ export type AgendaSetEpiloguePayload = z.infer<typeof AgendaSetEpiloguePayloadSc
 export const SessionAddPayloadSchema = z.object({
   name: markdownString('Session name', MAX_SESSION_NAME_LENGTH),
   /** Capacity in minutes — positive integer. */
-  capacity: z.number().int().positive(),
+  capacity: agendaMinutes('Capacity').positive(),
   afterId: addedAfterId,
 });
 export type SessionAddPayload = z.infer<typeof SessionAddPayloadSchema>;
@@ -464,7 +472,7 @@ export type SessionAddPayload = z.infer<typeof SessionAddPayloadSchema>;
 export const SessionEditPayloadSchema = z.object({
   id: z.string(),
   name: optionalMarkdownString('Session name', MAX_SESSION_NAME_LENGTH),
-  capacity: z.number().int().positive().optional(),
+  capacity: agendaMinutes('Capacity').positive().optional(),
 });
 export type SessionEditPayload = z.infer<typeof SessionEditPayloadSchema>;
 

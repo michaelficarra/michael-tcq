@@ -13,7 +13,7 @@ import { useSubmission } from '../hooks/useSubmission.js';
 import { UserCombobox, toUserSelection, type SelectedUser } from './UserCombobox.js';
 import { inputValidation } from '../lib/inputStyles.js';
 import { cancelOnEscape, inlineInputClasses } from '../lib/inlineForm.js';
-import { MAX_AGENDA_ITEM_NAME_LENGTH, MAX_PRESENTERS_PER_ITEM } from '@tcq/shared';
+import { MAX_AGENDA_ITEM_NAME_LENGTH, MAX_AGENDA_MINUTES, MAX_PRESENTERS_PER_ITEM } from '@tcq/shared';
 import { InlineFormActions } from './InlineFormActions.js';
 
 interface AgendaFormProps {
@@ -103,7 +103,7 @@ export function AgendaForm({ afterId, onCancel, onSubmit }: AgendaFormProps) {
           <input
             type="number"
             min="0"
-            max="999"
+            max={MAX_AGENDA_MINUTES}
             value={estimate}
             onChange={(e) => setEstimate(e.target.value)}
             aria-label="Estimate"

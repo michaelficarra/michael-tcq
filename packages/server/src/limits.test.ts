@@ -23,6 +23,7 @@ import {
   UserSelectionSchema,
   MAX_AGENDA_FILE_BYTES,
   MAX_AGENDA_ITEM_NAME_LENGTH,
+  MAX_AGENDA_MINUTES,
   MAX_CHAIRS,
   MAX_CONCLUSION_LENGTH,
   MAX_ID_LENGTH,
@@ -102,6 +103,20 @@ describe('text length limits', () => {
   it('caps the entry ID an agenda item or session is added after', () => {
     expectStringLimit(AgendaAddPayloadSchema, (afterId) => ({ name: 'a', presenters: [], afterId }), MAX_ID_LENGTH);
     expectStringLimit(SessionAddPayloadSchema, (afterId) => ({ name: 'a', capacity: 60, afterId }), MAX_ID_LENGTH);
+  });
+
+  it('caps estimates and capacities', () => {
+    const fields: Array<[ZodType, (minutes: number) => unknown]> = [
+      [AgendaAddPayloadSchema, (duration) => ({ name: 'a', presenters: [], duration })],
+      [AgendaEditPayloadSchema, (duration) => ({ id: 'a', duration })],
+      [SessionAddPayloadSchema, (capacity) => ({ name: 'a', capacity })],
+      [SessionEditPayloadSchema, (capacity) => ({ id: 's', capacity })],
+    ];
+    for (const [schema, build] of fields) {
+      expect(schema.safeParse(build(MAX_AGENDA_MINUTES)).success).toBe(true);
+      const over = schema.safeParse(build(MAX_AGENDA_MINUTES + 1));
+      expect(over.error?.issues[0]?.message).toContain(`${MAX_AGENDA_MINUTES.toLocaleString('en-US')} minutes`);
+    }
   });
 
   it('caps the poll topic, option labels, and option emoji', () => {

@@ -96,6 +96,13 @@ export const MAX_IMPORT_URL_LENGTH = 500;
  */
 export const MAX_AGENDA_FILE_BYTES = 64 * 1024;
 
+/**
+ * An agenda item's estimate and a session's capacity, in minutes: over 2
+ * months, as an item left current between meetings records how long that was.
+ * Without a limit, the arithmetic and formatting done on them can fail.
+ */
+export const MAX_AGENDA_MINUTES = 99_999;
+
 /** Presenters on one agenda item. */
 export const MAX_PRESENTERS_PER_ITEM = 15;
 

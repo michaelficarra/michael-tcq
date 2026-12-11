@@ -54,6 +54,7 @@ import {
   userKey,
   MAX_AGENDA_ENTRIES,
   MAX_AGENDA_ITEM_NAME_LENGTH,
+  MAX_AGENDA_MINUTES,
   MAX_PRESENTERS_PER_ITEM,
   MAX_PROLOGUE_EPILOGUE_LENGTH,
   MAX_SESSION_NAME_LENGTH,
@@ -794,7 +795,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
             value={editDuration}
             onChange={(e) => setEditDuration(e.target.value)}
             min="0"
-            max="999"
+            max={MAX_AGENDA_MINUTES}
             placeholder="min"
             aria-label={isPast ? 'Duration in minutes' : 'Estimate in minutes'}
             className={`border border-field rounded px-2 py-0.5 text-sm w-16
@@ -1036,7 +1037,7 @@ const SortableSession = memo(function SortableSession({
             value={editCapacity}
             onChange={(e) => setEditCapacity(e.target.value)}
             min="1"
-            max="9999"
+            max={MAX_AGENDA_MINUTES}
             required
             aria-label="Session capacity in minutes"
             className={`border border-field rounded px-2 py-0.5 text-sm w-20
