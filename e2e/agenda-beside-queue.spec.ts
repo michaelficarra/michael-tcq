@@ -11,6 +11,7 @@ import {
   goToAgendaTab,
   goToLogTab,
   goToQueueTab,
+  openSecondContext,
   startMeeting,
   meetingIdOf,
 } from './helpers.js';
@@ -322,6 +323,34 @@ test.describe('The agenda beside the queue', () => {
       await expect(show(page)).toBeFocused();
       await page.keyboard.press('Enter');
       await expect(hide(page)).toBeFocused();
+    });
+
+    test('its switch keeps focus as another chair starts the meeting', async ({ browser, page }) => {
+      const meetingId = await createMeeting(page);
+      await importSessions(page, 1);
+      await goToQueueTab(page);
+      await hide(page).focus();
+      await page.keyboard.press('Enter');
+      await expect(show(page)).toBeFocused();
+
+      const other = await openSecondContext(browser, meetingId);
+      try {
+        await startMeeting(other.page);
+      } finally {
+        await other.context.close();
+      }
+      await expect(current(page)).toContainText('Item 1');
+      await expect(show(page)).toBeFocused();
+    });
+
+    test('its link to the full agenda takes the focus there, and Back brings it back', async ({ page }) => {
+      await startLongMeeting(page);
+      await panel(page).getByRole('link', { name: 'Full agenda' }).focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toBeFocused();
+
+      await page.goBack();
+      await expect(page.getByRole('tabpanel', { name: 'Queue' })).toBeFocused();
     });
 
     test('closing it leaves the queue where it was scrolled to', async ({ page }) => {

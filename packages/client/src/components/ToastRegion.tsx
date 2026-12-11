@@ -140,6 +140,25 @@ function ToastItem({ toast, offset, onDismiss, onMeasure }: ToastItemProps) {
     return () => el.removeEventListener('toggle', onToggle);
   }, [el, toast.id]);
 
+  // A toast takes the focus with it when it goes, so it hands it back to
+  // wherever it came from: as the toast is closed, whose button is in it, or
+  // as React removes it, which a layout effect's cleanup is in time for.
+  const cameFromRef = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!el) return;
+    const handFocusBack = () => {
+      if (el.contains(document.activeElement)) cameFromRef.current?.focus({ preventScroll: true });
+    };
+    const onBeforeToggle = (e: Event) => {
+      if ((e as PopoverToggleEvent).newState === 'closed') handFocusBack();
+    };
+    el.addEventListener('beforetoggle', onBeforeToggle);
+    return () => {
+      el.removeEventListener('beforetoggle', onBeforeToggle);
+      handFocusBack();
+    };
+  }, [el]);
+
   // Whether the user is on the toast, which holds one with an action open.
   const [pointerOver, setPointerOver] = useState(false);
   const [focusInside, setFocusInside] = useState(false);
@@ -192,9 +211,12 @@ function ToastItem({ toast, offset, onDismiss, onMeasure }: ToastItemProps) {
       data-paused={paused || undefined}
       onPointerEnter={() => setPointerOver(true)}
       onPointerLeave={() => setPointerOver(false)}
-      // Only keyboard focus counts: a click also leaves focus on the button it
-      // pressed, which would hold the toast open after the pointer has gone.
-      onFocus={(e) => setFocusInside(e.target.matches(':focus-visible'))}
+      onFocus={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) cameFromRef.current = e.relatedTarget as HTMLElement | null;
+        // Only keyboard focus counts: a click also leaves focus on the button it
+        // pressed, which would hold the toast open after the pointer has gone.
+        setFocusInside(e.target.matches(':focus-visible'));
+      }}
       onBlur={() => setFocusInside(false)}
       style={{ '--toast-offset': `${offset}px` } as React.CSSProperties}
       // Wider with an action, whose button would otherwise leave too little

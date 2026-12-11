@@ -8,7 +8,6 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
-import { flushSync } from 'react-dom';
 import type { AgendaEntry, MeetingState } from '@tcq/shared';
 import { currentAgenda } from '../lib/currentAgenda.js';
 import { useMediaQuery } from './useMediaQuery.js';
@@ -19,13 +18,6 @@ import { useMediaQuery } from './useMediaQuery.js';
  * twice that.
  */
 export const AGENDA_BESIDE_MEDIA_QUERY = '(width >= 72rem)';
-
-/**
- * The id of the button that opens and closes the panel (`AgendaSwitch`). It
- * is on the now card or the panel's header, whichever holds the agenda line,
- * so there is never more than one.
- */
-export const AGENDA_SWITCH_ID = 'agenda-switch';
 
 export interface AgendaBesideState {
   /** What the panel lists (see `currentAgenda`). */
@@ -46,14 +38,7 @@ export function useAgendaBeside(meeting: MeetingState | null, presenting: boolea
   const current = meeting?.current;
   const entries = useMemo(() => (agenda && current ? currentAgenda({ agenda, current }) : null), [agenda, current]);
 
-  const toggle = useCallback(() => {
-    // The button pressed is replaced by the one in the other place. Keyboard
-    // focus follows it there, so that pressing again undoes it, but without
-    // scrolling the queue back up to the now card.
-    const focused = document.activeElement?.id === AGENDA_SWITCH_ID;
-    flushSync(() => setOpen((wasOpen) => !wasOpen));
-    if (focused) document.getElementById(AGENDA_SWITCH_ID)?.focus({ preventScroll: true });
-  }, []);
+  const toggle = useCallback(() => setOpen((wasOpen) => !wasOpen), []);
 
   return useMemo(
     () => (entries && room && !presenting ? { entries, open, toggle } : null),

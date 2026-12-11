@@ -1,4 +1,3 @@
-import { AGENDA_SWITCH_ID } from '../hooks/useAgendaBeside.js';
 import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
 import { AGENDA_SHORTCUT_KEY } from '../lib/shortcutKeys.js';
 import { SidebarIcon } from './icons.js';
@@ -7,6 +6,26 @@ interface AgendaSwitchProps {
   /** Whether the panel is open, so that the button closes it. */
   open: boolean;
   onToggle: () => void;
+}
+
+/** Whether the switch being replaced, if one is, had the focus. */
+let passingFocusOn = false;
+
+/**
+ * The switch's ref. There is 1 switch at a time, on whichever line of the page
+ * says where the agenda is, and React replaces it as it moves from one to
+ * another: as the panel opens or closes, and as the meeting starts. Keyboard
+ * focus follows it, so that pressing again undoes it, but without scrolling
+ * the queue back up to the now card.
+ */
+function keepFocus(button: HTMLButtonElement) {
+  if (passingFocusOn) button.focus({ preventScroll: true });
+  return () => {
+    passingFocusOn = document.activeElement === button;
+    // React adds the new one in the same task as it removes the old. If it
+    // hasn't, the switch has gone, and the next one isn't its replacement.
+    queueMicrotask(() => (passingFocusOn = false));
+  };
 }
 
 /**
@@ -23,7 +42,7 @@ export function AgendaSwitch({ open, onToggle }: AgendaSwitchProps) {
   return (
     <button
       type="button"
-      id={AGENDA_SWITCH_ID}
+      ref={keepFocus}
       onClick={onToggle}
       aria-expanded={open}
       aria-label={label}

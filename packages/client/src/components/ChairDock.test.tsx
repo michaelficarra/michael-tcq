@@ -197,10 +197,13 @@ describe('ChairDock — compact', () => {
     ['nobody is speaking', RUNNING_CURRENT],
     ['the presenter’s own turn is under way', { ...RUNNING_CURRENT, speaker: turnOf('github:alice', 'agenda') }],
   ])('says why Next Speaker has nothing to do while nobody is queued and %s', (_floor, current) => {
-    renderDock(meetingWith([], { current }));
+    const { onNextSpeaker } = renderDock(meetingWith([], { current }));
     const nextSpeaker = within(dock()).getByRole('button', { name: 'Next Speaker' });
-    expect(nextSpeaker).toBeDisabled();
     expect(nextSpeaker).toHaveAccessibleDescription('The queue is empty');
+
+    expect(nextSpeaker).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(nextSpeaker);
+    expect(onNextSpeaker).not.toHaveBeenCalled();
   });
 
   it.each([

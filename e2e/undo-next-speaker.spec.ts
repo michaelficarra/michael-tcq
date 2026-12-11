@@ -117,6 +117,32 @@ test.describe('Undoing Next Speaker', () => {
     await expect(speaking(page)).toContainText('Current topic');
   });
 
+  test('keyboard focus stays on Next Speaker, and goes back to it from the toast', async ({ page }) => {
+    await setUpDiscussion(page);
+    await addQueueEntry(page, 'New Topic', 'Called by mistake');
+    const button = chairDock(page).getByRole('button', { name: 'Next Speaker' });
+    await expect(button).toBeEnabled({ timeout: 5_000 });
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(speaking(page)).toContainText('Called by mistake');
+    await expect(button).toBeFocused();
+
+    await undoToast(page).getByRole('button', { name: 'Undo' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(speaking(page)).toContainText('Current topic');
+    await expect(button).toBeFocused();
+
+    // Once the queue is empty, it has nothing left to do, but keeps the focus.
+    await expect(button).toBeEnabled({ timeout: 5_000 });
+    await page.keyboard.press('Enter');
+    await expect(speaking(page)).toContainText('Called by mistake');
+    await expect(button).toBeEnabled({ timeout: 5_000 });
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Nobody speaking yet')).toBeVisible();
+    await expect(button).toBeDisabled();
+    await expect(button).toBeFocused();
+  });
+
   test('the toast waits while the pointer is on it, and otherwise goes by itself', async ({ page }) => {
     // Before the toast appears, so that its timer is one that the test controls.
     await page.clock.install();

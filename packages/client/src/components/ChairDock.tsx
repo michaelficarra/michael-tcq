@@ -51,7 +51,7 @@ import { KeyHint } from './KeyHint.js';
 /** The teal primary-button chrome, shared by Next Speaker and Start Meeting. */
 const PRIMARY_BUTTON =
   'inline-flex items-center gap-2 whitespace-nowrap rounded bg-teal-700 px-4 py-1.5 text-sm font-semibold text-white transition-colors ' +
-  'enabled:cursor-pointer enabled:hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50';
+  'cursor-pointer not-aria-disabled:hover:bg-teal-800 aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
 
 /** The outlined chrome of the dock's secondary buttons, less their padding. */
 const SECONDARY_CHROME =
@@ -134,6 +134,17 @@ export function ChairDock({
   const outcome = nextSpeakerOutcome(meeting);
   const nothingToAdvance = outcome.kind === 'none';
 
+  // Using Next Speaker disables it for a moment, and for longer once there is
+  // nobody left to call. It is marked as disabled rather than made so, which
+  // would take the keyboard focus from under whoever just pressed it.
+  const nextSpeakerBlocked = nextSpeakerDisabled || nothingToAdvance;
+  const nextSpeakerProps = {
+    onClick: nextSpeakerBlocked ? undefined : onNextSpeaker,
+    'aria-disabled': nextSpeakerBlocked,
+    'aria-describedby': previewId,
+    ...nextSpeakerShortcutProps,
+  };
+
   // Whom ending a turn hands the floor back to: the current item's
   // presenters. There are none when the item has none, or when no item is
   // current, as when a Point of Order is called before the meeting starts.
@@ -210,11 +221,8 @@ export function ChairDock({
           // as the full dock's button is by the preview beside it.
           <button
             type="button"
-            onClick={onNextSpeaker}
-            disabled={nextSpeakerDisabled || nothingToAdvance}
             aria-labelledby={labelId}
-            aria-describedby={previewId}
-            {...nextSpeakerShortcutProps}
+            {...nextSpeakerProps}
             className={`${PRIMARY_BUTTON} ${COMPACT_HEIGHT} min-w-0 flex-1 justify-center`}
           >
             <span id={labelId} className="shrink-0">
@@ -246,11 +254,8 @@ export function ChairDock({
         <div className={`flex flex-1 items-center gap-3 ${folded ? 'min-w-0 basis-56' : ''}`}>
           <button
             type="button"
-            onClick={onNextSpeaker}
             // The preview beside it says why when there is nothing to advance.
-            disabled={nextSpeakerDisabled || nothingToAdvance}
-            aria-describedby={previewId}
-            {...nextSpeakerShortcutProps}
+            {...nextSpeakerProps}
             className={`shrink-0 ${PRIMARY_BUTTON}`}
           >
             Next Speaker

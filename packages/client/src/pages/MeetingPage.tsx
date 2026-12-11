@@ -10,6 +10,7 @@
  */
 
 import { useState, useEffect, useMemo, useCallback, useRef, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import { canonicalMeetingId, userKey, MEETING_NOT_FOUND_ERROR, QUEUE_ENTRY_LABELS } from '@tcq/shared';
 import { MeetingProvider, useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
@@ -23,7 +24,7 @@ import { useAgendaBeside } from '../hooks/useAgendaBeside.js';
 import { useNextSpeaker } from '../hooks/useNextSpeaker.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { entryTypeBlockReason } from '../lib/entryTypeBlock.js';
-import { TABS, tabOfFragment, type Tab } from '../lib/meetingTabs.js';
+import { focusPanel, TABS, tabOfFragment, type Tab } from '../lib/meetingTabs.js';
 import {
   AGENDA_SHORTCUT_KEY,
   NEXT_SPEAKER_SHORTCUT_KEY,
@@ -90,7 +91,9 @@ function MeetingPageInner() {
       const next: Tab = TABS.includes(tab as Tab) ? (tab as Tab) : 'queue';
       if (next === prevActiveTabRef.current) return;
       skipNextPushRef.current = true;
-      setActiveTab(next);
+      const focusInPanel = document.activeElement?.closest('[role="tabpanel"]') != null;
+      flushSync(() => setActiveTab(next));
+      if (focusInPanel) focusPanel(next);
     }
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);

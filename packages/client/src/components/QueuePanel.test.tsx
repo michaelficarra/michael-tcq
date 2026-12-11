@@ -2441,7 +2441,7 @@ describe('QueuePanel chair dock', () => {
 
   it('disables Next Speaker while nobody is speaking or queued', () => {
     renderQueue(chairMeeting(), chairUser);
-    expect(nextSpeaker()).toBeDisabled();
+    expect(nextSpeaker()).toHaveAttribute('aria-disabled', 'true');
     expect(nextSpeaker()).toHaveAccessibleDescription('The queue is empty');
   });
 
@@ -2468,14 +2468,14 @@ describe('QueuePanel chair dock', () => {
 
     fireEvent.click(nextSpeaker());
     expect(emit).toHaveBeenCalledTimes(1);
-    expect(nextSpeaker()).toBeDisabled();
+    expect(nextSpeaker()).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(nextSpeaker());
     expect(emit).toHaveBeenCalledTimes(1);
 
     act(() => {
       vi.advanceTimersByTime(400);
     });
-    expect(nextSpeaker()).toBeEnabled();
+    expect(nextSpeaker()).toHaveAttribute('aria-disabled', 'false');
   });
 
   it('disables Next Speaker for a beat after another chair advances the speaker', () => {
@@ -2485,7 +2485,7 @@ describe('QueuePanel chair dock', () => {
     const { rerender } = render(
       scene(chairMeeting({ entries: [bobsEntry('q1'), bobsEntry('q2')], current: { ...running } }), socket),
     );
-    expect(nextSpeaker()).toBeEnabled();
+    expect(nextSpeaker()).toHaveAttribute('aria-disabled', 'false');
 
     rerender(
       scene(
@@ -2500,14 +2500,14 @@ describe('QueuePanel chair dock', () => {
     act(() => {
       vi.advanceTimersByTime(0);
     });
-    expect(nextSpeaker()).toBeDisabled();
+    expect(nextSpeaker()).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(nextSpeaker());
     expect(emit).not.toHaveBeenCalled();
 
     act(() => {
       vi.advanceTimersByTime(2000);
     });
-    expect(nextSpeaker()).toBeEnabled();
+    expect(nextSpeaker()).toHaveAttribute('aria-disabled', 'false');
   });
 
   it('disables Next Speaker for a beat when the next-up entry is deleted', () => {
@@ -2515,20 +2515,20 @@ describe('QueuePanel chair dock', () => {
     const emit = vi.fn();
     const socket = answeringSocket(emit);
     const { rerender } = render(scene(chairMeeting({ entries: [bobsEntry('q1'), bobsEntry('q2')] }), socket));
-    expect(nextSpeaker()).toBeEnabled();
+    expect(nextSpeaker()).toHaveAttribute('aria-disabled', 'false');
 
     rerender(scene(chairMeeting({ entries: [bobsEntry('q2')] }), socket));
     act(() => {
       vi.advanceTimersByTime(0);
     });
-    expect(nextSpeaker()).toBeDisabled();
+    expect(nextSpeaker()).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(nextSpeaker());
     expect(emit).not.toHaveBeenCalled();
 
     act(() => {
       vi.advanceTimersByTime(2000);
     });
-    expect(nextSpeaker()).toBeEnabled();
+    expect(nextSpeaker()).toHaveAttribute('aria-disabled', 'false');
   });
 
   // -- Queue menu --
