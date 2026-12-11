@@ -29,6 +29,7 @@ import type { AgendaItem, User, UserKey } from '@tcq/shared';
 import { MAX_CONCLUSION_LENGTH, userDisplayName } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { dialogAutoFocus } from '../hooks/useNativeDialog.js';
+import { textField } from '../lib/inputStyles.js';
 import { CopyButton } from './CopyButton.js';
 import { DialogError } from './DialogError.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
@@ -104,8 +105,7 @@ export function AdvanceAgendaConfirm({
         }}
         placeholder="What was decided or concluded for this item?"
         rows={4}
-        className="w-full border border-field rounded px-3 py-2 text-sm mb-3
-                   dark:bg-stone-700 dark:text-stone-100"
+        className={`${textField} w-full px-3 py-2 mb-3`}
       />
 
       {queueCount > 0 && (

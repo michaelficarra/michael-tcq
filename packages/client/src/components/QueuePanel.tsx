@@ -101,7 +101,7 @@ import { QueueEntryRow } from './QueueEntryRow.js';
 import { UserBadge } from './UserBadge.js';
 import { LazyPollSetup } from './LazyPollSetup.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
-import { inputValidation } from '../lib/inputStyles.js';
+import { inputValidation, textField } from '../lib/inputStyles.js';
 import { STOP_RUNNING_POLL_REASON } from '../lib/poll.js';
 import { queueAnnouncements } from '../lib/queueAnnouncements.js';
 import { parseRestoreText } from '../lib/queueText.js';
@@ -662,8 +662,7 @@ export function QueuePanel({
                       }
                       rows={5}
                       // 16px on phones: iOS zooms the page into a smaller field it focuses.
-                      className="w-full border border-field rounded px-3 py-2 text-sm max-sm:text-base mb-2
-                         dark:bg-stone-700 dark:text-stone-100 font-mono"
+                      className={`${textField} w-full px-3 py-2 max-sm:text-base mb-2 font-mono`}
                     />
                     <div className="flex items-center gap-3">
                       <button
@@ -1116,8 +1115,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
             // starts empty, so the select is a no-op.)
             ref={editInputRef}
             // 16px on phones: iOS zooms the page into a smaller field it focuses.
-            className={`border border-field rounded px-2 py-0.5 text-sm max-sm:text-base flex-1 min-w-[100px]
-                         dark:bg-stone-700 dark:text-stone-100 ${inputValidation}`}
+            className={`${textField} px-2 py-0.5 max-sm:text-base flex-1 min-w-[100px] ${inputValidation}`}
           />
           <EditActions onCancel={handleEditCancel} />
         </form>

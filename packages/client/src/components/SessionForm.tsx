@@ -8,8 +8,8 @@
 
 import { useState, useRef, useEffect, type FormEvent } from 'react';
 import { useSubmission } from '../hooks/useSubmission.js';
-import { inputValidation } from '../lib/inputStyles.js';
-import { cancelOnEscape, inlineInputClasses } from '../lib/inlineForm.js';
+import { inputValidation, textField } from '../lib/inputStyles.js';
+import { cancelOnEscape } from '../lib/inlineForm.js';
 import { MAX_AGENDA_MINUTES, MAX_SESSION_NAME_LENGTH } from '@tcq/shared';
 import { InlineFormActions } from './InlineFormActions.js';
 
@@ -73,7 +73,7 @@ export function SessionForm({ afterId, onCancel, onSubmit }: SessionFormProps) {
           required
           maxLength={MAX_SESSION_NAME_LENGTH}
           placeholder="Session name"
-          className={`${inlineInputClasses} flex-1 min-w-[14rem] text-base ${inputValidation}`}
+          className={`${textField} px-2 py-1 flex-1 min-w-[14rem] text-base ${inputValidation}`}
         />
         <span className="flex items-center gap-1.5 text-sm text-stone-600 dark:text-stone-300">
           <input
@@ -85,7 +85,7 @@ export function SessionForm({ afterId, onCancel, onSubmit }: SessionFormProps) {
             required
             aria-label="Capacity"
             placeholder="Capacity"
-            className={`${inlineInputClasses} w-24 ${inputValidation}`}
+            className={`${textField} px-2 py-1 w-24 ${inputValidation}`}
           />
           min
         </span>

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '../contexts/ToastContext.js';
-import { inputValidation } from '../lib/inputStyles.js';
+import { inputValidation, textField } from '../lib/inputStyles.js';
 import { meetingIdFromInput } from '../lib/meetingLink.js';
 import { LinkIcon } from './icons.js';
 
@@ -57,8 +57,7 @@ export function JoinMeetingForm({ initialInput = '' }: JoinMeetingFormProps) {
           // Firefox would otherwise offer past entries in a dropdown that
           // covers the buttons beside it, swallowing a click meant for them.
           autoComplete="off"
-          className={`w-full border border-field rounded pl-9 pr-3 py-2 text-sm
-                     bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100 ${inputValidation}`}
+          className={`${textField} w-full bg-white pl-9 pr-3 py-2 text-stone-900 ${inputValidation}`}
         />
       </div>
 

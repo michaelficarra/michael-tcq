@@ -1,5 +1,5 @@
 /**
- * Shared Tailwind validation styling for native form controls (<input>,
+ * Validation styling for native form controls (<input>,
  * <textarea>, <select>). Centralising the variant string keeps the
  * invalid/valid feedback identical across every form and gives a single place
  * to tune it — append it to each control's existing class string.
@@ -19,3 +19,9 @@ export const inputValidation = [
   'dark:user-invalid:border-red-400 dark:user-invalid:bg-red-900/20',
   'required:user-valid:border-green-600 dark:required:user-valid:border-green-500',
 ].join(' ');
+
+/**
+ * The look of every text or number field, short of its width and padding,
+ * which depend on where it is.
+ */
+export const textField = 'border border-field rounded text-sm dark:bg-stone-700 dark:text-stone-100';

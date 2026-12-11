@@ -9,6 +9,7 @@ import { useId, useState } from 'react';
 import { MAX_MEETING_TITLE_LENGTH } from '@tcq/shared';
 import { dialogAutoFocus } from '../hooks/useNativeDialog.js';
 import { useSubmission } from '../hooks/useSubmission.js';
+import { textField } from '../lib/inputStyles.js';
 import { Dialog } from './Dialog.js';
 import { DialogHeader } from './DialogHeader.js';
 import { DialogError } from './DialogError.js';
@@ -61,8 +62,7 @@ export function RenameMeetingDialog({ open, meetingId, currentTitle, onClose }: 
           // covers the buttons below, swallowing a click meant for them.
           autoComplete="off"
           placeholder={meetingId}
-          className="w-full border border-field rounded px-3 py-2 text-sm
-                       dark:bg-stone-700 dark:text-stone-100"
+          className={`${textField} w-full px-3 py-2`}
         />
         <p className="mt-1 mb-4 text-xs text-stone-500 dark:text-stone-400">Leave empty to use the meeting ID.</p>
         <DialogError error={error} />

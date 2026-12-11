@@ -36,6 +36,7 @@ import { EMOJI_PICKER_HEIGHT, EmojiPicker } from './EmojiPicker.js';
 import { UserBadge } from './UserBadge.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { randomEmoji } from '../lib/randomEmoji.js';
+import { textField } from '../lib/inputStyles.js';
 
 /** A draft option being configured before the poll starts. */
 interface DraftOption {
@@ -339,8 +340,7 @@ export function PollSetup({
         placeholder="Poll topic (optional)"
         aria-label="Poll topic"
         maxLength={MAX_POLL_TOPIC_LENGTH}
-        className="block w-full border border-field rounded px-2 py-1 text-sm mb-3
-                   dark:bg-stone-700 dark:text-stone-100"
+        className={`${textField} block w-full px-2 py-1 mb-3`}
       />
 
       {/* Selection mode */}

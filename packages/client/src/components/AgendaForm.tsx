@@ -11,8 +11,8 @@ import { useState, useRef, useEffect, type FormEvent } from 'react';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { UserCombobox, toUserSelection, type SelectedUser } from './UserCombobox.js';
-import { inputValidation } from '../lib/inputStyles.js';
-import { cancelOnEscape, inlineInputClasses } from '../lib/inlineForm.js';
+import { inputValidation, textField } from '../lib/inputStyles.js';
+import { cancelOnEscape } from '../lib/inlineForm.js';
 import { MAX_AGENDA_ITEM_NAME_LENGTH, MAX_AGENDA_MINUTES, MAX_PRESENTERS_PER_ITEM } from '@tcq/shared';
 import { InlineFormActions } from './InlineFormActions.js';
 
@@ -82,7 +82,7 @@ export function AgendaForm({ afterId, onCancel, onSubmit }: AgendaFormProps) {
         required
         maxLength={MAX_AGENDA_ITEM_NAME_LENGTH}
         placeholder="Agenda item name"
-        className={`${inlineInputClasses} w-full text-base ${inputValidation}`}
+        className={`${textField} px-2 py-1 w-full text-base ${inputValidation}`}
       />
 
       <div className="flex flex-wrap items-start gap-2">
@@ -108,7 +108,7 @@ export function AgendaForm({ afterId, onCancel, onSubmit }: AgendaFormProps) {
             onChange={(e) => setEstimate(e.target.value)}
             aria-label="Estimate"
             placeholder="Estimate"
-            className={`${inlineInputClasses} w-24 ${inputValidation}`}
+            className={`${textField} px-2 py-1 w-24 ${inputValidation}`}
           />
           min
         </span>

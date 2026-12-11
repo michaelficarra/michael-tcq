@@ -70,7 +70,7 @@ import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { cancelOnEscape } from '../lib/inlineForm.js';
 import { computeContainment, computePastSessions } from '../lib/containment.js';
 import { downloadFile } from '../lib/download.js';
-import { inputValidation } from '../lib/inputStyles.js';
+import { inputValidation, textField } from '../lib/inputStyles.js';
 import { itemSectionId } from '../lib/logSections.js';
 import { liftedRow } from '../lib/rowStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
@@ -773,8 +773,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
             maxLength={MAX_AGENDA_ITEM_NAME_LENGTH}
             autoFocus
             aria-label="Agenda item name"
-            className={`border border-field rounded px-2 py-0.5 text-sm flex-1 min-w-[120px]
-                       dark:bg-stone-700 dark:text-stone-100 ${inputValidation}`}
+            className={`${textField} px-2 py-0.5 flex-1 min-w-[120px] ${inputValidation}`}
           />
           <div className="min-w-[10rem] max-w-[24rem]">
             <UserCombobox
@@ -795,8 +794,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
             max={MAX_AGENDA_MINUTES}
             placeholder="min"
             aria-label={isPast ? 'Duration in minutes' : 'Estimate in minutes'}
-            className={`border border-field rounded px-2 py-0.5 text-sm w-16
-                       dark:bg-stone-700 dark:text-stone-100 ${inputValidation}`}
+            className={`${textField} px-2 py-0.5 w-16 ${inputValidation}`}
           />
           <EditActions onCancel={() => setEditing(false)} />
         </form>
@@ -1029,8 +1027,7 @@ const SortableSession = memo(function SortableSession({
             maxLength={MAX_SESSION_NAME_LENGTH}
             autoFocus
             aria-label="Session name"
-            className={`border border-field rounded px-2 py-0.5 text-sm flex-1 min-w-[120px]
-                       dark:bg-stone-700 dark:text-stone-100 ${inputValidation}`}
+            className={`${textField} px-2 py-0.5 flex-1 min-w-[120px] ${inputValidation}`}
           />
           <input
             type="number"
@@ -1040,8 +1037,7 @@ const SortableSession = memo(function SortableSession({
             max={MAX_AGENDA_MINUTES}
             required
             aria-label="Session capacity in minutes"
-            className={`border border-field rounded px-2 py-0.5 text-sm w-20
-                       dark:bg-stone-700 dark:text-stone-100 ${inputValidation}`}
+            className={`${textField} px-2 py-0.5 w-20 ${inputValidation}`}
           />
           <EditActions onCancel={() => setEditing(false)} />
         </form>
@@ -1341,8 +1337,7 @@ function EditableMarkdownSection({
             maxLength={MAX_PROLOGUE_EPILOGUE_LENGTH}
             autoFocus
             aria-label={ariaLabel}
-            className="border border-field rounded px-2 py-1 text-sm w-full min-h-[6rem]
-                       dark:bg-stone-700 dark:text-stone-100 font-mono"
+            className={`${textField} px-2 py-1 w-full min-h-[6rem] font-mono`}
           />
           <div className="flex items-center gap-3">
             <EditActions onCancel={() => onEditingChange(false)} />

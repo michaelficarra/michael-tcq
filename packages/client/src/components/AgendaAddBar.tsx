@@ -27,7 +27,7 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import { isSession, MAX_AGENDA_ENTRIES, MAX_AGENDA_FILE_BYTES, MAX_IMPORT_URL_LENGTH } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useTabDraft } from '../contexts/TabDraftsContext.js';
-import { inputValidation } from '../lib/inputStyles.js';
+import { inputValidation, textField } from '../lib/inputStyles.js';
 import { ADD_LINK_CLASSES, AddSectionButton } from './AddSectionButton.js';
 import { DropdownMenu } from './DropdownMenu.js';
 import { ChevronDownIcon, DocumentTextIcon, LinkIcon, PlusIcon } from './icons.js';
@@ -231,8 +231,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen, onAddEpilogue }: AgendaAdd
             maxLength={MAX_IMPORT_URL_LENGTH}
             autoFocus
             aria-label="Agenda markdown URL"
-            className={`border border-field rounded px-2 py-1 text-sm flex-1 min-w-[200px]
-                       dark:bg-stone-700 dark:text-stone-100 ${inputValidation}`}
+            className={`${textField} px-2 py-1 flex-1 min-w-[200px] ${inputValidation}`}
           />
           <button
             type="submit"

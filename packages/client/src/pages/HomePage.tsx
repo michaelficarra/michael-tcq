@@ -37,6 +37,7 @@ import { useMenuPlacement } from '../hooks/useMenuPlacement.js';
 import { usePopover } from '../hooks/usePopover.js';
 import { useSlidingTabUnderline } from '../hooks/useSlidingTabUnderline.js';
 import { tabOfFragment } from '../lib/meetingTabs.js';
+import { textField } from '../lib/inputStyles.js';
 
 type HomeTab = 'home' | 'admin' | 'help';
 const HOME_TABS: readonly HomeTab[] = ['home', 'admin', 'help'];
@@ -445,8 +446,7 @@ function NewMeetingButton() {
               autoComplete="off"
               placeholder="e.g. TC39 112th plenary"
               aria-describedby={noteId}
-              className="w-full border border-field rounded px-3 py-2 text-sm
-                         bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100"
+              className={`${textField} w-full bg-white px-3 py-2 text-stone-900`}
             />
             <p id={noteId} className="mt-2 text-sm text-balance text-stone-500 dark:text-stone-400">
               You'll be its first chair, and can rename it later.

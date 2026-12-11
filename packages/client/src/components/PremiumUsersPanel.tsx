@@ -22,6 +22,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PremiumUser, PremiumUsersResponse, User } from '@tcq/shared';
 import { userKey } from '@tcq/shared';
 import { useToast } from '../contexts/ToastContext.js';
+import { textField } from '../lib/inputStyles.js';
 import { UserBadge } from './UserBadge.js';
 import { UserCombobox, type SelectedUser } from './UserCombobox.js';
 import { CircleXIcon } from './icons.js';
@@ -175,7 +176,7 @@ export function PremiumUsersPanel({ refreshTick }: { refreshTick: number }) {
           // Fill the panel width so the full placeholder is readable — the
           // combobox wrapper is content-width (inline-block) by default.
           wrapperClassName="w-full"
-          inputClassName="w-full px-3 py-1.5 text-sm rounded border border-field bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200"
+          inputClassName={`${textField} w-full bg-white px-3 py-1.5 text-stone-800`}
         />
 
         {entries.length === 0 ? (

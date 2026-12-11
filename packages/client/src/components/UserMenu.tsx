@@ -15,6 +15,7 @@ import { userDisplayName, userLabel } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { useMenuButton } from '../hooks/useMenuButton.js';
+import { textField } from '../lib/inputStyles.js';
 import { UserBadge } from './UserBadge.js';
 import { UserCombobox, type SelectedUser } from './UserCombobox.js';
 
@@ -261,8 +262,7 @@ function DevUserSwitcher({ user, switchUser, onShare, compact, avatarOnly }: Dev
         ariaLabel="Switch to GitHub username"
         onCommit={handleCommit}
         onCancel={() => setOpen(false)}
-        inputClassName="border border-field rounded px-2 py-0.5 text-sm w-32
-                        dark:bg-stone-700 dark:text-stone-100"
+        inputClassName={`${textField} px-2 py-0.5 w-32`}
       />
       <button
         type="button"
