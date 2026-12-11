@@ -172,6 +172,7 @@ export {
   isAgendaItem,
   introductionTopic,
   meetingNotRunningReason,
+  queueBlockReason,
   meetingConcluded,
   formatDuration,
   formatShortDuration,

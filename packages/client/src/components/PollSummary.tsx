@@ -1,34 +1,30 @@
 /**
  * The running poll in brief, which stays in view while the poll itself is
- * hidden (see `PollReactions`) and brings it back with **Vote**.
+ * hidden (see `PollReactions`) and brings it back with **Vote**: a bar that is
+ * the top row of the meeting's footer, below every tab and above the entry
+ * buttons and the chair dock. It says "Poll", the question if it has one, how
+ * long the poll has run, and how many have voted.
  *
- * - **`PollPill`**, on wider screens, sits at the end of the Queue tab's now
- *   card's agenda strip: "Poll · 12 voted", then Vote.
- * - **`PollBar`**, on phones, is the top row of the meeting's footer, below
- *   every tab and above the entry buttons and the chair dock: a grab handle,
- *   then "Poll", how long the poll has run, how many have voted, and Vote. A
- *   swipe up raises the poll too, as the handle suggests.
+ * On a phone the bar leaves out the question, for room, and has a grab
+ * handle: a swipe up raises the poll too, as the handle suggests, since the
+ * poll is a sheet there. In presentation mode it is drawn at the scale of the
+ * Queue tab's stage, as the poll is, so that the room can read it.
  *
- * Both render for as long as a poll runs, open or hidden; CSS shows the one
- * that suits the screen. While the poll is open it covers them, but they
- * stay mounted: the open poll's dialog gives focus back to the Vote that
- * opened it as it closes, and the page doesn't shift as the poll is hidden
- * and shown. In each, a pseudo-element stretches Vote over the whole pill or
- * bar, so all of it can be clicked, while assistive technology finds one
- * button named Vote, described by the summary beside it.
+ * It renders for as long as a poll runs, open or hidden. While the poll is
+ * open it covers the bar, but the bar stays mounted: the open poll's dialog
+ * gives focus back to the Vote that opened it as it closes, and the page
+ * doesn't shift as the poll is hidden and shown. A pseudo-element stretches
+ * Vote over the whole bar, so all of it can be clicked, while assistive
+ * technology finds one button named Vote, described by the summary beside it.
  */
 
 import { useId } from 'react';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
 import { countVoters } from '../lib/poll.js';
+import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { CountUpTimer } from './CountUpTimer.js';
 import { ChartBarIcon, ChevronDownIcon } from './icons.js';
-
-interface PollSummaryProps {
-  /** Show the hidden poll. */
-  onShow: () => void;
-}
 
 /** The grab handle at the top of the poll's sheet and bar on phones. */
 export function SheetHandle({ className = '' }: { className?: string }) {
@@ -37,36 +33,14 @@ export function SheetHandle({ className = '' }: { className?: string }) {
   );
 }
 
-/** The poll's pill in the now card's agenda strip, shown on wider screens. */
-export function PollPill({ onShow, className = '' }: PollSummaryProps & { className?: string }) {
-  const { meeting } = useMeetingState();
-  const summaryId = useId();
-  if (!meeting?.poll) return null;
-
-  return (
-    <div
-      className={`relative hidden items-center gap-1.5 rounded-full border border-teal-300 bg-teal-50 py-0.5 pr-0.5 pl-2
-                  text-xs font-medium text-teal-800 transition-colors has-[button:hover]:bg-teal-100 sm:inline-flex
-                  dark:border-teal-700 dark:bg-teal-950/40 dark:text-teal-200 dark:has-[button:hover]:bg-teal-950/70
-                  ${className}`}
-    >
-      <ChartBarIcon className="h-3.5 w-3.5 shrink-0" />
-      <span id={summaryId}>Poll · {countVoters(meeting.poll)} voted</span>
-      <button
-        type="button"
-        onClick={onShow}
-        aria-describedby={summaryId}
-        className="cursor-pointer rounded-full bg-teal-700 px-2.5 py-0.5 font-semibold text-white
-                   after:absolute after:inset-0 after:rounded-full"
-      >
-        Vote
-      </button>
-    </div>
-  );
+interface PollBarProps {
+  /** Show the hidden poll. */
+  onShow: () => void;
+  /** Draw the bar at the scale of presentation mode's stage. */
+  presenting: boolean;
 }
 
-/** The poll's bar at the top of the meeting's footer, shown on phones. */
-export function PollBar({ onShow }: PollSummaryProps) {
+export function PollBar({ onShow, presenting }: PollBarProps) {
   const { meeting } = useMeetingState();
   const summaryId = useId();
   // The poll's dialog is light-dismissed by a pointerup outside it, and the
@@ -75,33 +49,50 @@ export function PollBar({ onShow }: PollSummaryProps) {
   const swipe = useSheetSwipe({ direction: 'up', onSwipe: () => window.setTimeout(onShow) });
   if (!meeting?.poll) return null;
   const poll = meeting.poll;
+  // As text, since a link in it would lie under Vote.
+  const question = poll.topic && plainDisplayText(poll.topic);
 
   return (
     <section
       aria-label="Poll"
       {...swipe}
-      className="relative touch-none border-t border-stone-200 bg-white px-4 pt-1.5 pb-2.5 select-none
-                 sm:hidden dark:border-stone-700 dark:bg-stone-900"
+      className={`relative border-t border-stone-200 bg-white px-6 py-1.5 select-none max-sm:touch-none max-sm:px-4
+                  max-sm:pb-2.5 dark:border-stone-700 dark:bg-stone-900 ${presenting ? 'tcq-stage' : ''}`}
     >
-      <SheetHandle />
-      <div className="mt-1.5 flex items-center gap-2">
+      <SheetHandle className="sm:hidden" />
+      <div className="flex items-center gap-3 max-sm:mt-1.5 max-sm:gap-2">
         <ChartBarIcon className="h-4 w-4 shrink-0 text-teal-700 dark:text-teal-300" />
-        <p id={summaryId} className="min-w-0 flex-1 truncate text-sm text-stone-600 dark:text-stone-300">
+        <p
+          id={summaryId}
+          className="flex min-w-0 flex-1 items-center gap-3 text-sm whitespace-nowrap text-stone-600 max-sm:gap-1.5
+                     dark:text-stone-300"
+        >
           <span className="text-xs font-bold tracking-wider text-teal-800 uppercase dark:text-teal-200">Poll</span>{' '}
-          {/* An empty className drops the timer's own size and colour, so
-              it matches the voter count beside it. */}
-          <CountUpTimer since={poll.startTime} className="" /> · {countVoters(poll)} voted
+          {question && (
+            <span
+              title={question}
+              className="min-w-0 truncate font-medium text-stone-800 max-sm:hidden dark:text-stone-100"
+            >
+              {question}
+            </span>
+          )}{' '}
+          <span className="shrink-0 sm:ml-auto">
+            {/* An empty className drops the timer's own size and colour, so
+                it matches the voter count beside it. */}
+            <CountUpTimer since={poll.startTime} className="" /> · {countVoters(poll)} voted
+          </span>
         </p>
         <button
           type="button"
           onClick={onShow}
           aria-describedby={summaryId}
-          className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded bg-teal-700 px-3 py-1.5 text-sm
-                     font-semibold text-white transition-colors after:absolute after:inset-0 hover:bg-teal-800"
+          className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded bg-teal-700 px-4 py-1.5 text-sm
+                     font-semibold text-white transition-colors after:absolute after:inset-0 hover:bg-teal-800
+                     max-sm:px-3"
         >
           Vote
-          {/* Points up: the poll rises from here. */}
-          <ChevronDownIcon className="h-4 w-4 rotate-180" />
+          {/* Points up: the sheet rises from here. */}
+          <ChevronDownIcon className="h-4 w-4 rotate-180 sm:hidden" />
         </button>
       </div>
     </section>

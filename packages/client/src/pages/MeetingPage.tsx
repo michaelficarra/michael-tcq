@@ -11,7 +11,7 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef, type ReactNode } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { meetingNotRunningReason, userKey, QUEUE_ENTRY_LABELS } from '@tcq/shared';
+import { queueBlockReason, userKey, QUEUE_ENTRY_LABELS } from '@tcq/shared';
 import { MeetingProvider, useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { SocketContext, useSocket } from '../contexts/SocketContext.js';
 import { useAuth } from '../contexts/AuthContext.js';
@@ -21,9 +21,10 @@ import { useStaleVersionCheck } from '../hooks/useStaleVersionCheck.js';
 import { type Shortcut } from '../hooks/useKeyboardShortcuts.js';
 import { useMeetingNotifications } from '../hooks/useMeetingNotifications.js';
 import { useAdvanceAction } from '../hooks/useAdvanceAction.js';
+import { useAgendaBeside } from '../hooks/useAgendaBeside.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { TABS, tabOfFragment, type Tab } from '../lib/meetingTabs.js';
-import { NEXT_SPEAKER_SHORTCUT_KEY, QUEUE_ENTRY_SHORTCUT_KEYS } from '../lib/shortcutKeys.js';
+import { AGENDA_SHORTCUT_KEY, NEXT_SPEAKER_SHORTCUT_KEY, QUEUE_ENTRY_SHORTCUT_KEYS } from '../lib/shortcutKeys.js';
 import { NavBar } from '../components/NavBar.js';
 import { BottomTabBar } from '../components/BottomTabBar.js';
 import { ShareMeetingDialog } from '../components/ShareMeetingDialog.js';
@@ -166,13 +167,8 @@ function MeetingPageInner() {
       // visibility gate so the `r` shortcut is a no-op when there's nothing
       // to reply to.
       if (type === 'reply' && !meeting.current.topic) return;
-      // Point of Order is always permitted — procedural interruptions bypass
-      // both the no-agenda-item gate (which binds chairs too) and the
-      // queue-closed gate for non-chairs.
-      if (type !== 'point-of-order') {
-        if (meetingNotRunningReason(meeting.current)) return;
-        if (meeting.queue.closed && !isChair) return;
-      }
+      // Point of Order is always permitted, as a procedural interruption.
+      if (type !== 'point-of-order' && queueBlockReason(meeting, isChair)) return;
       // The new entry's editor opens in its row of the queue, so the Queue
       // tab must be showing, whichever tab the entry was added from.
       setActiveTab('queue');
@@ -208,8 +204,8 @@ function MeetingPageInner() {
    * user doesn't need to edit. No auto-edit listener is armed, so the entry
    * lands finished and the focus stays where the user left it.
    *
-   * The dropdown already disables saved topics whose priority isn't currently
-   * addable, so the guards below normally only matter on a network-delay race
+   * The menu goes while the queue can't be joined, and disables a saved Reply
+   * with nothing to reply to, so the guards below only matter on a race
    * (state changed between render and click). When they fire — or the server
    * rejects the add — we surface the reason in a toast and don't enqueue
    * anything. With nothing to edit, the user stays on whichever tab they
@@ -225,19 +221,10 @@ function MeetingPageInner() {
         showToast({ message: 'No topic is currently active - you can not reply' });
         return;
       }
-      if (type !== 'point-of-order') {
-        // With no agenda item current, nothing but a Point of Order is
-        // addable — by anyone, chairs included.
-        const notRunning = meetingNotRunningReason(meeting.current);
-        if (notRunning) {
-          showToast({ message: notRunning });
-          return;
-        }
-        // A closed queue blocks everything but a Point of Order for non-chairs.
-        if (meeting.queue.closed && !isChair) {
-          showToast({ message: 'The queue is closed' });
-          return;
-        }
+      const blocked = queueBlockReason(meeting, isChair);
+      if (type !== 'point-of-order' && blocked) {
+        showToast({ message: blocked });
+        return;
       }
       // Replies carry the precondition the server checks against the live topic.
       const currentTopicSpeakerId = type === 'reply' ? (meeting.current.topic?.speakerId ?? null) : undefined;
@@ -259,6 +246,11 @@ function MeetingPageInner() {
     if (!isChair) return;
     advanceNextSpeakerRaw();
   }, [isChair, advanceNextSpeakerRaw]);
+
+  // Presentation mode applies only once there is a meeting to present.
+  const presenting = presentationMode && meeting !== null;
+  const agendaBeside = useAgendaBeside(meeting, presenting);
+  const toggleAgenda = agendaBeside?.toggle;
 
   // The queue shortcuts take their labels, like their keys, from the buttons
   // they mirror, so the `?` dialogue names each action as the Queue tab does.
@@ -295,6 +287,15 @@ function MeetingPageInner() {
         category: 'Queue',
         chairOnly: true,
       },
+      {
+        key: AGENDA_SHORTCUT_KEY,
+        description: 'Agenda beside the queue',
+        // Only where its button is.
+        action: () => {
+          if (activeTab === 'queue') toggleAgenda?.();
+        },
+        category: 'Display',
+      },
       { key: 'f', description: 'Presentation mode', action: togglePresentationMode, category: 'Display' },
       { key: '1', description: 'Agenda tab', action: () => setActiveTab('agenda'), category: 'Navigation' },
       { key: '2', description: 'Queue tab', action: () => setActiveTab('queue'), category: 'Navigation' },
@@ -303,13 +304,11 @@ function MeetingPageInner() {
       // The General group (`?` and `,`) is appended by <KeyboardShortcuts>,
       // which also registers this list and renders the help dialogue.
     ],
-    [addQueueEntry, advanceNextSpeaker, togglePresentationMode],
+    [addQueueEntry, advanceNextSpeaker, activeTab, toggleAgenda, togglePresentationMode],
   );
 
   useMeetingNotifications();
 
-  // Presentation mode applies only once there is a meeting to present.
-  const presenting = presentationMode && meeting !== null;
   const phone = usePhoneLayout();
   // Whether the Share dialog is open. The page owns it, rather than the menu
   // that offers Share, as on a phone the menu is More in the bottom tab bar.
@@ -359,6 +358,7 @@ function MeetingPageInner() {
           activeTab={activeTab}
           onTabChange={setActiveTab}
           presenting={presenting}
+          agendaBeside={agendaBeside}
           autoEditEntryId={presentationMode ? null : autoEditEntryId}
           onAddEntry={addQueueEntry}
           onSavedTopic={addSavedTopic}

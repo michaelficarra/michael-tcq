@@ -13,44 +13,46 @@
  * The row ranks the entry types by how often they are used rather than
  * giving them equal weight. New Topic, Reply, and Clarifying Question are
  * quiet neutral buttons, each with a small icon in its type's colour (see
- * `entryTypes.tsx`), followed by the saved-topics menu. Point of Order —
- * rare, and it jumps the queue — is set apart at the end, in red. While
- * the queue can be joined, every button keeps its place, disabled with the
- * reason as its tooltip when its type can't be added, so the row never
- * shifts under the pointer; Reply's tooltip otherwise names the topic it
- * replies to. While shortcuts are enabled, each button shows its key
- * (`KeyHint`).
+ * `entryTypes.tsx`), followed by the saved-topics menu and, for
+ * participants, Request Poll, which opens the poll setup form; chairs start
+ * polls from the chair dock instead. Point of Order — rare, and it jumps the
+ * queue — is set apart at the end, in red. While the queue can be joined,
+ * every button keeps its place, disabled with the reason as its tooltip when
+ * it can't be used, so the row never shifts under the pointer; Reply's
+ * tooltip otherwise names the topic it replies to. While shortcuts are
+ * enabled, each entry type shows its key (`KeyHint`).
  *
- * While the queue can't be joined at all (see `queueBlockReason`), New Topic,
- * Reply, and Clarifying Question give way to a line saying why, where people
- * look for them, beside Saved and Point of Order, which still work. A
- * disabled button's tooltip would reach neither touch nor keyboard users.
+ * While the queue can't be joined at all (see `queueBlockReason`), a line
+ * saying why takes the place of every button but Point of Order, the one
+ * thing that can still be done. A disabled button's tooltip would reach
+ * neither touch nor keyboard users.
  *
  * Each button has a short form, for a row short of room: New Topic and
  * Clarifying Question shorten their labels to the word that sets them apart,
- * inside the full label that names the button; Saved and Point of Order
- * become icons named by their tooltips; and key hints are left out, though
- * the keys still work, and `aria-keyshortcuts` still announces them. As the
- * window narrows, the row takes these up one at a time, only as far as it
- * must to stay on one line (see `SHORTENING_STEPS`).
+ * inside the full label that names the button; Saved, Request Poll, and
+ * Point of Order become icons named by their tooltips; and key hints are
+ * left out, though the keys still work, and `aria-keyshortcuts` still
+ * announces them. As the window narrows, the row takes these up one at a
+ * time, only as far as it must to stay on one line (see `SHORTENING_STEPS`).
  *
  * On a phone the row is `compact`, and must fit one row of a 360px screen:
- * every button takes its short form, and is sized for a fingertip.
+ * every button takes its short form, and is sized for a fingertip. If that
+ * is still too long, Reply becomes an icon too.
  *
  * The saved-topics button opens the user's saved topics (see
  * useSavedTopics). Clicking a saved topic immediately adds a finished entry
  * to the queue at the saved topic's configured priority, skipping the
- * pending/initial-edit state. Entries whose priority isn't currently addable
- * (e.g. a Reply with no active topic) are disabled in the dropdown.
+ * pending/initial-edit state. A saved Reply is disabled in the dropdown while
+ * there is no topic to reply to.
  */
 
 import { useRef, useState } from 'react';
 import type { QueueEntryType, MeetingState } from '@tcq/shared';
-import { QUEUE_ENTRY_EMOJI, QUEUE_ENTRY_LABELS, meetingNotRunningReason, splitEomMarker } from '@tcq/shared';
+import { QUEUE_ENTRY_EMOJI, QUEUE_ENTRY_LABELS, queueBlockReason, splitEomMarker } from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { EomPill } from './EomPill.js';
 import { ENTRY_TYPE_STYLES } from './entryTypes.js';
-import { ChevronDownIcon, LockClosedIcon, StarIcon } from './icons.js';
+import { ChartBarIcon, ChevronDownIcon, LockClosedIcon, StarIcon } from './icons.js';
 import { KeyHint } from './KeyHint.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
@@ -68,32 +70,17 @@ interface TypeBlock {
 }
 
 /**
- * Why nothing but a Point of Order can be added to the queue, if so: while no
- * agenda item is current, for anyone, and while the queue is closed, for
- * anyone but a chair.
+ * Whether an entry of `type` can be added while the queue can be joined, and
+ * if not, a short reason for the tooltip: a Reply needs an active topic.
+ * While the queue can't be joined, the row offers only a Point of Order,
+ * which is always permitted.
  */
-function queueBlockReason(meeting: MeetingState, isChair: boolean): string | undefined {
-  const notRunning = meetingNotRunningReason(meeting.current);
-  if (notRunning) return notRunning;
-  if (meeting.queue.closed && !isChair) return 'The queue is closed';
-  return undefined;
-}
-
-/**
- * Whether an entry of `type` can currently be added, and if not, a short
- * reason for the tooltip. Mirrors the gates in `addQueueEntry` /
- * `addSavedTopic`: Point of Order is always permitted; the rest are subject
- * to `queueBlockReason`; a Reply needs an active topic.
- */
-function entryTypeBlock(type: QueueEntryType, meeting: MeetingState, isChair: boolean): TypeBlock {
-  if (type === 'point-of-order') return { disabled: false };
-  const blocked = queueBlockReason(meeting, isChair);
-  if (blocked) return { disabled: true, reason: blocked };
+function entryTypeBlock(type: QueueEntryType, meeting: MeetingState): TypeBlock {
   if (type === 'reply' && !meeting.current.topic) return { disabled: true, reason: 'No active topic to reply to' };
   return { disabled: false };
 }
 
-/** The chrome of the neutral buttons in the row: the common entry types and Saved. */
+/** The chrome of the neutral buttons in the row: the common entry types, Saved, and Request Poll. */
 const NEUTRAL_CHROME = `rounded-md border border-stone-300 dark:border-stone-600
   bg-white dark:bg-stone-800 text-sm font-medium text-stone-700 dark:text-stone-200
   transition-colors enabled:hover:bg-stone-50 dark:enabled:hover:bg-stone-700
@@ -120,9 +107,10 @@ const SQUARE_SHAPE = 'flex h-8.5 w-8.5 shrink-0 items-center justify-center';
 
 /**
  * The shape of a labelled button in the compact row. Each starts as wide as
- * its content and gives up width as the row runs short, its label truncating.
+ * its content and shares out any room left over. Whether it may also give up
+ * width, its label truncating, depends on the row (see `mayShrink`).
  */
-const COMPACT_BUTTON_SHAPE = 'flex h-9 min-w-0 flex-auto items-center gap-1 pl-1 pr-1.5';
+const COMPACT_BUTTON_SHAPE = 'flex h-9 grow items-center gap-1 pl-1 pr-1.5';
 
 /** The shape of an icon-only button in the compact row. */
 const COMPACT_SQUARE_SHAPE = 'flex h-9 w-9 shrink-0 items-center justify-center';
@@ -136,24 +124,50 @@ const COMPACT_ICON_TILE_CLASSES = 'inline-flex h-5 w-5 shrink-0 items-center jus
 /**
  * The short forms of the entry types' labels: each the word of its type's
  * full label that sets it apart. The full label names the button, so the name
- * contains the label. Point of Order, whose label has no such word, becomes
- * an icon.
+ * contains the label. Reply, already 1 word, and Point of Order, whose label
+ * has no such word, become icons.
  */
-const SHORT_LABELS: Record<Exclude<QueueEntryType, 'point-of-order'>, string> = {
+const SHORT_LABELS: Partial<Record<QueueEntryType, string>> = {
   topic: 'Topic',
-  reply: 'Reply',
   question: 'Question',
 };
 
+/** A part of the row that can take its short form. */
+type RowPart = 'request-poll' | 'saved' | 'question' | 'topic' | 'reply' | 'key-hints' | 'point-of-order';
+
 /**
  * What the row shortens to stay on one line as the window narrows, in order:
- * what is missed least goes first. Saved's star says nearly as much as its
- * label; "Question" and "Topic" still say what they add, the longer label
- * giving more room; and the key hints go together, since a button without its
- * hint beside others with theirs would seem to have no key. Point of Order is
+ * what is missed least goes first. Request Poll is needed once or twice a
+ * meeting, if at all; Saved's star says nearly as much as its label;
+ * "Question" and "Topic" still say what they add, the longer label giving
+ * more room; and the key hints go together, since a button without its hint
+ * beside others with theirs would seem to have no key. Point of Order is
  * last: as it is rarely needed, few would know it by its flag.
  */
-const SHORTENING_STEPS = ['saved', 'question', 'topic', 'key-hints', 'point-of-order'] as const;
+const SHORTENING_STEPS: readonly RowPart[] = [
+  'request-poll',
+  'saved',
+  'question',
+  'topic',
+  'key-hints',
+  'point-of-order',
+];
+
+/** The same beside the notice that the queue can't be joined, which leaves only Point of Order to shorten. */
+const BLOCKED_STEPS: readonly RowPart[] = ['key-hints', 'point-of-order'];
+
+/**
+ * The same on a phone, where everything in `SHORTENING_STEPS` is short to
+ * begin with. Reply's arrow is the best known of the entry types' icons.
+ */
+const COMPACT_STEPS: readonly RowPart[] = ['reply'];
+
+/** The steps a row can take, given which of its parts it has. */
+function shorteningSteps(compact: boolean, blocked: boolean, hasRequestPoll: boolean): readonly RowPart[] {
+  if (compact) return blocked ? [] : COMPACT_STEPS;
+  if (blocked) return BLOCKED_STEPS;
+  return hasRequestPoll ? SHORTENING_STEPS : SHORTENING_STEPS.filter((part) => part !== 'request-poll');
+}
 
 /** The bar's own chrome, along the top of the meeting page's footer. */
 const BAR_CLASSES = 'flex border-t border-stone-200 bg-white py-2 dark:border-stone-700 dark:bg-stone-900';
@@ -165,28 +179,39 @@ interface SpeakerControlsProps {
    *  a finished add at the saved topic's configured priority (no pending state,
    *  no auto-edit). */
   onSavedTopic: (text: string, type: QueueEntryType) => void;
+  /** Open the poll setup form, in which a participant requests a poll. */
+  onRequestPoll: () => void;
   /** Lay the row out for a phone, with every button in its short form. */
   compact?: boolean;
 }
 
-export function SpeakerControls({ onAddEntry, onSavedTopic, compact = false }: SpeakerControlsProps) {
-  const { meeting } = useMeetingState();
+export function SpeakerControls({ onAddEntry, onSavedTopic, onRequestPoll, compact = false }: SpeakerControlsProps) {
+  const { meeting, user } = useMeetingState();
   const isChair = useIsChair();
   const { shortcutsEnabled } = usePreferences();
   const blocked = meeting ? queueBlockReason(meeting, isChair) : undefined;
-  // The notice and the key hints change the width the row needs.
-  const [rowRef, steps] = useStepsToFit(compact ? 0 : SHORTENING_STEPS.length, `${blocked} ${shortcutsEnabled}`);
+  // Participants can't start a poll, but they can propose one for a chair to
+  // approve.
+  const hasRequestPoll = !isChair && user !== null;
+  const available = shorteningSteps(compact, blocked !== undefined, hasRequestPoll);
+  // The layout, the notice, the buttons, and the key hints change the width the row needs.
+  const [rowRef, steps] = useStepsToFit(
+    available.length,
+    `${compact} ${blocked} ${hasRequestPoll} ${shortcutsEnabled}`,
+  );
 
   if (!meeting) return null;
 
-  const block = (type: QueueEntryType) => entryTypeBlock(type, meeting, isChair);
+  const block = (type: QueueEntryType) => entryTypeBlock(type, meeting);
   const topic = meeting.current.topic;
 
-  /** Whether part of the row takes its short form: all do on a phone. */
-  const isShort = (part: (typeof SHORTENING_STEPS)[number]) => compact || SHORTENING_STEPS.indexOf(part) < steps;
-  /** Whether there is nothing left to shorten, so the row must wrap if it still doesn't fit. */
-  const mayWrap = !compact && steps === SHORTENING_STEPS.length;
-  const entryButton = { onAdd: onAddEntry, keyHint: !isShort('key-hints'), compact };
+  /** Whether part of the row takes its short form: on a phone, all but Reply do from the start. */
+  const isShort = (part: RowPart) =>
+    available.slice(0, steps).includes(part) || (compact && SHORTENING_STEPS.includes(part));
+  /** Whether there is nothing left to shorten. The row must then wrap if it still doesn't fit. */
+  const shortest = steps === available.length;
+  const mayWrap = !compact && shortest;
+  const entryButton = { onAdd: onAddEntry, keyHint: !isShort('key-hints'), compact, mayShrink: shortest };
 
   return (
     <div className={`${BAR_CLASSES} ${compact ? 'px-3' : 'px-6'}`} role="group" aria-label="Queue entry types">
@@ -203,13 +228,21 @@ export function SpeakerControls({ onAddEntry, onSavedTopic, compact = false }: S
               type="reply"
               block={block('reply')}
               title={topic ? `Reply to: ${plainDisplayText(topic.topic)}` : undefined}
-              short={compact}
+              short={isShort('reply')}
               {...entryButton}
             />
             <EntryTypeButton type="question" block={block('question')} short={isShort('question')} {...entryButton} />
+            <SavedTopicButton onSelect={onSavedTopic} typeBlock={block} iconOnly={isShort('saved')} compact={compact} />
+            {hasRequestPoll && (
+              <RequestPollButton
+                onClick={onRequestPoll}
+                disabledReason={meeting.poll ? 'A poll is already running' : undefined}
+                iconOnly={isShort('request-poll')}
+                compact={compact}
+              />
+            )}
           </>
         )}
-        <SavedTopicButton onSelect={onSavedTopic} typeBlock={block} iconOnly={isShort('saved')} compact={compact} />
         <EntryTypeButton
           type="point-of-order"
           block={block('point-of-order')}
@@ -222,10 +255,10 @@ export function SpeakerControls({ onAddEntry, onSavedTopic, compact = false }: S
 }
 
 /**
- * In place of the entry types while the queue can't be joined: why, and
- * that a Point of Order still can be raised, filling the row up to the
- * buttons that still work. Until it `mayWrap`, it stays on one line, and the
- * buttons beside it shorten to make room.
+ * In place of the other buttons while the queue can't be joined: why, and
+ * that a Point of Order still can be raised, filling the row up to the button
+ * for one. Until it `mayWrap`, it stays on one line, and that button shortens
+ * to make room.
  */
 function BlockedNotice({ reason, compact, mayWrap }: { reason: string; compact: boolean; mayWrap: boolean }) {
   return (
@@ -249,16 +282,21 @@ interface EntryTypeButtonProps {
   /** Tooltip while the button is enabled; a disabled button explains why instead. */
   title?: string;
   onAdd: (type: QueueEntryType) => void;
-  /** Shorten the label to its type's `SHORT_LABELS`, or Point of Order to its icon. */
+  /** Shorten the label to its type's `SHORT_LABELS`, or Reply and Point of Order to their icons. */
   short: boolean;
   /** Show the type's key, while shortcuts are enabled. */
   keyHint: boolean;
   /** Size the button for the compact row. */
   compact: boolean;
+  /**
+   * In the compact row, let the label truncate. Until the row has shortened
+   * all it can, its buttons must overflow it instead (see `useStepsToFit`).
+   */
+  mayShrink: boolean;
 }
 
 /** One entry-type button, named by its type's full label however much of it shows. */
-function EntryTypeButton({ type, block, title, onAdd, short, keyHint, compact }: EntryTypeButtonProps) {
+function EntryTypeButton({ type, block, title, onAdd, short, keyHint, compact, mayShrink }: EntryTypeButtonProps) {
   const shortcut = QUEUE_ENTRY_SHORTCUT_KEYS[type];
   const keyShortcutProps = useKeyShortcutProps(shortcut);
   const { Icon, text, tile } = ENTRY_TYPE_STYLES[type];
@@ -272,16 +310,17 @@ function EntryTypeButton({ type, block, title, onAdd, short, keyHint, compact }:
     ...keyShortcutProps,
   } as const;
 
-  if (short && type === 'point-of-order') {
+  const tooltip = block.disabled ? block.reason : title;
+
+  if (short && !(type in SHORT_LABELS)) {
     return (
       <button
         {...button}
-        // Point of Order is never disabled (see entryTypeBlock), so the
-        // tooltip is free to name it.
-        title={label}
+        // With no label showing, a tooltip with nothing else to say names the button.
+        title={tooltip ?? label}
         className={`${compact ? COMPACT_SQUARE_SHAPE : SQUARE_SHAPE} ${chrome}`}
       >
-        <Icon className="h-4 w-4" />
+        <Icon className={`h-4 w-4 ${text}`} />
       </button>
     );
   }
@@ -289,23 +328,58 @@ function EntryTypeButton({ type, block, title, onAdd, short, keyHint, compact }:
   return (
     <button
       {...button}
-      title={block.disabled ? block.reason : title}
-      className={`${compact ? COMPACT_BUTTON_SHAPE : BUTTON_SHAPE} ${chrome}`}
+      title={tooltip}
+      className={`${compact ? `${COMPACT_BUTTON_SHAPE} ${mayShrink ? 'min-w-0' : 'shrink-0'}` : BUTTON_SHAPE} ${chrome}`}
     >
       <span aria-hidden="true" className={`${compact ? COMPACT_ICON_TILE_CLASSES : ICON_TILE_CLASSES} ${tile} ${text}`}>
         <Icon className={compact ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
       </span>
-      <span className="truncate">{short && type !== 'point-of-order' ? SHORT_LABELS[type] : label}</span>
+      <span className="truncate">{(short && SHORT_LABELS[type]) || label}</span>
       {keyHint && <KeyHint shortcut={shortcut} />}
     </button>
   );
 }
 
+interface RequestPollButtonProps {
+  onClick: () => void;
+  /** Why a poll can't be requested right now, which disables the button; its tooltip says so. */
+  disabledReason: string | undefined;
+  /** Show the button as a bar chart alone. */
+  iconOnly: boolean;
+  /** Size the button for the compact row, where it is always an icon alone. */
+  compact: boolean;
+}
+
+/** Opens the poll setup form for a participant to propose a poll. */
+function RequestPollButton({ onClick, disabledReason, iconOnly, compact }: RequestPollButtonProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabledReason !== undefined}
+      aria-label="Request Poll"
+      title={disabledReason ?? (iconOnly ? 'Request Poll' : undefined)}
+      className={`${iconOnly ? (compact ? COMPACT_SQUARE_SHAPE : SQUARE_SHAPE) : BUTTON_SHAPE} ${NEUTRAL_CHROME}`}
+    >
+      {iconOnly ? (
+        <ChartBarIcon className="h-4 w-4 text-teal-700 dark:text-teal-300" />
+      ) : (
+        <>
+          <span
+            aria-hidden="true"
+            className={`${ICON_TILE_CLASSES} bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300`}
+          >
+            <ChartBarIcon className="h-4 w-4" />
+          </span>
+          Request Poll
+        </>
+      )}
+    </button>
+  );
+}
+
 /** The "Saved" button that opens the saved-topics dropdown. Lives in the
- *  same file so it can sit naturally inside the entry-types flex row. The
- *  button stays enabled even when the queue is closed — Point of Order saved
- *  topics and the Edit link must stay reachable — so the closed-queue gate
- *  is applied per-item via `typeBlock` instead. */
+ *  same file so it can sit naturally inside the entry-types flex row. */
 interface SavedTopicButtonProps {
   onSelect: (text: string, type: QueueEntryType) => void;
   /** Whether a saved-topic of the given type can currently be added, plus a
@@ -395,8 +469,7 @@ function SavedTopicButton({ onSelect, typeBlock, iconOnly, compact }: SavedTopic
           ) : (
             topics.map((r) => {
               // A saved topic can't be used if its priority isn't currently
-              // addable (e.g. a Reply with no active topic, or anything but a
-              // Point of Order while the queue is closed). Disable it and
+              // addable (a Reply with no active topic). Disable it and
               // explain why, so the runtime guard in the parent is only ever
               // hit on a network-delay race.
               const { disabled: itemDisabled, reason } = typeBlock(r.type);

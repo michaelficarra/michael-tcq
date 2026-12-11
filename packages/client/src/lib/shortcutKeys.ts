@@ -1,7 +1,8 @@
 /**
- * The keys of the meeting page's single-key shortcuts that mirror a button
- * in the meeting's footer. MeetingPage binds them and the buttons show them
- * as key hints (`KeyHint`), so both read from here and can't drift apart.
+ * The keys of the meeting page's single-key shortcuts that mirror a button.
+ * MeetingPage binds them, and the buttons show them as key hints (`KeyHint`)
+ * or name them to assistive technology (`useKeyShortcutProps`), so both read
+ * from here and can't drift apart.
  */
 
 import type { QueueEntryType } from '@tcq/shared';
@@ -16,3 +17,6 @@ export const QUEUE_ENTRY_SHORTCUT_KEYS: Record<QueueEntryType, string> = {
 
 /** The key that advances to the next speaker (chairs only). */
 export const NEXT_SPEAKER_SHORTCUT_KEY = 's';
+
+/** The key that opens and closes the agenda beside the queue. */
+export const AGENDA_SHORTCUT_KEY = 'a';

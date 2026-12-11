@@ -44,6 +44,7 @@ import {
   QueueSetClosedPayloadSchema,
   QUEUE_ENTRY_DEFAULT_TOPICS,
   meetingNotRunningReason,
+  queueBlockReason,
   queueMoveError,
   withEomMarker,
 } from '@tcq/shared';
@@ -1174,30 +1175,14 @@ export function registerSocketHandlers(
 
       const addMeeting = meetingManager.get(joinedMeetingId);
 
-      // Reject discussion entries while no agenda item is current — before the
-      // meeting starts, or after it has concluded. There's nothing to raise a
-      // topic, question, or reply about. Point of Order is exempt.
-      //
-      // This gate sits above every other check on purpose. It has NO chair
-      // exemption (unlike the queue-closed gate below): the reason is
-      // semantic rather than a permission.
-      const notRunning = addMeeting && meetingNotRunningReason(addMeeting.current);
-      if (notRunning && parsed.type !== 'point-of-order') {
-        socket.emit('error', notRunning);
-        respond({ ok: false, error: notRunning });
-        return;
-      }
-
-      // Reject if queue is closed and user is not a chair. Point of Order is
-      // exempt — procedural interruptions are always permitted regardless of
-      // queue state.
-      if (
-        addMeeting?.queue.closed &&
-        !meetingManager.isChair(joinedMeetingId, user) &&
-        parsed.type !== 'point-of-order'
-      ) {
-        socket.emit('error', 'The queue is closed');
-        respond({ ok: false, error: 'The queue is closed' });
+      // Reject discussion entries while no agenda item is current, as there is
+      // nothing to raise them about, and, except from chairs, while the queue
+      // is closed. Point of Order is exempt: procedural interruptions are
+      // always permitted. This gate sits above every other check on purpose.
+      const blocked = addMeeting && queueBlockReason(addMeeting, meetingManager.isChair(joinedMeetingId, user));
+      if (blocked && parsed.type !== 'point-of-order') {
+        socket.emit('error', blocked);
+        respond({ ok: false, error: blocked });
         return;
       }
 
@@ -1791,13 +1776,25 @@ export function registerSocketHandlers(
 
     // --- poll:request ---
     // Any participant proposes a fully-configured poll for a chair to
-    // approve. Same validation as poll:start. One pending request per
-    // user — a new one replaces the requester's earlier request.
+    // approve, while the queue is open to them. Same validation as
+    // poll:start. One pending request per user — a new one replaces the
+    // requester's earlier request.
     socket.on('poll:request', (payload) => {
       if (!joinedMeetingId) return;
 
       const parsed = parsePayload(PollRequestPayloadSchema, payload, socket);
       if (!parsed) return;
+
+      // A new request is refused whenever the queue takes only Points of
+      // Order. A revision, which replaces the requester's own pending request,
+      // isn't: closing the queue leaves pending requests for the chairs to
+      // consider, so their authors may still correct them.
+      const requestMeeting = meetingManager.get(joinedMeetingId);
+      const blocked = requestMeeting && queueBlockReason(requestMeeting, meetingManager.isChair(joinedMeetingId, user));
+      if (blocked && !requestMeeting.pollRequests?.some((r) => r.requesterId === userKey(user))) {
+        socket.emit('error', blocked);
+        return;
+      }
 
       const request = meetingManager.requestPoll(
         joinedMeetingId,

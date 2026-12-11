@@ -3,19 +3,18 @@
  * tab panels in the page's scroller, the footer below whichever tab is open
  * (see MeetingFooter), and the dialogs the two share.
  *
- * The footer — the entry type buttons, the chair dock, and on phones the
- * running poll's bar — is on every tab, so a participant can queue and a
- * chair can run the meeting from the Agenda, Log, or Help tab too. What its
- * controls open therefore can't live in the Queue tab, whose panel renders
- * nothing while hidden. This component holds what the panel and the footer
- * share:
+ * The footer — the running poll's bar, the entry type buttons, and the chair
+ * dock — is on every tab, so a participant can queue and a chair can run the
+ * meeting from the Agenda, Log, or Help tab too. What its controls open
+ * therefore can't live in the Queue tab, whose panel renders nothing while
+ * hidden. This component holds what the panel and the footer share:
  *
- * - The poll setup form, which the now card's Request Poll and the dock's
+ * - The poll setup form, which the entry buttons' Request Poll and the dock's
  *   Create Poll both open. It starts a poll for a chair and requests one for
  *   anyone else (see PollSetup's `mode`).
  * - The running poll's dialog, which opens for everyone as a poll starts,
- *   over whichever tab is open, and which the now card's pill and the
- *   footer's bar each bring back once hidden.
+ *   over whichever tab is open, and which the footer's bar brings back once
+ *   hidden.
  * - The meeting's one poll-request guard (`usePollRequestGuard`), whose
  *   cooldown locks the Queue tab while its Poll Requests section shifts the
  *   layout, and the footer with it while that tab is open (on another tab,
@@ -26,8 +25,9 @@
 
 import { Suspense, useCallback, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import type { QueueEntryType } from '@tcq/shared';
+import { queueBlockReason, type QueueEntryType } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
+import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { useNativeDialog } from '../hooks/useNativeDialog.js';
 import { usePollRequestGuard } from '../hooks/usePollRequestGuard.js';
 import type { Tab } from '../lib/meetingTabs.js';
@@ -46,6 +46,8 @@ interface MeetingBodyProps {
   onTabChange: (tab: Tab) => void;
   /** Lay the page out for a projector (presentation mode). */
   presenting: boolean;
+  /** The agenda beside the queue, or `null` while it can't be opened (see `useAgendaBeside`). */
+  agendaBeside?: AgendaBesideState | null;
   /** ID of a newly added queue entry that should open in edit mode. */
   autoEditEntryId: string | null;
   /** Add a queue entry with placeholder text and trigger auto-edit (see MeetingPage). */
@@ -60,6 +62,7 @@ export function MeetingBody({
   activeTab,
   onTabChange,
   presenting,
+  agendaBeside = null,
   autoEditEntryId,
   onAddEntry,
   onSavedTopic,
@@ -124,11 +127,10 @@ export function MeetingBody({
           ref={queuePanelRef}
           hidden={activeTab !== 'queue'}
           presenting={presenting}
+          agendaBeside={agendaBeside}
           autoEditEntryId={autoEditEntryId}
           onAutoEditConsumed={onAutoEditConsumed}
           pollRequestGuard={pollRequestGuard}
-          onRequestPoll={openPollSetup}
-          onShowPoll={showPoll}
         />
         <LogPanel hidden={activeTab !== 'log'} />
         <HelpPanel hidden={activeTab !== 'help'} showChairHelp={isChair} />
@@ -140,7 +142,7 @@ export function MeetingBody({
         onAddEntry={onAddEntry}
         onSavedTopic={onSavedTopic}
         onShowPoll={showPoll}
-        onCreatePoll={openPollSetup}
+        onSetUpPoll={openPollSetup}
         onOpenRestore={openRestore}
       />
 
@@ -157,6 +159,11 @@ export function MeetingBody({
           <Suspense fallback={<div className="p-6 text-stone-600 dark:text-stone-400">Loading&hellip;</div>}>
             <LazyPollSetup
               mode={pollSetupMode}
+              // The server refuses a request once the queue is closed, so the
+              // form holds on to the draft rather than lose it to a refusal.
+              submitDisabledReason={
+                pollSetupMode === 'request' && meeting ? queueBlockReason(meeting, isChair) : undefined
+              }
               onCancel={() => setShowPollSetup(false)}
               onSubmitted={() => setShowPollSetup(false)}
             />

@@ -10,6 +10,9 @@
  * Queue, chosen there, opens this tab's restore panel through the handle the
  * panel gives its `ref` (`QueuePanelHandle`).
  *
+ * In a wide window, an abbreviated agenda can be open beside all of that, with
+ * its own scrolling (see `useAgendaBeside` and AgendaBeside).
+ *
  * On a phone (see `usePhoneLayout`), once the now card has scrolled away, a
  * strip summarising it (`NowStrip`) is pinned over the top of the content.
  *
@@ -76,11 +79,13 @@ import {
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useToast } from '../contexts/ToastContext.js';
+import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { useInteractionLock } from '../hooks/useInteractionLock.js';
 import { useOutOfView } from '../hooks/useOutOfView.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { useNativeDialog } from '../hooks/useNativeDialog.js';
 import { POLL_REQUEST_COOLDOWN_REASON, type PollRequestGuard } from '../hooks/usePollRequestGuard.js';
+import { AgendaBeside } from './AgendaBeside.js';
 import { ENTRY_TYPE_STYLES, EntryTypeIcon, QueueGroupLabel } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { NowCard } from './NowCard.js';
@@ -184,10 +189,8 @@ interface QueuePanelProps {
    * footer below it, while the Poll Requests section shifts the layout.
    */
   pollRequestGuard: PollRequestGuard;
-  /** Open the poll setup form, for a participant to request a poll (from the now card). */
-  onRequestPoll: () => void;
-  /** Bring back the running poll, which this viewer has hidden (from the now card's pill). */
-  onShowPoll: () => void;
+  /** The agenda beside the queue, or `null` while it can't be opened (see `useAgendaBeside`). */
+  agendaBeside?: AgendaBesideState | null;
   /** Hide the panel when not the active tab (rendered but excluded from a11y tree). */
   hidden?: boolean;
   /**
@@ -204,8 +207,7 @@ export function QueuePanel({
   autoEditEntryId,
   onAutoEditConsumed,
   pollRequestGuard: requestGuard,
-  onRequestPoll,
-  onShowPoll,
+  agendaBeside = null,
   hidden = false,
   presenting = false,
   ref,
@@ -563,12 +565,14 @@ export function QueuePanel({
       role="tabpanel"
       aria-label="Queue"
       // Exactly as tall as the page's scroller, so the panel scrolls its own
-      // content in an inner element, over the top of which the now strip is
-      // positioned (hence `relative`) without scrolling away with it.
-      className="relative h-full flex flex-col"
+      // content in an inner element, beside which the agenda scrolls on its
+      // own, and over the top of which the now strip is positioned (hence
+      // `relative`) without scrolling away with it.
+      className="relative h-full flex"
       {...lockProps}
     >
       {phoneTab && nowCardAway && <NowStrip />}
+      {agendaBeside?.open && <AgendaBeside entries={agendaBeside.entries} onToggle={agendaBeside.toggle} />}
 
       {/* On a phone, the scroll padding keeps a row scrolled into view (as one
           being edited is) clear of the now strip, which may cover the top.
@@ -581,8 +585,8 @@ export function QueuePanel({
         data-tab-scroller=""
         className={
           presenting
-            ? 'relative flex-1 min-h-0 overflow-hidden'
-            : 'relative flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-6 max-sm:scroll-pt-16'
+            ? 'relative flex-1 min-w-0 overflow-hidden'
+            : 'relative flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 space-y-6 max-sm:scroll-pt-16'
         }
       >
         {presenting ? (
@@ -592,14 +596,12 @@ export function QueuePanel({
           // `.tcq-stage` in index.css). The running poll's dialog, below, is
           // drawn at the same scale.
           <div className="tcq-stage flex h-full flex-col gap-3 px-6 pt-4 pb-3">
-            <NowCard onRequestPoll={onRequestPoll} onShowPoll={onShowPoll} />
+            <NowCard />
             <PresentedQueue entries={queuedSpeakers} />
           </div>
         ) : (
           <>
-            {/* Participants request a poll from the now card with the same setup
-              form chairs start one with (from the chair dock). */}
-            <NowCard onRequestPoll={onRequestPoll} onShowPoll={onShowPoll} />
+            <NowCard agendaBeside={agendaBeside} />
 
             {/* --- Poll Requests Section --- */}
             {visiblePollRequests.length > 0 && (
@@ -1332,7 +1334,7 @@ const POLL_REQUEST_BUTTON_CLASSES = `inline-flex h-7 items-center justify-center
  * reads the whole proposal and approves it. **Dismiss** (**Withdraw**)
  * drops the request without opening it.
  *
- * A pseudo-element stretches Review over the whole request, as `PollPill`
+ * A pseudo-element stretches Review over the whole request, as `PollBar`
  * stretches Vote, so a click anywhere on the request but Dismiss opens it,
  * while assistive technology finds one button named Review. Dismiss sits
  * above the pseudo-element. Both buttons are described by the requester and

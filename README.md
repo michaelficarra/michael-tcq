@@ -16,6 +16,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Saved topics** — a **Saved** dropdown posts a stock topic, such as "👍 I support this. (EOM)", in one click.
 - **EOM entries** — topics marked "end of message" are recognised however they're written and labelled for chairs to read out, and others can +1 them instead of queuing the same thing.
 - **Now card** — the top of the Queue tab shows the current agenda item, speaker, and topic, and who is up next, large enough to read across a room.
+- **Agenda beside the queue** — in a wide window, the current session and everything after it are listed beside the queue, and a click or `a` hides them.
 - **Live timers** — the current agenda item, topic, speaker, and poll count up, and the item's timer shows how it is doing against its estimate.
 - **Chair dock** — every chair action sits in one bar along the bottom of every tab, led by a **Next Speaker** that names who it will call.
 - **Queue copy and restore** — chairs can copy the queue as text and paste it back later, keeping each entry's author.
@@ -33,7 +34,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 ### Polls and meeting log
 
 - **Customisable polls** ([bterlson/tcq#67](https://github.com/bterlson/tcq/pull/67)) — chairs choose each poll's options, emoji and label alike, and can copy the results.
-- **Polls that step aside** — anyone can hide a running poll to follow the meeting and bring it back later; on phones it is a swipeable sheet, with a bar on every tab to bring it back.
+- **Polls that step aside** — anyone can hide a running poll to follow the meeting, and bring it back from a bar on every tab; on phones it is a swipeable sheet.
 - **Poll requests** — participants can propose a poll for a chair to review and start.
 - **Meeting log** — the Log tab reads as the meeting's minutes: each agenda item with its conclusion, the topics discussed, and poll results.
 - **Log export** — download the log as Markdown, with a summary of who spoke for how long.
@@ -89,6 +90,11 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 <figure>
 <figcaption>The speaker queue with chair controls, and a participant's poll request waiting for a chair to approve it.</figcaption>
 <img src="docs/screenshots/queue-chair.png" alt="Queue tab with chair controls">
+</figure>
+
+<figure>
+<figcaption>In a wide window, the agenda sits beside the queue, from the current session on. Here a participant has hidden a running poll, which stays a click away in the bar above the entry buttons.</figcaption>
+<img src="docs/screenshots/agenda-beside-queue.png" alt="Queue tab with the agenda beside it">
 </figure>
 
 <figure>

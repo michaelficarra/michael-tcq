@@ -3,14 +3,15 @@
  * entering the queue and running the meeting never need a trip to the Queue
  * tab. From the top:
  *
- * - the running poll's bar, on phones (`PollBar`);
+ * - the running poll's bar (`PollBar`);
  * - the entry type buttons (`SpeakerControls`), `compact` on a phone;
  * - for chairs, the chair dock (`ChairDock`), likewise `compact` on a phone.
  *
  * MeetingBody renders it as a row of the page below the tabs' scroller, so
  * every tab scrolls above it and nothing ever scrolls behind it. The poll's
  * bar comes first, so the rows below it stay put as a poll is hidden and
- * shown. Presentation mode leaves out the entry buttons and the dock.
+ * shown. Presentation mode leaves out the entry buttons and the dock, and
+ * draws the poll's bar at the scale of the Queue tab's stage.
  *
  * The footer casts one shadow up over the content, rather than each row its
  * own onto the row above. With no rows showing, it has no height, and the
@@ -19,8 +20,8 @@
  * The footer publishes its height as `--tcq-dock-height` (see
  * `usePublishedHeight`), which the toasts, fixed to the bottom of the
  * viewport, read to sit above it rather than on it. It is measured rather
- * than fixed because the bar shows only on phones while a poll runs, and
- * presentation mode leaves the rest out.
+ * than fixed because the bar shows only while a poll runs, and presentation
+ * mode leaves the rest out.
  *
  * The entry buttons and the dock each keep to one line, shortening themselves
  * as the window narrows (see `useStepsToFit`).
@@ -30,8 +31,9 @@
  * menus are rendered in place, inside it, for the lock to reach them.
  *
  * The footer carries out the chair dock's own actions: Next Speaker, the
- * agenda step and the dialog that confirms it, and Copy Queue. Create Poll
- * and Restore Queue open what MeetingBody and the Queue tab own.
+ * agenda step and the dialog that confirms it, and Copy Queue. Create Poll,
+ * the entry buttons' Request Poll, and Restore Queue open what MeetingBody and
+ * the Queue tab own.
  */
 
 import { useCallback, useRef, useState } from 'react';
@@ -60,8 +62,8 @@ interface MeetingFooterProps {
   onSavedTopic: (text: string, type: QueueEntryType) => void;
   /** Bring back the running poll, which this viewer has hidden. */
   onShowPoll: () => void;
-  /** Open the poll setup form, for a chair to start a poll. */
-  onCreatePoll: () => void;
+  /** Open the poll setup form, for a chair to start a poll or a participant to request one. */
+  onSetUpPoll: () => void;
   /** Open the Queue tab's restore panel, with its textarea focused. */
   onOpenRestore: () => void;
 }
@@ -72,7 +74,7 @@ export function MeetingFooter({
   onAddEntry,
   onSavedTopic,
   onShowPoll,
-  onCreatePoll,
+  onSetUpPoll,
   onOpenRestore,
 }: MeetingFooterProps) {
   const { meeting } = useMeetingState();
@@ -178,15 +180,22 @@ export function MeetingFooter({
   return (
     <>
       <div ref={footerRef} className="shrink-0 shadow-[0_-4px_6px_-2px_rgb(0_0_0/0.06)]" {...lockProps}>
-        <PollBar onShow={onShowPoll} />
-        {!presenting && <SpeakerControls onAddEntry={onAddEntry} onSavedTopic={onSavedTopic} compact={phone} />}
+        <PollBar onShow={onShowPoll} presenting={presenting} />
+        {!presenting && (
+          <SpeakerControls
+            onAddEntry={onAddEntry}
+            onSavedTopic={onSavedTopic}
+            onRequestPoll={onSetUpPoll}
+            compact={phone}
+          />
+        )}
         {isChair && !presenting && (
           <ChairDock
             compact={phone}
             onNextSpeaker={() => handleNextSpeaker()}
             nextSpeakerDisabled={nextSpeakerDisabled}
             advance={chairAdvance}
-            onCreatePoll={currentAgendaItem && !meeting.poll ? onCreatePoll : null}
+            onCreatePoll={currentAgendaItem && !meeting.poll ? onSetUpPoll : null}
             onOpenRestore={onOpenRestore}
             getQueueText={getQueueText}
           />

@@ -5,7 +5,7 @@
  *
  * The poll's topic heads it ("Poll" if it has none), beside **Hide**, which
  * puts the poll away for this viewer until they bring it back with the Vote
- * in `PollPill` or `PollBar`. The heading is where focus starts as the dialog
+ * in `PollBar`. The heading is where focus starts as the dialog
  * opens (see `dialogTitleFocus`): a focus ring on an option would look like a
  * vote already cast, and a stray Space would cast one, or hide the poll. On
  * phones a grab handle tops the sheet, and a swipe down on the handle or the

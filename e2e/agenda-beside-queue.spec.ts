@@ -1,0 +1,336 @@
+/**
+ * PRD → Queue → The Agenda Beside the Queue.
+ */
+
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import {
+  addAgendaItem,
+  addQueueEntry,
+  advanceAgenda,
+  createMeeting,
+  goToAgendaTab,
+  goToLogTab,
+  goToQueueTab,
+  startMeeting,
+} from './helpers.js';
+
+/** The narrowest window, in CSS pixels, with room for the panel. */
+const ROOM = 1152;
+
+const panel = (page: Page): Locator => page.getByRole('complementary', { name: 'Agenda' });
+/** The panel's scrolling list, as opposed to the `list` inside it. */
+const scroller = (page: Page): Locator => panel(page).getByRole('group', { name: 'Agenda items' });
+const rows = (page: Page): Locator => panel(page).getByRole('listitem');
+const current = (page: Page): Locator => page.getByRole('region', { name: 'Agenda Item' });
+const show = (page: Page): Locator => page.getByRole('button', { name: 'Show the agenda' });
+const hide = (page: Page): Locator => page.getByRole('button', { name: 'Hide the agenda' });
+const backToTop = (page: Page): Locator => page.getByRole('button', { name: 'Back to top' });
+
+/** Import `sessions` sessions of 4 items each, called "Session 1", "Item 1", and so on. */
+async function importSessions(page: Page, sessions: number) {
+  const agenda = Array.from({ length: sessions }, (_, s) => [
+    { type: 'session', name: `Session ${s + 1}`, capacity: 120 },
+    ...importedItems(4, s * 4),
+  ]).flat();
+  await importAgenda(page, agenda);
+}
+
+/** `count` items to import, numbered from `after` + 1. */
+const importedItems = (count: number, after = 0) =>
+  Array.from({ length: count }, (_, i) => ({ type: 'topic', name: `Item ${after + i + 1}`, duration: 30 }));
+
+async function importAgenda(page: Page, agenda: object[]) {
+  const meetingId = new URL(page.url()).pathname.split('/meeting/')[1];
+  const res = await page.request.post(`/api/meetings/${meetingId}/import-agenda-file`, {
+    data: { source: JSON.stringify(agenda) },
+  });
+  expect(res.status()).toBe(200);
+}
+
+/** A started meeting with a long agenda, on the Queue tab. */
+async function startLongMeeting(page: Page) {
+  await createMeeting(page);
+  await importSessions(page, 6);
+  await startMeeting(page);
+}
+
+/** Advance the agenda `times` times, waiting for each item to become the current one. */
+async function advanceTo(page: Page, from: number, to: number) {
+  for (let n = from; n < to; n++) {
+    await advanceAgenda(page);
+    await expect(current(page)).toContainText(`Item ${n + 1}`);
+  }
+}
+
+const scrollTop = (locator: Locator) => locator.evaluate((el) => Math.round(el.scrollTop));
+
+/** Whether `inner` lies within `outer`, to the nearest pixel. */
+async function expectWithin(inner: Locator, outer: Locator) {
+  await expect(async () => {
+    const a = (await inner.boundingBox())!;
+    const b = (await outer.boundingBox())!;
+    expect(a.y).toBeGreaterThanOrEqual(b.y - 1);
+    expect(a.y + a.height).toBeLessThanOrEqual(b.y + b.height + 1);
+  }).toPass({ timeout: 5_000 });
+}
+
+test.describe('The agenda beside the queue', () => {
+  test('is open in a wide window, starting at the current session', async ({ page }) => {
+    await startLongMeeting(page);
+    await expect(rows(page).first()).toContainText('Session 1');
+
+    await advanceTo(page, 1, 6);
+    await expect(rows(page).first()).toContainText('Session 2');
+    // The session's finished item stays; the session before it is gone.
+    await expect(rows(page).nth(1)).toContainText('Item 5');
+    await expect(rows(page).filter({ hasText: 'Session 1' })).toHaveCount(0);
+
+    // The current item is in the panel alone, beside the speaker and queue.
+    await expect(panel(page).getByRole('region', { name: 'Agenda Item' })).toContainText('Item 6');
+    await expect(current(page)).toHaveCount(1);
+    const panelBox = (await panel(page).boundingBox())!;
+    const speaking = (await page.getByRole('region', { name: 'Speaking' }).boundingBox())!;
+    expect(panelBox.width).toBe(384);
+    expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(speaking.x);
+  });
+
+  test('closes from anywhere on its header, and opens from anywhere on the now card’s agenda line', async ({
+    page,
+  }) => {
+    await startLongMeeting(page);
+    const header = (await panel(page).getByRole('heading', { name: 'Agenda', exact: true }).boundingBox())!;
+    await page.mouse.click(header.x + header.width - 4, header.y + header.height / 2);
+    await expect(panel(page)).toBeHidden();
+    await expect(current(page)).toContainText('Item 1');
+
+    const line = (await current(page).boundingBox())!;
+    await page.mouse.click(line.x + line.width - 8, line.y + 8);
+    await expect(panel(page)).toBeVisible();
+
+    // A second click in the same place undoes the first.
+    const button = (await hide(page).boundingBox())!;
+    const middle = [button.x + button.width / 2, button.y + button.height / 2] as const;
+    await page.mouse.click(...middle);
+    await expect(panel(page)).toBeHidden();
+    await page.mouse.click(...middle);
+    await expect(panel(page)).toBeVisible();
+  });
+
+  test('links to the Agenda tab, and leaves links in an item’s name working', async ({ page, context }) => {
+    await createMeeting(page);
+    await addAgendaItem(page, 'Read the [notes](https://example.com/notes)');
+    await context.route('https://example.com/**', (route) => route.fulfill({ body: 'Notes' }));
+    await startMeeting(page);
+
+    await hide(page).click();
+    const popup = page.waitForEvent('popup');
+    await current(page).getByRole('link', { name: 'notes' }).click();
+    expect((await popup).url()).toBe('https://example.com/notes');
+    await expect(panel(page)).toBeHidden();
+
+    await show(page).click();
+    await panel(page).getByRole('link', { name: 'Full agenda' }).click();
+    await expect(page).toHaveURL(/#agenda$/);
+    await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toBeVisible();
+  });
+
+  test.describe('and the window’s width', () => {
+    test('it goes in a narrower window, with its switch, and comes back as the window widens', async ({ page }) => {
+      await startLongMeeting(page);
+      await page.setViewportSize({ width: ROOM, height: 720 });
+      await expect(panel(page)).toBeVisible();
+
+      await page.setViewportSize({ width: ROOM - 1, height: 720 });
+      await expect(panel(page)).toBeHidden();
+      await expect(show(page)).toBeHidden();
+      await expect(current(page)).toContainText('Item 1');
+
+      await page.setViewportSize({ width: ROOM, height: 720 });
+      await expect(panel(page)).toBeVisible();
+    });
+
+    test('once closed, it stays closed at every width', async ({ page }) => {
+      await startLongMeeting(page);
+      await hide(page).click();
+      for (const width of [ROOM - 1, 1600, ROOM]) {
+        await page.setViewportSize({ width, height: 720 });
+        await expect(show(page)).toBeVisible({ visible: width >= ROOM });
+        await expect(panel(page)).toBeHidden();
+      }
+    });
+
+    test('a page loaded in a narrow window has it open once there is room', async ({ page }) => {
+      await startLongMeeting(page);
+      await page.setViewportSize({ width: 800, height: 720 });
+      await page.reload();
+      await expect(current(page)).toContainText('Item 1');
+      await expect(panel(page)).toBeHidden();
+
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await expect(panel(page)).toBeVisible();
+    });
+
+    test('closing it lasts until the page is loaded again', async ({ page }) => {
+      await startLongMeeting(page);
+      await hide(page).click();
+      await goToLogTab(page);
+      await goToQueueTab(page);
+      await expect(show(page)).toBeVisible();
+
+      await page.reload();
+      await expect(panel(page)).toBeVisible();
+    });
+  });
+
+  test.describe('scrolling', () => {
+    test('the list scrolls on its own, whole, and Back to top returns from it', async ({ page }) => {
+      await startLongMeeting(page);
+      await expect(backToTop(page)).toBeHidden();
+
+      await scroller(page).hover();
+      await page.mouse.wheel(0, 300);
+      await expect(backToTop(page)).toBeVisible();
+      // The current item scrolls away with the rest.
+      await expect(current(page)).not.toBeInViewport();
+
+      await backToTop(page).focus();
+      await page.keyboard.press('Enter');
+      await expect.poll(() => scrollTop(scroller(page))).toBe(0);
+      await expect(backToTop(page)).toBeHidden();
+      await expect(scroller(page)).toBeFocused();
+    });
+
+    test('from the keyboard, its last row scrolls clear of the fade', async ({ page }) => {
+      await startLongMeeting(page);
+      await scroller(page).focus();
+      await page.keyboard.press('End');
+      const last = rows(page).last();
+      await expect(last).toContainText('Item 24');
+      await expect(async () => {
+        const row = (await last.boundingBox())!;
+        const list = (await scroller(page).boundingBox())!;
+        expect(row.y + row.height).toBeLessThanOrEqual(list.y + list.height - 36);
+      }).toPass({ timeout: 5_000 });
+    });
+
+    test('nothing but the list and the queue scrolls, at any size', async ({ page }) => {
+      await startLongMeeting(page);
+      await addQueueEntry(page, 'New Topic', 'A topic');
+      for (const size of [
+        { width: 1440, height: 900 },
+        { width: ROOM, height: 500 },
+        { width: ROOM, height: 360 },
+      ]) {
+        await page.setViewportSize(size);
+        // Measured, as headless browsers draw no scrollbars to look for.
+        const scrolling = await page.evaluate(() =>
+          [...document.querySelectorAll('*')]
+            .filter(
+              (el) =>
+                el.scrollHeight > el.clientHeight + 1 &&
+                (el === document.documentElement || /auto|scroll/.test(getComputedStyle(el).overflowY)),
+            )
+            .map((el) => el.getAttribute('aria-label') ?? (el.closest('#panel-queue') ? 'Queue' : el.tagName)),
+        );
+        expect(scrolling.filter((name) => name !== 'Agenda items' && name !== 'Queue')).toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(
+          0,
+        );
+      }
+    });
+
+    test('returns to the current item when the agenda moves on', async ({ page }) => {
+      await startLongMeeting(page);
+      await scroller(page).evaluate((el) => el.scrollTo(0, el.scrollHeight));
+      await expect(backToTop(page)).toBeVisible();
+
+      await advanceTo(page, 1, 2);
+      await expect.poll(() => scrollTop(scroller(page))).toBe(0);
+      await expectWithin(current(page), scroller(page));
+    });
+
+    test('opens at the current item when that is out of view from the top', async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 480 });
+      await createMeeting(page);
+      await importAgenda(page, importedItems(20));
+      await startMeeting(page);
+      await advanceTo(page, 1, 12);
+
+      await expectWithin(current(page), scroller(page));
+      await expect(backToTop(page)).toBeVisible();
+      // The pill floats above the item rather than over it.
+      const pill = (await backToTop(page).boundingBox())!;
+      expect(pill.y + pill.height).toBeLessThanOrEqual((await current(page).boundingBox())!.y);
+
+      // And again each time it opens.
+      await backToTop(page).click();
+      await expect(backToTop(page)).toBeHidden();
+      await hide(page).click();
+      await show(page).click();
+      await expectWithin(current(page), scroller(page));
+    });
+  });
+
+  test('shows the whole agenda before the meeting starts, and goes once it has concluded', async ({ page }) => {
+    await createMeeting(page);
+    await importSessions(page, 1);
+    await goToQueueTab(page);
+    await expect(panel(page)).toContainText('Waiting for the meeting to start…');
+    await expect(rows(page)).toHaveCount(5);
+
+    await hide(page).click();
+    await expect(page.getByText('Waiting for the meeting to start…')).toBeVisible();
+    await show(page).click();
+
+    await startMeeting(page);
+    await advanceTo(page, 1, 4);
+    await advanceAgenda(page);
+    await expect(page.getByText(/Meeting concluded/)).toBeVisible();
+    await expect(panel(page)).toBeHidden();
+    await expect(show(page)).toBeHidden();
+  });
+
+  test('is left out while the agenda has no items', async ({ page }) => {
+    await createMeeting(page);
+    await goToQueueTab(page);
+    await expect(page.getByText('No agenda yet')).toBeVisible();
+    await expect(panel(page)).toBeHidden();
+    await expect(show(page)).toBeHidden();
+  });
+
+  test.describe('from the keyboard', () => {
+    test('A opens and closes it, on the Queue tab alone', async ({ page }) => {
+      await startLongMeeting(page);
+      await page.locator('body').press('a');
+      await expect(panel(page)).toBeHidden();
+      await page.locator('body').press('a');
+      await expect(panel(page)).toBeVisible();
+
+      await goToAgendaTab(page);
+      await page.locator('body').press('a');
+      await goToQueueTab(page);
+      await expect(panel(page)).toBeVisible();
+    });
+
+    test('its switch keeps focus as it moves between the panel and the now card', async ({ page }) => {
+      await startLongMeeting(page);
+      await hide(page).focus();
+      await page.keyboard.press('Enter');
+      await expect(show(page)).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(hide(page)).toBeFocused();
+    });
+
+    test('closing it leaves the queue where it was scrolled to', async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 360 });
+      await startLongMeeting(page);
+      for (const topic of ['First', 'Second', 'Third']) await addQueueEntry(page, 'New Topic', topic);
+      const queue = page.locator('#panel-queue [data-tab-scroller]');
+      await queue.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+      await hide(page).focus();
+      await page.keyboard.press('Enter');
+      await expect(show(page)).toBeFocused();
+      expect(await scrollTop(queue)).toBeGreaterThan(0);
+    });
+  });
+});

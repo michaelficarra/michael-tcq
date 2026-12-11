@@ -315,6 +315,20 @@ abbr {
 }
 
 /*
+ * Fades a vertical scroller out along its bottom edge, to show that there is
+ * more below where no scroll bar does. The fade never changes: padding as
+ * tall as it lets the content's end scroll clear, which leaves only the
+ * padding to fade. Whatever is scrolled into view, such as a focused link,
+ * stops above it.
+ */
+.tcq-fade-end {
+  --fade: 2.25rem;
+  padding-bottom: var(--fade);
+  scroll-padding-bottom: var(--fade);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--fade)), transparent);
+}
+
+/*
  * An agenda row's actions (its ⋯ menu button) stay hidden until the row
  * (`.tcq-row`) is hovered or holds focus, so a long agenda doesn't repeat a
  * button on every row. Only where the device can hover: touch screens always

@@ -1544,25 +1544,14 @@ describe('QueuePanel', () => {
       expect(within(pollDialog(container)).getByRole('heading', { name: 'Poll' })).toHaveFocus();
     });
 
-    it('can be hidden, and reopened from the pill or the bar', () => {
+    it('can be hidden, and reopened from its bar', () => {
       const { container } = render(panel(pollStartedAt(TEST_TIME)));
       const dialog = pollDialog(container);
 
       fireEvent.click(within(dialog).getByRole('button', { name: 'Hide' }));
       expect(dialog.open).toBe(false);
 
-      // The pill in the now card (wide screens) and the bar at the foot of
-      // the page (phones) are both rendered; CSS shows one of them.
-      const [pill, bar] = screen.getAllByRole('button', { name: 'Vote' });
-      expect(within(screen.getByRole('region', { name: 'Agenda Item' })).getByRole('button', { name: 'Vote' })).toBe(
-        pill,
-      );
-      fireEvent.click(pill);
-      expect(dialog.open).toBe(true);
-
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Hide' }));
-      expect(within(screen.getByRole('region', { name: 'Poll' })).getByRole('button', { name: 'Vote' })).toBe(bar);
-      fireEvent.click(bar);
+      fireEvent.click(within(screen.getByRole('region', { name: 'Poll' })).getByRole('button', { name: 'Vote' }));
       expect(dialog.open).toBe(true);
     });
 
@@ -1580,7 +1569,7 @@ describe('QueuePanel', () => {
       expect(dialog.open).toBe(true);
     });
 
-    it('shows neither the pill nor the bar while no poll runs', () => {
+    it('shows no bar while no poll runs', () => {
       const meeting = pollStartedAt(TEST_TIME);
       delete meeting.poll;
       render(panel(meeting));
@@ -1625,18 +1614,32 @@ describe('QueuePanel', () => {
       expect(screen.queryByRole('button', { name: 'Request Poll' })).not.toBeInTheDocument();
     });
 
-    it('hides "Request Poll" while a poll is running or when no item is current', () => {
-      const { unmount } = renderQueue(
-        runningWithItem({
-          poll: { options: [], reactions: [], startTime: TEST_TIME, startChairId: 'github:alice', multiSelect: true },
-        }),
-        otherUser,
-      );
-      expect(screen.queryByRole('button', { name: 'Request Poll' })).not.toBeInTheDocument();
-      unmount();
-
+    it('leaves "Request Poll" out while no item is current', () => {
       renderQueue(runningWithItem({ current: currentOf() }), otherUser);
       expect(screen.queryByRole('button', { name: 'Request Poll' })).not.toBeInTheDocument();
+    });
+
+    it('keeps the request form open, saying why it can’t be sent, if the queue closes meanwhile', async () => {
+      const emit = vi.fn();
+      const socket = socketWith(emit);
+      const { rerender } = renderQueue(runningWithItem(), otherUser, socket);
+      fireEvent.click(screen.getByRole('button', { name: 'Request Poll' }));
+      const topic = await screen.findByLabelText('Poll topic');
+      fireEvent.change(topic, { target: { value: 'Ship it?' } });
+
+      const closed = { entries: {}, orderedIds: [], closed: true };
+      rerender(queueTree(runningWithItem({ queue: closed }), otherUser, socket));
+      const form = screen.getByRole('dialog', { name: 'Request poll' });
+      expect(within(form).getByText('The queue is closed')).toBeInTheDocument();
+      expect(within(form).getByRole('button', { name: 'Request Poll' })).toBeDisabled();
+      // Enter in the field would submit the form without its button.
+      fireEvent.submit(topic.closest('form')!);
+      expect(emit).not.toHaveBeenCalledWith('poll:request', expect.anything());
+      expect(topic).toHaveValue('Ship it?');
+
+      rerender(queueTree(runningWithItem(), otherUser, socket));
+      fireEvent.click(within(form).getByRole('button', { name: 'Request Poll' }));
+      expect(emit).toHaveBeenCalledWith('poll:request', expect.objectContaining({ topic: 'Ship it?' }));
     });
 
     it('lists every pending request for chairs, each with its own Review and Dismiss', () => {

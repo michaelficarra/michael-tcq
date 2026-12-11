@@ -461,7 +461,7 @@ describe('Socket.IO integration', () => {
     });
 
     it('counts filing and withdrawing a poll request as activity', async () => {
-      const meeting = ctx.meetingManager.create([chairUser]);
+      const meeting = createRunningMeeting([chairUser]);
       const client = await joinMeeting(meeting.id);
       meeting.operational.lastActivityTime = PAST;
 
@@ -2548,7 +2548,7 @@ describe('Socket.IO integration', () => {
     const chairUser = githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' });
 
     it('lets a non-chair participant file a fully-configured request and broadcasts it', async () => {
-      const meeting = ctx.meetingManager.create([chairUser]);
+      const meeting = createRunningMeeting([chairUser]);
       const client = await joinMeeting(meeting.id);
 
       const deltaPromise = waitForEvent<{ request: { id: string; requesterId: string }; users: object }>(
@@ -2583,7 +2583,7 @@ describe('Socket.IO integration', () => {
     });
 
     it("replaces the same user's earlier request rather than stacking them", async () => {
-      const meeting = ctx.meetingManager.create([chairUser]);
+      const meeting = createRunningMeeting([chairUser]);
       const client = await joinMeeting(meeting.id);
 
       let p = waitForChange(client, ctx.meetingManager, meeting.id);
@@ -2598,6 +2598,49 @@ describe('Socket.IO integration', () => {
       expect(state.pollRequests).toHaveLength(1);
       expect(state.pollRequests![0].id).not.toBe(firstId);
       expect(state.pollRequests![0].topic).toBe('Second ask');
+    });
+
+    it('refuses a new request while the queue is closed', async () => {
+      const meeting = createRunningMeeting([chairUser]);
+      ctx.meetingManager.setQueueClosed(meeting.id, true);
+      const client = await joinMeeting(meeting.id);
+
+      const errorPromise = waitForEvent<string>(client, 'error');
+      client.emit('poll:request', { options: samplePollOptions });
+      expect(await errorPromise).toBe('The queue is closed');
+      expect(ctx.meetingManager.get(meeting.id)!.pollRequests).toBeUndefined();
+    });
+
+    it('still takes a revision of a pending request while the queue is closed', async () => {
+      const meeting = createRunningMeeting([chairUser]);
+      ctx.meetingManager.requestPoll(meeting.id, samplePollOptions, TEST_USER, 'First ask', true);
+      ctx.meetingManager.setQueueClosed(meeting.id, true);
+      const client = await joinMeeting(meeting.id);
+
+      const p = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('poll:request', { options: samplePollOptions, topic: 'Revised ask' });
+      const state = await p;
+      expect(state.pollRequests!.map((r) => r.topic)).toEqual(['Revised ask']);
+    });
+
+    it("takes a chair's request while the queue is closed, as it takes their queue entries", async () => {
+      const meeting = createRunningMeeting([TEST_USER]);
+      ctx.meetingManager.setQueueClosed(meeting.id, true);
+      const client = await joinMeeting(meeting.id);
+
+      const p = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('poll:request', { options: samplePollOptions });
+      expect((await p).pollRequests).toHaveLength(1);
+    });
+
+    it('refuses a request while no agenda item is current, even from a chair', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER]);
+      const client = await joinMeeting(meeting.id);
+
+      const errorPromise = waitForEvent<string>(client, 'error');
+      client.emit('poll:request', { options: samplePollOptions });
+      expect(await errorPromise).toBe('The meeting has not started');
+      expect(ctx.meetingManager.get(meeting.id)!.pollRequests).toBeUndefined();
     });
   });
 
@@ -2673,6 +2716,8 @@ describe('Socket.IO integration', () => {
 
     it('sends requests to chairs and the requester, and nothing at all to other participants', async () => {
       const meeting = multi.mgr.create([chair]);
+      multi.mgr.addAgendaItem(meeting.id, 'Item', []);
+      multi.mgr.nextAgendaItem(meeting.id);
       const c = await joinAs('chair', meeting.id);
       const a = await joinAs('asker', meeting.id);
       const b = await joinAs('bystander', meeting.id);

@@ -231,18 +231,6 @@ describe('Presentation mode', () => {
       expect(within(screen.getByRole('region', { name: 'Up Next' })).getByText('Bob')).toBeInTheDocument();
     });
 
-    it("hides the now card's Request Poll button", () => {
-      renderPresentingQueue(
-        makeMeeting({
-          users: { 'github:alice': chairUser, 'github:bob': otherUser },
-          agenda: [{ kind: 'item', id: '1', name: 'Item', presenterIds: ['github:alice'] }],
-          current: { agendaItemId: '1', topicSpeakers: [] },
-        }),
-        otherUser,
-      );
-      expect(screen.getByRole('button', { name: 'Request Poll' }).closest('.presentation-hidden')).not.toBeNull();
-    });
-
     it('draws the running poll at the scale of the rest of the tab, so the room can read it', () => {
       const meeting = makeMeeting({
         poll: {

@@ -7,10 +7,10 @@
  * Top to bottom:
  * - **Agenda strip**: the current item's number (as the Agenda tab numbers
  *   it), name, and presenters, over a bar measuring the time used against
- *   the item's estimate (`AgendaProgress`). Participants also get Request
- *   Poll here; chairs start polls from the chair dock. While a poll runs,
- *   its pill takes that place on wider screens, so anyone who hid the poll
- *   can bring it back (see `PollPill`).
+ *   the item's estimate (`AgendaProgress`). While there is room to open the
+ *   agenda beside the queue, the strip is the switch that opens it (see
+ *   `AgendaSwitch`); while that is open, it has what the strip says, and the
+ *   strip is left out.
  * - **Speaker hero**: the speaker's avatar and name, chips marking a
  *   presenter of the item and the type of their turn unless it is a new
  *   topic, a large timer, and what they queued to say, set larger than
@@ -23,9 +23,9 @@
  *   hidden in presentation mode.
  *
  * Presentation mode draws the card as it is, scaled up with the rest of the
- * tab on the presentation stage (see `.tcq-stage` in index.css), but without
- * Request Poll. Its avatars are sized on the spacing scale, as the stage
- * scales that but not lengths in pixels.
+ * tab on the presentation stage (see `.tcq-stage` in index.css). Its avatars
+ * are sized on the spacing scale, as the stage scales that but not lengths in
+ * pixels.
  *
  * Each part is a region labelled by its own heading, so assistive technology
  * (and the tests) find "Agenda Item", "Speaking", "Topic", and "Up Next".
@@ -48,20 +48,20 @@
  */
 
 import type { AgendaItem, User } from '@tcq/shared';
-import { formatShortDuration, isAgendaItem, roundToMinutes, userDisplayName, userKey, userLabel } from '@tcq/shared';
+import { isAgendaItem, userDisplayName, userKey, userLabel } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
+import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
-import { useNow } from '../lib/secondClock.js';
 import { spacing } from '../lib/spacing.js';
 import { speakerTimerStart } from '../lib/speakerTimer.js';
-import { formatDeadline } from '../lib/timeFormat.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
+import { AgendaProgress } from './AgendaProgress.js';
+import { AgendaSwitch } from './AgendaSwitch.js';
 import { CountUpTimer } from './CountUpTimer.js';
 import { EomPill } from './EomPill.js';
 import { EomSupport } from './EomSupport.js';
 import { CHIP_CLASSES, EntryTypeChip } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
-import { PollPill } from './PollSummary.js';
 import { UserAvatar, UserBadge, UserName } from './UserBadge.js';
 
 /** The small uppercase label that heads each part of the card below the agenda strip. */
@@ -76,13 +76,11 @@ function nameOf(user: User | undefined): string {
 }
 
 interface NowCardProps {
-  /** Open the poll setup form, in which a participant requests a poll. */
-  onRequestPoll: () => void;
-  /** Show the running poll, which the viewer may have hidden. */
-  onShowPoll: () => void;
+  /** The agenda beside the queue, or `null` while it can't be opened. */
+  agendaBeside?: AgendaBesideState | null;
 }
 
-export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
+export function NowCard({ agendaBeside = null }: NowCardProps) {
   const { meeting, user } = useMeetingState();
   const isChair = useIsChair();
 
@@ -110,10 +108,6 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
   // agenda has one, the card says what has to happen first.
   const awaitingAgenda = !current.startedAt && !meeting.agenda.some(isAgendaItem);
 
-  // Participants can't start a poll, but they can propose one for a chair
-  // to approve.
-  const canRequestPoll = !isChair && user !== null && agendaItem !== undefined && !meeting.poll;
-
   return (
     <div
       data-now-card
@@ -121,63 +115,57 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
                  dark:border-stone-700 dark:bg-stone-900"
     >
       {/* --- Agenda strip --- */}
-      <section
-        aria-labelledby="agenda-item-heading"
-        className={`border-b border-stone-200 px-4 py-3 dark:border-stone-700 ${BAND_CLASSES}`}
-      >
-        <h2 id="agenda-item-heading" className="sr-only">
-          Agenda Item
-        </h2>
-        {agendaItem ? (
-          <>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <p className="min-w-0 font-semibold text-stone-800 max-sm:flex-1 max-sm:truncate dark:text-stone-100">
-                <span className="font-normal tabular-nums text-stone-500 dark:text-stone-400">
-                  <span className="sr-only">Item </span>
-                  {itemNumber}
-                </span>
-                <span aria-hidden="true" className="mx-1.5 font-normal text-stone-400 dark:text-stone-500">
-                  ·
-                </span>
-                <InlineMarkdown>{agendaItem.name}</InlineMarkdown>
-              </p>
-              {agendaItem.presenterIds.length > 0 && (
-                <div className="flex flex-wrap items-center gap-x-3 text-sm text-stone-600 max-sm:hidden dark:text-stone-300">
-                  {agendaItem.presenterIds.map((pid) => (
-                    <UserBadge key={pid} user={users[pid]} size={spacing(4.5)} />
-                  ))}
+      {!agendaBeside?.open && (
+        <section
+          aria-labelledby="agenda-item-heading"
+          className={`border-b border-stone-200 px-4 py-3 dark:border-stone-700 ${BAND_CLASSES} ${
+            // Links in the item's name stay above the switch.
+            agendaBeside
+              ? `relative flex items-center gap-3 transition-colors select-none hover:bg-teal-50
+                 dark:hover:bg-teal-950/40 [&_p_a]:relative [&_p_a]:z-10`
+              : ''
+          }`}
+        >
+          <h2 id="agenda-item-heading" className="sr-only">
+            Agenda Item
+          </h2>
+          {agendaBeside && <AgendaSwitch open={false} onToggle={agendaBeside.toggle} />}
+          <div className="min-w-0 flex-1">
+            {agendaItem ? (
+              <>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <p className="min-w-0 font-semibold text-stone-800 max-sm:flex-1 max-sm:truncate dark:text-stone-100">
+                    <span className="font-normal tabular-nums text-stone-500 dark:text-stone-400">
+                      <span className="sr-only">Item </span>
+                      {itemNumber}
+                    </span>
+                    <span aria-hidden="true" className="mx-1.5 font-normal text-stone-400 dark:text-stone-500">
+                      ·
+                    </span>
+                    <InlineMarkdown>{agendaItem.name}</InlineMarkdown>
+                  </p>
+                  {agendaItem.presenterIds.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-x-3 text-sm text-stone-600 max-sm:hidden dark:text-stone-300">
+                      {agendaItem.presenterIds.map((pid) => (
+                        <UserBadge key={pid} user={users[pid]} size={spacing(4.5)} />
+                      ))}
+                    </div>
+                  )}
                 </div>
-              )}
-              {canRequestPoll && (
-                <button
-                  type="button"
-                  onClick={onRequestPoll}
-                  className="presentation-hidden ml-auto inline-flex h-7 cursor-pointer items-center rounded border
-                             border-stone-300 bg-white px-2.5 text-xs text-stone-600 transition-colors hover:bg-stone-100
-                             dark:border-stone-600 dark:bg-stone-900 dark:text-stone-400 dark:hover:bg-stone-800"
-                >
-                  Request Poll
-                </button>
-              )}
-              <PollPill onShow={onShowPoll} className="ml-auto" />
-            </div>
-            {current.agendaItemStartTime && (
-              <AgendaProgress
-                since={current.agendaItemStartTime}
-                estimateMs={agendaItem.durationMs}
-                className="mt-2 text-sm"
-              />
-            )}
-          </>
-        ) : (
-          // Without a current item, `startedAt` tells a concluded meeting
-          // (the chair advanced past the last item) from one not yet started.
-          // Adding an agenda item to a concluded meeting starts it (server-side).
-          // A poll can outlast the agenda, so its pill has a place here too.
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {awaitingAgenda ? (
+                {current.agendaItemStartTime && (
+                  <AgendaProgress
+                    since={current.agendaItemStartTime}
+                    estimateMs={agendaItem.durationMs}
+                    className="mt-2 text-sm"
+                  />
+                )}
+              </>
+            ) : awaitingAgenda ? (
               <p className="font-semibold text-stone-800 dark:text-stone-100">No agenda yet</p>
             ) : (
+              // Without a current item, `startedAt` tells a concluded meeting
+              // (the chair advanced past the last item) from one not yet started.
+              // Adding an agenda item to a concluded meeting starts it (server-side).
               <p className="text-stone-500 dark:text-stone-400">
                 {current.startedAt ? (
                   <>Meeting concluded &mdash; add a new agenda item to continue.</>
@@ -186,10 +174,9 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
                 )}
               </p>
             )}
-            <PollPill onShow={onShowPoll} className="ml-auto" />
           </div>
-        )}
-      </section>
+        </section>
+      )}
 
       <div className="space-y-3 px-4 py-4">
         {/* --- What happens next, while there is no agenda to start --- */}
@@ -341,69 +328,6 @@ export function NowCard({ onRequestPoll, onShowPoll }: NowCardProps) {
             <span className="text-stone-500 dark:text-stone-400">Nobody in the queue</span>
           )}
         </section>
-      )}
-    </div>
-  );
-}
-
-interface AgendaProgressProps {
-  /** ISO timestamp when the item started. */
-  since: string;
-  /** The item's estimate in milliseconds; absent or zero when it has none. */
-  estimateMs?: number;
-  /** Additional CSS classes for the row, including its text size, which the row inherits otherwise. */
-  className?: string;
-}
-
-/**
- * The agenda strip's measure of the current item's time: the elapsed time
- * "of" the item's estimate, a bar filling towards the estimate, and when the
- * item is expected to end. Once the estimate is exceeded the bar is full
- * and red, the elapsed time is set in bold red, and the expected end is
- * dropped, since the elapsed time against the estimate already shows the
- * overrun. An item without an estimate shows only its elapsed time.
- *
- * On a phone the expected end is left out, for room. The bar is decorative:
- * the text beside it carries the same information.
- */
-export function AgendaProgress({ since, estimateMs, className = '' }: AgendaProgressProps) {
-  const now = useNow();
-  const startMs = new Date(since).getTime();
-  const elapsed = now - startMs;
-  const estimate = estimateMs != null && estimateMs > 0 ? estimateMs : undefined;
-  const isOver = estimate !== undefined && elapsed > estimate;
-
-  return (
-    <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-stone-500 dark:text-stone-400 ${className}`}>
-      <span className="whitespace-nowrap">
-        <CountUpTimer
-          since={since}
-          className={
-            isOver ? 'font-bold text-red-700 dark:text-red-400' : 'font-medium text-stone-700 dark:text-stone-200'
-          }
-        />{' '}
-        <span>{estimate !== undefined ? `of ${formatShortDuration(roundToMinutes(estimate))}` : 'elapsed'}</span>
-      </span>
-      {estimate !== undefined && (
-        <span
-          aria-hidden="true"
-          className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"
-        >
-          {/* Steps once a second, with no transition: animating the width
-              would lay the page out on every frame for as long as the item
-              runs, and at any realistic estimate a step is under a pixel. */}
-          <span
-            className={`block h-full rounded-full ${isOver ? 'bg-red-600 dark:bg-red-500' : 'bg-teal-600 dark:bg-teal-400'}`}
-            style={{ width: `${Math.min(100, Math.max(0, (elapsed / estimate) * 100))}%` }}
-          />
-        </span>
-      )}
-      {estimate !== undefined && !isOver && (
-        // The deadline's wall-clock time, with a day suffix when it falls on
-        // another day.
-        <span className="max-sm:hidden">
-          expected to end by {formatDeadline(new Date(startMs + estimate).toISOString(), now)}
-        </span>
       )}
     </div>
   );
