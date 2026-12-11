@@ -11,14 +11,16 @@ beforeEach(() => {
   mockFetch.mockReset();
 });
 
+const panelTree = (refreshTick: number) => (
+  <MemoryRouter>
+    <ToastProvider>
+      <AdminPanel refreshTick={refreshTick} />
+    </ToastProvider>
+  </MemoryRouter>
+);
+
 function renderPanel() {
-  return render(
-    <MemoryRouter>
-      <ToastProvider>
-        <AdminPanel refreshTick={0} />
-      </ToastProvider>
-    </MemoryRouter>,
-  );
+  return render(panelTree(0));
 }
 
 // Synthetic usernames for sample meetings: 12 for the first, 4 for the
@@ -303,6 +305,23 @@ describe('AdminPanel', () => {
       'no answer': () => mockFetch.mockRejectedValueOnce(new TypeError('Failed to fetch')),
       'an error': () => mockFetch.mockResolvedValueOnce({ ok: false, status: 500, json: () => Promise.reject() }),
     };
+
+    it.each(Object.entries(failures))('doesn’t claim that there are no meetings, given %s', async (_, fail) => {
+      fail();
+      const { rerender } = renderPanel();
+      expect(await screen.findByText(/couldn’t load the meetings/i)).toBeInTheDocument();
+      expect(screen.queryByText(/no active meetings/i)).not.toBeInTheDocument();
+
+      // The next refresh succeeds, and a later failure keeps what it brought.
+      mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(sampleMeetings) });
+      rerender(panelTree(1));
+      expect(await screen.findByRole('link', { name: 'bright-pine-lake' })).toBeInTheDocument();
+      fail();
+      rerender(panelTree(2));
+      await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(3));
+      expect(screen.getByRole('link', { name: 'bright-pine-lake' })).toBeInTheDocument();
+      expect(screen.queryByText(/couldn’t load the meetings/i)).not.toBeInTheDocument();
+    });
 
     it.each(Object.entries(failures))('says that a meeting was not deleted, given %s', async (_, fail) => {
       mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(sampleMeetings) });

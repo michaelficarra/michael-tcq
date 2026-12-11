@@ -57,6 +57,13 @@ describe('PremiumUsersPanel', () => {
     });
   });
 
+  it('doesn’t claim that there are no premium users when the list can’t be loaded', async () => {
+    mockFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    renderPanel();
+    expect(await screen.findByText(/couldn’t load the premium users/i)).toBeInTheDocument();
+    expect(screen.queryByText('No premium users yet.')).not.toBeInTheDocument();
+  });
+
   it('renders one pill per persisted username', async () => {
     mockListResponse(['alice', 'bob', 'charlie']);
     renderPanel();

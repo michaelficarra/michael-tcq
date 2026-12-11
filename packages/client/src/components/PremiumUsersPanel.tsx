@@ -63,12 +63,20 @@ export function PremiumUsersPanel({ refreshTick }: { refreshTick: number }) {
   // the badge.
   const [entries, setEntries] = useState<PremiumUser[]>([]);
   const [loading, setLoading] = useState(true);
+  // Whether the list has ever arrived. Until it has, an empty one means nothing.
+  const [loaded, setLoaded] = useState(false);
   // Monotonic generation counter for response ordering. Bumped on every
   // mutation (add / remove); GET responses that resolve with an older
   // generation than the latest mutation are discarded — they would
   // otherwise overwrite a freshly-applied canonical list with stale
   // data from a poll that was in flight before the mutation fired.
   const generationRef = useRef(0);
+
+  /** Show the canonical list that a response from the server brought. */
+  const showList = useCallback((body: PremiumUsersResponse) => {
+    setEntries(body.users);
+    setLoaded(true);
+  }, []);
 
   // GET the canonical list from the server. Called on mount and on
   // every shared refresh tick — same pattern as AdminPanel so any
@@ -84,7 +92,7 @@ export function PremiumUsersPanel({ refreshTick }: { refreshTick: number }) {
         // mutation's response is authoritative and has already updated
         // state.
         if (myGen !== generationRef.current) return;
-        setEntries(body.users);
+        showList(body);
       }
     } catch {
       // Silently swallow — same posture as AdminPanel. The next tick
@@ -93,7 +101,7 @@ export function PremiumUsersPanel({ refreshTick }: { refreshTick: number }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [showList]);
 
   useEffect(() => {
     // Intentional polled fetch — setState lands asynchronously after
@@ -125,7 +133,7 @@ export function PremiumUsersPanel({ refreshTick }: { refreshTick: number }) {
         // Replace with the canonical, resolved list — this lets server-side
         // canonicalisation (case, whitespace) and profile resolution take
         // effect immediately rather than waiting for the next poll.
-        setEntries(body.users);
+        showList(body);
       } else {
         // Roll back the optimistic add and surface the server message.
         setEntries(previous);
@@ -151,7 +159,7 @@ export function PremiumUsersPanel({ refreshTick }: { refreshTick: number }) {
         showToast({ message: typeof body.error === 'string' ? body.error : 'Failed to remove premium user' });
       } else {
         const body: PremiumUsersResponse & { ok: true } = await res.json();
-        setEntries(body.users);
+        showList(body);
       }
     } catch {
       setEntries(previous);
@@ -180,7 +188,9 @@ export function PremiumUsersPanel({ refreshTick }: { refreshTick: number }) {
         />
 
         {entries.length === 0 ? (
-          <p className="text-sm text-stone-600 dark:text-stone-300 italic">No premium users yet.</p>
+          <p className="text-sm text-stone-600 dark:text-stone-300 italic">
+            {loaded ? 'No premium users yet.' : 'Couldn’t load the premium users. Trying again every few seconds…'}
+          </p>
         ) : (
           // Scrollable wrapped pill list — works for a handful of pills
           // up to several hundred without virtualisation. If the list

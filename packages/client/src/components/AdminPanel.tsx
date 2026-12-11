@@ -25,6 +25,8 @@ export function AdminPanel({ refreshTick }: { refreshTick: number }) {
   const { showToast } = useToast();
   const [meetings, setMeetings] = useState<MeetingInfo[]>([]);
   const [loading, setLoading] = useState(true);
+  // Whether the list has ever arrived. Until it has, an empty one means nothing.
+  const [loaded, setLoaded] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
 
   // The contents linger through the close animation, but `deleteConfirm` is
@@ -40,9 +42,10 @@ export function AdminPanel({ refreshTick }: { refreshTick: number }) {
       const res = await fetch('/api/admin/meetings');
       if (res.ok) {
         setMeetings(await res.json());
+        setLoaded(true);
       }
     } catch {
-      // Silently fail
+      // Keep showing the last list that arrived, as the next refresh may succeed.
     } finally {
       setLoading(false);
     }
@@ -102,7 +105,9 @@ export function AdminPanel({ refreshTick }: { refreshTick: number }) {
       </h2>
 
       {meetings.length === 0 ? (
-        <p className="text-sm text-stone-600 dark:text-stone-300 italic">No active meetings.</p>
+        <p className="text-sm text-stone-600 dark:text-stone-300 italic">
+          {loaded ? 'No active meetings.' : 'Couldn’t load the meetings. Trying again every few seconds…'}
+        </p>
       ) : (
         <div className="bg-white dark:bg-stone-900 rounded-lg shadow-sm dark:shadow-stone-950/50 border border-stone-200 dark:border-stone-700 overflow-hidden">
           <table className="w-full text-sm">
