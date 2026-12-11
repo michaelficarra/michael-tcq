@@ -4,11 +4,10 @@
  * `SelectedUser` — `{ user }` for a picked account, `{ handle }` for free text.
  *
  * Two modes:
- *   - `mode="single"` — emits one `SelectedUser` on selection (clear on blur).
+ *   - `mode="single"` — emits one `SelectedUser` on selection.
  *     Used for the chair-add input and the dev user-switcher.
- *   - `mode="multi"` — chip/tag input. Each commit (Enter, comma, blur)
- *     turns the typed/picked value into a token; existing tokens are
- *     editable as a chip row.
+ *   - `mode="multi"` — chip/tag input. Each commit (Enter or comma) turns
+ *     the typed or picked value into a token, which can be removed.
  *
  * The dropdown is a *suggestion* layer, not a constraint: pressing Enter
  * or comma on a value that doesn't match any suggestion still commits the
@@ -30,15 +29,15 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
-  type FocusEvent,
+  type ChangeEvent,
   type KeyboardEvent,
+  type RefObject,
 } from 'react';
 import { normaliseGithubUsername, userKey, MAX_USER_HANDLE_LENGTH } from '@tcq/shared';
 import type { DirectorySuggestion, User, UserSelection } from '@tcq/shared';
-import { FALLBACK_AVATAR } from './UserBadge.js';
+import { UserAvatar } from './UserBadge.js';
 import { CircleXIcon } from './icons.js';
 
 /**
@@ -186,279 +185,218 @@ function selectionKey(sel: SelectedUser): string {
   return 'user' in sel ? `user:${userKey(sel.user)}` : `handle:${sel.handle.toLowerCase()}`;
 }
 
-// -- Single-select variant -----------------------------------------------
+// -- What both variants share --------------------------------------------
 
-function SingleCombobox(props: SingleProps) {
-  const {
-    meetingId,
-    placeholder,
-    inputClassName,
-    wrapperClassName,
-    ariaLabel,
-    autoFocus,
-    disabled,
-    initialValue = '',
-    onCommit,
-    onCancel,
-  } = props;
+interface SuggestionInputOptions {
+  meetingId: string | undefined;
+  /** Text to start with. No suggestions are fetched for it until the user edits it. */
+  initialText?: string;
+  /** The keys that commit the typed text, or the suggestion highlighted. */
+  commitKeys: readonly string[];
+  /** Leave these people out of the suggestions. */
+  isTaken?: (user: User) => boolean;
+  /** Called with each person committed. The text is then cleared. */
+  onCommit: (selection: SelectedUser) => void;
+  /** The element the suggestions line up beneath. */
+  anchorRef: RefObject<HTMLElement | null>;
+}
 
-  const [value, setValue] = useState(initialValue);
-  const [open, setOpen] = useState(false);
+/**
+ * The text input of a user selector and its list of suggestions: what is typed,
+ * the people it might mean, the keys that move among them, and committing one.
+ * Render `list` after the element that `anchorRef` holds, and spread
+ * `inputProps` onto the input.
+ */
+function useSuggestionInput({
+  meetingId,
+  initialText = '',
+  commitKeys,
+  isTaken,
+  onCommit,
+  anchorRef,
+}: SuggestionInputOptions) {
+  const [text, setText] = useState(initialText);
   // Pre-filled inputs (e.g. the dev user-switcher prefilled with the current
   // username) shouldn't fetch suggestions or open the dropdown until the
-  // user has actually edited the value. Flips to `true` on the first
-  // change event and stays there for the rest of this control's lifetime.
-  const [hasUserEdited, setHasUserEdited] = useState(false);
-  // -1 means "nothing highlighted" — Enter then commits the typed text
+  // user has actually edited the value.
+  const [edited, setEdited] = useState(false);
+  const [open, setOpen] = useState(false);
+  // -1 means "nothing highlighted": committing then takes the typed text
   // verbatim. The user has to press ArrowDown to bring focus into the
   // dropdown and start picking suggestions.
   const [highlighted, setHighlighted] = useState(-1);
   const suggestions = useSuggestions(meetingId);
-  /** Whether the suggestions are on screen: while open, and only if there are any to show. */
-  const showing = open && hasUserEdited && value.trim().length > 0 && suggestions.results.length > 0;
   const listboxId = useId();
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Anchor ref for the portaled dropdown — needs to be a regular RefObject
-  // so the SuggestionList effect can re-measure on scroll/resize.
-  const anchorRef = useRef<HTMLInputElement>(null);
-  // Callback ref: when autoFocus is set, also select the existing text so
-  // the user can immediately overwrite it (matches the dev-switcher UX
-  // before this control existed). Also forwards to anchorRef so the
-  // dropdown can position itself.
-  const inputRef = useCallback(
-    (node: HTMLInputElement | null) => {
-      anchorRef.current = node;
-      if (node && autoFocus && initialValue) {
-        node.select();
-      }
-    },
-    [autoFocus, initialValue],
-  );
 
-  // Schedule a fetch on every value change after the debounce window.
-  // Skipped entirely until the user has edited the input — pre-filled
-  // values (e.g. the dev switcher's current username) don't burn a
-  // request just because the control mounted.
+  // Schedule a fetch on every change after the debounce window.
+  const { fetchFor } = suggestions;
   useEffect(() => {
-    if (!hasUserEdited) return;
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      suggestions.fetchFor(value);
-    }, DEBOUNCE_MS);
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-    // suggestions.fetchFor is referentially stable per meetingId; including
-    // it would re-schedule on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, meetingId, hasUserEdited]);
+    if (!edited) return;
+    const timer = setTimeout(() => fetchFor(text), DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [text, edited, fetchFor]);
 
-  /** Commit a picked suggestion's full user. */
-  function commitUser(user: User) {
-    onCommit({ user });
-    setValue('');
+  const results = isTaken ? suggestions.results.filter(({ user }) => !isTaken(user)) : suggestions.results;
+  /** Whether the suggestions are on screen: while open, and only if there are any to show. */
+  const showing = open && edited && text.trim().length > 0 && results.length > 0;
+  const highlightedUser = showing ? results[highlighted]?.user : undefined;
+
+  function commit(selection: SelectedUser) {
+    onCommit(selection);
+    setText('');
     suggestions.reset();
+    setHighlighted(-1);
     setOpen(false);
   }
 
-  /** Commit free text as a bare handle (skips empty after normalisation). */
-  function commitText(raw: string) {
-    const cleaned = normaliseGithubUsername(raw);
-    if (!cleaned) return;
-    onCommit({ handle: cleaned });
-    setValue('');
-    suggestions.reset();
-    setOpen(false);
+  /** Commit the typed text as a bare handle (skips empty after normalisation). */
+  function commitText() {
+    const handle = normaliseGithubUsername(text);
+    if (handle) commit({ handle });
   }
 
+  /**
+   * Handles the keys that work the list. Closing the list is marked handled, so
+   * that it doesn't also cancel the form or dialog around the input; the next
+   * Escape does that.
+   */
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setOpen(true);
-      // -1 → first ArrowDown moves to index 0 ("first entry"). Subsequent
-      // presses advance and stop at the last entry.
-      setHighlighted((h) => Math.min(h + 1, suggestions.results.length - 1));
+      // The first press moves from -1 to the first suggestion, and later ones
+      // stop at the last.
+      setHighlighted((h) => Math.min(h + 1, results.length - 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      // Bottom-stop at -1 ("back to typed text"), so ArrowUp past the
-      // first suggestion releases focus from the dropdown without
-      // wrapping to the end.
+      // Stops at -1 ("back to typed text"), so ArrowUp past the first
+      // suggestion releases focus from the dropdown without wrapping.
       setHighlighted((h) => Math.max(h - 1, -1));
-    } else if (e.key === 'Enter') {
+    } else if (commitKeys.includes(e.key)) {
       e.preventDefault();
-      // Only commit a suggestion if the user has explicitly highlighted
-      // one (highlighted >= 0). Otherwise commit whatever they've typed —
-      // this is the free-text fallback for users without GitHub accounts.
-      if (showing && highlighted >= 0 && suggestions.results[highlighted]) {
-        commitUser(suggestions.results[highlighted].user);
-      } else {
-        commitText(value);
-      }
+      if (highlightedUser) commit({ user: highlightedUser });
+      else commitText();
     } else if (e.key === 'Escape') {
-      // Close the suggestion dropdown and bubble cancel to the parent in one
-      // press — matches the "Escape dismisses" pattern across the app. A
-      // press that closes the dropdown is marked handled, so it doesn't also
-      // close a dialog around the input.
       if (showing) e.preventDefault();
       setOpen(false);
-      onCancel?.();
     }
   }
 
-  function handleBlur(_e: FocusEvent<HTMLInputElement>) {
-    // Delay closing so a click on a dropdown item registers before the
-    // dropdown unmounts.
-    setTimeout(() => setOpen(false), 120);
-  }
+  return {
+    text,
+    inputProps: {
+      type: 'text',
+      value: text,
+      onChange: (e: ChangeEvent<HTMLInputElement>) => {
+        setText(e.target.value);
+        setEdited(true);
+        setOpen(true);
+        // Typing should never silently change which suggestion a commit takes.
+        setHighlighted(-1);
+      },
+      onFocus: () => setOpen(true),
+      // Dismisses the dropdown, and never commits: the typed text stays for the
+      // user to commit. The delay lets a mousedown on a suggestion register
+      // before the dropdown unmounts.
+      onBlur: () => setTimeout(() => setOpen(false), 120),
+      onKeyDown: handleKeyDown,
+      maxLength: MAX_USER_HANDLE_LENGTH,
+      role: 'combobox',
+      'aria-autocomplete': 'list',
+      'aria-controls': showing ? listboxId : undefined,
+      'aria-expanded': showing,
+      'aria-activedescendant': highlightedUser ? `${listboxId}-${highlighted}` : undefined,
+      autoComplete: 'off',
+    },
+    list: showing && (
+      <SuggestionList
+        id={listboxId}
+        results={results}
+        highlighted={highlighted}
+        onPick={({ user }) => commit({ user })}
+        onHover={setHighlighted}
+        anchorRef={anchorRef}
+      />
+    ),
+  } as const;
+}
+
+// -- Single-select variant -----------------------------------------------
+
+function SingleCombobox({
+  meetingId,
+  placeholder,
+  inputClassName,
+  wrapperClassName,
+  ariaLabel,
+  autoFocus,
+  disabled,
+  initialValue = '',
+  onCommit,
+  onCancel,
+}: SingleProps) {
+  const anchorRef = useRef<HTMLInputElement>(null);
+  const { inputProps, list } = useSuggestionInput({
+    meetingId,
+    initialText: initialValue,
+    commitKeys: ['Enter'],
+    onCommit,
+    anchorRef,
+  });
+
+  // When autoFocus is set, also select the existing text so the user can
+  // immediately overwrite it.
+  const inputRef = useCallback(
+    (node: HTMLInputElement | null) => {
+      anchorRef.current = node;
+      if (node && autoFocus && initialValue) node.select();
+    },
+    [autoFocus, initialValue],
+  );
 
   return (
     <div className={`relative inline-block ${wrapperClassName ?? ''}`}>
       <input
         ref={inputRef}
-        type="text"
-        value={value}
-        onChange={(e) => {
-          setValue(e.target.value);
-          setOpen(true);
-          // First user-driven edit unlocks suggestions; subsequent edits
-          // leave the flag set so re-clearing the field doesn't suppress
-          // them again.
-          setHasUserEdited(true);
-          // Reset to "nothing highlighted" — typing should never silently
-          // change which suggestion an Enter would commit.
-          setHighlighted(-1);
+        {...inputProps}
+        onKeyDown={(e) => {
+          inputProps.onKeyDown(e);
+          // Closes the suggestions and whatever the input belongs to in 1 press.
+          if (e.key === 'Escape') onCancel?.();
         }}
-        onFocus={() => setOpen(true)}
-        onBlur={handleBlur}
-        onKeyDown={handleKeyDown}
         placeholder={placeholder}
-        maxLength={MAX_USER_HANDLE_LENGTH}
         aria-label={ariaLabel}
-        aria-autocomplete="list"
-        aria-controls={showing ? listboxId : undefined}
-        aria-expanded={showing}
-        aria-activedescendant={
-          showing && highlighted >= 0 && suggestions.results[highlighted] ? `${listboxId}-${highlighted}` : undefined
-        }
-        role="combobox"
         autoFocus={autoFocus}
         disabled={disabled}
-        autoComplete="off"
         className={inputClassName}
       />
-      {showing && (
-        <SuggestionList
-          id={listboxId}
-          results={suggestions.results}
-          highlighted={highlighted}
-          onPick={(suggestion) => commitUser(suggestion.user)}
-          onHover={setHighlighted}
-          anchorRef={anchorRef}
-        />
-      )}
+      {list}
     </div>
   );
 }
 
 // -- Multi-select (chip) variant ----------------------------------------
 
-function MultiCombobox(props: MultiProps) {
-  const { meetingId, placeholder, ariaLabel, values, onChange, maxValues } = props;
+function MultiCombobox({ meetingId, placeholder, ariaLabel, values, onChange, maxValues }: MultiProps) {
   const full = maxValues !== undefined && values.length >= maxValues;
+  const taken = new Set(values.map(selectionKey));
 
-  const [draft, setDraft] = useState('');
-  const [open, setOpen] = useState(false);
-  // -1 means "nothing highlighted" — Enter or comma then commits the
-  // typed text verbatim. ArrowDown brings focus into the dropdown.
-  const [highlighted, setHighlighted] = useState(-1);
-  const suggestions = useSuggestions(meetingId);
-  const listboxId = useId();
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Anchor ref for the portaled dropdown — points at the chip wrapper so
-  // the dropdown lines up with the full chip row, not just the inner input.
+  // The chip wrapper, so the dropdown lines up with the full chip row, not
+  // just the inner input.
   const anchorRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      suggestions.fetchFor(draft);
-    }, DEBOUNCE_MS);
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft, meetingId]);
-
-  // Filter the dropdown so already-selected users don't reappear. A
-  // suggestion is "taken" if its account identity matches a committed
-  // `{user}` selection, or its handle matches a committed `{handle}`.
-  const filteredResults = useMemo(() => {
-    const taken = new Set(values.map(selectionKey));
-    return suggestions.results.filter((s) => !taken.has(`user:${userKey(s.user)}`));
-  }, [suggestions.results, values]);
-
-  /** Whether the suggestions are on screen: while open, and only if there are any to show. */
-  const showing = open && draft.trim().length > 0 && filteredResults.length > 0;
-
-  /** Append a selection unless an equal one is already present. */
-  function add(sel: SelectedUser) {
-    const key = selectionKey(sel);
-    if (full) return;
-    if (values.some((v) => selectionKey(v) === key)) {
-      // Already in the list — clear the draft but don't add a duplicate.
-      setDraft('');
-      return;
-    }
-    onChange([...values, sel]);
-    setDraft('');
-    suggestions.reset();
-    setHighlighted(-1);
-  }
-
-  /** Commit a picked suggestion's full user as a chip. */
-  function commitUser(user: User) {
-    add({ user });
-  }
-
-  /** Commit free-text draft as a bare-handle chip (skips empty). */
-  function commitText(raw: string) {
-    const cleaned = normaliseGithubUsername(raw);
-    if (!cleaned) return;
-    add({ handle: cleaned });
-  }
+  const { text, inputProps, list } = useSuggestionInput({
+    meetingId,
+    commitKeys: ['Enter', ','],
+    isTaken: (user) => taken.has(selectionKey({ user })),
+    // A duplicate clears the text too, but adds nothing.
+    onCommit: (selection) => {
+      if (!full && !taken.has(selectionKey(selection))) onChange([...values, selection]);
+    },
+    anchorRef,
+  });
 
   function removeAt(index: number) {
-    const next = values.slice();
-    next.splice(index, 1);
-    onChange(next);
-  }
-
-  function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setOpen(true);
-      setHighlighted((h) => Math.min(h + 1, filteredResults.length - 1));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setHighlighted((h) => Math.max(h - 1, -1));
-    } else if (e.key === 'Enter' || e.key === ',') {
-      e.preventDefault();
-      // Only commit a suggestion if explicitly highlighted. Otherwise
-      // commit the typed draft (free-text fallback).
-      if (showing && highlighted >= 0 && filteredResults[highlighted]) {
-        commitUser(filteredResults[highlighted].user);
-      } else {
-        commitText(draft);
-      }
-    } else if (e.key === 'Backspace' && draft === '' && values.length > 0) {
-      // Delete the last token when backspacing into an empty input.
-      removeAt(values.length - 1);
-    } else if (e.key === 'Escape' && showing) {
-      // Marked handled so that closing the dropdown doesn't also cancel the
-      // form or dialog around the input; the next Escape does that.
-      e.preventDefault();
-      setOpen(false);
-    }
+    onChange(values.filter((_, i) => i !== index));
   }
 
   return (
@@ -472,16 +410,12 @@ function MultiCombobox(props: MultiProps) {
                     px-2 py-1 dark:bg-stone-700 has-[input:focus-visible]:focus-ring`}
       >
         {values.map((v, i) => {
-          // Chip label and avatar source depend on the selection shape. A
-          // picked `{user}` carries its own avatar (with the generic
-          // silhouette as the empty/error fallback) and prefers the handle
-          // for display, falling back to the display name then accountId. A
-          // free-text `{handle}` has no avatar — it shows the silhouette and
-          // the raw handle text. We never synthesise a GitHub avatar URL
-          // here: avatars come only from the directory's `User.avatarUrl`.
-          const isUser = 'user' in v;
-          const label = isUser ? (v.user.handle ?? v.user.name ?? v.user.accountId) : v.handle;
-          const avatarUrl = isUser && v.user.avatarUrl ? v.user.avatarUrl : FALLBACK_AVATAR;
+          // A picked `{user}` prefers the handle for display, falling back to
+          // the display name then the account id. A free-text `{handle}` has no
+          // avatar, so it shows the silhouette: we never synthesise a GitHub
+          // avatar URL here, as avatars come only from the directory.
+          const user = 'user' in v ? v.user : undefined;
+          const label = 'user' in v ? (v.user.handle ?? v.user.name ?? v.user.accountId) : v.handle;
           return (
             <span
               key={`${selectionKey(v)}-${i}`}
@@ -491,18 +425,7 @@ function MultiCombobox(props: MultiProps) {
               // A lighter chip would take that contrast from all three.
               className="inline-flex items-center gap-1 bg-stone-200 dark:bg-stone-800 rounded-full pl-0.5 pr-1 py-0.5 text-xs text-stone-700 dark:text-stone-100 cursor-default select-none"
             >
-              <img
-                src={avatarUrl}
-                alt=""
-                width={16}
-                height={16}
-                style={{ width: 16, height: 16, minWidth: 16, minHeight: 16 }}
-                className="rounded-full shrink-0"
-                onError={(e) => {
-                  const img = e.target as HTMLImageElement;
-                  if (!img.src.startsWith('data:')) img.src = FALLBACK_AVATAR;
-                }}
-              />
+              <UserAvatar user={user} size={16} />
               <span>{label}</span>
               <button
                 type="button"
@@ -519,50 +442,21 @@ function MultiCombobox(props: MultiProps) {
           );
         })}
         <input
-          type="text"
-          value={draft}
-          onChange={(e) => {
-            if (full) return;
-            setDraft(e.target.value);
-            setOpen(true);
-            setHighlighted(-1);
+          {...inputProps}
+          onChange={full ? undefined : inputProps.onChange}
+          onKeyDown={(e) => {
+            // Delete the last token when backspacing into an empty input.
+            if (e.key === 'Backspace' && text === '' && values.length > 0) removeAt(values.length - 1);
+            else inputProps.onKeyDown(e);
           }}
-          onFocus={() => setOpen(true)}
-          onBlur={() => {
-            // On blur, just dismiss the dropdown — never auto-commit. The
-            // typed draft stays put for the user to commit explicitly with
-            // Enter, comma, or by clicking a suggestion. The delay lets a
-            // mousedown on a suggestion register before the dropdown
-            // unmounts.
-            setTimeout(() => setOpen(false), 120);
-          }}
-          onKeyDown={handleKeyDown}
           placeholder={full ? `At most ${maxValues}` : values.length === 0 ? placeholder : ''}
           title={full ? `At most ${maxValues} can be added` : undefined}
           readOnly={full}
-          maxLength={MAX_USER_HANDLE_LENGTH}
           aria-label={ariaLabel}
-          aria-autocomplete="list"
-          aria-controls={showing ? listboxId : undefined}
-          aria-expanded={showing}
-          aria-activedescendant={
-            showing && highlighted >= 0 && filteredResults[highlighted] ? `${listboxId}-${highlighted}` : undefined
-          }
-          role="combobox"
-          autoComplete="off"
           className="flex-1 min-w-[6rem] bg-transparent outline-none text-sm dark:text-stone-100"
         />
       </div>
-      {showing && (
-        <SuggestionList
-          id={listboxId}
-          results={filteredResults}
-          highlighted={highlighted}
-          onPick={(suggestion) => commitUser(suggestion.user)}
-          onHover={setHighlighted}
-          anchorRef={anchorRef}
-        />
-      )}
+      {list}
     </div>
   );
 }
@@ -837,14 +731,7 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
               isHighlighted ? 'bg-teal-100 dark:bg-teal-900/50' : ''
             }`}
           >
-            <img
-              src={user.avatarUrl || FALLBACK_AVATAR}
-              alt=""
-              width={20}
-              height={20}
-              style={{ width: 20, height: 20, minWidth: 20, minHeight: 20 }}
-              className="rounded-full shrink-0"
-            />
+            <UserAvatar user={user} size={20} />
             {user.handle ? (
               // Provider with a handle (GitHub): handle is the primary label,
               // display name follows when it differs.
