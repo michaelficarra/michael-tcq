@@ -23,6 +23,7 @@ import type {
   AgendaEntry,
   AgendaItem,
   CurrentContext,
+  LogEntry,
   MeetingQueueState,
   MeetingState,
   PollRequest,
@@ -195,8 +196,8 @@ export type SpeakerAdvancedDelta = DeltaEnvelope & {
  * Payload for `agenda:advanced`. Bundles every field the agenda-advance
  * handler mutates: a fresh `current`, a reset `queue`, and any
  * `agendaUpdates` (the outgoing item gets its exact realised `durationMs`
- * and its conclusion written back). `log:dirty` fires alongside this for
- * the accompanying log-entry appends.
+ * and its conclusion written back). `log:appended` goes alongside this with
+ * the accompanying log entries.
  */
 export type AgendaAdvancedDelta = DeltaEnvelope & {
   current: CurrentContext;
@@ -887,6 +888,17 @@ export interface MeetingPreview {
 
 // -- Event interfaces --
 
+/** Entries added to a meeting's log, in order. */
+export interface LogAppended {
+  /**
+   * The id of the entry they follow, or null if they are the first. A client
+   * whose own last entry is another has missed something, and fetches what it
+   * lacks from `GET /api/meetings/:id/log?since=<id>`.
+   */
+  afterId: string | null;
+  entries: LogEntry[];
+}
+
 /** Events the server sends to connected clients. */
 export interface ServerToClientEvents {
   /**
@@ -919,17 +931,11 @@ export interface ServerToClientEvents {
   'server:revision': (info: { revision: string | null }) => void;
 
   /**
-   * Notification that the meeting log has new entries. Carries the id
-   * of the latest entry so a client that has already fetched up to that
-   * id can short-circuit. Emitted to every socket in the meeting room
-   * each time `MeetingManager.appendLog` runs. The payload is tiny by
-   * design — clients fetch the actual entries via
-   * `GET /api/meetings/:id/log?since=<theirCursor>` so the realtime
-   * channel never carries log bodies. This event is *not* part of the
-   * versioned delta stream — it has its own cursor (the latest entry id)
-   * and is independent of `MeetingState` versioning.
+   * Sent to everyone in a meeting whenever something is added to its log.
+   * Not part of the versioned delta stream, as the log isn't part of
+   * `MeetingState`: `afterId` says where the entries belong instead.
    */
-  'log:dirty': (latestId: string) => void;
+  'log:appended': (appended: LogAppended) => void;
 
   // ---- Versioned state-mutation deltas ----
   // Each carries a per-meeting monotonic `version` (see

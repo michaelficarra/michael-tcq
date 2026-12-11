@@ -10,6 +10,7 @@ import type {
   AgendaEntry,
   AgendaItem,
   ClientToServerEvents,
+  LogEntry,
   MeetingState,
   MeetingTitleSetDelta,
   PollReactedDelta,
@@ -163,13 +164,13 @@ function waitForEvent<T>(socket: TypedClientSocket, event: string): Promise<T> {
  * the older `waitForEvent<MeetingState>(client, 'state')` pattern, which
  * assumed every mutation re-broadcast the full state.
  *
- * `log:dirty`, `activeConnections`, and `server:revision` are ignored —
+ * `log:appended`, `activeConnections`, and `server:revision` are ignored —
  * they are notifications, not state-change broadcasts, and a stray late
  * arrival (e.g. the `server:revision` event that immediately precedes
  * the initial `state` on join) could otherwise resolve a fresh
  * `waitForChange` before the new mutation has even reached the server.
  */
-const IGNORED_EVENTS_FOR_WAIT = new Set(['log:dirty', 'activeConnections', 'server:revision']);
+const IGNORED_EVENTS_FOR_WAIT = new Set(['log:appended', 'activeConnections', 'server:revision']);
 function waitForChange(socket: TypedClientSocket, mgr: MeetingManager, meetingId: string): Promise<MeetingState> {
   return new Promise<MeetingState>((resolve, reject) => {
     socket.onAny(function handler(event: string) {
@@ -445,6 +446,40 @@ describe('Socket.IO integration', () => {
     ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
     return meeting;
   }
+
+  it('sends everyone what each change adds to the log, so that nobody has to fetch it', async () => {
+    const meeting = ctx.meetingManager.create([TEST_USER]);
+    for (const name of ['First', 'Second']) ctx.meetingManager.addAgendaItem(meeting.id, name, [TEST_USER]);
+    const client = await joinMeeting(meeting.id);
+    const observer = await joinMeeting(
+      meeting.id,
+      githubUser({ id: 2, login: 'observer', name: '', organisation: '' }),
+    );
+    const received: LogEntry[] = [];
+    observer.on('log:appended', ({ afterId, entries }) => {
+      expect(afterId).toBe(received.at(-1)?.id ?? null);
+      received.push(...entries);
+    });
+    const advanceAgenda = () =>
+      client.emitWithAck('meeting:nextAgendaItem', { currentAgendaItemId: meeting.current.agendaItemId ?? null });
+    const turn = () => ({ currentSpeakerEntryId: meeting.current.speaker?.id ?? null });
+
+    await advanceAgenda();
+    ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'A topic', TEST_USER);
+    await client.emitWithAck('queue:next', turn());
+    await client.emitWithAck('queue:undoNext', turn());
+    const options = ['Yes', 'No'].map((label) => ({ emoji: '👍', label }));
+    await client.emitWithAck('poll:start', { options, multiSelect: false });
+    client.emit('poll:stop');
+    await advanceAgenda();
+    await advanceAgenda();
+    await client.emitWithAck('agenda:add', { name: 'One more thing', presenters: [] });
+
+    const log = ctx.meetingManager.getLog(meeting.id);
+    await vi.waitFor(() => expect(received).toHaveLength(log.length));
+    expect(received).toEqual(JSON.parse(JSON.stringify(log)));
+    expect(new Set(received.map((e) => e.type)).size).toBe(6);
+  });
 
   describe('opening a meeting whose log isn’t in memory', () => {
     /** Run `unloadIdleLogs` as if an hour had passed. */
@@ -2688,17 +2723,6 @@ describe('Socket.IO integration', () => {
 
       // Ahead of its own type, but behind the Point of Order raised since.
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toEqual([pointOfOrder.id, called.id, question.id]);
-    });
-
-    it('tells clients that the log has grown', async () => {
-      const meeting = startMeeting();
-      enqueue(meeting.id, 'reply');
-      const client = await joinMeeting(meeting.id);
-      await send(client, 'queue:next', meeting.id);
-
-      const dirty = waitForEvent<string>(client, 'log:dirty');
-      await send(client, 'queue:undoNext', meeting.id);
-      expect(await dirty).toBe(ctx.meetingManager.getLog(meeting.id).at(-1)!.id);
     });
 
     it('can still undo an advance after another press that changes nothing', async () => {

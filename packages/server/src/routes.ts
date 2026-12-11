@@ -32,7 +32,7 @@ import {
   getActiveConnectionCount,
   decorateMeetingForClient,
   emitFullState,
-  emitLogDirty,
+  emitLogAppended,
   broadcastPremiumChange,
 } from './socket.js';
 import { AgendaParseError, parseAgendaInWorker } from './agendaParser.js';
@@ -208,7 +208,7 @@ export function createMeetingRoutes(
     // A single full-state emit is cheaper than an `agenda:added` delta for
     // each entry.
     emitFullState(io, meetingManager, meetingId, appSettings);
-    emitLogDirty(io, meetingId, logged);
+    emitLogAppended(io, meetingManager, meetingId, logged);
     if (resumedWith) {
       meetingManager.syncOne(meetingId).catch((err) => {
         logError('meeting_sync_failed', { meetingId, trigger: 'import_resumed_meeting', error: serialiseError(err) });
@@ -406,16 +406,13 @@ export function createMeetingRoutes(
   });
 
   // --- Get a meeting's log ---
-  // The log is served separately from the realtime state to keep state
-  // broadcasts small. Clients fetch on Logs-tab open and re-fetch when
-  // they receive a `log:dirty` socket event.
-  // ETag/If-None-Match lets a client that already holds the current log
-  // skip the response body entirely (returns 304). The optional
-  // `?since=<entryId>` query returns only entries strictly after that
-  // cursor — the typical case for refetches triggered by `log:dirty`. If
-  // the log no longer has that entry, the answer is 410, and the client
-  // starts again without a cursor: given the whole log here, it would add
-  // it to the entries it has.
+  // The log is kept apart from the meeting's state, which is sent in full to
+  // everyone who joins, as it only grows. Clients fetch it here on opening
+  // the meeting, are sent whatever is added to it (`log:appended`), and
+  // fetch what they missed with `?since=<entryId>`, which returns only the
+  // entries after that one. If the log has no such entry, the answer is 410,
+  // and the client starts again without it: given the whole log here, it
+  // would add it to the entries it has.
   router.get('/meetings/:id/log', async (req, res) => {
     const meetingId = req.params.id;
     if (!meetingManager.has(meetingId) || meetingManager.isDeleted(meetingId)) {
@@ -432,24 +429,17 @@ export function createMeetingRoutes(
       return;
     }
 
-    // The ETag identifies the full log, whatever slice of it we return in
-    // the body. Entries are only ever added, so the latest one's id will do,
-    // or empty string if there are none.
+    // Lets a browser that has fetched this before, as when the page is
+    // reloaded, skip the body if the log hasn't grown. Entries are only ever
+    // added, so the latest one's id identifies the whole log.
     const etag = `"${meetingManager.getLog(meetingId).at(-1)?.id ?? ''}"`;
-
     res.set('ETag', etag);
     // The response is the same for every authenticated participant, but
     // access is auth-gated by the session middleware — `private` keeps
     // it out of shared caches (CDNs, corporate proxies) so the data
     // never reaches a party who hasn't been through auth. `must-revalidate`
-    // forces the browser to round-trip the ETag on every use, so a
-    // cached body can't outlive the next `log:dirty` push.
+    // forces the browser to round-trip the ETag on every use.
     res.set('Cache-Control', 'private, must-revalidate');
-
-    // If the client already has the latest cursor, short-circuit. This
-    // is the racy-second-fetch case: a `log:dirty` arrives, the client
-    // fetches, and a duplicate `log:dirty` lands before the response
-    // is processed. The second fetch finds nothing new and 304s.
     if (req.header('If-None-Match') === etag) {
       res.status(304).end();
       return;

@@ -79,6 +79,7 @@ export type {
   QueueAddedDelta,
   QueueEditedDelta,
   QueueSupportedDelta,
+  LogAppended,
   QueueRemovedDelta,
   QueueReorderedDelta,
   QueueClosedChangedDelta,

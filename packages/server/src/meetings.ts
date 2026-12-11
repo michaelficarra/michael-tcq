@@ -320,9 +320,9 @@ export class MeetingManager {
 
   /**
    * Per-meeting log entries in append order. Kept off `MeetingState` itself
-   * so they never ride on the realtime broadcast — clients fetch them via
-   * the dedicated `GET /api/meetings/:id/log` endpoint and are notified of
-   * new entries via the `log:dirty` socket event.
+   * so that the whole log isn't sent to everyone who joins — clients fetch
+   * it from `GET /api/meetings/:id/log`, and are then sent each addition
+   * (`log:appended`).
    *
    * Logs can be large, and most are of meetings that nobody has open, so a
    * log is here only while it is needed: from `loadLog` until it has been
@@ -615,8 +615,7 @@ export class MeetingManager {
   /**
    * Append a log entry to a meeting's log. Assigns a stable id, stores
    * the entry in memory, and starts persisting it to the store. Returns the
-   * stored entry (with its assigned id) so callers can pass it to a
-   * `log:dirty` socket emit.
+   * stored entry (with its assigned id), for callers to send to clients.
    *
    * The persisted write starts immediately rather than via the dirty
    * flag — log entries are independent appends, not part of the meeting

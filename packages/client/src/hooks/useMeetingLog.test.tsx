@@ -1,7 +1,7 @@
 /**
  * Tests for `useMeetingLog` — the hook that fetches a meeting's log over
- * REST and refetches it from a cursor whenever the server pushes
- * `log:dirty`.
+ * REST, adds the entries that the server then sends as they are logged, and
+ * fetches whatever it missed.
  *
  * `fetch` is stubbed so that each call's response, and separately each
  * response's body, stays pending until the test releases it. That lets a
@@ -12,7 +12,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { asUserKey, type LogEntry } from '@tcq/shared';
+import { asUserKey, type LogAppended, type LogEntry } from '@tcq/shared';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 import { createMockSocket } from '../test/mockSocket.js';
 import { useMeetingLog } from './useMeetingLog.js';
@@ -20,7 +20,6 @@ import { useMeetingLog } from './useMeetingLog.js';
 /** A single call to the stubbed `fetch`, awaiting its response. */
 interface FetchCall {
   url: URL;
-  headers: Record<string, string>;
   response: PromiseWithResolvers<Response>;
 }
 
@@ -29,26 +28,23 @@ function stubFetch(): FetchCall[] {
   const calls: FetchCall[] = [];
   vi.stubGlobal(
     'fetch',
-    vi.fn((url: string, init: RequestInit) => {
+    vi.fn((url: string) => {
       const response = Promise.withResolvers<Response>();
-      calls.push({ url: new URL(url), headers: init.headers as Record<string, string>, response });
+      calls.push({ url: new URL(url), response });
       return response.promise;
     }),
   );
   return calls;
 }
 
-/**
- * A 200 response carrying the server's ETag for `latestId`, whose body is
- * read only once `body` settles.
- */
-function logResponse(latestId: string, body: Promise<LogEntry[]>): Response {
-  return {
-    status: 200,
-    ok: true,
-    headers: new Headers({ ETag: `"${latestId}"` }),
-    json: () => body,
-  } as unknown as Response;
+/** A 200 response with the log entries that have `ids`. */
+function logResponse(...ids: string[]): Response {
+  return Response.json(ids.map(meetingStarted));
+}
+
+/** What the server sends when the entries with `ids` are logged after the one with `afterId`. */
+function appended(afterId: string | null, ...ids: string[]): LogAppended {
+  return { afterId, entries: ids.map(meetingStarted) };
 }
 
 function meetingStarted(id: string): LogEntry {
@@ -82,23 +78,44 @@ describe('useMeetingLog', () => {
     vi.useRealTimers();
   });
 
-  it('fetches only the entries after its cursor once it has some', async () => {
+  it('adds the entries that the server sends, without fetching', async () => {
     const calls = stubFetch();
     const { socket, deliver } = createMockSocket();
     const { result } = renderMeetingLog(socket);
-
-    calls[0].response.resolve(logResponse('log-1', Promise.resolve([meetingStarted('log-1')])));
+    calls[0].response.resolve(logResponse('log-1'));
     await settle();
 
-    act(() => deliver('log:dirty'));
-    expect(calls).toHaveLength(2);
+    act(() => deliver('log:appended', appended('log-1', 'log-2', 'log-3')));
+    act(() => deliver('log:appended', appended('log-3', 'log-4')));
+    expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1', 'log-2', 'log-3', 'log-4']);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('adds the first entries of an empty log', async () => {
+    const calls = stubFetch();
+    const { socket, deliver } = createMockSocket();
+    const { result } = renderMeetingLog(socket);
+    calls[0].response.resolve(logResponse());
+    await settle();
+    expect(result.current).toEqual({ entries: [], status: 'loaded' });
+
+    act(() => deliver('log:appended', appended(null, 'log-1')));
+    expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1']);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('fetches what it missed when the entries sent don’t follow on from those it has', async () => {
+    const calls = stubFetch();
+    const { socket, deliver } = createMockSocket();
+    const { result } = renderMeetingLog(socket);
+    calls[0].response.resolve(logResponse('log-1'));
+    await settle();
+
+    act(() => deliver('log:appended', appended('log-2', 'log-3')));
     expect(calls[1].url.searchParams.get('since')).toBe('log-1');
-    expect(calls[1].headers['If-None-Match']).toBe('"log-1"');
-
-    calls[1].response.resolve(logResponse('log-2', Promise.resolve([meetingStarted('log-2')])));
+    calls[1].response.resolve(logResponse('log-2', 'log-3'));
     await settle();
-
-    expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1', 'log-2']);
+    expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1', 'log-2', 'log-3']);
   });
 
   it('gets an entry added while a fetch was under way, and each entry once', async () => {
@@ -108,17 +125,15 @@ describe('useMeetingLog', () => {
 
     // The server answers the first fetch, then 2 entries are added one after
     // the other, and only then does the answer arrive, without them.
-    act(() => deliver('log:dirty'));
-    act(() => deliver('log:dirty'));
+    act(() => deliver('log:appended', appended('log-1', 'log-2')));
+    act(() => deliver('log:appended', appended('log-2', 'log-3')));
     expect(calls).toHaveLength(1);
-    calls[0].response.resolve(logResponse('log-1', Promise.resolve([meetingStarted('log-1')])));
+    calls[0].response.resolve(logResponse('log-1'));
     await settle();
 
     expect(calls).toHaveLength(2);
     expect(calls[1].url.searchParams.get('since')).toBe('log-1');
-    calls[1].response.resolve(
-      logResponse('log-3', Promise.resolve([meetingStarted('log-2'), meetingStarted('log-3')])),
-    );
+    calls[1].response.resolve(logResponse('log-2', 'log-3'));
     await settle();
 
     expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1', 'log-2', 'log-3']);
@@ -130,10 +145,10 @@ describe('useMeetingLog', () => {
     const { socket, deliver } = createMockSocket();
     const { result } = renderMeetingLog(socket);
 
-    act(() => deliver('log:dirty'));
+    act(() => deliver('log:appended', appended(null, 'log-1')));
     calls[0].response.reject(new TypeError('Failed to fetch'));
     await settle();
-    calls[1].response.resolve(logResponse('log-1', Promise.resolve([meetingStarted('log-1')])));
+    calls[1].response.resolve(logResponse('log-1'));
     await settle();
 
     expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1']);
@@ -161,7 +176,7 @@ describe('useMeetingLog', () => {
           expect(calls).toHaveLength(attempt + 1);
         }
 
-        calls.at(-1)!.response.resolve(logResponse('log-1', Promise.resolve([meetingStarted('log-1')])));
+        calls.at(-1)!.response.resolve(logResponse('log-1'));
         await act(() => vi.advanceTimersByTimeAsync(0));
         expect(result.current.status).toBe('loaded');
         expect(result.current.entries).toHaveLength(1);
@@ -199,16 +214,16 @@ describe('useMeetingLog', () => {
     const calls = stubFetch();
     const { socket, deliver } = createMockSocket();
     const { result } = renderMeetingLog(socket);
-    calls[0].response.resolve(logResponse('log-1', Promise.resolve([meetingStarted('log-1')])));
+    calls[0].response.resolve(logResponse('log-1'));
     await act(() => vi.advanceTimersByTimeAsync(0));
 
-    act(() => deliver('log:dirty'));
+    act(() => deliver('connect'));
     calls[1].response.reject(new TypeError('Failed to fetch'));
     await act(() => vi.advanceTimersByTimeAsync(30_000));
     expect(result.current).toMatchObject({ status: 'loaded', entries: [{ id: 'log-1' }] });
 
     expect(calls[2].url.searchParams.get('since')).toBe('log-1');
-    calls[2].response.resolve(logResponse('log-2', Promise.resolve([meetingStarted('log-2')])));
+    calls[2].response.resolve(logResponse('log-2'));
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1', 'log-2']);
   });
@@ -217,21 +232,35 @@ describe('useMeetingLog', () => {
     const calls = stubFetch();
     const { socket, deliver } = createMockSocket();
     const { result } = renderMeetingLog(socket);
-    calls[0].response.resolve(logResponse('log-1', Promise.resolve([meetingStarted('log-1')])));
+    calls[0].response.resolve(logResponse('log-1'));
     await settle();
 
     act(() => deliver('connect'));
     expect(calls[1].url.searchParams.get('since')).toBe('log-1');
-    calls[1].response.resolve(logResponse('log-2', Promise.resolve([meetingStarted('log-2')])));
+    calls[1].response.resolve(logResponse('log-2'));
     await settle();
     expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1', 'log-2']);
+  });
+
+  it('keeps the same list when nothing was missed, so that the log isn’t rendered again', async () => {
+    const calls = stubFetch();
+    const { socket, deliver } = createMockSocket();
+    const { result } = renderMeetingLog(socket);
+    calls[0].response.resolve(logResponse('log-1'));
+    await settle();
+    const { entries } = result.current;
+
+    act(() => deliver('connect'));
+    calls[1].response.resolve(logResponse());
+    await settle();
+    expect(result.current.entries).toBe(entries);
   });
 
   it('replaces its entries with the whole log when the server has lost the last one it has', async () => {
     const calls = stubFetch();
     const { socket, deliver } = createMockSocket();
     const { result } = renderMeetingLog(socket);
-    calls[0].response.resolve(logResponse('lost', Promise.resolve([meetingStarted('log-1'), meetingStarted('lost')])));
+    calls[0].response.resolve(logResponse('log-1', 'lost'));
     await settle();
 
     // As when the server restarts before it has saved an entry.
@@ -241,18 +270,15 @@ describe('useMeetingLog', () => {
     await settle();
 
     expect(calls[2].url.searchParams.has('since')).toBe(false);
-    expect(calls[2].headers).not.toHaveProperty('If-None-Match');
     // What's on screen stays until the new log arrives.
     expect(result.current.entries).toHaveLength(2);
-    calls[2].response.resolve(
-      logResponse('log-3', Promise.resolve([meetingStarted('log-1'), meetingStarted('log-3')])),
-    );
+    calls[2].response.resolve(logResponse('log-1', 'log-3'));
     await settle();
     expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1', 'log-3']);
 
-    // Later entries are fetched from the new cursor as usual.
-    act(() => deliver('log:dirty'));
-    expect(calls[3].url.searchParams.get('since')).toBe('log-3');
+    // Later entries follow on from the new one as usual.
+    act(() => deliver('log:appended', appended('log-3', 'log-4')));
+    expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1', 'log-3', 'log-4']);
   });
 
   it('discards a fetch for the previous meeting that completes after a switch', async () => {
@@ -269,9 +295,9 @@ describe('useMeetingLog', () => {
     ]);
     expect(calls.map((call) => call.url.searchParams.get('since'))).toEqual([null, null]);
 
-    calls[0].response.resolve(logResponse('meeting-1-log-1', Promise.resolve([meetingStarted('meeting-1-log-1')])));
+    calls[0].response.resolve(logResponse('meeting-1-log-1'));
     await settle();
-    calls[1].response.resolve(logResponse('meeting-2-log-1', Promise.resolve([meetingStarted('meeting-2-log-1')])));
+    calls[1].response.resolve(logResponse('meeting-2-log-1'));
     await settle();
 
     expect(result.current.entries.map((entry) => entry.id)).toEqual(['meeting-2-log-1']);

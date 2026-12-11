@@ -1,31 +1,21 @@
 /**
- * Fetches and live-updates a meeting's log via the REST endpoint
- * `GET /api/meetings/:id/log`, refreshing in response to `log:dirty`
- * Socket.IO events. The log is intentionally *not* on `MeetingState` — keeping it off the realtime channel is the whole point
- * of the decoupled-log architecture, since the log dominates broadcast
- * size for long meetings.
+ * A meeting's log, fetched from `GET /api/meetings/:id/log` and kept up to
+ * date. The log isn't part of `MeetingState`, which the server sends in full
+ * to everyone who joins or resyncs, as it would come to dwarf the rest.
  *
- * Triggers for a fetch:
- *   1. Initial mount (full fetch with no cursor).
- *   2. Receipt of a `log:dirty` event while mounted (incremental fetch
- *      using the cursor + ETag the client already has).
- *   3. Socket reconnect, in case a `log:dirty` was sent during the
- *      disconnect window.
- *   4. `document.visibilitychange` becoming visible — defensive fetch
- *      covering any `log:dirty` lost to background-tab throttling.
- *   5. A while after a fetch that failed, until one succeeds. Nothing else
- *      may trigger one: the log of a concluded meeting no longer changes.
- *
- * The cursor (`?since=<lastEntryId>`) keeps the response body limited
- * to new entries only. The server answers 410 if it has no such entry, as
- * when it restarted before saving it, and the whole log is then fetched
- * again. The `If-None-Match` header lets the server short-circuit to a 304 when
- * nothing has changed (the racy "two `log:dirty` events for one append"
- * case).
+ * The server sends each addition to the log as it is made (`log:appended`),
+ * saying which entry it follows. The log is fetched, in whole or from the
+ * last entry held, only:
+ *   1. when the hook mounts;
+ *   2. when an addition follows an entry that isn't the last one held;
+ *   3. when the socket reconnects, or the page becomes visible, as additions
+ *      may have been missed while it was disconnected or throttled; and
+ *   4. a while after a fetch that failed, until one succeeds, as nothing else
+ *      may prompt one: the log of a concluded meeting no longer changes.
  */
 
 import { useEffect, useRef, useState } from 'react';
-import type { LogEntry } from '@tcq/shared';
+import type { LogAppended, LogEntry } from '@tcq/shared';
 import { useSocket } from '../contexts/SocketContext.js';
 import { retryDelay } from '../lib/retryDelay.js';
 
@@ -44,12 +34,13 @@ export interface UseMeetingLogResult {
 /**
  * Start following a meeting's log, passing each batch of entries to `onEntries`
  * as it arrives, along with whether it is the whole log or only what comes after
- * the last batch. Returns a function that fetches whatever has been added since.
- * A fetch that fails is reported to `onFailure`, and tried again later.
+ * the last batch. Returns `refresh`, which fetches whatever has been added since,
+ * and `receive`, which takes what the server sends as it is added. A fetch that
+ * fails is reported to `onFailure`, and tried again later.
  *
  * Fetches run one at a time, as each asks for what comes after the last. An
- * answer may be out of date by the time it arrives, so a call made during a
- * fetch isn't ignored, but makes 1 more fetch follow it.
+ * answer may be out of date by the time it arrives, so either call made during
+ * a fetch isn't ignored, but makes 1 more fetch follow it.
  */
 function followLog(
   meetingId: string,
@@ -57,30 +48,25 @@ function followLog(
   onEntries: (entries: LogEntry[], isWholeLog: boolean) => void,
   onFailure: () => void,
 ) {
-  // The ID of the last entry received, and the ETag of the answer it came in.
-  let cursor: string | null = null;
-  let etag: string | null = null;
+  // The ID of the last entry received, null if the log was empty, or undefined
+  // if it has yet to be fetched.
+  let cursor: string | null | undefined;
 
   /** Fetch whatever comes after the last entry received. Throws if it can't. */
   async function fetchNewEntries(): Promise<void> {
     const url = new URL(`/api/meetings/${meetingId}/log`, window.location.origin);
-    if (cursor !== null) url.searchParams.set('since', cursor);
-    const headers: Record<string, string> = etag === null ? {} : { 'If-None-Match': etag };
-    const res = await fetch(url.toString(), { headers, credentials: 'same-origin', signal });
+    if (cursor) url.searchParams.set('since', cursor);
+    const res = await fetch(url.toString(), { credentials: 'same-origin', signal });
     // The server has lost the entry to carry on from, so start again.
-    if (res.status === 410 && cursor !== null) {
-      cursor = null;
-      etag = null;
+    if (res.status === 410 && cursor) {
+      cursor = undefined;
       return fetchNewEntries();
     }
-    // Nothing is new.
-    if (res.status === 304) return;
     if (!res.ok) throw new Error(`Fetching the log failed with status ${res.status}`);
     const entries = (await res.json()) as LogEntry[];
     if (signal.aborted) return;
-    onEntries(entries, cursor === null);
-    cursor = entries.at(-1)?.id ?? cursor;
-    etag = res.headers.get('ETag') ?? etag;
+    if (entries.length > 0 || !cursor) onEntries(entries, !cursor);
+    cursor = entries.at(-1)?.id ?? cursor ?? null;
   }
 
   let fetching = false;
@@ -90,7 +76,7 @@ function followLog(
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   signal.addEventListener('abort', () => clearTimeout(retryTimer));
 
-  return async function refresh(): Promise<void> {
+  async function refresh(): Promise<void> {
     stale = true;
     if (fetching) return;
     clearTimeout(retryTimer);
@@ -108,16 +94,25 @@ function followLog(
       }
     }
     fetching = false;
-  };
+  }
+
+  /** Add the entries that the server has just logged, if they follow on from those received. */
+  function receive({ afterId, entries }: LogAppended): void {
+    if (fetching || afterId !== cursor) return void refresh();
+    cursor = entries.at(-1)?.id ?? cursor;
+    onEntries(entries, false);
+  }
+
+  return { refresh: () => void refresh(), receive };
 }
 
 export function useMeetingLog(meetingId: string | undefined): UseMeetingLogResult {
   const socket = useSocket();
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [status, setStatus] = useState<LogStatus>('loading');
-  // Fetches what has been added to the log being followed. A ref, so that the
-  // listeners below needn't be replaced along with it.
-  const refreshRef = useRef(() => {});
+  // The log being followed. A ref, so that the listeners below needn't be
+  // replaced along with it.
+  const followedRef = useRef<ReturnType<typeof followLog>>(undefined);
 
   // Follow the log from the start on mount, and again whenever the meeting
   // changes. Resetting local state synchronously inside the effect is the
@@ -130,7 +125,7 @@ export function useMeetingLog(meetingId: string | undefined): UseMeetingLogResul
     setStatus('loading');
 
     const controller = new AbortController();
-    const refresh = followLog(
+    const followed = followLog(
       meetingId,
       controller.signal,
       (received, isWholeLog) => {
@@ -140,20 +135,21 @@ export function useMeetingLog(meetingId: string | undefined): UseMeetingLogResul
       // Once loaded, what's on screen stays, and is only a little behind.
       () => setStatus((prev) => (prev === 'loaded' ? prev : 'failed')),
     );
-    refreshRef.current = () => void refresh();
-    void refresh();
+    followedRef.current = followed;
+    followed.refresh();
     return () => controller.abort();
   }, [meetingId]);
 
-  // Refresh when the server says that the log has grown, and, defensively, when
-  // the socket reconnects, as it may have said so while we were disconnected.
+  // Take what the server adds to the log, and fetch what it may have added while
+  // the socket was disconnected.
   useEffect(() => {
     if (!socket) return;
-    const refresh = () => refreshRef.current();
-    socket.on('log:dirty', refresh);
+    const receive = (appended: LogAppended) => followedRef.current?.receive(appended);
+    const refresh = () => followedRef.current?.refresh();
+    socket.on('log:appended', receive);
     socket.on('connect', refresh);
     return () => {
-      socket.off('log:dirty', refresh);
+      socket.off('log:appended', receive);
       socket.off('connect', refresh);
     };
   }, [socket]);
@@ -163,7 +159,7 @@ export function useMeetingLog(meetingId: string | undefined): UseMeetingLogResul
   // handlers, so a single visibility-driven fetch guarantees catch-up.
   useEffect(() => {
     const handler = () => {
-      if (!document.hidden) refreshRef.current();
+      if (!document.hidden) followedRef.current?.refresh();
     };
     document.addEventListener('visibilitychange', handler);
     return () => document.removeEventListener('visibilitychange', handler);

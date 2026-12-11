@@ -187,18 +187,18 @@ function parsePayload<T>(schema: ZodType<T>, payload: unknown, refuse: (message:
 // `UserSelection[]` from the wire.
 
 /**
- * Tell everyone in a meeting that its log has grown by `logged`. The event
- * carries only the latest entry's id, and clients fetch what they lack from
- * `GET /api/meetings/:id/log?since=<theirCursor>`. Nothing is sent if nothing
- * was logged, as when the log is full.
+ * Send everyone in a meeting the entries just added to the end of its log.
+ * Nothing is sent if there are none, as when the log is full.
  */
-export function emitLogDirty(
+export function emitLogAppended(
   io: Server<ClientToServerEvents, ServerToClientEvents>,
+  meetingManager: MeetingManager,
   meetingId: string,
-  logged: readonly LogEntry[],
+  entries: LogEntry[],
 ): void {
-  const latest = logged.at(-1);
-  if (latest) io.to(meetingId).emit('log:dirty', latest.id);
+  if (entries.length === 0) return;
+  const afterId = meetingManager.getLog(meetingId).at(-entries.length - 1)?.id ?? null;
+  io.to(meetingId).emit('log:appended', { afterId, entries });
 }
 
 /**
@@ -950,7 +950,7 @@ export function registerSocketHandlers(
         users: usersRecordFor([...presenters, ...resumedBy], appSettings),
       });
       if (resumed) {
-        emitLogDirty(io, meetingId, logged);
+        emitLogAppended(io, meetingManager, meetingId, logged);
         // Auto-activation is a high-value event (it transitions the
         // meeting from past-final back into in-progress) — persist
         // immediately like the advance handler.
@@ -1620,7 +1620,7 @@ export function registerSocketHandlers(
       ensureUser(meeting, user);
       const { speaker, logged } = meetingManager.nextSpeaker(meetingId, actorId);
       emitSpeakerChange(io, meetingManager, appSettings, meeting, actorId, 'speaker_advanced');
-      emitLogDirty(io, meetingId, logged);
+      emitLogAppended(io, meetingManager, meetingId, logged);
       respond({ ok: true, turnId: speaker?.id ?? null });
     });
 
@@ -1644,7 +1644,7 @@ export function registerSocketHandlers(
       }
 
       emitSpeakerChange(io, meetingManager, appSettings, meeting, ensureUser(meeting, user), 'speaker_advance_undone');
-      emitLogDirty(io, meeting.id, result.logged);
+      emitLogAppended(io, meetingManager, meeting.id, result.logged);
       accept();
     });
 
@@ -1691,7 +1691,7 @@ export function registerSocketHandlers(
 
       const logged = meetingManager.stopPoll(meetingId, ensureUser(meeting, user));
       emitDelta(io, meetingManager, meetingId, 'poll:stopped', {});
-      emitLogDirty(io, meetingId, logged);
+      emitLogAppended(io, meetingManager, meetingId, logged);
     });
 
     // --- poll:react ---
@@ -1895,7 +1895,7 @@ export function registerSocketHandlers(
         // have just refreshed, so that client caches pick it up.
         users: usersRecordFor([meeting.users[chairId]], appSettings),
       });
-      emitLogDirty(io, meetingId, logged);
+      emitLogAppended(io, meetingManager, meetingId, logged);
 
       // Persist immediately — agenda advancement is a high-value event
       meetingManager.syncOne(meetingId).catch((err) => {
