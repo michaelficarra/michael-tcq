@@ -35,6 +35,7 @@ Each test file corresponds to a section of the PRD:
 | `notifications.spec.ts`             | Notifications                                                                                                                                        |
 | `presentation-mode.spec.ts`         | Presentation Mode                                                                                                                                    |
 | `phone-layout.spec.ts`              | Navigation, Queue (Entering the Queue, Chair Dock, Current Agenda Item), Agenda (Agenda Management, Agenda Display, Sessions), and Toasts, on phones |
+| `contrast.spec.ts`                  | Accessibility (contrast), in both themes                                                                                                             |
 | `form-validation.spec.ts`           | Accessibility (inline validation)                                                                                                                    |
 | `multi-context.spec.ts`             | Real-Time Updates and Toasts, across 2 browser contexts                                                                                              |
 | `version-update.spec.ts`            | Real-Time Updates (new-version banner)                                                                                                               |
