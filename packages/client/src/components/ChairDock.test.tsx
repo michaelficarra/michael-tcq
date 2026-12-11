@@ -7,7 +7,7 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, within } from '@testing-library/react';
-import type { MeetingState, QueueEntry, User } from '@tcq/shared';
+import type { CurrentSpeaker, MeetingState, QueueEntry, User } from '@tcq/shared';
 import { asUserKey } from '@tcq/shared';
 import { ChairDock } from './ChairDock.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
@@ -37,6 +37,18 @@ function bobsEntry(id: string): QueueEntry {
   return { id, type: 'topic', topic: `Topic ${id}`, userId: asUserKey('github:bob') };
 }
 
+/** A turn of `userId`'s, begun by the agenda for a presenter or by calling them from the queue. */
+function turnOf(userId: string, source: CurrentSpeaker['source']): CurrentSpeaker {
+  return {
+    id: `turn-${userId}`,
+    userId: asUserKey(userId),
+    type: 'topic',
+    topic: 'A point',
+    source,
+    startTime: '2026-01-01T00:00:00.000Z',
+  };
+}
+
 /** A meeting under way, with `entries` queued. */
 function meetingWith(entries: QueueEntry[] = [], overrides: Partial<MeetingState> = {}): MeetingState {
   return makeMeeting(
@@ -58,7 +70,7 @@ function meetingWith(entries: QueueEntry[] = [], overrides: Partial<MeetingState
 }
 
 interface DockOptions {
-  advance?: { label: string; primary: boolean; onClick: () => void } | null;
+  advance?: { label: string; primary: boolean; onClick: () => void; disabled?: boolean } | null;
   onCreatePoll?: (() => void) | null;
   onNextSpeaker?: () => void;
   onOpenRestore?: () => void;
@@ -160,11 +172,66 @@ describe('ChairDock — compact', () => {
     expect(onNextSpeaker).toHaveBeenCalledTimes(1);
   });
 
-  it('says why Next Speaker has nothing to do', () => {
-    renderDock(meetingWith());
+  it.each([
+    ['nobody is speaking', RUNNING_CURRENT],
+    ['the presenter’s own turn is under way', { ...RUNNING_CURRENT, speaker: turnOf('github:alice', 'agenda') }],
+  ])('says why Next Speaker has nothing to do while nobody is queued and %s', (_floor, current) => {
+    renderDock(meetingWith([], { current }));
     const nextSpeaker = within(dock()).getByRole('button', { name: 'Next Speaker' });
     expect(nextSpeaker).toBeDisabled();
     expect(nextSpeaker).toHaveAccessibleDescription('The queue is empty');
+  });
+
+  it.each([
+    ['the presenter', ['github:alice'], 'Back to Alice'],
+    ['the presenters', ['github:alice', 'github:bob'], 'Back to Alice, Bob'],
+  ])(
+    'hands the floor back to %s once nobody is queued after someone called from it',
+    (_whom, presenterIds, description) => {
+      const { onNextSpeaker } = renderDock(
+        meetingWith([], {
+          current: { ...RUNNING_CURRENT, speaker: turnOf('github:bob', 'queue') },
+          agenda: [{ kind: 'item', id: 'item-1', name: 'First', presenterIds: presenterIds.map(asUserKey) }],
+        }),
+      );
+      const nextSpeaker = within(dock()).getByRole('button', { name: 'Next Speaker' });
+      expect(nextSpeaker).toHaveAccessibleDescription(description);
+      fireEvent.click(nextSpeaker);
+      expect(onNextSpeaker).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    ['the item has no presenters', RUNNING_CURRENT, []],
+    // Before the meeting starts, a Point of Order can still be called.
+    ['no item is current', { topicSpeakers: [] }, ['github:alice']],
+  ] as const)(
+    'says the queue is empty, still ending the turn of someone called from it, when %s',
+    (_when, current, presenterIds) => {
+      const { onNextSpeaker } = renderDock(
+        meetingWith([], {
+          current: { ...current, speaker: turnOf('github:bob', 'queue') },
+          agenda: [{ kind: 'item', id: 'item-1', name: 'First', presenterIds: presenterIds.map(asUserKey) }],
+        }),
+      );
+      const nextSpeaker = within(dock()).getByRole('button', { name: 'Next Speaker' });
+      expect(nextSpeaker).toHaveAccessibleDescription('The queue is empty');
+      fireEvent.click(nextSpeaker);
+      expect(onNextSpeaker).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('asks for the hand-back arrow to be drawn as text, not as an emoji', () => {
+    renderDock(
+      meetingWith([], {
+        current: { ...RUNNING_CURRENT, speaker: turnOf('github:bob', 'queue') },
+        agenda: [{ kind: 'item', id: 'item-1', name: 'First', presenterIds: [asUserKey('github:alice')] }],
+      }),
+    );
+    const nextSpeaker = within(dock()).getByRole('button', { name: 'Next Speaker' });
+    // U+FE0E, the text presentation selector. Without it, macOS draws ↩ in
+    // its emoji font, unlike the → beside a name.
+    expect(nextSpeaker).toHaveTextContent('↩\uFE0E Back to Alice');
   });
 
   it('keeps the s shortcut, without showing its key', () => {
@@ -210,6 +277,28 @@ describe('ChairDock — compact', () => {
     const nextSpeaker = within(menu).getByRole('menuitem', { name: 'Next Speaker' });
     expect(nextSpeaker).toBeDisabled();
     expect(nextSpeaker).toHaveAttribute('title', 'The queue is empty');
+  });
+
+  it('holds the agenda step’s button in the full dock while it is disabled', () => {
+    const onClick = vi.fn();
+    renderDock(meetingWith([bobsEntry('q1')]), {
+      advance: { label: 'Next Agenda Item', primary: false, onClick, disabled: true },
+      compact: false,
+    });
+    const step = within(dock()).getByRole('button', { name: 'Next Agenda Item' });
+    expect(step).toBeDisabled();
+    fireEvent.click(step);
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it('says why the agenda step in the menu is disabled', () => {
+    const onClick = vi.fn();
+    renderDock(meetingWith([bobsEntry('q1')]), {
+      advance: { label: 'Next Agenda Item', primary: false, onClick, disabled: true },
+    });
+    const step = within(openChairActions()).getByRole('menuitem', { name: 'Next Agenda Item' });
+    expect(step).toBeDisabled();
+    expect(step).toHaveAttribute('title', 'The queue just changed');
   });
 
   it('shows "Closed" on the button while the queue is closed, and reopens it from the menu', () => {

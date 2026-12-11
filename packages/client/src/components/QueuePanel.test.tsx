@@ -2462,10 +2462,10 @@ describe('QueuePanel chair dock', () => {
     expect(nextSpeaker()).toHaveAccessibleDescription('Up next: Bob');
   });
 
-  it('says Next Speaker ends the current turn when nobody is queued', () => {
+  it('says Next Speaker hands the floor back to the presenter when nobody is queued', () => {
     renderQueue(chairMeeting({ current: { ...running, speaker: speakerOf(bobsEntry('s1')) } }), chairUser);
     expect(nextSpeaker()).toBeEnabled();
-    expect(nextSpeaker()).toHaveAccessibleDescription('Ends the current turn');
+    expect(nextSpeaker()).toHaveAccessibleDescription('Back to Alice');
   });
 
   it('disables Next Speaker while nobody is speaking or queued', () => {

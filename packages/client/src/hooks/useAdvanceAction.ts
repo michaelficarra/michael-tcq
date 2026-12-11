@@ -5,13 +5,15 @@
  * rejects (e.g. because another chair already advanced), the client will
  * receive an updated state broadcast and the user can click again.
  *
- * Includes two layers of protection against accidental double-advancement:
- * - **Debounce** (DEBOUNCE_MS ms): rapid repeated calls are ignored.
- * - **Cooldown** (COOLDOWN_MS ms): the Next Speaker action is temporarily
- *   disabled when (a) the speaker changed by another user's hand, or (b) the
- *   entry that was next-up was *deleted* out of the queue. Either way the
- *   chair gets a beat to see the new state before advancing. Self-initiated
- *   speaker advancements skip the cooldown (the debounce suffices).
+ * Includes two layers of protection against advancing past someone unseen:
+ * - **Debounce** (DEBOUNCE_MS ms): rapid repeated Next Speaker calls are
+ *   ignored.
+ * - **Cooldown** (COOLDOWN_MS ms): the action is disabled for a moment after
+ *   the floor changes in a way the chair may not have seen yet, so that a
+ *   press already on its way can't act on it. See the detection effect below
+ *   for which changes count for which action. For Next Agenda Item, the
+ *   cooldown holds the button that opens its confirmation dialog, not the
+ *   dialog's own confirmation.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -39,7 +41,9 @@ export interface AdvanceExtras {
  * meeting state as a precondition payload, and a `disabled` flag that is
  * `true` while the debounce or cooldown period is active. For
  * `meeting:nextAgendaItem`, `fire` accepts optional extras (e.g. the
- * chair-authored conclusion) which are forwarded into the emit payload.
+ * chair-authored conclusion) which are forwarded into the emit payload, and
+ * isn't held by the cooldown: it confirms a dialog that shows the queue as it
+ * stands, and `disabled` is for the button that opens that dialog.
  *
  * `onAccepted` is called once the server accepts an advancement fired here,
  * with its response and the meeting as it was when fired. The change itself
@@ -73,27 +77,38 @@ export function useAdvanceAction(
 
   // Extract values for the effect's dep array. The eslint react-hooks rule
   // can't reason through nested optional chaining, so we lift what the
-  // effect observes. `queue` is needed to look up entry membership.
+  // effect observes.
+  const loaded = meeting !== null;
   const currentSpeakerId = meeting?.current.speaker?.id ?? null;
-  const queue = meeting?.queue;
-  const queueHeadId = queue?.orderedIds[0] ?? null;
+  const queueTurn = meeting?.current.speaker?.source === 'queue';
+  const queueHeadId = meeting?.queue.orderedIds[0] ?? null;
   const lastAdvancementBy = meeting?.operational.lastAdvancementBy;
 
-  // Detect, from incoming server state, the two situations that should
-  // pause the Next Speaker action:
-  //  1. The current speaker changed by someone else's hand (another chair
-  //     advanced, or a reconnect resync) — give the chair a beat to see
-  //     who is now speaking before advancing again.
-  //  2. The entry that was next-up was *deleted* out of the queue (e.g.
-  //     its owner removed it) while the chair may already be reaching for
-  //     the button — without the pause the click would advance to whoever
-  //     shifted into first place. Reordering is excluded (the entry is
-  //     still in the queue) and so is advancement (the speaker changes,
-  //     so it falls under case 1).
+  // Detect, from incoming server state, the changes that should pause the
+  // action, each of which a press already on its way would otherwise act on:
+  //  1. A different entry is now at the head of the queue, however it got
+  //     there: inserted ahead, reordered, retyped, the old head deleted, or
+  //     the old head called by any chair, this one included. Next Speaker
+  //     would call someone the chair may not have seen was next, and Next
+  //     Agenda Item would set about ending the item before the chair had seen
+  //     who had come to the front. An empty queue gaining its first
+  //     entry isn't a change of head, since there was nobody else to call;
+  //     case 3 says when it matters to Next Speaker.
+  //  2. Next Speaker only: the current speaker changed by someone else's hand
+  //     (another chair advanced, or a reconnect resync), which the chair needs
+  //     a moment to see.
+  //  3. Next Speaker only: with the speaker unchanged, the queue's only entry
+  //     was deleted, or an entry was added to an empty queue while someone
+  //     called from it is speaking. During that turn, either change switches
+  //     a press between calling the head and handing the floor back to the
+  //     presenters. While the presenters have the floor, a deletion leaves
+  //     nothing to do, but the cooldown still holds the action if someone
+  //     joins straight afterwards, so a press meant for the withdrawn entry
+  //     can't call them. Changes that come with a new speaker are case 2's.
   useEffect(() => {
     // Until the meeting loads there is no speaker to compare with. Recording
     // "nobody" would make whoever is speaking when it does look newly called.
-    if (event !== 'queue:next' || !queue) return;
+    if (!loaded) return;
 
     const prevSpeaker = prevSpeakerRef.current;
     const prevHead = prevHeadRef.current;
@@ -104,18 +119,16 @@ export function useAdvanceAction(
     // First state seen — record only, don't trigger cooldown.
     if (prevSpeaker === undefined || prevHead === undefined) return;
 
-    let shouldCooldown = false;
-    if (currentSpeakerId !== prevSpeaker) {
-      // Speaker advanced. Skip the cooldown when we initiated it
-      // ourselves — the debounce already guards against double-fires.
+    const headReplaced = prevHead !== null && queueHeadId !== null && queueHeadId !== prevHead;
+    let shouldCooldown = headReplaced;
+    if (event === 'queue:next') {
+      const speakerChanged = currentSpeakerId !== prevSpeaker;
+      // The chair's own advances are left to the debounce, unless they
+      // replace the head (case 1).
       const selfInitiated = user != null && lastAdvancementBy === userKey(user);
-      shouldCooldown = !selfInitiated;
-    } else if (prevHead !== null && prevHead !== queueHeadId && !(prevHead in queue.entries)) {
-      // Speaker unchanged, but the entry that was next-up is now gone from
-      // the queue entirely — it was deleted. A reorder leaves it present
-      // (just not first); a fresh queue going from empty to populated has
-      // `prevHead === null` and is not a deletion.
-      shouldCooldown = true;
+      const onlyEntryDeleted = prevHead !== null && queueHeadId === null;
+      const firstEntryDuringQueueTurn = prevHead === null && queueHeadId !== null && queueTurn;
+      shouldCooldown ||= speakerChanged ? !selfInitiated : onlyEntryDeleted || firstEntryDuringQueueTurn;
     }
 
     if (!shouldCooldown) return;
@@ -130,7 +143,7 @@ export function useAdvanceAction(
       setCooldownUntil((prev) => Math.max(prev, deadline));
     }, 0);
     pendingTimersRef.current.add(timer);
-  }, [currentSpeakerId, queueHeadId, queue, event, user, lastAdvancementBy]);
+  }, [currentSpeakerId, queueTurn, queueHeadId, loaded, event, user, lastAdvancementBy]);
 
   // Single timer that ends the cooldown when the deadline passes. Keyed on
   // `cooldownUntil` so it reschedules when the window is extended and is
@@ -168,7 +181,7 @@ export function useAdvanceAction(
   const fire = useCallback(
     (extras?: AdvanceExtras) => {
       if (!socket || !meeting) return;
-      if (Date.now() < cooldownUntil) return;
+      if (event === 'queue:next' && Date.now() < cooldownUntil) return;
 
       // Debounce only applies to speaker advancement — agenda advancement
       // has its own confirmation dialog and doesn't need rapid-click protection.

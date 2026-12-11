@@ -5,8 +5,9 @@
  *
  * - **Next Speaker**, the action a chair takes dozens of times an hour, is the
  *   only saturated control, and shows its shortcut key (see KeyHint). Beside
- *   it is a preview of whom it will call, so the chair doesn't have to read
- *   the head of the queue first.
+ *   it is a preview of what it will do (see `nextSpeakerOutcome`): whom it
+ *   will call, so the chair doesn't have to read the head of the queue first,
+ *   or, with nobody queued, to whom it will hand the floor back.
  * - The agenda step (Start Meeting / Next Agenda Item / Conclude meeting) and
  *   Create Poll sit apart from it on the far side.
  * - Close / Open, Copy, and Restore Queue, used a few times a meeting, are
@@ -33,7 +34,7 @@
  */
 
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { meetingNotRunningReason, type MeetingState } from '@tcq/shared';
+import { isAgendaItem, meetingNotRunningReason, type AgendaItem, type MeetingState } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
@@ -42,6 +43,7 @@ import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
 import { useMenuPlacement } from '../hooks/useMenuPlacement.js';
 import { usePopover } from '../hooks/usePopover.js';
 import { useStepsToFit } from '../hooks/useStepsToFit.js';
+import { nextSpeakerOutcome } from '../lib/nextSpeakerOutcome.js';
 import { NEXT_SPEAKER_SHORTCUT_KEY } from '../lib/shortcutKeys.js';
 import { ChevronDownIcon, EllipsisHorizontalIcon } from './icons.js';
 import { KeyHint } from './KeyHint.js';
@@ -53,7 +55,8 @@ const PRIMARY_BUTTON =
 
 /** The outlined chrome of the dock's secondary buttons, less their padding. */
 const SECONDARY_CHROME =
-  'inline-flex items-center gap-1 whitespace-nowrap rounded border text-sm font-medium transition-colors cursor-pointer';
+  'inline-flex items-center gap-1 whitespace-nowrap rounded border text-sm font-medium transition-colors ' +
+  'enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50';
 
 /** The dock's secondary buttons. */
 const SECONDARY_BUTTON = `${SECONDARY_CHROME} px-3 py-1.5`;
@@ -71,22 +74,28 @@ const SECONDARY_CLOSED =
 /** The size of the compact dock's two buttons, fit for a fingertip. */
 const COMPACT_HEIGHT = 'h-9';
 
+/** Why a step in the ⋯ menu is held during its cooldown (see `useAdvanceAction`). */
+const QUEUE_JUST_CHANGED = 'The queue just changed';
+
 interface ChairDockProps {
   /** Advance to the next speaker (the meeting page's `useNextSpeaker`). */
   onNextSpeaker: () => void;
   /**
-   * True during that action's debounce and cooldown. Comes from the same
-   * instance of the hook as `onNextSpeaker`, so the dock greys out exactly
-   * when the action would ignore a click.
+   * True while that action would ignore a click: during its debounce and
+   * cooldown, and while it has nothing to do. Comes from the same instance of
+   * the hook as `onNextSpeaker`, so the dock greys out exactly when the action
+   * would ignore a click. The dock also works out for itself when there is
+   * nothing to do, to say so in its preview.
    */
   nextSpeakerDisabled: boolean;
   /**
    * The agenda step for the current state — Start Meeting, Next Agenda Item,
    * or Conclude meeting — or null when there is none to take. `primary` marks
    * it as the main thing to do (before the meeting starts, when there is
-   * nobody to call).
+   * nobody to call). `disabled` holds Next Agenda Item or Conclude meeting
+   * during its cooldown.
    */
-  advance: { label: string; primary: boolean; onClick: () => void } | null;
+  advance: { label: string; primary: boolean; onClick: () => void; disabled?: boolean } | null;
   /** Open the poll setup form, or null while a poll can't be created. */
   onCreatePoll: (() => void) | null;
   /** Open the restore panel and focus its textarea. */
@@ -122,25 +131,41 @@ export function ChairDock({
 
   if (!meeting) return null;
 
-  const headId = meeting.queue.orderedIds[0];
-  const head = headId ? meeting.queue.entries[headId] : undefined;
-  const speaker = meeting.current.speaker;
-  const nothingToAdvance = !head && !speaker;
+  const outcome = nextSpeakerOutcome(meeting);
+  const nothingToAdvance = outcome.kind === 'none';
+  const nameOf = (key: keyof MeetingState['users']) => meeting.users[key]?.name ?? key;
 
-  // What Next Speaker will do, read out as the button's description.
+  // Whom ending a turn hands the floor back to: the current item's
+  // presenters. There are none when the item has none, or when no item is
+  // current, as when a Point of Order is called before the meeting starts.
+  const currentItem = meeting.agenda.find(
+    (entry): entry is AgendaItem => isAgendaItem(entry) && entry.id === meeting.current.agendaItemId,
+  );
+  const presenterIds = currentItem?.presenterIds ?? [];
+
+  // What Next Speaker will do, read out as the button's description. With
+  // nobody queued and nobody to hand the floor back to, it says so, whether
+  // the button then ends a turn or is disabled.
   let preview;
-  if (head) {
+  if (outcome.kind === 'call') {
     // The space before the name is in the same text node as the name, where
     // computing the description keeps it.
     preview = (
       <>
         <span aria-hidden="true">→</span>
         <span className="sr-only">Up next:</span>
-        {` ${meeting.users[head.userId]?.name ?? head.userId}`}
+        {` ${nameOf(outcome.entry.userId)}`}
       </>
     );
-  } else if (speaker) {
-    preview = 'Ends the current turn';
+  } else if (outcome.kind === 'end-turn' && presenterIds.length > 0) {
+    preview = (
+      <>
+        {/* U+FE0E asks for the arrow's text form; without it, macOS draws it
+            in its emoji font, unlike the → beside a name. */}
+        <span aria-hidden="true">{'↩\uFE0E'}</span>
+        {` Back to ${presenterIds.map(nameOf).join(', ')}`}
+      </>
+    );
   } else {
     preview = 'The queue is empty';
   }
@@ -163,14 +188,14 @@ export function ChairDock({
       menuItems.push({
         label: 'Next Speaker',
         onClick: onNextSpeaker,
-        disabledReason: nothingToAdvance
-          ? 'The queue is empty'
-          : nextSpeakerDisabled
-            ? 'The queue just changed'
-            : undefined,
+        disabledReason: nothingToAdvance ? 'The queue is empty' : nextSpeakerDisabled ? QUEUE_JUST_CHANGED : undefined,
       });
     } else if (advance) {
-      menuItems.push({ label: advance.label, onClick: advance.onClick });
+      menuItems.push({
+        label: advance.label,
+        onClick: advance.onClick,
+        disabledReason: advance.disabled ? QUEUE_JUST_CHANGED : undefined,
+      });
     }
     if (onCreatePoll) menuItems.push({ label: 'Create Poll', onClick: onCreatePoll });
 
@@ -249,6 +274,7 @@ export function ChairDock({
             <button
               type="button"
               onClick={advance.onClick}
+              disabled={advance.disabled}
               className={advance.primary ? PRIMARY_BUTTON : `${SECONDARY_BUTTON} ${SECONDARY_NEUTRAL}`}
             >
               {advance.label}

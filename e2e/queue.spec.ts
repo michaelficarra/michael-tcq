@@ -314,6 +314,104 @@ test.describe('Queue Advancement', () => {
     await page.getByRole('button', { name: 'Next Speaker' }).click();
     await expect(page.getByText('Nobody speaking yet')).toBeVisible();
   });
+
+  test('Next Speaker waits a moment whenever someone different comes to the front', async ({ browser, page }) => {
+    const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next Speaker' });
+    const speaking = queueSection(page, 'Speaking');
+    await addQueueEntry(page, 'New Topic', 'First topic');
+    await addQueueEntry(page, 'New Topic', 'Second topic');
+
+    // Calling the first topic brings the second to the front. The button
+    // stays disabled well past the debounce that follows every press.
+    await nextSpeaker.click();
+    await expect(speaking).toContainText('First topic');
+    await page.waitForTimeout(600);
+    await expect(nextSpeaker).toBeDisabled();
+    await expect(nextSpeaker).toBeEnabled({ timeout: 5_000 });
+
+    const meetingId = decodeURIComponent(new URL(page.url()).pathname.split('/meeting/')[1]);
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      // Bob's Clarifying Question goes ahead of the waiting topic, the moment
+      // they start writing it.
+      await goToQueueTab(second.page);
+      await second.page
+        .getByRole('group', { name: 'Queue entry types' })
+        .getByRole('button', { name: 'Clarifying Question', exact: true })
+        .click();
+      await expect(nextSpeaker).toHaveAccessibleDescription(/^Up next: bob/i);
+      await expect(nextSpeaker).toBeDisabled();
+      // `s` waits with the button: had it called Bob, they would be speaking
+      // once the button comes back.
+      await page.locator('body').press('s');
+      await expect(nextSpeaker).toBeEnabled({ timeout: 5_000 });
+      await expect(speaking).toContainText('First topic');
+
+      await nextSpeaker.click();
+      await expect(speaking).toContainText(/bob/i);
+    } finally {
+      await second.context.close();
+    }
+  });
+
+  test('Next Speaker waits a moment when someone joins just as it would hand the floor back', async ({
+    browser,
+    page,
+  }) => {
+    const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next Speaker' });
+    await addQueueEntry(page, 'New Topic', 'Only topic');
+    await nextSpeaker.click();
+    await expect(nextSpeaker).toHaveAccessibleDescription('Back to Admin');
+    await expect(nextSpeaker).toBeEnabled();
+
+    const meetingId = decodeURIComponent(new URL(page.url()).pathname.split('/meeting/')[1]);
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      // A chair handing the floor back to the presenter as Bob joins would
+      // call Bob instead, so the button waits until the chair can see that.
+      await goToQueueTab(second.page);
+      await second.page
+        .getByRole('group', { name: 'Queue entry types' })
+        .getByRole('button', { name: 'New Topic', exact: true })
+        .click();
+      await expect(nextSpeaker).toHaveAccessibleDescription(/^Up next: bob/i);
+      await expect(nextSpeaker).toBeDisabled();
+      await expect(nextSpeaker).toBeEnabled({ timeout: 5_000 });
+    } finally {
+      await second.context.close();
+    }
+  });
+
+  test('Conclude meeting waits a moment when someone different comes to the front', async ({ browser, page }) => {
+    await addQueueEntry(page, 'New Topic', 'Waiting topic');
+    const step = chairDock(page).getByRole('button', { name: 'Conclude meeting' });
+    await expect(step).toBeEnabled();
+
+    const meetingId = decodeURIComponent(new URL(page.url()).pathname.split('/meeting/')[1]);
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      // Bob's Point of Order goes ahead of the waiting topic, just as the
+      // chair reaches to end the meeting.
+      await goToQueueTab(second.page);
+      await second.page
+        .getByRole('group', { name: 'Queue entry types' })
+        .getByRole('button', { name: 'Point of Order', exact: true })
+        .click();
+      await expect(chairDock(page).getByRole('button', { name: 'Next Speaker' })).toHaveAccessibleDescription(
+        /^Up next: bob/i,
+      );
+      await expect(step).toBeDisabled();
+      await expect(step).toBeEnabled({ timeout: 5_000 });
+
+      // The dialog it opens shows the queue as it stands.
+      await step.click();
+      const dialog = page.getByRole('dialog', { name: 'Confirm agenda advancement' });
+      await expect(dialog).toContainText('2 entries will be cleared');
+      await expect(dialog.getByRole('button', { name: 'Conclude meeting' })).toBeEnabled();
+    } finally {
+      await second.context.close();
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -671,7 +769,10 @@ test.describe('Current Speaker and Topic', () => {
   });
 
   test('shows "Nobody speaking yet" when current speaker is cleared', async ({ page }) => {
-    // Advance past the initial "Introducing" speaker, then clear
+    // Call someone, then end their turn with nobody left to call.
+    await addQueueEntry(page, 'New Topic', 'The only topic');
+    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await expect(queueSection(page, 'Speaking')).toContainText('The only topic');
     await page.getByRole('button', { name: 'Next Speaker' }).click();
 
     await expect(page.getByText('Nobody speaking yet')).toBeVisible();
@@ -1470,8 +1571,9 @@ test.describe('The footer on every tab', () => {
     const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next Speaker' });
     await expect(nextSpeaker).toBeEnabled({ timeout: 5_000 });
     await nextSpeaker.click();
-    // With the queue's only entry called, Next Speaker would end their turn.
-    await expect(nextSpeaker).toHaveAccessibleDescription('Ends the current turn');
+    // With the queue's only entry called, Next Speaker would hand the floor
+    // back to the presenter.
+    await expect(nextSpeaker).toHaveAccessibleDescription('Back to Admin');
     await expect(page).toHaveURL(/#agenda$/);
 
     await goToQueueTab(page);
@@ -1667,8 +1769,10 @@ test.describe('Chair dock', () => {
 
   test('Next Speaker says whom it will call', async ({ page }) => {
     const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next Speaker' });
-    // Only the presenter's introduction is under way, so advancing ends it.
-    await expect(nextSpeaker).toHaveAccessibleDescription('Ends the current turn');
+    // Only the presenter's introduction is under way, and with nobody queued,
+    // the floor is already the presenter's, so there is nothing to do.
+    await expect(nextSpeaker).toHaveAccessibleDescription('The queue is empty');
+    await expect(nextSpeaker).toBeDisabled();
 
     await addQueueEntry(page, 'New Topic', 'First up');
     await expect(nextSpeaker).toHaveAccessibleDescription('Up next: Admin');
@@ -1676,6 +1780,6 @@ test.describe('Chair dock', () => {
 
     await nextSpeaker.click();
     await expect(queueSection(page, 'Speaking')).toContainText('First up');
-    await expect(nextSpeaker).toHaveAccessibleDescription('Ends the current turn');
+    await expect(nextSpeaker).toHaveAccessibleDescription('Back to Admin');
   });
 });
