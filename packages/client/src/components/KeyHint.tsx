@@ -3,8 +3,9 @@
  * shortcut is learnt by using the control.
  *
  * Hints appear only while shortcuts are enabled, since otherwise the key
- * does nothing, and not on devices whose primary pointer is coarse (phones
- * and tablets), which seldom have a keyboard and are short of space.
+ * does nothing. They are left out on devices whose primary pointer is coarse
+ * (phones and tablets), which seldom have a keyboard, and in the phone layout,
+ * which is short of space.
  */
 
 import { usePreferences } from '../contexts/PreferencesContext.js';
@@ -21,7 +22,7 @@ export function KeyHint({ shortcut }: { shortcut: string }) {
   return (
     <kbd
       aria-hidden="true"
-      className="pointer-coarse:hidden ml-0.5 inline-block min-w-4 rounded border border-current/35 px-1
+      className="pointer-coarse:hidden max-sm:hidden ml-0.5 inline-block min-w-4 rounded border border-current/35 px-1
                  font-mono text-[0.6875rem] leading-4 text-center"
     >
       {shortcut.toUpperCase()}

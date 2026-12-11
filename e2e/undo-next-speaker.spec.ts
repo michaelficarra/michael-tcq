@@ -117,6 +117,16 @@ test.describe('Undoing Next Speaker', () => {
     await expect(speaking(page)).toContainText('Current topic');
   });
 
+  test("Undo shows its shortcut's key, except in the phone layout", async ({ page }) => {
+    await setUpDiscussion(page);
+    const undo = undoToast(page).getByRole('button', { name: 'Undo' });
+    await expect(undo.getByText('U', { exact: true })).toBeVisible();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(undo).toBeVisible();
+    await expect(undo.getByText('U', { exact: true })).toBeHidden();
+  });
+
   test('keyboard focus stays on Next Speaker, and goes back to it from the toast', async ({ page }) => {
     await setUpDiscussion(page);
     await addQueueEntry(page, 'New Topic', 'Called by mistake');
