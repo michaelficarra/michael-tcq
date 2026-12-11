@@ -54,6 +54,15 @@ export async function createMeeting(page: Page, { title = 'E2E plenary' }: { tit
 }
 
 /**
+ * A username no other test (or run) uses, for `switchUser`. A test that does
+ * something people may do only so often, such as creating a meeting, needs one,
+ * as parallel tests, browsers, and repeats would otherwise share the allowance.
+ */
+export function freshUsername(): string {
+  return `fresh-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/**
  * Switch to a different mock user via the dev user-switcher.
  *
  * The page swaps identity in place, and a meeting page replaces its socket

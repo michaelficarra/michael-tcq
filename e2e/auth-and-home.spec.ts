@@ -12,6 +12,7 @@ import {
   openNewMeeting,
   openSecondContext,
   expectNavTabsLevelWith,
+  freshUsername,
 } from './helpers.js';
 
 test.describe('Authentication / Login', () => {
@@ -478,11 +479,11 @@ test.describe('Live now and Recent meetings', () => {
     expect(page.url()).toContain(`/meeting/${encodeURIComponent(id)}`);
   });
 
-  test("open a recent meeting from its row's Rejoin button", async ({ page }, testInfo) => {
-    // A user of this test's own, in each browser, so meetings that parallel
-    // tests create don't join the lists and shift the row as it's clicked.
+  test("open a recent meeting from its row's Rejoin button", async ({ page }) => {
+    // A user of this test's own, so meetings that parallel tests create don't
+    // join the lists and shift the row as it's clicked.
     await waitForHomePage(page);
-    await switchUser(page, `rejoin-button-${testInfo.project.name}`);
+    await switchUser(page, freshUsername());
     const id = await createMeeting(page, { title: '' });
     await waitForHomePage(page);
     const rejoin = recent(page)
@@ -917,9 +918,9 @@ test.describe('Mock Auth User Switcher', () => {
 
 test.describe('Admin chair-list bypass and diagnostics', () => {
   test('admin edits the chair list of a meeting they are not a chair of', async ({ page }) => {
-    // Create the meeting as a non-admin "bob"; admin will never be made a chair.
+    // Create the meeting as a non-admin; admin will never be made a chair.
     await waitForHomePage(page);
-    await switchUser(page, 'bob');
+    await switchUser(page, freshUsername());
     const meetingId = await createMeeting(page);
 
     // Switch back to admin (default ADMIN_USERNAMES entry).

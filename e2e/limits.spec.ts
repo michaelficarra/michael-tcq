@@ -18,12 +18,8 @@ import {
   startMeeting,
   switchUser,
   waitForHomePage,
+  freshUsername,
 } from './helpers.js';
-
-/** A username no other test (or run) uses. */
-function freshUsername(): string {
-  return `rl-${Math.random().toString(36).slice(2, 10)}`;
-}
 
 /** Sign in as a fresh user and return their username. */
 async function signInAsFreshUser(page: Page): Promise<string> {
