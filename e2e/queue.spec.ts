@@ -266,19 +266,17 @@ test.describe('Queue Display', () => {
   });
 
   test('Point of Order entries have a highlighted background', async ({ page }) => {
+    await addQueueEntry(page, 'New Topic', 'Ordinary');
     await addQueueEntry(page, 'Point of Order', 'Urgent');
 
-    // Border classes live on the inner styled <div>, not the <li> itself.
-    const item = page
-      .getByRole('list', { name: 'Queued speakers' })
-      .getByRole('listitem')
-      .first()
-      .locator('> div')
-      .first();
-    // Point of Order entries have a visible border (red-themed)
-    // Check that the item has a border — normal entries don't
-    const borderWidth = await item.evaluate((el) => getComputedStyle(el).borderWidth);
-    expect(borderWidth).not.toBe('0px');
+    const rows = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+    const background = (topic: string) =>
+      rows
+        .filter({ hasText: topic })
+        .locator('> div')
+        .first()
+        .evaluate((row) => getComputedStyle(row).backgroundColor);
+    expect(await background('Urgent')).not.toBe(await background('Ordinary'));
   });
 });
 
@@ -1082,17 +1080,6 @@ test.describe('Queue Close / Open', () => {
     // Raising a Point of Order succeeds — entry appears in the queue
     await addQueueEntry(page, 'Point of Order', 'We are off-topic');
     await expect(page.getByText('We are off-topic')).toBeVisible();
-
-    // The new entry carries the Point of Order red-border styling.
-    // Border classes live on the inner styled <div>, not the <li> itself.
-    const item = page
-      .getByRole('list', { name: 'Queued speakers' })
-      .getByRole('listitem')
-      .first()
-      .locator('> div')
-      .first();
-    const borderWidth = await item.evaluate((el) => getComputedStyle(el).borderWidth);
-    expect(borderWidth).not.toBe('0px');
 
     // Queue remains closed after adding the Point of Order
     await expect(page.getByText('The queue is closed. You can still raise a Point of Order.')).toBeVisible();
