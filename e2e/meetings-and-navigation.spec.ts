@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures.js';
+import { test, expect, type Locator, type Page } from './fixtures.js';
 import {
   waitForHomePage,
   createMeeting,
@@ -448,23 +448,27 @@ test.describe('Navigation', () => {
 
   test.describe('in a narrowing window', () => {
     /** What the nav shows: its short forms, and how much of the title it cuts off. */
-    const navForms = (page: Page) =>
-      page.getByRole('navigation', { name: 'Main navigation' }).evaluate((nav) => {
+    const navForms = async (page: Page, { title, userName = 'Admin' }: { title: string; userName?: string }) => {
+      const nav = page.getByRole('navigation', { name: 'Main navigation' });
+      const widthOf = async (part: Locator) => (await part.boundingBox())!.width;
+      const user = nav.getByRole('button', { name: userName, exact: true });
+      const cutOff = (box: Locator) => box.evaluate((el) => el.scrollWidth - el.clientWidth);
+      return {
+        // Without the name, the user's button is hardly wider than their avatar.
+        avatarOnly: (await widthOf(user)) < 2 * (await widthOf(user.locator('img').first())),
         // Text left to screen readers is clipped to a pixel rather than removed.
-        const isHidden = (el: Element) => el.getBoundingClientRect().width <= 1;
-        const title = nav.querySelector('.truncate')!;
-        return {
-          avatarOnly: isHidden([...nav.querySelectorAll('img')].at(-1)!.nextElementSibling!),
-          countOnly: isHidden(nav.querySelector('[role="status"]')!),
-          titleCut: title.scrollWidth - title.clientWidth,
-          overflow: nav.scrollWidth - nav.clientWidth,
-        };
-      });
+        countOnly: (await widthOf(nav.getByRole('status'))) <= 1,
+        titleCut: await cutOff(nav.getByText(title, { exact: true })),
+        overflow: await cutOff(nav),
+      };
+    };
 
     test('the nav gives up the user name, then the word "Live", and keeps the title whole', async ({ page }) => {
-      await createMeeting(page, { title: 'TC39 112th plenary' });
+      const title = 'TC39 112th plenary';
+      await createMeeting(page, { title });
       // Wide enough a name that it has to go well before the status shortens.
-      await switchUser(page, 'a-participant-with-a-long-github-login');
+      const userName = 'a-participant-with-a-long-github-login';
+      await switchUser(page, userName);
       const nav = page.getByRole('navigation', { name: 'Main navigation' });
       await expect(nav.getByTitle('Connected — 1 active participant connection')).toBeVisible();
 
@@ -475,11 +479,11 @@ test.describe('Navigation', () => {
         await page.setViewportSize({ width, height: 700 });
         // Retried, as the nav shortens once the browser reports the resize.
         await expect(async () => {
-          const { titleCut, overflow } = await navForms(page);
+          const { titleCut, overflow } = await navForms(page, { title, userName });
           expect(titleCut, `title cut off at ${width}px`).toBeLessThanOrEqual(0);
           expect(overflow, `overflow at ${width}px`).toBeLessThanOrEqual(0);
         }).toPass({ timeout: 5_000 });
-        const { avatarOnly, countOnly } = await navForms(page);
+        const { avatarOnly, countOnly } = await navForms(page, { title, userName });
         if (avatarOnly) widest.avatarOnly ||= width;
         if (countOnly) widest.countOnly ||= width;
       }
@@ -489,17 +493,19 @@ test.describe('Navigation', () => {
 
       // Whatever is hidden, screen readers still get.
       await expect(nav.getByRole('status')).toHaveText('Live');
-      await expect(nav.getByRole('button', { name: 'a-participant-with-a-long-github-login' })).toBeVisible();
+      await expect(nav.getByRole('button', { name: userName })).toBeVisible();
 
       // A wider window brings everything back.
       await page.setViewportSize({ width: 1100, height: 700 });
-      await expect.poll(() => navForms(page)).toMatchObject({ avatarOnly: false, countOnly: false });
+      await expect
+        .poll(() => navForms(page, { title, userName }))
+        .toMatchObject({ avatarOnly: false, countOnly: false });
     });
 
     test('a longer title takes the room of the user name, and a shorter one gives it back', async ({ page }) => {
       await createMeeting(page, { title: 'TC39' });
       await page.setViewportSize({ width: 760, height: 700 });
-      await expect.poll(() => navForms(page)).toMatchObject({ avatarOnly: false });
+      await expect.poll(() => navForms(page, { title: 'TC39' })).toMatchObject({ avatarOnly: false });
 
       for (const [title, avatarOnly] of [
         ['The 112th meeting of Ecma TC39, hosted remotely', true],
@@ -510,32 +516,36 @@ test.describe('Navigation', () => {
         await dialog.getByLabel('Meeting title').fill(title);
         await dialog.getByRole('button', { name: 'Save' }).click();
         await expect(dialog).toBeHidden();
-        await expect.poll(() => navForms(page)).toMatchObject({ avatarOnly });
+        await expect.poll(() => navForms(page, { title })).toMatchObject({ avatarOnly });
       }
     });
 
     test('a lost connection is still put into words', async ({ context, page }) => {
-      await createMeeting(page, { title: 'The 112th meeting of Ecma TC39, hosted remotely across many time zones' });
+      const title = 'The 112th meeting of Ecma TC39, hosted remotely across many time zones';
+      await createMeeting(page, { title });
       await page.setViewportSize({ width: 640, height: 700 });
-      await expect.poll(() => navForms(page)).toMatchObject({ countOnly: true });
+      await expect.poll(() => navForms(page, { title })).toMatchObject({ countOnly: true });
 
       await context.setOffline(true);
       const status = page.getByRole('navigation', { name: 'Main navigation' }).getByRole('status');
       await expect(status).toHaveText('Disconnected');
-      await expect.poll(() => navForms(page)).toMatchObject({ countOnly: false });
+      await expect.poll(() => navForms(page, { title })).toMatchObject({ countOnly: false });
     });
 
     test('the title is cut short between the logo and the tabs once nothing else can give way', async ({ page }) => {
-      await createMeeting(page, { title: 'The 112th meeting of Ecma TC39, hosted remotely across many time zones' });
+      const title = 'The 112th meeting of Ecma TC39, hosted remotely across many time zones';
+      await createMeeting(page, { title });
       await page.setViewportSize({ width: 640, height: 700 });
-      await expect.poll(() => navForms(page)).toMatchObject({ avatarOnly: true, countOnly: true, overflow: 0 });
+      await expect
+        .poll(() => navForms(page, { title }))
+        .toMatchObject({ avatarOnly: true, countOnly: true, overflow: 0 });
 
       const nav = page.getByRole('navigation', { name: 'Main navigation' });
       const logo = (await nav.getByRole('link', { name: 'TCQ' }).boundingBox())!;
-      const title = (await nav.getByText(/^The 112th meeting/).boundingBox())!;
+      const titleBox = (await nav.getByText(title, { exact: true }).boundingBox())!;
       const tab = (await nav.getByRole('tab', { name: 'Agenda' }).boundingBox())!;
-      expect(title.x).toBeGreaterThanOrEqual(logo.x + logo.width);
-      expect(title.x + title.width).toBeLessThanOrEqual(tab.x);
+      expect(titleBox.x).toBeGreaterThanOrEqual(logo.x + logo.width);
+      expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(tab.x);
     });
 
     test('the title gives way to the user-switcher form too', async ({ page }) => {
