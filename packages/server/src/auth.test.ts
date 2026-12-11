@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import express from 'express';
 import session from 'express-session';
 import { createAuthRoutes } from './auth.js';
@@ -6,10 +6,10 @@ import { mockAuth } from './mockAuth.js';
 import './session.js';
 import { RATE_LIMITS } from './rateLimit.js';
 
-/** Create a test app with session + auth routes. */
-function createTestApp() {
+/** Create a test app with session + auth routes, keeping its sessions in `store`. */
+function createTestApp(store: session.MemoryStore) {
   const app = express();
-  app.use(session({ secret: 'test', resave: false, saveUninitialized: false }));
+  app.use(session({ store, secret: 'test', resave: false, saveUninitialized: false }));
   app.use(mockAuth);
   app.use('/auth', createAuthRoutes());
   return app;
@@ -29,14 +29,25 @@ async function listen(app: express.Express) {
 }
 
 describe('Auth routes', () => {
+  let store: session.MemoryStore;
   let baseUrl: string;
   let close: () => void;
 
   beforeEach(async () => {
-    const app = createTestApp();
-    ({ baseUrl, close } = await listen(app));
+    store = new session.MemoryStore();
+    ({ baseUrl, close } = await listen(createTestApp(store)));
     return () => close();
   });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  /** How many sessions are stored. */
+  const storedSessions = () =>
+    new Promise<number>((resolve, reject) => {
+      store.length((err, length) => (err ? reject(err) : resolve(length ?? 0)));
+    });
 
   describe('GET /auth/github', () => {
     it('redirects to home in mock auth mode when OAuth is not configured', async () => {
@@ -246,6 +257,21 @@ describe('Auth routes', () => {
       const res = await fetch(`${baseUrl}/auth/logout`, { redirect: 'manual' });
       expect(res.status).toBe(302);
       expect(res.headers.get('location')).toBe('/');
+    });
+
+    it('keeps mock auth from signing the user straight back in', async () => {
+      const res = await fetch(`${baseUrl}/auth/logout`, { redirect: 'manual' });
+      expect(res.headers.get('set-cookie')).toBeTruthy();
+      expect(await storedSessions()).toBe(1);
+    });
+
+    it('stores nothing for a visitor who was not signed in', async () => {
+      vi.stubEnv('GITHUB_CLIENT_ID', 'test-client-id');
+      const res = await fetch(`${baseUrl}/auth/logout`, { redirect: 'manual' });
+      expect(res.status).toBe(302);
+      expect(res.headers.get('location')).toBe('/');
+      expect(res.headers.get('set-cookie')).toBeNull();
+      expect(await storedSessions()).toBe(0);
     });
   });
 

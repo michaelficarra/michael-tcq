@@ -178,6 +178,13 @@ export function createAuthRoutes(): Router {
   // middleware doesn't auto-repopulate. Registered before `/:providerId` so
   // "logout" isn't captured as a provider id.
   router.get('/logout', (req, res) => {
+    // Nobody to log out, so don't store a session: anyone can make this
+    // request, as often as they like. In mock-auth mode, the visitor is
+    // always somebody until the flag below is set.
+    if (!isMockAuthEnabled() && !req.session.user) {
+      res.redirect('/');
+      return;
+    }
     delete req.session.user;
     req.session.mockLoggedOut = true;
     req.session.save(() => {
