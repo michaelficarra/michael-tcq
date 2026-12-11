@@ -285,20 +285,13 @@ test.describe('network disruption', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Prologue concurrent-edit conflict banner.
-//
-// PRD § Agenda Prologue and Epilogue > Concurrent Edits:
-//   "If another chair updates the same section while the editor is open,
-//    a sticky warning banner appears above the textarea... Clicking Save
-//    while the banner is showing opens the overwrite confirmation dialogue."
-//
-// This is one of the few cases where multi-context drives behaviour that
-// can't be exercised at the unit-test layer — the banner only renders
-// when one chair's `value` prop changes mid-edit.
+// Two chairs editing the prologue at once (PRD → Agenda Prologue and Epilogue
+// → Concurrent Edits). Unit tests cover the editor's side of it; here, the
+// change that conflicts really comes from another chair.
 // ---------------------------------------------------------------------------
 
-test.describe('prologue conflict banner', () => {
-  test('a concurrent update surfaces a banner, and Save opens an overwrite confirmation', async ({ browser, page }) => {
+test.describe('editing the prologue at once', () => {
+  test('a concurrent update raises a warning, and Save asks before overwriting it', async ({ browser, page }) => {
     const meetingId = await createMeeting(page);
     await goToAgendaTab(page);
 
@@ -343,9 +336,15 @@ test.describe('prologue conflict banner', () => {
       await expect(overwrite).not.toBeVisible();
       await expect(warning).toBeVisible();
 
-      // Dismissing the toast via the × clears it.
-      await warning.getByLabel('Dismiss notification').click();
+      // Confirming saves the draft for everyone, and the warning has had its say.
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await overwrite.getByRole('button', { name: 'Save anyway' }).click();
+      await expect(editor).not.toBeVisible();
       await expect(warning).not.toBeVisible();
+      for (const chair of [page, second.page]) {
+        await expect(chair.getByText('My edits in progress')).toBeVisible();
+        await expect(chair.getByText("Bob's overwrite")).toHaveCount(0);
+      }
     } finally {
       await second.context.close();
     }
