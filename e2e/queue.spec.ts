@@ -1471,56 +1471,28 @@ test.describe('Queue Reordering', () => {
 
   test('participant can defer their own entry downward but not jump ahead of someone else', async ({ page }) => {
     await setupStartedMeeting(page);
-
-    // Setup: [bob's New Topic, admin's New Topic, bob's New Topic]. Bob should
-    // be able to move his last entry up to position 1 (his other own entry)
-    // but not above admin's entry at position 0.
+    await addQueueEntry(page, 'New Topic', 'A1');
     await switchUser(page, 'bob');
     await goToQueueTab(page);
     await addQueueEntry(page, 'New Topic', 'B1');
-
     await switchUser(page, 'admin');
     await goToQueueTab(page);
-    await addQueueEntry(page, 'New Topic', 'A1');
-
+    await addQueueEntry(page, 'New Topic', 'A2');
     await switchUser(page, 'bob');
     await goToQueueTab(page);
-    await addQueueEntry(page, 'New Topic', 'B2');
 
-    // Priority insert: all New Topic → FIFO: B1, A1, B2.
-    const list = page.getByRole('list', { name: 'Queued speakers' });
-    await expect(list.getByRole('listitem').nth(0)).toContainText('B1');
-    await expect(list.getByRole('listitem').nth(1)).toContainText('A1');
-    await expect(list.getByRole('listitem').nth(2)).toContainText('B2');
+    const rows = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+    const handle = rows.getByLabel(/^Drag to reorder:/);
+    await expect(rows).toContainText(['A1', 'B1', 'A2']);
 
-    // Bob's B2 has a drag handle (own entry, can defer downward — and there
-    // are no items below it to defer to, so it should only allow upward to
-    // its own contiguous-block top). The block top is B2 itself since A1
-    // sits between B1 and B2, so the only legal move is no move — the handle
-    // may be omitted. The PRD says: "The handle is omitted entirely when no
-    // move is possible." We assert the handle exists or is omitted depending
-    // on what the panel computes; either way, dragging B2 above A1 must be
-    // rejected.
-    const b2 = list.getByRole('listitem').nth(2);
-    const a1 = list.getByRole('listitem').nth(1);
-    const handle = b2.getByLabel(/Drag to reorder: B2/);
-    const handleCount = await handle.count();
+    // Dropped on the entry above, which is someone else's, it goes back.
+    await dragAndDrop(page, handle, rows.filter({ hasText: 'A1' }));
+    await expect(rows).toContainText(['A1', 'B1', 'A2']);
 
-    if (handleCount > 0) {
-      // If a handle is present, attempting to drag B2 above A1 should not
-      // succeed (the panel clamps the y range; if a drop lands outside the
-      // legal range the optimistic update is suppressed).
-      await dragAndDrop(page, handle, a1);
-      // Bob's B2 must still sit below A1.
-      const newList = page.getByRole('list', { name: 'Queued speakers' });
-      const indexOfB2 = await newList
-        .getByRole('listitem')
-        .evaluateAll((items) => items.findIndex((el) => el.textContent?.includes('B2')));
-      const indexOfA1 = await newList
-        .getByRole('listitem')
-        .evaluateAll((items) => items.findIndex((el) => el.textContent?.includes('A1')));
-      expect(indexOfB2).toBeGreaterThan(indexOfA1);
-    }
+    await dragAndDrop(page, handle, rows.filter({ hasText: 'A2' }));
+    await expect(rows).toContainText(['A1', 'A2', 'B1']);
+    // That was its last move: it's at the end, below someone else's.
+    await expect(handle).toHaveCount(0);
   });
 });
 
