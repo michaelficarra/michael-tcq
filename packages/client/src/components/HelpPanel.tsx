@@ -652,25 +652,14 @@ const PART_MINUTES = new Map<GuidePart['id'], number>(
   }),
 );
 
-export function HelpPanel({ showChairHelp, hidden = false }: { showChairHelp: boolean; hidden?: boolean }) {
-  // When hidden (not the active tab), render only the empty tabpanel shell —
-  // the stable DOM root is enough to avoid tab-switch mount/unmount races
-  // without paying the cost of rendering the full guide.
-  return (
-    <div id="panel-help" role="tabpanel" aria-label="Help" hidden={hidden} className="p-4 sm:p-6 max-w-3xl mx-auto">
-      {!hidden && <HelpGuide showChairHelp={showChairHelp} />}
-    </div>
-  );
-}
-
 /**
- * The guide itself: its title and introduction, the contents list, and the
- * parts shown to this reader. On wider screens the contents list sits in a
- * column of its own beside the guide and stays in view as the guide
- * scrolls, marking the section being read; on narrower ones it comes
- * between the introduction and the guide.
+ * The Help tab's contents, in its panel (see MeetingBody): the guide's title
+ * and introduction, the contents list, and the parts shown to this reader.
+ * On wider screens the contents list sits in a column of its own beside the
+ * guide and stays in view as the guide scrolls, marking the section being
+ * read; on narrower ones it comes between the introduction and the guide.
  */
-function HelpGuide({ showChairHelp }: { showChairHelp: boolean }) {
+export function HelpPanel({ showChairHelp }: { showChairHelp: boolean }) {
   const parts = PARTS.filter((part) => showChairHelp || !part.chairsOnly);
   const [article, setArticle] = useState<HTMLElement | null>(null);
   const current = useCurrentSection(article, parts.map((part) => part.id).join());

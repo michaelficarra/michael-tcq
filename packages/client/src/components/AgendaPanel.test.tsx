@@ -13,6 +13,7 @@ import {
   MAX_USER_HANDLE_LENGTH,
 } from '@tcq/shared';
 import { AgendaPanel } from './AgendaPanel.js';
+import { MeetingTab } from './MeetingTab.js';
 import { formatLocalDateTime } from '../lib/timeFormat.js';
 import { answeringSocket } from '../test/mockSocket.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
@@ -878,7 +879,9 @@ describe('AgendaPanel', () => {
 
       const { rerender } = render(
         <TestMeetingProvider meeting={meeting}>
-          <AgendaPanel hidden />
+          <MeetingTab tab="agenda" hidden>
+            <AgendaPanel />
+          </MeetingTab>
         </TestMeetingProvider>,
       );
       // While hidden, the inner content (and therefore the current row) isn't rendered, so no scroll.
@@ -887,7 +890,9 @@ describe('AgendaPanel', () => {
       // Reveal the panel.
       rerender(
         <TestMeetingProvider meeting={meeting}>
-          <AgendaPanel hidden={false} />
+          <MeetingTab tab="agenda" hidden={false}>
+            <AgendaPanel />
+          </MeetingTab>
         </TestMeetingProvider>,
       );
 
@@ -918,7 +923,9 @@ describe('AgendaPanel', () => {
 
       const { rerender } = render(
         <TestMeetingProvider meeting={meeting}>
-          <AgendaPanel hidden={false} />
+          <MeetingTab tab="agenda" hidden={false}>
+            <AgendaPanel />
+          </MeetingTab>
         </TestMeetingProvider>,
       );
       expect(scrollSpy).toHaveBeenCalledTimes(1); // initial mount counts as a visibility edge
@@ -931,12 +938,38 @@ describe('AgendaPanel', () => {
       });
       rerender(
         <TestMeetingProvider meeting={advanced}>
-          <AgendaPanel hidden={false} />
+          <MeetingTab tab="agenda" hidden={false}>
+            <AgendaPanel />
+          </MeetingTab>
         </TestMeetingProvider>,
       );
 
       // Still one call — advancement alone must not trigger an auto-scroll.
       expect(scrollSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('scrolls a form left open into view when the tab is shown again', () => {
+      const meeting = makeMeeting({
+        users: { 'github:alice': chairUser },
+        chairIds: ['github:alice'],
+        agenda: [{ kind: 'item', id: '1', name: 'Only', presenterIds: [] }],
+        current: { agendaItemId: '1', topicSpeakers: [] },
+      });
+      const tab = (hidden: boolean) => (
+        <TestMeetingProvider meeting={meeting} user={chairUser}>
+          <MeetingTab tab="agenda" hidden={hidden}>
+            <AgendaPanel />
+          </MeetingTab>
+        </TestMeetingProvider>
+      );
+      const { rerender } = render(tab(false));
+      fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
+      rerender(tab(true));
+      scrollSpy.mockClear();
+
+      rerender(tab(false));
+      expect(scrollSpy).toHaveBeenCalledTimes(1);
+      expect(scrollSpy.mock.contexts[0]).toBe(screen.getByRole('form', { name: 'New agenda item' }));
     });
 
     it('does not scroll when there is no current item', () => {
@@ -948,12 +981,16 @@ describe('AgendaPanel', () => {
 
       const { rerender } = render(
         <TestMeetingProvider meeting={meeting}>
-          <AgendaPanel hidden />
+          <MeetingTab tab="agenda" hidden>
+            <AgendaPanel />
+          </MeetingTab>
         </TestMeetingProvider>,
       );
       rerender(
         <TestMeetingProvider meeting={meeting}>
-          <AgendaPanel hidden={false} />
+          <MeetingTab tab="agenda" hidden={false}>
+            <AgendaPanel />
+          </MeetingTab>
         </TestMeetingProvider>,
       );
 

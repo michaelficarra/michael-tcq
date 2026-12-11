@@ -2007,6 +2007,29 @@ describe('QueuePanel limits', () => {
     expect(screen.queryByLabelText(/Paste queue items/)).not.toBeInTheDocument();
   });
 
+  it('brings back a paste left open as the meeting concluded, with its text, once a new item is current', () => {
+    const socket = answeringSocket(vi.fn());
+    const { rerender } = renderQueue(chairMeeting(), chairUser, socket);
+    fireEvent.click(screen.getByText('Queue: open'));
+    fireEvent.click(screen.getByText('Restore Queue'));
+    fireEvent.change(screen.getByRole('textbox', { name: /Paste queue items/ }), {
+      target: { value: 'New Topic: Kept' },
+    });
+
+    // With no current item and nobody queued, the Speaker Queue section goes.
+    rerender(queueTree({ ...chairMeeting(), current: currentOf({ startedAt: TEST_TIME }) }, chairUser, socket));
+    expect(screen.queryByText('Speaker Queue')).not.toBeInTheDocument();
+
+    rerender(
+      queueTree(
+        { ...chairMeeting(), current: currentOf({ startedAt: TEST_TIME, agendaItemId: 'item-2' }) },
+        chairUser,
+        socket,
+      ),
+    );
+    expect(screen.getByRole('textbox', { name: /Paste queue items/ })).toHaveValue('New Topic: Kept');
+  });
+
   it('keeps the paste and shows why when the server refuses it', () => {
     const refusal = { ok: false, error: 'This meeting has reached its size limit.' };
     renderQueue(

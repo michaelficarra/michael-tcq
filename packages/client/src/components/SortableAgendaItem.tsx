@@ -1,0 +1,323 @@
+/**
+ * A row of the agenda for one of its items, which chairs can drag to
+ * reorder, and edit in place.
+ */
+
+import { memo, useMemo, useState } from 'react';
+import { useSortable } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import type { AgendaItem, User, UserKey } from '@tcq/shared';
+import { itemSectionId } from '../lib/logSections.js';
+import { liftedRow, slidesAside } from '../lib/rowStyles.js';
+import { plainDisplayText } from '../lib/zonedDateTime.js';
+import { displayLocale } from '../lib/timeFormat.js';
+import { useNow } from '../lib/clock.js';
+import { DragHandle } from './DragHandle.js';
+import { AgendaItemEditor } from './AgendaForm.js';
+import { formatElapsed } from './CountUpTimer.js';
+import { DurationPill } from './DurationPill.js';
+import { InlineMarkdown } from './InlineMarkdown.js';
+import { NowChip } from './NowChip.js';
+import { UserBadge } from './UserBadge.js';
+import { RowMenu, type InsertHandler } from './AgendaRowMenu.js';
+
+// -- Sortable agenda item component --
+
+interface SortableAgendaItemProps {
+  item: AgendaItem;
+  /** Position in the full entry array — drives zebra striping. */
+  index: number;
+  /** 1-based position among agenda items (sessions skipped) for the number column. */
+  displayNumber: number;
+  isChair: boolean;
+  /** Whether the current user is one of this item's presenters. */
+  isOwnItem: boolean;
+  /**
+   * True when this item sits strictly before the current one (i.e. it has
+   * been covered). Dimmed with reduced opacity and muted text. Never true
+   * for the current item itself.
+   */
+  isPast: boolean;
+  /**
+   * True when this item is the "current" one — its id equals
+   * `meeting.current.agendaItemId`. The row is painted with a teal
+   * highlight, a Now chip precedes the name, and the name uses a
+   * higher-contrast, bolder colour so the actively-discussed row stands out
+   * from the rest of the list.
+   */
+  isCurrent: boolean;
+  /**
+   * True when this item belongs to a session run (either fits within capacity
+   * or sits in the overflow tail) — adds a left/right margin so the item sits
+   * "inside" the session, visually distinguishing it from session and overflow
+   * headers, which are flush with the agenda's outer edge.
+   */
+  isIndented: boolean;
+  /**
+   * Whether a chair can drag the row to reorder it: not on a phone, where
+   * Move to… in its ⋯ menu does instead.
+   */
+  reorderable: boolean;
+  /**
+   * True when this item sits in the overflow tail of a session that isn't
+   * past; its duration is drawn in red.
+   */
+  pastCapacity: boolean;
+  /** Whether the row links to the item's section of the Log tab. */
+  linksToLog: boolean;
+  /**
+   * ISO timestamp at which the chair advanced onto this item, when this
+   * item is the current one. Drives the live elapsed-time display.
+   * Undefined for every non-current item so they don't subscribe to the
+   * 1-second clock.
+   */
+  currentItemStartedAt: string | undefined;
+  /** Whether the agenda is full, which disables adding below. */
+  agendaFull: boolean;
+  /**
+   * The meeting's ID and users, to name the presenters and suggest others.
+   * Passed in rather than read from the meeting, which would draw every row
+   * again at every change.
+   */
+  meetingId: string;
+  users: Readonly<Record<UserKey, User>>;
+  onInsert: InsertHandler;
+  onMove: (id: string) => void;
+  onDelete: (id: string) => void;
+}
+
+export const SortableAgendaItem = memo(function SortableAgendaItem({
+  item,
+  index,
+  displayNumber,
+  isChair,
+  isOwnItem,
+  isPast,
+  isCurrent,
+  isIndented,
+  reorderable,
+  pastCapacity,
+  linksToLog,
+  currentItemStartedAt,
+  agendaFull,
+  meetingId,
+  users,
+  onInsert,
+  onMove,
+  onDelete,
+}: SortableAgendaItemProps) {
+  const [editing, setEditing] = useState(false);
+  const startEditing = () => setEditing(true);
+
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: item.id,
+    // Stays draggable while editing — the chair can reorder an item mid-edit
+    // and the in-progress form state survives because the component is keyed
+    // by item.id in the parent list, so React keeps the instance across the
+    // reorder.
+    disabled: !isChair || !reorderable,
+  });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
+
+  // For labels that repeat the name. Memoised because it parses markdown.
+  const plainName = useMemo(() => plainDisplayText(item.name), [item.name]);
+
+  // Used in both display and editing modes.
+  const dragHandle =
+    isChair && reorderable ? (
+      <DragHandle
+        label={`Drag to reorder item ${displayNumber}`}
+        className="presentation-hidden"
+        attributes={attributes}
+        listeners={listeners}
+      />
+    ) : null;
+
+  // Background for the row: the current item's highlight, in the now card's
+  // teal, wins over zebra striping. Dimming (reduced opacity + muted text)
+  // applies to items strictly before the current one, never to the current
+  // one, and only while the item is neither edited nor dragged. Dark mode dims
+  // less, as its surfaces sit closer to its text. It goes on what the row
+  // says rather than on the row, whose opacity its link and menu would share.
+  const rowBackground = isCurrent
+    ? 'bg-teal-100 dark:bg-teal-900/50'
+    : index % 2 === 0
+      ? 'bg-white dark:bg-stone-900'
+      : 'bg-stone-100/50 dark:bg-stone-800/50';
+  const dimClasses = isPast && !isDragging ? 'opacity-60 dark:opacity-70 text-stone-500 dark:text-stone-500' : '';
+  // The left border that marks the viewer's own items, dimmed to match.
+  const ownBorder = !isOwnItem
+    ? ''
+    : isPast && !isDragging && !editing
+      ? 'border-l-3 border-l-teal-600/60 dark:border-l-teal-500/70'
+      : 'border-l-3 border-l-teal-600 dark:border-l-teal-500';
+  // Items belonging to a session run (contained or overflow) are indented
+  // so the session visually "contains" them. Overflow items stay indented
+  // alongside contained items; the boundary between them is signalled by
+  // the auto-inserted overflow subsection header rendered above.
+  const containedClasses = isIndented ? 'sm:ml-4 md:ml-6' : '';
+  // Dedicated marker class on the current row. Used as the JS query hook
+  // for the auto-scroll-into-view effect in AgendaPanel — kept separate
+  // from the Tailwind utility classes so visual restyling can't break the
+  // scroll behaviour, and so the selector intent reads clearly.
+  const currentMarker = isCurrent ? 'tcq-agenda-current-item' : '';
+
+  // --- Editing mode: inline form ---
+  if (editing) {
+    return (
+      <li
+        ref={setNodeRef}
+        style={style}
+        className={`flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded ${slidesAside} ${rowBackground} ${containedClasses} ${currentMarker} ${ownBorder}`}
+      >
+        {dragHandle}
+        <span className="text-lg font-semibold text-stone-600 dark:text-stone-300 tabular-nums min-w-[1.5rem] text-right select-none">
+          {displayNumber}
+        </span>
+        <AgendaItemEditor
+          item={item}
+          users={users}
+          meetingId={meetingId}
+          isPast={isPast}
+          onClose={() => setEditing(false)}
+        />
+      </li>
+    );
+  }
+
+  // --- Display mode ---
+  const estimateMs = item.durationMs != null && item.durationMs > 0 ? item.durationMs : undefined;
+  const elapsedSince = isCurrent ? currentItemStartedAt : undefined;
+  return (
+    <li
+      ref={setNodeRef}
+      style={style}
+      className={`tcq-row flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded ${slidesAside} ${
+        isDragging ? `relative z-10 bg-white dark:bg-stone-800 ${liftedRow}` : rowBackground
+      } ${containedClasses} ${currentMarker} ${ownBorder}`}
+    >
+      <div className={`flex min-w-0 flex-1 items-center gap-3 ${dimClasses}`}>
+        {dragHandle}
+
+        {/* Item number */}
+        <span className="text-lg font-semibold text-stone-600 dark:text-stone-300 tabular-nums min-w-[1.5rem] text-right select-none">
+          {displayNumber}
+        </span>
+
+        <div className="flex-1 min-w-0">
+          {isCurrent && <NowChip className="mr-2 align-middle" />}
+
+          {/* Item name — the current row uses bolder, higher-contrast text
+              so the actively-discussed item reads as emphatic. */}
+          <InlineMarkdown
+            className={`${isCurrent ? 'font-semibold text-stone-900 dark:text-stone-50' : 'font-medium text-stone-800 dark:text-stone-200'} align-middle`}
+          >
+            {item.name}
+          </InlineMarkdown>
+
+          {/* The item's duration, its presenters, and the time elapsed, on a
+              line of their own beneath the name, within which they wrap. The
+              duration leads, so that the durations of successive rows line up
+              for comparison. */}
+          {(estimateMs !== undefined || item.presenterIds.length > 0 || elapsedSince !== undefined) && (
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+              {estimateMs !== undefined && (
+                <DurationPill
+                  durationMs={estimateMs}
+                  isPast={isPast}
+                  isCurrent={isCurrent}
+                  pastCapacity={pastCapacity}
+                />
+              )}
+
+              {/* Presenter badges — one per presenter. Stone-500 falls short
+                  of 4.5:1 on the current row's teal, so they take the item
+                  number's stone-600 there. */}
+              {item.presenterIds.map((pid) => (
+                <UserBadge
+                  key={pid}
+                  user={users[pid]}
+                  size={16}
+                  className={`text-sm ${isCurrent ? 'text-stone-600' : 'text-stone-500'} dark:text-stone-400`}
+                />
+              ))}
+
+              {/* Live elapsed readout for the current row only. Mounted
+                  conditionally so non-current rows don't subscribe to the
+                  1-second clock. */}
+              {elapsedSince !== undefined && <CurrentItemElapsed startedAt={elapsedSince} />}
+            </div>
+          )}
+
+          {/* Conclusion — only shown for past items that have one. Authored
+              by the chair via the next-agenda confirmation dialog. */}
+          {isPast && item.conclusion && (
+            <div className="text-sm text-stone-600 dark:text-stone-400 mt-0.5">
+              <span className="text-xs text-stone-600 dark:text-stone-300 mr-1">Conclusion:</span>
+              <InlineMarkdown>{item.conclusion}</InlineMarkdown>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Level with the item's name, however many lines the row takes. */}
+      {linksToLog && (
+        <a
+          href={`#${itemSectionId(item.id)}`}
+          aria-label={`Log of ${plainName}`}
+          className="presentation-hidden mt-0.5 shrink-0 self-start text-sm/6 font-medium text-teal-700 transition-colors
+                     hover:text-teal-800 dark:text-teal-400 dark:hover:text-teal-300"
+        >
+          Log →
+        </a>
+      )}
+
+      {/* Delete is left out for the current agenda item: discussion is in
+          progress, and the chair must advance off it (Next Agenda Item)
+          before it can be removed. The server enforces the same rule. */}
+      {isChair && (
+        <RowMenu
+          label={`Actions for ${plainName}`}
+          entryId={item.id}
+          agendaFull={agendaFull}
+          onEdit={startEditing}
+          onInsert={onInsert}
+          onMove={onMove}
+          onDelete={isCurrent ? undefined : () => onDelete(item.id)}
+        />
+      )}
+    </li>
+  );
+});
+
+// -- Live elapsed indicator for the current item --
+
+interface CurrentItemElapsedProps {
+  /** ISO timestamp when the chair advanced onto this item. */
+  startedAt: string;
+}
+
+/**
+ * Mounted only on the current agenda row. Subscribes to the shared
+ * 1-second clock and renders a live `(elapsed M:SS)` (or `H:MM:SS`)
+ * readout at the end of the line beneath the item's name. Kept as its own
+ * component so non-current rows don't subscribe to the clock and re-render
+ * every second.
+ */
+function CurrentItemElapsed({ startedAt }: CurrentItemElapsedProps) {
+  const now = useNow();
+  const elapsedMs = Math.max(0, now - new Date(startedAt).getTime());
+  return (
+    <span
+      className="text-sm text-stone-700 dark:text-stone-200 tabular-nums"
+      title={`Started ${new Date(startedAt).toLocaleString(displayLocale())}`}
+      aria-label={`Elapsed: ${formatElapsed(elapsedMs)}`}
+    >
+      (elapsed {formatElapsed(elapsedMs)})
+    </span>
+  );
+}

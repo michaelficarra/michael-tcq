@@ -816,13 +816,13 @@ describe('LogPanel without a log', () => {
   );
 
   it('says that there are no events only once it knows', () => {
-    const { rerender } = render(panel('loading'));
-    expect(screen.getByRole('tabpanel').textContent).toBe('Loading…');
+    const { container, rerender } = render(panel('loading'));
+    expect(container.textContent).toBe('Loading…');
 
     rerender(panel('failed'));
-    expect(screen.getByRole('tabpanel').textContent).toBe('Couldn’t load the log. Trying again…');
+    expect(container.textContent).toBe('Couldn’t load the log. Trying again…');
 
     rerender(panel('loaded'));
-    expect(screen.getByRole('tabpanel').textContent).toMatch(/^No events yet/);
+    expect(container.textContent).toMatch(/^No events yet/);
   });
 });

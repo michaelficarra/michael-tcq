@@ -1,0 +1,49 @@
+/**
+ * The ⋯ menu of an agenda row, for item and session rows alike: the actions
+ * chairs can take on the row, among them adding an item or session just
+ * below it.
+ */
+
+import { AGENDA_FULL_MESSAGE } from './AgendaAddBar.js';
+import { DropdownMenu, type DropdownMenuEntry } from './DropdownMenu.js';
+import { EllipsisHorizontalIcon } from './icons.js';
+
+/** What a form for a new entry adds. */
+export type NewEntryKind = 'item' | 'session';
+
+/** Opens the form for a new entry just after the entry with `afterId`, or first when it is null. */
+export type InsertHandler = (kind: NewEntryKind, afterId: string | null) => void;
+
+/** Classes for the ⋯ button of a row's menu, which shows while the row is hovered or focused. */
+export const ROW_ACTIONS_TRIGGER_CLASSES =
+  'tcq-row-actions presentation-hidden shrink-0 inline-flex items-center justify-center w-7 h-7 rounded ' +
+  'text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700 cursor-pointer transition-opacity';
+
+interface RowMenuProps {
+  /** The trigger's accessible name. */
+  label: string;
+  entryId: string;
+  agendaFull: boolean;
+  onEdit: () => void;
+  onInsert: InsertHandler;
+  onMove: (id: string) => void;
+  /** Omitted where the entry can't be deleted. */
+  onDelete?: () => void;
+}
+
+/** The ⋯ menu of an agenda row: the actions chairs can take on it. */
+export function RowMenu({ label, entryId, agendaFull, onEdit, onInsert, onMove, onDelete }: RowMenuProps) {
+  const addTitle = agendaFull ? AGENDA_FULL_MESSAGE : undefined;
+  const items: DropdownMenuEntry[] = [
+    { label: 'Edit', onSelect: onEdit },
+    { label: 'Add item below', onSelect: () => onInsert('item', entryId), disabled: agendaFull, title: addTitle },
+    { label: 'Add session below', onSelect: () => onInsert('session', entryId), disabled: agendaFull, title: addTitle },
+    { label: 'Move to…', onSelect: () => onMove(entryId) },
+  ];
+  if (onDelete) items.push('separator', { label: 'Delete', variant: 'danger', onSelect: onDelete });
+  return (
+    <DropdownMenu label={label} items={items} triggerClassName={ROW_ACTIONS_TRIGGER_CLASSES}>
+      <EllipsisHorizontalIcon />
+    </DropdownMenu>
+  );
+}

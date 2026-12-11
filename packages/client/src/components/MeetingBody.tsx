@@ -26,12 +26,12 @@
  *   restore panel (see `QueuePanelHandle`).
  */
 
-import { Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { queueBlockReason, type QueueEntryType } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
-import { TabDraftsProvider } from '../contexts/TabDraftsContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
+import { useInteractionLock } from '../hooks/useInteractionLock.js';
 import { useMeetingLog } from '../hooks/useMeetingLog.js';
 import type { NextSpeaker } from '../hooks/useNextSpeaker.js';
 import { usePollRequestGuard } from '../hooks/usePollRequestGuard.js';
@@ -40,11 +40,11 @@ import type { Tab } from '../lib/meetingTabs.js';
 import { STOP_RUNNING_POLL_REASON } from '../lib/poll.js';
 import { Dialog } from './Dialog.js';
 import { AgendaPanel } from './AgendaPanel.js';
-import { TabBoundary } from './ErrorBoundary.js';
 import { HelpPanel } from './HelpPanel.js';
 import { LazyPollSetup } from './LazyPollSetup.js';
 import { LogPanel } from './LogPanel.js';
 import { MeetingFooter } from './MeetingFooter.js';
+import { MeetingTab } from './MeetingTab.js';
 import { PollReactions } from './PollReactions.js';
 import { QueuePanel, type QueuePanelHandle } from './QueuePanel.js';
 
@@ -65,15 +65,6 @@ interface MeetingBodyProps {
   onSavedTopic: (text: string, type: QueueEntryType) => void;
 }
 
-/** What each of the meeting's tabs is wrapped in. */
-function MeetingTab(props: ComponentProps<typeof TabBoundary>) {
-  return (
-    <TabDraftsProvider>
-      <TabBoundary {...props} />
-    </TabDraftsProvider>
-  );
-}
-
 export function MeetingBody({
   activeTab,
   onTabChange,
@@ -86,6 +77,12 @@ export function MeetingBody({
   const { meeting } = useMeetingState();
   const isChair = useIsChair();
   const pollRequestGuard = usePollRequestGuard();
+  // Single action-taking cooldown for the whole Queue tab. When the Poll
+  // Requests section changes by someone else's hand, everything below it
+  // moves, and any interactive element could end up under the cursor — so
+  // rather than locking a hand-picked set of controls, swallow every
+  // activation on the panel for the cooldown (see `useInteractionLock`).
+  const queueLock = useInteractionLock(pollRequestGuard.coolingDown);
   const queuePanelRef = useRef<QueuePanelHandle>(null);
   // The log is fetched separately from the realtime state to keep broadcasts
   // small, and refetched whenever the server says it has grown.
@@ -137,35 +134,41 @@ export function MeetingBody({
   return (
     <>
       {/*
-        All four tab panels are always rendered; the inactive ones carry the
-        `hidden` attribute, which both visually hides them and excludes them
-        from the accessibility tree. Rendering them unconditionally avoids a
-        mount/unmount race on tab switch that caused `getByRole('tabpanel',
-        { name: 'Log' })` to intermittently fail to resolve in Firefox CI —
-        see the `log updates in real time as events occur` e2e test.
-
         Every tab but Queue, which scrolls within its panel, scrolls here.
         Scrolling either down stows the phone's tab bar (see useStowOnScroll).
       */}
       <main ref={mainRef} data-tab-scroller="" className="flex-1 overflow-y-auto min-h-0">
-        <MeetingTab tab="agenda" hidden={activeTab !== 'agenda'}>
-          <AgendaPanel hidden={activeTab !== 'agenda'} loggedItemIds={loggedItemIds} />
+        <MeetingTab tab="agenda" hidden={activeTab !== 'agenda'} className="p-4 sm:p-6">
+          <AgendaPanel loggedItemIds={loggedItemIds} />
         </MeetingTab>
-        <MeetingTab tab="queue" hidden={activeTab !== 'queue'}>
+        <MeetingTab
+          tab="queue"
+          hidden={activeTab !== 'queue'}
+          // Exactly as tall as the page's scroller, so the panel scrolls its
+          // own content in an inner element, beside which the agenda scrolls
+          // on its own, and over the top of which the now strip is positioned
+          // (hence `relative`) without scrolling away with it.
+          className="relative h-full flex"
+          {...queueLock}
+        >
           <QueuePanel
             ref={queuePanelRef}
-            hidden={activeTab !== 'queue'}
             presenting={presenting}
             agendaBeside={agendaBeside}
             log={log}
             pollRequestGuard={pollRequestGuard}
           />
         </MeetingTab>
-        <MeetingTab tab="log" hidden={activeTab !== 'log'}>
-          <LogPanel hidden={activeTab !== 'log'} log={log} status={logStatus} presenting={presenting} />
+        {/* As wide as the minutes, and with the contents list, as wide as both, the gap between them, and the padding. */}
+        <MeetingTab
+          tab="log"
+          hidden={activeTab !== 'log'}
+          className="mx-auto max-w-3xl p-4 has-[nav]:max-w-[68.5rem] sm:p-6"
+        >
+          <LogPanel log={log} status={logStatus} presenting={presenting} />
         </MeetingTab>
-        <MeetingTab tab="help" hidden={activeTab !== 'help'}>
-          <HelpPanel hidden={activeTab !== 'help'} showChairHelp={isChair} />
+        <MeetingTab tab="help" hidden={activeTab !== 'help'} className="p-4 sm:p-6 max-w-3xl mx-auto">
+          <HelpPanel showChairHelp={isChair} />
         </MeetingTab>
       </main>
 

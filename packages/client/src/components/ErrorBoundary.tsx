@@ -10,7 +10,6 @@
 
 import { Component, type ReactNode } from 'react';
 import { useMeetingState } from '../contexts/MeetingContext.js';
-import { TAB_LABELS, type Tab } from '../lib/meetingTabs.js';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -37,16 +36,17 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, { failed: boole
 }
 
 /**
- * The boundary around one of the meeting's tabs. It tries the tab again each
- * time the meeting changes, as the change may have removed what it failed on.
+ * The boundary around the contents of one of the meeting's tabs, inside its
+ * panel. It tries them again each time the meeting changes, as the change
+ * may have removed what they failed on.
  */
-export function TabBoundary({ tab, hidden, children }: { tab: Tab; hidden: boolean; children: ReactNode }) {
+export function TabBoundary({ children }: { children: ReactNode }) {
   const { meeting } = useMeetingState();
   return (
     <ErrorBoundary
       resetKey={meeting}
       fallback={
-        <div id={`panel-${tab}`} role="tabpanel" aria-label={TAB_LABELS[tab]} hidden={hidden} className="p-4 sm:p-6">
+        <div className="w-full p-4 sm:p-6">
           <div role="alert" className="max-w-xl mx-auto mt-12 text-center">
             <h2 className="text-xl font-semibold text-stone-800 dark:text-stone-200 mb-2">This tab can’t be shown</h2>
             <p className="text-stone-600 dark:text-stone-400">

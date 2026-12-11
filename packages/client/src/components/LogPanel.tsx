@@ -514,7 +514,6 @@ interface LogPanelProps {
   log: readonly LogEntry[];
   /** Whether `log` has been fetched yet. */
   status: LogStatus;
-  hidden?: boolean;
   /** Whether the meeting is in presentation mode, which leaves out the contents list. */
   presenting?: boolean;
 }
@@ -526,28 +525,12 @@ const NO_LOG: Record<LogStatus, string> = {
   loaded: 'No events yet. The log will populate as the meeting progresses.',
 };
 
-export function LogPanel({ log, status, hidden = false, presenting = false }: LogPanelProps) {
+/** The Log tab's contents, in its panel (see MeetingBody). */
+export function LogPanel({ log, status, presenting = false }: LogPanelProps) {
   const { meeting } = useMeetingState();
-
-  // When hidden (not the active tab) or meeting state not yet loaded, render
-  // only the empty tabpanel shell. Keeping the shell in the DOM avoids the
-  // mount/unmount race on tab switch that motivated this refactor; skipping
-  // the inner content avoids re-rendering every log entry on every state
-  // broadcast for tabs the user isn't currently looking at.
-  //
-  // The panel is as wide as the minutes, and with the contents list, as wide
-  // as both, the gap between them, and the padding.
-  return (
-    <div
-      id="panel-log"
-      role="tabpanel"
-      aria-label="Log"
-      hidden={hidden}
-      className="mx-auto max-w-3xl p-4 has-[nav]:max-w-[68.5rem] sm:p-6"
-    >
-      {!hidden && meeting && <Minutes meeting={meeting} log={log} status={status} presenting={presenting} />}
-    </div>
-  );
+  // The tab renders this only once the meeting has loaded (see MeetingTab).
+  if (!meeting) return null;
+  return <Minutes meeting={meeting} log={log} status={status} presenting={presenting} />;
 }
 
 /** When the meeting started. The only date in the minutes that shows without hovering over a time. */

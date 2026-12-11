@@ -36,14 +36,6 @@ afterEach(() => {
 });
 
 describe('HelpPanel', () => {
-  it('renders only an empty shell while hidden', () => {
-    render(<HelpPanel showChairHelp hidden />);
-    // Testing Library gives a hidden element no accessible name to find it by.
-    const panel = screen.getByRole('tabpanel', { hidden: true });
-    expect(panel).not.toBeVisible();
-    expect(panel).toBeEmptyDOMElement();
-  });
-
   it('numbers its parts and sections, and shows participants only the part for everyone', () => {
     render(<HelpPanel showChairHelp={false} />);
     expect(screen.getByRole('heading', { level: 3, name: '1 For Everyone' })).toBeInTheDocument();

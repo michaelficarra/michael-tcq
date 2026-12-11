@@ -1,0 +1,149 @@
+/**
+ * A row of the agenda for a session header, with the capacity of the run of
+ * items it holds, which chairs can drag to reorder, and edit in place.
+ */
+
+import { memo, useMemo, useState } from 'react';
+import { useSortable } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import type { AgendaItem, Session } from '@tcq/shared';
+import { liftedRow, slidesAside } from '../lib/rowStyles.js';
+import { plainDisplayText } from '../lib/zonedDateTime.js';
+import { InlineMarkdown } from './InlineMarkdown.js';
+import { SessionCapacityBar } from './SessionCapacityBar.js';
+import { SessionEditor } from './SessionForm.js';
+import { SessionTime } from './SessionTime.js';
+import { RowMenu, type InsertHandler } from './AgendaRowMenu.js';
+
+interface SortableSessionProps {
+  session: Session;
+  isChair: boolean;
+  /**
+   * Whether a chair can drag the header to reorder it: not on a phone, where
+   * Move to… in its ⋯ menu does instead.
+   */
+  reorderable: boolean;
+  /**
+   * Sum of durations across the full contiguous run that follows this
+   * session, including items past capacity, in milliseconds.
+   */
+  runTotal: number;
+  /** The items of that run, in agenda order; drawn as the capacity bar. */
+  runItems: AgendaItem[];
+  /** How many of the run's leading items fit within the capacity. */
+  containedCount: number;
+  /** How many of the run's leading items are past. */
+  pastCount: number;
+  /** The current agenda item's id, when it's one of the run's items. */
+  currentItemId: string | undefined;
+  /** Whether the session's whole run has concluded (see `computePastSessions`). */
+  isPast: boolean;
+  /** Whether the agenda is full, which disables adding below. */
+  agendaFull: boolean;
+  onInsert: InsertHandler;
+  onMove: (id: string) => void;
+  onDelete: (id: string) => void;
+}
+
+export const SortableSession = memo(function SortableSession({
+  session,
+  isChair,
+  reorderable,
+  runTotal,
+  runItems,
+  containedCount,
+  pastCount,
+  currentItemId,
+  isPast,
+  agendaFull,
+  onInsert,
+  onMove,
+  onDelete,
+}: SortableSessionProps) {
+  const [editing, setEditing] = useState(false);
+
+  // For the tooltip and labels that repeat the name. Memoised because it
+  // parses markdown.
+  const plainName = useMemo(() => plainDisplayText(session.name), [session.name]);
+
+  const draggable = isChair && reorderable;
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
+    id: session.id,
+    disabled: !draggable || editing,
+  });
+  // The whole row can be dragged by pointer, but the session's name alone is
+  // the handle for the keyboard and for screen readers, as the row holds other
+  // controls. Naming it the activator means that a key pressed on one of those,
+  // such as the ⋯ menu, doesn't start a drag.
+  const handleProps = draggable
+    ? { ref: setActivatorNodeRef, 'aria-label': `Drag to reorder session ${plainName}`, ...attributes }
+    : {};
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
+
+  const startEditing = () => setEditing(true);
+
+  const baseClasses = `border-y border-stone-300 dark:border-stone-600 px-2 py-1.5 bg-stone-100 dark:bg-stone-800 ${slidesAside}`;
+
+  if (editing) {
+    return (
+      <li ref={setNodeRef} style={style} className={`flex flex-wrap items-center gap-3 ${baseClasses}`}>
+        <SessionEditor session={session} onClose={() => setEditing(false)} />
+      </li>
+    );
+  }
+
+  return (
+    <li
+      ref={setNodeRef}
+      style={style}
+      className={`tcq-row ${baseClasses} ${isDragging ? `relative z-10 ${liftedRow}` : ''} ${
+        draggable ? 'cursor-grab active:cursor-grabbing' : ''
+      }`}
+      {...(draggable ? listeners : {})}
+    >
+      {/* On a phone, the name wraps beside the ⋯ menu rather than truncating,
+          and the time left takes a line of its own beneath them. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+        <span
+          {...handleProps}
+          className="text-base font-bold uppercase tracking-wide text-stone-700 dark:text-stone-200 flex-1 min-w-0 truncate
+                     max-sm:whitespace-normal"
+          title={plainName}
+        >
+          <InlineMarkdown>{session.name}</InlineMarkdown>
+        </span>
+
+        <SessionTime
+          runTotal={runTotal}
+          capacity={session.capacity}
+          isPast={isPast}
+          className="text-sm max-sm:order-last max-sm:basis-full"
+        />
+
+        {isChair && (
+          <RowMenu
+            label={`Actions for session ${plainName}`}
+            entryId={session.id}
+            agendaFull={agendaFull}
+            onEdit={startEditing}
+            onInsert={onInsert}
+            onMove={onMove}
+            onDelete={() => onDelete(session.id)}
+          />
+        )}
+      </div>
+
+      <SessionCapacityBar
+        runItems={runItems}
+        capacity={session.capacity}
+        containedCount={containedCount}
+        pastCount={pastCount}
+        currentItemId={currentItemId}
+      />
+    </li>
+  );
+});
