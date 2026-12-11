@@ -1017,6 +1017,16 @@ describe('MeetingManager', () => {
       expect(meeting.queue.closed).toBe(false);
     });
 
+    it('leaves a concluded meeting as it is', () => {
+      const meeting = manager.create([testUser]);
+      manager.addAgendaItem(meeting.id, 'Only item', [testUser]);
+      manager.nextAgendaItem(meeting.id); // start
+      manager.nextAgendaItem(meeting.id); // conclude
+
+      expect(manager.nextAgendaItem(meeting.id)).toEqual({ kind: 'none' });
+      expect(meeting.current.agendaItemId).toBeUndefined();
+    });
+
     it('returns none for an empty agenda', () => {
       const meeting = manager.create([testUser]);
       expect(manager.nextAgendaItem(meeting.id)).toEqual({ kind: 'none' });

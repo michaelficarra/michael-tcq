@@ -3991,6 +3991,25 @@ describe('Socket.IO integration', () => {
       expect(state2.agenda.find((i) => i.id === state2.current.agendaItemId)?.name).toBe('Second');
     });
 
+    it('refuses to start a meeting that has concluded, and sends its state', async () => {
+      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
+      const meeting = ctx.meetingManager.create([owner]);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Only item', [owner]);
+      const client = await joinMeeting(meeting.id);
+      // The meeting starts and ends before this chair's browser hears of either.
+      ctx.meetingManager.nextAgendaItem(meeting.id);
+      ctx.meetingManager.nextAgendaItem(meeting.id);
+
+      const statePromise = waitForEvent<MeetingState>(client, 'state');
+      const response = await new Promise<any>((resolve) => {
+        client.emit('meeting:nextAgendaItem', { currentAgendaItemId: null }, resolve);
+      });
+
+      expect(response).toEqual({ ok: false, error: 'This meeting has concluded' });
+      expect((await statePromise).current.startedAt).toBeDefined();
+      expect(meeting.current.agendaItemId).toBeUndefined();
+    });
+
     it('rejects when another chair already advanced the agenda item', async () => {
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
       const meeting = ctx.meetingManager.create([owner]);

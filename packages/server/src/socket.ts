@@ -44,6 +44,7 @@ import {
   QueueReorderPayloadSchema,
   QueueSetClosedPayloadSchema,
   QUEUE_ENTRY_DEFAULT_TOPICS,
+  meetingConcluded,
   meetingNotRunningReason,
   queueBlockReason,
   queueMoveError,
@@ -2161,6 +2162,13 @@ export function registerSocketHandlers(
       if (parsed.currentAgendaItemId !== (meeting.current.agendaItemId ?? null)) {
         socket.emit('state', decorateMeetingForClient(meeting, appSettings, user));
         refuse('Another chair already advanced the agenda');
+        return;
+      }
+      // A concluded meeting has no current item, just as one yet to start, so
+      // the precondition can't tell a chair who still sees the latter.
+      if (meetingConcluded(meeting.current)) {
+        socket.emit('state', decorateMeetingForClient(meeting, appSettings, user));
+        refuse('This meeting has concluded');
         return;
       }
 

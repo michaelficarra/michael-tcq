@@ -25,6 +25,7 @@ import {
   countSupporters,
   isAgendaItem,
   introductionTopic,
+  meetingConcluded,
   userKey,
   isLegacyMeeting,
   upgradeMeeting,
@@ -1233,13 +1234,13 @@ export class MeetingManager {
    *   while preserving `startedAt`. Queue is reset. The chair can now
    *   add a new agenda item (which auto-activates via `addAgendaItem`).
    * - `none`: nothing to advance to (empty agenda, or agenda is all
-   *   session headers, or meeting already past-final with no items).
+   *   session headers, or meeting already past-final).
    */
   nextAgendaItem(meetingId: string): NextAgendaItemResult {
     const meeting = this.meetings.get(meetingId);
     if (!meeting) return { kind: 'none' };
 
-    if (meeting.agenda.length === 0) return { kind: 'none' };
+    if (meeting.agenda.length === 0 || meetingConcluded(meeting.current)) return { kind: 'none' };
 
     // Starting position for the search — one past the current item, or
     // the start of the agenda if no item is current yet.
@@ -1261,8 +1262,7 @@ export class MeetingManager {
     if (nextIndex === -1) {
       // A current item with no successor → transition to past-final so
       // the chair can record a conclusion for the final item. Without a
-      // current item we're either pre-start (nothing started) or already
-      // past-final (no items to advance into) — both are `none`.
+      // current item, the agenda has no item to start the meeting on.
       if (!hasCurrentItem) return { kind: 'none' };
 
       this.forgetSpeakerAdvance(meetingId);
