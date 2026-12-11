@@ -14,7 +14,6 @@ import type {
 import { toPlainUser, type SessionUser } from './session.js';
 import {
   MEETING_NOT_FOUND_ERROR,
-  QUEUE_ENTRY_LABELS,
   userKey,
   buildUserRefIndex,
   userMatchesIndex,
@@ -47,7 +46,7 @@ import {
   meetingNotRunningReason,
   queueBlockReason,
   queueMoveError,
-  withEomMarker,
+  queueEntryAsText,
 } from '@tcq/shared';
 import type { MeetingManager } from './meetings.js';
 import { ensureUser, MEETING_FULL_MESSAGE } from './meetings.js';
@@ -140,15 +139,9 @@ function addsContent(event: string, payload: unknown): boolean {
 }
 
 /**
- * The queue as text for an `agenda-item-finished` log entry, one
- * "Type: topic (author)" line per entry, or undefined when the queue is
- * empty. An EOM entry's topic ends in the standard "(EOM)" marker, which
- * Restore Queue turns back into the flag. The author ref matches what the
- * client's "Copy Queue" emits (`QueuePanel.queueAsText`) so the text
- * round-trips through "Restore Queue": a handle when the user has one,
- * otherwise the full `provider:accountId` key (`e.userId` is exactly that
- * key). Falling back to the bare `accountId` would drop the provider and
- * resolve as an unknown handle on restore.
+ * The queue as text for an `agenda-item-finished` log entry, or undefined
+ * when the queue is empty. Each entry is one line, the same as Copy Queue
+ * writes it (see `queueEntryAsText`), so Restore Queue can read it back.
  *
  * At most `REMAINING_QUEUE_SNAPSHOT_LIMIT` entries are listed. A final
  * "…and N more" line counts the rest; having no type label, it is skipped
@@ -157,11 +150,9 @@ function addsContent(event: string, payload: unknown): boolean {
 function remainingQueueText(meeting: MeetingState): string | undefined {
   const ids = meeting.queue.orderedIds;
   if (ids.length === 0) return undefined;
-  const lines = ids.slice(0, REMAINING_QUEUE_SNAPSHOT_LIMIT).map((id) => {
-    const e = meeting.queue.entries[id];
-    const u = meeting.users[e.userId];
-    return `${QUEUE_ENTRY_LABELS[e.type]}: ${withEomMarker(e.topic, e.eom)} (${u?.handle ?? e.userId})`;
-  });
+  const lines = ids
+    .slice(0, REMAINING_QUEUE_SNAPSHOT_LIMIT)
+    .map((id) => queueEntryAsText(meeting.queue.entries[id], meeting.users));
   if (ids.length > REMAINING_QUEUE_SNAPSHOT_LIMIT) {
     lines.push(`…and ${ids.length - REMAINING_QUEUE_SNAPSHOT_LIMIT} more`);
   }
@@ -1433,11 +1424,7 @@ export function registerSocketHandlers(
         return;
       }
 
-      // Resolve each distinct author once. `asUsername` is either a bare
-      // GitHub handle / free-text name or a `provider:accountId` key (what
-      // Copy writes for handle-less users); `resolveUserRef` branches on the
-      // colon so a Google/Microsoft/ORCID author round-trips to their real
-      // identity rather than a placeholder. An entry without one is the
+      // Resolve each distinct author once. An entry without one is the
       // restoring chair's own.
       const refs = [...new Set(entries.flatMap((e) => (e.asUsername === undefined ? [] : [e.asUsername])))];
       const authors = new Map<string, User>(

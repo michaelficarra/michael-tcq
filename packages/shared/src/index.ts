@@ -172,6 +172,7 @@ export {
   queueMoveError,
   placeholderUser,
   PLACEHOLDER_PROVIDER,
+  queueEntryAsText,
   canonicalUserRef,
   buildUserRefIndex,
   userMatchesIndex,

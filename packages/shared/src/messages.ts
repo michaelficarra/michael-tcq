@@ -534,7 +534,7 @@ const QueueRestoreEntrySchema = z.object({
   /**
    * Who the entry is for. Either a bare GitHub handle / free-text name, or
    * a provider-qualified `provider:accountId` key (what Copy Queue writes
-   * for handle-less Google/Microsoft/ORCID users); the server
+   * for the users of every other provider); the server
    * (`resolveUserRef`) branches on the colon and falls back to a
    * placeholder for an unknown ref. When omitted, the entry is the
    * restoring chair's own. The validator only strips an `@`/whitespace and

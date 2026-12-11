@@ -5,12 +5,7 @@
  */
 
 import type { MeetingState, QueueEntryType, QueueRestorePayload } from '@tcq/shared';
-import { QUEUE_ENTRY_LABELS, isEomMarker, normaliseGithubUsername, withEomMarker } from '@tcq/shared';
-
-/** Map a queue entry type to its display label. */
-function entryTypeLabel(type: string): string {
-  return QUEUE_ENTRY_LABELS[type as QueueEntryType] ?? type;
-}
+import { isEomMarker, normaliseGithubUsername, queueEntryAsText } from '@tcq/shared';
 
 /** Map a display label back to a queue entry type. Case-insensitive. */
 function parseEntryType(label: string): QueueEntryType | null {
@@ -28,19 +23,12 @@ function parseEntryType(label: string): QueueEntryType | null {
   }
 }
 
-/**
- * The queue as human-readable text — one line per entry,
- * "Type: topic (username)", with an EOM entry's topic ending in "(EOM)"
- * so Restore Queue keeps it EOM.
- */
+/** The queue as human-readable text, one line per entry (see `queueEntryAsText`). */
 export function queueAsText(meeting: Pick<MeetingState, 'queue' | 'users'>): string {
   return meeting.queue.orderedIds
     .map((id) => meeting.queue.entries[id])
     .filter(Boolean)
-    .map(
-      (e) =>
-        `${entryTypeLabel(e.type)}: ${withEomMarker(e.topic, e.eom)} (${meeting.users[e.userId]?.handle ?? e.userId})`,
-    )
+    .map((entry) => queueEntryAsText(entry, meeting.users))
     .join('\n');
 }
 
@@ -49,7 +37,7 @@ export function queueAsText(meeting: Pick<MeetingState, 'queue' | 'users'>): str
  * or "Type: topic (author)"; any other line (including the "…and N more"
  * that ends a long remaining-queue snapshot in the Log) is skipped. Copy
  * writes the author as either a bare GitHub handle or a `provider:accountId`
- * key (for handle-less users): a key is passed through verbatim, and only a
+ * key (for anyone else): a key is passed through verbatim, and only a
  * bare handle is GitHub-normalised. An entry without an author is the
  * restoring chair's own. A final "(EOM)" or "(end of message)" is the
  * topic's EOM marker rather than an author, and stays in the topic for the

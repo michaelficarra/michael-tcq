@@ -134,6 +134,15 @@ describe('resolveSelections — a handle held by accounts of several providers',
     expect(await resolveSelections(searcher, meetingWith(discordZed), [{ handle: 'zed' }])).toEqual([githubZed]);
   });
 
+  it("takes a copied queue's username as GitHub's, whoever restores the queue", async () => {
+    const meeting = meetingWith(discordZed, githubZed);
+    expect(await resolveUserRef({ ...searcher, provider: 'discord', handle: 'Zed' }, meeting, 'zed')).toEqual(
+      githubZed,
+    );
+    lookups.byHandle.mockResolvedValue(githubZed);
+    expect(await resolveUserRef({ ...searcher, provider: 'google' }, emptyMeeting(), 'zed')).toEqual(githubZed);
+  });
+
   it('finds the name as it was recorded before, without an account', () => {
     expect(resolveSelections(searcher, meetingWith(discordZed, placeholderZed), [{ handle: 'Zed' }])).toEqual([
       placeholderZed,

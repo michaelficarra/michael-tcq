@@ -30,6 +30,7 @@ import { userKey, placeholderUser } from '@tcq/shared';
 import { toPlainUser, type SessionUser } from './session.js';
 import { isMockAuthEnabled } from './mockAuth.js';
 import { providerById } from './auth/registry.js';
+import { GITHUB_PROVIDER_ID } from './auth/githubUser.js';
 import { mockUserFromLogin, mockUserFromId } from './mockUser.js';
 import { getKnownUser, getKnownUserByHandle } from './knownUsers.js';
 import { RateLimiter, RATE_LIMITS } from './rateLimit.js';
@@ -61,12 +62,12 @@ export function resetResolveUserForTesting(): void {
 
 /**
  * Identifies the provider lookup a selection needs: a handle is looked up
- * through the searcher's provider, an account through its own. Handles are
- * matched case-insensitively.
+ * through `handleProvider`, an account through its own. Handles are matched
+ * case-insensitively.
  */
-function lookupKey(session: SessionUser, sel: UserSelection): string {
+function lookupKey(sel: UserSelection, handleProvider: string): string {
   return 'handle' in sel
-    ? `handle:${session.provider}:${sel.handle.toLowerCase()}`
+    ? `handle:${handleProvider}:${sel.handle.toLowerCase()}`
     : `account:${sel.provider}:${sel.accountId}`;
 }
 
@@ -153,20 +154,24 @@ function findUserByHandle(meeting: MeetingState | undefined, provider: string, h
  * Resolve one selection without any network call, or return `null` when a
  * provider API round-trip is required (OAuth-mode account/handle not already
  * known). Mock-auth mode resolves everything synchronously (no API).
+ * `handleProvider` is the provider a handle belongs to.
  */
 function resolveSelectionSync(
   session: SessionUser,
   meeting: MeetingState | undefined,
   sel: UserSelection,
+  handleProvider: string = session.provider,
 ): User | null {
   if ('handle' in sel) {
     const handle = sel.handle;
-    if (session.handle?.toLowerCase() === handle.toLowerCase()) return toPlainUser(session);
-    const known = findUserByHandle(meeting, session.provider, handle);
+    if (session.provider === handleProvider && session.handle?.toLowerCase() === handle.toLowerCase()) {
+      return toPlainUser(session);
+    }
+    const known = findUserByHandle(meeting, handleProvider, handle);
     if (known) return known;
     // Server-wide known-users fallback: a handle seen on this server (in
     // another meeting, or at login) resolves without a provider round-trip.
-    const seen = getKnownUserByHandle(session.provider, handle);
+    const seen = getKnownUserByHandle(handleProvider, handle);
     if (seen) return seen;
     // Dev (mock-auth) mode: resolve synchronously via the seed-aware helper.
     if (isMockAuthEnabled()) return mockUserFromLogin(handle);
@@ -191,15 +196,16 @@ async function resolveSelection(
   session: SessionUser,
   meeting: MeetingState | undefined,
   sel: UserSelection,
+  handleProvider: string = session.provider,
 ): Promise<User | null> {
-  const sync = resolveSelectionSync(session, meeting, sel);
+  const sync = resolveSelectionSync(session, meeting, sel, handleProvider);
   if (sync) return sync;
-  const key = lookupKey(session, sel);
+  const key = lookupKey(sel, handleProvider);
   if ('handle' in sel) {
-    // Free-text path: resolve against the searcher's provider; an unresolved
-    // handle becomes a placeholder so the typed name still renders.
+    // Free-text path: an unresolved handle becomes a placeholder so the
+    // typed name still renders.
     const resolved = await guardedLookup(session, key, () =>
-      providerById(session.provider)?.resolveByHandle?.(sel.handle),
+      providerById(handleProvider)?.resolveByHandle?.(sel.handle),
     );
     return resolved ?? placeholderUser(sel.handle);
   }
@@ -224,7 +230,7 @@ export function resolveSelections(
   // Selections needing the same lookup share one.
   const pending = new Map<string, Promise<User | null>>();
   const resolveOnce = (sel: UserSelection) => {
-    const key = lookupKey(session, sel);
+    const key = lookupKey(sel, session.provider);
     let promise = pending.get(key);
     if (!promise) {
       promise = resolveSelection(session, meeting, sel);
@@ -247,29 +253,14 @@ export async function resolveOneSelection(
 }
 
 /**
- * Resolve a typed handle (the free-text path) to a User, used where the wire
- * still carries a bare handle rather than a selection (a restored queue entry's `asUsername`).
- * Never null — an unresolved handle becomes a placeholder.
- */
-export async function resolveHandle(
-  session: SessionUser,
-  meeting: MeetingState | undefined,
-  handle: string,
-): Promise<User> {
-  const u = await resolveSelection(session, meeting, { handle });
-  // resolveSelection on a `{handle}` only returns null in the (impossible)
-  // case of a provider with no resolveByHandle; default to a placeholder.
-  return u ?? placeholderUser(handle);
-}
-
-/**
  * Resolve a queue-restore "user ref" — the text inside the trailing `(…)` of a
  * copied queue line — to a `User`. The ref is one of two shapes, mirroring how
- * `QueuePanel.queueAsText` serialises an entry's author (`user.handle ?? userKey`):
+ * `queueEntryAsText` in `@tcq/shared` writes an entry's author:
  *   - a bare GitHub handle / free-text name (no colon) — resolved via the
- *     handle path (known participant → provider handle lookup → placeholder), or
- *   - a provider-qualified `provider:accountId` key (what Copy writes for a
- *     handle-less user, e.g. `google:1234…`) — resolved by key against the
+ *     handle path (known participant → GitHub handle lookup → placeholder),
+ *     whichever provider the restoring chair uses, or
+ *   - a provider-qualified `provider:accountId` key (what Copy writes for
+ *     everyone else, e.g. `google:1234…`) — resolved by key against the
  *     meeting / known-users cache / provider, so a Google/Microsoft/ORCID
  *     author round-trips to their real identity instead of degrading to a
  *     machine-key placeholder.
@@ -290,5 +281,6 @@ export async function resolveUserRef(
     const resolved = await resolveSelection(session, meeting, { provider, accountId });
     return resolved ?? placeholderUser(ref);
   }
-  return resolveHandle(session, meeting, ref);
+  const resolved = await resolveSelection(session, meeting, { handle: ref }, GITHUB_PROVIDER_ID);
+  return resolved ?? placeholderUser(ref);
 }

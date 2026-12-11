@@ -6,12 +6,14 @@ import type {
   AgendaItem,
   CurrentContext,
   MeetingState,
+  QueueEntry,
   QueueEntryType,
   Session,
   User,
   UserKey,
 } from './types.js';
-import { QUEUE_ENTRY_PRIORITY } from './constants.js';
+import { QUEUE_ENTRY_LABELS, QUEUE_ENTRY_PRIORITY } from './constants.js';
+import { withEomMarker } from './eom.js';
 
 /**
  * Derive the canonical user key from a User-like object: the
@@ -194,12 +196,37 @@ export function placeholderUser(name: string): User {
   };
 }
 
+// -- The queue as text ---------------------------------------------------
+
+/**
+ * How a user is named in text that Restore Queue reads back: by handle for a
+ * GitHub user, which is what a bare name there means, and by key for anyone
+ * else with an account, as their handle could be someone else's on GitHub.
+ * Someone without an account has only the name they were entered by.
+ */
+function textUserRef(user: User): string {
+  const byName = user.provider === GITHUB_PROVIDER || user.provider === PLACEHOLDER_PROVIDER;
+  return (byName && user.handle) || userKey(user);
+}
+
+/**
+ * A queue entry as one line of text, "Type: topic (author)", as written by
+ * both Copy Queue and the log's snapshot of the queue an agenda item left
+ * behind, and read back by Restore Queue. An EOM entry's topic ends in the
+ * "(EOM)" marker, which Restore Queue turns back into the flag.
+ */
+export function queueEntryAsText(entry: QueueEntry, users: MeetingState['users']): string {
+  const author = users[entry.userId];
+  const topic = withEomMarker(entry.topic, entry.eom);
+  return `${QUEUE_ENTRY_LABELS[entry.type]}: ${topic} (${author ? textUserRef(author) : entry.userId})`;
+}
+
 // -- Admin / premium user references -------------------------------------
 //
 // `ADMIN_USERNAMES` and the premium list let an operator name accounts in
 // either of two forms:
 //   - a bare handle (e.g. `alice`) — interpreted as a GitHub handle, the
-//     backward-compatible form (GitHub is the only handle-based provider);
+//     backward-compatible form;
 //   - a provider-qualified id `provider:rest` (e.g. `github:12345`,
 //     `google:1057…`, `orcid:0000-0002-1825-0097`), where `rest` is the
 //     account id — and, for GitHub, may instead be a handle (`github:alice`).
