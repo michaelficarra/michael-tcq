@@ -609,15 +609,3 @@ export async function readDownloadedFile(download: Download): Promise<string> {
   if (!path) throw new Error('Download has no file path (was it cancelled?)');
   return readFile(path, 'utf8');
 }
-
-/**
- * Take a context offline for `durationMs` and bring it back online.
- * Models a transient client-side disconnection without destroying the
- * page — Socket.IO will surface a disconnect event and (on return)
- * reconnect.
- */
-export async function offlineFor(context: BrowserContext, durationMs: number) {
-  await context.setOffline(true);
-  await new Promise((r) => setTimeout(r, durationMs));
-  await context.setOffline(false);
-}

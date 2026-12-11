@@ -4,7 +4,6 @@
  * propagation through the live server.
  *
  * Coverage groups:
- *   - smoke: the helpers themselves wire up
  *   - broadcast convergence: a mutation in one context appears in another
  *   - simultaneous-action races: precondition guards under real browser-level concurrency
  *   - presence/identity: connection counts and user-switch propagation
@@ -20,60 +19,9 @@ import {
   createMeeting,
   goToAgendaTab,
   goToQueueTab,
-  offlineFor,
   openSecondContext,
   startMeeting,
-  waitForHomePage,
 } from './helpers.js';
-
-test.describe('multi-context smoke', () => {
-  test('opens a second context on an existing meeting and tears it down', async ({ browser, page }) => {
-    const meetingId = await createMeeting(page);
-    await goToAgendaTab(page);
-
-    const second = await openSecondContext(browser, meetingId);
-    try {
-      // The second context should land on the meeting page — the
-      // Agenda tab is visible to anyone with the meeting URL.
-      await expect(second.page.getByRole('tab', { name: 'Agenda' })).toBeVisible();
-    } finally {
-      await second.context.close();
-    }
-  });
-
-  test('offlineFor takes a context offline and brings it back', async ({ browser, page }) => {
-    const meetingId = await createMeeting(page);
-    const second = await openSecondContext(browser, meetingId);
-    try {
-      // Confirm the second context loaded the meeting before going offline.
-      await expect(second.page.getByRole('tab', { name: 'Agenda' })).toBeVisible();
-
-      // Brief offline window — long enough to be observable, short
-      // enough not to slow the suite. We don't assert the connection
-      // indicator here (that's Phase F's job); we just confirm the
-      // helper runs end-to-end without throwing.
-      await offlineFor(second.context, 200);
-
-      // After returning online, the page is still alive and navigable.
-      await expect(second.page.getByRole('tab', { name: 'Agenda' })).toBeVisible();
-    } finally {
-      await second.context.close();
-    }
-  });
-
-  test('home page loads in a fresh second context', async ({ browser }) => {
-    // Verifies waitForHomePage works inside a context the test didn't
-    // create itself — the entry path for openSecondContext({ asUser })
-    // when an explicit user switch is needed.
-    const context = await browser.newContext();
-    try {
-      const page = await context.newPage();
-      await waitForHomePage(page);
-    } finally {
-      await context.close();
-    }
-  });
-});
 
 // ---------------------------------------------------------------------------
 // Broadcast convergence — one context mutates, the other observes.
