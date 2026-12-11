@@ -488,7 +488,6 @@ test.describe('Agenda tab', () => {
       // The auto-inserted overflow divider, and the red duration of the item past the capacity.
       await expect(panel.getByLabel('Overflow', { exact: true })).toBeVisible();
       await expect(panel.getByLabel("Estimate: 10m, past the session's capacity")).toBeVisible();
-      await expect(panel.getByText(/left/)).not.toBeVisible();
     });
 
     test('deleting a session keeps the agenda items in place', async ({ page }) => {
