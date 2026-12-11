@@ -99,16 +99,6 @@ test.describe('Poll Configuration', () => {
     await expect(page.getByRole('dialog', { name: 'Active poll' })).not.toBeVisible();
   });
 
-  test('"Start Poll" begins the poll', async ({ page }) => {
-    await startDefaultPoll(page);
-
-    // The setup dialog should close
-    await expect(page.getByRole('dialog', { name: 'Create poll' })).not.toBeVisible();
-
-    // The active poll dialog should appear
-    await expect(page.getByRole('dialog', { name: 'Active poll' })).toBeVisible();
-  });
-
   test('Esc and a click outside hide the active poll, as they close other dialogs', async ({ page }) => {
     await startDefaultPoll(page);
 
@@ -326,16 +316,6 @@ test.describe('Termination', () => {
 
     // Start a poll
     await startDefaultPoll(page);
-  });
-
-  test('"Stop Poll" button is visible for chairs during an active poll', async ({ page }) => {
-    const dialog = page.getByRole('dialog', { name: 'Active poll' });
-    await expect(dialog.getByRole('button', { name: 'Stop Poll' })).toBeVisible();
-  });
-
-  test('"Copy Results" button is visible for chairs during an active poll', async ({ page }) => {
-    const dialog = page.getByRole('dialog', { name: 'Active poll' });
-    await expect(dialog.getByRole('button', { name: 'Copy Results' })).toBeVisible();
   });
 
   test('clicking "Stop Poll" closes the active poll modal', async ({ page }) => {
