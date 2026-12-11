@@ -1,5 +1,5 @@
 import type { AgendaEntry, DirectorySuggestion } from '@tcq/shared';
-import { exceedsCapacity, isAgendaItem, isSession } from '@tcq/shared';
+import { exceedsCapacity, isAgendaItem, isSession, MS_PER_MINUTE } from '@tcq/shared';
 import { mapImportedPresenters } from './importAgendaEntries.js';
 import type { ParsedAgendaItem } from './parseAgenda.js';
 import type { MeetingManager } from './meetings.js';
@@ -73,37 +73,20 @@ export function applyUrlImport(
   resolvedPresenters: Map<string, DirectorySuggestion>,
   slotIntoSessions = false,
 ): number {
-  if (!slotIntoSessions) {
-    for (const item of items) {
-      const presenters = mapImportedPresenters(item.presenters, resolvedPresenters);
-      meetingManager.addAgendaItem(meetingId, item.name, presenters, item.duration);
-    }
-    return items.length;
-  }
-
   const meeting = meetingManager.get(meetingId);
   if (!meeting) return 0;
 
-  const slots = buildSessionSlotStates(meeting.agenda);
-  let tailAfterId: string | null = meeting.agenda.at(-1)?.id ?? null;
+  const slots = slotIntoSessions ? buildSessionSlotStates(meeting.agenda) : [];
 
   for (const item of items) {
     const presenters = mapImportedPresenters(item.presenters, resolvedPresenters);
-    const created = meetingManager.addAgendaItem(meetingId, item.name, presenters, item.duration);
-    if (!created) continue;
-
-    const durationMs = created.durationMs ?? 0;
-    const slot = findSessionSlotForDuration(slots, durationMs);
-    if (slot) {
-      meetingManager.reorderAgendaItem(meetingId, created.id, slot.insertAfterId);
-      slot.insertAfterId = created.id;
-      slot.usedMs += durationMs;
-    } else if (tailAfterId !== null) {
-      meetingManager.reorderAgendaItem(meetingId, created.id, tailAfterId);
-    }
-
-    // Re-read the tail after each placement — a slot reorder may have moved it.
-    tailAfterId = meetingManager.get(meetingId)?.agenda.at(-1)?.id ?? null;
+    const slot = findSessionSlotForDuration(slots, (item.duration ?? 0) * MS_PER_MINUTE);
+    // Add the item where it belongs, rather than moving it there afterwards: an
+    // item added after all the others resumes a concluded meeting.
+    const created = meetingManager.addAgendaItem(meetingId, item.name, presenters, item.duration, slot?.insertAfterId);
+    if (!created || !slot) continue;
+    slot.insertAfterId = created.id;
+    slot.usedMs += created.durationMs ?? 0;
   }
 
   return items.length;

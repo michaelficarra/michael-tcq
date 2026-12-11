@@ -84,6 +84,27 @@ describe('applyUrlImport', () => {
     ]);
   });
 
+  it('resumes a concluded meeting with the first item placed after all the others, not one among them', () => {
+    const manager = new MeetingManager(new InMemoryStore());
+    const meeting = manager.create([testUser]);
+    manager.addSession(meeting.id, 'Morning', 60);
+    manager.addAgendaItem(meeting.id, 'Discussed in the morning', [testUser], 10);
+    manager.addSession(meeting.id, 'Afternoon', 30);
+    manager.addAgendaItem(meeting.id, 'Discussed in the afternoon', [testUser], 30);
+    for (let i = 0; i < 3; i++) manager.nextAgendaItem(meeting.id);
+    const currentItem = () => manager.get(meeting.id)!.current.agendaItemId;
+    expect(currentItem()).toBeUndefined();
+
+    const morning = { name: 'Fits morning', presenters: [], duration: 5 };
+    applyUrlImport(manager, meeting.id, [morning], new Map(), true);
+    expect(currentItem()).toBeUndefined();
+
+    applyUrlImport(manager, meeting.id, [{ ...morning, name: 'Fits neither', duration: 90 }], new Map(), true);
+    const { agenda } = manager.get(meeting.id)!;
+    expect(agenda.at(-1)!.name).toBe('Fits neither');
+    expect(currentItem()).toBe(agenda.at(-1)!.id);
+  });
+
   it('appends imported items to the tail when slotIntoSessions is false', () => {
     const manager = new MeetingManager(new InMemoryStore());
     const meeting = manager.create([testUser]);
