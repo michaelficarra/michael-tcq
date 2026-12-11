@@ -1,13 +1,18 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { useNow } from './secondClock.js';
+import { useCoarseNow, useNow } from './clock.js';
 
-/** Shows the whole wall-clock second that a consumer of the clock sees. */
+/** Shows the whole wall-clock second that a consumer of the 1-second clock sees. */
 function SecondReadout() {
   return <span data-testid="second">{Math.floor(useNow() / 1000)}</span>;
 }
 
-describe('useNow', () => {
+/** The same, for a consumer of the 15-second clock. */
+function CoarseReadout() {
+  return <span data-testid="second">{Math.floor(useCoarseNow() / 1000)}</span>;
+}
+
+describe('the shared clocks', () => {
   // The wall clock behind Date.now(). Each read advances it by `msPerRead`,
   // which models a page where every render takes at least that long (a slow
   // device, or browser extensions doing work on each DOM mutation).
@@ -88,5 +93,18 @@ describe('useNow', () => {
     elapse(10_000);
     render(<SecondReadout />);
     expect(screen.getByTestId('second')).toHaveTextContent(String(start + 10));
+  });
+
+  it('re-renders consumers of the 15-second clock only each quarter of a minute', () => {
+    // The wall clock starts at half a second past a minute.
+    const start = Math.floor(clock / 1000);
+    render(<CoarseReadout />);
+    expect(screen.getByTestId('second')).toHaveTextContent(String(start));
+
+    elapse(14_000);
+    expect(screen.getByTestId('second')).toHaveTextContent(String(start));
+
+    elapse(1000);
+    expect(screen.getByTestId('second')).toHaveTextContent(String(start + 15));
   });
 });

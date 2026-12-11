@@ -1,10 +1,9 @@
 /**
- * Relative-time formatting helpers + a shared 15-second clock hook.
- * The <RelativeTime> component that consumes these lives alongside in
- * RelativeTime.tsx — helpers are split out so Fast Refresh keeps working.
+ * Helpers that format dates, times, and durations for display. The
+ * <RelativeTime> component lives alongside in RelativeTime.tsx — helpers are
+ * split out so Fast Refresh keeps working.
  */
 
-import { useSyncExternalStore } from 'react';
 import type { DurationStyle } from '@tcq/shared';
 import { formatDuration as formatDurationParts } from '@tcq/shared';
 
@@ -208,37 +207,4 @@ export function formatDuration(ms: number, style: DurationStyle): string {
   const remainingMinutes = minutes % 60;
   const parts = hours === 0 ? { minutes } : remainingMinutes === 0 ? { hours } : { hours, minutes: remainingMinutes };
   return formatDurationParts(parts, style);
-}
-
-// A single 15-second interval drives every consumer of useNow via
-// useSyncExternalStore, instead of each instance creating its own setInterval.
-//
-// getSnapshot must return a stable reference between ticks — returning a
-// fresh Date.now() on every call violates useSyncExternalStore's contract
-// and causes React to throw "tearing" errors that unmount the subtree.
-// So we cache the current tick here and only advance it when the interval
-// fires, in the same step that notifies subscribers.
-
-const listeners = new Set<() => void>();
-let currentNow = Date.now();
-
-setInterval(() => {
-  currentNow = Date.now();
-  for (const listener of listeners) listener();
-}, 15_000);
-
-function subscribeNow(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-function getNow() {
-  return currentNow;
-}
-
-/** Hook returning the current wall-clock time, refreshed every 15s. */
-export function useNow(): number {
-  return useSyncExternalStore(subscribeNow, getNow);
 }

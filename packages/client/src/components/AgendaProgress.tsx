@@ -1,5 +1,5 @@
 import { formatShortDuration, roundToMinutes } from '@tcq/shared';
-import { useNow } from '../lib/secondClock.js';
+import { useNow } from '../lib/clock.js';
 import { formatDeadline } from '../lib/timeFormat.js';
 import { CountUpTimer } from './CountUpTimer.js';
 

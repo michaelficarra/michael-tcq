@@ -35,7 +35,8 @@ import {
   logSectionIds,
   sectionStartTime,
 } from '../lib/logSections.js';
-import { formatClockTime, formatDuration, formatFullTimestamp, formatLongDate, useNow } from '../lib/timeFormat.js';
+import { useCoarseNow } from '../lib/clock.js';
+import { formatClockTime, formatDuration, formatFullTimestamp, formatLongDate } from '../lib/timeFormat.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { ContentsGroup, ContentsLink, ContentsList } from './ContentsList.js';
 import { CountUpTimer } from './CountUpTimer.js';
@@ -136,7 +137,7 @@ function SectionTimes({ section }: { section: LogSection }) {
 function LiveSectionTimes({ start }: { start: string }) {
   // The elapsed time is shown in whole minutes once past the first, so the
   // 15-second clock is fine enough.
-  const now = useNow();
+  const now = useCoarseNow();
   return (
     <p className={`shrink-0 text-sm tabular-nums ${LIVE}`}>
       <ClockTime iso={start} />
@@ -507,7 +508,7 @@ export function LogPanel({ log, hidden = false }: LogPanelProps) {
 /** When the meeting started. The only date in the minutes that shows without hovering over a time. */
 function MeetingStart({ iso }: { iso: string }) {
   // Only the year depends on the time, so the 15-second clock is plenty.
-  const now = useNow();
+  const now = useCoarseNow();
   return (
     <p className={`mt-6 text-xs ${MUTED}`}>
       Meeting started at <ClockTime iso={iso} /> on {formatLongDate(iso, now)}

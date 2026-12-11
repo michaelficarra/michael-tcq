@@ -65,7 +65,7 @@ import { liftedRow } from '../lib/rowStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { survivingPredecessor } from '../lib/survivingPredecessor.js';
 import { displayLocale } from '../lib/timeFormat.js';
-import { useNow } from '../lib/secondClock.js';
+import { useNow } from '../lib/clock.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { DragHandle } from './DragHandle.js';
 import { EditActions } from './EditActions.js';

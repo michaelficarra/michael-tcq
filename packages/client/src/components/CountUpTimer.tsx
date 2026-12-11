@@ -3,7 +3,7 @@
  * Updates every second. Shows M:SS for under an hour, H:MM:SS for an hour+.
  */
 
-import { useNow } from '../lib/secondClock.js';
+import { useNow } from '../lib/clock.js';
 import { displayLocale } from '../lib/timeFormat.js';
 
 interface CountUpTimerProps {
