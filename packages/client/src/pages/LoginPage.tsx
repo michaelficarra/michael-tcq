@@ -3,7 +3,8 @@
  *
  * Says where signing in leads: to the meeting whose link the visitor followed,
  * named and marked as live if it is, or else to TCQ. A link to no meeting is
- * reported here, rather than only after signing in.
+ * reported here, rather than only after signing in. Signing in never waits for
+ * any of this, which has to be looked up.
  *
  * Below that is a "Sign in with …" button per configured
  * authentication provider (fetched from `/api/auth/providers`), each
@@ -90,9 +91,6 @@ const NEUTRAL_BRAND: Brand = {
   logo: null,
 };
 
-/** How long to wait for a meeting's lookup before offering to sign in without it. */
-const MEETING_LOOKUP_TIMEOUT_MS = 3000;
-
 /** What is known of the meeting whose link the visitor followed. */
 type LinkedMeeting =
   | { status: 'pending' }
@@ -105,9 +103,7 @@ type LinkedMeeting =
 /** Looks up the meeting with this ID. Never rejects, as signing in must work whatever happens here. */
 async function lookUpMeeting(meetingId: string): Promise<LinkedMeeting> {
   try {
-    const res = await fetch(`/api/meetings/${encodeURIComponent(meetingId)}/preview`, {
-      signal: AbortSignal.timeout(MEETING_LOOKUP_TIMEOUT_MS),
-    });
+    const res = await fetch(`/api/meetings/${encodeURIComponent(meetingId)}/preview`);
     if (res.status === 404) return { status: 'missing' };
     if (!res.ok) return { status: 'unknown' };
     return { status: 'found', preview: await res.json() };
@@ -141,11 +137,21 @@ const HEADING_CLASSES =
 
 /** The text above the sign-in buttons, which says where signing in leads. */
 function Welcome({ linked, meetingId }: { linked: LinkedMeeting; meetingId: string | undefined }) {
+  const invitation = <p className="mb-1 text-stone-500 dark:text-stone-400">Sign in to join</p>;
+  if (linked.status === 'pending') {
+    return (
+      <>
+        {invitation}
+        {/* As tall as the title that it stands in for. */}
+        <p className="leading-8 text-stone-500 dark:text-stone-400">Loading the meeting’s name&hellip;</p>
+      </>
+    );
+  }
   if (linked.status === 'found') {
     const { title, liveConnections } = linked.preview;
     return (
       <>
-        <p className="mb-1 text-stone-500 dark:text-stone-400">Sign in to join</p>
+        {invitation}
         <h1 className={HEADING_CLASSES}>{title}</h1>
         {liveConnections !== undefined && (
           <p className="mt-1">
@@ -210,45 +216,36 @@ export function LoginPage() {
       </header>
 
       {/*
-       * The page's single scroll container. The card is centred with `m-auto`
-       * rather than `justify-center`: in a scroll container, centring via
-       * justify-content pushes overflow above the scrollport's origin, where
-       * scrolling can't reach it. Auto margins collapse to 0 once free space
-       * runs out, so centring degrades into top-alignment and the whole card
-       * stays reachable on a short viewport.
+       * The page's single scroll container. The buttons are in the middle,
+       * and the text stands on top of them, in the space above. So the buttons
+       * stay where they are as the text changes, and nobody misses the one
+       * they reach for. However short the window, that space has room for a
+       * title on 2 lines, or on 1 with how many are connected. A window too
+       * short for all of it scrolls.
        */}
-      <main className="flex-1 min-h-0 overflow-y-auto flex flex-col">
-        {/* Held back until the meeting's lookup settles: the text above the
-            buttons decides where they sit, and they mustn't move under the
-            pointer as it arrives. */}
-        {linked.status !== 'pending' && (
-          <div className="text-center m-auto w-full max-w-xl px-6 py-8">
-            <div className="mb-6">
-              <Welcome linked={linked} meetingId={meetingId} />
-            </div>
-            {/* A width of their own, so that a long title above doesn't stretch them. */}
-            <div className="mx-auto flex w-72 max-w-full flex-col items-stretch gap-3">
-              {(providers ?? []).map((provider) => {
-                const brand = PROVIDER_BRAND[provider.id] ?? NEUTRAL_BRAND;
-                return (
-                  <div key={provider.id} className="flex flex-col items-stretch gap-1.5">
-                    <a
-                      href={`/auth/${provider.id}${returnToQuery}`}
-                      className={`inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-lg font-medium
+      <main className="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 grid-rows-[1fr_auto_1fr] justify-items-center px-6 text-center">
+        <div className="flex min-h-44 w-full max-w-xl flex-col justify-end self-end pt-8 pb-6">
+          <Welcome linked={linked} meetingId={meetingId} />
+        </div>
+        {/* A width of their own, so that a long title above doesn't stretch them. */}
+        <div className="flex w-72 max-w-full flex-col items-stretch gap-3 pb-8">
+          {(providers ?? []).map((provider) => {
+            const brand = PROVIDER_BRAND[provider.id] ?? NEUTRAL_BRAND;
+            return (
+              <div key={provider.id} className="flex flex-col items-stretch gap-1.5">
+                <a
+                  href={`/auth/${provider.id}${returnToQuery}`}
+                  className={`inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-lg font-medium
                                  transition-colors ${brand.className}`}
-                    >
-                      {brand.logo}
-                      {brand.text ?? `Sign in with ${provider.label}`}
-                    </a>
-                    {brand.caption ? (
-                      <p className="text-xs text-stone-500 dark:text-stone-400">{brand.caption}</p>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
+                >
+                  {brand.logo}
+                  {brand.text ?? `Sign in with ${provider.label}`}
+                </a>
+                {brand.caption ? <p className="text-xs text-stone-500 dark:text-stone-400">{brand.caption}</p> : null}
+              </div>
+            );
+          })}
+        </div>
       </main>
     </div>
   );

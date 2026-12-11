@@ -107,6 +107,51 @@ test.describe('Authentication / Login', () => {
     await expect(heading).toBeVisible();
   });
 
+  for (const viewport of [
+    { width: 1280, height: 640 },
+    { width: 390, height: 700 },
+  ]) {
+    test(`the sign-in buttons are there from the start, and stay put as the meeting’s name arrives, in a ${viewport.width}px window`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await page.goto('/auth/logout');
+      await page.waitForURL('/');
+      // As many as TCQ supports, to leave the least room for the text above them.
+      const providers = ['GitHub', 'ORCID', 'Discord', 'Google', 'Microsoft'];
+      await page.route('**/api/auth/providers', (route) =>
+        route.fulfill({ json: { providers: providers.map((label) => ({ id: label.toLowerCase(), label })) } }),
+      );
+      const button = page.getByRole('link', { name: 'Sign in with GitHub' });
+
+      for (const [heading, answer] of [
+        ['TC39 plenary', { json: { title: 'TC39 plenary', liveConnections: 12 } }],
+        ['The 112th meeting of TC39, held remotely', { json: { title: 'The 112th meeting of TC39, held remotely' } }],
+        ['There’s no meeting called', { status: 404 }],
+        ['Welcome to TCQ', { status: 503 }],
+      ] as const) {
+        let answerNow!: () => void;
+        const mayAnswer = new Promise<void>((resolve) => (answerNow = resolve));
+        await page.route(
+          '**/api/meetings/*/preview',
+          async (route) => {
+            await mayAnswer;
+            await route.fulfill(answer);
+          },
+          { times: 1 },
+        );
+        await page.goto('/meeting/brave-otters-swim-quickly');
+        await expect(page.getByText('Loading the meeting’s name…')).toBeVisible();
+        await expect(button).toBeVisible();
+        const before = await button.boundingBox();
+
+        answerNow();
+        await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+        expect(await button.boundingBox()).toEqual(before);
+      }
+    });
+  }
+
   test('the sign-in page fits the narrowest phones without scrolling sideways', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await page.goto('/auth/logout');

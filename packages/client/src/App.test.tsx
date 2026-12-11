@@ -257,15 +257,17 @@ describe('LoginPage', () => {
       expect(await screen.findByText('Sign in with GitHub')).toBeInTheDocument();
     });
 
-    it('holds the buttons back until it knows what goes above them, so they never move', async () => {
+    it('offers to sign in before it knows which meeting the link leads to', async () => {
       let answer!: (response: unknown) => void;
       renderAtMeeting(new Promise((resolve) => (answer = resolve)));
-      // Let the providers, which are already answered, arrive first.
-      await act(async () => {});
-      expect(screen.queryByText('Sign in with GitHub')).not.toBeInTheDocument();
+      expect(await screen.findByText('Sign in with GitHub')).toBeInTheDocument();
+      expect(screen.getByText('Sign in to join')).toBeInTheDocument();
+      expect(screen.getByText('Loading the meeting’s name…')).toBeInTheDocument();
       expect(screen.queryByText('Welcome to TCQ')).not.toBeInTheDocument();
 
       await act(async () => answer(found({ title: 'TC39 112th plenary' })));
+      expect(screen.getByRole('heading', { name: 'TC39 112th plenary' })).toBeInTheDocument();
+      expect(screen.queryByText('Loading the meeting’s name…')).not.toBeInTheDocument();
       expect(screen.getByText('Sign in with GitHub')).toBeInTheDocument();
     });
 
