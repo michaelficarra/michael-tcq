@@ -303,13 +303,36 @@ function collectParticipantIds(
  * No-op when `latestId` is null, which happens when an attempted
  * `appendLog` returned null (e.g. the meeting was just removed).
  */
-function emitLogDirty(
+export function emitLogDirty(
   io: Server<ClientToServerEvents, ServerToClientEvents>,
   meetingId: string,
   latestId: string | null,
 ): void {
   if (latestId === null) return;
   io.to(meetingId).emit('log:dirty', latestId);
+}
+
+/**
+ * Record that `chairId` resumed a concluded meeting by adding `item`, which is
+ * now its current item (see `MeetingManager.addAgendaItem`). Returns the ID of
+ * the log entry, for `emitLogDirty`. The log must be loaded.
+ */
+export function recordResumption(
+  meetingManager: MeetingManager,
+  meeting: MeetingState,
+  item: AgendaItem,
+  chairId: UserKey,
+): string | null {
+  meeting.operational.lastAdvancementBy = chairId;
+  const entry = meetingManager.appendLog(meeting.id, {
+    type: 'agenda-item-started',
+    timestamp: meeting.current.agendaItemStartTime ?? new Date().toISOString(),
+    chairId,
+    itemId: item.id,
+    itemName: item.name,
+    itemPresenterIds: item.presenterIds,
+  });
+  return entry?.id ?? null;
 }
 
 /**
@@ -1059,16 +1082,7 @@ export function registerSocketHandlers(
       let chairId: UserKey | undefined;
       if (autoActivated) {
         chairId = ensureUser(meetingAfter, user);
-        const startedEntry = meetingManager.appendLog(meetingId, {
-          type: 'agenda-item-started',
-          timestamp: meetingAfter.current.agendaItemStartTime ?? new Date().toISOString(),
-          chairId,
-          itemId: entry.id,
-          itemName: entry.name,
-          itemPresenterIds: entry.presenterIds,
-        });
-        if (startedEntry) logIdToEmit = startedEntry.id;
-        meetingAfter.operational.lastAdvancementBy = chairId;
+        logIdToEmit = recordResumption(meetingManager, meetingAfter, entry, chairId);
       }
 
       // The chair's User record always rides along on auto-activation so

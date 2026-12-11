@@ -1132,6 +1132,20 @@ describe('Meeting REST routes', () => {
       });
     }
 
+    /** Import from a URL that answers with `document`. */
+    async function importAgendaFromUrl(meetingId: string, document: string) {
+      const restore = setPublicFetchForTesting(async () => document);
+      try {
+        return await fetch(`${baseUrl}/api/meetings/${meetingId}/import-agenda`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: 'https://test-fixture.invalid/agenda.md' }),
+        });
+      } finally {
+        restore();
+      }
+    }
+
     async function getMeeting(meetingId: string) {
       const res = await fetch(`${baseUrl}/api/meetings/${meetingId}`);
       expect(res.status).toBe(200);
@@ -1146,6 +1160,36 @@ describe('Meeting REST routes', () => {
       const key = item.presenterIds[0];
       return meeting.users[key];
     }
+
+    it.each([
+      ['a file', (id: string, name: string) => importAgendaFile(id, JSON.stringify([{ type: 'topic', name }]))],
+      ['a URL', (id: string, name: string) => importAgendaFromUrl(id, `## Agenda Items\n\n1. ${name} (5m)`)],
+    ])('logs the item that resumes a concluded meeting, imported from %s', async (_, importItem) => {
+      const meetingId = createMeetingWith();
+      manager.addAgendaItem(meetingId, 'Discussed', [TEST_USER]);
+      manager.nextAgendaItem(meetingId);
+      manager.nextAgendaItem(meetingId);
+
+      expect((await importItem(meetingId, 'One more thing')).status).toBe(200);
+      const { current } = manager.get(meetingId)!;
+      expect(current.agendaItemId).toBeDefined();
+      expect(manager.getLog(meetingId)).toEqual([
+        expect.objectContaining({
+          type: 'agenda-item-started',
+          itemId: current.agendaItemId,
+          itemName: 'One more thing',
+          timestamp: current.agendaItemStartTime,
+          chairId: userKey(TEST_USER),
+        }),
+      ]);
+
+      // While an item is current, or before the meeting starts, an import starts nothing.
+      expect((await importItem(meetingId, 'And another')).status).toBe(200);
+      expect(manager.getLog(meetingId)).toHaveLength(1);
+      const unstarted = createMeetingWith();
+      expect((await importItem(unstarted, 'Welcome')).status).toBe(200);
+      expect(manager.getLog(unstarted)).toEqual([]);
+    });
 
     it('counts an import as activity on the meeting', async () => {
       const meetingId = createMeetingWith();
