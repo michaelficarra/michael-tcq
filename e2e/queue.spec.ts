@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures.js';
+import { test, expect, type Page } from './fixtures.js';
 import {
   createMeeting,
   goToAgendaTab,
@@ -25,7 +25,7 @@ import { installClipboardMock, getClipboard, stopClock } from './mocks.js';
  * Helper: create a meeting with one agenda item and start it.
  * Most queue tests need this as a baseline.
  */
-async function setupStartedMeeting(page: import('@playwright/test').Page) {
+async function setupStartedMeeting(page: Page) {
   await createMeeting(page);
   await goToAgendaTab(page);
   await addAgendaItem(page, 'Item 1');

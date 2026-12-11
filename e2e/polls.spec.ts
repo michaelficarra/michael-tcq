@@ -1,4 +1,4 @@
-import { test, expect, type Locator } from './fixtures.js';
+import { test, expect, type Locator, type Page } from './fixtures.js';
 import {
   createMeeting,
   goToAgendaTab,
@@ -16,7 +16,7 @@ import {
 import { installClipboardMock, getClipboard } from './mocks.js';
 
 /** Set up a started meeting with one agenda item. */
-async function setupStartedMeeting(page: import('@playwright/test').Page) {
+async function setupStartedMeeting(page: Page) {
   await createMeeting(page);
   await goToAgendaTab(page);
   await addAgendaItem(page, 'Item 1');
@@ -24,19 +24,19 @@ async function setupStartedMeeting(page: import('@playwright/test').Page) {
 }
 
 /** Start a poll with the setup form's defaults, and wait for it to open. */
-async function startDefaultPoll(page: import('@playwright/test').Page) {
+async function startDefaultPoll(page: Page) {
   await chooseChairAction(page, 'Create Poll');
   await page.getByRole('dialog', { name: 'Create poll' }).getByRole('button', { name: 'Start Poll' }).click();
   await expect(page.getByRole('dialog', { name: 'Active poll' })).toBeVisible();
 }
 
 /** The running poll's bar, above the entry buttons on every tab. */
-function pollBar(page: import('@playwright/test').Page): Locator {
+function pollBar(page: Page): Locator {
   return page.getByRole('region', { name: 'Poll', exact: true });
 }
 
 /** The Vote on the bar, which brings a hidden poll back. */
-function barVote(page: import('@playwright/test').Page): Locator {
+function barVote(page: Page): Locator {
   return pollBar(page).getByRole('button', { name: 'Vote' });
 }
 
@@ -46,7 +46,7 @@ function barOf(row: Locator): Locator {
 }
 
 /** Drag with the mouse from the centre of `locator`, `dy` pixels down (or up, if negative). */
-async function swipe(page: import('@playwright/test').Page, locator: Locator, dy: number) {
+async function swipe(page: Page, locator: Locator, dy: number) {
   const box = (await locator.boundingBox())!;
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
@@ -385,7 +385,7 @@ test.describe('Termination', () => {
 const LONG_POLL_OPTIONS = 20;
 
 /** Start a poll with {@link LONG_POLL_OPTIONS} options, the last labelled "Last", and wait for it to open. */
-async function startLongPoll(page: import('@playwright/test').Page, topic: string) {
+async function startLongPoll(page: Page, topic: string) {
   await chooseChairAction(page, 'Create Poll');
   const setup = page.getByRole('dialog', { name: 'Create poll' });
   await setup.getByLabel('Poll topic').fill(topic);
@@ -405,7 +405,7 @@ async function startLongPoll(page: import('@playwright/test').Page, topic: strin
  * place of a native one that shows only during scrolling; or `none`. Which of
  * the first 2 it is depends on the browser and the platform.
  */
-async function pollScrollbar(page: import('@playwright/test').Page): Promise<'native' | 'drawn' | 'none'> {
+async function pollScrollbar(page: Page): Promise<'native' | 'drawn' | 'none'> {
   return page.getByRole('group', { name: 'Poll reactions' }).evaluate((options) => {
     let scroller = options.parentElement!;
     while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
@@ -972,7 +972,7 @@ test.describe('Poll requests', () => {
    * same commit that renders the change, so once `arrived` is visible the
    * lock is either on or already over.
    */
-  async function waitForUnlock(page: import('@playwright/test').Page, arrived: import('@playwright/test').Locator) {
+  async function waitForUnlock(page: Page, arrived: Locator) {
     await expect(arrived).toBeVisible();
     await expect(page.getByRole('tabpanel', { name: 'Queue' })).not.toHaveAttribute('data-interaction-locked', {
       timeout: 5000,
@@ -980,7 +980,7 @@ test.describe('Poll requests', () => {
   }
 
   /** As a participant, open the request form, set a topic, and submit. */
-  async function requestPollAs(page: import('@playwright/test').Page, topic: string) {
+  async function requestPollAs(page: Page, topic: string) {
     await page.getByRole('button', { name: 'Request Poll' }).click();
     const dialog = page.getByRole('dialog', { name: 'Request poll' });
     await expect(dialog).toBeVisible();

@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures.js';
+import { test, expect, type Page } from './fixtures.js';
 import {
   waitForHomePage,
   createMeeting,
@@ -453,7 +453,7 @@ test.describe('Keyboard Shortcuts outside a meeting', () => {
 
 test.describe('Focus indicators', () => {
   /** The outline drawn around whichever element has focus. */
-  async function focusRing(page: import('@playwright/test').Page) {
+  async function focusRing(page: Page) {
     return page.evaluate(() => {
       const style = getComputedStyle(document.activeElement!);
       return {

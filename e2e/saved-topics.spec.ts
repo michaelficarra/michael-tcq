@@ -14,7 +14,7 @@
  *   default list, not the previous user's customisations.
  */
 
-import { test, expect } from './fixtures.js';
+import { test, expect, type Page } from './fixtures.js';
 import {
   createMeeting,
   goToAgendaTab,
@@ -25,7 +25,7 @@ import {
   queueSection,
 } from './helpers.js';
 
-async function setupStartedMeeting(page: import('@playwright/test').Page) {
+async function setupStartedMeeting(page: Page) {
   await createMeeting(page);
   await goToAgendaTab(page);
   await addAgendaItem(page, 'Item 1');
