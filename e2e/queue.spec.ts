@@ -1326,8 +1326,8 @@ test.describe('Queue Reordering', () => {
     await expect(list.getByRole('listitem').nth(1)).toContainText('New Topic: Q1');
   });
 
-  test('which side of a group header an entry is dropped on decides its type', async ({ page }) => {
-    await createStartedMeeting(page);
+  test('which side of a group header an entry is dropped on decides its type', async ({ browser, page }) => {
+    const meetingId = await createStartedMeeting(page);
     // A current topic, so that Replies can be queued.
     await addQueueEntry(page, 'New Topic', 'The topic');
     await page.getByRole('button', { name: 'Next Speaker' }).click();
@@ -1371,6 +1371,17 @@ test.describe('Queue Reordering', () => {
     );
     await expect(rows).toContainText(['Reply: R1', 'Reply: T2', 'New Topic: T1']);
     await expect(headers).toHaveText(['Replies · 2', 'New Topics · 1']);
+
+    // The server took the change, as someone else's page shows.
+    const bob = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await goToQueueTab(bob.page);
+      const theirList = bob.page.getByRole('list', { name: 'Queued speakers' });
+      await expect(theirList.getByRole('listitem')).toContainText(['Reply: R1', 'Reply: T2', 'New Topic: T1']);
+      await expect(theirList.locator('[data-queue-group]')).toHaveText(['Replies · 2', 'New Topics · 1']);
+    } finally {
+      await bob.context.close();
+    }
   });
 
   test('a dropped entry eases into its place from where it was let go', async ({ page }) => {
@@ -1513,6 +1524,10 @@ test.describe('Queue Reordering', () => {
     await expect(rows).toContainText(['A1', 'A2', 'B1']);
     // That was its last move: it's at the end, below someone else's.
     await expect(handle).toHaveCount(0);
+
+    // The server took the move, and only that one.
+    await page.reload();
+    await expect(rows).toContainText(['A1', 'A2', 'B1']);
   });
 });
 
