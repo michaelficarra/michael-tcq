@@ -38,7 +38,7 @@
 
 import { useRef, useState } from 'react';
 import type { AgendaItem, QueueEntryType } from '@tcq/shared';
-import { isAgendaItem } from '@tcq/shared';
+import { currentAgendaItem, nextAgendaItem } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import type { NextSpeaker } from '../hooks/useNextSpeaker.js';
 import { useAgendaStepHold } from '../hooks/useAdvanceAction.js';
@@ -127,17 +127,12 @@ export function MeetingFooter({
       () => setShowAdvanceConfirm(false),
     );
 
-  // Derive the current agenda item from the ID reference
-  const currentAgendaItem = meeting.agenda.find(
-    (entry): entry is AgendaItem => isAgendaItem(entry) && entry.id === meeting.current.agendaItemId,
-  );
+  const currentItem = currentAgendaItem(meeting);
   const getQueueText = () => queueAsText(meeting);
 
-  // The item that advancing past the current one makes current. Session
-  // headers are skipped — advancement only lands on actual items. Undefined
-  // on the last item, where advancing concludes the meeting instead.
-  const currentIndex = meeting.agenda.findIndex((e) => e.id === currentAgendaItem?.id);
-  const nextAgendaItem = currentAgendaItem && meeting.agenda.slice(currentIndex + 1).find(isAgendaItem);
+  // The first item before the meeting starts, and undefined on the last one,
+  // where advancing concludes the meeting instead.
+  const nextItem = nextAgendaItem(meeting);
 
   // While the advance dialog is open, keep the items it names in step with
   // the agenda, so that it still names the item confirming makes current if
@@ -147,34 +142,34 @@ export function MeetingFooter({
   // conclusion wasn't written for. Adjusted during render, as
   // RenameMeetingDialog resets its draft, so no stale pair is ever drawn.
   if (showAdvanceConfirm) {
-    if (!currentAgendaItem || currentAgendaItem.id !== advanceItems?.ending.id) {
+    if (!currentItem || currentItem.id !== advanceItems?.ending.id) {
       setShowAdvanceConfirm(false);
-    } else if (advanceItems.ending !== currentAgendaItem || advanceItems.starting !== nextAgendaItem) {
-      setAdvanceItems({ ending: currentAgendaItem, starting: nextAgendaItem });
+    } else if (advanceItems.ending !== currentItem || advanceItems.starting !== nextItem) {
+      setAdvanceItems({ ending: currentItem, starting: nextItem });
     }
   }
 
   // The chair dock's agenda step for the current state, if there is one.
   let chairAdvance: { label: string; primary: boolean; onClick: () => void; disabled?: boolean } | null = null;
-  if (currentAgendaItem) {
+  if (currentItem) {
     chairAdvance = {
       // On the last item the same dialog is reused to record the final
       // item's conclusion; the label says so, since the action ends the
       // meeting rather than stepping to a next item.
-      label: nextAgendaItem ? 'Next Agenda Item' : 'Conclude meeting',
+      label: nextItem ? 'Next Agenda Item' : 'Conclude meeting',
       primary: false,
       onClick: () => {
         // Always show the dialog so the chair can record (or edit) a
         // conclusion for the outgoing item, regardless of whether the queue
         // has entries that need clearing. Seed the draft from the outgoing
         // item's saved conclusion so revisits show what was last entered.
-        setConclusionDraft(currentAgendaItem.conclusion ?? '');
-        setAdvanceItems({ ending: currentAgendaItem, starting: nextAgendaItem });
+        setConclusionDraft(currentItem.conclusion ?? '');
+        setAdvanceItems({ ending: currentItem, starting: nextItem });
         setShowAdvanceConfirm(true);
       },
       disabled: agendaStepDisabled,
     };
-  } else if (!meeting.current.startedAt && meeting.agenda.some((e) => isAgendaItem(e))) {
+  } else if (nextItem) {
     // Starting needs at least one actual item (sessions don't count). It is
     // the one thing to do before the meeting starts, so it takes the
     // primary style.
@@ -199,7 +194,7 @@ export function MeetingFooter({
             onNextSpeaker={nextSpeaker.advance}
             nextSpeakerDisabled={nextSpeaker.disabled}
             advance={chairAdvance}
-            onCreatePoll={currentAgendaItem && !meeting.poll ? onSetUpPoll : null}
+            onCreatePoll={currentItem && !meeting.poll ? onSetUpPoll : null}
             onOpenRestore={onOpenRestore}
             getQueueText={getQueueText}
           />

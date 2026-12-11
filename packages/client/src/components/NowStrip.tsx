@@ -19,8 +19,7 @@
  * than passing them to the queue rows hidden beneath it.
  */
 
-import type { AgendaItem } from '@tcq/shared';
-import { isAgendaItem } from '@tcq/shared';
+import { currentAgendaItem } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { IDLE_STATUS_HEADINGS, idleStatus } from '../lib/idleStatus.js';
@@ -38,9 +37,7 @@ export function NowStrip() {
   if (!meeting) return null;
 
   const { current, users } = meeting;
-  const agendaItem = meeting.agenda.find(
-    (entry): entry is AgendaItem => isAgendaItem(entry) && entry.id === current.agendaItemId,
-  );
+  const agendaItem = currentAgendaItem(meeting);
   const speaker = current.speaker;
   const speakerUser = speaker && users[speaker.userId];
   const speakerStartTime = speakerTimerStart(current);

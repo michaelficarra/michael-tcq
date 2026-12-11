@@ -384,6 +384,29 @@ export function meetingConcluded(current: CurrentContext): boolean {
   return current.agendaItemId === undefined && current.startedAt !== undefined;
 }
 
+/** What finding the current or the next agenda item needs of a meeting. */
+type AgendaPosition = Pick<MeetingState, 'agenda' | 'current'>;
+
+/** The agenda item being discussed, or undefined before the meeting starts and once it has concluded. */
+export function currentAgendaItem({ agenda, current }: AgendaPosition): AgendaItem | undefined {
+  return agenda.find((entry): entry is AgendaItem => isAgendaItem(entry) && entry.id === current.agendaItemId);
+}
+
+/**
+ * The agenda item that advancing the agenda makes current: the one after the
+ * current item, or the first before the meeting starts. Undefined on the last
+ * item, where advancing concludes the meeting instead, and once the meeting has
+ * concluded. Session headers are skipped, as they are never current.
+ */
+export function nextAgendaItem(meeting: AgendaPosition): AgendaItem | undefined {
+  const { agenda, current } = meeting;
+  if (current.agendaItemId === undefined) {
+    return meetingConcluded(current) ? undefined : agenda.find(isAgendaItem);
+  }
+  const currentIndex = agenda.findIndex((entry) => entry.id === current.agendaItemId);
+  return currentIndex === -1 ? undefined : agenda.slice(currentIndex + 1).find(isAgendaItem);
+}
+
 export type DurationStyle = 'long' | 'short' | 'narrow';
 export type DurationParts = { days?: number; hours?: number; minutes?: number; seconds?: number };
 

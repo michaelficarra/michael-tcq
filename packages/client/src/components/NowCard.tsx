@@ -44,8 +44,8 @@
  * its place; `data-now-card` marks the card for it to watch.
  */
 
-import type { AgendaItem, LogEntry } from '@tcq/shared';
-import { isAgendaItem, userKey, userLabel } from '@tcq/shared';
+import type { LogEntry } from '@tcq/shared';
+import { currentAgendaItem, userKey, userLabel } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
@@ -86,9 +86,7 @@ export function NowCard({ agendaBeside = null, log }: NowCardProps) {
   const viewerKey = user ? userKey(user) : null;
 
   // The current item, and its number as the Agenda tab shows it.
-  const agendaItem = meeting.agenda.find(
-    (entry): entry is AgendaItem => isAgendaItem(entry) && entry.id === current.agendaItemId,
-  );
+  const agendaItem = currentAgendaItem(meeting);
   const itemNumber = agendaItem && agendaItemNumbers(meeting.agenda).get(agendaItem.id);
 
   // The topic's timer runs from the topic group's first turn.

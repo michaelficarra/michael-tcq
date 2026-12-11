@@ -18,8 +18,8 @@
  */
 
 import { useEffect, useRef } from 'react';
-import type { AgendaItem, MeetingState } from '@tcq/shared';
-import { isAgendaItem, meetingConcluded, roundToMinutes, userKey } from '@tcq/shared';
+import type { MeetingState } from '@tcq/shared';
+import { currentAgendaItem, meetingConcluded, nextAgendaItem, roundToMinutes, userKey } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { showNotification } from '../lib/notifications.js';
@@ -51,29 +51,6 @@ function notify(meetingId: string, event: string, title: string, body: string): 
     tag: `${meetingId}:${event}`,
     data: { url: `/meeting/${encodeURIComponent(meetingId)}` },
   });
-}
-
-/**
- * The agenda item immediately after the current one, or the first one before
- * the meeting starts. `undefined` if there is none, as once the meeting has
- * concluded. Session headers are skipped — they're not agenda items and should
- * never be the next thing to advance to.
- */
-function nextAgendaItem(state: MeetingState): AgendaItem | undefined {
-  if (meetingConcluded(state.current)) return undefined;
-  let searchFrom: number;
-  if (state.current.agendaItemId) {
-    const idx = state.agenda.findIndex((e) => isAgendaItem(e) && e.id === state.current.agendaItemId);
-    if (idx === -1) return undefined;
-    searchFrom = idx + 1;
-  } else {
-    searchFrom = 0;
-  }
-  for (let i = searchFrom; i < state.agenda.length; i++) {
-    const entry = state.agenda[i];
-    if (isAgendaItem(entry)) return entry;
-  }
-  return undefined;
 }
 
 /** IDs of queue entries with type 'point-of-order'. */
@@ -163,9 +140,7 @@ export function useMeetingNotifications(): void {
     //    meeting, are "agenda advanced" — they are mutually exclusive so the
     //    user never gets both for one event.
     if (prev.current.agendaItemId !== meeting.current.agendaItemId && meeting.current.agendaItemId) {
-      const current = meeting.agenda.find(
-        (entry): entry is AgendaItem => isAgendaItem(entry) && entry.id === meeting.current.agendaItemId,
-      );
+      const current = currentAgendaItem(meeting);
       if (current) {
         const occurrence = `${current.id}:${meeting.current.agendaItemStartTime ?? ''}`;
         if (!prev.current.agendaItemId && !meetingConcluded(prev.current)) {
@@ -238,11 +213,9 @@ export function useMeetingNotifications(): void {
   //    down and reschedules; permission / preference changes do the same.
   const meetingId = meeting?.id;
   const currentAgendaId = meeting?.current.agendaItemId;
-  const currentAgendaItem = currentAgendaId
-    ? meeting?.agenda.find((e): e is AgendaItem => isAgendaItem(e) && e.id === currentAgendaId)
-    : undefined;
-  const currentEstimateMs = currentAgendaItem?.durationMs;
-  const currentItemName = currentAgendaItem?.name;
+  const currentItem = meeting ? currentAgendaItem(meeting) : undefined;
+  const currentEstimateMs = currentItem?.durationMs;
+  const currentItemName = currentItem?.name;
   const currentItemStartTime = meeting?.current.agendaItemStartTime;
 
   useEffect(() => {

@@ -185,6 +185,8 @@ export {
   meetingNotRunningReason,
   queueBlockReason,
   meetingConcluded,
+  currentAgendaItem,
+  nextAgendaItem,
   formatDuration,
   formatShortDuration,
   MS_PER_MINUTE,

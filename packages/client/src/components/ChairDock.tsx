@@ -34,7 +34,7 @@
  */
 
 import { useId, type ReactNode } from 'react';
-import { isAgendaItem, meetingNotRunningReason, type AgendaItem, type MeetingState } from '@tcq/shared';
+import { currentAgendaItem, meetingNotRunningReason, type MeetingState } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
@@ -137,10 +137,7 @@ export function ChairDock({
   // Whom ending a turn hands the floor back to: the current item's
   // presenters. There are none when the item has none, or when no item is
   // current, as when a Point of Order is called before the meeting starts.
-  const currentItem = meeting.agenda.find(
-    (entry): entry is AgendaItem => isAgendaItem(entry) && entry.id === meeting.current.agendaItemId,
-  );
-  const presenterIds = currentItem?.presenterIds ?? [];
+  const presenterIds = currentAgendaItem(meeting)?.presenterIds ?? [];
 
   // What Next Speaker will do, read out as the button's description. With
   // nobody queued and nobody to hand the floor back to, it says so, whether

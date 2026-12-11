@@ -25,7 +25,8 @@ import {
   countSupporters,
   isAgendaItem,
   introductionTopic,
-  meetingConcluded,
+  currentAgendaItem,
+  nextAgendaItem,
   userKey,
   isLegacyMeeting,
   upgradeMeeting,
@@ -518,10 +519,7 @@ export class MeetingManager {
   /** Look up the current agenda item for a meeting, or undefined if none is set. */
   getCurrentAgendaItem(meetingId: string): AgendaItem | undefined {
     const meeting = this.meetings.get(meetingId);
-    const currentId = meeting?.current.agendaItemId;
-    if (!currentId) return undefined;
-    // Only agenda items are eligible — sessions are never "current".
-    return meeting!.agenda.find((entry): entry is AgendaItem => isAgendaItem(entry) && entry.id === currentId);
+    return meeting && currentAgendaItem(meeting);
   }
 
   /** List all active meetings. Used by the admin dashboard. */
@@ -1240,31 +1238,12 @@ export class MeetingManager {
     const meeting = this.meetings.get(meetingId);
     if (!meeting) return { kind: 'none' };
 
-    if (meeting.agenda.length === 0 || meetingConcluded(meeting.current)) return { kind: 'none' };
+    const nextItem = nextAgendaItem(meeting);
+    if (!nextItem) {
+      if (meeting.current.agendaItemId === undefined) return { kind: 'none' };
 
-    // Starting position for the search — one past the current item, or
-    // the start of the agenda if no item is current yet.
-    const hasCurrentItem = meeting.current.agendaItemId !== undefined;
-    let searchFrom: number;
-    if (!hasCurrentItem) {
-      searchFrom = 0;
-    } else {
-      const currentIndex = meeting.agenda.findIndex(
-        (entry) => isAgendaItem(entry) && entry.id === meeting.current.agendaItemId,
-      );
-      searchFrom = currentIndex + 1;
-    }
-
-    // Skip any interleaved session headers — advancement only lands on
-    // actual agenda items. If the remainder is all sessions (or empty),
-    // there's nothing to advance to.
-    const nextIndex = meeting.agenda.findIndex((entry, idx) => idx >= searchFrom && isAgendaItem(entry));
-    if (nextIndex === -1) {
       // A current item with no successor → transition to past-final so
-      // the chair can record a conclusion for the final item. Without a
-      // current item, the agenda has no item to start the meeting on.
-      if (!hasCurrentItem) return { kind: 'none' };
-
+      // the chair can record a conclusion for the final item.
       this.forgetSpeakerAdvance(meetingId);
       meeting.current = {
         topicSpeakers: [],
@@ -1282,7 +1261,6 @@ export class MeetingManager {
     }
 
     const now = new Date().toISOString();
-    const nextItem = meeting.agenda[nextIndex] as AgendaItem;
     this.activateAgendaItem(meeting, nextItem, now);
     // Pending poll requests are temperature checks on the outgoing item;
     // they don't carry over. Mirrored by the client reducer's

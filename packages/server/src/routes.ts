@@ -8,6 +8,7 @@ import {
   PremiumUserBodySchema,
   SwitchUserBodySchema,
   isAgendaItem,
+  currentAgendaItem,
   meetingConcluded,
   userKey,
   MAX_USER_HANDLE_LENGTH,
@@ -289,11 +290,7 @@ export function createMeetingRoutes(
       // home-page rediscovery list.
       if (meeting.deletedAt !== undefined) continue;
       if (key in meeting.users || meeting.participantIds.includes(key)) {
-        const { agendaItemId } = meeting.current;
-        const currentItem =
-          agendaItemId === undefined
-            ? undefined
-            : meeting.agenda.find((entry) => isAgendaItem(entry) && entry.id === agendaItemId);
+        const currentItem = currentAgendaItem(meeting);
         const role = meeting.chairIds.includes(key)
           ? 'chair'
           : meeting.agenda.some((entry) => isAgendaItem(entry) && entry.presenterIds.includes(key))
