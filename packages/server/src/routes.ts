@@ -397,10 +397,11 @@ export function createMeetingRoutes(
 
     // Transform GitHub blob URLs to raw.githubusercontent.com URLs
     // e.g. https://github.com/tc39/agendas/blob/main/2026/03.md
-    //   → https://raw.githubusercontent.com/tc39/agendas/refs/heads/main/2026/03.md
+    //   → https://raw.githubusercontent.com/tc39/agendas/main/2026/03.md
+    // The part after "blob" can be a branch, a tag, or, in a permalink, a commit.
     const blobMatch = url.match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/blob\/([^/]+)\/(.+)$/);
     if (blobMatch) {
-      url = `https://raw.githubusercontent.com/${blobMatch[1]}/refs/heads/${blobMatch[2]}/${blobMatch[3]}`;
+      url = `https://raw.githubusercontent.com/${blobMatch[1]}/${blobMatch[2]}/${blobMatch[3]}`;
     }
 
     // Validate URL

@@ -1025,6 +1025,26 @@ describe('Meeting REST routes', () => {
     }
 
     it.each([
+      ['a branch', 'main'],
+      ['a commit, as in a permalink', '5c888ad575ce870e5e893523d08c897a89dd1ea0'],
+    ])('fetches the document itself when given its page on GitHub at %s', async (_, ref) => {
+      const fetched: string[] = [];
+      const restore = setPublicFetchForTesting(async (url) => {
+        fetched.push(url);
+        return agendaTable(['Opening']);
+      });
+      const meeting = manager.create([TEST_USER]);
+
+      const res = await importUrl(meeting.id, `https://github.com/tc39/agendas/blob/${ref}/2026/03.md`);
+      restore();
+
+      expect(res.status).toBe(200);
+      // GitHub takes a branch, a tag, or a commit here. `refs/heads/` would
+      // allow only a branch.
+      expect(fetched).toEqual([`https://raw.githubusercontent.com/tc39/agendas/${ref}/2026/03.md`]);
+    });
+
+    it.each([
       ['disallowed', 400, 'Only public HTTP or HTTPS addresses on the standard ports can be imported'],
       ['too-large', 413, 'Document is too large (limit: 128 KB)'],
       ['timeout', 502, 'Failed to fetch URL: the request timed out'],
