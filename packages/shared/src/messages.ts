@@ -386,12 +386,15 @@ const agendaMinutes = (field: string) =>
 
 // -- Payloads for client-to-server events --
 
+/** The ID of something the server created, such as a queue entry, sent back to name it. */
+const EntityIdSchema = z.string().max(MAX_ID_LENGTH, tooLongMessage('ID', MAX_ID_LENGTH));
+
 /**
  * Where a new agenda item or session goes: omitted appends it, null puts
  * it first, and an id puts it just after that entry. The server refuses
  * an id that names no entry, as another chair may have deleted it.
  */
-const addedAfterId = z.string().max(MAX_ID_LENGTH, tooLongMessage('Entry ID', MAX_ID_LENGTH)).nullable().optional();
+const addedAfterId = EntityIdSchema.nullable().optional();
 
 /** Payload for adding a new agenda item. */
 export const AgendaAddPayloadSchema = z.object({
@@ -408,7 +411,7 @@ export type AgendaAddPayload = z.infer<typeof AgendaAddPayloadSchema>;
 
 /** Payload for deleting an agenda item. */
 export const AgendaDeletePayloadSchema = z.object({
-  id: z.string(),
+  id: EntityIdSchema,
 });
 export type AgendaDeletePayload = z.infer<typeof AgendaDeletePayloadSchema>;
 
@@ -418,8 +421,8 @@ export type AgendaDeletePayload = z.infer<typeof AgendaDeletePayloadSchema>;
  * the item is moved to the beginning of the agenda.
  */
 export const AgendaReorderPayloadSchema = z.object({
-  id: z.string(),
-  afterId: z.string().nullable(),
+  id: EntityIdSchema,
+  afterId: EntityIdSchema.nullable(),
 });
 export type AgendaReorderPayload = z.infer<typeof AgendaReorderPayloadSchema>;
 
@@ -433,7 +436,7 @@ export type AgendaReorderPayload = z.infer<typeof AgendaReorderPayloadSchema>;
  * exact realised duration by its rounded display value.
  */
 export const AgendaEditPayloadSchema = z.object({
-  id: z.string(),
+  id: EntityIdSchema,
   name: optionalMarkdownString('Agenda item name', MAX_AGENDA_ITEM_NAME_LENGTH),
   // Omitted = unchanged; an empty array explicitly clears the presenter list.
   presenters: z.array(UserSelectionSchema).max(MAX_PRESENTERS_PER_ITEM, presentersTooMany).optional(),
@@ -471,7 +474,7 @@ export type SessionAddPayload = z.infer<typeof SessionAddPayloadSchema>;
  * are optional; omitted fields leave that attribute unchanged.
  */
 export const SessionEditPayloadSchema = z.object({
-  id: z.string(),
+  id: EntityIdSchema,
   name: optionalMarkdownString('Session name', MAX_SESSION_NAME_LENGTH),
   capacity: agendaMinutes('Capacity').positive().optional(),
 });
@@ -479,13 +482,13 @@ export type SessionEditPayload = z.infer<typeof SessionEditPayloadSchema>;
 
 /** Payload for deleting a session header. */
 export const SessionDeletePayloadSchema = z.object({
-  id: z.string(),
+  id: EntityIdSchema,
 });
 export type SessionDeletePayload = z.infer<typeof SessionDeletePayloadSchema>;
 
 /** Payload for editing an existing queue entry. */
 export const QueueEditPayloadSchema = z.object({
-  id: z.string(),
+  id: EntityIdSchema,
   topic: optionalMarkdownString('Topic', MAX_QUEUE_TOPIC_LENGTH),
   type: QueueEntryTypeSchema.optional(),
 });
@@ -517,7 +520,7 @@ export const QueueAddPayloadSchema = z.object({
    * the topic). `null` means the client saw no topic. Ignored for non-reply
    * types.
    */
-  currentTopicSpeakerId: z.string().nullable().optional(),
+  currentTopicSpeakerId: EntityIdSchema.nullable().optional(),
   /**
    * Refused whenever present. Restore Queue once sent `queue:add` with an
    * `asUsername` for each entry, so an entry for someone else is refused
@@ -561,7 +564,7 @@ export type QueueRestorePayload = z.infer<typeof QueueRestorePayloadSchema>;
 
 /** Payload for removing a queue entry. */
 export const QueueRemovePayloadSchema = z.object({
-  id: z.string(),
+  id: EntityIdSchema,
 });
 export type QueueRemovePayload = z.infer<typeof QueueRemovePayloadSchema>;
 
@@ -571,7 +574,7 @@ export type QueueRemovePayload = z.infer<typeof QueueRemovePayloadSchema>;
  * replayed message changes nothing.
  */
 export const QueueSupportPayloadSchema = z.object({
-  id: z.string().max(MAX_ID_LENGTH, tooLongMessage('Entry ID', MAX_ID_LENGTH)),
+  id: EntityIdSchema,
   supported: z.boolean(),
 });
 export type QueueSupportPayload = z.infer<typeof QueueSupportPayloadSchema>;
@@ -592,8 +595,8 @@ export type QueueSetClosedPayload = z.infer<typeof QueueSetClosedPayloadSchema>;
  * `queueMoveError`.
  */
 export const QueueReorderPayloadSchema = z.object({
-  id: z.string(),
-  afterId: z.string().nullable(),
+  id: EntityIdSchema,
+  afterId: EntityIdSchema.nullable(),
   type: QueueEntryTypeSchema,
 });
 export type QueueReorderPayload = z.infer<typeof QueueReorderPayloadSchema>;
@@ -636,7 +639,7 @@ export type PollRequestPayload = z.infer<typeof PollRequestPayloadSchema>;
 
 /** Payload for dismissing (or withdrawing) a pending poll request by ID. */
 export const PollRequestIdPayloadSchema = z.object({
-  id: z.string(),
+  id: EntityIdSchema,
 });
 export type PollRequestIdPayload = z.infer<typeof PollRequestIdPayloadSchema>;
 
@@ -648,7 +651,7 @@ export type PollRequestIdPayload = z.infer<typeof PollRequestIdPayloadSchema>;
  * go through the same validation as `poll:start`.
  */
 export const PollApproveRequestPayloadSchema = PollStartPayloadSchema.partial().extend({
-  id: z.string(),
+  id: EntityIdSchema,
 });
 export type PollApproveRequestPayload = z.infer<typeof PollApproveRequestPayloadSchema>;
 
@@ -658,7 +661,7 @@ export type PollApproveRequestPayload = z.infer<typeof PollApproveRequestPayload
  * option again removes it (toggle).
  */
 export const PollReactPayloadSchema = z.object({
-  optionId: z.string(),
+  optionId: EntityIdSchema,
 });
 export type PollReactPayload = z.infer<typeof PollReactPayloadSchema>;
 
@@ -694,7 +697,7 @@ export type ChairRemovePayload = z.infer<typeof ChairRemovePayloadSchema>;
  * rejects if another chair already changed the current speaker.
  */
 export const NextSpeakerPayloadSchema = z.object({
-  currentSpeakerEntryId: z.string().nullable(),
+  currentSpeakerEntryId: EntityIdSchema.nullable(),
 });
 export type NextSpeakerPayload = z.infer<typeof NextSpeakerPayloadSchema>;
 
@@ -704,7 +707,7 @@ export type NextSpeakerPayload = z.infer<typeof NextSpeakerPayloadSchema>;
  * already advanced to a different agenda item.
  */
 export const NextAgendaItemPayloadSchema = z.object({
-  currentAgendaItemId: z.string().nullable(),
+  currentAgendaItemId: EntityIdSchema.nullable(),
   /**
    * Conclusion text for the outgoing agenda item, captured from the
    * confirmation dialog. Empty string clears any previously stored

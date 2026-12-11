@@ -2,7 +2,9 @@ import { describe, it, expect } from 'vitest';
 import type { ZodType } from 'zod';
 import {
   AgendaAddPayloadSchema,
+  AgendaDeletePayloadSchema,
   AgendaEditPayloadSchema,
+  AgendaReorderPayloadSchema,
   AgendaSetEpiloguePayloadSchema,
   AgendaSetProloguePayloadSchema,
   CreateMeetingBodySchema,
@@ -10,14 +12,20 @@ import {
   ImportAgendaFileBodySchema,
   MeetingSetTitlePayloadSchema,
   NextAgendaItemPayloadSchema,
+  NextSpeakerPayloadSchema,
   PollApproveRequestPayloadSchema,
+  PollReactPayloadSchema,
+  PollRequestIdPayloadSchema,
   PollRequestPayloadSchema,
   PollStartPayloadSchema,
   QueueAddPayloadSchema,
   QueueEditPayloadSchema,
+  QueueRemovePayloadSchema,
+  QueueReorderPayloadSchema,
   QueueRestorePayloadSchema,
   QueueSupportPayloadSchema,
   SessionAddPayloadSchema,
+  SessionDeletePayloadSchema,
   SessionEditPayloadSchema,
   UserSelectionSchema,
   MAX_AGENDA_FILE_BYTES,
@@ -95,13 +103,31 @@ describe('text length limits', () => {
     );
   });
 
-  it('caps the entry ID a +1 names', () => {
-    expectStringLimit(QueueSupportPayloadSchema, (id) => ({ id, supported: true }), MAX_ID_LENGTH);
-  });
-
-  it('caps the entry ID an agenda item or session is added after', () => {
-    expectStringLimit(AgendaAddPayloadSchema, (afterId) => ({ name: 'a', presenters: [], afterId }), MAX_ID_LENGTH);
-    expectStringLimit(SessionAddPayloadSchema, (afterId) => ({ name: 'a', capacity: 60, afterId }), MAX_ID_LENGTH);
+  it('caps every ID that names something in a meeting', () => {
+    const item = { name: 'a', presenters: [] };
+    const session = { name: 'a', capacity: 60 };
+    const fields: Array<[ZodType, Build]> = [
+      [AgendaAddPayloadSchema, (afterId) => ({ ...item, afterId })],
+      [AgendaEditPayloadSchema, (id) => ({ id })],
+      [AgendaDeletePayloadSchema, (id) => ({ id })],
+      [AgendaReorderPayloadSchema, (id) => ({ id, afterId: null })],
+      [AgendaReorderPayloadSchema, (afterId) => ({ id: 'a', afterId })],
+      [SessionAddPayloadSchema, (afterId) => ({ ...session, afterId })],
+      [SessionEditPayloadSchema, (id) => ({ id })],
+      [SessionDeletePayloadSchema, (id) => ({ id })],
+      [NextAgendaItemPayloadSchema, (currentAgendaItemId) => ({ currentAgendaItemId })],
+      [QueueAddPayloadSchema, (currentTopicSpeakerId) => ({ type: 'reply', topic: 'a', currentTopicSpeakerId })],
+      [QueueEditPayloadSchema, (id) => ({ id })],
+      [QueueSupportPayloadSchema, (id) => ({ id, supported: true })],
+      [QueueRemovePayloadSchema, (id) => ({ id })],
+      [QueueReorderPayloadSchema, (id) => ({ id, afterId: null, type: 'topic' })],
+      [QueueReorderPayloadSchema, (afterId) => ({ id: 'q', afterId, type: 'topic' })],
+      [NextSpeakerPayloadSchema, (currentSpeakerEntryId) => ({ currentSpeakerEntryId })],
+      [PollReactPayloadSchema, (optionId) => ({ optionId })],
+      [PollApproveRequestPayloadSchema, (id) => ({ id })],
+      [PollRequestIdPayloadSchema, (id) => ({ id })],
+    ];
+    for (const [schema, build] of fields) expectStringLimit(schema, build, MAX_ID_LENGTH);
   });
 
   it('caps estimates and capacities', () => {
