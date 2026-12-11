@@ -8,6 +8,7 @@ import {
   addQueueEntry,
   chairDock,
   createStartedMeeting,
+  startDefaultPoll,
 } from './helpers.js';
 import { installFullscreenMock, triggerFullscreenExit } from './mocks.js';
 
@@ -165,10 +166,8 @@ test.describe('Presentation Mode', () => {
 
   test('draws a running poll as large as the rest of the tab', async ({ page }) => {
     await createStartedMeeting(page);
-    await page.getByRole('button', { name: 'Create Poll' }).click();
-    await page.getByRole('dialog', { name: 'Create poll' }).getByRole('button', { name: 'Start Poll' }).click();
+    await startDefaultPoll(page);
     const poll = page.getByRole('dialog', { name: 'Active poll' });
-    await expect(poll).toBeVisible();
     // Layout widths, which the dialog's scaling entrance doesn't affect.
     const width = () => poll.evaluate((dialog: HTMLElement) => dialog.offsetWidth);
     const usualWidth = await width();

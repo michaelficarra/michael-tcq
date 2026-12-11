@@ -22,6 +22,7 @@ import {
   openSecondContext,
   meetingIdOf,
   createStartedMeeting,
+  startDefaultPoll,
 } from './helpers.js';
 
 // ---------------------------------------------------------------------------
@@ -110,10 +111,7 @@ test.describe('broadcast convergence', () => {
       // will see the poll dialog.
       await goToQueueTab(second.page);
 
-      await page.getByRole('button', { name: 'Create Poll' }).click();
-      const setup = page.getByRole('dialog', { name: 'Create poll' });
-      await setup.getByRole('button', { name: 'Start Poll' }).click();
-      await expect(setup).not.toBeVisible();
+      await startDefaultPoll(page);
 
       // Both contexts now see an active poll dialog. The chair sees
       // the chair view; another chair (same identity) sees the same

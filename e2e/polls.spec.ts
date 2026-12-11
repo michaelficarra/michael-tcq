@@ -9,16 +9,10 @@ import {
   chooseChairAction,
   meetingIdOf,
   createStartedMeeting,
+  startDefaultPoll,
 } from './helpers.js';
 
 import { installClipboardMock, getClipboard } from './mocks.js';
-
-/** Start a poll with the setup form's defaults, and wait for it to open. */
-async function startDefaultPoll(page: Page) {
-  await chooseChairAction(page, 'Create Poll');
-  await page.getByRole('dialog', { name: 'Create poll' }).getByRole('button', { name: 'Start Poll' }).click();
-  await expect(page.getByRole('dialog', { name: 'Active poll' })).toBeVisible();
-}
 
 /** The running poll's bar, above the entry buttons on every tab. */
 function pollBar(page: Page): Locator {
@@ -106,25 +100,19 @@ test.describe('Poll Configuration', () => {
   });
 
   test('"Start Poll" begins the poll', async ({ page }) => {
-    await page.getByRole('button', { name: 'Create Poll' }).click();
-
-    const setupDialog = page.getByRole('dialog', { name: 'Create poll' });
-    await setupDialog.getByRole('button', { name: 'Start Poll' }).click();
+    await startDefaultPoll(page);
 
     // The setup dialog should close
-    await expect(setupDialog).not.toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Create poll' })).not.toBeVisible();
 
     // The active poll dialog should appear
     await expect(page.getByRole('dialog', { name: 'Active poll' })).toBeVisible();
   });
 
   test('Esc and a click outside hide the active poll, as they close other dialogs', async ({ page }) => {
-    await page.getByRole('button', { name: 'Create Poll' }).click();
-    const setupDialog = page.getByRole('dialog', { name: 'Create poll' });
-    await setupDialog.getByRole('button', { name: 'Start Poll' }).click();
+    await startDefaultPoll(page);
 
     const activePoll = page.getByRole('dialog', { name: 'Active poll' });
-    await expect(activePoll).toBeVisible();
 
     await page.keyboard.press('Escape');
     await expect(activePoll).not.toBeVisible();
@@ -171,10 +159,7 @@ test.describe('Reactions', () => {
     await createStartedMeeting(page);
 
     // Start a poll with defaults
-    await page.getByRole('button', { name: 'Create Poll' }).click();
-    const setupDialog = page.getByRole('dialog', { name: 'Create poll' });
-    await setupDialog.getByRole('button', { name: 'Start Poll' }).click();
-    await expect(page.getByRole('dialog', { name: 'Active poll' })).toBeVisible();
+    await startDefaultPoll(page);
   });
 
   test('active poll modal shows reaction buttons with emoji, label, and count', async ({ page }) => {
@@ -340,10 +325,7 @@ test.describe('Termination', () => {
     await createStartedMeeting(page);
 
     // Start a poll
-    await page.getByRole('button', { name: 'Create Poll' }).click();
-    const setupDialog = page.getByRole('dialog', { name: 'Create poll' });
-    await setupDialog.getByRole('button', { name: 'Start Poll' }).click();
-    await expect(page.getByRole('dialog', { name: 'Active poll' })).toBeVisible();
+    await startDefaultPoll(page);
   });
 
   test('"Stop Poll" button is visible for chairs during an active poll', async ({ page }) => {
@@ -858,10 +840,8 @@ test.describe('Reaction tooltips', () => {
   test('reaction button title carries the reactor name once selected', async ({ page }) => {
     await createStartedMeeting(page);
 
-    await page.getByRole('button', { name: 'Create Poll' }).click();
-    await page.getByRole('dialog', { name: 'Create poll' }).getByRole('button', { name: 'Start Poll' }).click();
+    await startDefaultPoll(page);
     const active = page.getByRole('dialog', { name: 'Active poll' });
-    await expect(active).toBeVisible();
 
     const button = active.getByRole('button', { name: /^Strongly support:/ });
     // Before any reactions the title falls back to the label.
@@ -884,10 +864,8 @@ test.describe('Copy Results', () => {
     await installClipboardMock(page);
     await createStartedMeeting(page);
 
-    await page.getByRole('button', { name: 'Create Poll' }).click();
-    await page.getByRole('dialog', { name: 'Create poll' }).getByRole('button', { name: 'Start Poll' }).click();
+    await startDefaultPoll(page);
     const active = page.getByRole('dialog', { name: 'Active poll' });
-    await expect(active).toBeVisible();
 
     // React to two distinct options so the sort has work to do. With one
     // viewer we can only produce counts of 0 or 1, but the sort criterion
@@ -1254,10 +1232,8 @@ test.describe('Poll requests', () => {
       // Chair starts their own poll directly. With the poll hidden, the
       // request can be reviewed, but not approved until the poll stops.
       await waitForUnlock(page, chairList.getByText('Queued behind a running poll'));
-      await page.getByRole('button', { name: 'Create Poll' }).click();
-      await page.getByRole('dialog', { name: 'Create poll' }).getByRole('button', { name: 'Start Poll' }).click();
+      await startDefaultPoll(page);
       const active = page.getByRole('dialog', { name: 'Active poll' });
-      await expect(active).toBeVisible();
       await active.getByRole('button', { name: 'Hide' }).click();
       await reviewButton.click();
       const pending = page.getByRole('dialog', { name: 'Review poll request' });

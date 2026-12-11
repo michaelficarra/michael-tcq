@@ -424,6 +424,13 @@ export async function chooseChairAction(page: Page, name: 'Next Agenda Item' | '
   }
 }
 
+/** Start a poll with the setup form's defaults, and wait for it to open. */
+export async function startDefaultPoll(page: Page) {
+  await chooseChairAction(page, 'Create Poll');
+  await page.getByRole('dialog', { name: 'Create poll' }).getByRole('button', { name: 'Start Poll' }).click();
+  await expect(page.getByRole('dialog', { name: 'Active poll' })).toBeVisible();
+}
+
 /**
  * Open the chair dock's Queue menu (Close / Open Queue, Copy Queue, Restore
  * Queue) and return it.

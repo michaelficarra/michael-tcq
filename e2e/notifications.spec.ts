@@ -10,6 +10,7 @@ import {
   switchUser,
   openSecondContext,
   createStartedMeeting,
+  startDefaultPoll,
 } from './helpers.js';
 import { installNotificationMock, getNotifications, clearNotifications, setNotificationPermission } from './mocks.js';
 
@@ -244,8 +245,7 @@ test.describe('Notifications — events', () => {
       await clearNotifications(bobPage);
 
       // Admin starts a poll.
-      await page.getByRole('button', { name: 'Create Poll' }).click();
-      await page.getByRole('dialog', { name: 'Create poll' }).getByRole('button', { name: 'Start Poll' }).click();
+      await startDefaultPoll(page);
 
       // Bob receives the notification.
       await expect
