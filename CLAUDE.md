@@ -52,7 +52,7 @@ The same command regenerates the pictures in the Help tab's user guide, in `pack
 
 The master script spawns its own isolated server on ports 3002 / 5175 (clear of `npm run dev`'s and the e2e suite's), runs every per-screenshot Playwright script in `scripts/screenshots/`, and finishes with a lossless `oxipng` pass. Use `--filter=<name>` to regenerate just the affected shots when iterating; do a full run before committing.
 
-If either port is taken, for example by a screenshot run in another worktree, the script exits; pass `--server-port=<port>` and `--client-port=<port>` to pick a free pair. The script's Vite keeps its own cache, so it starts alongside `npm run dev` or an e2e run in the same checkout, but its rebuild of `packages/shared` restarts their servers, which can fail the e2e tests running at that moment. Pass `--skip-shared-build` to leave a running e2e suite undisturbed; it uses the build the e2e run made as it started.
+If either port is taken, for example by a screenshot run in another worktree, the script exits; pass `--server-port=<port>` and `--client-port=<port>` to pick a free pair. The script's Vite keeps its own cache, so it starts alongside `npm run dev` in the same checkout, but its rebuild of `packages/shared` restarts that server. Pass `--skip-shared-build` to leave it undisturbed; the existing build must be current.
 
 CI runs `npm run screenshots -- --dry-run` (the `screenshots-dry-run` job in `.github/workflows/ci.yml`) on every pull request and every push to `main`, so the harness catches REST / Socket protocol drift even when nobody has run the regen manually. If that job fails, fix `scripts/screenshots/seed.mjs` alongside whatever protocol change broke it.
 

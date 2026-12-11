@@ -117,9 +117,9 @@ export default defineConfig({
   // Vite keeps both its pre-bundled dependencies and its lock against a
   // second dev server for the same project in `cacheDir`. A caller that
   // sets this, as the screenshot harness does, gets a dev server that
-  // runs alongside `npm run dev` or an e2e run from the same checkout
-  // without either rebuilding the other's dependencies. Unset, Vite uses
-  // its default under `node_modules/.vite`.
+  // runs alongside `npm run dev` from the same checkout without either
+  // rebuilding the other's dependencies. Unset, Vite uses its default
+  // under `node_modules/.vite`.
   cacheDir: process.env.TCQ_VITE_CACHE_DIR,
   plugins: [react(), tailwindcss(), svgoBuildPlugin()],
   customLogger: filteredLogger,

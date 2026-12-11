@@ -8,7 +8,7 @@ These are Playwright-based end-to-end conformance tests. They verify that the ap
 npm run test:e2e
 ```
 
-Playwright builds `packages/shared`, then starts its own server and client on ports 3001 and 5174 against a fresh temporary data directory, so a running `npm run dev` is neither needed nor used. [`docs/CONTRIBUTING.md`](../docs/CONTRIBUTING.md#end-to-end-tests) covers setup and useful flags.
+Playwright builds TCQ, then starts the compiled server, which serves the built client, on port 3001 against a fresh temporary data directory, so a running `npm run dev` is neither needed nor used. [`docs/CONTRIBUTING.md`](../docs/CONTRIBUTING.md#end-to-end-tests) covers setup and useful flags.
 
 ## Structure
 

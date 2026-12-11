@@ -39,7 +39,7 @@ Three things are worth calling out because they aren't visible from the file lay
 
 ## End-to-end browser
 
-Playwright spins up a fresh server (port 3001) and Vite client (port 5174) against a temporary data directory and drives Chromium, Firefox, and WebKit at the live URL. Each spec aligns with a claim from `PRD.md`; the project convention (see `CLAUDE.md`) is that any PRD-affecting change comes with an e2e spec.
+Playwright builds TCQ, starts the compiled server (port 3001) against a temporary data directory, and drives Chromium, Firefox, and WebKit at the client that it serves, much as in production. Each spec aligns with a claim from `PRD.md`; the project convention (see `CLAUDE.md`) is that any PRD-affecting change comes with an e2e spec.
 
 This is the only suite that exercises real cross-client propagation. `multi-context.spec.ts` opens a second `BrowserContext` and verifies broadcast convergence (one context mutates, the other observes), the connection count, mock-user identity propagation, and the disconnected indicator.
 

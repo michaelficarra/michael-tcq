@@ -156,7 +156,7 @@ npx playwright install --with-deps
 npm run test:e2e
 ```
 
-This automatically builds the shared package, starts the server and client on test ports (3001 and 5174), runs all tests, and tears everything down afterwards. A fresh temporary data directory is created for each run.
+This automatically builds TCQ, starts the compiled server, which serves the built client, on a test port (3001), runs all tests, and stops the server afterwards. A fresh temporary data directory is created for each run. Changes to the source made during a run don't affect it, but don't run `npm run build` meanwhile, as that replaces the client that it's testing.
 
 Tests run against **Chromium, Firefox, and WebKit** in parallel.
 
@@ -192,7 +192,7 @@ The master script (`scripts/regenerate-screenshots.mjs`) spawns an isolated serv
 node scripts/screenshots/queue-chair.mjs
 ```
 
-See [`scripts/screenshots/README.md`](../scripts/screenshots/README.md) for the full reference: its other flags (choosing ports, running beside an e2e run, and the dry run CI uses), and how to add a new screenshot.
+See [`scripts/screenshots/README.md`](../scripts/screenshots/README.md) for the full reference: its other flags (choosing ports, leaving a running `npm run dev` undisturbed, and the dry run CI uses), and how to add a new screenshot.
 
 ## Keeping the Help Tab Current
 

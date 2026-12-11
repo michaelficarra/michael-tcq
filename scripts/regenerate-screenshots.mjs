@@ -23,10 +23,10 @@
 //   --client-port=<port>   Likewise for the Vite client.
 //   --skip-shared-build    Use `packages/shared/dist` as it stands
 //                          instead of rebuilding it first. The rebuild
-//                          restarts every other dev server running from
-//                          this checkout, so skip it to leave an e2e
-//                          run there undisturbed. The existing build
-//                          must be current.
+//                          restarts any other dev server running from
+//                          this checkout, so skip it to leave that
+//                          undisturbed. The existing build must be
+//                          current.
 //   --filter=<substring>   Only run scripts whose filename contains
 //                          the substring (matched against the basename).
 //   --skip-compress        Skip the post-step `oxipng` invocation.
@@ -38,7 +38,7 @@
 //
 // Default ports:
 //   3000/5173 — dev mode (npm run dev)
-//   3001/5174 — Playwright e2e tests
+//   3001      — Playwright e2e tests
 //   3002/5175 — this script (isolated screenshot harness)
 //
 // See scripts/screenshots/README.md for how to add a new screenshot.
@@ -217,8 +217,7 @@ if (!useRunningServer) {
   // The Vite client likewise gets its own cache directory, where Vite
   // keeps its pre-bundled dependencies and its lock against a second dev
   // server for the same project. With the shared default, Vite would
-  // refuse to start while `npm run dev` or an e2e run is going in this
-  // checkout.
+  // refuse to start while `npm run dev` is running in this checkout.
   runDir = mkdtempSync(join(tmpdir(), 'tcq-screenshots-'));
   const dataDir = join(runDir, 'data');
   const viteCacheDir = join(runDir, 'vite-cache');
@@ -226,9 +225,9 @@ if (!useRunningServer) {
   console.log(`Spawning isolated server on ${serverUrl} and client on ${clientUrl}`);
   console.log(`DATA_DIR=${dataDir} (fresh — no state from prior runs)`);
 
-  // Mirror the shape of `playwright.config.ts`'s `webServer.command` so
-  // the screenshot harness produces the same kind of clean test
-  // environment as the e2e suite. On top of that, `--strictPort` keeps
+  // Like `playwright.config.ts`, use mock users, a fresh data store, and
+  // ports of our own, though from source rather than from a build, so
+  // that iterating on a screenshot is quick. `--strictPort` keeps
   // Vite from drifting to the next free port, which the readiness
   // checks wouldn't follow, and `--kill-others-on-fail` ends the whole
   // group when either side fails to start. `detached: true` puts the

@@ -3,8 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-const SERVER_PORT = 3001;
-const CLIENT_PORT = 5174;
+const PORT = 3001;
 
 // Create a fresh temp directory for file-based persistence.
 // mkdtempSync runs once when the config is loaded — before any tests start.
@@ -33,7 +32,7 @@ export default defineConfig({
   retries: 0,
   reporter: 'list',
   use: {
-    baseURL: `http://localhost:${CLIENT_PORT}`,
+    baseURL: `http://localhost:${PORT}`,
     // A failing test leaves its trace in `test-results/`, which CI uploads
     // from a failing e2e job (see `.github/workflows/ci.yml`).
     trace: 'retain-on-failure',
@@ -52,21 +51,20 @@ export default defineConfig({
       use: { browserName: 'webkit' },
     },
   ],
+  // The tests use what would be deployed: the compiled server, which serves the
+  // built client. Vite's dev server would compile each page as a test first
+  // opens it, which can take longer than tests wait for anything.
   webServer: {
     command: [
+      `npm run build`,
       // K_REVISION is set so that the server reports a revision on the
       // `server:revision` WebSocket event, as a deployed one does, which
       // e2e/version-update.spec.ts relies on.
-      `export NODE_ENV=test DATA_DIR=${dataDir} PORT=${SERVER_PORT} K_REVISION=tcq-test-baseline`,
-      `&& npm run build -w packages/shared`,
-      `&& npx concurrently`,
-      `-n server,client`,
-      `-c blue,green`,
-      `"npm run dev -w packages/server"`,
-      `"cd packages/client && npx vite --port ${CLIENT_PORT}"`,
+      `&& NODE_ENV=test DATA_DIR=${dataDir} PORT=${PORT} K_REVISION=tcq-test-baseline`,
+      `node packages/server/dist/index.js`,
     ].join(' '),
-    url: `http://localhost:${CLIENT_PORT}`,
+    url: `http://localhost:${PORT}`,
     reuseExistingServer: false,
-    timeout: 60_000,
+    timeout: 120_000,
   },
 });
