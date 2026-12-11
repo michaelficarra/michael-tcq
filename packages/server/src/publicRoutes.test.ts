@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vites
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import express, { type RequestHandler } from 'express';
 import { githubUser } from './auth/githubUser.js';
 import { MeetingManager } from './meetings.js';
@@ -22,7 +22,9 @@ describe('publicRoutes', () => {
   });
 
   beforeAll(async () => {
-    clientDist = await mkdtemp(join(tmpdir(), 'tcq-client-'));
+    // Within a hidden folder, as a checkout may be.
+    clientDist = join(await mkdtemp(join(tmpdir(), '.tcq-')), 'client');
+    await mkdir(clientDist);
     await mkdir(join(clientDist, 'assets'));
     await writeFile(join(clientDist, 'index.html'), '<title>TCQ</title>');
     await writeFile(join(clientDist, 'assets', 'index-abc123.js'), 'start();');
@@ -39,7 +41,7 @@ describe('publicRoutes', () => {
 
   afterAll(async () => {
     close();
-    await rm(clientDist, { recursive: true });
+    await rm(dirname(clientDist), { recursive: true });
   });
 
   beforeEach(() => {

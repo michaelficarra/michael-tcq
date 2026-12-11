@@ -7,7 +7,7 @@
  * several of these requests.
  */
 
-import { join, sep } from 'node:path';
+import { sep } from 'node:path';
 import express, { Router } from 'express';
 import { authProvidersHandler } from './auth.js';
 import { createMeetingPreviewHandler } from './meetingPreview.js';
@@ -65,7 +65,7 @@ export function publicRoutes(clientDist: string, meetingManager: MeetingManager)
     // response is what bootstraps every fresh tab and must pick up new chunk
     // hashes.
     res.setHeader('Cache-Control', 'no-cache');
-    res.sendFile(join(clientDist, 'index.html'), (err) => {
+    res.sendFile('index.html', { root: clientDist }, (err) => {
       // If the file doesn't exist (dev mode), just skip
       if (err) next();
     });
