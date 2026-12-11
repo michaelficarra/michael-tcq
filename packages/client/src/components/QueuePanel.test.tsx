@@ -1833,8 +1833,7 @@ describe('QueuePanel', () => {
         const reviewDialog = container.querySelector('dialog[aria-label="Review poll request"]');
 
         // A participant's request arrives: the section appears above the
-        // queue, and the panel is locked in the same render — no timer has
-        // run, so there is no moment where the shifted layout is clickable.
+        // queue, and the panel is locked.
         rerender(lockScene(socket, [requestFrom('r1', 'github:carol', 'Temp check')]));
         expect(screen.getByText('Temp check')).toBeInTheDocument();
         expect(panel).toHaveAttribute('data-interaction-locked');

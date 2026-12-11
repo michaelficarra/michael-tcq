@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
+import { createRoot } from 'react-dom/client';
 import type { ReactNode } from 'react';
 import type { MeetingState, PollRequest, User } from '@tcq/shared';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
+import { renderBeforeEffects } from '../test/renderBeforeEffects.js';
 import { usePollRequestGuard } from './usePollRequestGuard.js';
 
 const alice: User = {
@@ -28,6 +30,14 @@ const request = (id: string, requesterId: string): PollRequest => ({
 
 function makeMeeting(pollRequests?: PollRequest[]): MeetingState {
   return buildMeeting(pollRequests ? { pollRequests } : {}, { chairIds: ['github:alice'] });
+}
+
+/** The meeting once `by` has advanced the agenda, which clears its poll requests. */
+function advancedBy(by: string): MeetingState {
+  return buildMeeting(
+    { current: { agendaItemId: 'next-item', topicSpeakers: [] }, operational: { lastAdvancementBy: by } },
+    { chairIds: ['github:alice'] },
+  );
 }
 
 /**
@@ -115,6 +125,27 @@ describe('usePollRequestGuard', () => {
     expect(result.current.coolingDown).toBe(true);
   });
 
+  // Otherwise a click could land between the two, on whatever moved under it.
+  it('cools down before the change that calls for it can be clicked', () => {
+    const root = createRoot(document.createElement('div'));
+    let coolingDown: boolean | undefined;
+    function Probe() {
+      coolingDown = usePollRequestGuard().coolingDown;
+      return null;
+    }
+    const page = (meeting: MeetingState) => (
+      <TestMeetingProvider meeting={meeting} user={alice}>
+        <Probe />
+      </TestMeetingProvider>
+    );
+
+    renderBeforeEffects(root, page(makeMeeting()));
+    expect(coolingDown).toBe(false);
+    renderBeforeEffects(root, page(makeMeeting([request('r1', 'github:bob')])));
+    expect(coolingDown).toBe(true);
+    renderBeforeEffects(root, null);
+  });
+
   it('extends rather than drops the cooldown when a second change arrives mid-window', () => {
     const { result, setMeeting } = setup(makeMeeting([request('r1', 'github:bob')]));
     setMeeting(makeMeeting([request('r1', 'github:bob'), request('r2', 'github:carol')]));
@@ -157,9 +188,30 @@ describe('usePollRequestGuard', () => {
     expect(result.current.coolingDown).toBe(true);
   });
 
-  it('cools down when the list is cleared by an agenda advance', () => {
-    const { result, setMeeting } = setup(makeMeeting([request('r1', 'github:bob')]));
-    setMeeting(makeMeeting(undefined));
+  it('cools down when another chair’s agenda advance clears the list, but not when our own does', () => {
+    const requested = makeMeeting([request('r1', 'github:bob')]);
+    const { result, setMeeting } = setup(requested);
+    setMeeting(advancedBy('github:alice'));
+    expect(result.current.coolingDown).toBe(false);
+
+    setMeeting(requested);
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(result.current.coolingDown).toBe(false);
+    setMeeting(advancedBy('github:bob'));
+    expect(result.current.coolingDown).toBe(true);
+  });
+
+  // The last advance stays on record after it is over.
+  it('cools down when a request goes after our own agenda advance, rather than by it', () => {
+    const { result, setMeeting } = setup(advancedBy('github:alice'));
+    const requested = { ...advancedBy('github:alice'), pollRequests: [request('r1', 'github:bob')] };
+    setMeeting(requested);
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    setMeeting(advancedBy('github:alice'));
     expect(result.current.coolingDown).toBe(true);
   });
 });

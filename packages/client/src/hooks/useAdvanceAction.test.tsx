@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
+import { createRoot } from 'react-dom/client';
 import type { ReactNode } from 'react';
 import type { CurrentSpeaker, MeetingState, QueueEntry, User } from '@tcq/shared';
 import { useAdvanceAction, useAgendaStepHold } from './useAdvanceAction.js';
 import { MeetingStateContext, MeetingDispatchContext, type MeetingContextState } from '../contexts/MeetingContext.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
+import { renderBeforeEffects } from '../test/renderBeforeEffects.js';
 
 const alice: User = {
   provider: 'github',
@@ -203,12 +205,57 @@ describe('useAdvanceAction', () => {
     };
     rerender();
 
-    act(() => vi.advanceTimersByTime(0));
     expect(result.current.disabled).toBe(true);
 
     // fire() should be a no-op during cooldown
     act(() => result.current.fire());
     expect(socket.emit).not.toHaveBeenCalled();
+  });
+
+  // Otherwise a click could land between the two, on whoever is next now.
+  it('enters cooldown before the change that calls for it can be clicked', () => {
+    const root = createRoot(document.createElement('div'));
+    let disabled: boolean | undefined;
+    function Probe() {
+      disabled = useAdvanceAction().disabled;
+      return null;
+    }
+    const page = (meeting: MeetingState) => {
+      const Wrapper = makeMutableWrapper({ current: { meeting, user: alice } }, makeSocket());
+      // Called rather than rendered, as a new wrapper would mount a new probe.
+      return Wrapper({ children: <Probe /> });
+    };
+
+    renderBeforeEffects(root, page(makeMeeting({ speakerId: 'entry-1' })));
+    expect(disabled).toBe(false);
+    renderBeforeEffects(root, page(makeMeeting({ speakerId: 'entry-2', lastAdvancementBy: 'github:bob' })));
+    expect(disabled).toBe(true);
+    renderBeforeEffects(root, null);
+  });
+
+  it('keeps to the whole cooldown through a burst of other updates', () => {
+    const socket = makeSocket();
+    const stateRef = {
+      current: { meeting: makeMeeting({ speakerId: 'entry-1', queueIds: ['entry-waiting'] }), user: alice },
+    };
+    const { result, rerender } = renderHook(() => useAdvanceAction(), {
+      wrapper: makeMutableWrapper(stateRef, socket),
+    });
+
+    // Bob advances, then people join the queue throughout the pause, behind
+    // someone already waiting, so that nobody new comes to its head.
+    const queueIds = ['entry-waiting'];
+    for (let elapsed = 0; elapsed < 2000; elapsed += 100) {
+      stateRef.current = {
+        meeting: makeMeeting({ speakerId: 'entry-2', lastAdvancementBy: 'github:bob', queueIds: [...queueIds] }),
+        user: alice,
+      };
+      rerender();
+      expect(result.current.disabled).toBe(true);
+      queueIds.push(`joiner-${elapsed}`);
+      act(() => vi.advanceTimersByTime(100));
+    }
+    expect(result.current.disabled).toBe(false);
   });
 
   it('skips cooldown when the speaker change is attributed to the current user', () => {

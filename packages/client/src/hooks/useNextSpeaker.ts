@@ -22,7 +22,8 @@ import { useToast } from '../contexts/ToastContext.js';
 import { nextSpeakerOutcome } from '../lib/nextSpeakerOutcome.js';
 import { UNDO_NEXT_SPEAKER_SHORTCUT_KEY } from '../lib/shortcutKeys.js';
 import { nameIn } from '../lib/userNames.js';
-import { DEBOUNCE_MS, useAdvanceAction } from './useAdvanceAction.js';
+import { DEBOUNCE_MS } from './useActionPause.js';
+import { useAdvanceAction } from './useAdvanceAction.js';
 
 /**
  * How long the toast stays up, unless the chair is pointing at it. Chairs often
