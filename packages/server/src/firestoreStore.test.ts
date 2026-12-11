@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
+import { Firestore } from '@google-cloud/firestore';
 import { asUserKey, type LogEntry } from '@tcq/shared';
+import { FirestoreAppSettingsStore } from './appSettingsStore.js';
+import { githubUser } from './auth/githubUser.js';
 import { FirestoreMeetingStore } from './firestoreStore.js';
+import { MeetingManager } from './meetings.js';
+import { InMemoryStore } from './test/inMemoryStore.js';
 
 /**
  * A stand-in for the parts of the Firestore client `remove` uses. Records
@@ -32,6 +37,32 @@ function fakeFirestore(logEntries: number) {
   };
   return { db, commits };
 }
+
+// Firestore checks what is written as it is queued, before anything is sent,
+// so these need no database.
+describe('what the stores write', () => {
+  /** Whether `db` accepts `data` as a document, as it would when saving. */
+  const accepts = (db: Firestore, data: object) => {
+    try {
+      db.batch().set(db.collection('tests').doc('document'), data);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const clientOf = (store: object) => (store as { db: Firestore }).db;
+
+  it('saves a meeting with fields left unset, which a client on its defaults refuses', () => {
+    const meeting = new MeetingManager(new InMemoryStore()).create([githubUser({ id: 1, login: 'chair' })]);
+    const unset = { ...meeting, poll: undefined };
+    expect(accepts(new Firestore({ projectId: 'test' }), unset)).toBe(false);
+    expect(accepts(clientOf(new FirestoreMeetingStore({ projectId: 'test' })), unset)).toBe(true);
+  });
+
+  it('saves the app settings with fields left unset', () => {
+    expect(accepts(clientOf(new FirestoreAppSettingsStore({ projectId: 'test' })), { unset: undefined })).toBe(true);
+  });
+});
 
 describe('FirestoreMeetingStore.remove', () => {
   it('deletes a long log in batches of at most 500, removing the meeting document last', async () => {

@@ -33,12 +33,9 @@ describe('mockUserFromLogin', () => {
   it('uses real name and organisation from the seed when the login matches', () => {
     // The seed list is generated from the live tc39 GitHub org. Pick the
     // first entry that has BOTH a non-fallback name and a non-empty
-    // organisation so the test exercises both fields. If neither field
-    // is populated yet (e.g. the seed was generated before the GraphQL
-    // refresh ran), the assertion is skipped — the helper still works,
-    // we just don't have data to exercise the lookup branch.
-    const enriched = DEV_USERS.find((u) => u.name !== u.login && (u.organisation ?? '') !== '');
-    if (!enriched) return;
+    // organisation so the test exercises both fields.
+    const enriched = DEV_USERS.find((u) => u.name !== u.login && (u.organisation ?? '') !== '')!;
+    expect(enriched).toBeDefined();
     const user = mockUserFromLogin(enriched.login);
     expect(user.handle).toBe(enriched.login);
     // accountId is the seed entry's real GitHub id (so mock and OAuth agree).
@@ -49,7 +46,7 @@ describe('mockUserFromLogin', () => {
 
   it('matches seed entries case-insensitively on the login', () => {
     const sample = DEV_USERS[0];
-    if (!sample) return;
+    expect(sample).toBeDefined();
     const upper = mockUserFromLogin(sample.login.toUpperCase());
     // The display name comes from the seed even though the input case
     // didn't match exactly. The handle preserves the caller's case, while

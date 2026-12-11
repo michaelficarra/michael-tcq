@@ -52,10 +52,13 @@ import {
   MAX_QUEUE_ENTRIES,
   MAX_QUEUE_TOPIC_LENGTH,
   MAX_SESSION_NAME_LENGTH,
+  MAX_SOCKET_MESSAGE_BYTES,
   MAX_USER_HANDLE_LENGTH,
   MAX_USER_REF_LENGTH,
   utf8ByteLength,
+  type ClientToServerEvents,
 } from '@tcq/shared';
+import msgpackParser from 'socket.io-msgpack-parser';
 
 /**
  * Tests for the size and count limits on client-supplied payloads
@@ -289,7 +292,7 @@ describe('array count limits', () => {
     );
   });
 
-  it('caps chairs on update and meeting creation', () => {
+  it('caps chairs at meeting creation', () => {
     expectArrayLimit(CreateMeetingBodySchema, (chairs) => ({ chairs }), handle, MAX_CHAIRS);
   });
 
@@ -331,5 +334,79 @@ describe('utf8ByteLength', () => {
   ])('%j is %i bytes', (value, bytes) => {
     expect(utf8ByteLength(value)).toBe(bytes);
     expect(utf8ByteLength(value)).toBe(Buffer.byteLength(value, 'utf8'));
+  });
+});
+
+describe('message sizes', () => {
+  /** Text of `length` UTF-16 units that takes as many UTF-8 bytes as any could: 3 for each. */
+  const widest = (length: number) => '語'.repeat(length);
+  const id = widest(MAX_ID_LENGTH);
+  const account = { provider: widest(MAX_PROVIDER_LENGTH), accountId: widest(MAX_ACCOUNT_ID_LENGTH) };
+  const presenters = Array.from({ length: MAX_PRESENTERS_PER_ITEM }, () => account);
+  const poll = {
+    topic: widest(MAX_POLL_TOPIC_LENGTH),
+    multiSelect: true,
+    options: Array.from({ length: MAX_POLL_OPTIONS }, () => ({
+      emoji: widest(MAX_POLL_OPTION_EMOJI_LENGTH),
+      label: widest(MAX_POLL_OPTION_LABEL_LENGTH),
+    })),
+  };
+
+  /**
+   * The largest payload that each message with text in it accepts. A
+   * `queue:restore` can be far larger: the client refuses to send one that
+   * doesn't fit, asking for the queue in smaller parts.
+   */
+  const largest: [event: keyof ClientToServerEvents, schema: ZodType, payload: object][] = [
+    [
+      'agenda:add',
+      AgendaAddPayloadSchema,
+      { name: widest(MAX_AGENDA_ITEM_NAME_LENGTH), presenters, duration: MAX_AGENDA_MINUTES, afterId: id },
+    ],
+    [
+      'agenda:edit',
+      AgendaEditPayloadSchema,
+      { id, name: widest(MAX_AGENDA_ITEM_NAME_LENGTH), presenters, duration: MAX_AGENDA_MINUTES },
+    ],
+    ['agenda:setPrologue', AgendaSetProloguePayloadSchema, { prologue: widest(MAX_PROLOGUE_EPILOGUE_LENGTH) }],
+    ['agenda:setEpilogue', AgendaSetEpiloguePayloadSchema, { epilogue: widest(MAX_PROLOGUE_EPILOGUE_LENGTH) }],
+    [
+      'session:add',
+      SessionAddPayloadSchema,
+      { name: widest(MAX_SESSION_NAME_LENGTH), capacity: MAX_AGENDA_MINUTES, afterId: id },
+    ],
+    [
+      'session:edit',
+      SessionEditPayloadSchema,
+      { id, name: widest(MAX_SESSION_NAME_LENGTH), capacity: MAX_AGENDA_MINUTES },
+    ],
+    ['meeting:setTitle', MeetingSetTitlePayloadSchema, { title: widest(MAX_MEETING_TITLE_LENGTH) }],
+    [
+      'meeting:nextAgendaItem',
+      NextAgendaItemPayloadSchema,
+      { currentAgendaItemId: id, conclusion: widest(MAX_CONCLUSION_LENGTH) },
+    ],
+    [
+      'queue:add',
+      QueueAddPayloadSchema,
+      { type: 'point-of-order', topic: widest(MAX_QUEUE_TOPIC_LENGTH), pending: true },
+    ],
+    ['queue:edit', QueueEditPayloadSchema, { id, topic: widest(MAX_QUEUE_TOPIC_LENGTH), type: 'point-of-order' }],
+    ['poll:start', PollStartPayloadSchema, poll],
+    ['poll:request', PollRequestPayloadSchema, poll],
+    ['poll:approveRequest', PollApproveRequestPayloadSchema, { ...poll, id }],
+  ];
+
+  it.each(largest)('the largest %s fits in one message', (event, schema, payload) => {
+    expect(schema.parse(payload)).toEqual(payload);
+    // As the client sends it: an event with an acknowledgement, in 1 part
+    // (the type definitions claim otherwise).
+    const [packet] = new msgpackParser.Encoder().encode({
+      type: 2,
+      nsp: '/',
+      data: [event, payload],
+      id: 1_000_000,
+    }) as unknown as [Uint8Array];
+    expect(packet.byteLength).toBeLessThanOrEqual(MAX_SOCKET_MESSAGE_BYTES);
   });
 });

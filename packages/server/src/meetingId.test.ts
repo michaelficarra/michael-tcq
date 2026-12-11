@@ -1,5 +1,19 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { humanId } from 'human-id';
 import { generateMeetingId } from './meetingId.js';
+import { MeetingManager } from './meetings.js';
+import { githubUser } from './auth/githubUser.js';
+import { InMemoryStore } from './test/inMemoryStore.js';
+
+// The real generator, which a test can tell to give certain IDs first.
+vi.mock('human-id', async (importOriginal) => {
+  const real = await importOriginal<typeof import('human-id')>();
+  return { ...real, humanId: vi.fn(real.humanId) };
+});
+
+afterEach(() => {
+  vi.mocked(humanId).mockReset();
+});
 
 describe('generateMeetingId', () => {
   it('produces a 4-word lowercase hyphenated ID', () => {
@@ -20,16 +34,30 @@ describe('generateMeetingId', () => {
     expect(ids.size).toBeGreaterThan(1);
   });
 
-  it('avoids collisions by retrying', () => {
-    const existing = new Set<string>();
+  it('tries another ID while the one it tried is taken', () => {
+    vi.mocked(humanId).mockReturnValueOnce('taken-otters-swim-quickly').mockReturnValueOnce('free-otters-swim-quickly');
+    const isCollision = vi.fn((id: string) => id === 'taken-otters-swim-quickly');
 
-    // Record the first ID as "existing"
-    const first = generateMeetingId(() => false);
-    existing.add(first);
+    expect(generateMeetingId(isCollision)).toBe('free-otters-swim-quickly');
+    expect(isCollision.mock.calls).toEqual([['taken-otters-swim-quickly'], ['free-otters-swim-quickly']]);
+  });
 
-    // Second call rejects any ID that matches the first one
-    const second = generateMeetingId((candidate) => existing.has(candidate));
-    expect(second).not.toBe(first);
+  it('gives up after 10 tries', () => {
+    const isCollision = vi.fn(() => true);
+    expect(() => generateMeetingId(isCollision)).toThrow('Failed to generate a unique meeting ID after 10 attempts');
+    expect(isCollision).toHaveBeenCalledTimes(10);
+  });
+
+  it('gives a new meeting an ID that no other meeting has', () => {
+    vi.mocked(humanId)
+      .mockReturnValueOnce('brave-otters-swim-quickly')
+      .mockReturnValueOnce('brave-otters-swim-quickly')
+      .mockReturnValueOnce('calm-foxes-hide-quietly');
+    const manager = new MeetingManager(new InMemoryStore());
+    const chair = githubUser({ id: 1, login: 'chair' });
+
+    expect(manager.create([chair]).id).toBe('brave-otters-swim-quickly');
+    expect(manager.create([chair]).id).toBe('calm-foxes-hide-quietly');
   });
 
   it('only contains lowercase letters and hyphens', () => {

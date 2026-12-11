@@ -12,7 +12,7 @@ Running and debugging the suites is documented in [`CONTRIBUTING.md`](CONTRIBUTI
 
 ## Server unit/integration
 
-Tests in this suite import server modules directly. For tests that need wire coverage, the setup spins up a real `SocketIOServer` on a random port and connects a real `socket.io-client` — handler code runs end-to-end including framing and msgpack, but without an HTTP application or persistent storage (the data store is in-memory). This is the bulk of the test mass: socket handlers, the meeting model, parsers, logging middleware, error handling.
+Tests in this suite import server modules directly. For tests that need wire coverage, the setup spins up a real `SocketIOServer` on a random port and connects a real `socket.io-client` — handler code runs end-to-end including framing and msgpack, but without an HTTP application or persistent storage (the data store is in-memory). This is the bulk of the test mass: socket handlers, the meeting model, parsers, logging middleware, error handling. What only `index.ts` sets up is tested by starting the server in a process of its own (`spawnServer`): `shutdown.test.ts` checks that it saves when stopped, and `production.test.ts` checks its session cookie, its trust in the reverse proxy, and where it listens, when run as it is deployed.
 
 It is also where distributed-systems behaviour is tested. The in-process harness can drive faults nothing higher in the stack can synthesise reliably:
 

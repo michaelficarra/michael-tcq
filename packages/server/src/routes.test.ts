@@ -41,25 +41,6 @@ function emptyAppSettings(): AppSettingsManager {
 const TEST_USER: User = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: '' });
 const CHAIR = userKey(TEST_USER);
 
-/**
- * Mirror of the directory's match check (case-insensitive exact / prefix
- * / substring / subsequence across login, name, organisation). Used by
- * the autocomplete-route assertion so it doesn't have to know which
- * specific match class fired.
- */
-function scoresAgainstQuery(q: string, login: string, name: string, organisation: string): boolean {
-  const ql = q.toLowerCase();
-  const fields = [login.toLowerCase(), name.toLowerCase(), organisation.toLowerCase()];
-  for (const f of fields) {
-    if (f.length === 0) continue;
-    if (f === ql || f.startsWith(ql) || f.includes(ql)) return true;
-    let i = 0;
-    for (let j = 0; j < f.length && i < ql.length; j++) if (f[j] === ql[i]) i++;
-    if (i === ql.length) return true;
-  }
-  return false;
-}
-
 function createTestApp(meetingManager: MeetingManager, user: User = TEST_USER) {
   const app = express();
   app.use(express.json());
@@ -688,6 +669,21 @@ describe('Meeting REST routes', () => {
       const key = item.presenterIds[0];
       return meeting.users[key];
     }
+
+    it('refuses a participant before fetching anything', async () => {
+      const id = manager.create([githubUser({ id: 2, login: 'chair', name: 'Chair', organisation: '' })]).id;
+      const fetched: string[] = [];
+      setPublicFetchForTesting(async (url) => {
+        fetched.push(url);
+        return '| Topic |\n|---|\n| Hello |';
+      });
+
+      const res = await importAgenda(id, '');
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ error: 'Only chairs can import an agenda' });
+      expect(fetched).toEqual([]);
+      expect(manager.get(id)!.agenda).toEqual([]);
+    });
 
     it('returns 404 for a soft-deleted meeting', async () => {
       // Even a chair can't import into a deleted meeting — the
@@ -1595,26 +1591,23 @@ describe('Meeting REST routes', () => {
     // shape) rather than the directory's tier logic, which is covered by
     // githubDirectory.test.ts.
 
-    it('returns mock-auth seed-list matches when OAuth is not configured', async () => {
-      // No GITHUB_CLIENT_ID set in this test environment — the directory
-      // takes the seed-list branch and skips the network entirely.
-      const res = await fetch(`${baseUrl}/api/users/autocomplete?q=mike&limit=5`);
+    /** The handles of the people that autocomplete suggests for `query`, a URL query string. */
+    async function suggested(query: string): Promise<string[]> {
+      const res = await fetch(`${baseUrl}/api/users/autocomplete?${query}`);
       expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(Array.isArray(body.suggestions)).toBe(true);
-      // Each suggestion's user must score against the query in handle, name,
-      // or organisation by exact / prefix / substring / subsequence.
-      for (const s of body.suggestions) {
-        expect(scoresAgainstQuery('mike', s.user.handle ?? '', s.user.name, s.user.organisation ?? '')).toBe(true);
-      }
+      const { suggestions } = await res.json();
+      return suggestions.map((suggestion: { user: User }) => suggestion.user.handle);
+    }
+
+    // No GITHUB_CLIENT_ID is set here, so the directory suggests people from
+    // the mock users, a snapshot of the TC39 organisation.
+    it('suggests the people whose names match, up to the number asked for', async () => {
+      expect(await suggested('q=mike&limit=5')).toEqual(expect.arrayContaining(['mikemurry', 'mikesamuel']));
+      expect(await suggested('q=mike&limit=1')).toHaveLength(1);
     });
 
-    it('clamps limit to a sane window', async () => {
-      // limit=999 must not cause a >25-result response.
-      const res = await fetch(`${baseUrl}/api/users/autocomplete?q=&limit=999`);
-      expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body.suggestions.length).toBeLessThanOrEqual(25);
+    it('suggests at most 25 people, however many are asked for', async () => {
+      expect(await suggested('q=&limit=999')).toHaveLength(25);
     });
 
     it('rejects an over-long query', async () => {
@@ -1626,8 +1619,7 @@ describe('Meeting REST routes', () => {
       // The route should treat a bogus meetingId as "no meeting context"
       // (tier 1 just becomes empty) rather than 404 — autocomplete is a
       // read-only suggestion endpoint, not a meeting-scoped action.
-      const res = await fetch(`${baseUrl}/api/users/autocomplete?q=&meetingId=nope`);
-      expect(res.status).toBe(200);
+      expect(await suggested('q=mike&meetingId=nope')).toEqual(expect.arrayContaining(['mikemurry', 'mikesamuel']));
     });
   });
 });

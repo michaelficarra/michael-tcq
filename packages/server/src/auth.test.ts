@@ -6,12 +6,21 @@ import { mockAuth } from './mockAuth.js';
 import './session.js';
 import { RATE_LIMITS } from './rateLimit.js';
 
+/** The real `fetch`, for whatever a test's stand-in passes on. */
+const realFetch = globalThis.fetch;
+const realFetchOf = (input: string | URL | Request, init?: RequestInit) => realFetch(input as never, init);
+
 /** Create a test app with session + auth routes, keeping its sessions in `store`. */
 function createTestApp(store: session.MemoryStore) {
   const app = express();
   app.use(session({ store, secret: 'test', resave: false, saveUninitialized: false }));
   app.use(mockAuth);
   app.use('/auth', createAuthRoutes());
+  // Who the session belongs to, and whether it holds their access token.
+  app.get('/who', (req, res) => {
+    const user = req.session.user;
+    res.json(user ? { handle: user.handle, hasToken: user.accessToken !== undefined } : null);
+  });
   return app;
 }
 
@@ -41,6 +50,7 @@ describe('Auth routes', () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
   /** How many sessions are stored. */
@@ -153,6 +163,7 @@ describe('Auth routes', () => {
     it('returns 400 when authorisation code is missing', async () => {
       const res = await fetch(`${baseUrl}/auth/github/callback`);
       expect(res.status).toBe(400);
+      expect(await res.text()).toBe('Missing authorisation code');
     });
 
     it('returns 404 for an unknown / unconfigured provider', async () => {
@@ -204,16 +215,19 @@ describe('Auth routes', () => {
       expect(res.status).toBe(400);
     });
 
-    it('rotates the session id on a successful login (session-fixation defence)', async () => {
-      // Pull the `connect.sid` value out of a Set-Cookie header.
-      const sidFrom = (setCookie: string | null) => /connect\.sid=([^;]+)/.exec(setCookie ?? '')?.[1] ?? null;
+    /** The `connect.sid` cookie that a response sets, as a request would send it back. */
+    const cookieFrom = (res: Response) => /connect\.sid=[^;]+/.exec(res.headers.get('set-cookie') ?? '')?.[0] ?? '';
 
-      // Stub GitHub's token + profile endpoints so the callback reaches a
-      // successful exchange; everything else (incl. the test server) falls
-      // through to the real fetch. The catch-all api.github.com branch keeps
-      // the fire-and-forget directory warm off the network.
-      const realFetch = globalThis.fetch;
-      globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+    /** Who the session with `cookie` belongs to. */
+    const who = async (cookie: string) => (await fetch(`${baseUrl}/who`, { headers: { cookie } })).json();
+
+    /**
+     * Stand in for GitHub's token and profile endpoints, answering as `octocat`,
+     * and send everything else, such as the test server, to the real `fetch`.
+     * The catch-all api.github.com branch keeps the directory warm-up off the network.
+     */
+    function stubGitHub() {
+      vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) => {
         const url = typeof input === 'string' ? input : (input as URL | Request).toString();
         if (url === 'https://github.com/login/oauth/access_token') {
           return Promise.resolve(Response.json({ access_token: 'gh-token' }));
@@ -222,33 +236,58 @@ describe('Auth routes', () => {
           return Promise.resolve(Response.json({ id: 4242, login: 'octocat', name: 'The Octocat', company: 'GitHub' }));
         }
         if (url.startsWith('https://api.github.com/')) return Promise.resolve(Response.json([]));
-        return realFetch(input as never, init);
-      }) as typeof fetch;
+        return realFetchOf(input, init);
+      });
+    }
 
-      try {
-        // Start login: establishes a session (id #1) and mints the state.
-        const start = await fetch(`${baseUrl}/auth/github`, { redirect: 'manual' });
-        const startCookie = start.headers.get('set-cookie') ?? '';
-        const sidBefore = sidFrom(startCookie);
-        const state = new URL(start.headers.get('location') ?? '').searchParams.get('state');
-        expect(sidBefore).toBeTruthy();
-        expect(state).toBeTruthy();
+    /** Start a login, from a page at `returnTo` if given, and complete it. */
+    async function logIn(returnTo?: string) {
+      const query = returnTo === undefined ? '' : `?returnTo=${encodeURIComponent(returnTo)}`;
+      const start = await fetch(`${baseUrl}/auth/github${query}`, { redirect: 'manual' });
+      const state = new URL(start.headers.get('location') ?? '').searchParams.get('state');
+      const callback = await fetch(`${baseUrl}/auth/github/callback?code=x&state=${state}`, {
+        headers: { cookie: cookieFrom(start) },
+        redirect: 'manual',
+      });
+      return { start, state, callback };
+    }
 
-        // Complete the callback on that same session with the matching state.
-        const cb = await fetch(`${baseUrl}/auth/github/callback?code=x&state=${state}`, {
-          headers: { cookie: startCookie.split(';')[0] },
-          redirect: 'manual',
-        });
-        expect(cb.status).toBe(302);
-        expect(cb.headers.get('location')).toBe('/');
+    it('signs the user in on a fresh session, keeping their access token, and leaves the old one signed out', async () => {
+      stubGitHub();
+      const { start, callback } = await logIn();
+      expect(callback.status).toBe(302);
+      expect(callback.headers.get('location')).toBe('/');
 
-        // The authenticated response must carry a *new* session id (id #2).
-        const sidAfter = sidFrom(cb.headers.get('set-cookie'));
-        expect(sidAfter).toBeTruthy();
-        expect(sidAfter).not.toBe(sidBefore);
-      } finally {
-        globalThis.fetch = realFetch;
-      }
+      // A new session ID, so that one fixed beforehand by somebody else is no use to them.
+      expect(cookieFrom(callback)).not.toBe('');
+      expect(cookieFrom(callback)).not.toBe(cookieFrom(start));
+      expect(await who(cookieFrom(callback))).toEqual({ handle: 'octocat', hasToken: true });
+      expect(await who(cookieFrom(start))).toBeNull();
+    });
+
+    it('returns the user to the page they started from', async () => {
+      stubGitHub();
+      const { callback } = await logIn('/meeting/brave-otters-swim-quickly');
+      expect(callback.headers.get('location')).toBe('/meeting/brave-otters-swim-quickly');
+    });
+
+    it('gives every login a state of its own', async () => {
+      const states = await Promise.all([1, 2, 3].map(() => fetch(`${baseUrl}/auth/github`, { redirect: 'manual' })));
+      const unique = new Set(states.map((res) => new URL(res.headers.get('location') ?? '').searchParams.get('state')));
+      expect(unique.size).toBe(3);
+    });
+
+    it('refuses a login that the provider turns down, signing nobody in', async () => {
+      vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : (input as URL | Request).toString();
+        if (url === 'https://github.com/login/oauth/access_token')
+          return Response.json({ error: 'bad_verification_code' });
+        return realFetchOf(input, init);
+      });
+      const { start, callback } = await logIn();
+      expect(callback.status).toBe(401);
+      expect(await callback.text()).toBe('Authentication failed');
+      expect(await who(cookieFrom(start))).toBeNull();
     });
   });
 

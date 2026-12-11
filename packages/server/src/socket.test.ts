@@ -156,26 +156,24 @@ function waitForEvent<T>(socket: TypedClientSocket, event: string): Promise<T> {
 }
 
 /**
- * Wait for the server to emit a state-change event back to this client
- * (a mutation delta, a state resync, an error) and then resolve with the
- * current canonical meeting state from the in-memory manager. Replaces
- * the older `waitForEvent<MeetingState>(client, 'state')` pattern, which
- * assumed every mutation re-broadcast the full state.
+ * Wait for `client` to hear of the next change to its meeting, then give the
+ * meeting as the server has it. Throws if the server sends an error instead,
+ * as it does when it refuses something.
  *
- * `log:appended`, `activeConnections`, and `server:revision` are ignored —
- * they are notifications, not state-change broadcasts, and a stray late
- * arrival (e.g. the `server:revision` event that immediately precedes
- * the initial `state` on join) could otherwise resolve a fresh
- * `waitForChange` before the new mutation has even reached the server.
+ * `log:appended`, `activeConnections`, and `server:revision` are ignored: they
+ * don't report a change to the meeting, and one that arrives late (such as the
+ * `server:revision` just before the first `state`) could otherwise pass for the
+ * change before the server has even heard of it.
  */
 const IGNORED_EVENTS_FOR_WAIT = new Set(['log:appended', 'activeConnections', 'server:revision']);
-function waitForChange(socket: TypedClientSocket, mgr: MeetingManager, meetingId: string): Promise<MeetingState> {
+function waitForChange(client: TypedClientSocket, mgr: MeetingManager, meetingId: string): Promise<MeetingState> {
   return new Promise<MeetingState>((resolve, reject) => {
-    socket.onAny(function handler(event: string) {
+    client.onAny(function handler(event: string, payload: unknown) {
       if (IGNORED_EVENTS_FOR_WAIT.has(event)) return;
-      socket.offAny(handler);
-      const m = mgr.get(meetingId);
-      if (m) resolve(m);
+      client.offAny(handler);
+      const meeting = mgr.get(meetingId);
+      if (event === 'error') reject(new Error(`The server sent an error: ${String(payload)}`));
+      else if (meeting) resolve(meeting);
       else reject(new Error(`Meeting ${meetingId} no longer exists`));
     });
   });
@@ -375,6 +373,13 @@ describe('Socket.IO integration', () => {
       actor.emit('poll:start', { options: samplePollOptions });
       actor.emit('meeting:removeChair', { provider: otherChair.provider, accountId: otherChair.accountId });
       await Promise.all(broadcasts);
+
+      // These need the poll started above.
+      const pollBroadcasts = ['poll:reacted', 'poll:requested'].map((event) => waitForEvent(observer, event));
+      const { poll } = tokenCtx.meetingManager.get(meeting.id)!;
+      actor.emit('poll:react', { optionId: poll!.options[0].id, reacted: true });
+      actor.emit('poll:request', { options: samplePollOptions, topic: 'Another?' });
+      await Promise.all(pollBroadcasts);
 
       expect(JSON.stringify(received)).not.toContain('secret-token');
       expect(JSON.stringify(tokenCtx.meetingManager.get(meeting.id))).not.toContain('secret-token');
@@ -1467,7 +1472,9 @@ describe('Socket.IO integration', () => {
         // An entry with no author is the restoring chair's own.
         ['Mine', 'testuser'],
       ]);
-      expect(ctx.meetingManager.get(meeting.id)!.queue.entries).not.toHaveProperty('pending');
+      expect(Object.values(ctx.meetingManager.get(meeting.id)!.queue.entries).filter((e) => 'pending' in e)).toEqual(
+        [],
+      );
     });
 
     it('flags restored entries whose topics end in an EOM marker', async () => {
@@ -1674,14 +1681,15 @@ describe('Socket.IO integration', () => {
     it('removes the pending entry on owner-initiated cancel', async () => {
       // The cancel/Escape path: the author's client emits queue:remove
       // against its own pending entry.
-      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
-      const meeting = ctx.meetingManager.create([owner]);
+      const chair = githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' });
+      const meeting = createRunningMeeting([chair]);
       const client = await joinMeeting(meeting.id);
 
       let statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
       client.emit('queue:add', { type: 'topic', pending: true });
       let state = await statePromise;
       const entryId = state.queue.orderedIds[0];
+      expect(state.queue.entries[entryId].pending).toBe(true);
 
       statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
       client.emit('queue:remove', { id: entryId });
@@ -1753,24 +1761,15 @@ describe('Socket.IO integration', () => {
   });
 
   describe('queue:remove', () => {
-    it('removes own entry from the queue', async () => {
-      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
-      const meeting = ctx.meetingManager.create([owner]);
-
+    it("lets a chair remove another user's entry", async () => {
+      const meeting = createRunningMeeting([TEST_USER]);
+      const other = githubUser({ id: 2, login: 'other', name: 'Other', organisation: '' });
+      const entry = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Not theirs', other)!;
       const client = await joinMeeting(meeting.id);
 
-      // Add an entry
-      let statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:add', { type: 'topic', topic: 'Remove me' });
-      const stateAfterAdd = await statePromise;
-      const entryId = stateAfterAdd.queue.orderedIds[0];
-
-      // Remove it
-      statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:remove', { id: entryId });
-      const state = await statePromise;
-
-      expect(state.queue.orderedIds).toHaveLength(0);
+      const changed = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('queue:remove', { id: entry.id });
+      expect((await changed).queue.orderedIds).toEqual([]);
     });
 
     it("rejects removal of another user's entry by non-chair", async () => {
@@ -2992,11 +2991,7 @@ describe('Socket.IO integration', () => {
       [
         'queue:restore',
         (client) =>
-          client.emit(
-            'queue:restore',
-            { entries: [{ type: 'topic', topic: 'Restored', asUsername: 'someone-new' }] },
-            () => {},
-          ),
+          client.emit('queue:restore', { entries: [{ type: 'topic', topic: 'Restored', asUsername: 'someone-new' }] }),
         () => expect(own.queue.orderedIds).toHaveLength(1),
       ],
     ];
@@ -3038,13 +3033,203 @@ describe('Socket.IO integration', () => {
 
       ctx.meetingManager.removeChair(own.id, userKey(TEST_USER));
       const before = structuredClone(own);
+      const told = waitForEvent<string>(client, 'error');
       for (const finish of held.splice(0)) finish();
-      // The lookup's result is handled before the next message from the same client.
+
+      expect(await told).toMatch(/^Only chairs/);
+      expect(own).toEqual(before);
+    });
+  });
+
+  describe('every message', () => {
+    const PARTICIPANT = githubUser({ id: 2, login: 'participant', name: 'Participant', organisation: '' });
+    /** Somebody else in the meeting, who isn't connected. */
+    const OTHER = githubUser({ id: 3, login: 'other', name: 'Other', organisation: '' });
+    let meeting: MeetingState;
+
+    interface Message {
+      /** What a participant is told only chairs can do. Absent if anyone can do it. */
+      chairsOnly?: string;
+      /** Whether it adds to what the meeting stores, and so is refused once that is full. */
+      adds?: true;
+      /** Set up whatever it needs in `meeting`, and return a payload that changes the meeting. */
+      payload: (manager: MeetingManager) => unknown;
+    }
+
+    const addTopic = (manager: MeetingManager, by: User, topic = 'A topic') =>
+      manager.addQueueEntry(meeting.id, 'topic', topic, by)!;
+    const pollOf = (topic: string) => ({ topic, options: samplePollOptions });
+    const requestPoll = (manager: MeetingManager, by: User) =>
+      manager.requestPoll(meeting.id, samplePollOptions, by, 'A poll', true)!;
+    const account = ({ provider, accountId }: User) => ({ provider, accountId });
+
+    /** Every message but the 2 that ask only to be sent the meeting. */
+    const MESSAGES: Record<Exclude<keyof ClientToServerEvents, 'join' | 'state:resync'>, Message> = {
+      'meeting:addChair': { chairsOnly: 'change the chairs', payload: () => ({ user: account(OTHER) }) },
+      'meeting:removeChair': {
+        chairsOnly: 'change the chairs',
+        payload: (manager) => {
+          manager.addChair(meeting.id, OTHER);
+          return account(OTHER);
+        },
+      },
+      'meeting:setTitle': { chairsOnly: 'rename the meeting', adds: true, payload: () => ({ title: 'Renamed' }) },
+      'meeting:nextAgendaItem': {
+        chairsOnly: 'advance the agenda',
+        payload: () => ({ currentAgendaItemId: meeting.current.agendaItemId }),
+      },
+      'agenda:add': {
+        chairsOnly: 'add agenda items',
+        adds: true,
+        payload: () => ({ name: 'Added', presenters: [] }),
+      },
+      'agenda:edit': {
+        chairsOnly: 'edit agenda items',
+        adds: true,
+        payload: () => ({ id: meeting.agenda[0].id, name: 'Renamed' }),
+      },
+      'agenda:delete': { chairsOnly: 'delete agenda items', payload: () => ({ id: meeting.agenda[1].id }) },
+      'agenda:reorder': {
+        chairsOnly: 'reorder agenda items',
+        payload: () => ({ id: meeting.agenda[1].id, afterId: null }),
+      },
+      'agenda:setPrologue': {
+        chairsOnly: 'edit the agenda prologue',
+        adds: true,
+        payload: () => ({ prologue: 'Hello' }),
+      },
+      'agenda:setEpilogue': {
+        chairsOnly: 'edit the agenda epilogue',
+        adds: true,
+        payload: () => ({ epilogue: 'Bye' }),
+      },
+      'session:add': { chairsOnly: 'add sessions', adds: true, payload: () => ({ name: 'Added', capacity: 60 }) },
+      'session:edit': {
+        chairsOnly: 'edit sessions',
+        adds: true,
+        payload: (manager) => ({ id: manager.addSession(meeting.id, 'Morning', 60)!.id, name: 'Renamed' }),
+      },
+      'session:delete': {
+        chairsOnly: 'delete sessions',
+        payload: (manager) => ({ id: manager.addSession(meeting.id, 'Morning', 60)!.id }),
+      },
+      'queue:add': { adds: true, payload: () => ({ type: 'topic', topic: 'Added' }) },
+      'queue:edit': {
+        adds: true,
+        payload: (manager) => ({ id: addTopic(manager, PARTICIPANT).id, topic: 'Reworded' }),
+      },
+      'queue:remove': { payload: (manager) => ({ id: addTopic(manager, PARTICIPANT).id }) },
+      'queue:support': {
+        adds: true,
+        payload: (manager) => ({ id: addTopic(manager, OTHER, 'I agree (EOM)').id, supported: true }),
+      },
+      'queue:reorder': {
+        payload: (manager) => {
+          const own = addTopic(manager, PARTICIPANT);
+          return { id: own.id, afterId: addTopic(manager, OTHER).id, type: 'topic' };
+        },
+      },
+      'queue:restore': {
+        chairsOnly: 'restore the queue',
+        adds: true,
+        payload: () => ({ entries: [{ type: 'topic', topic: 'Restored' }] }),
+      },
+      'queue:setClosed': { chairsOnly: 'open or close the queue', payload: () => ({ closed: true }) },
+      'queue:next': {
+        chairsOnly: 'advance the speaker',
+        payload: (manager) => {
+          addTopic(manager, OTHER);
+          return { currentSpeakerEntryId: null };
+        },
+      },
+      'queue:undoNext': {
+        chairsOnly: 'undo Next Speaker',
+        payload: (manager) => {
+          addTopic(manager, OTHER);
+          return { currentSpeakerEntryId: manager.nextSpeaker(meeting.id, CHAIR).speaker!.id };
+        },
+      },
+      'poll:start': { chairsOnly: 'start a poll', adds: true, payload: () => pollOf('Ship it?') },
+      'poll:stop': {
+        chairsOnly: 'stop a poll',
+        payload: (manager) => void manager.startPoll(meeting.id, samplePollOptions, CHAIR, undefined, true),
+      },
+      'poll:react': {
+        payload: (manager) => {
+          manager.startPoll(meeting.id, samplePollOptions, CHAIR, undefined, true);
+          return { optionId: meeting.poll!.options[0].id, reacted: true };
+        },
+      },
+      'poll:request': { adds: true, payload: () => pollOf('Ship it?') },
+      'poll:approveRequest': {
+        chairsOnly: 'approve a poll request',
+        adds: true,
+        payload: (manager) => ({ id: requestPoll(manager, OTHER).id }),
+      },
+      'poll:dismissRequest': { payload: (manager) => ({ id: requestPoll(manager, PARTICIPANT).id }) },
+    };
+    const messages = Object.entries(MESSAGES);
+    const forAnyone = messages.filter(([, { chairsOnly }]) => chairsOnly === undefined);
+    const forChairs = messages.filter(([, { chairsOnly }]) => chairsOnly !== undefined);
+
+    beforeEach(() => {
+      meeting = createRunningMeeting([TEST_USER]);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Second item', []);
+    });
+
+    /**
+     * Send a message, and wait until the server has dealt with it. Gives the
+     * reason it was refused, whichever way that came, or null if it wasn't.
+     */
+    async function send(client: TypedClientSocket, event: string, payload: unknown): Promise<string | null> {
+      let refusal: string | null = null;
+      client.on('error', (message) => (refusal ??= message));
+      (client.emit as (...args: unknown[]) => void)(event, payload, ({ ok, error }: AdvanceResponse) => {
+        if (!ok) refusal ??= error ?? 'no reason given';
+      });
       const resynced = waitForEvent(client, 'state');
       client.emit('state:resync');
       await resynced;
+      return refusal;
+    }
 
-      expect(own).toEqual(before);
+    it.each(forAnyone)('%s does what it says for a participant', async (event, { payload }) => {
+      const sent = payload(ctx.meetingManager);
+      const client = await joinMeeting(meeting.id, PARTICIPANT);
+      const before = structuredClone(meeting);
+      expect(await send(client, event, sent)).toBeNull();
+      expect(meeting).not.toEqual(before);
+    });
+
+    it.each(forChairs)(
+      '%s does what it says for a chair, and is refused from a participant',
+      async (event, message) => {
+        const sent = message.payload(ctx.meetingManager);
+        const participant = await joinMeeting(meeting.id, PARTICIPANT);
+        const chair = await joinMeeting(meeting.id);
+        const before = structuredClone(meeting);
+
+        expect(await send(participant, event, sent)).toMatch(new RegExp(`^Only chairs.* can ${message.chairsOnly}$`));
+        expect(meeting).toEqual(before);
+
+        expect(await send(chair, event, sent)).toBeNull();
+        await vi.waitFor(() => expect(meeting).not.toEqual(before));
+      },
+    );
+
+    it.each(messages)('%s is refused once the meeting is full only if it adds to it', async (event, message) => {
+      const sent = message.payload(ctx.meetingManager);
+      ctx.meetingManager.setEpilogue(meeting.id, 'x'.repeat(MEETING_SIZE_BUDGET_BYTES));
+      const client = await joinMeeting(meeting.id, message.chairsOnly === undefined ? PARTICIPANT : TEST_USER);
+      const before = structuredClone(meeting);
+
+      const refusal = await send(client, event, sent);
+      if (message.adds) {
+        expect(refusal).toMatch(/reached its size limit/);
+        expect(meeting).toEqual(before);
+      } else {
+        expect(refusal).toBeNull();
+      }
     });
   });
 
@@ -3092,16 +3277,31 @@ describe('Socket.IO integration', () => {
       ],
     ];
 
-    /** Emit a message and resolve with its answer, and with whatever else arrived before it. */
-    function ask(client: TypedClientSocket, event: string, payload: object) {
+    /**
+     * Emit a message and resolve with its answer, with whatever else arrived
+     * before it, and with whatever arrived after it until the server had
+     * dealt with the next message: a resync, or for a client in no meeting,
+     * whose resync the server ignores, the same message again.
+     */
+    async function ask(client: TypedClientSocket, event: string, payload: object, inMeeting = true) {
       const received: string[] = [];
       client.onAny((name: string) => received.push(name));
-      return new Promise<{ answer: AdvanceResponse; earlier: string[] }>((resolve) =>
-        (client.emit as (...args: unknown[]) => void)(event, payload, (answer: AdvanceResponse) =>
-          // Copied now, as what follows the answer can arrive in the same task.
-          resolve({ answer, earlier: [...received] }),
-        ),
-      );
+      const send = () =>
+        new Promise<{ answer: AdvanceResponse; earlier: string[] }>((resolve) =>
+          (client.emit as (...args: unknown[]) => void)(event, payload, (answer: AdvanceResponse) =>
+            // Copied now, as what follows the answer can arrive in the same task.
+            resolve({ answer, earlier: [...received] }),
+          ),
+        );
+      const { answer, earlier } = await send();
+      if (inMeeting) {
+        const resynced = waitForEvent(client, 'state');
+        client.emit('state:resync');
+        await resynced;
+        return { answer, earlier, later: received.slice(earlier.length, -1) };
+      }
+      const again = await send();
+      return { answer, earlier, later: again.earlier.slice(earlier.length) };
     }
 
     // The answer closes the sender's form, which must happen before their own
@@ -3111,7 +3311,7 @@ describe('Socket.IO integration', () => {
       const version = meeting.operational.version;
       const activity = meeting.operational.lastActivityTime;
       await new Promise((resolve) => setTimeout(resolve, 2));
-      expect(await ask(client, event, good())).toEqual({ answer: { ok: true }, earlier: [] });
+      expect(await ask(client, event, good())).toMatchObject({ answer: { ok: true }, earlier: [] });
       // Poll requests are the only unversioned change here, but they count as activity.
       expect([meeting.operational.version, meeting.operational.lastActivityTime]).not.toEqual([version, activity]);
     });
@@ -3121,10 +3321,22 @@ describe('Socket.IO integration', () => {
     it.each(messages)('%s is answered with the reason what was typed is refused', async (event, _, bad) => {
       const client = await joinMeeting(meeting.id);
       const before = structuredClone(meeting);
-      const { answer, earlier } = await ask(client, event, bad());
+      const { answer, earlier, later } = await ask(client, event, bad());
       expect(answer).toEqual({ ok: false, error: expect.stringMatching(/not supported|at most/) });
-      expect(earlier).toEqual([]);
+      expect([...earlier, ...later]).toEqual([]);
       expect(meeting).toEqual(before);
+    });
+
+    // The limits middleware refuses these before their handlers run.
+    it.each(messages)('%s is answered alone once the meeting is full', async (event, good) => {
+      const payload = good();
+      ctx.meetingManager.setEpilogue(meeting.id, 'x'.repeat(MEETING_SIZE_BUDGET_BYTES));
+      const client = await joinMeeting(meeting.id);
+      expect(await ask(client, event, payload)).toEqual({
+        answer: { ok: false, error: expect.stringMatching(/reached its size limit/) },
+        earlier: [],
+        later: [],
+      });
     });
 
     it.each(messages.filter(([event]) => event !== 'poll:request'))(
@@ -3135,15 +3347,17 @@ describe('Socket.IO integration', () => {
         expect(await ask(client, event, good())).toEqual({
           answer: { ok: false, error: expect.stringMatching(/Only chairs can|your own/) },
           earlier: [],
+          later: [],
         });
       },
     );
 
     it.each(messages)('%s is answered when its sender is in no meeting', async (event, good) => {
       const client = makeClient();
-      expect(await ask(client, event, good())).toEqual({
+      expect(await ask(client, event, good(), false)).toEqual({
         answer: { ok: false, error: 'You are not in a meeting' },
         earlier: [],
+        later: [],
       });
     });
 
@@ -5050,6 +5264,18 @@ describe('Socket.IO integration', () => {
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(0);
     });
 
+    it('counts all of a user’s tabs together, and nobody else’s', async () => {
+      const meeting = createRunningMeeting([OTHER_CHAIR]);
+      const first = await joinMeeting(meeting.id);
+      const second = await joinMeeting(meeting.id);
+      const other = await joinMeeting(meeting.id, githubUser({ id: 2, login: 'other', name: '', organisation: '' }));
+
+      for (let i = 0; i < EVENT_LIMIT; i++) first.emit('state:resync');
+      expect((await addToQueue(first, 'From the first tab')).error).toMatch(/too quickly/);
+      expect((await addToQueue(second, 'From the second')).error).toMatch(/too quickly/);
+      expect(await addToQueue(other, 'From somebody else')).toEqual({ ok: true });
+    });
+
     it('refuses a topic nested too deeply, and carries on', async () => {
       const meeting = createRunningMeeting([OTHER_CHAIR]);
       const client = await joinMeeting(meeting.id);
@@ -5081,6 +5307,12 @@ describe('Socket.IO integration', () => {
       const error = await waitForEvent<string>(extra, 'error');
       expect(error).toMatch(/too many TCQ tabs or windows/i);
       await vi.waitFor(() => expect(extra.connected).toBe(false));
+
+      // Somebody else can still connect.
+      const other = makeClient(undefined, githubUser({ id: 2, login: 'other', name: '', organisation: '' }));
+      await new Promise<void>((r) => other.on('connect', r));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(other.connected).toBe(true);
 
       // Closing one connection frees a slot.
       open[0].disconnect();
@@ -5117,7 +5349,10 @@ describe('Socket.IO integration', () => {
 
       // An ack-bearing event gets the refusal through its ack as well.
       const toast = waitForEvent<string>(client, 'error');
-      expect(await addToQueue(client, 'Also refused')).toMatchObject({ ok: false, error: /size limit/ });
+      expect(await addToQueue(client, 'Also refused')).toEqual({
+        ok: false,
+        error: expect.stringMatching(/size limit/),
+      });
       expect(await toast).toMatch(/size limit/);
 
       const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
@@ -5185,7 +5420,7 @@ describe('Socket.IO integration', () => {
           ),
         );
 
-      expect(await advance('We decided things')).toMatchObject({ ok: false, error: /size limit/ });
+      expect(await advance('We decided things')).toEqual({ ok: false, error: expect.stringMatching(/size limit/) });
       expect(await advance()).toEqual({ ok: true });
     });
 
@@ -6040,7 +6275,7 @@ describe('Socket.IO integration', () => {
 
       await a.surrogate.waitForVersion(2);
       expect(normalise(a.surrogate.state)).toEqual(normalise(ctx.meetingManager.get(meeting.id)));
-      expect(a.surrogate.state?.current.speaker).not.toBeNull();
+      expect(a.surrogate.state?.current.speaker).toMatchObject({ topic: 'topic to advance to' });
       expect(a.surrogate.resyncRequestCount).toBe(1);
 
       a.surrogate.detach();
@@ -6094,7 +6329,7 @@ describe('Socket.IO integration', () => {
       expect(normalise(a.surrogate.state)).toEqual(normalise(ctx.meetingManager.get(meeting.id)));
       // Server should have advanced — the precondition matched at
       // emit time on the driver side (current speaker was null).
-      expect(a.surrogate.state?.current.speaker).not.toBeNull();
+      expect(a.surrogate.state?.current.speaker).toMatchObject({ topic: 'first' });
       expect(a.surrogate.resyncRequestCount).toBe(1);
 
       a.surrogate.detach();
@@ -6160,7 +6395,7 @@ describe('Socket.IO integration', () => {
       await a.surrogate.waitForVersion(3);
       expect(normalise(a.surrogate.state)).toEqual(normalise(ctx.meetingManager.get(meeting.id)));
       // Confirm the advance landed: agenda is no longer un-started.
-      expect(a.surrogate.state?.current.agendaItemId).not.toBeNull();
+      expect(a.surrogate.state?.current.agendaItemId).toEqual(expect.any(String));
       expect(a.surrogate.resyncRequestCount).toBe(1);
 
       a.surrogate.detach();

@@ -1908,16 +1908,6 @@ describe('MeetingManager', () => {
     });
   });
 
-  it('creates meetings with unique IDs', () => {
-    const ids = new Set<string>();
-    for (let i = 0; i < 50; i++) {
-      const meeting = manager.create([testUser]);
-      ids.add(meeting.id);
-    }
-    // All 50 should be unique
-    expect(ids.size).toBe(50);
-  });
-
   // -- Sessions --
 
   describe('addSession', () => {
