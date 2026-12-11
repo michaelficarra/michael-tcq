@@ -43,12 +43,8 @@ import {
 import { flushSync } from 'react-dom';
 import {
   DndContext,
-  KeyboardSensor,
-  PointerSensor,
   useDndContext,
   useDroppable,
-  useSensor,
-  useSensors,
   type DragCancelEvent,
   type DragEndEvent,
   type DragStartEvent,
@@ -81,6 +77,7 @@ import {
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useHasTabDrafts } from '../contexts/TabDraftsContext.js';
+import { useDragSensors } from '../hooks/useDragSensors.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { useToast } from '../contexts/ToastContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
@@ -89,6 +86,7 @@ import { useOutOfView } from '../hooks/useOutOfView.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { POLL_REQUEST_COOLDOWN_REASON, type PollRequestGuard } from '../hooks/usePollRequestGuard.js';
 import { Dialog } from './Dialog.js';
+import { DragHandle } from './DragHandle.js';
 import { EditActions } from './EditActions.js';
 import { AgendaBeside } from './AgendaBeside.js';
 import { CHIP_CLASSES, ENTRY_TYPE_STYLES, EntryTypeIcon, QueueGroupLabel } from './entryTypes.js';
@@ -123,16 +121,6 @@ import {
   type QueueRun,
 } from '../lib/queueLayout.js';
 import { localiseDateTimes, plainDisplayText } from '../lib/zonedDateTime.js';
-
-// Stable references so useSensor's internal useMemo doesn't invalidate every
-// render. The arrow keys step the dragged entry from one drop slot to the
-// next (see `queueSlotKeyboardCoordinates`).
-const KEYBOARD_SENSOR_OPTIONS = {
-  coordinateGetter: queueSlotKeyboardCoordinates,
-};
-const POINTER_SENSOR_OPTIONS = {
-  activationConstraint: { distance: 5 },
-};
 
 /**
  * What the queue's group headers and the dragged row show of a drag's
@@ -350,12 +338,8 @@ export function QueuePanel({
   );
 
   // Drag-and-drop sensors with keyboard support for accessibility.
-  // Options are hoisted to module scope so useSensor's internal useMemo
-  // sees stable references and doesn't recreate descriptors every render.
-  const sensors = useSensors(
-    useSensor(PointerSensor, POINTER_SENSOR_OPTIONS),
-    useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS),
-  );
+  // The arrow keys step the dragged entry from one drop slot to the next.
+  const sensors = useDragSensors(queueSlotKeyboardCoordinates);
 
   // The queue's <ol>, whose items `handleDragStart` measures.
   const listRef = useRef<HTMLOListElement | null>(null);
@@ -1005,16 +989,12 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   // direction reflects the legal moves for this entry's current position;
   // when no move is legal, the handle is omitted.
   const dragHandle = canDrag ? (
-    <span
-      className={`text-stone-500 dark:text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 ${
-        canMoveUp && canMoveDown ? 'cursor-ns-resize' : canMoveUp ? 'cursor-n-resize' : 'cursor-s-resize'
-      } select-none text-sm leading-none`}
-      aria-label={`Drag to reorder: ${plainTopic}`}
-      {...attributes}
-      {...listeners}
-    >
-      ⠿
-    </span>
+    <DragHandle
+      label={`Drag to reorder: ${plainTopic}`}
+      directions={canMoveUp && canMoveDown ? 'both' : canMoveUp ? 'up' : 'down'}
+      attributes={attributes}
+      listeners={listeners}
+    />
   ) : null;
 
   // Edit and type changes are withheld while the entry is pending: its

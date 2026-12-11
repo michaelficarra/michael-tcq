@@ -29,21 +29,8 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import {
-  DndContext,
-  closestCenter,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from '@dnd-kit/core';
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
+import { DndContext, closestCenter, type DragEndEvent } from '@dnd-kit/core';
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
 import type { AgendaEditPayload, AgendaItem, Session, SessionEditPayload } from '@tcq/shared';
@@ -62,6 +49,7 @@ import {
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useHasTabDrafts } from '../contexts/TabDraftsContext.js';
+import { useDragSensors } from '../hooks/useDragSensors.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
@@ -78,6 +66,7 @@ import { survivingPredecessor } from '../lib/survivingPredecessor.js';
 import { displayLocale } from '../lib/timeFormat.js';
 import { useNow } from '../lib/secondClock.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
+import { DragHandle } from './DragHandle.js';
 import { EditActions } from './EditActions.js';
 import { AgendaForm } from './AgendaForm.js';
 import { AddSectionButton } from './AddSectionButton.js';
@@ -97,14 +86,6 @@ import { SessionForm } from './SessionForm.js';
 import { SessionTime } from './SessionTime.js';
 import { UserBadge } from './UserBadge.js';
 import { UserCombobox, toUserSelection, type SelectedUser } from './UserCombobox.js';
-
-// Stable references so useSensor's internal useMemo doesn't invalidate every render.
-const POINTER_SENSOR_OPTIONS = {
-  activationConstraint: { distance: 5 },
-};
-const KEYBOARD_SENSOR_OPTIONS = {
-  coordinateGetter: sortableKeyboardCoordinates,
-};
 
 /** The run of a session with no items, shared so that its props stay equal between renders. */
 const EMPTY_RUN: AgendaItem[] = [];
@@ -157,12 +138,7 @@ export function AgendaPanel({ hidden = false, loggedItemIds = NO_ITEMS }: Agenda
   const [editingEpilogue, setEditingEpilogue] = useState(false);
 
   // Drag-and-drop sensors with keyboard support for accessibility.
-  // Options are hoisted to module scope so useSensor's internal useMemo
-  // sees stable references and doesn't recreate descriptors every render.
-  const sensors = useSensors(
-    useSensor(PointerSensor, POINTER_SENSOR_OPTIONS),
-    useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS),
-  );
+  const sensors = useDragSensors();
 
   // Stable across renders so memo'd rows skip re-renders when only their
   // siblings change.
@@ -667,19 +643,15 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
   // For labels that repeat the name. Memoised because it parses markdown.
   const plainName = useMemo(() => plainDisplayText(item.name), [item.name]);
 
-  // Shared drag handle used in both display and editing modes. Mirrors the
-  // queue's ⠿ handle (QueuePanel's SortableQueueEntry), but with a fixed
-  // ns-resize cursor — agenda items have no per-direction restriction logic.
+  // Used in both display and editing modes.
   const dragHandle =
     isChair && reorderable ? (
-      <span
-        className="text-stone-500 dark:text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 cursor-ns-resize select-none text-sm leading-none presentation-hidden"
-        aria-label={`Drag to reorder item ${displayNumber}`}
-        {...attributes}
-        {...listeners}
-      >
-        ⠿
-      </span>
+      <DragHandle
+        label={`Drag to reorder item ${displayNumber}`}
+        className="presentation-hidden"
+        attributes={attributes}
+        listeners={listeners}
+      />
     ) : null;
 
   /** Open the inline edit form, pre-populated with current values. */

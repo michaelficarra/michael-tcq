@@ -12,21 +12,8 @@
 
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
-import {
-  DndContext,
-  closestCenter,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from '@dnd-kit/core';
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
+import { DndContext, closestCenter, type DragEndEvent } from '@dnd-kit/core';
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
 import type { QueueEntryType } from '@tcq/shared';
@@ -35,7 +22,9 @@ import { usePreferences, type NotificationPrefs } from '../contexts/PreferencesC
 import { THEMES, type Theme } from '../lib/theme.js';
 import { notificationsSupported } from '../lib/notifications.js';
 import { useSavedTopics, type SavedTopic } from '../hooks/useSavedTopics.js';
+import { useDragSensors } from '../hooks/useDragSensors.js';
 import { Dialog } from './Dialog.js';
+import { DragHandle } from './DragHandle.js';
 import { DialogHeader } from './DialogHeader.js';
 import { KeyboardShortcutsSwitch } from './KeyboardShortcutsDialog.js';
 import { SettingSwitch } from './SettingSwitch.js';
@@ -63,14 +52,6 @@ const NOTIFICATION_OPTIONS: { key: keyof NotificationPrefs; label: string }[] = 
 
   { key: 'onAgendaItemOverrun', label: 'When the current agenda item exceeds its time estimate' },
 ];
-
-// Stable references so useSensor's internal useMemo doesn't invalidate every render.
-const POINTER_SENSOR_OPTIONS = {
-  activationConstraint: { distance: 5 },
-};
-const KEYBOARD_SENSOR_OPTIONS = {
-  coordinateGetter: sortableKeyboardCoordinates,
-};
 
 export function PreferencesModal() {
   const {
@@ -184,10 +165,7 @@ function SavedTopicsSection({ sectionRef }: SavedTopicsSectionProps) {
   // the focus survives the re-render that adding a row triggers.
   const [autoFocusId, setAutoFocusId] = useState<string | null>(null);
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, POINTER_SENSOR_OPTIONS),
-    useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS),
-  );
+  const sensors = useDragSensors();
 
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event;
@@ -331,14 +309,7 @@ function SortableSavedTopicRow({
       onBlur={handleRowBlur}
       className="flex items-center gap-1 bg-white dark:bg-stone-900 rounded px-1 py-0.5"
     >
-      <span
-        className="text-stone-500 dark:text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 cursor-ns-resize select-none text-sm leading-none px-1"
-        aria-label="Drag to reorder"
-        {...attributes}
-        {...listeners}
-      >
-        ⠿
-      </span>
+      <DragHandle label="Drag to reorder" className="px-1" attributes={attributes} listeners={listeners} />
       <input
         ref={inputRef}
         type="text"
