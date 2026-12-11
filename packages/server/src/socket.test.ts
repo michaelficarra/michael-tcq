@@ -2549,7 +2549,7 @@ describe('Socket.IO integration', () => {
       enqueue(meeting.id, 'topic');
       const client = await joinMeeting(meeting.id);
       await send(client, 'queue:next', meeting.id);
-      const poll = await ctx.meetingManager.appendLog(meeting.id, {
+      const poll = ctx.meetingManager.appendLog(meeting.id, {
         type: 'poll-ran',
         timestamp: new Date().toISOString(),
         startChairId: userKey(TEST_USER),
@@ -2714,28 +2714,26 @@ describe('Socket.IO integration', () => {
     });
   });
 
-  describe('changes that wait partway through', () => {
+  describe('changes that wait for names to be looked up', () => {
     const otherChair = githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' });
 
     /** A meeting the connected user chairs. */
     let own: MeetingState;
-    /** Functions that let each provider lookup or log write being held back finish. */
+    /** Functions that let each lookup being held back finish. */
     let held: (() => void)[];
 
     beforeEach(() => {
       held = [];
-      const hold = () => new Promise<void>((resolve) => held.push(resolve));
       // Names are looked up with their provider only when one is configured.
       vi.stubEnv('GITHUB_CLIENT_ID', 'test-client-id');
       vi.stubEnv('GITHUB_CLIENT_SECRET', 'test-client-secret');
       vi.spyOn(githubProvider, 'resolveByHandle').mockImplementation(async (handle) => {
-        await hold();
+        await new Promise<void>((resolve) => held.push(resolve));
         return githubUser({ id: 500, login: handle, name: handle, organisation: '' });
       });
 
       own = createRunningMeeting([TEST_USER, otherChair]);
       ctx.meetingManager.addAgendaItem(own.id, 'Second item', []);
-      vi.spyOn(InMemoryStore.prototype, 'appendLog').mockImplementation(hold);
     });
 
     afterEach(() => {
@@ -2743,14 +2741,6 @@ describe('Socket.IO integration', () => {
       vi.unstubAllEnvs();
       resetKnownUsersForTesting();
     });
-
-    /** Let everything held back finish, including whatever starts as a result. */
-    async function release(until: () => void): Promise<void> {
-      await vi.waitFor(() => {
-        for (const finish of held.splice(0)) finish();
-        until();
-      });
-    }
 
     /** Each change, how to make it, and how to tell that it reached `own`. */
     const changes: Array<[event: string, emit: (client: TypedClientSocket) => void, check: () => void]> = [
@@ -2781,31 +2771,6 @@ describe('Socket.IO integration', () => {
           ),
         () => expect(own.queue.orderedIds).toHaveLength(1),
       ],
-      [
-        'queue:next',
-        (client) => {
-          ctx.meetingManager.addQueueEntry(own.id, 'topic', 'Next topic', otherChair);
-          own.current.topicSpeakers = [
-            { userId: userKey(otherChair), type: 'topic', topic: 'Last topic', startTime: new Date().toISOString() },
-          ];
-          client.emit('queue:next', { currentSpeakerEntryId: null }, () => {});
-        },
-        () => expect(own.current.speaker?.topic).toBe('Next topic'),
-      ],
-      [
-        'poll:stop',
-        (client) => {
-          ctx.meetingManager.startPoll(own.id, samplePollOptions, userKey(TEST_USER), undefined, false);
-          client.emit('poll:stop');
-        },
-        () => expect(own.poll).toBeUndefined(),
-      ],
-      [
-        'meeting:nextAgendaItem',
-        (client) =>
-          client.emit('meeting:nextAgendaItem', { currentAgendaItemId: own.current.agendaItemId ?? null }, () => {}),
-        () => expect(own.current.agendaItemId).toBe(own.agenda[1].id),
-      ],
     ];
 
     it.each(changes)(
@@ -2824,7 +2789,8 @@ describe('Socket.IO integration', () => {
         const before = structuredClone(target);
         const seen: string[] = [];
         observer.onAny((event) => seen.push(event));
-        await release(check);
+        for (const finish of held.splice(0)) finish();
+        await vi.waitFor(check);
 
         expect(target).toEqual(before);
         expect(ctx.meetingManager.getLog(target.id)).toEqual([]);
@@ -2836,25 +2802,124 @@ describe('Socket.IO integration', () => {
       },
     );
 
-    // The others wait only to log a change that has already been authorised.
-    it.each(changes.filter(([event]) => !['queue:next', 'poll:stop', 'meeting:nextAgendaItem'].includes(event)))(
-      '%s is refused if its sender stops being a chair while names are looked up',
-      async (_, emit) => {
-        const client = await joinMeeting(own.id);
-        emit(client);
-        await vi.waitFor(() => expect(held).not.toHaveLength(0));
+    it.each(changes)('%s is refused if its sender stops being a chair while names are looked up', async (_, emit) => {
+      const client = await joinMeeting(own.id);
+      emit(client);
+      await vi.waitFor(() => expect(held).not.toHaveLength(0));
 
-        ctx.meetingManager.updateChairs(own.id, [otherChair]);
-        const before = structuredClone(own);
+      ctx.meetingManager.updateChairs(own.id, [otherChair]);
+      const before = structuredClone(own);
+      for (const finish of held.splice(0)) finish();
+      // The lookup's result is handled before the next message from the same client.
+      const resynced = waitForEvent(client, 'state');
+      client.emit('state:resync');
+      await resynced;
+
+      expect(own).toEqual(before);
+    });
+  });
+
+  describe('while log entries are slow to save', () => {
+    const otherChair = githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' });
+    let meeting: MeetingState;
+    /** Two of the chair's tabs, standing in for two chairs. */
+    let first: TypedClientSocket;
+    let second: TypedClientSocket;
+    /** Functions that let each write being held back finish. */
+    let held: (() => void)[];
+
+    beforeEach(async () => {
+      meeting = createRunningMeeting([TEST_USER, otherChair]);
+      for (const name of ['Second item', 'Third item']) ctx.meetingManager.addAgendaItem(meeting.id, name, []);
+      // Someone has spoken to the current item, so that advancing has a topic to log.
+      ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Earlier topic', otherChair);
+      ctx.meetingManager.nextSpeaker(meeting.id);
+      meeting.current.topicSpeakers = [
+        { userId: userKey(otherChair), type: 'topic', topic: 'Earlier topic', startTime: new Date().toISOString() },
+      ];
+      first = await joinMeeting(meeting.id);
+      second = await joinMeeting(meeting.id);
+      held = [];
+      vi.spyOn(InMemoryStore.prototype, 'appendLog').mockImplementation(
+        () => new Promise<void>((resolve) => held.push(resolve)),
+      );
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    /** Let writes finish, including any that others were waiting for, until `pending` settles. */
+    async function releaseUntil<T>(pending: Promise<T>): Promise<T> {
+      const timer = setInterval(() => {
         for (const finish of held.splice(0)) finish();
-        // The lookup's result is handled before the next message from the same client.
-        const resynced = waitForEvent(client, 'state');
-        client.emit('state:resync');
-        await resynced;
+      }, 1);
+      return pending.finally(() => clearInterval(timer));
+    }
 
-        expect(own).toEqual(before);
-      },
-    );
+    /** Emit from both tabs at once, once each has reached the server. */
+    async function emitFromBoth(emit: (client: TypedClientSocket) => Promise<AdvanceResponse>) {
+      const acks = [first, second].map(emit);
+      // Neither message may be left in flight when the first write finishes.
+      await Promise.all(
+        [first, second].map((client) => {
+          const resynced = waitForEvent(client, 'state');
+          client.emit('state:resync');
+          return resynced;
+        }),
+      );
+      return releaseUntil(Promise.all(acks));
+    }
+
+    it('two chairs advancing the agenda at once advance it by 1 item', async () => {
+      const current = meeting.current.agendaItemId!;
+      const acks = await emitFromBoth(
+        (client) =>
+          new Promise((resolve) => client.emit('meeting:nextAgendaItem', { currentAgendaItemId: current }, resolve)),
+      );
+      expect(acks.filter((ack) => ack.ok)).toHaveLength(1);
+      expect(meeting.current.agendaItemId).toBe(meeting.agenda[1].id);
+      const finished = ctx.meetingManager.getLog(meeting.id).filter((entry) => entry.type === 'agenda-item-finished');
+      expect(finished).toHaveLength(1);
+    });
+
+    it('two chairs advancing the queue at once advance it by 1 speaker', async () => {
+      for (const topic of ['Next', 'After that']) {
+        ctx.meetingManager.addQueueEntry(meeting.id, 'topic', topic, otherChair);
+      }
+      const current = meeting.current.speaker!.id;
+      const acks = await emitFromBoth(
+        (client) => new Promise((resolve) => client.emit('queue:next', { currentSpeakerEntryId: current }, resolve)),
+      );
+      expect(acks.filter((ack) => ack.ok)).toHaveLength(1);
+      expect(meeting.current.speaker?.topic).toBe('Next');
+      expect(meeting.queue.orderedIds).toHaveLength(1);
+    });
+
+    it('a poll stopped by two chairs at once is logged once', async () => {
+      ctx.meetingManager.startPoll(meeting.id, samplePollOptions, userKey(TEST_USER), undefined, false);
+      await emitFromBoth(async (client) => {
+        client.emit('poll:stop');
+        return { ok: true };
+      });
+      await releaseUntil(vi.waitFor(() => expect(meeting.poll).toBeUndefined()));
+      expect(ctx.meetingManager.getLog(meeting.id).filter((entry) => entry.type === 'poll-ran')).toHaveLength(1);
+    });
+
+    it('an entry accepted straight after an advancement stays in the queue', async () => {
+      const advanced = new Promise<AdvanceResponse>((resolve) =>
+        first.emit('meeting:nextAgendaItem', { currentAgendaItemId: meeting.current.agendaItemId! }, resolve),
+      );
+      // The first write has started, so the advancement has reached the server.
+      await vi.waitFor(() => expect(held).not.toHaveLength(0));
+      const added = await new Promise<AdvanceResponse>((resolve) =>
+        second.emit('queue:add', { type: 'topic', topic: 'New topic' }, resolve),
+      );
+      expect((await releaseUntil(advanced)).ok).toBe(true);
+
+      expect(added.ok).toBe(true);
+      expect(Object.values(meeting.queue.entries).map((entry) => entry.topic)).toEqual(['New topic']);
+    });
   });
 
   // -- Chair management events --

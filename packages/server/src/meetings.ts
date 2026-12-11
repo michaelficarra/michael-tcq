@@ -265,6 +265,9 @@ export class MeetingManager {
    */
   private speakerAdvances = new Map<string, SpeakerAdvance>();
 
+  /** The log entries being saved, by ID, each with a promise that settles once it has been. */
+  private logSaves = new Map<string, Promise<void>>();
+
   /** Tracks which meetings have unsaved changes. */
   private dirty = new Set<string>();
 
@@ -528,11 +531,11 @@ export class MeetingManager {
 
   /**
    * Append a log entry to a meeting's log. Assigns a stable id, stores
-   * the entry in memory, and persists it to the store. Returns the
+   * the entry in memory, and starts persisting it to the store. Returns the
    * stored entry (with its assigned id) so callers can pass it to a
    * `log:dirty` socket emit.
    *
-   * The persisted write happens immediately rather than via the dirty
+   * The persisted write starts immediately rather than via the dirty
    * flag — log entries are independent appends, not part of the meeting
    * state document, so there's no batching benefit and pushing through
    * straight away gives Firestore a chance to record them before the
@@ -540,11 +543,16 @@ export class MeetingManager {
    * the in-memory append: a brief Firestore outage shouldn't break the
    * user-facing flow, mirroring how `sync` swallows write failures.
    *
+   * Deliberately synchronous, so that a caller can't wait for the write.
+   * Logging is 1 step of a larger change, such as advancing the agenda, and
+   * another message handled during a wait there would find the change half
+   * made.
+   *
    * Once a meeting's log holds `MAX_LOG_ENTRIES`, further entries are
    * dropped (returning null, as for a missing meeting) and a warning is
    * logged once.
    */
-  async appendLog(meetingId: string, entry: LogEntryInput): Promise<LogEntry | null> {
+  appendLog(meetingId: string, entry: LogEntryInput): LogEntry | null {
     if (!this.meetings.has(meetingId)) return null;
     let log = this.logs.get(meetingId);
     if (!log) {
@@ -560,36 +568,40 @@ export class MeetingManager {
     }
     const stored = { ...entry, id: randomUUID() } as LogEntry;
     log.push(stored);
-    try {
-      await this.store.appendLog(meetingId, stored);
-    } catch (err) {
-      logError('log_append_failed', {
-        meetingId,
-        entryId: stored.id,
-        error: serialiseError(err),
-      });
-    }
+    const save = this.store
+      .appendLog(meetingId, stored)
+      .catch((err) => {
+        logError('log_append_failed', {
+          meetingId,
+          entryId: stored.id,
+          error: serialiseError(err),
+        });
+      })
+      .finally(() => this.logSaves.delete(stored.id));
+    this.logSaves.set(stored.id, save);
     return stored;
   }
 
   /**
    * Remove one entry from a meeting's log, in memory at once and then from
-   * the store. A no-op if it isn't there. As with `appendLog`, a failure to
-   * persist is logged rather than thrown.
+   * the store. A no-op if it isn't there. As with `appendLog`, callers can't
+   * wait for the store, and a failure to persist is logged.
    *
    * Clients can't learn of a removal by fetching what follows their cursor,
    * so callers must follow it with a `log:reset`.
    */
-  async removeLogEntry(meetingId: string, entryId: string): Promise<void> {
+  removeLogEntry(meetingId: string, entryId: string): void {
     const log = this.logs.get(meetingId);
     const index = log?.findIndex((entry) => entry.id === entryId) ?? -1;
     if (!log || index === -1) return;
     log.splice(index, 1);
-    try {
-      await this.store.removeLogEntry(meetingId, entryId);
-    } catch (err) {
-      logError('log_remove_failed', { meetingId, entryId, error: serialiseError(err) });
-    }
+    // An entry still being saved would reappear if it were removed first.
+    const saved = this.logSaves.get(entryId) ?? Promise.resolve();
+    saved
+      .then(() => this.store.removeLogEntry(meetingId, entryId))
+      .catch((err) => {
+        logError('log_remove_failed', { meetingId, entryId, error: serialiseError(err) });
+      });
   }
 
   /** Return the full log for a meeting in append order. */

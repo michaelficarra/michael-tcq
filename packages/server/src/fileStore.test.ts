@@ -118,6 +118,21 @@ describe('FileMeetingStore', () => {
     expect(log.map((e) => e.id)).toEqual(['e1', 'e2']);
   });
 
+  it('keeps every entry, in order, when appends overlap', async () => {
+    const ids = Array.from({ length: 10 }, (_, i) => `e${i}`);
+    await Promise.all(
+      ids.map((id) =>
+        store.appendLog('calm-wave', {
+          id,
+          type: 'meeting-started',
+          timestamp: '2026-01-01T00:00:00.000Z',
+          chairId: asUserKey('a'),
+        }),
+      ),
+    );
+    expect((await store.loadLog('calm-wave')).map((e) => e.id)).toEqual(ids);
+  });
+
   it('loadLog returns an empty array for a meeting with no log file', async () => {
     const log = await store.loadLog('no-such-meeting');
     expect(log).toEqual([]);

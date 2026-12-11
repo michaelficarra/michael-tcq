@@ -2153,16 +2153,56 @@ describe('MeetingManager limits', () => {
   });
 
   describe('appendLog', () => {
-    it('drops entries past the log limit', async () => {
+    it('drops entries past the log limit', () => {
       const entry = {
         type: 'meeting-started' as const,
         timestamp: new Date().toISOString(),
         chairId: userKey(testUser),
       };
-      for (let i = 0; i < MAX_LOG_ENTRIES; i++) await manager.appendLog(meetingId, entry);
+      for (let i = 0; i < MAX_LOG_ENTRIES; i++) manager.appendLog(meetingId, entry);
       expect(manager.getLog(meetingId)).toHaveLength(MAX_LOG_ENTRIES);
-      expect(await manager.appendLog(meetingId, entry)).toBeNull();
+      expect(manager.appendLog(meetingId, entry)).toBeNull();
       expect(manager.getLog(meetingId)).toHaveLength(MAX_LOG_ENTRIES);
+    });
+
+    it('returns the entry without waiting for it to be saved, and keeps it if saving fails', async () => {
+      const store = new InMemoryStore();
+      const append = vi.spyOn(store, 'appendLog').mockRejectedValue(new Error('the store is unreachable'));
+      const mgr = new MeetingManager(store);
+      const { id } = mgr.create([testUser]);
+      const entry = mgr.appendLog(id, {
+        type: 'meeting-started',
+        timestamp: new Date().toISOString(),
+        chairId: userKey(testUser),
+      });
+      expect(entry).toMatchObject({ type: 'meeting-started', id: expect.any(String) });
+      expect(append).toHaveBeenCalledWith(id, entry);
+      // Let the failure arrive. Were it unhandled, Vitest would report it.
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(mgr.getLog(id)).toEqual([entry]);
+    });
+  });
+
+  describe('removeLogEntry', () => {
+    it('removes an entry from the store only once it has been saved', async () => {
+      // A store that takes its time to save an entry, as one far away may.
+      const store = new InMemoryStore();
+      let save!: () => void;
+      const append = store.appendLog.bind(store);
+      vi.spyOn(store, 'appendLog').mockImplementationOnce(async (...args) => {
+        await new Promise<void>((resolve) => (save = resolve));
+        await append(...args);
+      });
+      const mgr = new MeetingManager(store);
+      const { id } = mgr.create([testUser]);
+      const log = () => mgr.appendLog(id, { type: 'meeting-started', timestamp: '', chairId: userKey(testUser) })!;
+
+      mgr.removeLogEntry(id, log().id);
+      expect(mgr.getLog(id)).toEqual([]);
+      const later = log();
+      save();
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(await store.loadLog(id)).toEqual([later]);
     });
   });
 

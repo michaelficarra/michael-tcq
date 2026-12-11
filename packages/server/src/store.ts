@@ -28,7 +28,11 @@ export interface MeetingStore {
    */
   remove(meetingId: string): Promise<void>;
 
-  /** Append a single log entry for a meeting. */
+  /**
+   * Append a single log entry for a meeting. Callers don't wait for one
+   * append before starting the next, so implementations must keep overlapping
+   * appends in the order they were called.
+   */
   appendLog(meetingId: string, entry: LogEntry): Promise<void>;
 
   /** Remove a single log entry by ID. A no-op if there is no such entry. */

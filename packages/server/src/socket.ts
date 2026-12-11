@@ -196,12 +196,12 @@ function finaliseLastSpeakerDuration(meeting: MeetingState, now: string): void {
  * Returns the appended entry, or null if there was no topic group to
  * finalise.
  */
-async function finaliseTopicGroup(
+function finaliseTopicGroup(
   meetingManager: MeetingManager,
   meeting: MeetingState,
   chairId: UserKey,
   now: string,
-): Promise<LogEntry | null> {
+): LogEntry | null {
   if (meeting.current.topicSpeakers.length === 0) return null;
 
   finaliseLastSpeakerDuration(meeting, now);
@@ -210,7 +210,7 @@ async function finaliseTopicGroup(
   const firstStart = new Date(speakers[0].startTime).getTime();
   const duration = new Date(now).getTime() - firstStart;
 
-  const stored = await meetingManager.appendLog(meeting.id, {
+  const stored = meetingManager.appendLog(meeting.id, {
     type: 'topic-discussed',
     timestamp: speakers[0].startTime,
     chairId,
@@ -932,7 +932,7 @@ export function registerSocketHandlers(
       let chairId: UserKey | undefined;
       if (autoActivated) {
         chairId = ensureUser(meetingAfter, user);
-        const startedEntry = await meetingManager.appendLog(meetingId, {
+        const startedEntry = meetingManager.appendLog(meetingId, {
           type: 'agenda-item-started',
           timestamp: meetingAfter.current.agendaItemStartTime ?? new Date().toISOString(),
           chairId,
@@ -1629,7 +1629,7 @@ export function registerSocketHandlers(
     // Advances to the next speaker (chair-only). Uses a precondition check on
     // the current speaker entry ID to prevent double-advancement. Uses an ack
     // callback so the client can detect conflicts.
-    socket.on('queue:next', async (payload, ack?) => {
+    socket.on('queue:next', (payload, ack?) => {
       // ack is optional — clients may emit without a callback
       const respond = typeof ack === 'function' ? ack : () => {};
 
@@ -1664,8 +1664,7 @@ export function registerSocketHandlers(
       ensureUser(meeting, user);
 
       // Copy the floor before anything below changes it, so that this advance
-      // can be undone. The one before can't be from here on: logging below
-      // can yield to other events while this advance is half done.
+      // can be undone. The one before can't be from here on.
       meetingManager.forgetSpeakerAdvance(meetingId);
       const { speaker, topic, topicSpeakers } = meeting.current;
       const before = structuredClone({ speaker, topic, topicSpeakers });
@@ -1680,12 +1679,10 @@ export function registerSocketHandlers(
       // If the next speaker starts a new topic, finalise the current topic group
       let topicLogId: string | null = null;
       if (nextEntry && nextEntry.type === 'topic') {
-        const topicEntry = await finaliseTopicGroup(meetingManager, meeting, actorId, now);
+        const topicEntry = finaliseTopicGroup(meetingManager, meeting, actorId, now);
         if (topicEntry) topicLogId = topicEntry.id;
       }
 
-      // Looked up again, as the head of the queue can have changed while logging.
-      const calledEntry = meeting.queue.entries[meeting.queue.orderedIds[0]];
       const newSpeaker = meetingManager.nextSpeaker(meetingId);
 
       // Add the new speaker to the current topic group (skip point-of-order)
@@ -1704,7 +1701,7 @@ export function registerSocketHandlers(
       // With nobody speaking and nobody queued, nothing changed to undo.
       const undoable = before.speaker !== undefined || newSpeaker !== null;
       if (undoable) {
-        meetingManager.recordSpeakerAdvance(meetingId, { before, entry: calledEntry, logEntryId: topicLogId });
+        meetingManager.recordSpeakerAdvance(meetingId, { before, entry: nextEntry, logEntryId: topicLogId });
       }
 
       emitSpeakerChange(io, meetingManager, meeting, actorId, 'speaker_advanced');
@@ -1716,7 +1713,7 @@ export function registerSocketHandlers(
     // Undoes the last queue:next (chair-only), with the same precondition and
     // ack as queue:next, so that a chair whose view is out of date can't undo
     // an advance they haven't seen.
-    socket.on('queue:undoNext', async (payload, ack?) => {
+    socket.on('queue:undoNext', (payload, ack?) => {
       const respond = typeof ack === 'function' ? ack : () => {};
 
       if (!joinedMeetingId) return;
@@ -1743,7 +1740,7 @@ export function registerSocketHandlers(
 
       emitSpeakerChange(io, meetingManager, meeting, ensureUser(meeting, user), 'speaker_advance_undone');
       if (result.logEntryId !== null) {
-        await meetingManager.removeLogEntry(meetingId, result.logEntryId);
+        meetingManager.removeLogEntry(meetingId, result.logEntryId);
         io.to(meetingId).emit('log:reset');
       }
       respond({ ok: true });
@@ -1780,7 +1777,7 @@ export function registerSocketHandlers(
 
     // --- poll:stop ---
     // Chair stops the poll. Clears all reactions and appends a poll-ran log entry.
-    socket.on('poll:stop', async () => {
+    socket.on('poll:stop', () => {
       if (!joinedMeetingId) return;
       const meetingId = joinedMeetingId;
       if (!meetingManager.isChair(meetingId, user)) {
@@ -1818,7 +1815,7 @@ export function registerSocketHandlers(
           }))
           .sort((a, b) => b.count - a.count);
 
-        pollLog = await meetingManager.appendLog(meetingId, {
+        pollLog = meetingManager.appendLog(meetingId, {
           type: 'poll-ran',
           timestamp: poll.startTime,
           startChairId: poll.startChairId,
@@ -1984,7 +1981,7 @@ export function registerSocketHandlers(
     // Uses a precondition check on the current agenda item ID to prevent
     // double-advancement, and persists immediately as a high-value mutation.
     // Uses an ack callback so the client can detect conflicts.
-    socket.on('meeting:nextAgendaItem', async (payload, ack?) => {
+    socket.on('meeting:nextAgendaItem', (payload, ack?) => {
       // ack is optional — clients may emit without a callback
       const respond = typeof ack === 'function' ? ack : () => {};
 
@@ -2018,10 +2015,6 @@ export function registerSocketHandlers(
       const outgoingItem = meetingManager.getCurrentAgendaItem(meetingId);
       const outgoingStartTime = meeting.current.agendaItemStartTime;
 
-      // As in queue:next, the last speaker advance can't be undone once the
-      // logging below may yield to other events.
-      meetingManager.forgetSpeakerAdvance(meetingId);
-
       // Track the most recently appended log entry id so we can emit a
       // single log:dirty at the end with the final cursor — clients
       // catch up on every prior append in one fetch.
@@ -2033,7 +2026,7 @@ export function registerSocketHandlers(
       // Finalise log entries for the outgoing agenda item
       if (outgoingItem && outgoingStartTime) {
         // Finalise the current topic group
-        const topicEntry = await finaliseTopicGroup(meetingManager, meeting, chairId, now);
+        const topicEntry = finaliseTopicGroup(meetingManager, meeting, chairId, now);
         if (topicEntry) latestLogId = topicEntry.id;
 
         // Collect participants from all topic groups during this item
@@ -2072,7 +2065,7 @@ export function registerSocketHandlers(
         };
 
         // Append agenda-item-finished
-        const finishedEntry = await meetingManager.appendLog(meetingId, {
+        const finishedEntry = meetingManager.appendLog(meetingId, {
           type: 'agenda-item-finished',
           timestamp: now,
           chairId,
@@ -2107,7 +2100,7 @@ export function registerSocketHandlers(
       if (advanceResult.kind === 'advanced') {
         // Append meeting-started or agenda-item-started
         if (isFirstItem) {
-          const startedEntry = await meetingManager.appendLog(meetingId, {
+          const startedEntry = meetingManager.appendLog(meetingId, {
             type: 'meeting-started',
             timestamp: now,
             chairId,
@@ -2115,7 +2108,7 @@ export function registerSocketHandlers(
           if (startedEntry) latestLogId = startedEntry.id;
         }
 
-        const itemStartedEntry = await meetingManager.appendLog(meetingId, {
+        const itemStartedEntry = meetingManager.appendLog(meetingId, {
           type: 'agenda-item-started',
           timestamp: now,
           chairId,

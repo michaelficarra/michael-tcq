@@ -499,12 +499,12 @@ describe('Meeting REST routes', () => {
 
     it('returns all entries on a fresh fetch and exposes their number and the latest id as the ETag', async () => {
       const meeting = manager.create([githubUser({ id: 10, login: 'a', name: 'A', organisation: '' })]);
-      const e1 = await manager.appendLog(meeting.id, {
+      const e1 = manager.appendLog(meeting.id, {
         type: 'meeting-started',
         timestamp: '2026-01-01T00:00:00.000Z',
         chairId: asUserKey('a'),
       });
-      const e2 = await manager.appendLog(meeting.id, {
+      const e2 = manager.appendLog(meeting.id, {
         type: 'agenda-item-started',
         timestamp: '2026-01-01T00:01:00.000Z',
         chairId: asUserKey('a'),
@@ -523,7 +523,7 @@ describe('Meeting REST routes', () => {
 
     it('returns 304 when If-None-Match matches the current ETag', async () => {
       const meeting = manager.create([githubUser({ id: 10, login: 'a', name: 'A', organisation: '' })]);
-      const entry = await manager.appendLog(meeting.id, {
+      const entry = manager.appendLog(meeting.id, {
         type: 'meeting-started',
         timestamp: '2026-01-01T00:00:00.000Z',
         chairId: asUserKey('a'),
@@ -556,12 +556,12 @@ describe('Meeting REST routes', () => {
 
     it('returns only entries after the cursor when ?since is provided', async () => {
       const meeting = manager.create([githubUser({ id: 10, login: 'a', name: 'A', organisation: '' })]);
-      const e1 = await manager.appendLog(meeting.id, {
+      const e1 = manager.appendLog(meeting.id, {
         type: 'meeting-started',
         timestamp: '2026-01-01T00:00:00.000Z',
         chairId: asUserKey('a'),
       });
-      const e2 = await manager.appendLog(meeting.id, {
+      const e2 = manager.appendLog(meeting.id, {
         type: 'agenda-item-started',
         timestamp: '2026-01-01T00:01:00.000Z',
         chairId: asUserKey('a'),
@@ -578,7 +578,7 @@ describe('Meeting REST routes', () => {
 
     it('falls back to returning the full log when the ?since cursor is unknown', async () => {
       const meeting = manager.create([githubUser({ id: 10, login: 'a', name: 'A', organisation: '' })]);
-      await manager.appendLog(meeting.id, {
+      manager.appendLog(meeting.id, {
         type: 'meeting-started',
         timestamp: '2026-01-01T00:00:00.000Z',
         chairId: asUserKey('a'),

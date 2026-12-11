@@ -16,6 +16,9 @@ import type { MeetingStore } from './store.js';
 export class FileMeetingStore implements MeetingStore {
   private dir: string;
 
+  /** Settles once every change to a log so far has finished, whether or not it succeeded. */
+  private logChanges: Promise<void> = Promise.resolve();
+
   constructor(dir: string) {
     this.dir = dir;
   }
@@ -69,6 +72,8 @@ export class FileMeetingStore implements MeetingStore {
   }
 
   async remove(meetingId: string): Promise<void> {
+    // A change still under way would write the log file back.
+    await this.logChanges;
     const filePath = join(this.dir, `${meetingId}.json`);
     const logPath = join(this.dir, `${meetingId}.log.json`);
     for (const path of [filePath, logPath]) {
@@ -88,21 +93,25 @@ export class FileMeetingStore implements MeetingStore {
     // Read-modify-write the whole log file. Acceptable for local dev
     // where meetings have at most a few hundred entries; production
     // uses Firestore subcollection writes which are O(1) per append.
-    const existing = await this.loadLog(meetingId);
-    existing.push(entry);
-    await this.saveLog(meetingId, existing);
+    await this.changeLog(meetingId, (log) => [...log, entry]);
   }
 
   async removeLogEntry(meetingId: string, entryId: string): Promise<void> {
-    const existing = await this.loadLog(meetingId);
-    const remaining = existing.filter((entry) => entry.id !== entryId);
-    if (remaining.length < existing.length) await this.saveLog(meetingId, remaining);
+    await this.changeLog(meetingId, (log) => log.filter((entry) => entry.id !== entryId));
   }
 
-  /** Write a meeting's whole log file. */
-  private async saveLog(meetingId: string, log: LogEntry[]): Promise<void> {
-    const logPath = join(this.dir, `${meetingId}.log.json`);
-    await writeFile(logPath, JSON.stringify(log, null, 2), 'utf-8');
+  /**
+   * Rewrite a meeting's log file. Changes take turns, as overlapping ones
+   * would overwrite each other.
+   */
+  private async changeLog(meetingId: string, change: (log: LogEntry[]) => LogEntry[]): Promise<void> {
+    const changed = this.logChanges.then(async () => {
+      const log = change(await this.loadLog(meetingId));
+      const logPath = join(this.dir, `${meetingId}.log.json`);
+      await writeFile(logPath, JSON.stringify(log, null, 2), 'utf-8');
+    });
+    this.logChanges = changed.catch(() => {});
+    return changed;
   }
 
   async loadLog(meetingId: string): Promise<LogEntry[]> {

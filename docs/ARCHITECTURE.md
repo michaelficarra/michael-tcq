@@ -389,6 +389,7 @@ The per-meeting **log** (the minutes shown on the Log tab — `meeting-started`,
 
 - In memory, `MeetingManager` holds a parallel `Map<meetingId, LogEntry[]>`.
 - In Firestore, each meeting has a `log` subcollection (`meetings/{id}/log/{entryId}`), one document per entry. Each persisted doc carries an internal `_seq` field so `loadLog`/`loadAllLogs` can return entries in append order — the `LogEntry.timestamp` field is the _event time_ (e.g. a `topic-discussed` carries the speaker's start time), which can predate the append, so it is not a valid sort key. After a restart, numbering carries on from the last entry's `_seq` rather than from the number of entries, which a removal leaves lower.
+- The server records an entry in memory at once, and saves it in the background. Handlers don't wait for the write, so a change that logs something, such as advancing the agenda, is made in a single step. Anything else that arrives, such as another chair's click or a new queue entry, is handled entirely before it or entirely after it. Undoing Next Speaker removes an entry in the same way, deleting it from the store only after the entry's own save has finished.
 - In the file store (local dev), each meeting's log is a sibling JSON file (`{id}.log.json`) — the simplest read-modify-write loop is fine at dev volumes.
 
 **Wire protocol.**
