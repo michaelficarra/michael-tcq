@@ -1,15 +1,7 @@
-// Load environment-specific .env file from the project root before anything else.
-// When run via `npm run dev -w packages/server`, cwd is packages/server,
-// so we resolve relative to this file's location (src/) → up to project root.
-import { join } from 'node:path';
-import dotenv from 'dotenv';
-const projectRoot = join(import.meta.dirname, '../../..');
-const envSuffix =
-  process.env.NODE_ENV === 'production' ? 'production' : process.env.NODE_ENV === 'test' ? 'test' : 'development';
-// `quiet` drops dotenv's startup banner, an unstructured stderr line that would
-// otherwise sit among the structured entries from `logger.ts`.
-dotenv.config({ path: join(projectRoot, `.env.${envSuffix}`), quiet: true });
+// Must come first (see env.ts).
+import { environment } from './env.js';
 
+import { join } from 'node:path';
 import express from 'express';
 import session from 'express-session';
 import { createServer } from 'node:http';
@@ -47,7 +39,7 @@ const io = new SocketIOServer<ClientToServerEvents, ServerToClientEvents>(httpSe
   // dev server proxies Socket.IO requests from a different port, so we
   // allow any localhost origin.
   cors:
-    envSuffix === 'production'
+    environment === 'production'
       ? undefined
       : {
           origin: (origin, callback) => {
