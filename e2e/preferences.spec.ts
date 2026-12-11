@@ -23,39 +23,24 @@ test.describe('Preferences modal', () => {
   // The dialog is a native modal <dialog>, so the platform provides Esc and
   // back-gesture dismissal, light dismiss, focus trapping, and focus
   // restoration. These tests pin those behaviours down in real browsers
-  // (jsdom can't simulate them, so the component tests only cover the wiring).
+  // (jsdom can't simulate them, so the component tests only cover the wiring),
+  // for every dialog, as they all share the code that opens and closes them.
 
-  test('Escape dismisses the modal', async ({ page }) => {
+  test('Escape, the ✕ button, and a click outside each dismiss the modal', async ({ page }) => {
     await createMeeting(page);
-    await page.locator('body').press(',');
     const prefs = page.getByRole('dialog', { name: 'Preferences' });
-    await expect(prefs).toBeVisible();
-
-    await page.keyboard.press('Escape');
-    await expect(prefs).not.toBeVisible();
-  });
-
-  test('the ✕ button dismisses the modal', async ({ page }) => {
-    await createMeeting(page);
-    await page.locator('body').press(',');
-    const prefs = page.getByRole('dialog', { name: 'Preferences' });
-    await expect(prefs).toBeVisible();
-
-    await prefs.getByRole('button', { name: 'Close' }).click();
-    await expect(prefs).not.toBeVisible();
-  });
-
-  test('light dismiss: clicking the backdrop dismisses the modal', async ({ page }) => {
-    await createMeeting(page);
-    await page.locator('body').press(',');
-    const prefs = page.getByRole('dialog', { name: 'Preferences' });
-    await expect(prefs).toBeVisible();
-
-    // Click the top-left backdrop region — well outside the centred content
-    // box. Handled by `closedby="any"` where supported, and by the JS
-    // outside-click fallback in Safari.
-    await page.mouse.click(8, 300);
-    await expect(prefs).not.toBeVisible();
+    for (const dismiss of [
+      () => page.keyboard.press('Escape'),
+      () => prefs.getByRole('button', { name: 'Close' }).click(),
+      // Well outside the centred content box. Handled by `closedby="any"` where
+      // supported, and by the JS outside-click fallback in Safari.
+      () => page.mouse.click(8, 300),
+    ]) {
+      await page.locator('body').press(',');
+      await expect(prefs).toBeVisible();
+      await dismiss();
+      await expect(prefs).not.toBeVisible();
+    }
   });
 
   test('clicking inside the content box does not dismiss the modal', async ({ page }) => {

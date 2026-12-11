@@ -74,20 +74,6 @@ test.describe('Keyboard Shortcuts', () => {
     await expect(dialog).toContainText('Keyboard shortcuts: On');
   });
 
-  test('pressing Escape closes the shortcuts dialog', async ({ page }) => {
-    await createMeeting(page);
-    await page.locator('body').press('?');
-
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toBeVisible();
-
-    await page.locator('body').press('Escape');
-    await expect(dialog).not.toBeVisible();
-  });
-
-  // The dialog is now a native modal <dialog>: the platform provides focus
-  // trapping, focus restoration, and light dismiss.
-
   test('opening the shortcuts dialog focuses its title, and Tab then reaches the close button', async ({ page }) => {
     await createMeeting(page);
     await page.locator('body').press('?');
@@ -102,16 +88,6 @@ test.describe('Keyboard Shortcuts', () => {
 
     await page.keyboard.press('Tab');
     await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
-  });
-
-  test('clicking outside the shortcuts dialog dismisses it', async ({ page }) => {
-    await createMeeting(page);
-    await page.locator('body').press('?');
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toBeVisible();
-
-    await page.mouse.click(8, 300);
-    await expect(dialog).not.toBeVisible();
   });
 
   test('pressing "1" switches to Agenda tab', async ({ page }) => {
