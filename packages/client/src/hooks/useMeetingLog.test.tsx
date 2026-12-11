@@ -139,6 +139,52 @@ describe('useMeetingLog', () => {
     expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1']);
   });
 
+  for (const event of ['log:reset', 'connect']) {
+    it(`replaces its entries with the whole log on ${event}, as one may have been removed`, async () => {
+      const calls = stubFetch();
+      const { socket, deliver } = createMockSocket();
+      const { result } = renderMeetingLog(socket);
+      calls[0].response.resolve(
+        logResponse('log-3', Promise.resolve(['log-1', 'log-2', 'log-3'].map((id) => meetingStarted(id)))),
+      );
+      await settle();
+
+      act(() => deliver(event));
+      expect(calls).toHaveLength(2);
+      expect(calls[1].url.searchParams.get('since')).toBeNull();
+      expect(calls[1].headers).not.toHaveProperty('If-None-Match');
+      // What's on screen stays until the new log arrives.
+      expect(result.current.entries).toHaveLength(3);
+
+      calls[1].response.resolve(
+        logResponse('log-3', Promise.resolve(['log-1', 'log-3'].map((id) => meetingStarted(id)))),
+      );
+      await settle();
+      expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1', 'log-3']);
+
+      // Later entries are appended from the new cursor as usual.
+      act(() => deliver('log:dirty'));
+      expect(calls[2].url.searchParams.get('since')).toBe('log-3');
+    });
+  }
+
+  it('discards a fetch that was in flight when an entry was removed', async () => {
+    const calls = stubFetch();
+    const { socket, deliver } = createMockSocket();
+    const { result } = renderMeetingLog(socket);
+
+    act(() => deliver('log:reset'));
+    calls[1].response.resolve(logResponse('log-1', Promise.resolve([meetingStarted('log-1')])));
+    await settle();
+    // The first fetch read the log while it still held the removed entry.
+    calls[0].response.resolve(
+      logResponse('removed', Promise.resolve([meetingStarted('log-1'), meetingStarted('removed')])),
+    );
+    await settle();
+
+    expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1']);
+  });
+
   it('discards a fetch for the previous meeting that completes after a switch', async () => {
     const calls = stubFetch();
     const { socket } = createMockSocket();

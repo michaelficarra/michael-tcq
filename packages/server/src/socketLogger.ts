@@ -102,9 +102,13 @@ export function denormalisePayload(event: string, payload: unknown, meeting: Mee
     });
   }
 
-  // queue:next — currentSpeakerEntryId is the speaker id the client last
-  // saw (precondition for idempotent advancement).
-  if (event === 'queue:next' && 'currentSpeakerEntryId' in p && p.currentSpeakerEntryId) {
+  // queue:next and queue:undoNext — currentSpeakerEntryId is the speaker id
+  // the client last saw (precondition for idempotent advancement).
+  if (
+    (event === 'queue:next' || event === 'queue:undoNext') &&
+    'currentSpeakerEntryId' in p &&
+    p.currentSpeakerEntryId
+  ) {
     if (meeting.current.speaker?.id === p.currentSpeakerEntryId) {
       p.currentSpeakerEntryId = meeting.current.speaker;
     }

@@ -33,6 +33,7 @@ import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { useMeetingLog } from '../hooks/useMeetingLog.js';
 import { useNativeDialog } from '../hooks/useNativeDialog.js';
+import type { NextSpeaker } from '../hooks/useNextSpeaker.js';
 import { usePollRequestGuard } from '../hooks/usePollRequestGuard.js';
 import type { Tab } from '../lib/meetingTabs.js';
 import { AgendaPanel } from './AgendaPanel.js';
@@ -52,6 +53,8 @@ interface MeetingBodyProps {
   presenting: boolean;
   /** The agenda beside the queue, or `null` while it can't be opened (see `useAgendaBeside`). */
   agendaBeside?: AgendaBesideState | null;
+  /** Advancing to the next speaker, which the page shares between the chair dock and its shortcuts. */
+  nextSpeaker: NextSpeaker;
   /** ID of a newly added queue entry that should open in edit mode. */
   autoEditEntryId: string | null;
   /** Add a queue entry with placeholder text and trigger auto-edit (see MeetingPage). */
@@ -67,6 +70,7 @@ export function MeetingBody({
   onTabChange,
   presenting,
   agendaBeside = null,
+  nextSpeaker,
   autoEditEntryId,
   onAddEntry,
   onSavedTopic,
@@ -147,6 +151,7 @@ export function MeetingBody({
       <MeetingFooter
         presenting={presenting}
         locked={activeTab === 'queue' && pollRequestGuard.coolingDown}
+        nextSpeaker={nextSpeaker}
         onAddEntry={onAddEntry}
         onSavedTopic={onSavedTopic}
         onShowPoll={showPoll}

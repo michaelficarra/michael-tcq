@@ -31,6 +31,9 @@ export interface MeetingStore {
   /** Append a single log entry for a meeting. */
   appendLog(meetingId: string, entry: LogEntry): Promise<void>;
 
+  /** Remove a single log entry by ID. A no-op if there is no such entry. */
+  removeLogEntry(meetingId: string, entryId: string): Promise<void>;
+
   /**
    * Load the full log for a meeting, in append order. Returns an empty
    * array if no entries are persisted.

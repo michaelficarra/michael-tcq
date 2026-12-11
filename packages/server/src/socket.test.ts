@@ -17,6 +17,7 @@ import type {
   QueueReorderedDelta,
   QueueSupportedDelta,
   ServerToClientEvents,
+  SpeakerAdvancedDelta,
   User,
 } from '@tcq/shared';
 import {
@@ -27,6 +28,7 @@ import {
   MAX_QUEUE_ENTRIES,
   MAX_QUEUE_ENTRIES_PER_USER,
   MAX_EOM_SUPPORTERS,
+  MAX_QUEUE_TOPIC_LENGTH,
 } from '@tcq/shared';
 import { MeetingManager, ensureUser, MAX_MEETING_USERS, MEETING_SIZE_BUDGET_BYTES } from './meetings.js';
 import { RATE_LIMITS } from './rateLimit.js';
@@ -2250,6 +2252,381 @@ describe('Socket.IO integration', () => {
       // Should still be on the first speaker (Chair A's advance), not skipped to second
       const updated = ctx.meetingManager.get(meeting.id)!;
       expect(updated.current.speaker?.topic).toBe('First');
+    });
+  });
+
+  describe('queue:undoNext', () => {
+    const presenter = githubUser({ id: 2, login: 'presenter', name: 'Presenter', organisation: '' });
+    const author = githubUser({ id: 3, login: 'author', name: 'Author', organisation: '' });
+    const supporters = [4, 5, 6].map((id) =>
+      githubUser({ id, login: `supporter${id}`, name: `Supporter ${id}`, organisation: '' }),
+    );
+    const TYPES: QueueEntryType[] = ['point-of-order', 'question', 'reply', 'topic'];
+    const KINDS = ['plain', 'EOM', 'EOM with +1s'] as const;
+
+    /** A meeting chaired by the test user whose current item `presenters` introduce. */
+    function startMeeting(presenters: User[] = [presenter]) {
+      const meeting = ctx.meetingManager.create([TEST_USER]);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Undo test item', presenters);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Next item', []);
+      ctx.meetingManager.nextAgendaItem(meeting.id);
+      return meeting;
+    }
+
+    /** Queue an entry of the given type and kind by `author`. */
+    function enqueue(
+      meetingId: string,
+      type: QueueEntryType,
+      kind: (typeof KINDS)[number] = 'plain',
+      topic = `A ${type}`,
+    ) {
+      const entry = ctx.meetingManager.addQueueEntry(
+        meetingId,
+        type,
+        kind === 'plain' ? topic : `${topic} (EOM)`,
+        author,
+      )!;
+      if (kind === 'EOM with +1s') {
+        for (const user of supporters) ctx.meetingManager.setQueueEntrySupport(meetingId, entry.id, user, true);
+      }
+      return entry;
+    }
+
+    /** Everything an undo must put back: the queue, the speaker and topic, and the log. */
+    function snapshot(meetingId: string) {
+      const { queue, current } = ctx.meetingManager.get(meetingId)!;
+      return structuredClone({ queue, current, log: ctx.meetingManager.getLog(meetingId) });
+    }
+
+    const turnId = (meetingId: string) => ctx.meetingManager.get(meetingId)!.current.speaker?.id ?? null;
+
+    /** Send Next Speaker, or its undo, as the app does: naming the turn the client sees. */
+    function send(
+      client: TypedClientSocket,
+      event: 'queue:next' | 'queue:undoNext',
+      meetingId: string,
+      currentSpeakerEntryId = turnId(meetingId),
+    ): Promise<AdvanceResponse> {
+      return new Promise((resolve) => client.emit(event, { currentSpeakerEntryId }, resolve));
+    }
+
+    describe('restores whatever entry was called', () => {
+      for (const type of TYPES) {
+        for (const kind of KINDS) {
+          it(`${type}, ${kind}`, async () => {
+            const meeting = startMeeting();
+            const called = enqueue(meeting.id, type, kind);
+            enqueue(meeting.id, 'topic', 'plain', 'Still waiting');
+            const before = snapshot(meeting.id);
+            const client = await joinMeeting(meeting.id);
+
+            expect(await send(client, 'queue:next', meeting.id)).toEqual({ ok: true, turnId: called.id });
+            expect(turnId(meeting.id)).toBe(called.id);
+            expect(await send(client, 'queue:undoNext', meeting.id)).toEqual({ ok: true });
+
+            expect(snapshot(meeting.id)).toEqual(before);
+          });
+        }
+      }
+    });
+
+    describe('restores whatever turn was ended', () => {
+      const TURNS: [string, (meetingId: string) => void][] = [
+        ...TYPES.map((type): [string, (meetingId: string) => void] => [
+          `a ${type} turn`,
+          (meetingId) => void enqueue(meetingId, type),
+        ]),
+        ...TYPES.map((type): [string, (meetingId: string) => void] => [
+          `an EOM ${type} turn with +1s`,
+          (meetingId) => void enqueue(meetingId, type, 'EOM with +1s'),
+        ]),
+      ];
+
+      for (const [label, queueTurn] of TURNS) {
+        it(`${label}, for a New Topic`, async () => {
+          const meeting = startMeeting();
+          queueTurn(meeting.id);
+          const client = await joinMeeting(meeting.id);
+          await send(client, 'queue:next', meeting.id);
+          enqueue(meeting.id, 'topic', 'plain', 'The next topic');
+          const before = snapshot(meeting.id);
+
+          await send(client, 'queue:next', meeting.id);
+          expect(await send(client, 'queue:undoNext', meeting.id)).toEqual({ ok: true });
+
+          expect(snapshot(meeting.id)).toEqual(before);
+        });
+
+        it(`${label}, with nobody left to call`, async () => {
+          const meeting = startMeeting();
+          queueTurn(meeting.id);
+          const client = await joinMeeting(meeting.id);
+          await send(client, 'queue:next', meeting.id);
+          const before = snapshot(meeting.id);
+
+          expect(await send(client, 'queue:next', meeting.id)).toEqual({ ok: true, turnId: null });
+          expect(turnId(meeting.id)).toBeNull();
+          expect(await send(client, 'queue:undoNext', meeting.id)).toEqual({ ok: true });
+
+          expect(snapshot(meeting.id)).toEqual(before);
+        });
+      }
+
+      it('nobody’s, when the floor was open', async () => {
+        const meeting = startMeeting([]);
+        enqueue(meeting.id, 'topic');
+        const before = snapshot(meeting.id);
+        const client = await joinMeeting(meeting.id);
+
+        await send(client, 'queue:next', meeting.id);
+        expect(await send(client, 'queue:undoNext', meeting.id)).toEqual({ ok: true });
+
+        expect(turnId(meeting.id)).toBeNull();
+        expect(snapshot(meeting.id)).toEqual(before);
+      });
+    });
+
+    it('brings back every turn of a topic a New Topic ended, and logs that topic once when it really ends', async () => {
+      const meeting = startMeeting();
+      const client = await joinMeeting(meeting.id);
+      enqueue(meeting.id, 'topic', 'EOM with +1s', 'First topic');
+      await send(client, 'queue:next', meeting.id);
+      enqueue(meeting.id, 'reply', 'plain', 'A reply to it');
+      await send(client, 'queue:next', meeting.id);
+      enqueue(meeting.id, 'topic', 'plain', 'Second topic');
+
+      await send(client, 'queue:next', meeting.id);
+      await send(client, 'queue:undoNext', meeting.id);
+      expect(ctx.meetingManager.get(meeting.id)!.current.topicSpeakers).toMatchObject([
+        { topic: 'First topic', eom: true, supporters: supporters.map(userKey) },
+        { topic: 'A reply to it' },
+      ]);
+      // The reply's turn is under way again, so it has no duration yet.
+      expect(ctx.meetingManager.get(meeting.id)!.current.topicSpeakers[1].duration).toBeUndefined();
+
+      await send(client, 'queue:next', meeting.id);
+      const logged = ctx.meetingManager
+        .getLog(meeting.id)
+        .flatMap((e) => (e.type === 'topic-discussed' ? [e.topicName] : []));
+      expect(logged.filter((name) => name === 'First topic')).toHaveLength(1);
+    });
+
+    it('lets +1s be given and withdrawn on a restored EOM entry, and carries them when it is called again', async () => {
+      const meeting = startMeeting();
+      const entry = enqueue(meeting.id, 'topic', 'EOM with +1s');
+      const client = await joinMeeting(meeting.id);
+      await send(client, 'queue:next', meeting.id);
+      await send(client, 'queue:undoNext', meeting.id);
+
+      let change = waitForEvent<QueueSupportedDelta>(client, 'queue:supported');
+      client.emit('queue:support', { id: entry.id, supported: true });
+      const withMine = [...supporters, TEST_USER].map(userKey);
+      expect((await change).supporters).toEqual(withMine);
+
+      await send(client, 'queue:next', meeting.id);
+      expect(ctx.meetingManager.get(meeting.id)!.current.speaker).toMatchObject({ eom: true, supporters: withMine });
+      await send(client, 'queue:undoNext', meeting.id);
+
+      change = waitForEvent<QueueSupportedDelta>(client, 'queue:supported');
+      client.emit('queue:support', { id: entry.id, supported: false });
+      expect((await change).supporters).toEqual(supporters.map(userKey));
+    });
+
+    it('brings a pending entry back finished, as its author’s editor has closed', async () => {
+      const meeting = startMeeting();
+      const entry = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'New topic', author, true)!;
+      const client = await joinMeeting(meeting.id);
+      await send(client, 'queue:next', meeting.id);
+      await send(client, 'queue:undoNext', meeting.id);
+
+      const restored = ctx.meetingManager.get(meeting.id)!.queue.entries[entry.id];
+      expect(restored).toMatchObject({ id: entry.id, topic: 'New topic' });
+      expect(restored).not.toHaveProperty('pending');
+    });
+
+    it('keeps whatever else happened since, and the queue in priority order', async () => {
+      const meeting = startMeeting();
+      const called = enqueue(meeting.id, 'question');
+      const removed = enqueue(meeting.id, 'topic', 'plain', 'Withdrawn since');
+      const client = await joinMeeting(meeting.id);
+      await send(client, 'queue:next', meeting.id);
+
+      const question = enqueue(meeting.id, 'question', 'plain', 'A later question');
+      const pointOfOrder = enqueue(meeting.id, 'point-of-order');
+      ctx.meetingManager.removeQueueEntry(meeting.id, removed.id);
+      await send(client, 'queue:undoNext', meeting.id);
+
+      // Ahead of its own type, but behind the Point of Order raised since.
+      expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toEqual([pointOfOrder.id, called.id, question.id]);
+    });
+
+    it('takes its own entry out of the log from behind a later one, and tells clients to refetch', async () => {
+      const meeting = startMeeting();
+      enqueue(meeting.id, 'topic');
+      const client = await joinMeeting(meeting.id);
+      await send(client, 'queue:next', meeting.id);
+      const poll = await ctx.meetingManager.appendLog(meeting.id, {
+        type: 'poll-ran',
+        timestamp: new Date().toISOString(),
+        startChairId: userKey(TEST_USER),
+        endChairId: userKey(TEST_USER),
+        duration: 1,
+        totalVoters: 0,
+        results: [],
+      });
+      expect(ctx.meetingManager.getLog(meeting.id).map((e) => e.type)).toEqual(['topic-discussed', 'poll-ran']);
+
+      const reset = new Promise<void>((resolve) => client.once('log:reset', resolve));
+      await send(client, 'queue:undoNext', meeting.id);
+      await reset;
+
+      expect(ctx.meetingManager.getLog(meeting.id)).toEqual([poll]);
+    });
+
+    it('leaves the log alone when the advance wrote nothing to it', async () => {
+      const meeting = startMeeting();
+      enqueue(meeting.id, 'reply');
+      const client = await joinMeeting(meeting.id);
+      let resets = 0;
+      client.on('log:reset', () => resets++);
+      await send(client, 'queue:next', meeting.id);
+      await send(client, 'queue:undoNext', meeting.id);
+      expect(resets).toBe(0);
+    });
+
+    it('lets one chair undo another’s advance', async () => {
+      const meeting = startMeeting();
+      ctx.meetingManager.updateChairs(meeting.id, [TEST_USER, author]);
+      enqueue(meeting.id, 'topic');
+      const before = snapshot(meeting.id);
+
+      const first = await joinMeeting(meeting.id);
+      await send(first, 'queue:next', meeting.id);
+      const second = await joinMeeting(meeting.id);
+      const delta = waitForEvent<SpeakerAdvancedDelta>(first, 'speaker:advanced');
+      expect(await send(second, 'queue:undoNext', meeting.id)).toEqual({ ok: true });
+
+      expect((await delta).current.speaker?.id).toBe(before.current.speaker?.id);
+      expect(snapshot(meeting.id)).toEqual(before);
+    });
+
+    describe('refuses', () => {
+      /** Assert that an undo is refused with `error`, changing nothing. */
+      async function expectRefused(client: TypedClientSocket, meetingId: string, error: RegExp, turn?: string | null) {
+        const before = snapshot(meetingId);
+        const toasts: string[] = [];
+        client.on('error', (message) => toasts.push(message));
+        expect(await send(client, 'queue:undoNext', meetingId, turn)).toEqual({
+          ok: false,
+          error: expect.stringMatching(error),
+        });
+        expect(snapshot(meetingId)).toEqual(before);
+        // The client shows the ack's error itself.
+        expect(toasts).toEqual([]);
+      }
+
+      it('before anyone has been called', async () => {
+        const meeting = startMeeting();
+        await expectRefused(await joinMeeting(meeting.id), meeting.id, /nothing to undo/i);
+      });
+
+      it('a second undo', async () => {
+        const meeting = startMeeting();
+        enqueue(meeting.id, 'topic');
+        const client = await joinMeeting(meeting.id);
+        await send(client, 'queue:next', meeting.id);
+        await send(client, 'queue:undoNext', meeting.id);
+        await expectRefused(client, meeting.id, /nothing to undo/i);
+      });
+
+      it('after an advance that changed nothing', async () => {
+        const meeting = startMeeting([]);
+        const client = await joinMeeting(meeting.id);
+        // Nobody was speaking and nobody was queued, so there's no turn ID.
+        expect(await send(client, 'queue:next', meeting.id)).toEqual({ ok: true });
+        await expectRefused(client, meeting.id, /nothing to undo/i);
+      });
+
+      it('once the agenda has advanced', async () => {
+        const meeting = startMeeting();
+        const client = await joinMeeting(meeting.id);
+        // The floor is empty both before and after the agenda step, so only
+        // the agenda item tells the two apart.
+        await send(client, 'queue:next', meeting.id);
+        await new Promise((resolve) =>
+          client.emit('meeting:nextAgendaItem', { currentAgendaItemId: meeting.current.agendaItemId! }, resolve),
+        );
+        expect(turnId(meeting.id)).toBeNull();
+        await expectRefused(client, meeting.id, /nothing to undo/i);
+      });
+
+      it('when the client has missed a change of speaker', async () => {
+        const meeting = startMeeting();
+        const seen = turnId(meeting.id);
+        enqueue(meeting.id, 'topic');
+        const client = await joinMeeting(meeting.id);
+        await send(client, 'queue:next', meeting.id);
+        await expectRefused(client, meeting.id, /speaker has already changed/i, seen);
+      });
+
+      it('a non-chair', async () => {
+        const meeting = startMeeting();
+        enqueue(meeting.id, 'topic');
+        const client = await joinMeeting(meeting.id);
+        await send(client, 'queue:next', meeting.id);
+        ctx.meetingManager.updateChairs(meeting.id, [author]);
+        await expectRefused(client, meeting.id, /only chairs/i);
+      });
+
+      it('when the queue has filled up since', async () => {
+        const meeting = startMeeting();
+        enqueue(meeting.id, 'topic');
+        const client = await joinMeeting(meeting.id);
+        await send(client, 'queue:next', meeting.id);
+        for (let i = 0; i < MAX_QUEUE_ENTRIES; i++) enqueue(meeting.id, 'topic');
+        await expectRefused(client, meeting.id, /queue can have at most/i);
+      });
+
+      it('when the meeting has reached its size limit since', async () => {
+        const meeting = startMeeting();
+        const client = await joinMeeting(meeting.id);
+        // Undoing the second advance brings the first topic's long text back
+        // from the log.
+        enqueue(meeting.id, 'topic', 'plain', 'x'.repeat(MAX_QUEUE_TOPIC_LENGTH));
+        await send(client, 'queue:next', meeting.id);
+        enqueue(meeting.id, 'topic');
+        await send(client, 'queue:next', meeting.id);
+        ctx.meetingManager.setEpilogue(meeting.id, 'x'.repeat(MEETING_SIZE_BUDGET_BYTES));
+        await expectRefused(client, meeting.id, /size limit/i);
+      });
+
+      it('when the restored topic’s +1s would pass the +1 limit', async () => {
+        const meeting = startMeeting();
+        const client = await joinMeeting(meeting.id);
+        enqueue(meeting.id, 'topic', 'EOM with +1s');
+        await send(client, 'queue:next', meeting.id);
+        enqueue(meeting.id, 'topic', 'plain', 'Next topic');
+        await send(client, 'queue:next', meeting.id);
+        // The ended topic's 3 +1s have gone to the log, making room for these.
+        const full = enqueue(meeting.id, 'topic', 'EOM', 'Popular');
+        ctx.meetingManager.get(meeting.id)!.queue.entries[full.id].supporters = Array.from(
+          { length: MAX_EOM_SUPPORTERS },
+          (_, i) => userKey(githubUser({ id: 7000 + i, login: `s${i}` })),
+        );
+        await expectRefused(client, meeting.id, /\+1s at a time/i);
+      });
+    });
+
+    it('counts +1s once when they only move back from the speaker to the queue', async () => {
+      const meeting = startMeeting();
+      const entry = enqueue(meeting.id, 'reply', 'EOM');
+      ctx.meetingManager.get(meeting.id)!.queue.entries[entry.id].supporters = Array.from(
+        { length: MAX_EOM_SUPPORTERS },
+        (_, i) => userKey(githubUser({ id: 7000 + i, login: `s${i}` })),
+      );
+      const client = await joinMeeting(meeting.id);
+      await send(client, 'queue:next', meeting.id);
+      expect(await send(client, 'queue:undoNext', meeting.id)).toEqual({ ok: true });
     });
   });
 
@@ -4492,6 +4869,11 @@ describe('Socket.IO integration', () => {
         driver.emit('queue:next', { currentSpeakerEntryId }, () => {});
       });
       expect(surrogate.state!.current.speaker?.supporters).toEqual([userKey(owner)]);
+      await runStep('speaker:advanced (undone, returning +1s)', driver, surrogate, meeting.id, () => {
+        driver.emit('queue:undoNext', { currentSpeakerEntryId: entry.id }, () => {});
+      });
+      expect(surrogate.state!.current.speaker).toBeUndefined();
+      expect(surrogate.state!.queue.entries[entry.id].supporters).toEqual([userKey(owner)]);
     });
 
     // Kept apart from the sequence below, which already sends close to the

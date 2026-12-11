@@ -69,6 +69,7 @@ describe('Presentation mode', () => {
             activeTab="queue"
             onTabChange={() => {}}
             presenting={presenting}
+            nextSpeaker={{ advance: () => {}, disabled: false, undo: () => {} }}
             autoEditEntryId={null}
             onAddEntry={() => {}}
             onSavedTopic={() => {}}

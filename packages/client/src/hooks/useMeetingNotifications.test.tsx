@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { CurrentSpeaker, MeetingState, User } from '@tcq/shared';
-import { MS_PER_MINUTE } from '@tcq/shared';
+import { MS_PER_MINUTE, asUserKey } from '@tcq/shared';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider, type NotificationPrefs } from '../contexts/PreferencesContext.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
@@ -413,6 +413,35 @@ describe('useMeetingNotifications', () => {
     const pooCalls = notificationCtor.mock.calls.filter(([title]) => title === 'Point of order');
     expect(pooCalls).toHaveLength(0);
   });
+
+  // Undoing Next Speaker returns the current speaker's entry to the queue.
+  for (const type of ['point-of-order', 'question'] as const) {
+    it(`does not fire for a ${type} returned to the queue, which everyone has already heard about`, () => {
+      seedPreferences({ enabled: true, prefs: { onPointOfOrder: true } });
+      const topic = {
+        speakerId: 't1',
+        userId: asUserKey('github:alice'),
+        topic: 'my topic',
+        startTime: '2026-01-01T00:00:00.000Z',
+      };
+      const advanced = makeMeeting({
+        current: { topicSpeakers: [], agendaItemId: 'a', topic, speaker: { ...speakerTurn('e1'), type } },
+      });
+      const undone = makeMeeting({
+        current: { topicSpeakers: [], agendaItemId: 'a', topic, speaker: speakerTurn('t1') },
+        queue: {
+          entries: { e1: { id: 'e1', type, topic: 'bob topic', userId: asUserKey('github:bob') } },
+          orderedIds: ['e1'],
+          closed: false,
+        },
+      });
+
+      const { rerender } = render(<Scene meeting={advanced} />);
+      rerender(<Scene meeting={undone} />);
+
+      expect(notificationCtor).not.toHaveBeenCalled();
+    });
+  }
 
   it('fires nothing when notifications are disabled', () => {
     seedPreferences({ enabled: false });

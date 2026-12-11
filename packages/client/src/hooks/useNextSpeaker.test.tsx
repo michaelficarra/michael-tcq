@@ -1,0 +1,222 @@
+/**
+ * Tests for `useNextSpeaker`: the toast that follows an advance made in this
+ * window, and undoing from it or by shortcut. The advance itself, with its
+ * debounce and cooldown, is covered by `useAdvanceAction.test.tsx`.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { asUserKey, type AdvanceResponse, type CurrentContext, type MeetingState, type User } from '@tcq/shared';
+import { PreferencesProvider } from '../contexts/PreferencesContext.js';
+import { SocketContext } from '../contexts/SocketContext.js';
+import { createMockSocket } from '../test/mockSocket.js';
+import { makeMeeting } from '../test/makeMeeting.js';
+import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
+import { useNextSpeaker, UNDO_TOAST_MS, type NextSpeaker } from './useNextSpeaker.js';
+
+const user = (handle: string, name: string): User => ({
+  provider: 'github',
+  accountId: handle,
+  handle,
+  name,
+  organisation: '',
+  avatarUrl: '',
+});
+const alice = user('alice', 'Alice');
+const bob = user('bob', 'Bob');
+const ALICE = asUserKey('github:alice');
+const BOB = asUserKey('github:bob');
+
+/** A `current` in which `userId` holds the floor for the turn `id`, or nobody does. */
+function floor(id: string | null, userId = BOB, agendaItemId = 'item-1'): CurrentContext {
+  return {
+    agendaItemId,
+    topicSpeakers: [],
+    ...(id === null
+      ? {}
+      : { speaker: { id, userId, type: 'topic', topic: 't', source: 'queue', startTime: '2026-01-01T00:00:00.000Z' } }),
+  };
+}
+
+const meetingWith = (current: CurrentContext, chairIds = [ALICE]): MeetingState =>
+  makeMeeting({ current }, { users: { [ALICE]: alice, [BOB]: bob }, chairIds });
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('useNextSpeaker', () => {
+  /** Render the hook for Alice in `meeting`, with a socket whose acks the test sends. */
+  function setUp(meeting: MeetingState) {
+    const { socket, emitted } = createMockSocket();
+    let hook!: NextSpeaker;
+    function Runner() {
+      hook = useNextSpeaker();
+      return null;
+    }
+    const tree = (state: MeetingState, onPage = true) => (
+      <PreferencesProvider>
+        <TestMeetingProvider meeting={state} user={alice}>
+          <SocketContext value={socket}>{onPage && <Runner />}</SocketContext>
+        </TestMeetingProvider>
+      </PreferencesProvider>
+    );
+    const { rerender } = render(tree(meeting));
+    return {
+      emitted,
+      /** Leave the meeting page, for one that can still show toasts. */
+      leave: () => rerender(tree(meeting, false)),
+      advance: () => act(() => hook.advance()),
+      undo: () => act(() => hook.undo()),
+      /** Show the state the server has broadcast. */
+      receive: (state: MeetingState) => rerender(tree(state)),
+      /** Answer the last event sent. */
+      ack: (response: AdvanceResponse) =>
+        act(() => (emitted.at(-1)!.args[1] as (response: AdvanceResponse) => void)(response)),
+    };
+  }
+
+  /** Alice advances from her own turn to Bob's. */
+  function advanceToBob() {
+    const page = setUp(meetingWith(floor('turn-a', ALICE)));
+    page.advance();
+    page.receive(meetingWith(floor('turn-b')));
+    page.ack({ ok: true, turnId: 'turn-b' });
+    return page;
+  }
+
+  const toast = (text: string) => screen.queryByText(text);
+  const ADVANCED = 'Queue advanced to Bob';
+
+  it('names who an advance called, in a toast that goes after its time', () => {
+    advanceToBob();
+    expect(toast(ADVANCED)).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(UNDO_TOAST_MS - 1));
+    expect(toast(ADVANCED)).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(1));
+    expect(toast(ADVANCED)).not.toBeInTheDocument();
+  });
+
+  it('waits for the new speaker to arrive when the answer comes first', () => {
+    const page = setUp(meetingWith(floor('turn-a', ALICE)));
+    page.advance();
+    page.ack({ ok: true, turnId: 'turn-b' });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    page.receive(meetingWith(floor('turn-b')));
+    expect(toast(ADVANCED)).toBeInTheDocument();
+  });
+
+  it('names whose turn ended when there was nobody to call', () => {
+    const page = setUp(meetingWith(floor('turn-b')));
+    page.advance();
+    page.receive(meetingWith(floor(null)));
+    page.ack({ ok: true, turnId: null });
+    expect(toast("Bob's turn ended")).toBeInTheDocument();
+  });
+
+  it('shows no toast when the advance changed nothing, was refused, or was made elsewhere', () => {
+    const page = setUp(meetingWith(floor(null)));
+    page.advance();
+    page.ack({ ok: true });
+    act(() => vi.advanceTimersByTime(1000));
+    page.advance();
+    page.ack({ ok: false, error: 'Speaker already advanced' });
+    page.receive(meetingWith(floor('turn-b')));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('asks the server to undo the turn on show, from the toast’s button', () => {
+    const page = advanceToBob();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(page.emitted.at(-1)).toMatchObject({
+      event: 'queue:undoNext',
+      args: [{ currentSpeakerEntryId: 'turn-b' }, expect.any(Function)],
+    });
+
+    page.receive(meetingWith(floor('turn-a', ALICE)));
+    page.ack({ ok: true });
+    expect(toast(ADVANCED)).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('still undoes once the toast has gone, and from a window that never had one', () => {
+    const page = setUp(meetingWith(floor('turn-b')));
+    page.undo();
+    expect(page.emitted.at(-1)).toMatchObject({
+      event: 'queue:undoNext',
+      args: [{ currentSpeakerEntryId: 'turn-b' }, expect.any(Function)],
+    });
+  });
+
+  it('says why an undo was refused, once however often it is tried', () => {
+    const page = setUp(meetingWith(floor('turn-b')));
+    for (let i = 0; i < 2; i++) {
+      page.undo();
+      page.ack({ ok: false, error: 'Nothing to undo' });
+      act(() => vi.advanceTimersByTime(1000));
+    }
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('Nothing to undo');
+  });
+
+  it('ignores a double press of undo', () => {
+    const page = advanceToBob();
+    page.undo();
+    page.undo();
+    expect(page.emitted.filter((e) => e.event === 'queue:undoNext')).toHaveLength(1);
+  });
+
+  it('does nothing for someone who is not a chair', () => {
+    const page = setUp(meetingWith(floor('turn-b'), [BOB]));
+    page.advance();
+    page.undo();
+    expect(page.emitted).toEqual([]);
+  });
+
+  it('replaces the toast with each advance', () => {
+    const page = advanceToBob();
+    act(() => vi.advanceTimersByTime(1000));
+    page.advance();
+    page.receive(meetingWith(floor('turn-c', ALICE)));
+    page.ack({ ok: true, turnId: 'turn-c' });
+    expect(toast(ADVANCED)).not.toBeInTheDocument();
+    expect(toast('Queue advanced to Alice')).toBeInTheDocument();
+  });
+
+  it('withdraws the toast once another chair has changed the speaker', () => {
+    const page = advanceToBob();
+    page.receive(meetingWith(floor('turn-c', ALICE)));
+    expect(toast(ADVANCED)).not.toBeInTheDocument();
+    // Even if the same turn comes back, as when that chair undoes it.
+    page.receive(meetingWith(floor('turn-b')));
+    expect(toast(ADVANCED)).not.toBeInTheDocument();
+  });
+
+  it('withdraws the toast once the agenda advances, even with the floor empty throughout', () => {
+    const page = setUp(meetingWith(floor('turn-b')));
+    page.advance();
+    page.receive(meetingWith(floor(null)));
+    page.ack({ ok: true, turnId: null });
+    page.receive(meetingWith(floor(null, BOB, 'item-2')));
+    expect(toast("Bob's turn ended")).not.toBeInTheDocument();
+  });
+
+  it('keeps the toast, with the time it had left, through other changes to the meeting', () => {
+    const page = advanceToBob();
+    act(() => vi.advanceTimersByTime(UNDO_TOAST_MS - 1000));
+    page.receive({ ...meetingWith(floor('turn-b')), title: 'Renamed' });
+    expect(toast(ADVANCED)).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(1000));
+    expect(toast(ADVANCED)).not.toBeInTheDocument();
+    page.receive({ ...meetingWith(floor('turn-b')), title: 'Renamed again' });
+    expect(toast(ADVANCED)).not.toBeInTheDocument();
+  });
+
+  it('takes the toast away with the meeting page', () => {
+    advanceToBob().leave();
+    expect(toast(ADVANCED)).not.toBeInTheDocument();
+  });
+});

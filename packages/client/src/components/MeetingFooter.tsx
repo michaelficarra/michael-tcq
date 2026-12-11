@@ -30,10 +30,10 @@
  * and the lock holds the footer too (see `useInteractionLock`). The footer's
  * menus are rendered in place, inside it, for the lock to reach them.
  *
- * The footer carries out the chair dock's own actions: Next Speaker, the
- * agenda step and the dialog that confirms it, and Copy Queue. Create Poll,
- * the entry buttons' Request Poll, and Restore Queue open what MeetingBody and
- * the Queue tab own.
+ * The footer carries out the chair dock's own actions: the agenda step and the
+ * dialog that confirms it, and Copy Queue. Next Speaker is the meeting page's,
+ * which its shortcut shares. Create Poll, the entry buttons' Request Poll, and
+ * Restore Queue open what MeetingBody and the Queue tab own.
  */
 
 import { useCallback, useRef, useState } from 'react';
@@ -41,6 +41,7 @@ import type { AgendaItem, QueueEntryType } from '@tcq/shared';
 import { isAgendaItem } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { useAdvanceAction } from '../hooks/useAdvanceAction.js';
+import type { NextSpeaker } from '../hooks/useNextSpeaker.js';
 import { useInteractionLock } from '../hooks/useInteractionLock.js';
 import { useNativeDialog } from '../hooks/useNativeDialog.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
@@ -56,6 +57,8 @@ interface MeetingFooterProps {
   presenting: boolean;
   /** Hold every control in the footer, while the Queue tab's interaction lock holds. */
   locked: boolean;
+  /** Advancing to the next speaker, for the chair dock. */
+  nextSpeaker: NextSpeaker;
   /** Add a queue entry, in the pending initial-edit state (see SpeakerControls). */
   onAddEntry: (type: QueueEntryType) => void;
   /** Add one of the user's saved topics, finished (see SpeakerControls). */
@@ -71,6 +74,7 @@ interface MeetingFooterProps {
 export function MeetingFooter({
   presenting,
   locked,
+  nextSpeaker,
   onAddEntry,
   onSavedTopic,
   onShowPoll,
@@ -84,9 +88,7 @@ export function MeetingFooter({
   usePublishedHeight(footerRef, '--tcq-dock-height');
   const lockProps = useInteractionLock(locked);
 
-  // Advancement actions with debounce + cooldown protection
   const { fire: handleNextAgendaItem } = useAdvanceAction('meeting:nextAgendaItem');
-  const { fire: handleNextSpeaker, disabled: nextSpeakerDisabled } = useAdvanceAction('queue:next');
 
   // Whether the "advance agenda item" confirmation modal is open
   const [showAdvanceConfirm, setShowAdvanceConfirm] = useState(false);
@@ -192,8 +194,8 @@ export function MeetingFooter({
         {isChair && !presenting && (
           <ChairDock
             compact={phone}
-            onNextSpeaker={() => handleNextSpeaker()}
-            nextSpeakerDisabled={nextSpeakerDisabled}
+            onNextSpeaker={nextSpeaker.advance}
+            nextSpeakerDisabled={nextSpeaker.disabled}
             advance={chairAdvance}
             onCreatePoll={currentAgendaItem && !meeting.poll ? onSetUpPoll : null}
             onOpenRestore={onOpenRestore}

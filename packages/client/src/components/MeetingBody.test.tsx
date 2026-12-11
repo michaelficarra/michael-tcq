@@ -5,6 +5,7 @@ import type { MeetingState, PollRequest, QueueEntryType, User } from '@tcq/share
 import { asUserKey } from '@tcq/shared';
 import { MeetingBody } from './MeetingBody.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
+import { useNextSpeaker } from '../hooks/useNextSpeaker.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 import { TABS, TAB_LABELS, type Tab } from '../lib/meetingTabs.js';
@@ -90,6 +91,7 @@ function Body({ tab, presenting = false, agendaBeside, onAddEntry = () => {} }: 
       onTabChange={setActiveTab}
       presenting={presenting}
       agendaBeside={agendaBeside}
+      nextSpeaker={useNextSpeaker()}
       autoEditEntryId={null}
       onAddEntry={onAddEntry}
       onSavedTopic={() => {}}

@@ -103,6 +103,32 @@ for (const theme of ['light', 'dark'] as const) {
       }
     });
 
+    test('the toast that offers to undo Next Speaker', async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addAgendaItem(page, 'Item 1');
+      await startMeeting(page);
+      await addQueueEntry(page, 'New Topic', 'First point');
+      await chairDock(page)
+        .getByRole('button', { name: /^Next Speaker/ })
+        .click();
+
+      const toast = page.getByRole('status').filter({ hasText: /^Queue advanced to/ });
+      const undo = toast.getByRole('button', { name: 'Undo' });
+      // Pointing at the toast also keeps it open while it's measured.
+      await toast.hover();
+      await expectReadable(toast.getByText(/^Queue advanced to/));
+      await expectReadable(undo);
+      await expectReadable(undo.locator('kbd'));
+      await expectVisible(undo, 'border');
+      await expectVisible(undo, 'focus ring');
+      await expectVisible(toast.getByRole('button', { name: 'Dismiss notification' }), 'text');
+      await expectVisible(toast.locator('.tcq-toast-time'), 'background');
+      await undo.hover();
+      await expectReadable(undo);
+      await expectReadable(undo.locator('kbd'));
+    });
+
     test('the agenda beside the queue', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);

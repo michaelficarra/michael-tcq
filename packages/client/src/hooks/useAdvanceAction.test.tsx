@@ -60,7 +60,8 @@ function makeSocket(): TypedSocket {
 }
 
 interface WrapperState {
-  meeting: MeetingState;
+  /** Null until the meeting has loaded. */
+  meeting: MeetingState | null;
   user: User | null;
 }
 
@@ -89,6 +90,22 @@ function makeMutableWrapper(stateRef: { current: WrapperState }, socket: TypedSo
 describe('useAdvanceAction', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+  });
+
+  it('starts no cooldown when the meeting loads with someone already speaking', () => {
+    const socket = makeSocket();
+    const stateRef: { current: WrapperState } = { current: { meeting: null, user: alice } };
+    const { result, rerender } = renderHook(() => useAdvanceAction('queue:next'), {
+      wrapper: makeMutableWrapper(stateRef, socket),
+    });
+
+    stateRef.current = { meeting: makeMeeting({ speakerId: 'entry-1', queueIds: ['entry-2'] }), user: alice };
+    rerender();
+    act(() => vi.advanceTimersByTime(0));
+
+    expect(result.current.disabled).toBe(false);
+    act(() => result.current.fire());
+    expect(socket.emit).toHaveBeenCalledTimes(1);
   });
 
   it('emits queue:next on fire()', () => {

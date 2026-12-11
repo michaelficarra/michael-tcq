@@ -1,18 +1,20 @@
 /**
  * Fetches and live-updates a meeting's log via the REST endpoint
- * `GET /api/meetings/:id/log`, refreshing in response to `log:dirty`
- * Socket.IO events. The log is intentionally *not* on `MeetingState`
- * — keeping it off the realtime channel is the whole point of the
- * decoupled-log architecture, since the log dominates broadcast size
- * for long meetings.
+ * `GET /api/meetings/:id/log`, refreshing in response to `log:dirty` and
+ * `log:reset` Socket.IO events. The log is intentionally *not* on
+ * `MeetingState` — keeping it off the realtime channel is the whole point
+ * of the decoupled-log architecture, since the log dominates broadcast
+ * size for long meetings.
  *
  * Triggers for a fetch:
  *   1. Initial mount (full fetch with no cursor).
  *   2. Receipt of a `log:dirty` event while mounted (incremental fetch
  *      using the cursor + ETag the client already has).
- *   3. Socket reconnect — defensive single fetch in case a `log:dirty`
- *      arrived during the disconnect window.
- *   4. `document.visibilitychange` becoming visible — defensive fetch
+ *   3. Receipt of a `log:reset` event while mounted: an entry was removed,
+ *      which no cursor can express, so fetch the whole log again.
+ *   4. Socket reconnect — likewise a full fetch, in case a `log:dirty` or
+ *      a `log:reset` was sent during the disconnect window.
+ *   5. `document.visibilitychange` becoming visible — defensive fetch
  *      covering any `log:dirty` lost to background-tab throttling.
  *
  * The cursor (`?since=<lastEntryId>`) keeps the response body limited
@@ -38,7 +40,7 @@ export function useMeetingLog(meetingId: string | undefined): UseMeetingLogResul
   // tear down/rebuild socket listeners every fetch.
   const cursorRef = useRef<string | null>(null);
   const etagRef = useRef<string | null>(null);
-  // Incremented each time the log is reset for a meeting. Every reset
+  // Incremented each time the log is to be fetched afresh. Every reset
   // returns the cursor to `null`, but this count never repeats, so a
   // fetch can tell whether a reset happened while it was in flight.
   const resetCountRef = useRef(0);
@@ -50,9 +52,10 @@ export function useMeetingLog(meetingId: string | undefined): UseMeetingLogResul
     // moved on, the payload is stale and we drop it:
     //   - The reset count goes up whenever the mount effect clears the
     //     log, including for the same meeting again when React
-    //     StrictMode runs that effect twice. A payload requested before
-    //     a reset either belongs to another meeting or duplicates what
-    //     the reset's own fetch will append.
+    //     StrictMode runs that effect twice, and whenever `refetchAll`
+    //     runs. A payload requested before a reset belongs to another
+    //     meeting, duplicates what the reset's own fetch will bring, or
+    //     may hold an entry that has been removed.
     //   - The cursor moves on when another fetch appends entries, as
     //     when a `log:dirty` push arrives while the mount fetch is in
     //     flight. A payload requested from the old cursor overlaps the
@@ -83,15 +86,27 @@ export function useMeetingLog(meetingId: string | undefined): UseMeetingLogResul
     // event loop, or a reset or another fetch could make the payload
     // stale in the gap.
     if (resetCountRef.current !== resetCountAtStart || cursorRef.current !== cursorAtStart) return;
-    if (newEntries.length > 0) {
+    // Fetched without a cursor, the payload is the whole log, so it takes
+    // the place of any entries still showing from before a reset.
+    if (cursorAtStart === null) {
+      setEntries(newEntries);
+    } else if (newEntries.length > 0) {
       setEntries((prev) => [...prev, ...newEntries]);
-      cursorRef.current = newEntries[newEntries.length - 1].id;
     }
+    cursorRef.current = newEntries.at(-1)?.id ?? cursorAtStart;
     const newEtag = res.headers.get('ETag');
     if (newEtag !== null) {
       etagRef.current = newEtag;
     }
   }, [meetingId]);
+
+  // Fetch the whole log again, keeping the entries on screen until it comes.
+  const refetchAll = useCallback(() => {
+    resetCountRef.current++;
+    cursorRef.current = null;
+    etagRef.current = null;
+    void fetchLog();
+  }, [fetchLog]);
 
   // Initial fetch on mount (and whenever the meeting id changes — e.g.
   // a chair switching between meetings in the same tab). Resetting
@@ -127,18 +142,18 @@ export function useMeetingLog(meetingId: string | undefined): UseMeetingLogResul
     };
   }, [socket, fetchLog]);
 
-  // Defensive refetch on socket reconnect: covers the window where a
-  // `log:dirty` may have been emitted while the socket was disconnected.
+  // Full refetch when the server removes an entry, and, defensively, on
+  // socket reconnect: either event may have been emitted while the socket was
+  // disconnected, and only the whole log shows what a removal took away.
   useEffect(() => {
     if (!socket) return;
-    const handler = () => {
-      void fetchLog();
-    };
-    socket.on('connect', handler);
+    socket.on('log:reset', refetchAll);
+    socket.on('connect', refetchAll);
     return () => {
-      socket.off('connect', handler);
+      socket.off('log:reset', refetchAll);
+      socket.off('connect', refetchAll);
     };
-  }, [socket, fetchLog]);
+  }, [socket, refetchAll]);
 
   // Defensive refetch when the tab becomes visible: browsers may throttle
   // background tabs aggressively enough to drop or delay socket-event

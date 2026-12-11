@@ -72,7 +72,7 @@ const SECONDARY_CLOSED =
 const COMPACT_HEIGHT = 'h-9';
 
 interface ChairDockProps {
-  /** Advance to the next speaker (MeetingFooter's `useAdvanceAction('queue:next')`). */
+  /** Advance to the next speaker (the meeting page's `useNextSpeaker`). */
   onNextSpeaker: () => void;
   /**
    * True during that action's debounce and cooldown. Comes from the same

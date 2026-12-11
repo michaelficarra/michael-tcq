@@ -108,6 +108,10 @@ export function useMeetingNotifications(): void {
 
     const me = userKey(user);
 
+    // Undoing an advance returns the current speaker's entry to the queue,
+    // under the same id. It isn't newly raised, so it isn't announced as such.
+    const returnedId = prev.current.speaker?.id;
+
     // 1. Your queue entry is now next (head of the queue changed, and it's yours).
     if (notificationPrefs.onMyTurnToSpeak) {
       const prevHead = prev.queue.orderedIds[0];
@@ -116,11 +120,14 @@ export function useMeetingNotifications(): void {
         const entry = meeting.queue.entries[nextHead];
         // An entry can reach the head more than once, e.g. when a point of
         // order jumps ahead of it and then takes the floor, so the current
-        // speaker turn tells occurrences apart. That turn can't change while
-        // the entry stays at the head: the server only changes it by advancing
-        // the head of the queue (this entry) or the agenda (which clears the
-        // queue). So every tab tags an occurrence the same, however many
-        // deltas it handles per render.
+        // speaker turn tells occurrences apart. That turn seldom changes while
+        // the entry stays at the head: the server changes it by advancing the
+        // head of the queue (this entry) or the agenda (which clears the
+        // queue), and otherwise only by undoing an advance. So every tab tags
+        // an occurrence the same, however many deltas it handles per render.
+        // An entry that an undo returns to the head gets the tag it had there
+        // before, so if its author still has that notification on screen,
+        // this one quietly takes its place.
         if (entry && entry.userId === me) {
           notify(
             meeting.id,
@@ -202,7 +209,7 @@ export function useMeetingNotifications(): void {
       // Find any newly-added 'question' entries that aren't yours.
       const prevIds = new Set(Object.keys(prev.queue.entries));
       for (const id of meeting.queue.orderedIds) {
-        if (prevIds.has(id)) continue;
+        if (prevIds.has(id) || id === returnedId) continue;
         const entry = meeting.queue.entries[id];
         if (!entry || entry.type !== 'question' || entry.userId === me) continue;
         const authorName = meeting.users[entry.userId]?.name ?? entry.userId;
@@ -214,7 +221,7 @@ export function useMeetingNotifications(): void {
     if (notificationPrefs.onPointOfOrder) {
       const prevIds = pointOfOrderIds(prev);
       for (const id of pointOfOrderIds(meeting)) {
-        if (prevIds.has(id)) continue;
+        if (prevIds.has(id) || id === returnedId) continue;
         const entry = meeting.queue.entries[id];
         if (!entry || entry.userId === me) continue;
         const authorName = meeting.users[entry.userId]?.name ?? entry.userId;

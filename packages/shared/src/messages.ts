@@ -172,9 +172,11 @@ export type QueueReorderedDelta = DeltaEnvelope & {
 export type QueueClosedChangedDelta = DeltaEnvelope & { closed: boolean };
 
 /**
- * Payload for `speaker:advanced`. `current` and `queue` change together
- * (next-speaker pops the queue head and updates current), so they
- * travel as one delta to avoid the client observing a torn state.
+ * Payload for `speaker:advanced`, sent when a chair calls the next speaker
+ * and when one undoes that. `current` and `queue` change together
+ * (next-speaker pops the queue head and updates current, and undoing it
+ * does the reverse), so they travel as one delta to avoid the client
+ * observing a torn state.
  * `lastAdvancementBy` mirrors the same field on `OperationalState` —
  * it's per-event metadata clients use for cooldown heuristics, so we
  * carry it on the delta rather than persisting it.
@@ -679,9 +681,9 @@ export const ChairsUpdatePayloadSchema = z.object({
 export type ChairsUpdatePayload = z.infer<typeof ChairsUpdatePayloadSchema>;
 
 /**
- * Payload for advancing to the next speaker. Includes the CurrentSpeaker
- * id seen by the client as a precondition — the server rejects if another
- * chair already advanced (the current speaker changed).
+ * Payload for advancing to the next speaker, and for undoing that. Includes
+ * the CurrentSpeaker id seen by the client as a precondition — the server
+ * rejects if another chair already changed the current speaker.
  */
 export const NextSpeakerPayloadSchema = z.object({
   currentSpeakerEntryId: z.string().nullable(),
@@ -714,6 +716,12 @@ export interface AdvanceResponse {
   ok: boolean;
   /** Error message — present when ok is false. */
   error?: string;
+  /**
+   * Sent for a `queue:next` that can be undone: the id of the turn it began,
+   * or null if it only ended one. Absent when it changed nothing, as nobody
+   * was speaking or queued.
+   */
+  turnId?: string | null;
 }
 
 // -- REST payloads --
@@ -914,6 +922,14 @@ export interface ServerToClientEvents {
    */
   'log:dirty': (latestId: string) => void;
 
+  /**
+   * Notification that the meeting log has changed other than by gaining
+   * entries: undoing Next Speaker removes the entry it wrote. A client's
+   * cursor can't describe that, so clients discard theirs and fetch the
+   * whole log. Like `log:dirty`, not part of the versioned delta stream.
+   */
+  'log:reset': () => void;
+
   // ---- Versioned state-mutation deltas ----
   // Each carries a per-meeting monotonic `version` (see
   // `OperationalState.version`). Clients drop deltas whose version is
@@ -1070,6 +1086,14 @@ export interface ClientToServerEvents {
    * Includes precondition (current speaker entry ID) to prevent double-advancement.
    */
   'queue:next': (payload: NextSpeakerPayload, ack: (response: AdvanceResponse) => void) => void;
+
+  /**
+   * Undo the last `queue:next`, whichever chair sent it. Chair only. Brings
+   * back the turn it ended and returns the entry it called to the queue.
+   * Possible until the next advancement of the speaker or the agenda, and
+   * only once for each `queue:next`. The ack says why when it's refused.
+   */
+  'queue:undoNext': (payload: NextSpeakerPayload, ack: (response: AdvanceResponse) => void) => void;
 
   /**
    * Start a poll with custom options (chair only).

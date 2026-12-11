@@ -379,6 +379,18 @@ describe('MeetingPage shortcuts that talk to the server', () => {
     });
     expect(harness.emitted.map((e) => e.event)).toContain('queue:next');
   });
+
+  it('pressing "u" asks the server to undo the last advance, on any tab', () => {
+    const harness = createMockSocket();
+    mockSocket = harness.socket;
+    renderMeetingPage('#log');
+
+    act(() => {
+      fireEvent.keyDown(document, { key: 'u' });
+    });
+    expect(harness.emitted.map((e) => e.event)).toContain('queue:undoNext');
+    expect(screen.getByRole('tab', { name: 'Log' })).toHaveAttribute('aria-selected', 'true');
+  });
 });
 
 describe('MeetingPage queue actions on another tab', () => {

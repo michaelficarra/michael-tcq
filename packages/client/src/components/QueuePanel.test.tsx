@@ -21,6 +21,7 @@ import {
   MAX_SOCKET_MESSAGE_BYTES,
 } from '@tcq/shared';
 import { MeetingBody } from './MeetingBody.js';
+import { useNextSpeaker } from '../hooks/useNextSpeaker.js';
 import { formatLocalDateTime } from '../lib/timeFormat.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
@@ -101,6 +102,7 @@ function QueueTab({
       activeTab="queue"
       onTabChange={() => {}}
       presenting={presenting}
+      nextSpeaker={useNextSpeaker()}
       autoEditEntryId={autoEditEntryId}
       onAddEntry={onAddEntry}
       onSavedTopic={() => {}}
