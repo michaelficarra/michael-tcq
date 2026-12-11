@@ -1,14 +1,14 @@
 /**
- * The caller's meetings, shown on the home page below the row for joining or
- * starting a meeting, for any authenticated user, so a returning user can
- * find their way back into meetings they've taken part in (as a chair,
- * presenter, or queue speaker, or by joining). Meetings anyone is connected
- * to right now, unless they have concluded, are listed under **Live now**,
- * saying how many are connected and what is being discussed; the rest are
- * listed under **Recent**, with when each was last active. Both lists lead
- * each row with the meeting's title, tagged "Chair" or "Presenter" when the
- * caller chairs the meeting or presents in it, and keep the server's
- * most-recently-active-first order.
+ * The caller's meetings, shown below the field for joining a meeting on the
+ * home page and on the page at a link to no meeting (`MeetingNotFound`), for
+ * any authenticated user, so a returning user can find their way back into
+ * meetings they've taken part in (as a chair, presenter, or queue speaker, or
+ * by joining). Meetings anyone is connected to right now, unless they have
+ * concluded, are listed under **Live now**, saying how many are connected and
+ * what is being discussed; the rest are listed under **Recent**, with when
+ * each was last active. Both lists lead each row with the meeting's title,
+ * tagged "Chair" or "Presenter" when the caller chairs the meeting or presents
+ * in it, and keep the server's most-recently-active-first order.
  */
 
 import { useState, useEffect, useCallback } from 'react';

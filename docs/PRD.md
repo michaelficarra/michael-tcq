@@ -60,6 +60,10 @@ Users authenticate via OAuth. The application supports multiple authentication p
 
 When an unauthenticated user follows a deep link to a specific page (e.g. a meeting URL), completing login returns them to that page rather than the home page.
 
+Above the buttons, the login page says where signing in leads. At a meeting's link, it names the meeting, so that people can tell the link has brought them to the right place: "Sign in to join", then the meeting's title, and, while the meeting is live (as on the home page: at least 1 client is connected and it hasn't concluded), "Live" and the number of active connections, looking just as the connection status does inside the meeting (see **Real-Time Updates**). These are as of when the page loaded. Anyone who has a meeting's link can therefore see its title and how many are connected to it without signing in, but nothing else about it.
+
+At a link to no meeting, the login page says so, rather than leaving it until after sign-in: "There’s no meeting called “{ID}”", with the suggestion to check the link for a typing mistake or sign in to find your meetings. Signing in then leads to the page described under **Meetings → Joining a Meeting**. Anywhere else, or if the meeting can't be looked up within 3 seconds, the page reads "Welcome to TCQ", and signing in still works. The buttons appear only once the text above them is settled, so that they never move as someone reaches for them.
+
 ### Identity & Namespacing
 
 A user's display name, account identifier, and organisation (as supplied by their provider) are used as their identity within the application. Their identity is namespaced by provider, so accounts from different providers never collide.
@@ -138,7 +142,13 @@ Participants see the title as plain text. For chairs it is a button that opens a
 
 Any authenticated user can join a meeting by entering its meeting ID or by navigating to the meeting's permalink (which includes the meeting ID in the URL). Upon joining, the user receives the full current meeting state and all subsequent real-time updates.
 
-If a user navigates to a non-existent meeting, a clear error page is shown with a link back to the home page (see **Error Handling**).
+If a user navigates to a non-existent meeting, whether through a mistake in the link or because the meeting has been deleted, they see a page that offers a way on:
+
+- the heading "There’s no meeting called “{ID}”", and a line suggesting that they check the link for a typing mistake, and saying that meetings are deleted some time after their last use (see **Persistence**);
+- the home page's join field and "Join" button, with the ID already in the field, ready to correct. It works as on the home page, so an ID that is still wrong shows a "Meeting not found" toast;
+- the user's meetings, under **Live now** and **Recent**, exactly as the home page lists them (see **Home Page**).
+
+The page has none of the meeting view's tabs, connection status, or keyboard shortcuts, as there is no meeting for them to act on. Its top bar holds only the TCQ logo, which leads to the home page, and the user menu.
 
 ### Meeting Flow
 
@@ -880,7 +890,8 @@ If the deployed server version changes while a participant is in a meeting — f
 
 ## Error Handling
 
-- Fatal errors (e.g. "Meeting not found" when a meeting fails to load) are shown as a full-page error with a link back to the home page.
+- A link to a non-existent meeting shows a page for correcting it (see **Meetings → Joining a Meeting**).
+- Any other error that keeps a meeting from loading (e.g. having too many connections open; see **Limits**) is shown as a full-page error, giving the reason, with a link back to the home page.
 - Non-fatal errors (e.g. "Only chairs can...", "The queue is closed") are shown as transient, dismissible toasts (see **Toasts**).
 
 ## Persistence
@@ -905,6 +916,7 @@ Each signed-in user may perform these actions at most so often, counted over a r
 | Actions in a meeting (adding, editing, reacting, and so on)         | 40 per 10 seconds  | The action is dropped; a single toast per burst says how long to wait |
 | Looking people up by username or account                            | 250 per hour       | The name is recorded as typed, as for someone without an account      |
 | Starting a sign-in, per network address                             | 100 per 15 minutes | A plain-text page saying how long to wait                             |
+| Opening a meeting's link while signed out, per network address      | 300 per 15 minutes | The login page doesn't name the meeting, but signing in still works   |
 
 A user may also have at most 20 connections to the server open at once, across all their tabs, windows, and devices; a further connection shows an error asking them to close some. Admins are exempt.
 

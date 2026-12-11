@@ -3,15 +3,15 @@
  *
  * Connects to the server via Socket.IO, receives meeting state, and
  * renders the nav bar over the meeting's tabs and the footer below them (see
- * MeetingBody). A join failure (no meeting ever loads, e.g. "Meeting not
- * found") shows a full-page error; non-fatal in-meeting errors surface as
- * transient toasts via useToast. Registers keyboard shortcuts for common
- * actions, which work on every tab.
+ * MeetingBody). A link to no meeting shows MeetingNotFound instead, and any
+ * other join failure, such as having too many tabs open, a full-page error;
+ * non-fatal in-meeting errors surface as transient toasts via useToast.
+ * Registers keyboard shortcuts for common actions, which work on every tab.
  */
 
 import { useState, useEffect, useMemo, useCallback, useRef, type ReactNode } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { queueBlockReason, userKey, QUEUE_ENTRY_LABELS } from '@tcq/shared';
+import { queueBlockReason, userKey, MEETING_NOT_FOUND_ERROR, QUEUE_ENTRY_LABELS } from '@tcq/shared';
 import { MeetingProvider, useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { SocketContext, useSocket } from '../contexts/SocketContext.js';
 import { useAuth } from '../contexts/AuthContext.js';
@@ -29,6 +29,7 @@ import { NavBar } from '../components/NavBar.js';
 import { BottomTabBar } from '../components/BottomTabBar.js';
 import { ShareMeetingDialog } from '../components/ShareMeetingDialog.js';
 import { MeetingBody } from '../components/MeetingBody.js';
+import { MeetingNotFound } from '../components/MeetingNotFound.js';
 import { ConnectionStatus } from '../components/ConnectionStatus.js';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts.js';
 import { StaleVersionBanner } from '../components/StaleVersionBanner.js';
@@ -48,6 +49,7 @@ function MeetingSocketProvider({ children }: { children: ReactNode }) {
 
 /** Inner component that uses the MeetingContext (must be inside MeetingProvider). */
 function MeetingPageInner() {
+  const { id: meetingId = '' } = useParams<{ id: string }>();
   const [activeTab, setActiveTab] = useState<Tab>(() => {
     const tab = tabOfFragment(window.location.hash);
     return TABS.includes(tab as Tab) ? (tab as Tab) : 'queue';
@@ -314,6 +316,12 @@ function MeetingPageInner() {
   // that offers Share, as on a phone the menu is More in the bottom tab bar.
   const [sharing, setSharing] = useState(false);
 
+  // With no meeting there is nothing for the nav's tabs, the connection
+  // status, or the shortcuts above to act on, so this replaces the whole page.
+  if (error === MEETING_NOT_FOUND_ERROR && !meeting) {
+    return <MeetingNotFound meetingId={meetingId} />;
+  }
+
   // The error, loading, and loaded states differ only in what sits below the
   // NavBar, so they branch into `content` while the page shell around it —
   // and <KeyboardShortcuts> beside it — is rendered once. The loading state
@@ -325,13 +333,10 @@ function MeetingPageInner() {
   let content: ReactNode;
 
   if (error && !meeting) {
-    // Error state — show error message with a link back to the home page
+    // Error state — show the reason with a link back to the home page
     content = (
       <main className="flex-1 overflow-y-auto min-h-0 p-6 max-w-xl mx-auto text-center mt-12">
-        <h1 className="text-xl font-semibold text-stone-800 dark:text-stone-200 mb-2">{error}</h1>
-        <p className="text-stone-500 dark:text-stone-400 mb-4">
-          The meeting you're looking for doesn't exist or is no longer available.
-        </p>
+        <h1 className="text-xl font-semibold text-stone-800 dark:text-stone-200 mb-4">{error}</h1>
         <Link
           to="/"
           className="text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 font-medium transition-colors"
@@ -414,10 +419,17 @@ function MeetingPageInner() {
   );
 }
 
-/** Wrapper that provides MeetingContext and the meeting's socket. */
+/**
+ * Wrapper that provides MeetingContext and the meeting's socket. Every meeting
+ * matches the same route, so React Router keeps this mounted when only the ID
+ * changes, as when someone corrects it on the MeetingNotFound page and joins.
+ * The key starts everything within afresh, so that no meeting is ever shown
+ * with another's state, or with its error.
+ */
 export function MeetingPage() {
+  const { id } = useParams<{ id: string }>();
   return (
-    <MeetingProvider>
+    <MeetingProvider key={id}>
       <MeetingSocketProvider>
         <MeetingPageInner />
       </MeetingSocketProvider>

@@ -13,6 +13,7 @@ import type {
 } from '@tcq/shared';
 import type { SessionUser } from './session.js';
 import {
+  MEETING_NOT_FOUND_ERROR,
   QUEUE_ENTRY_LABELS,
   userKey,
   buildUserRefIndex,
@@ -681,7 +682,7 @@ export function registerSocketHandlers(
       // only callers that hit this branch are clients deep-linking to
       // a stale id.
       if (!meeting || meeting.deletedAt !== undefined) {
-        socket.emit('error', 'Meeting not found');
+        socket.emit('error', MEETING_NOT_FOUND_ERROR);
         return;
       }
 

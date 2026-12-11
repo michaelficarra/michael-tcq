@@ -2,12 +2,12 @@
  * User menu — shows either a Log Out link (real OAuth) or a clickable
  * username that opens a user-switcher input (dev mock auth mode).
  *
- * Used in both the NavBar (meeting page) and the HomePage header. Only the
- * meeting page passes `onShare`, so only its menu offers Share. On a phone the
- * meeting page passes `compact`: the user shows as their avatar alone, and the
- * ≡ menu's items move to the bottom tab bar's More (see `AppMenuItems`). In a
- * wider window that is still short of room it passes `avatarOnly`, which hides
- * just the name.
+ * Used in the NavBar (meeting page) and in the HomePage and MeetingNotFound
+ * headers. Only the meeting page passes `onShare`, so only its menu offers
+ * Share. On a phone the meeting page passes `compact`: the user shows as their
+ * avatar alone, and the ≡ menu's items move to the bottom tab bar's More (see
+ * `AppMenuItems`). In a wider window that is still short of room it passes
+ * `avatarOnly`, which hides just the name.
  */
 
 import { useRef, useState } from 'react';

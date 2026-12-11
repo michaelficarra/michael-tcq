@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { ConnectionStatus } from './ConnectionStatus.js';
+import { ConnectionStatus, MeetingLiveStatus } from './ConnectionStatus.js';
 
 describe('ConnectionStatus', () => {
   it('says "Live" when connected', () => {
@@ -84,5 +84,19 @@ describe('ConnectionStatus, short', () => {
 
     rerender(<ConnectionStatus connected={false} activeConnections={0} connecting short />);
     expect(screen.getByText('Connecting…')).not.toHaveClass('sr-only');
+  });
+});
+
+describe('MeetingLiveStatus', () => {
+  it('reads as the connection status of someone in the meeting does', () => {
+    const inMeeting = render(<ConnectionStatus connected={true} activeConnections={3} />).container;
+    const outside = render(<MeetingLiveStatus connections={3} />).container;
+    expect(outside.textContent).toBe(inMeeting.textContent);
+  });
+
+  it("describes the meeting's connections, without claiming the viewer is connected", () => {
+    const { container } = render(<MeetingLiveStatus connections={1} />);
+    expect(container.firstElementChild).toHaveAttribute('title', '1 active participant connection');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

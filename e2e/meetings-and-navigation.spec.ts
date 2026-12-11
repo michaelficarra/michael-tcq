@@ -54,15 +54,39 @@ test.describe('Joining a Meeting', () => {
     await expect(page.getByText('No agenda yet')).toBeVisible();
   });
 
-  test('navigating to a non-existent meeting shows an error page with "Back to home" link', async ({ page }) => {
+  test('a mistyped link offers its ID to correct, and correcting it joins the meeting', async ({ page }) => {
+    const meetingId = await createMeeting(page);
+    const mistypedId = meetingId.slice(0, -1);
+    await page.goto(`/meeting/${encodeURIComponent(mistypedId)}`);
+
+    const heading = page.getByRole('heading', { level: 1, name: `There’s no meeting called “${mistypedId}”` });
+    await expect(heading).toBeVisible();
+    // None of a meeting's chrome, as there is no meeting.
+    await expect(page.getByRole('tab')).toHaveCount(0);
+    await expect(page.getByRole('navigation').getByText('Live')).toHaveCount(0);
+
+    const field = page.getByRole('textbox', { name: 'Meeting link or ID' });
+    await expect(field).toHaveValue(mistypedId);
+    await field.fill(meetingId);
+    await page.getByRole('button', { name: 'Join' }).click();
+    await page.waitForURL(`**/meeting/${encodeURIComponent(meetingId)}`);
+    await expect(page.getByText('No agenda yet')).toBeVisible();
+
+    // Both addresses match one route, so neither page may linger on the other's.
+    await page.goBack();
+    await expect(heading).toBeVisible();
+    await expect(page.getByText('No agenda yet')).toHaveCount(0);
+  });
+
+  test("a mistyped link lists the user's own meetings to rejoin", async ({ page }) => {
+    // Left untitled, the meeting's link is named by its unique ID.
+    const meetingId = await createMeeting(page, { title: '' });
     await page.goto('/meeting/nonexistent-fake-meeting');
 
-    await expect(page.getByText('Back to home')).toBeVisible();
-
-    // Clicking "Back to home" navigates to the home page
-    await page.getByText('Back to home').click();
-    await page.waitForURL('/');
-    await expect(page.getByRole('textbox', { name: 'Meeting link or ID' })).toBeVisible();
+    const recent = page.getByRole('region', { name: 'Recent' });
+    await recent.getByRole('link', { name: meetingId }).click();
+    await expect(page.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
+    expect(page.url()).toContain(`/meeting/${encodeURIComponent(meetingId)}`);
   });
 });
 

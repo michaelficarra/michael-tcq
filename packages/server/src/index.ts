@@ -26,6 +26,7 @@ import type { MeetingStore } from './store.js';
 import { AppSettingsManager } from './appSettingsManager.js';
 import { FileAppSettingsStore, FirestoreAppSettingsStore, type AppSettingsStore } from './appSettingsStore.js';
 import { createMeetingRoutes } from './routes.js';
+import { createMeetingPreviewHandler } from './meetingPreview.js';
 import { createAuthRoutes, authProvidersHandler } from './auth.js';
 import { enabledProviders } from './auth/registry.js';
 import { requireAuth } from './requireAuth.js';
@@ -209,6 +210,10 @@ app.get('/api/version', versionHandler);
 
 // Public list of login options for the login page (no auth required).
 app.get('/api/auth/providers', authProvidersHandler);
+
+// What the login page shows of the meeting a visitor followed a link to (no
+// auth required).
+app.get('/api/meetings/:id/preview', createMeetingPreviewHandler(meetingManager));
 
 // All other /api routes require an authenticated session
 app.use('/api', requireAuth, createMeetingRoutes(meetingManager, io, appSettingsManager));

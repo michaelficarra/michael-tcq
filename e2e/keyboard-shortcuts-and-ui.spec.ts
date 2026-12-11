@@ -485,15 +485,15 @@ test.describe('Focus indicators', () => {
 });
 
 test.describe('Error Handling', () => {
-  test('non-existent meeting shows error page with "Back to home" link', async ({ page }) => {
+  test('the page for a non-existent meeting leads home from the logo', async ({ page }) => {
     await page.goto('/meeting/does-not-exist-at-all');
+    await expect(
+      page.getByRole('heading', { name: 'There’s no meeting called “does-not-exist-at-all”' }),
+    ).toBeVisible();
 
-    await expect(page.getByText('Back to home')).toBeVisible();
-
-    // The link navigates back to the home page
-    await page.getByText('Back to home').click();
+    await page.getByRole('navigation').getByRole('link', { name: 'TCQ' }).click();
     await page.waitForURL('/');
-    await expect(page.getByRole('textbox', { name: 'Meeting link or ID' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'New meeting' })).toBeVisible();
   });
 
   test('error banner is not visible when there is no error', async ({ page }) => {

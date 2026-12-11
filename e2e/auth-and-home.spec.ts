@@ -65,6 +65,50 @@ test.describe('Authentication / Login', () => {
     // The meeting page renders (Queue tab is the default).
     await expect(page.getByRole('tab', { name: 'Queue' })).toHaveAttribute('aria-selected', 'true');
   });
+
+  test("a signed-out visitor at a meeting's link sees which meeting it is, and that it is live", async ({
+    page,
+    browser,
+  }) => {
+    // This page stays in the meeting, which keeps it live.
+    const id = await createMeeting(page, { title: 'TC39 112th plenary' });
+    await expect(page.getByTitle('Connected — 1 active participant connection')).toBeVisible();
+
+    const context = await browser.newContext();
+    const visitor = await context.newPage();
+    await visitor.goto('/auth/logout');
+    await visitor.waitForURL('/');
+    await visitor.goto(`/meeting/${encodeURIComponent(id)}`);
+    await expect(visitor.getByRole('heading', { level: 1, name: 'TC39 112th plenary' })).toBeVisible();
+    await expect(visitor.getByTitle('1 active participant connection')).toContainText('Live(1)');
+    await expect(visitor.getByText('Welcome to TCQ')).toHaveCount(0);
+
+    await visitor.getByRole('link', { name: 'Enter dev mode' }).click();
+    await expect(visitor.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
+    await context.close();
+  });
+
+  test('a signed-out visitor at a link to no meeting is told before signing in', async ({ page }) => {
+    await page.goto('/auth/logout');
+    await page.waitForURL('/');
+    await page.goto('/meeting/no-such-meeting');
+    const heading = page.getByRole('heading', { level: 1, name: 'There’s no meeting called “no-such-meeting”' });
+    await expect(heading).toBeVisible();
+
+    // Signing in leads to the same news, now with a way to correct the ID.
+    await page.getByRole('link', { name: 'Enter dev mode' }).click();
+    await expect(page.getByRole('textbox', { name: 'Meeting link or ID' })).toHaveValue('no-such-meeting');
+    await expect(heading).toBeVisible();
+  });
+
+  test('the sign-in page fits the narrowest phones without scrolling sideways', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto('/auth/logout');
+    await page.waitForURL('/');
+    await page.goto(`/meeting/${'a'.repeat(200)}`);
+    await expect(page.getByRole('link', { name: 'Enter dev mode' })).toBeVisible();
+    expect(await page.getByRole('main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
 });
 
 /**
@@ -747,11 +791,10 @@ test.describe('Admin soft-delete and restore', () => {
     await expect(row.getByRole('button', { name: 'Restore' })).toBeVisible();
 
     // Direct navigation falls through to the meeting-not-found UI rather
-    // than the live meeting page — the server's GET /api/meetings/:id
-    // responds 404 once a meeting has `deletedAt` set.
+    // than the live meeting page — the server refuses to join a socket to a
+    // meeting that has `deletedAt` set, as if it never existed.
     await page.goto(`/meeting/${id}`);
-    await expect(page.getByRole('heading', { name: 'Meeting not found' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Back to home' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: `There’s no meeting called “${id}”` })).toBeVisible();
   });
 
   test("soft-deleted meeting disappears from the home page's meeting lists", async ({ page }) => {
@@ -803,7 +846,7 @@ test.describe('Admin soft-delete and restore', () => {
     // through to the not-found UI.
     await page.goto(`/meeting/${id}`);
     await expect(page.getByRole('tab', { name: 'Queue' })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('heading', { name: 'Meeting not found' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: /There’s no meeting/ })).toHaveCount(0);
   });
 });
 
