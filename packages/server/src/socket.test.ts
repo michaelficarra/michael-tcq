@@ -6150,6 +6150,31 @@ describe('Socket.IO integration', () => {
       expect(piggybacked?.isPremium).toBe(true);
     });
 
+    it('stamps the chair’s record, which advancing the meeting sends again', async () => {
+      await ctx.appSettings.addPremiumUsername('testuser');
+      const meeting = ctx.meetingManager.create([TEST_USER]);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Item 1', [TEST_USER]);
+      const client = await joinMeeting(meeting.id);
+      type Delta = { users?: Record<string, User> };
+      const chairIn = (delta: Delta) => delta.users?.[userKey(TEST_USER)];
+
+      const agendaAdvanced = waitForEvent<Delta>(client, 'agenda:advanced');
+      client.emit('meeting:nextAgendaItem', { currentAgendaItemId: null }, () => {});
+      expect(chairIn(await agendaAdvanced)).toMatchObject({ isPremium: true });
+
+      const speakerAdvanced = waitForEvent<Delta>(client, 'speaker:advanced');
+      client.emit('queue:next', { currentSpeakerEntryId: meeting.current.speaker?.id ?? null }, () => {});
+      expect(chairIn(await speakerAdvanced)).toMatchObject({ isPremium: true });
+
+      // Past the last item, the meeting is concluded, and a new item resumes it.
+      const concluded = waitForEvent<Delta>(client, 'agenda:advanced');
+      client.emit('meeting:nextAgendaItem', { currentAgendaItemId: meeting.current.agendaItemId! }, () => {});
+      await concluded;
+      const added = waitForEvent<Delta>(client, 'agenda:added');
+      client.emit('agenda:add', { name: 'Item 2', presenters: [] });
+      expect(chairIn(await added)).toMatchObject({ isPremium: true });
+    });
+
     it('broadcastPremiumChange re-emits state to rooms where the affected user is present', async () => {
       // Simulates an admin adding a username to the premium list: only
       // meetings whose users map contains that username should receive a

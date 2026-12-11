@@ -320,6 +320,7 @@ function emitLogDirty(
 function emitSpeakerChange(
   io: Server<ClientToServerEvents, ServerToClientEvents>,
   meetingManager: MeetingManager,
+  appSettings: AppSettingsManager,
   meeting: MeetingState,
   actorId: UserKey,
   trigger: 'speaker_advanced' | 'speaker_advance_undone',
@@ -332,7 +333,7 @@ function emitSpeakerChange(
     // The actor's User record may have just been refreshed by `ensureUser`,
     // so carry it on the delta so the client cache picks up the latest
     // profile.
-    users: { [actorId]: meeting.users[actorId] },
+    users: usersRecordFor([meeting.users[actorId]], appSettings),
   });
   // Mirror the historical full-state broadcast behaviour: clear
   // `lastAdvancementBy` after the emit so it only ever rides on the
@@ -582,7 +583,8 @@ function emitToPollRequestAudience<E extends 'poll:requested' | 'poll:requestRem
  *
  * Each User is run through `stampPremium` so deltas carry the premium
  * flag on the same broadcast boundary as full-state emits, and reduced to
- * their profile, since callers pass the acting session user.
+ * their profile, since callers pass the acting session user. Every delta's
+ * `users` must come from here, as clients replace their records with these.
  */
 function usersRecordFor(users: User[], appSettings: AppSettingsManager): Record<UserKey, User> {
   const out: Record<UserKey, User> = {};
@@ -1072,8 +1074,8 @@ export function registerSocketHandlers(
       // The chair's User record always rides along on auto-activation so
       // any profile changes propagate to client caches. Plain presenter records cover the
       // standard "added an item with new presenters" case.
-      const usersForDelta: Record<UserKey, User> = usersRecordFor(presenters, appSettings);
-      if (autoActivated && chairId) usersForDelta[chairId] = meetingAfter.users[chairId];
+      const resumedBy = autoActivated && chairId ? [meetingAfter.users[chairId]] : [];
+      const usersForDelta = usersRecordFor([...presenters, ...resumedBy], appSettings);
 
       accept();
       emitDelta(io, meetingManager, meetingId, 'agenda:added', {
@@ -1790,7 +1792,7 @@ export function registerSocketHandlers(
         meetingManager.recordSpeakerAdvance(meetingId, { before, entry: nextEntry, logEntryId: topicLogId });
       }
 
-      emitSpeakerChange(io, meetingManager, meeting, actorId, 'speaker_advanced');
+      emitSpeakerChange(io, meetingManager, appSettings, meeting, actorId, 'speaker_advanced');
       emitLogDirty(io, meetingId, topicLogId);
       respond({ ok: true, ...(undoable ? { turnId: newSpeaker?.id ?? null } : {}) });
     });
@@ -1814,7 +1816,7 @@ export function registerSocketHandlers(
         return;
       }
 
-      emitSpeakerChange(io, meetingManager, meeting, ensureUser(meeting, user), 'speaker_advance_undone');
+      emitSpeakerChange(io, meetingManager, appSettings, meeting, ensureUser(meeting, user), 'speaker_advance_undone');
       if (result.logEntryId !== null) {
         meetingManager.removeLogEntry(meeting.id, result.logEntryId);
         io.to(meeting.id).emit('log:reset');
@@ -2209,7 +2211,7 @@ export function registerSocketHandlers(
         lastAdvancementBy: chairId,
         // Carry the chair's current User record, which `ensureUser` may
         // have just refreshed, so that client caches pick it up.
-        users: { [chairId]: meeting.users[chairId] },
+        users: usersRecordFor([meeting.users[chairId]], appSettings),
       });
       delete meeting.operational.lastAdvancementBy;
       emitLogDirty(io, meetingId, latestLogId);
