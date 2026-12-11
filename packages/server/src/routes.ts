@@ -205,10 +205,10 @@ export function createMeetingRoutes(
     // `emitFullState` also serves broadcasts that aren't interactions, so it
     // doesn't record activity itself the way `emitDelta` does.
     meetingManager.recordActivity(meetingId);
+    emitLogAppended(io, meetingManager, meetingId, logged);
     // A single full-state emit is cheaper than an `agenda:added` delta for
     // each entry.
     emitFullState(io, meetingManager, meetingId, appSettings);
-    emitLogAppended(io, meetingManager, meetingId, logged);
     if (resumedWith) {
       meetingManager.syncOne(meetingId).catch((err) => {
         logError('meeting_sync_failed', { meetingId, trigger: 'import_resumed_meeting', error: serialiseError(err) });

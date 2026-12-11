@@ -460,6 +460,10 @@ describe('Socket.IO integration', () => {
       expect(afterId).toBe(received.at(-1)?.id ?? null);
       received.push(...entries);
     });
+    // The log comes first, so that a topic that has just ended, or an undone
+    // turn, never goes missing from the Log tab until it catches up.
+    const order: string[] = [];
+    observer.onAny((event: string) => order.push(event));
     const advanceAgenda = () =>
       client.emitWithAck('meeting:nextAgendaItem', { currentAgendaItemId: meeting.current.agendaItemId ?? null });
     const turn = () => ({ currentSpeakerEntryId: meeting.current.speaker?.id ?? null });
@@ -476,9 +480,19 @@ describe('Socket.IO integration', () => {
     await client.emitWithAck('agenda:add', { name: 'One more thing', presenters: [] });
 
     const log = ctx.meetingManager.getLog(meeting.id);
-    await vi.waitFor(() => expect(received).toHaveLength(log.length));
+    await vi.waitFor(() => expect(order.at(-1)).toBe('agenda:added'));
     expect(received).toEqual(JSON.parse(JSON.stringify(log)));
     expect(new Set(received.map((e) => e.type)).size).toBe(6);
+    expect(order).toEqual([
+      ...['log:appended', 'agenda:advanced'],
+      ...['log:appended', 'speaker:advanced'],
+      ...['log:appended', 'speaker:advanced'],
+      'poll:started',
+      ...['log:appended', 'poll:stopped'],
+      ...['log:appended', 'agenda:advanced'],
+      ...['log:appended', 'agenda:advanced'],
+      ...['log:appended', 'agenda:added'],
+    ]);
   });
 
   describe('opening a meeting whose log isn’t in memory', () => {

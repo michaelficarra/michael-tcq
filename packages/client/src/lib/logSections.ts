@@ -169,13 +169,14 @@ export function buildLogSections(log: readonly LogEntry[]): LogSections {
  * and the current topic group (`current.topicSpeakers`) added to it. The
  * other sections are the same objects, so they needn't be rendered again.
  *
- * The meeting state arrives before the log entries that record the same
- * change, since the log is fetched separately once the server says it has
- * grown. Until the log catches up with an agenda advance, its last item is
- * the previous one, open or finished, and the current topic group (the new
- * item's opening turn) must not appear under it. An open item is recognised
- * as the current one by its id; entries logged before ids were recorded
- * have none, and are taken to be current.
+ * The server sends what a change adds to the log just before the meeting
+ * state that the change leads to. In between, the current topic group may
+ * already have been logged, and isn't added again. When the log has had to be
+ * fetched instead, it can also be behind the state: its last item is then the
+ * previous one, open or finished, and the current topic group (the new item's
+ * opening turn) must not appear under it. An open item is recognised as the
+ * current one by its id; entries logged before ids were recorded have none,
+ * and are taken to be current.
  */
 export function withCurrentItem(
   sections: readonly LogSection[],
@@ -188,7 +189,8 @@ export function withCurrentItem(
 
   const events = [...last.events];
   const speakers = current.topicSpeakers;
-  if (speakers.length > 0) {
+  const isLogged = events.some(({ kind, startTime }) => kind === 'topic' && startTime === speakers[0]?.startTime);
+  if (speakers.length > 0 && !isLogged) {
     events.push({ kind: 'topic', key: 'ongoing', startTime: speakers[0].startTime, speakers, ongoing: true });
   }
   return [...sections.slice(0, -1), { ...last, events: sortEvents(events), live: true }];

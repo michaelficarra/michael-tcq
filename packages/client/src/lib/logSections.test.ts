@@ -235,6 +235,15 @@ describe('withCurrentItem', () => {
     expect(sections[0].live).toBe(false);
   });
 
+  it('shows a topic once when it has been logged but the state has yet to move on from it', () => {
+    const { sections } = buildLogSections(log(started(0, 'One', 'item-1'), topic(2, 'Just ended')));
+    const withOngoing = (minutes: number, name: string) =>
+      eventNames(withCurrentItem(sections, { agendaItemId: 'item-1', topicSpeakers: [speaker(minutes, name)] })[0]);
+
+    expect(withOngoing(2, 'Just ended')).toEqual(['Just ended']);
+    expect(withOngoing(5, 'Next topic')).toEqual(['Just ended', 'Next topic']);
+  });
+
   it('marks only the open last item live, and only while the meeting is running', () => {
     const entries = log(started(0, 'One'), finished(10, 'One', 10), started(10, 'Two'));
 

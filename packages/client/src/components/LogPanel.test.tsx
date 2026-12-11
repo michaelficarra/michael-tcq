@@ -726,11 +726,10 @@ describe('LogPanel undone advancements', () => {
   const log: LogFixture[] = [
     started(at(0), 'One', 'item-a'),
     discussed([turn(0, 'First topic', 300_000)]),
-    discussed([turn(5, 'Called by mistake', 3_000)]),
-    { type: 'next-speaker-undone', timestamp: at(5), chairId: 'github:alice' },
+    discussed([turn(5, 'Called by mistake', 60_000)]),
+    { type: 'next-speaker-undone', timestamp: at(6), chairId: 'github:alice' },
   ];
-  const meeting = () =>
-    makeMeeting({ current: { agendaItemId: 'item-a', topicSpeakers: [{ ...turn(5, 'First topic') }] } });
+  const meeting = () => makeMeeting({ current: { agendaItemId: 'item-a', topicSpeakers: [turn(6, 'First topic')] } });
 
   it('keeps the turn cut short, and says who undid it before the turn that carries on', () => {
     renderLog(meeting(), log);
@@ -740,7 +739,7 @@ describe('LogPanel undone advancements', () => {
       .map((item) => item.textContent);
     expect(events).toHaveLength(4);
     expect(events[0]).toMatch(/First topic.*5m/);
-    expect(events[1]).toMatch(/Called by mistake.*3s/);
+    expect(events[1]).toMatch(/Called by mistake.*1m/);
     expect(events[2]).toMatch(/Next Speaker undone by.*Alice/);
     expect(events[3]).toMatch(/First topic/);
   });
@@ -752,8 +751,8 @@ describe('LogPanel undone advancements', () => {
     const markdown = vi.mocked(downloadFile).mock.calls.at(-1)![0] as string;
     expect(markdown.split('\n').filter((line) => /topic|mistake|undone/.test(line))).toEqual([
       '- **New Topic:** First topic (5 min) — @bob',
-      '- **New Topic:** Called by mistake (3 sec) — @bob',
-      'Next Speaker undone — @alice (2026-01-01 10:05:00 UTC)',
+      '- **New Topic:** Called by mistake (1 min) — @bob',
+      'Next Speaker undone — @alice (2026-01-01 10:06:00 UTC)',
       '- **New Topic:** First topic (ongoing) — @bob',
     ]);
   });
