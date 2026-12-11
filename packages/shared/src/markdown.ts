@@ -415,10 +415,11 @@ function htmlChildren(node: DefaultTreeAdapterTypes.Node): DefaultTreeAdapterTyp
 
 /**
  * Validate one raw HTML fragment (i.e. one mdast `html` node's `value`)
- * against the supplied tag / attribute allowlists. mdast emits each tag
- * as its own `html` node, so the value is typically a single open /
- * close / void tag. `parse5` parses it as an HTML fragment so we can
- * inspect tag and attributes uniformly.
+ * against the supplied tag / attribute allowlists. In inline contexts, mdast
+ * emits each tag as its own `html` node, so the value is a single open /
+ * close / void tag. In block contexts, the value can be a whole block, with
+ * elements nested in it. `parse5` parses it as an HTML fragment so we can
+ * inspect tags and attributes uniformly.
  *
  * Pass `ALLOWED_HTML_TAGS` + `ALLOWED_HTML_ATTRS_BY_TAG` for inline
  * contexts (existing behaviour) or the block-level supersets to validate
@@ -430,27 +431,33 @@ function checkHtml(
   allowedAttrsByTag: Record<string, readonly string[]>,
 ): HtmlCheck {
   const fragment = parseFragment(value, { scriptingEnabled: false });
-  // Checked before the conversion to hast, which recurses.
+  // Checked before the conversion to hast and the walk below, which recurse.
   if (isTooDeep<DefaultTreeAdapterTypes.Node>(fragment, htmlChildren)) throw new CostError(TOO_DEEP_REASON);
-  // Each top-level node is the parsed element / text. Comments, doctypes,
-  // scripts in the input show up as their respective hast types and are
-  // rejected below.
   const tree = fromParse5(fragment) as HastRoot;
-  for (const node of tree.children as HastRootContent[]) {
-    if (node.type === 'text') continue; // adjacent text in the html span — fine
+  return checkHtmlNodes(tree.children, allowedTags, allowedAttrsByTag);
+}
+
+/** Check each of `nodes`, and everything within it, for `checkHtml`. */
+function checkHtmlNodes(
+  nodes: readonly HastRootContent[],
+  allowedTags: readonly string[],
+  allowedAttrsByTag: Record<string, readonly string[]>,
+): HtmlCheck {
+  for (const node of nodes) {
+    if (node.type === 'text') continue;
+    // Comments and doctypes.
     if (node.type !== 'element') {
       return { ok: false, reason: `${node.type} content is not allowed` };
     }
-    const el = node as Element;
-    const tag = el.tagName.toLowerCase();
+    const tag = node.tagName.toLowerCase();
     if (!allowedTags.includes(tag)) {
       return { ok: false, reason: `<${tag}> is not allowed` };
     }
     const allowedAttrs = allowedAttrsByTag[tag] ?? [];
-    for (const [attr, raw] of Object.entries(el.properties ?? {})) {
+    for (const [attr, raw] of Object.entries(node.properties ?? {})) {
       // hast normalises property names (e.g. `className`); we only allow
       // the literal HTML attribute names listed for the tag.
-      if (!(allowedAttrs as readonly string[]).includes(attr)) {
+      if (!allowedAttrs.includes(attr)) {
         return { ok: false, reason: `<${tag} ${attr}> is not allowed` };
       }
       if (tag === 'a' && attr === 'href') {
@@ -459,17 +466,8 @@ function checkHtml(
         }
       }
     }
-    // Recurse into element children — `<a><b>x</b></a>` is allowed if
-    // every nested element is also on the allowlist.
-    for (const child of el.children as ElementContent[]) {
-      if (child.type === 'element') {
-        const childCheck = checkHtml(`<${child.tagName}></${child.tagName}>`, allowedTags, allowedAttrsByTag);
-        // The recursion is shallow on purpose: we re-check the tag/attr
-        // shape. To validate attrs on the actual child, we walk through
-        // the element directly rather than by parsing it again.
-        if (!childCheck.ok) return childCheck;
-      }
-    }
+    const childCheck = checkHtmlNodes(node.children, allowedTags, allowedAttrsByTag);
+    if (!childCheck.ok) return childCheck;
   }
   return { ok: true };
 }

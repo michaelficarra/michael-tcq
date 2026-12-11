@@ -432,6 +432,16 @@ describe('validateBlockMarkdown', () => {
       ['onclick handler', '<a href="https://x.example" onclick="x">x</a>', /onclick/i],
       ['style attribute', '<p style="color: red">x</p>', /style/],
       ['class attribute', '<h1 class="big">x</h1>', /class/i],
+      // Markdown takes a whole block of HTML as 1 piece, nested elements and all.
+      ['onclick handler on a nested element', '<p><b onclick="x">x</b></p>', /onclick/i],
+      [
+        'onclick handler on a deeply nested element',
+        '<details><summary><b><i onclick="x">x</i></b></summary></details>',
+        /onclick/i,
+      ],
+      ['nested disallowed element', '<p><b><button>x</button></b></p>', /<button>/],
+      ['javascript: in a nested link', '<p><a href="javascript:alert(1)">x</a></p>', /<a href> must use/],
+      ['nested comment', '<p>x<!-- hidden --></p>', /comment/],
     ];
     it.each(cases)('%s', (_label, input, expected) => {
       const r = validateBlockMarkdown(input);
