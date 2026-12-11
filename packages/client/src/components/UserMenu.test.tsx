@@ -90,6 +90,17 @@ describe('UserMenu (logout hamburger dropdown)', () => {
     expect(button).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('is worked by key, from its first item', () => {
+    renderWithPrefs(<UserMenu />);
+    const button = screen.getByRole('button', { name: 'Open menu' });
+    fireEvent.click(button);
+    expect(screen.getByRole('menuitem', { name: 'Preferences' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(screen.getByRole('menuitem', { name: 'Report an issue' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(button).toHaveFocus();
+  });
+
   // Esc and outside-click dismissal now come from the native `popover="auto"`
   // element, which jsdom doesn't implement — that coverage lives in the
   // Playwright e2e suite (auth-and-home.spec.ts) where a real browser drives

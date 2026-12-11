@@ -1,9 +1,7 @@
 /**
  * Places an open dropdown menu beside the button that opened it, inside the
- * window (see `menuPosition`). Used with {@link usePopover} by the
- * saved-topics menu, the queue entries' ⋯ menus, the chair dock's menu (Queue,
- * or Chair actions on a phone), the bottom tab bar's More, `DropdownMenu`,
- * and the home page's New meeting popover.
+ * window (see `menuPosition`). Used with {@link usePopover} by every menu
+ * (through `useMenuButton`) and the home page's New meeting popover.
  *
  * The menu's size is only known once it is laid out, and a closed popover
  * isn't, so this shows the popover itself (usePopover's own later
@@ -19,7 +17,7 @@ interface MenuPlacementOptions {
   /**
    * Place the menu again whenever anything scrolls or the window resizes,
    * so it stays beside its button. For a popover holding a text field,
-   * which can't close on scroll as `DropdownMenu` does: on a phone,
+   * which can't close on scroll as a menu does: on a phone,
    * focusing the field opens the keyboard, which can scroll or resize the
    * window.
    */

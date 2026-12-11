@@ -302,6 +302,18 @@ describe('SpeakerControls — saved topics dropdown', () => {
     expect(screen.getByRole('menuitem', { name: /Edit saved topics/ })).toBeInTheDocument();
   });
 
+  it('is worked by key, from its first topic', async () => {
+    stubMe();
+    await renderControlsWithAuth(makeMeeting());
+    const trigger = screen.getByRole('button', { name: 'Saved topics' });
+    fireEvent.click(trigger);
+    expect(screen.getByRole('menuitem', { name: 'EOM 👍 I support this.' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(screen.getByRole('menuitem', { name: /Edit saved topics/ })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(trigger).toHaveFocus();
+  });
+
   it('shows an EOM saved topic as a pill followed by the text without its marker', async () => {
     stubMe();
     await renderControlsWithAuth(makeMeeting());

@@ -33,15 +33,14 @@
  * `useInteractionLock`).
  */
 
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { isAgendaItem, meetingNotRunningReason, type AgendaItem, type MeetingState } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useCopyConfirmation } from '../hooks/useCopyConfirmation.js';
 import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
-import { useMenuPlacement } from '../hooks/useMenuPlacement.js';
-import { usePopover } from '../hooks/usePopover.js';
+import { useMenuButton } from '../hooks/useMenuButton.js';
 import { useStepsToFit } from '../hooks/useStepsToFit.js';
 import { nextSpeakerOutcome } from '../lib/nextSpeakerOutcome.js';
 import { NEXT_SPEAKER_SHORTCUT_KEY } from '../lib/shortcutKeys.js';
@@ -332,7 +331,7 @@ interface DockMenuProps {
 
 /**
  * The dock's menu, holding Close / Open Queue, Copy Queue, and Restore Queue,
- * after any `leadingItems`. Placed by `useMenuPlacement` like the other
+ * after any `leadingItems`. Placed by `useMenuButton` like the other
  * menus, lined up with its button's right edge; from the bottom of the screen
  * that puts it above the button. Items that can't be used right now stay
  * listed, disabled, with the reason as their tooltip.
@@ -340,10 +339,7 @@ interface DockMenuProps {
 function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, onOpenRestore }: DockMenuProps) {
   const { meeting } = useMeetingState();
   const socket = useSocket();
-  const [open, setOpen] = useState(false);
-  const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const { popoverRef, popoverElementRef, triggerProps, consumeTriggerClick } = usePopover(open, () => setOpen(false));
-  useMenuPlacement(open, popoverElementRef, buttonRef, 'end');
+  const { open, close, buttonRef, buttonProps, menuProps } = useMenuButton('end');
   // Owned here rather than by the Copy Queue item, which unmounts with the
   // menu the moment it is chosen; the confirmation shows above the button.
   const { copy, confirmation } = useCopyConfirmation();
@@ -357,22 +353,6 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
   const closed = meeting.queue.closed;
   const empty = meeting.queue.orderedIds.length === 0;
 
-  function toggleMenu() {
-    // If this click is the tail of the gesture that just light-dismissed the
-    // open menu, leave it closed rather than reopen it.
-    if (consumeTriggerClick()) {
-      setOpen(false);
-      return;
-    }
-    setOpen(!open);
-  }
-
-  /** Close the menu, returning focus to its button, which the item would otherwise take with it. */
-  function closeMenu() {
-    buttonRef.current?.focus();
-    setOpen(false);
-  }
-
   // Whether the queue's being closed is worth saying (see queueMenuLabel).
   const showClosed = closed && !notRunningReason;
   const colours = showClosed ? SECONDARY_CLOSED : SECONDARY_NEUTRAL;
@@ -382,12 +362,7 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
     <>
       {variant === 'chair' ? (
         <button
-          ref={buttonRef}
-          type="button"
-          onClick={toggleMenu}
-          {...triggerProps}
-          aria-haspopup="menu"
-          aria-expanded={open}
+          {...buttonProps}
           // The state is in the name as well as in the colour and the word.
           aria-label={showClosed ? 'Chair actions, queue closed' : 'Chair actions'}
           className={`${SECONDARY_CHROME} ${compact ? COMPACT_HEIGHT : 'h-8.5'} shrink-0 justify-center ${
@@ -398,28 +373,17 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
           <EllipsisHorizontalIcon className="h-5 w-5" />
         </button>
       ) : (
-        <button
-          ref={buttonRef}
-          type="button"
-          onClick={toggleMenu}
-          {...triggerProps}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          className={`${SECONDARY_BUTTON} ${colours}`}
-        >
+        <button {...buttonProps} className={`${SECONDARY_BUTTON} ${colours}`}>
           {queueMenuLabel(meeting)}
           {/* Points up: the menu opens above the dock. */}
           <ChevronDownIcon className="h-4 w-4 rotate-180" />
         </button>
       )}
       {open && (
-        // Native popover: top layer plus platform light dismiss and Esc.
         // Rendered in place, right after its button, so Tab flows into the
         // items and the panel's interaction lock still covers them.
         <div
-          ref={popoverRef}
-          popover="auto"
-          role="menu"
+          {...menuProps}
           aria-label={menuName}
           className="tcq-popover fixed min-w-44 rounded border border-stone-200 bg-white py-1 shadow-lg
                      dark:border-stone-700 dark:bg-stone-800"
@@ -429,7 +393,7 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
               key={item.label}
               disabledReason={item.disabledReason}
               onClick={() => {
-                closeMenu();
+                close();
                 item.onClick();
               }}
             >
@@ -442,7 +406,7 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
           <DockMenuItem
             disabledReason={notRunningReason}
             onClick={() => {
-              closeMenu();
+              close();
               socket?.emit('queue:setClosed', { closed: !closed });
             }}
           >
@@ -452,7 +416,7 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
             disabledReason={empty ? 'The queue is empty' : undefined}
             onClick={() => {
               copy(getQueueText(), buttonRef.current);
-              closeMenu();
+              close();
             }}
           >
             Copy Queue
@@ -462,7 +426,7 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
             onClick={() => {
               // The restore panel takes focus itself, so don't hand it back
               // to the menu button.
-              setOpen(false);
+              close({ returnFocus: false });
               onOpenRestore();
             }}
           >

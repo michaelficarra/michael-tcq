@@ -6,16 +6,13 @@
  * the type change as an explicit choice of named types rather than a click
  * on the type label that cycles through them.
  *
- * The menu is a native `popover="auto"` (see `usePopover`), placed beside
- * its button by `useMenuPlacement`, like the saved-topics menu.
+ * A menu button like the app's others (see `useMenuButton`).
  */
 
-import { useRef, useState } from 'react';
 import { QUEUE_ENTRY_LABELS, type QueueEntryType } from '@tcq/shared';
 import { EntryTypeIcon } from './entryTypes.js';
 import { EllipsisHorizontalIcon } from './icons.js';
-import { useMenuPlacement } from '../hooks/useMenuPlacement.js';
-import { usePopover } from '../hooks/usePopover.js';
+import { useMenuButton } from '../hooks/useMenuButton.js';
 
 interface QueueEntryMenuProps {
   /** The entry's topic as plain text, for the button's and menu's labels. */
@@ -50,40 +47,15 @@ export function QueueEntryMenu({
   onDelete,
   onChangeType,
 }: QueueEntryMenuProps) {
-  const [open, setOpen] = useState(false);
-  const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const { popoverRef, popoverElementRef, triggerProps, consumeTriggerClick } = usePopover(open, () => setOpen(false));
-  useMenuPlacement(open, popoverElementRef, buttonRef, 'end');
+  const { open, close, buttonProps, menuProps } = useMenuButton('end');
   const label = `Actions for: ${topic}`;
   const canChangeType = types.length > 1;
-
-  function toggleMenu() {
-    // If this click is the tail of the gesture that just light-dismissed the
-    // open menu, leave it closed rather than reopen it.
-    if (consumeTriggerClick()) {
-      setOpen(false);
-      return;
-    }
-    setOpen(!open);
-  }
-
-  /** Close the menu, returning focus to its button, and then act. */
-  function choose(action: () => void) {
-    buttonRef.current?.focus();
-    setOpen(false);
-    action();
-  }
 
   return (
     <>
       <button
-        ref={buttonRef}
-        type="button"
-        onClick={toggleMenu}
-        {...triggerProps}
+        {...buttonProps}
         aria-label={label}
-        aria-haspopup="menu"
-        aria-expanded={open}
         className="shrink-0 rounded p-1 text-stone-500 dark:text-stone-400 transition-colors cursor-pointer
                    hover:bg-stone-200/70 hover:text-stone-800 dark:hover:bg-stone-700 dark:hover:text-stone-100"
       >
@@ -91,22 +63,20 @@ export function QueueEntryMenu({
       </button>
       {open && (
         <div
-          ref={popoverRef}
-          popover="auto"
-          role="menu"
+          {...menuProps}
           aria-label={label}
           className="tcq-popover fixed min-w-48 rounded border border-stone-200 dark:border-stone-700
                      bg-white dark:bg-stone-800 py-1 text-stone-700 dark:text-stone-200 shadow-lg"
         >
           {canEdit && (
-            // Edit focuses the editor that replaces the row, so it doesn't
-            // go through `choose`, whose focus would be lost with the row.
+            // Edit focuses the editor that replaces the row, and the button
+            // with it.
             <button
               type="button"
               role="menuitem"
               className={ITEM_CLASSES}
               onClick={() => {
-                setOpen(false);
+                close({ returnFocus: false });
                 onEdit();
               }}
             >
@@ -134,7 +104,10 @@ export function QueueEntryMenu({
                     aria-disabled={current}
                     title={current ? `The entry is already a ${QUEUE_ENTRY_LABELS[option]}` : undefined}
                     className={`${ITEM_CLASSES} ${current ? 'font-semibold' : ''}`}
-                    onClick={() => choose(() => onChangeType(option))}
+                    onClick={() => {
+                      close();
+                      onChangeType(option);
+                    }}
                   >
                     <EntryTypeIcon type={option} />
                     {QUEUE_ENTRY_LABELS[option]}
@@ -153,7 +126,7 @@ export function QueueEntryMenu({
                 role="menuitem"
                 className={`${ITEM_CLASSES} text-red-700 dark:text-red-400`}
                 onClick={() => {
-                  setOpen(false);
+                  close({ returnFocus: false });
                   onDelete();
                 }}
               >

@@ -977,6 +977,24 @@ describe('QueuePanel', () => {
     expect(types.map((i) => (i as HTMLButtonElement).disabled)).toEqual([false, false, false, true]);
   });
 
+  it('works an entry’s menu by key, from its first action, passing over its own type', () => {
+    const meeting = makeMeeting({
+      users: { 'github:alice': chairUser },
+      chairIds: ['github:alice'],
+      current: RUNNING_CURRENT,
+      queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'My entry', userId: 'github:alice' } }, ['q1']),
+    });
+    renderQueue(meeting, chairUser);
+    openEntryMenu('My entry');
+    expect(screen.getByRole('menuitem', { name: 'Edit' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
+    expect(screen.getByRole('menuitemradio', { name: 'Reply' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Actions for: My entry' })).toHaveFocus();
+  });
+
   it('offers a chair every type wherever the entry is, as the entry moves to fit its new type', () => {
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser, 'github:bob': otherUser },

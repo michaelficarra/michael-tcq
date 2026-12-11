@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { act, render, screen, fireEvent, within } from '@testing-library/react';
+import { act, cleanup, render, screen, fireEvent, within } from '@testing-library/react';
 import type { CurrentSpeaker, MeetingState, QueueEntry, User } from '@tcq/shared';
 import { asUserKey } from '@tcq/shared';
 import { ChairDock } from './ChairDock.js';
@@ -142,6 +142,27 @@ describe('ChairDock — shortened to fit', () => {
     expect(itemNames(menu)).toEqual(['Create Poll', 'Close Queue', 'Copy Queue', 'Restore Queue']);
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Create Poll' }));
     expect(onCreatePoll).toHaveBeenCalledTimes(1);
+  });
+
+  it('works either menu by key, from its first item that can be used', () => {
+    renderDock(meetingWith(), { compact: false });
+    const queueButton = screen.getByRole('button', { name: 'Queue: open' });
+    fireEvent.click(queueButton);
+    expect(screen.getByRole('menuitem', { name: 'Close Queue' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(screen.getByRole('menuitem', { name: 'Restore Queue' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(queueButton).toHaveFocus();
+    cleanup();
+
+    fit.steps = 1;
+    renderDock(meetingWith(), { compact: false });
+    openChairActions();
+    expect(screen.getByRole('menuitem', { name: 'Create Poll' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(screen.getByRole('menuitem', { name: 'Close Queue' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(chairActions()).toHaveFocus();
   });
 
   it('still says when the queue is closed', () => {

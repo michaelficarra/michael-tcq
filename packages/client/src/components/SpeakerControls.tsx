@@ -46,7 +46,6 @@
  * there is no topic to reply to.
  */
 
-import { useRef, useState } from 'react';
 import type { QueueEntryType, MeetingState } from '@tcq/shared';
 import { QUEUE_ENTRY_EMOJI, QUEUE_ENTRY_LABELS, queueBlockReason, splitEomMarker } from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
@@ -56,8 +55,7 @@ import { ChartBarIcon, ChevronDownIcon, LockClosedIcon, StarIcon } from './icons
 import { KeyHint } from './KeyHint.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
-import { useMenuPlacement } from '../hooks/useMenuPlacement.js';
-import { usePopover } from '../hooks/usePopover.js';
+import { useMenuButton } from '../hooks/useMenuButton.js';
 import { useSavedTopics, type SavedTopic } from '../hooks/useSavedTopics.js';
 import { useStepsToFit } from '../hooks/useStepsToFit.js';
 import { QUEUE_ENTRY_SHORTCUT_KEYS } from '../lib/shortcutKeys.js';
@@ -394,44 +392,25 @@ interface SavedTopicButtonProps {
 function SavedTopicButton({ onSelect, typeBlock, iconOnly, compact }: SavedTopicButtonProps) {
   const { topics } = useSavedTopics();
   const { openPreferences } = usePreferences();
-  const [open, setOpen] = useState(false);
-  const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const { popoverRef, popoverElementRef, triggerProps, consumeTriggerClick } = usePopover(open, () => setOpen(false));
-  useMenuPlacement(open, popoverElementRef, buttonRef, 'start');
-
-  function toggleMenu() {
-    // If this click is the tail of the gesture that just light-dismissed the
-    // open menu, leave it closed rather than reopen it.
-    if (consumeTriggerClick()) {
-      setOpen(false);
-      return;
-    }
-    setOpen(!open);
-  }
+  const { open, close, buttonProps, menuProps } = useMenuButton('start');
 
   function handleSelect(topic: SavedTopic) {
-    setOpen(false);
+    close({ returnFocus: false });
     onSelect(topic.text, topic.type);
   }
 
   function handleEdit() {
     // On closing, the modal returns focus to whatever had it when it opened.
     // This item closes with the menu, so focus the menu's button instead.
-    buttonRef.current?.focus();
-    setOpen(false);
+    close();
     openPreferences('saved-topics');
   }
 
   return (
     <>
       <button
-        ref={buttonRef}
-        type="button"
-        onClick={toggleMenu}
-        {...triggerProps}
+        {...buttonProps}
         aria-label="Saved topics"
-        aria-haspopup="menu"
-        aria-expanded={open}
         title={iconOnly ? 'Saved topics' : undefined}
         // A meta control rather than an entry type, so its icon is neutral.
         className={`${
@@ -454,12 +433,8 @@ function SavedTopicButton({ onSelect, typeBlock, iconOnly, compact }: SavedTopic
         )}
       </button>
       {open && (
-        // Native popover: top-layer (no portal needed to escape the entry-row
-        // clipping / z-index) plus platform light dismiss and Esc.
         <div
-          ref={popoverRef}
-          popover="auto"
-          role="menu"
+          {...menuProps}
           aria-label="Saved topics"
           className="tcq-popover fixed min-w-48 max-w-64 rounded border border-stone-200 dark:border-stone-700
                      bg-white dark:bg-stone-800 shadow-lg py-1"

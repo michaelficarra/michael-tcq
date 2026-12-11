@@ -19,9 +19,8 @@
  * `usePublishedHeight`), which the toasts read to sit above it.
  */
 
-import { useRef, useState } from 'react';
-import { usePopover } from '../hooks/usePopover.js';
-import { useMenuPlacement } from '../hooks/useMenuPlacement.js';
+import { useRef } from 'react';
+import { useMenuButton } from '../hooks/useMenuButton.js';
 import { usePublishedHeight } from '../hooks/usePublishedHeight.js';
 import { useStowOnScroll } from '../hooks/useStowOnScroll.js';
 import { TAB_LABELS, tabLinkClick, type Tab } from '../lib/meetingTabs.js';
@@ -113,55 +112,23 @@ interface MoreMenuProps {
 
 /** More, and the menu it opens upwards. */
 function MoreMenu({ helpOpen, onHelp, onShare }: MoreMenuProps) {
-  const [open, setOpen] = useState(false);
-  const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const { popoverRef, popoverElementRef, triggerProps, consumeTriggerClick } = usePopover(open, () => setOpen(false));
   // There is no room below the bar, so the menu flips above it.
-  useMenuPlacement(open, popoverElementRef, buttonRef, 'end');
-
-  function toggleMenu() {
-    // If this click is the tail of the gesture that just light-dismissed the
-    // open menu, leave it closed rather than reopen it.
-    if (consumeTriggerClick()) {
-      setOpen(false);
-      return;
-    }
-    setOpen(!open);
-  }
-
-  /** Close the menu, focusing More, which the chosen item would otherwise take with it. */
-  function closeMenu() {
-    buttonRef.current?.focus();
-    setOpen(false);
-  }
+  const { open, close, buttonProps, menuProps } = useMenuButton('end');
 
   return (
     <>
-      <button
-        ref={buttonRef}
-        type="button"
-        onClick={toggleMenu}
-        {...triggerProps}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        data-active={helpOpen || undefined}
-        className={ITEM_CLASSES}
-      >
+      <button {...buttonProps} data-active={helpOpen || undefined} className={ITEM_CLASSES}>
         <EllipsisHorizontalIcon className="h-5 w-5" />
         More
       </button>
       {open && (
-        // Native popover: top layer plus platform light dismiss and Esc.
-        // Rendered right after its button, so Tab flows into the items.
         <div
-          ref={popoverRef}
-          popover="auto"
-          role="menu"
+          {...menuProps}
           aria-label="More"
           className="tcq-popover fixed min-w-44 rounded border border-stone-200 bg-white py-1 shadow-lg
                      dark:border-stone-700 dark:bg-stone-800"
         >
-          <AppMenuItems onHelp={onHelp} onShare={onShare} close={closeMenu} />
+          <AppMenuItems onHelp={onHelp} onShare={onShare} close={close} />
         </div>
       )}
     </>

@@ -84,6 +84,16 @@ describe('BottomTabBar', () => {
     expect(holder()).toBeNull();
   });
 
+  it('works More by key, from its first item', () => {
+    renderBar(<BottomTabBar activeTab="queue" onTabChange={() => {}} onShare={() => {}} />);
+    openMore();
+    expect(screen.getByRole('menuitem', { name: 'Help' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(screen.getByRole('menuitem', { name: 'Share' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'More' })).toHaveFocus();
+  });
+
   it('offers no Share when the page provides none', () => {
     renderBar(<BottomTabBar activeTab="queue" onTabChange={() => {}} />);
     expect(within(openMore()).queryByRole('menuitem', { name: 'Share' })).not.toBeInTheDocument();

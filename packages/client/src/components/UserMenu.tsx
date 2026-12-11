@@ -14,7 +14,7 @@ import { useRef, useState } from 'react';
 import { userDisplayName, userLabel } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
-import { usePopover } from '../hooks/usePopover.js';
+import { useMenuButton } from '../hooks/useMenuButton.js';
 import { UserBadge } from './UserBadge.js';
 import { UserCombobox, type SelectedUser } from './UserCombobox.js';
 
@@ -138,57 +138,22 @@ export function AppMenuItems({ onHelp, onShare, close }: AppMenuItemsProps) {
 /**
  * Renders a hamburger icon button that opens a small dropdown anchored
  * beneath it, holding Share (on the meeting page), Preferences, Report an
- * issue, and Log out. The dropdown is a native `popover="auto"`, so
- * outside-click and Esc dismissal come from the platform; we measure its
- * `top`/`right` in JS since CSS anchor positioning isn't yet in
- * Firefox/Safari.
+ * issue, and Log out.
  */
 function HamburgerMenu({ onShare }: Pick<UserMenuProps, 'onShare'>) {
   // Dev (mock-auth) and production (real OAuth) get different icons: a playful
   // 🍔 emoji for local hacking, a conventional three-line SVG for real users.
   const { mockAuth } = useAuth();
-  const [open, setOpen] = useState(false);
-  const buttonRef = useRef<HTMLButtonElement | null>(null);
-  // Inner icon ref — the button stretches to the full nav height so we anchor
-  // the dropdown to the emoji's bottom rather than the button's to keep the
-  // dropdown close to the visible icon.
+  // The button is as tall as the nav, so the menu is placed beside the icon
+  // in it instead, which keeps the two close.
   const iconRef = useRef<HTMLSpanElement | null>(null);
-  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
-  const { popoverRef, triggerProps, consumeTriggerClick } = usePopover(open, () => setOpen(false));
-
-  function closeMenu() {
-    buttonRef.current?.focus();
-    setOpen(false);
-  }
-
-  function toggleMenu() {
-    // If this click is the tail of the gesture that just light-dismissed the
-    // open menu, leave it closed rather than reopen it.
-    if (consumeTriggerClick()) {
-      setOpen(false);
-      return;
-    }
-    if (open) {
-      setOpen(false);
-      return;
-    }
-    const iconRect = iconRef.current?.getBoundingClientRect();
-    const buttonRect = buttonRef.current?.getBoundingClientRect();
-    if (!iconRect || !buttonRect) return;
-    setPos({ top: iconRect.bottom + 8, right: window.innerWidth - buttonRect.right });
-    setOpen(true);
-  }
+  const { open, close, buttonProps, menuProps } = useMenuButton('end', iconRef);
 
   return (
     <>
       <button
-        ref={buttonRef}
-        type="button"
-        onClick={toggleMenu}
-        {...triggerProps}
+        {...buttonProps}
         aria-label="Open menu"
-        aria-haspopup="menu"
-        aria-expanded={open}
         // Its icon draws the focus ring: the nav clips what overflows it,
         // which would cut off the top and bottom of a ring around the button,
         // the full height of the nav.
@@ -230,20 +195,13 @@ function HamburgerMenu({ onShare }: Pick<UserMenuProps, 'onShare'>) {
           </span>
         )}
       </button>
-      {open && pos && (
-        // Native popover: top-layer (escapes the navbar's `overflow-x-auto`
-        // clipping and `z-index` cap with no portal) plus platform light
-        // dismiss / Esc. Rendered inline so natural tab order flows from the
-        // button into the items — no manual Tab routing needed.
+      {open && (
         <div
-          ref={popoverRef}
-          popover="auto"
-          role="menu"
+          {...menuProps}
           className="tcq-popover fixed min-w-32 rounded border border-stone-200 dark:border-stone-700
                      bg-white dark:bg-stone-800 shadow-lg py-1"
-          style={{ top: pos.top, right: pos.right }}
         >
-          <AppMenuItems onShare={onShare} close={closeMenu} />
+          <AppMenuItems onShare={onShare} close={close} />
         </div>
       )}
     </>
