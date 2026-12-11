@@ -9,6 +9,36 @@ describe('BlockMarkdown', () => {
     expect(container.querySelector('ol')).toHaveAttribute('start', '3');
   });
 
+  it('shortens a bare link to a GitHub issue, as elsewhere', () => {
+    const { container } = render(<BlockMarkdown>{'See https://github.com/tc39/ecma262/pull/3776.'}</BlockMarkdown>);
+    expect(container.querySelector('a')?.textContent).toBe('tc39/ecma262#3776');
+  });
+
+  it('draws each supported block element with its attributes', () => {
+    const { container } = render(
+      <BlockMarkdown>
+        {[
+          '## Day 1',
+          '> Quoted',
+          '- one\n- two',
+          '---',
+          '| Who | When |\n| --- | ---: |\n| Alice | 10:00 |',
+          '<details open><summary>More</summary>Hidden <abbr title="Ecma TC39">TC39</abbr></details>',
+        ].join('\n\n')}
+      </BlockMarkdown>,
+    );
+    const text = (selector: string) => container.querySelector(selector)?.textContent?.trim();
+    expect(text('h2')).toBe('Day 1');
+    expect(text('blockquote')).toBe('Quoted');
+    expect(container.querySelectorAll('ul > li')).toHaveLength(2);
+    expect(container.querySelector('hr')).not.toBeNull();
+    expect(text('thead th')).toBe('Who');
+    expect(container.querySelectorAll('tbody td')[1]).toHaveStyle({ textAlign: 'right' });
+    expect(container.querySelector('details')).toHaveAttribute('open');
+    expect(text('details > summary')).toBe('More');
+    expect(container.querySelector('details abbr')).toHaveAttribute('title', 'Ecma TC39');
+  });
+
   describe('zoned date-times', () => {
     // 2026-05-19T10:00 in Amsterdam, formatted for whoever runs the tests.
     const local = formatLocalDateTime(Date.UTC(2026, 4, 19, 8), { hasSeconds: false });

@@ -6,7 +6,7 @@
  * tables, `<details>`/`<summary>`, and the inline subset that
  * `InlineMarkdown` already supports.
  *
- * The pipeline mirrors `InlineMarkdown` exactly:
+ * The pipeline mirrors `InlineMarkdown`:
  *
  *   1. Pre-pass through `stripUnsupportedBlockMarkdown` so legacy or
  *      partially-corrupted stored content renders rather than throws —
@@ -14,26 +14,20 @@
  *      removed, block structure preserved.
  *   2. Parse the cleaned input into a hast tree (markdown → mdast →
  *      hast, with raw HTML resolved into proper element nodes).
- *   3. Walk the tree and emit React elements directly — no
- *      `dangerouslySetInnerHTML`. Text outside code and links shows
- *      zoned date-times in the viewer's time zone (`<LocalisedText>`).
- *
- * Rendering decisions (heading sizing, blockquote accent, code-block
- * background, table borders) live here as Tailwind classes. The inline
- * tag handling intentionally duplicates `InlineMarkdown`'s small
- * inline-tag table to keep both components self-contained.
+ *   3. Draw the tree as React elements (see `renderMarkdownTree`). How the
+ *      block elements look (heading sizing, blockquote accent, code-block
+ *      background, table borders) is decided here, as Tailwind classes.
  */
 
-import { Fragment, useMemo, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import {
+  ALLOWED_BLOCK_HTML_ATTRS_BY_TAG,
+  ALLOWED_BLOCK_HTML_TAGS,
   parseBlockToHast,
   stripUnsupportedBlockMarkdown,
-  ALLOWED_BLOCK_HTML_TAGS,
-  ALLOWED_BLOCK_HTML_ATTRS_BY_TAG,
-  isAllowedUrl,
 } from '@tcq/shared';
-import type { Element, Root as HastRoot, RootContent as HastRootContent } from 'hast';
-import { LocalisedText } from './LocalisedText.js';
+import type { Root as HastRoot } from 'hast';
+import { renderMarkdownTree, type MarkdownAttributes } from '../lib/markdownTree.js';
 
 interface BlockMarkdownProps {
   /** The markdown text to render. */
@@ -42,168 +36,78 @@ interface BlockMarkdownProps {
   className?: string;
 }
 
-// Match InlineMarkdown's link/code styling so links in prologue text look
-// like links anywhere else in the app.
-const LINK_CLASS =
-  'external-link text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 underline';
-const CODE_CLASS = 'bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 px-1 rounded text-[0.9em]';
-
-// Per-heading Tailwind sizes. Tuned to read as a sectional hierarchy
+// Tailwind classes of the block elements that are drawn as they are, with no
+// attributes. The heading sizes are tuned to read as a sectional hierarchy
 // inside a prologue/epilogue without overpowering surrounding agenda
 // items — `h1` is roughly the size of the agenda item names; deeper
 // levels step down from there.
-const HEADING_CLASSES: Record<string, string> = {
+const PLAIN_BLOCK_CLASSES = {
   h1: 'text-xl font-bold text-stone-900 dark:text-stone-100 mt-3 mb-2 first:mt-0',
   h2: 'text-lg font-bold text-stone-900 dark:text-stone-100 mt-3 mb-2 first:mt-0',
   h3: 'text-base font-semibold text-stone-900 dark:text-stone-100 mt-2 mb-1 first:mt-0',
   h4: 'text-sm font-semibold text-stone-900 dark:text-stone-100 mt-2 mb-1 first:mt-0',
   h5: 'text-sm font-medium text-stone-900 dark:text-stone-100 mt-2 mb-1 first:mt-0',
   h6: 'text-xs font-medium uppercase tracking-wide text-stone-700 dark:text-stone-300 mt-2 mb-1 first:mt-0',
+  p: 'mb-2 last:mb-0',
+  ul: 'list-disc pl-6 mb-2 last:mb-0 space-y-0.5',
+  li: undefined,
+  blockquote:
+    'border-l-4 border-stone-300 dark:border-stone-600 pl-3 italic text-stone-700 dark:text-stone-300 mb-2 last:mb-0',
+  pre: 'bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 rounded p-2 overflow-x-auto text-sm font-mono mb-2 last:mb-0',
+  table: 'table-auto border-collapse my-2 text-sm',
+  thead: undefined,
+  tbody: undefined,
+  tr: undefined,
+  summary: 'cursor-pointer font-medium text-stone-800 dark:text-stone-200',
 };
 
-const PARAGRAPH_CLASS = 'mb-2 last:mb-0';
-const UL_CLASS = 'list-disc pl-6 mb-2 last:mb-0 space-y-0.5';
-const OL_CLASS = 'list-decimal pl-6 mb-2 last:mb-0 space-y-0.5';
-const BLOCKQUOTE_CLASS =
-  'border-l-4 border-stone-300 dark:border-stone-600 pl-3 italic text-stone-700 dark:text-stone-300 mb-2 last:mb-0';
-const PRE_CLASS =
-  'bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 rounded p-2 overflow-x-auto text-sm font-mono mb-2 last:mb-0';
-const HR_CLASS = 'my-3 border-stone-300 dark:border-stone-600';
-const TABLE_CLASS = 'table-auto border-collapse my-2 text-sm';
-const TH_CLASS =
-  'border border-stone-300 dark:border-stone-600 px-2 py-1 font-semibold text-left bg-stone-100 dark:bg-stone-800';
-const TD_CLASS = 'border border-stone-300 dark:border-stone-600 px-2 py-1';
-const DETAILS_CLASS = 'mb-2 last:mb-0';
-const SUMMARY_CLASS = 'cursor-pointer font-medium text-stone-800 dark:text-stone-200';
+const CELL_CLASS = 'border border-stone-300 dark:border-stone-600 px-2 py-1';
 
-// -- hast → React -------------------------------------------------------
-
-// `literal` marks text inside code or a link, which is shown exactly as
-// typed: rewriting a date-time there would change code or a URL.
-function renderChildren(children: ReadonlyArray<HastRootContent>, literal = false): ReactNode[] {
-  return children.map((child, i) => <Fragment key={i}>{renderNode(child, literal)}</Fragment>);
-}
-
-function renderNode(node: HastRootContent, literal: boolean): ReactNode {
-  if (node.type === 'text') return literal ? node.value : <LocalisedText>{node.value}</LocalisedText>;
-  if (node.type !== 'element') return null;
-  const el = node as Element;
-  const tag = el.tagName.toLowerCase();
-
-  if (!(ALLOWED_BLOCK_HTML_TAGS as readonly string[]).includes(tag)) {
-    // Disallowed tag — render its inner text only. Stripping happened
-    // up the pipeline; this is a defensive fallback.
-    return <>{renderChildren(el.children, literal)}</>;
+/** Draw a block element (see `MarkdownRules.renderBlock`). */
+function renderBlock(tag: string, attributes: MarkdownAttributes, contents: ReactNode): ReactNode | undefined {
+  if (Object.hasOwn(PLAIN_BLOCK_CLASSES, tag)) {
+    const Tag = tag as keyof typeof PLAIN_BLOCK_CLASSES;
+    return <Tag className={PLAIN_BLOCK_CLASSES[Tag]}>{contents}</Tag>;
   }
-
-  // Filter properties to the allow-listed set, validating href on `<a>`.
-  const props: Record<string, string | number | boolean> = {};
-  const allowed = ALLOWED_BLOCK_HTML_ATTRS_BY_TAG[tag] ?? [];
-  for (const [attr, raw] of Object.entries(el.properties ?? {})) {
-    if (!(allowed as readonly string[]).includes(attr)) continue;
-    if (tag === 'a' && attr === 'href' && (typeof raw !== 'string' || !isAllowedUrl(raw))) continue;
-    if (typeof raw === 'string' || typeof raw === 'number' || typeof raw === 'boolean') props[attr] = raw;
-  }
-
-  // Block tags ---------------------------------------------------------
   switch (tag) {
-    case 'p':
-      return <p className={PARAGRAPH_CLASS}>{renderChildren(el.children, literal)}</p>;
-    case 'h1':
-    case 'h2':
-    case 'h3':
-    case 'h4':
-    case 'h5':
-    case 'h6': {
-      const Heading = tag as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
-      return <Heading className={HEADING_CLASSES[tag]}>{renderChildren(el.children, literal)}</Heading>;
-    }
-    case 'ul':
-      return <ul className={UL_CLASS}>{renderChildren(el.children, literal)}</ul>;
     case 'ol':
       return (
-        <ol className={OL_CLASS} start={typeof props.start === 'number' ? props.start : undefined}>
-          {renderChildren(el.children, literal)}
+        <ol
+          className="list-decimal pl-6 mb-2 last:mb-0 space-y-0.5"
+          start={typeof attributes.start === 'number' ? attributes.start : undefined}
+        >
+          {contents}
         </ol>
       );
-    case 'li':
-      return <li>{renderChildren(el.children, literal)}</li>;
     case 'hr':
-      return <hr className={HR_CLASS} />;
-    case 'blockquote':
-      return <blockquote className={BLOCKQUOTE_CLASS}>{renderChildren(el.children, literal)}</blockquote>;
-    case 'pre':
-      // remark-rehype wraps fenced code in `<pre><code>`. The inner
-      // `<code>` is rendered via the inline case below, but inside a
-      // <pre> we want the block code styling on the wrapping <pre>.
-      return <pre className={PRE_CLASS}>{renderChildren(el.children, true)}</pre>;
-    case 'table':
-      return <table className={TABLE_CLASS}>{renderChildren(el.children, literal)}</table>;
-    case 'thead':
-      return <thead>{renderChildren(el.children, literal)}</thead>;
-    case 'tbody':
-      return <tbody>{renderChildren(el.children, literal)}</tbody>;
-    case 'tr':
-      return <tr>{renderChildren(el.children, literal)}</tr>;
-    case 'th': {
-      const align = typeof props.align === 'string' ? (props.align as 'left' | 'center' | 'right') : undefined;
-      return (
-        <th className={TH_CLASS} style={align ? { textAlign: align } : undefined}>
-          {renderChildren(el.children, literal)}
-        </th>
-      );
-    }
+      return <hr className="my-3 border-stone-300 dark:border-stone-600" />;
+    case 'th':
     case 'td': {
-      const align = typeof props.align === 'string' ? (props.align as 'left' | 'center' | 'right') : undefined;
+      const Cell = tag;
+      const align = attributes.align as 'left' | 'center' | 'right' | undefined;
       return (
-        <td className={TD_CLASS} style={align ? { textAlign: align } : undefined}>
-          {renderChildren(el.children, literal)}
-        </td>
+        <Cell
+          className={`${CELL_CLASS} ${tag === 'th' ? 'font-semibold text-left bg-stone-100 dark:bg-stone-800' : ''}`}
+          style={align ? { textAlign: align } : undefined}
+        >
+          {contents}
+        </Cell>
       );
     }
     case 'details': {
-      const open = props.open === true || props.open === '' || props.open === 'open';
+      const { open } = attributes;
       return (
-        <details className={DETAILS_CLASS} open={open}>
-          {renderChildren(el.children, literal)}
+        <details className="mb-2 last:mb-0" open={open === true || open === '' || open === 'open'}>
+          {contents}
         </details>
       );
     }
-    case 'summary':
-      return <summary className={SUMMARY_CLASS}>{renderChildren(el.children, literal)}</summary>;
+    default:
+      return undefined;
   }
-
-  // Inline tags --------------------------------------------------------
-  if (tag === 'a') {
-    const href = typeof props.href === 'string' ? props.href : undefined;
-    const title = typeof props.title === 'string' ? props.title : undefined;
-    if (!href) return <>{renderChildren(el.children, literal)}</>;
-    return (
-      <a href={href} title={title} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
-        {renderChildren(el.children, true)}
-      </a>
-    );
-  }
-  if (tag === 'code') {
-    // Inside a <pre>, remark-rehype emits a <code> child. Keep the code
-    // span unstyled there so the parent <pre>'s block styling owns the
-    // look; outside a <pre>, apply the inline chip styling.
-    const insidePre = false; // walked top-down without context; styling chip is fine in both contexts
-    return insidePre ? (
-      <code>{renderChildren(el.children, true)}</code>
-    ) : (
-      <code className={CODE_CLASS}>{renderChildren(el.children, true)}</code>
-    );
-  }
-  if (tag === 'br') return <br />;
-  // Generic allow-listed inline tag — render with the literal tag name.
-  const Tag = tag as 'b' | 'strong' | 'i' | 'em' | 'u' | 's' | 'del' | 'ins' | 'sub' | 'sup' | 'dfn' | 'abbr';
-  const passProps: Record<string, string | boolean> = {};
-  if (typeof props.title === 'string') passProps.title = props.title;
-  return <Tag {...passProps}>{renderChildren(el.children, literal)}</Tag>;
 }
 
-// -- Public component ---------------------------------------------------
+const RULES = { tags: ALLOWED_BLOCK_HTML_TAGS, attributesByTag: ALLOWED_BLOCK_HTML_ATTRS_BY_TAG, renderBlock };
 
 export function BlockMarkdown({ children, className }: BlockMarkdownProps) {
   // Tolerant pre-pass for legacy or partially-corrupted content, same as
@@ -215,5 +119,5 @@ export function BlockMarkdown({ children, className }: BlockMarkdownProps) {
     return safe.length === 0 ? null : parseBlockToHast(safe);
   }, [children]);
   if (!tree) return <div className={className}></div>;
-  return <div className={className}>{renderChildren(tree.children)}</div>;
+  return <div className={className}>{renderMarkdownTree(tree.children, RULES)}</div>;
 }
