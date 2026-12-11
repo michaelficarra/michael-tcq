@@ -122,7 +122,7 @@ describe('googleProvider', () => {
   });
 
   describe('exchangeCode', () => {
-    it('decodes the id_token into a User (sub, name, picture, hd) and returns the access token', async () => {
+    it('decodes the id_token into a User (sub, name, picture, hd), and keeps no access token', async () => {
       const idToken = makeIdToken({
         sub: '110169484474386276334',
         name: 'Ada Lovelace',
@@ -139,7 +139,7 @@ describe('googleProvider', () => {
       );
 
       const profile = await googleProvider.exchangeCode('the-code', 'https://app/auth/google/callback');
-      expect(profile?.accessToken).toBe('user-token');
+      expect(profile?.accessToken).toBeUndefined();
       expect(profile?.user).toEqual({
         provider: 'google',
         accountId: '110169484474386276334',

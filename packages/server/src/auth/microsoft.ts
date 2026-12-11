@@ -136,7 +136,7 @@ export const microsoftProvider: AuthenticationProvider = {
       warning('microsoft_oauth_token_error', { status: res.status });
       return null;
     }
-    const data = (await res.json()) as { access_token?: string; id_token?: string };
+    const data = (await res.json()) as { id_token?: string };
     if (!data.id_token) {
       warning('microsoft_oauth_no_id_token', {});
       return null;
@@ -152,7 +152,7 @@ export const microsoftProvider: AuthenticationProvider = {
       email: claims.email,
       preferredUsername: claims.preferred_username,
     });
-    return { user, accessToken: data.access_token };
+    return { user };
   },
 
   async resolveByHandle(): Promise<User | null> {

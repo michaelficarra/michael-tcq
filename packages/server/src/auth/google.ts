@@ -127,7 +127,7 @@ export const googleProvider: AuthenticationProvider = {
       warning('google_oauth_token_error', { status: res.status });
       return null;
     }
-    const data = (await res.json()) as { access_token?: string; id_token?: string };
+    const data = (await res.json()) as { id_token?: string };
     if (!data.id_token) {
       warning('google_oauth_no_id_token', {});
       return null;
@@ -144,7 +144,7 @@ export const googleProvider: AuthenticationProvider = {
       picture: claims.picture,
       hd: claims.hd,
     });
-    return { user, accessToken: data.access_token };
+    return { user };
   },
 
   async resolveByHandle(): Promise<User | null> {

@@ -186,7 +186,7 @@ describe('orcidProvider', () => {
 
       const profile = await orcidProvider.exchangeCode('the-code', 'https://app/auth/orcid/callback');
       expect(profile).not.toBeNull();
-      expect(profile?.accessToken).toBe('user-token');
+      expect(profile?.accessToken).toBeUndefined();
       expect(profile?.user.provider).toBe('orcid');
       expect(profile?.user.accountId).toBe('0000-0002-1825-0097');
       expect(profile?.user.handle).toBeUndefined();

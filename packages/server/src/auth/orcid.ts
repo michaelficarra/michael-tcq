@@ -103,7 +103,7 @@ export const orcidProvider: AuthenticationProvider = {
       warning('orcid_oauth_token_error', { status: res.status });
       return null;
     }
-    const data = (await res.json()) as { access_token?: string; orcid?: string; name?: string | null };
+    const data = (await res.json()) as { orcid?: string; name?: string | null };
     if (!data.orcid) {
       warning('orcid_oauth_no_id', {});
       return null;
@@ -117,7 +117,7 @@ export const orcidProvider: AuthenticationProvider = {
       email: profile.email,
       organisation: profile.organisation,
     });
-    return { user, accessToken: data.access_token };
+    return { user };
   },
 
   async resolveByAccountId(accountId): Promise<User | null> {

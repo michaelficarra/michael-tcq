@@ -478,7 +478,7 @@ A user is identified provider-neutrally. The `User` type (`@tcq/shared`) carries
 The routes are generic (`packages/server/src/auth.ts`):
 
 1. `GET /auth/:providerId` — Look up the provider and redirect to its authorization URL. The GitHub provider requests the `read:user` scope only; the consent screen therefore mentions only profile data, no org-membership permission. In mock-auth mode (non-production, no provider configured) any `:providerId` just clears the logged-out flag and the mock middleware repopulates a fake user; outside mock-auth mode an unknown/unconfigured `:providerId` 404s.
-2. `GET /auth/:providerId/callback` — Exchange the authorisation code for a profile via the provider, store the user **and any provider access token** in the session, fire a background directory warm, and redirect to the application.
+2. `GET /auth/:providerId/callback` — Exchange the authorisation code for a profile via the provider, store the user **and, for GitHub, the access token** that its directory needs in the session, fire a background directory warm, and redirect to the application.
 3. `GET /auth/logout` — Destroy the session.
 4. `GET /api/auth/providers` — Public list of `{ id, label }` for the login page (one button per enabled provider).
 5. `GET /api/meetings/:id/preview` (`meetingPreview.ts`) — Public `MeetingPreview` of the meeting whose link a signed-out visitor followed, for the login page to name it. It is one of the routes in `publicRoutes.ts`, which come before the `requireAuth` that guards every other meeting route, and builds its response field by field rather than from `MeetingState`, so that a field added to the state stays private unless someone adds it here too.

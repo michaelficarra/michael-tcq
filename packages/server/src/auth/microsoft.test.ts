@@ -143,7 +143,7 @@ describe('microsoftProvider', () => {
   });
 
   describe('exchangeCode', () => {
-    it('decodes the id_token into a User and returns the access token', async () => {
+    it('decodes the id_token into a User, and keeps no access token', async () => {
       const idToken = makeIdToken({
         sub: 'AAAAAAAAAAAAAAAAAAAAAA',
         name: 'Ada Lovelace',
@@ -160,7 +160,7 @@ describe('microsoftProvider', () => {
       );
 
       const profile = await microsoftProvider.exchangeCode('the-code', 'https://app/auth/microsoft/callback');
-      expect(profile?.accessToken).toBe('user-token');
+      expect(profile?.accessToken).toBeUndefined();
       expect(profile?.user).toEqual({
         provider: 'microsoft',
         accountId: 'AAAAAAAAAAAAAAAAAAAAAA',

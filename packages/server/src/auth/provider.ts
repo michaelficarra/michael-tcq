@@ -30,7 +30,11 @@ export const PROVIDER_TIMEOUT_MS = 10_000;
  *  a server-held access token for later calls on the user's behalf. */
 export interface OAuthProfile {
   user: User;
-  /** Server-only credential (e.g. for directory refreshes). Never sent to clients. */
+  /**
+   * Server-only credential (e.g. for directory refreshes). Never sent to
+   * clients. It is stored with the session, so leave it out unless something
+   * will use it after the login: only GitHub's directory does.
+   */
   accessToken?: string;
 }
 
