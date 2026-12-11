@@ -33,7 +33,7 @@ import { QueueEntryRow } from './QueueEntryRow.js';
  * The most queue entries presentation mode shows: enough for the room to
  * see who comes next, few enough that each can be read from the back.
  */
-export const PRESENTED_ENTRY_LIMIT = 5;
+const PRESENTED_ENTRY_LIMIT = 5;
 
 interface PresentedQueueProps {
   /** The whole queue, in order. */

@@ -12,7 +12,7 @@ export const THEMES = ['light', 'dark', 'system', 'inverse-system', 'random', 'i
 
 export type Theme = (typeof THEMES)[number];
 
-export const THEME_STORAGE_KEY = 'tcq-theme-preference';
+const THEME_STORAGE_KEY = 'tcq-theme-preference';
 
 // Kept as a single constant because the e2e matchMedia mock intercepts this
 // exact string; a divergence here would silently bypass the mock.

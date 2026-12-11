@@ -151,7 +151,7 @@ export async function goToHelpTab(page: Page) {
  * the text don't count, so two pieces of text compare by where their glyphs
  * sit, whatever each element adds around them.
  */
-export function textBox(locator: Locator): Promise<{ top: number; bottom: number; centre: number }> {
+function textBox(locator: Locator): Promise<{ top: number; bottom: number; centre: number }> {
   return locator.evaluate((element) => {
     const range = document.createRange();
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);

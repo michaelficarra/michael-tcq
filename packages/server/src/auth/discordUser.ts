@@ -30,7 +30,7 @@ export function isDiscordConfigured(): boolean {
  * Returns '' when the user has no custom avatar (hash absent) — the client
  * then falls back to the generic silhouette, mirroring Google.
  */
-export function discordAvatarUrl(id: string, avatarHash?: string | null): string {
+function discordAvatarUrl(id: string, avatarHash?: string | null): string {
   return avatarHash ? `https://cdn.discordapp.com/avatars/${id}/${avatarHash}.png` : '';
 }
 

@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import { useMenuButton } from '../hooks/useMenuButton.js';
 
 /** One action in a menu. */
-export interface DropdownMenuItem {
+interface DropdownMenuItem {
   label: string;
   onSelect: () => void;
   /** Destructive actions are drawn in red. */

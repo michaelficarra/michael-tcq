@@ -24,7 +24,7 @@ export type ImageSize = number | string;
  * Exported so other components rendering avatars (e.g. the username
  * combobox's chips) can degrade to the same placeholder.
  */
-export const FALLBACK_AVATAR =
+const FALLBACK_AVATAR =
   'data:image/svg+xml,' +
   encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">' +

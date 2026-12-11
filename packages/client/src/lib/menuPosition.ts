@@ -6,7 +6,7 @@
  */
 
 /** Space kept between a menu and the edges of the window, in pixels. */
-export const MENU_VIEWPORT_MARGIN = 8;
+const MENU_VIEWPORT_MARGIN = 8;
 
 /** Space between a menu and its button, in pixels. */
 const MENU_GAP = 6;

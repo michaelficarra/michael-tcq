@@ -72,7 +72,7 @@ export function isPlainUser(user: User): boolean {
  * upgraded record (the admin check now keys on `${provider}:${accountId}`)
  * and any server-side `accessToken` is preserved.
  */
-export function upgradeSessionUser(raw: SessionUser): SessionUser {
+function upgradeSessionUser(raw: SessionUser): SessionUser {
   const { isAdmin: _staleAdmin, accessToken, ...userPart } = raw;
   void _staleAdmin;
   const user = upgradeUser(userPart as unknown as User | LegacyUser);
