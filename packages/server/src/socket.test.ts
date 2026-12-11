@@ -409,6 +409,18 @@ describe('Socket.IO integration', () => {
       expect(queue.orderedIds.map((id) => queue.entries[id].topic)).toEqual(['Sent early']);
     });
 
+    it('joins the same meeting whatever letter case its ID is in', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER]);
+      const other = await joinMeeting(meeting.id);
+      const client = makeClient({ meetingId: meeting.id.toUpperCase() });
+      await waitForEvent(client, 'state');
+
+      const heard = waitForEvent(other, 'queue:closedChanged');
+      client.emit('queue:setClosed', { closed: true });
+      await expect(heard).resolves.toMatchObject({ closed: true });
+      expect(getActiveConnectionCount(meeting.id)).toBe(2);
+    });
+
     it('reports a meeting that does not exist', async () => {
       const client = makeClient({ meetingId: 'no-such-meeting' });
 

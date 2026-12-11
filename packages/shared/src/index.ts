@@ -194,6 +194,7 @@ export {
   meetingNotRunningReason,
   queueBlockReason,
   queueCapacityReason,
+  canonicalMeetingId,
   meetingConcluded,
   currentAgendaItem,
   nextAgendaItem,

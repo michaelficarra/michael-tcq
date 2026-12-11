@@ -32,6 +32,21 @@ describe('JoinMeetingForm', () => {
     expect(await screen.findByText('In the meeting')).toBeInTheDocument();
   });
 
+  // A phone would otherwise capitalise an ID, or correct its spelling.
+  it('asks for the ID to be left as it is typed', () => {
+    render(
+      <MemoryRouter>
+        <ToastProvider>
+          <JoinMeetingForm />
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+    const field = screen.getByLabelText('Meeting link or ID');
+    expect(field).toHaveAttribute('autocapitalize', 'none');
+    expect(field).toHaveAttribute('autocorrect', 'off');
+    expect(field).toHaveAttribute('spellcheck', 'false');
+  });
+
   it('says that there is no such meeting only when the server says so', async () => {
     mockFetch.mockResolvedValueOnce({ ok: false, status: 404 });
     join();

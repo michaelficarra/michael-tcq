@@ -59,6 +59,10 @@ export function JoinMeetingForm({ initialInput = '' }: JoinMeetingFormProps) {
           // Firefox would otherwise offer past entries in a dropdown that
           // covers the buttons beside it, swallowing a click meant for them.
           autoComplete="off"
+          // Nor are an ID's words a sentence to capitalise or correct.
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           className={`${textField} w-full bg-white pl-9 pr-3 py-2 text-stone-900 ${inputValidation}`}
         />
       </div>

@@ -9,6 +9,7 @@ import type {
   ServerToClientEvents,
 } from '@tcq/shared';
 import {
+  canonicalMeetingId,
   CreateMeetingBodySchema,
   ImportAgendaBodySchema,
   ImportAgendaFileBodySchema,
@@ -20,6 +21,7 @@ import {
   userKey,
   MAX_USER_HANDLE_LENGTH,
 } from '@tcq/shared';
+import { canonicaliseMeetingId } from './meetingId.js';
 import { ensureUser, TOO_MANY_PEOPLE_MESSAGE, type MeetingManager } from './meetings.js';
 import { error as logError, serialiseError } from './logger.js';
 import { isMockAuthEnabled } from './mockAuth.js';
@@ -217,6 +219,9 @@ export function createMeetingRoutes(
     return added;
   };
 
+  // Every `:id` is a meeting's.
+  router.param('id', canonicaliseMeetingId);
+
   // Return the currently authenticated user from the session.
   // Includes a `mockAuth` flag so the client knows whether to show
   // the dev user-switcher UI.
@@ -288,7 +293,7 @@ export function createMeetingRoutes(
     // pathological per_page=10000 and the response from blowing up.
     const limit = Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 25) : DEFAULT_AUTOCOMPLETE_LIMIT;
 
-    const meeting = meetingIdRaw ? meetingManager.get(meetingIdRaw) : undefined;
+    const meeting = meetingIdRaw ? meetingManager.get(canonicalMeetingId(meetingIdRaw)) : undefined;
     // Dispatch to the searcher's provider directory (enabled-agnostic so the
     // GitHub seed directory still answers in mock-auth mode). A provider with
     // no directory capability returns nothing.

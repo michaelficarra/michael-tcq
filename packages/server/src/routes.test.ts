@@ -236,6 +236,23 @@ describe('Meeting REST routes', () => {
       expect(body.id).toBe(created.id);
     });
 
+    // Someone may type an ID that they were read out, or a phone may capitalise
+    // it, and one that is all capitals makes a smaller QR code.
+    it('finds a meeting by its ID in any letter case, as every other route does', async () => {
+      const meeting = manager.create([TEST_USER]);
+      const id = meeting.id.toUpperCase();
+      expect(await (await fetch(`${baseUrl}/api/meetings/${id}`)).json()).toMatchObject({ id: meeting.id });
+      expect((await fetch(`${baseUrl}/api/meetings/${id}/log`)).status).toBe(200);
+
+      const imported = await fetch(`${baseUrl}/api/meetings/${id}/import-agenda-file`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source: JSON.stringify([{ type: 'topic', name: 'Imported' }]) }),
+      });
+      expect(imported.status).toBe(200);
+      expect(meeting.agenda).toHaveLength(1);
+    });
+
     it('gives a participant their own poll request, but nobody else’s', async () => {
       const asker = githubUser({ id: 2, login: 'asker', name: 'Asker', organisation: '' });
       const meeting = manager.create([asker]);

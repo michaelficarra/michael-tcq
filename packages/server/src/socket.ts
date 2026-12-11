@@ -45,6 +45,7 @@ import {
   QueueReorderPayloadSchema,
   QueueSetClosedPayloadSchema,
   QUEUE_ENTRY_DEFAULT_TOPICS,
+  canonicalMeetingId,
   meetingConcluded,
   meetingNotRunningReason,
   queueBlockReason,
@@ -65,6 +66,11 @@ import { RateLimiter, RATE_LIMITS, formatRetryAfter } from './rateLimit.js';
  * their tabs, windows, and devices. Admins are exempt.
  */
 export const MAX_SOCKETS_PER_USER = 20;
+
+/** The ID of the meeting that a client asks to join, or undefined if what it sent isn't an ID. */
+function requestedMeetingId(sent: unknown): string | undefined {
+  return typeof sent === 'string' ? canonicalMeetingId(sent) : undefined;
+}
 
 /** Why an agenda item or session wasn't added: another chair deleted the entry it was to follow. */
 const ADDED_AFTER_MISSING_MESSAGE = 'The agenda entry to add after no longer exists';
@@ -495,8 +501,8 @@ export function registerSocketHandlers(
   // it, so this waits for it first. The client isn't told that it's connected
   // until then, and holds on to anything it sends.
   io.use((socket, next) => {
-    const meetingId: unknown = socket.handshake.auth.meetingId;
-    if (!getSocketUser(socket) || typeof meetingId !== 'string') {
+    const meetingId = requestedMeetingId(socket.handshake.auth.meetingId);
+    if (!getSocketUser(socket) || meetingId === undefined) {
       next();
       return;
     }
@@ -532,8 +538,7 @@ export function registerSocketHandlers(
 
     // The meeting the client names in its handshake. The socket joins it at
     // the end of this handler.
-    const requested: unknown = socket.handshake.auth.meetingId;
-    const handshakeMeetingId = typeof requested === 'string' ? requested : undefined;
+    const handshakeMeetingId = requestedMeetingId(socket.handshake.auth.meetingId);
 
     info('socket_connected', {
       socketId: socket.id,
@@ -729,7 +734,8 @@ export function registerSocketHandlers(
       // Send the full current state to this socket only
       socket.emit('state', decorateMeetingForClient(meeting, appSettings, user));
     };
-    socket.on('join', (meetingId) => {
+    socket.on('join', (requested) => {
+      const meetingId = requestedMeetingId(requested) ?? '';
       // Join at once if possible, so that events sent straight after this one
       // find the socket in the meeting.
       if (!meetingManager.has(meetingId) || meetingManager.isLogLoaded(meetingId)) {

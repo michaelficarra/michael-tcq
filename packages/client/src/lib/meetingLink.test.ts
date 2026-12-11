@@ -31,12 +31,20 @@ describe('meetingIdFromInput', () => {
     expect(meetingIdFromInput(link)).toBe('brave-otters-swim-quickly');
   });
 
+  it.each([
+    'Brave-Otters-Swim-Quickly',
+    'https://tcq.example.com/meeting/Brave-otters-swim-quickly',
+    'HTTPS://TCQ.EXAMPLE.COM/MEETING/BRAVE-OTTERS-SWIM-QUICKLY',
+  ])('gives the ID in lower case, as %j is the same one', (input) => {
+    expect(meetingIdFromInput(input)).toBe('brave-otters-swim-quickly');
+  });
+
   it("decodes a link's percent-encoded ID", () => {
     expect(meetingIdFromInput('https://tcq.example.com/meeting/odd%20id')).toBe('odd id');
   });
 
-  it('keeps a malformed escape as it is', () => {
-    expect(meetingIdFromInput('https://tcq.example.com/meeting/odd%E0id')).toBe('odd%E0id');
+  it('keeps a malformed escape rather than decode it', () => {
+    expect(meetingIdFromInput('https://tcq.example.com/meeting/odd%e0id')).toBe('odd%e0id');
   });
 
   it('takes text with no meeting path as an ID', () => {

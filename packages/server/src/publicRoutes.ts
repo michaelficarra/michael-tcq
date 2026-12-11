@@ -10,6 +10,7 @@
 import { sep } from 'node:path';
 import express, { Router } from 'express';
 import { authProvidersHandler } from './auth.js';
+import { canonicaliseMeetingId } from './meetingId.js';
 import { createMeetingPreviewHandler } from './meetingPreview.js';
 import type { MeetingManager } from './meetings.js';
 import { versionHandler } from './versionRoute.js';
@@ -32,6 +33,7 @@ export function publicRoutes(clientDist: string, meetingManager: MeetingManager)
   router.get('/api/auth/providers', authProvidersHandler);
 
   // What the login page shows of the meeting a visitor followed a link to.
+  router.param('id', canonicaliseMeetingId);
   router.get('/api/meetings/:id/preview', createMeetingPreviewHandler(meetingManager));
 
   router.use((req, _res, next) => {

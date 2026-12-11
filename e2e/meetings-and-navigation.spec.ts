@@ -63,6 +63,19 @@ test.describe('Joining a Meeting', () => {
     await expect(page.getByText('No agenda yet')).toBeVisible();
   });
 
+  test('a link with its ID in capitals leads to the meeting, at its usual address', async ({ page }) => {
+    const meetingId = await createMeeting(page);
+    await waitForHomePage(page);
+    await page.goto(`/meeting/${encodeURIComponent(meetingId.toUpperCase())}#agenda`);
+
+    await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toBeVisible();
+    await expect(page).toHaveURL(`/meeting/${encodeURIComponent(meetingId)}#agenda`);
+
+    // The address in capitals isn't left behind for Back to return to.
+    await page.goBack();
+    await expect(page).toHaveURL('/');
+  });
+
   test('a mistyped link offers its ID to correct, and correcting it joins the meeting', async ({ page }) => {
     const meetingId = await createMeeting(page);
     const mistypedId = meetingId.slice(0, -1);

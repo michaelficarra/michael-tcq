@@ -10,8 +10,8 @@
  */
 
 import { useState, useEffect, useMemo, useCallback, useRef, type ReactNode } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { userKey, MEETING_NOT_FOUND_ERROR, QUEUE_ENTRY_LABELS } from '@tcq/shared';
+import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
+import { canonicalMeetingId, userKey, MEETING_NOT_FOUND_ERROR, QUEUE_ENTRY_LABELS } from '@tcq/shared';
 import { MeetingProvider, useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { SocketContext, useSocket } from '../contexts/SocketContext.js';
 import { useAuth } from '../contexts/AuthContext.js';
@@ -384,6 +384,17 @@ function MeetingPageInner() {
 }
 
 /**
+ * Moves to the same address with the meeting's ID in its usual form, so that a
+ * meeting has one address to copy, bookmark, and find in the history. The new
+ * address replaces this one, which Back would otherwise return to only to be
+ * moved on again.
+ */
+function ToCanonicalAddress({ meetingId }: { meetingId: string }) {
+  const { search, hash } = useLocation();
+  return <Navigate replace to={{ pathname: `/meeting/${encodeURIComponent(meetingId)}`, search, hash }} />;
+}
+
+/**
  * Wrapper that provides MeetingContext and the meeting's socket. Every meeting
  * matches the same route, so React Router keeps this mounted when only the ID
  * changes, as when someone corrects it on the MeetingNotFound page and joins.
@@ -391,7 +402,9 @@ function MeetingPageInner() {
  * with another's state, or with its error.
  */
 export function MeetingPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id = '' } = useParams<{ id: string }>();
+  const canonicalId = canonicalMeetingId(id);
+  if (id !== canonicalId) return <ToCanonicalAddress meetingId={canonicalId} />;
   return (
     <MeetingProvider key={id}>
       <MeetingSocketProvider>

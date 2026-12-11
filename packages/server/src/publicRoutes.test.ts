@@ -67,13 +67,17 @@ describe('publicRoutes', () => {
     expect(await res.text()).toBe('');
   });
 
-  it.each(['/api/health', '/api/version', '/api/auth/providers', `/api/meetings/${meeting.id}/preview`])(
-    'answers %s without needing a session',
-    async (path) => {
-      expect((await fetch(baseUrl + path)).ok).toBe(true);
-      expect(afterwards).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    '/api/health',
+    '/api/version',
+    '/api/auth/providers',
+    `/api/meetings/${meeting.id}/preview`,
+    // The ID of a meeting is the same one in any letter case.
+    `/api/meetings/${meeting.id.toUpperCase()}/preview`,
+  ])('answers %s without needing a session', async (path) => {
+    expect((await fetch(baseUrl + path)).ok).toBe(true);
+    expect(afterwards).not.toHaveBeenCalled();
+  });
 
   it.each([
     ['GET', '/api/me'],

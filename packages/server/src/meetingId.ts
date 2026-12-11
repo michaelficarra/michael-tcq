@@ -7,7 +7,9 @@
  * collisions are vanishingly unlikely.
  */
 
+import type { RequestParamHandler } from 'express';
 import { humanId } from 'human-id';
+import { canonicalMeetingId } from '@tcq/shared';
 
 /** Generate a single candidate ID. */
 function generate(): string {
@@ -33,3 +35,9 @@ export function generateMeetingId(isCollision: (id: string) => boolean): string 
   // Should never be reached in practice
   throw new Error('Failed to generate a unique meeting ID after 10 attempts');
 }
+
+/** For `router.param`, on each router whose paths name a meeting: lets them do so in any letter case. */
+export const canonicaliseMeetingId: RequestParamHandler = (req, _res, next, id: string, name) => {
+  req.params[name] = canonicalMeetingId(id);
+  next();
+};

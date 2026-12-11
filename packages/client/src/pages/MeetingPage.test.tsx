@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
-import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { asUserKey, MEETING_NOT_FOUND_ERROR, type MeetingState, type QueueEntry, type User } from '@tcq/shared';
 import { MeetingPage } from './MeetingPage.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
@@ -608,6 +608,41 @@ describe('MeetingPage moving between meetings', () => {
 
     fireEvent.click(screen.getByRole('link', { name: 'Go to the second meeting' }));
     expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument();
+  });
+});
+
+describe('MeetingPage at an ID in another letter case', () => {
+  /** Shows the router's address, with a button that goes back. */
+  function AddressBar() {
+    const { pathname, search, hash } = useLocation();
+    const navigate = useNavigate();
+    return (
+      <>
+        <output aria-label="Address">{pathname + search + hash}</output>
+        <button onClick={() => navigate(-1)}>Back</button>
+      </>
+    );
+  }
+
+  it('moves to the address in lower case, which Back leaves for the page before', () => {
+    render(
+      <PreferencesProvider>
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/', '/meeting/Brave-OTTERS?ref=chat#agenda']} initialIndex={1}>
+            <AddressBar />
+            <Routes>
+              <Route path="/" element={<p>Home</p>} />
+              <Route path="/meeting/:id" element={<MeetingPage />} />
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      </PreferencesProvider>,
+    );
+    expect(screen.getByLabelText('Address')).toHaveTextContent('/meeting/brave-otters?ref=chat#agenda');
+    expect(screen.getByRole('tab', { name: 'Queue' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Back'));
+    expect(screen.getByText('Home')).toBeInTheDocument();
   });
 });
 

@@ -408,6 +408,14 @@ export function queueCapacityReason(queue: MeetingQueueState, adding: number, ow
 }
 
 /**
+ * The form of a meeting ID that the server knows the meeting by. IDs are
+ * generated in lower case, and name the same meeting in any other.
+ */
+export function canonicalMeetingId(id: string): string {
+  return id.toLowerCase();
+}
+
+/**
  * Whether the chair has advanced past the final agenda item, leaving no item
  * current after the meeting started. Adding an agenda item resumes it.
  */

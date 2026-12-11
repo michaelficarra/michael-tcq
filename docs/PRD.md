@@ -140,7 +140,7 @@ Participants see the title as plain text. For chairs it is a button that opens a
 
 ### Joining a Meeting
 
-Any authenticated user can join a meeting by entering its meeting ID or by navigating to the meeting's permalink (which includes the meeting ID in the URL). Upon joining, the user receives the full current meeting state and all subsequent real-time updates.
+Any authenticated user can join a meeting by entering its meeting ID or by navigating to the meeting's permalink (which includes the meeting ID in the URL). The letter case of the ID makes no difference in either; a permalink with capitals in its ID is replaced in the address bar by the one in lower case, with the rest of the address kept. Upon joining, the user receives the full current meeting state and all subsequent real-time updates.
 
 If a user navigates to a non-existent meeting, whether through a mistake in the link or because the meeting has been deleted, they see a page that offers a way on:
 
