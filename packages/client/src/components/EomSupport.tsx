@@ -90,7 +90,7 @@ export function EomSupport({
           aria-label={`+1 entry: ${topic ?? ''}`}
           title={givingDisabled ? SUPPORT_LIMIT_MESSAGE : viewerSupports ? 'Withdraw your +1' : '+1 this entry'}
           className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-xs leading-4 transition-colors
-                      cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${skin}`}
+                      cursor-pointer select-none disabled:cursor-not-allowed disabled:opacity-50 ${skin}`}
         >
           {/* Greyed while nobody has +1'd, so an untouched entry reads as an invitation rather than a count. */}
           <span aria-hidden="true" className={empty ? 'grayscale opacity-60' : ''}>

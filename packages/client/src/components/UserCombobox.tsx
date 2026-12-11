@@ -484,7 +484,7 @@ function MultiCombobox(props: MultiProps) {
               // (`dark:bg-stone-700`), which sets it apart while leaving
               // enough contrast for its text, its ✕, and the ✕'s focus ring.
               // A lighter chip would take that contrast from all three.
-              className="inline-flex items-center gap-1 bg-stone-200 dark:bg-stone-800 rounded-full pl-0.5 pr-1 py-0.5 text-xs text-stone-700 dark:text-stone-100"
+              className="inline-flex items-center gap-1 bg-stone-200 dark:bg-stone-800 rounded-full pl-0.5 pr-1 py-0.5 text-xs text-stone-700 dark:text-stone-100 cursor-default select-none"
             >
               <img
                 src={avatarUrl}

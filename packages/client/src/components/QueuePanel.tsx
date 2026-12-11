@@ -86,7 +86,7 @@ import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { useNativeDialog } from '../hooks/useNativeDialog.js';
 import { POLL_REQUEST_COOLDOWN_REASON, type PollRequestGuard } from '../hooks/usePollRequestGuard.js';
 import { AgendaBeside } from './AgendaBeside.js';
-import { ENTRY_TYPE_STYLES, EntryTypeIcon, QueueGroupLabel } from './entryTypes.js';
+import { CHIP_CLASSES, ENTRY_TYPE_STYLES, EntryTypeIcon, QueueGroupLabel } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { NowCard } from './NowCard.js';
 import { NOW_STRIP_HEIGHT_PX, NowStrip } from './NowStrip.js';
@@ -1191,10 +1191,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
         <>
           {/* While dragged into another type's group: the type it will take. */}
           {dropType !== entry.type && (
-            <span
-              className={`inline-flex shrink-0 items-center gap-1 rounded-full border border-current/30 px-2 py-0.5
-                          text-xs font-semibold ${ENTRY_TYPE_STYLES[dropType].text}`}
-            >
+            <span className={`${CHIP_CLASSES} border border-current/30 ${ENTRY_TYPE_STYLES[dropType].text}`}>
               <EntryTypeIcon type={dropType} className="h-3.5 w-3.5" />
               Becomes {QUEUE_ENTRY_LABELS[dropType]}
             </span>

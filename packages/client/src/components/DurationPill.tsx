@@ -34,7 +34,7 @@ export function DurationPill({
       : 'bg-stone-200 text-stone-700 dark:bg-stone-700 dark:text-stone-200';
   return (
     <span
-      className={`inline-block rounded-full px-2 text-xs leading-5 font-medium tabular-nums ${colours} ${className}`}
+      className={`inline-block rounded-full px-2 text-xs leading-5 font-medium tabular-nums cursor-default select-none ${colours} ${className}`}
       title={`${kind}${suffix}`}
       aria-label={`${kind}: ${duration}${suffix}`}
     >

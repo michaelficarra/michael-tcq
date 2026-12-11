@@ -188,7 +188,7 @@ export function PremiumUsersPanel({ refreshTick }: { refreshTick: number }) {
             {entries.map(({ ref, user }) => (
               <li
                 key={ref}
-                className="inline-flex items-center gap-1 bg-stone-200 dark:bg-stone-700 rounded-full pl-1 py-1 pr-1"
+                className="inline-flex items-center gap-1 bg-stone-200 dark:bg-stone-700 rounded-full pl-1 py-1 pr-1 cursor-default select-none"
               >
                 <UserBadge user={user} size={18} />
                 <button
