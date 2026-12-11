@@ -11,7 +11,7 @@
  *   - network disruption: offline / reconnect behaviour
  */
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.js';
 import {
   addAgendaItem,
   addChair,

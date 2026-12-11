@@ -1,4 +1,4 @@
-import { expect, type Locator } from '@playwright/test';
+import { expect, type Locator } from './fixtures.js';
 
 /** The least contrast that WCAG 2 AA accepts, for text and for everything else a control needs in order to be seen. */
 export const AA = { text: 4.5, nonText: 3 };

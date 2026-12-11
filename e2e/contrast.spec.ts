@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 import { expectReadable, expectVisible } from './contrast.js';
 import {
   addAgendaItem,

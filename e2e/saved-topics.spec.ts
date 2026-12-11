@@ -14,7 +14,7 @@
  *   default list, not the previous user's customisations.
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 import {
   createMeeting,
   goToAgendaTab,

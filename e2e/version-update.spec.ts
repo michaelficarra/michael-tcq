@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page, type WebSocketRoute } from '@playwright/test';
+import { test, expect, type Locator, type Page, type WebSocketRoute } from './fixtures.js';
 import { AA, contrast } from './contrast.js';
 import { addAgendaItem, createMeeting } from './helpers.js';
 

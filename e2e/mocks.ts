@@ -13,7 +13,7 @@
  * cannot be reliably synthesised by the test runner).
  */
 
-import type { BrowserContext, Page } from '@playwright/test';
+import type { BrowserContext, Page } from './fixtures.js';
 
 // -- Fullscreen API --
 // The presentation-mode feature calls `document.documentElement.requestFullscreen`

@@ -14,7 +14,7 @@
  * the default mock admin (a chair), so no extra co-chair setup is needed.
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 import { chooseMenuAction, createMeeting, goToAgendaTab, openSecondContext } from './helpers.js';
 
 test.describe('Toast notifications', () => {

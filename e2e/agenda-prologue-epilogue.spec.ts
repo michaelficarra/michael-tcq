@@ -4,7 +4,7 @@
  * agenda list.
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 import { chooseMenuAction, createMeeting, goToAgendaTab, switchUser } from './helpers.js';
 
 test.describe('Agenda prologue and epilogue', () => {

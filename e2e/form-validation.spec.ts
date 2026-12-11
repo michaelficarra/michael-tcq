@@ -12,7 +12,7 @@
  * Exercised on the required "Agenda Item Name" field of the form for a new agenda item.
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 import { createMeeting } from './helpers.js';
 
 test('required field defers its invalid state until interaction, then clears on fix', async ({ page }) => {

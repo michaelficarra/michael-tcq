@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures.js';
 import { createMeeting, openSecondContext, waitForHomePage } from './helpers.js';
 import { getClipboard, installClipboardMock, stopClock } from './mocks.js';
 

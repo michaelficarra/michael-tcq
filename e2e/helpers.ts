@@ -5,7 +5,15 @@
  * so the default user is automatically logged in as "admin".
  */
 
-import { type Browser, type BrowserContext, type Download, type Locator, type Page, expect } from '@playwright/test';
+import {
+  type Browser,
+  type BrowserContext,
+  type Download,
+  type Locator,
+  type Page,
+  blockOtherSites,
+  expect,
+} from './fixtures.js';
 import { readFile } from 'node:fs/promises';
 
 /** Wait for the home page to be loaded and the user to be authenticated. */
@@ -476,6 +484,7 @@ export async function openSecondContext(
   options?: { asUser?: string; init?: (context: BrowserContext) => Promise<void> },
 ): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext();
+  await blockOtherSites(context);
   await options?.init?.(context);
   const page = await context.newPage();
   if (options?.asUser !== undefined) {

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 import { createMeeting, waitForHomePage } from './helpers.js';
 import { installMatchMediaMock, setSystemDark } from './mocks.js';
 

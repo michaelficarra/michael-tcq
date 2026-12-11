@@ -41,7 +41,7 @@ Each test file corresponds to a section of the PRD:
 | `version-update.spec.ts`            | Real-Time Updates (new-version banner)                                                                                                               |
 | `limits.spec.ts`                    | Limits                                                                                                                                               |
 
-`helpers.ts` contains shared utilities (creating meetings, adding agenda items, etc.), and `mocks.ts` stand-ins for browser APIs the tests need to control (fullscreen, notifications, the colour-scheme media query, and the clipboard).
+`fixtures.ts` provides `test` and `expect` in place of `@playwright/test`, keeping browsers from reaching any other site, so that no test depends on one. `helpers.ts` contains shared utilities (creating meetings, adding agenda items, etc.), and `mocks.ts` stand-ins for browser APIs the tests need to control (fullscreen, notifications, the colour-scheme media query, and the clipboard).
 
 ## Browsers
 
