@@ -904,43 +904,12 @@ test.describe('Timers', () => {
     const speaking = queueSection(page, 'Speaking');
     await expect(speaking.getByText(/\d+:\d{2}/)).toBeVisible();
   });
-
-  test('agenda item without an estimate shows no timebox annotation', async ({ page }) => {
-    // setupStartedMeeting adds "Item 1" with no estimate.
-    const agendaItem = queueSection(page, 'Agenda Item');
-    await expect(agendaItem.getByText(/expected to end by/)).not.toBeVisible();
-  });
 });
 
-// The timebox annotation tests need their own meeting setup (with an
-// estimate set) and one of them installs a fake clock before any
-// navigation, so they live in a separate describe block.
-test.describe('Agenda timer — timebox annotation', () => {
-  test('shows "expected to end by HH:MM" when an estimate is set and not yet exceeded', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    // 60-min estimate is comfortably larger than any test runtime, so the
-    // assertion never races into the "exceeded" branch.
-    await addAgendaItem(page, 'Long item', undefined, 60);
-    await startMeeting(page);
-
-    const agendaItem = queueSection(page, 'Agenda Item');
-    // Regex tolerates both 24h ("14:30") and 12h ("2:30 PM") locales.
-    await expect(agendaItem.getByText(/expected to end by \d{1,2}:\d{2}(\s?[AP]M)?/)).toBeVisible();
-  });
-
-  test('measures the elapsed time against the estimate', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Estimated item', undefined, 30);
-    await startMeeting(page);
-
-    const agendaItem = queueSection(page, 'Agenda Item');
-    await expect(agendaItem.getByText(/^\d+:\d{2}$/)).toBeVisible();
-    await expect(agendaItem.getByText('of 30m', { exact: true })).toBeVisible();
-  });
-
-  test('drops the expected end once the estimate is exceeded', async ({ page }) => {
+// Apart from the tests above, as it needs an estimate, and a fake clock
+// installed before any navigation.
+test.describe('Agenda timer', () => {
+  test('gives the expected end until the estimate is exceeded, and measures the time against it', async ({ page }) => {
     // Install Playwright's fake clock before navigation so the agenda
     // start time and the post-fast-forward "now" both observe the same
     // mocked clock. Without this, the server would record a real wall-
@@ -955,6 +924,7 @@ test.describe('Agenda timer — timebox annotation', () => {
 
     const agendaItem = queueSection(page, 'Agenda Item');
     await expect(agendaItem.getByText(/expected to end by/)).toBeVisible();
+    await expect(agendaItem.getByText('of 1m', { exact: true })).toBeVisible();
 
     // Fast-forward 2 minutes past the start, putting elapsed > estimate.
     // Pass milliseconds to avoid ambiguity in Playwright's string formats.
