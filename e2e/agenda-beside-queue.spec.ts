@@ -12,6 +12,7 @@ import {
   goToLogTab,
   goToQueueTab,
   startMeeting,
+  meetingIdOf,
 } from './helpers.js';
 
 /** The narrowest window, in CSS pixels, with room for the panel. */
@@ -40,7 +41,7 @@ const importedItems = (count: number, after = 0) =>
   Array.from({ length: count }, (_, i) => ({ type: 'topic', name: `Item ${after + i + 1}`, duration: 30 }));
 
 async function importAgenda(page: Page, agenda: object[]) {
-  const meetingId = new URL(page.url()).pathname.split('/meeting/')[1];
+  const meetingId = meetingIdOf(page);
   const res = await page.request.post(`/api/meetings/${meetingId}/import-agenda-file`, {
     data: { source: JSON.stringify(agenda) },
   });

@@ -34,6 +34,11 @@ export async function openNewMeeting(page: Page): Promise<Locator> {
   return popover;
 }
 
+/** The ID of the meeting that the page is on. */
+export function meetingIdOf(page: Page): string {
+  return decodeURIComponent(new URL(page.url()).pathname.split('/meeting/')[1]);
+}
+
 /**
  * Create a new meeting and navigate to it. Returns the meeting ID.
  *
@@ -51,14 +56,12 @@ export async function createMeeting(page: Page, { title = 'E2E plenary' }: { tit
   await popover.getByRole('button', { name: 'Start meeting' }).click();
   // Wait for navigation to /meeting/:id
   await page.waitForURL(/\/meeting\//);
-  const url = new URL(page.url());
-  const id = url.pathname.split('/meeting/')[1];
   // Meeting creation redirects to the Agenda tab — wait for it to become
   // active. The nav is already shown while the meeting is still loading, so
   // also wait for the Agenda panel, which only renders once it has loaded.
   await expect(page.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toBeVisible();
-  return decodeURIComponent(id);
+  return meetingIdOf(page);
 }
 
 /**

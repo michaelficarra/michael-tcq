@@ -17,6 +17,7 @@ import {
   expectNavTabsLevelWith,
   readDownloadedFile,
   expectTabUnderlined,
+  meetingIdOf,
 } from './helpers.js';
 
 test.describe('Creating a Meeting', () => {
@@ -28,7 +29,7 @@ test.describe('Creating a Meeting', () => {
     await page.waitForURL(/\/meeting\//);
 
     // Meeting ID should be word-based (e.g. "brave-otters-swim-quickly")
-    const id = decodeURIComponent(new URL(page.url()).pathname.split('/meeting/')[1]);
+    const id = meetingIdOf(page);
     expect(id).toMatch(/^[a-z]+-[a-z]+-[a-z]+-[a-z]+$/);
   });
 });

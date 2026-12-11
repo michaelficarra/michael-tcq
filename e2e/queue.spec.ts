@@ -17,6 +17,7 @@ import {
   chairDock,
   openQueueMenu,
   chooseFromQueueMenu,
+  meetingIdOf,
 } from './helpers.js';
 import { installClipboardMock, getClipboard, stopClock } from './mocks.js';
 
@@ -155,7 +156,7 @@ test.describe('Entering the Queue', () => {
     // second browser context as a different user should render the
     // typing-indicator in place of the topic on the same row. Once the
     // author saves a custom topic, the indicator disappears for the viewer.
-    const meetingId = decodeURIComponent(new URL(page.url()).pathname.split('/meeting/')[1]);
+    const meetingId = meetingIdOf(page);
     await page.getByRole('button', { name: 'New Topic' }).click();
     // Confirm the editor is open on the author's side before bringing up
     // the viewer; without this we can race the server's queue:added.
@@ -492,7 +493,7 @@ test.describe('EOM Entries', () => {
     page,
   }) => {
     await addQueueEntry(page, 'New Topic', 'Support <EOM>');
-    const meetingId = decodeURIComponent(new URL(page.url()).pathname.split('/meeting/')[1]);
+    const meetingId = meetingIdOf(page);
     const item = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').first();
     const supporters = item.getByRole('group', { name: '+1s' });
 
@@ -531,7 +532,7 @@ test.describe('EOM Entries', () => {
 
   test('hovering the +1s spreads the overlapping avatars apart', async ({ browser, page }) => {
     await addQueueEntry(page, 'New Topic', 'Support <EOM>');
-    const meetingId = decodeURIComponent(new URL(page.url()).pathname.split('/meeting/')[1]);
+    const meetingId = meetingIdOf(page);
 
     for (const asUser of ['bob', 'alice']) {
       const other = await openSecondContext(browser, meetingId, { asUser });
@@ -561,7 +562,7 @@ test.describe('EOM Entries', () => {
 
   test("an EOM entry's +1s follow it into the Speaking section and the Log", async ({ browser, page }) => {
     await addQueueEntry(page, 'New Topic', 'Support <EOM>');
-    const meetingId = decodeURIComponent(new URL(page.url()).pathname.split('/meeting/')[1]);
+    const meetingId = meetingIdOf(page);
 
     const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
     try {
@@ -838,7 +839,7 @@ test.describe('Current Speaker and Topic', () => {
     await expect(speaking.getByText('Reply', { exact: true })).toBeVisible();
 
     // Bob isn't presenting.
-    const meetingId = decodeURIComponent(new URL(page.url()).pathname.split('/meeting/')[1]);
+    const meetingId = meetingIdOf(page);
     const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
     try {
       await goToQueueTab(second.page);

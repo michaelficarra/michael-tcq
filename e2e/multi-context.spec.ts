@@ -21,6 +21,7 @@ import {
   goToQueueTab,
   openSecondContext,
   startMeeting,
+  meetingIdOf,
 } from './helpers.js';
 
 // ---------------------------------------------------------------------------
@@ -53,8 +54,7 @@ test.describe('broadcast convergence', () => {
     await addAgendaItem(page, 'Item 1');
     await startMeeting(page);
 
-    const url = new URL(page.url());
-    const meetingId = decodeURIComponent(url.pathname.split('/meeting/')[1]);
+    const meetingId = meetingIdOf(page);
 
     // The second context joins as a different mock user so it's a pure
     // viewer of the author's entry. If both contexts shared an identity,
@@ -80,8 +80,7 @@ test.describe('broadcast convergence', () => {
     await addAgendaItem(page, 'Item 1');
     await startMeeting(page);
 
-    const url = new URL(page.url());
-    const meetingId = decodeURIComponent(url.pathname.split('/meeting/')[1]);
+    const meetingId = meetingIdOf(page);
 
     // Add an entry the chair can advance into.
     await addQueueEntry(page, 'New Topic', 'first speaker topic');
@@ -112,8 +111,7 @@ test.describe('broadcast convergence', () => {
     await addAgendaItem(page, 'Item 1');
     await startMeeting(page);
 
-    const url = new URL(page.url());
-    const meetingId = decodeURIComponent(url.pathname.split('/meeting/')[1]);
+    const meetingId = meetingIdOf(page);
 
     const second = await openSecondContext(browser, meetingId);
     try {
@@ -193,8 +191,7 @@ test.describe('presence and identity', () => {
     await addAgendaItem(page, 'Item 1');
     await startMeeting(page);
 
-    const url = new URL(page.url());
-    const meetingId = decodeURIComponent(url.pathname.split('/meeting/')[1]);
+    const meetingId = meetingIdOf(page);
 
     // A second context authenticated as a different mock user.
     const second = await openSecondContext(browser, meetingId, { asUser: 'alice' });

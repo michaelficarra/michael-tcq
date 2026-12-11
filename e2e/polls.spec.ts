@@ -10,6 +10,7 @@ import {
   addQueueEntry,
   chairDock,
   chooseChairAction,
+  meetingIdOf,
 } from './helpers.js';
 
 import { installClipboardMock, getClipboard } from './mocks.js';
@@ -20,11 +21,6 @@ async function setupStartedMeeting(page: import('@playwright/test').Page) {
   await goToAgendaTab(page);
   await addAgendaItem(page, 'Item 1');
   await startMeeting(page);
-}
-
-/** Meeting id of the page's current meeting. */
-function meetingIdOf(page: import('@playwright/test').Page): string {
-  return decodeURIComponent(new URL(page.url()).pathname.split('/meeting/')[1]);
 }
 
 /** Start a poll with the setup form's defaults, and wait for it to open. */
