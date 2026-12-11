@@ -31,7 +31,10 @@ interface MarkdownRules {
 // applied.
 const LINK_CLASS =
   'external-link text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 underline';
-const CODE_CLASS = 'bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 px-1 rounded text-[0.9em]';
+// Inside a code block, which has its own padding, a code span's would indent
+// only the first line.
+const CODE_CLASS =
+  'bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 px-1 rounded text-[0.9em] [pre>&]:px-0';
 
 /**
  * Match a "naked" GitHub issue or PR URL — `https://github.com/<org>/
