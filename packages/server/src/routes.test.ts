@@ -17,6 +17,7 @@ import { MeetingManager, MAX_MEETING_USERS, MEETING_SIZE_BUDGET_BYTES } from './
 import { providerById } from './auth/registry.js';
 import { RATE_LIMITS } from './rateLimit.js';
 import { setPublicFetchForTesting, PublicFetchError } from './publicFetch.js';
+import { githubProvider } from './auth/github.js';
 import { githubUser } from './auth/githubUser.js';
 import { googleUser } from './auth/googleUser.js';
 import { mockUserFromLogin } from './mockUser.js';
@@ -1154,6 +1155,57 @@ describe('Meeting REST routes', () => {
       const res = await importAgendaFile(meetingId, JSON.stringify([{ type: 'topic', name: 'Welcome' }]));
       expect(res.status).toBe(200);
       expect(Date.parse(manager.get(meetingId)!.operational.lastActivityTime)).toBeGreaterThanOrEqual(before);
+    });
+
+    describe('while the importer’s directory is loading', () => {
+      /** Holds imports up where they wait for the importer's directory, until called. */
+      let finishLoading: () => void;
+      /** Resolves once `count` imports are waiting. */
+      let waiting: (count: number) => Promise<void>;
+
+      beforeEach(() => {
+        const loaded = new Promise<void>((resolve) => (finishLoading = resolve));
+        const warm = vi.spyOn(githubProvider.directory!, 'warmDirectory').mockReturnValue(loaded);
+        waiting = (count) => vi.waitFor(() => expect(warm).toHaveBeenCalledTimes(count));
+        return () => warm.mockRestore();
+      });
+
+      const topics = (count: number) =>
+        JSON.stringify(Array.from({ length: count }, (_, i) => ({ type: 'topic', name: `Topic ${i}` })));
+
+      it('adds only as many of several imports as fit', async () => {
+        const meetingId = createMeetingWith();
+        // Either fits by itself, but not both.
+        const count = MAX_AGENDA_ENTRIES / 2 + 1;
+        const imports = [importAgendaFile(meetingId, topics(count)), importAgendaFile(meetingId, topics(count))];
+        await waiting(2);
+        finishLoading();
+
+        const statuses = (await Promise.all(imports)).map((res) => res.status);
+        expect(statuses.sort()).toEqual([200, 422]);
+        expect(manager.get(meetingId)!.agenda).toHaveLength(count);
+      });
+
+      it('adds nothing for somebody who stops being a chair', async () => {
+        const meetingId = createMeetingWith();
+        const imported = importAgendaFile(meetingId, topics(1));
+        await waiting(1);
+        manager.removeChair(meetingId, userKey(TEST_USER));
+        finishLoading();
+
+        expect((await imported).status).toBe(403);
+        expect(manager.get(meetingId)!.agenda).toHaveLength(0);
+      });
+
+      it('adds nothing to a meeting that is deleted', async () => {
+        const meetingId = createMeetingWith();
+        const imported = importAgendaFile(meetingId, topics(1));
+        await waiting(1);
+        await manager.softDelete(meetingId);
+        finishLoading();
+
+        expect((await imported).status).toBe(404);
+      });
     });
 
     it('imports sessions and topics in document order', async () => {

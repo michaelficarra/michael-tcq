@@ -1,6 +1,12 @@
 import { Router, type Response } from 'express';
 import type { Server } from 'socket.io';
-import type { MyMeetingSummary, PremiumUsersResponse, ClientToServerEvents, ServerToClientEvents } from '@tcq/shared';
+import type {
+  MeetingState,
+  MyMeetingSummary,
+  PremiumUsersResponse,
+  ClientToServerEvents,
+  ServerToClientEvents,
+} from '@tcq/shared';
 import {
   CreateMeetingBodySchema,
   ImportAgendaBodySchema,
@@ -121,6 +127,52 @@ export function createMeetingRoutes(
     }
     if (meetingManager.isOverSizeBudget(meetingId, estimateImportBytes(entries))) {
       res.status(413).json({ error: IMPORT_TOO_BIG_MESSAGE });
+      return false;
+    }
+    return true;
+  };
+
+  /**
+   * The meeting that `user` wants to import an agenda into, answering 404 or
+   * 403 and returning null if there is none or only others may do so: chairs
+   * can, and so can admins.
+   */
+  const meetingToImportInto = (res: Response, meetingId: string, user: SessionUser): MeetingState | null => {
+    const meeting = meetingManager.get(meetingId);
+    if (!meeting || meeting.deletedAt !== undefined) {
+      res.status(404).json({ error: 'Meeting not found' });
+      return null;
+    }
+    if (!meetingManager.isChair(meetingId, user) && !user.isAdmin) {
+      res.status(403).json({
+        error: 'Only chairs can import an agenda',
+        user: userKey(user),
+        chairs: meeting.chairIds,
+      });
+      return null;
+    }
+    return meeting;
+  };
+
+  /**
+   * Check everything about an import again once its presenters are resolved,
+   * answering and returning false if it can no longer go ahead. Looking them
+   * up can take a while, and fetching a document before that does too, so the
+   * meeting may have changed since the first checks. The caller must add the
+   * import without awaiting anything in between, or another import could pass
+   * this check before the first one takes up its space.
+   */
+  const importStillFits = (
+    res: Response,
+    user: SessionUser,
+    meetingId: string,
+    entries: ParsedAgendaImportEntry[],
+    resolved: Awaited<ReturnType<typeof resolveImportedPresenters>>,
+  ): boolean => {
+    if (!meetingToImportInto(res, meetingId, user) || !importFits(res, meetingId, entries)) return false;
+    const tooManyPeople = meetingManager.capacityError(meetingId, { users: importedUsers(entries, resolved) });
+    if (tooManyPeople) {
+      res.status(422).json({ error: tooManyPeople });
       return false;
     }
     return true;
@@ -372,21 +424,8 @@ export function createMeetingRoutes(
     }
 
     const meetingId = req.params.id;
-    const meeting = meetingManager.get(meetingId);
-    if (!meeting || meeting.deletedAt !== undefined) {
-      res.status(404).json({ error: 'Meeting not found' });
-      return;
-    }
-
-    // Only chairs (and admins) can import an agenda
-    if (!meetingManager.isChair(meetingId, user) && !user.isAdmin) {
-      res.status(403).json({
-        error: 'Only chairs can import an agenda',
-        user: userKey(user),
-        chairs: meeting.chairIds,
-      });
-      return;
-    }
+    const meeting = meetingToImportInto(res, meetingId, user);
+    if (!meeting) return;
 
     const bodyParse = ImportAgendaBodySchema.safeParse(req.body);
     if (!bodyParse.success) {
@@ -459,11 +498,7 @@ export function createMeetingRoutes(
     }));
     if (!importFits(res, meetingId, flatItems)) return;
     const resolved = await resolveImportedPresenters(user, meeting, flatItems);
-    const tooManyPeople = meetingManager.capacityError(meetingId, { users: importedUsers(flatItems, resolved) });
-    if (tooManyPeople) {
-      res.status(422).json({ error: tooManyPeople });
-      return;
-    }
+    if (!importStillFits(res, user, meetingId, flatItems, resolved)) return;
 
     applyUrlImport(meetingManager, meetingId, items, resolved, bodyParse.data.slotIntoSessions === true);
     // `emitFullState` also serves broadcasts that aren't interactions, so it
@@ -486,20 +521,8 @@ export function createMeetingRoutes(
     }
 
     const meetingId = req.params.id;
-    const meeting = meetingManager.get(meetingId);
-    if (!meeting || meeting.deletedAt !== undefined) {
-      res.status(404).json({ error: 'Meeting not found' });
-      return;
-    }
-
-    if (!meetingManager.isChair(meetingId, user) && !user.isAdmin) {
-      res.status(403).json({
-        error: 'Only chairs can import an agenda',
-        user: userKey(user),
-        chairs: meeting.chairIds,
-      });
-      return;
-    }
+    const meeting = meetingToImportInto(res, meetingId, user);
+    if (!meeting) return;
 
     const bodyParse = ImportAgendaFileBodySchema.safeParse(req.body);
     if (!bodyParse.success) {
@@ -520,11 +543,7 @@ export function createMeetingRoutes(
     // Presenter resolution and append: resolveImportedPresenters /
     // applyImportedAgendaEntries (importAgendaEntries.ts).
     const resolved = await resolveImportedPresenters(user, meeting, entries);
-    const tooManyPeople = meetingManager.capacityError(meetingId, { users: importedUsers(entries, resolved) });
-    if (tooManyPeople) {
-      res.status(422).json({ error: tooManyPeople });
-      return;
-    }
+    if (!importStillFits(res, user, meetingId, entries, resolved)) return;
     const counts = applyImportedAgendaEntries(meetingManager, meetingId, entries, resolved);
     meetingManager.recordActivity(meetingId);
 
