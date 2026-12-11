@@ -45,12 +45,23 @@ describe('useNativeDialog', () => {
   it('bridges a platform `close` event back to onClose', () => {
     const onClose = vi.fn();
     render(<Harness open onClose={onClose} />);
-    const dialog = screen.getByRole('dialog', { name: 'Test' });
+    act(() => screen.getByRole<HTMLDialogElement>('dialog', { name: 'Test' }).close());
+    expect(onClose).toHaveBeenCalledOnce();
+  });
 
+  it('stays open when the `close` event of an earlier closing arrives after it has reopened', () => {
+    const onClose = vi.fn();
+    const { rerender } = render(<Harness open onClose={onClose} />);
+    const dialog = screen.getByRole('dialog', { name: 'Test' });
+    act(() => rerender(<Harness open={false} onClose={onClose} />));
+    act(() => rerender(<Harness open onClose={onClose} />));
+    onClose.mockClear();
+
+    // Browsers queue the event rather than firing it from within close().
     act(() => {
       dialog.dispatchEvent(new Event('close'));
     });
-    expect(onClose).toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('enables declarative light dismiss with closedby="any"', () => {

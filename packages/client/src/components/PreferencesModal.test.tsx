@@ -166,11 +166,9 @@ describe('PreferencesModal', () => {
   it('the dialog `close` event dismisses the modal', () => {
     renderWithModal();
     fireEvent.click(screen.getByText('open'));
-    const dialog = screen.getByRole('dialog', { name: 'Preferences' });
 
-    act(() => {
-      dialog.dispatchEvent(new Event('close'));
-    });
+    // As the browser does, for Esc or a click outside.
+    act(() => screen.getByRole<HTMLDialogElement>('dialog', { name: 'Preferences' }).close());
 
     expect(screen.queryByRole('dialog', { name: 'Preferences' })).not.toBeInTheDocument();
   });

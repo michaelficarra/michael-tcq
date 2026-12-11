@@ -134,8 +134,11 @@ export function useNativeDialog(open: boolean, onClose: () => void): UseNativeDi
 
     // Every platform-driven close (Esc, back gesture, light dismiss, and the
     // fallback below) surfaces as a `close` event — funnel them back into the
-    // caller's source of truth.
-    const onCloseEvent = () => onCloseRef.current();
+    // caller's source of truth. The event is queued, so a dialog that closes and
+    // quickly reopens receives it while open, when it is out of date.
+    const onCloseEvent = () => {
+      if (!dialog.open) onCloseRef.current();
+    };
     dialog.addEventListener('close', onCloseEvent);
     cleanups.push(() => dialog.removeEventListener('close', onCloseEvent));
 
