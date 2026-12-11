@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import type { ComponentProps } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { AgendaEntry, MeetingState, User, LogEntry, TopicSpeaker } from '@tcq/shared';
 import { LOG_CONTENTS_MEDIA_QUERY, LogPanel } from './LogPanel.js';
@@ -59,7 +60,7 @@ function logPanel(meeting: MeetingState, log: LogFixture[] = []) {
   const entries = log.map((entry, i) => ({ ...entry, id: `e${i}` }) as LogEntry);
   return (
     <TestMeetingProvider meeting={meeting}>
-      <LogPanel log={entries} />
+      <LogPanel log={entries} status="loaded" />
     </TestMeetingProvider>
   );
 }
@@ -739,7 +740,7 @@ describe('LogPanel rendering', () => {
     });
     const panel = (next: MeetingState, activeConnections = 1) => (
       <TestMeetingProvider meeting={next} activeConnections={activeConnections}>
-        <LogPanel log={log} />
+        <LogPanel log={log} status="loaded" />
       </TestMeetingProvider>
     );
     const { rerender } = render(panel(meeting));
@@ -755,5 +756,24 @@ describe('LogPanel rendering', () => {
     rerender(panel({ ...meeting, current: { agendaItemId: 'item-2', topicSpeakers: [speaker] } }));
     expect(screen.getByText('A new topic')).toBeTruthy();
     expect(reads.One).toBe(before.One);
+  });
+});
+
+describe('LogPanel without a log', () => {
+  const panel = (status: ComponentProps<typeof LogPanel>['status']) => (
+    <TestMeetingProvider meeting={makeMeeting()}>
+      <LogPanel log={[]} status={status} />
+    </TestMeetingProvider>
+  );
+
+  it('says that there are no events only once it knows', () => {
+    const { rerender } = render(panel('loading'));
+    expect(screen.getByRole('tabpanel').textContent).toBe('Loading…');
+
+    rerender(panel('failed'));
+    expect(screen.getByRole('tabpanel').textContent).toBe('Couldn’t load the log. Trying again…');
+
+    rerender(panel('loaded'));
+    expect(screen.getByRole('tabpanel').textContent).toMatch(/^No events yet/);
   });
 });

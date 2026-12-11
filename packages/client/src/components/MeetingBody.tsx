@@ -89,7 +89,7 @@ export function MeetingBody({
   const queuePanelRef = useRef<QueuePanelHandle>(null);
   // The log is fetched separately from the realtime state to keep broadcasts
   // small, and refetched whenever the server says it has grown.
-  const { entries: log } = useMeetingLog(meeting?.id);
+  const { entries: log, status: logStatus } = useMeetingLog(meeting?.id);
   const loggedItemIds = useMemo(() => finishedItemIds(log), [log]);
 
   // The tabs that scroll in `<main>` share its scroll position, so a tab would
@@ -162,7 +162,7 @@ export function MeetingBody({
           />
         </MeetingTab>
         <MeetingTab tab="log" hidden={activeTab !== 'log'}>
-          <LogPanel hidden={activeTab !== 'log'} log={log} />
+          <LogPanel hidden={activeTab !== 'log'} log={log} status={logStatus} />
         </MeetingTab>
         <MeetingTab tab="help" hidden={activeTab !== 'help'}>
           <HelpPanel hidden={activeTab !== 'help'} showChairHelp={isChair} />

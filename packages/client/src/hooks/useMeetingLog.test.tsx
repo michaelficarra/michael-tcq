@@ -79,6 +79,7 @@ async function settle() {
 describe('useMeetingLog', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   it('fetches only the entries after its cursor once it has some', async () => {
@@ -136,7 +137,80 @@ describe('useMeetingLog', () => {
     await settle();
 
     expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1']);
-    expect(result.current.loading).toBe(false);
+    expect(result.current.status).toBe('loaded');
+  });
+
+  describe('when the first fetch fails', () => {
+    const failures: [string, (call: FetchCall) => void][] = [
+      ['by not reaching the server', (call) => call.response.reject(new TypeError('Failed to fetch'))],
+      ['with an error from the server', (call) => call.response.resolve(new Response('{}', { status: 503 }))],
+    ];
+    for (const [how, fail] of failures) {
+      it(`${how}, says so, and tries again until it has the log`, async () => {
+        vi.useFakeTimers();
+        const calls = stubFetch();
+        const { result } = renderMeetingLog(createMockSocket().socket);
+        expect(result.current.status).toBe('loading');
+
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          fail(calls.at(-1)!);
+          await act(() => vi.advanceTimersByTimeAsync(0));
+          expect(result.current.status).toBe('failed');
+          expect(calls).toHaveLength(attempt);
+          await act(() => vi.advanceTimersByTimeAsync(30_000));
+          expect(calls).toHaveLength(attempt + 1);
+        }
+
+        calls.at(-1)!.response.resolve(logResponse('log-1', Promise.resolve([meetingStarted('log-1')])));
+        await act(() => vi.advanceTimersByTimeAsync(0));
+        expect(result.current.status).toBe('loaded');
+        expect(result.current.entries).toHaveLength(1);
+
+        await act(() => vi.advanceTimersByTimeAsync(60_000));
+        expect(calls).toHaveLength(4);
+      });
+    }
+
+    it('tries again at once when the page is shown, rather than waiting', async () => {
+      const calls = stubFetch();
+      renderMeetingLog(createMockSocket().socket);
+      calls[0].response.reject(new TypeError('Failed to fetch'));
+      await settle();
+
+      act(() => void document.dispatchEvent(new Event('visibilitychange')));
+      expect(calls).toHaveLength(2);
+    });
+
+    it('stops trying once the page is left', async () => {
+      vi.useFakeTimers();
+      const calls = stubFetch();
+      const { unmount } = renderMeetingLog(createMockSocket().socket);
+      calls[0].response.reject(new TypeError('Failed to fetch'));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+
+      unmount();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(calls).toHaveLength(1);
+    });
+  });
+
+  it('keeps what it has when a later fetch fails, and tries that again too', async () => {
+    vi.useFakeTimers();
+    const calls = stubFetch();
+    const { socket, deliver } = createMockSocket();
+    const { result } = renderMeetingLog(socket);
+    calls[0].response.resolve(logResponse('log-1', Promise.resolve([meetingStarted('log-1')])));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    act(() => deliver('log:dirty'));
+    calls[1].response.reject(new TypeError('Failed to fetch'));
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(result.current).toMatchObject({ status: 'loaded', entries: [{ id: 'log-1' }] });
+
+    expect(calls[2].url.searchParams.get('since')).toBe('log-1');
+    calls[2].response.resolve(logResponse('log-2', Promise.resolve([meetingStarted('log-2')])));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1', 'log-2']);
   });
 
   for (const event of ['log:reset', 'connect']) {

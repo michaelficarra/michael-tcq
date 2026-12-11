@@ -23,6 +23,7 @@ import { Fragment, memo, useEffect, useId, useMemo, useState } from 'react';
 import type { LogEntry, MeetingState, PollRanLog, QueueEntryType, TopicSpeaker, User } from '@tcq/shared';
 import { QUEUE_ENTRY_LABELS, introductionTopic } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
+import type { LogStatus } from '../hooks/useMeetingLog.js';
 import { useCurrentSection } from '../hooks/useCurrentSection.js';
 import { useMediaQuery } from '../hooks/useMediaQuery.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
@@ -486,10 +487,19 @@ function LogContents({ groups, sectionIds, itemNumbers, minutes }: LogContentsPr
 interface LogPanelProps {
   /** The meeting's log, oldest first (see `useMeetingLog`). */
   log: readonly LogEntry[];
+  /** Whether `log` has been fetched yet. */
+  status: LogStatus;
   hidden?: boolean;
 }
 
-export function LogPanel({ log, hidden = false }: LogPanelProps) {
+/** What the panel says in place of the minutes while there is nothing to show in them. */
+const NO_LOG: Record<LogStatus, string> = {
+  loading: 'Loading…',
+  failed: 'Couldn’t load the log. Trying again…',
+  loaded: 'No events yet. The log will populate as the meeting progresses.',
+};
+
+export function LogPanel({ log, status, hidden = false }: LogPanelProps) {
   const { meeting } = useMeetingState();
 
   // When hidden (not the active tab) or meeting state not yet loaded, render
@@ -508,7 +518,7 @@ export function LogPanel({ log, hidden = false }: LogPanelProps) {
       hidden={hidden}
       className="mx-auto max-w-3xl p-4 has-[nav]:max-w-[68.5rem] sm:p-6"
     >
-      {!hidden && meeting && <Minutes meeting={meeting} log={log} />}
+      {!hidden && meeting && <Minutes meeting={meeting} log={log} status={status} />}
     </div>
   );
 }
@@ -525,7 +535,7 @@ function MeetingStart({ iso }: { iso: string }) {
 }
 
 /** The panel's content: the log as minutes, with the Export button, and the contents list where there is room. */
-function Minutes({ meeting, log }: { meeting: MeetingState; log: readonly LogEntry[] }) {
+function Minutes({ meeting, log, status }: { meeting: MeetingState; log: readonly LogEntry[]; status: LogStatus }) {
   const { agenda, current, users } = meeting;
   const { agendaItemId, topicSpeakers } = current;
   const { sections: loggedSections, meetingStarted } = useMemo(() => buildLogSections(log), [log]);
@@ -553,11 +563,7 @@ function Minutes({ meeting, log }: { meeting: MeetingState; log: readonly LogEnt
   }, [hasSections]);
 
   if (!hasSections && !meetingStarted) {
-    return (
-      <p className="text-stone-500 dark:text-stone-400 text-sm">
-        No events yet. The log will populate as the meeting progresses.
-      </p>
-    );
+    return <p className="text-stone-500 dark:text-stone-400 text-sm">{NO_LOG[status]}</p>;
   }
 
   return (

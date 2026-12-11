@@ -754,7 +754,7 @@ An item's duration covers the full time from when it started to when it was adva
 
 ### Log Display
 
-The Log tab reads as the meeting's minutes. Each agenda item has a section, and the sections are listed in reverse chronological order (most recent first). Within a section, everything is listed in the order it happened.
+The Log tab reads as the meeting's minutes. Each agenda item has a section, and the sections are listed in reverse chronological order (most recent first). Within a section, everything is listed in the order it happened. Before anything is logged, the tab says that there are no events yet, and if the log can't be loaded, it says so and keeps trying.
 
 - **Heading** — the item's number as the agenda currently numbers it (omitted when the item has since been deleted, and for items started before the log recorded which item was started), its name, and the clock times it ran between, with its duration: e.g. "10:05–10:20 · 15m". The current item is labelled **Now** and runs "until now", in a highlight colour, with its time so far. Clock times are in the viewer's time zone and format (see **Dates and Times**), and hovering over one shows the full date and time.
 - **Conclusion** — the item's conclusion, if the chair recorded one, as a highlighted callout directly below the heading.
