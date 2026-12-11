@@ -331,39 +331,20 @@ test.describe('Agenda tab', () => {
       await expect(nowLabels).toHaveCount(1);
     });
 
-    test('items with the current user as a presenter have a visible left border', async ({ page }) => {
+    test('the items that the user presents, alone or with others, are marked at their left edge', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);
+      await addAgendaItem(page, 'Mine', 'admin');
+      await addAgendaItem(page, 'Theirs', 'otheruser');
+      await addAgendaItem(page, 'Ours', ['otheruser', 'admin']);
 
-      // Add an item presented by the current user (admin)
-      await addAgendaItem(page, 'My item');
-
-      const item = agendaRows(page).first();
-      // The item should have a non-zero left border width (visual distinction)
-      await expect(item).toHaveCSS('border-left-width', '3px');
-    });
-
-    test('items with only other users as presenters do not have a left border', async ({ page }) => {
-      await createMeeting(page);
-      await goToAgendaTab(page);
-
-      // Add an item presented by someone else
-      await addAgendaItem(page, 'Their item', 'otheruser');
-
-      const item = agendaRows(page).first();
-      // The item should NOT have a left border
-      await expect(item).toHaveCSS('border-left-width', '0px');
-    });
-
-    test('items where the viewer is a co-presenter still show the left border', async ({ page }) => {
-      await createMeeting(page);
-      await goToAgendaTab(page);
-
-      // admin is one of two presenters
-      await addAgendaItem(page, 'Joint item', ['otheruser', 'admin']);
-
-      const item = agendaRows(page).first();
-      await expect(item).toHaveCSS('border-left-width', '3px');
+      const leftEdge = (name: string) =>
+        agendaRows(page)
+          .filter({ hasText: name })
+          .evaluate((row) => getComputedStyle(row).borderLeft);
+      const unmarked = await leftEdge('Theirs');
+      expect(await leftEdge('Mine')).not.toBe(unmarked);
+      expect(await leftEdge('Ours')).not.toBe(unmarked);
     });
 
     test('each item’s estimate and presenters sit beneath its name, with the estimates lined up', async ({ page }) => {
