@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { connect } from 'node:net';
 import { once } from 'node:events';
+import { io as ioClient } from 'socket.io-client';
+import msgpackParser from 'socket.io-msgpack-parser';
 import { spawnServer, type SpawnedServer } from './test/spawnServer.js';
 
 // Runs the server itself, set up as it is when deployed behind Caddy, which
@@ -40,12 +42,31 @@ describe('the server in production', () => {
     expect(res.headers.get('set-cookie')).toBeNull();
   });
 
-  it('tells a visitor who has not signed in that they must, before saying whether a meeting exists', async () => {
-    const res = await fetch(`${server.url}/api/meetings/no-such-meeting`, {
-      headers: { 'X-Forwarded-Proto': 'https' },
+  it.each(['/api/meetings/no-such-meeting', '/api/meetings/no-such-meeting/log'])(
+    'tells a visitor who has not signed in that they must, before saying whether a meeting exists (%s)',
+    async (path) => {
+      const res = await fetch(`${server.url}${path}`, { headers: { 'X-Forwarded-Proto': 'https' } });
+      expect(res.status).toBe(401);
+      expect(await res.json()).toEqual({ error: 'Not authenticated' });
+    },
+  );
+
+  it('closes the connection of a visitor who has not signed in', async () => {
+    const client = ioClient(server.url, {
+      transports: ['websocket'],
+      parser: msgpackParser,
+      auth: { meetingId: 'no-such-meeting' },
+      extraHeaders: { 'X-Forwarded-Proto': 'https' },
+      reconnection: false,
     });
-    expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({ error: 'Not authenticated' });
+    const heard: string[] = [];
+    client.onAny((event: string) => heard.push(event));
+    try {
+      await new Promise((resolve) => client.once('disconnect', resolve));
+      expect(heard).toEqual([]);
+    } finally {
+      client.disconnect();
+    }
   });
 
   it('takes connections only from the same machine', async () => {

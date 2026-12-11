@@ -2,9 +2,10 @@ import type { LogEntry, MeetingState } from '@tcq/shared';
 import type { MeetingStore } from '../store.js';
 
 /**
- * No-op in-memory implementation of MeetingStore for unit tests.
- * `save` clones the input so tests can mutate the live state without
- * the persisted "snapshot" mutating with it.
+ * In-memory implementation of MeetingStore for unit tests. Like a real
+ * store, it hands out copies: `save` keeps one, so that changes to the live
+ * state don't reach the saved one, and `load` and `loadAll` return them, so
+ * that what's saved changes only when something is saved again.
  */
 export class InMemoryStore implements MeetingStore {
   private data = new Map<string, MeetingState>();
@@ -14,10 +15,11 @@ export class InMemoryStore implements MeetingStore {
     this.data.set(meeting.id, structuredClone(meeting));
   }
   async load(meetingId: string): Promise<MeetingState | null> {
-    return this.data.get(meetingId) ?? null;
+    const meeting = this.data.get(meetingId);
+    return meeting ? structuredClone(meeting) : null;
   }
   async loadAll(): Promise<MeetingState[]> {
-    return [...this.data.values()];
+    return [...this.data.values()].map((meeting) => structuredClone(meeting));
   }
   async remove(meetingId: string): Promise<void> {
     this.data.delete(meetingId);

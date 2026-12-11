@@ -1,6 +1,6 @@
-import { test, expect, type Locator, type Page, type WebSocketRoute } from './fixtures.js';
+import { test, expect, type Locator, type Page } from './fixtures.js';
 import { AA, contrast } from './contrast.js';
-import { addAgendaItem, createMeeting } from './helpers.js';
+import { addAgendaItem, createMeeting, interceptSocket } from './helpers.js';
 
 /**
  * What a redeploy does to an open meeting page. Installing a deploy restarts
@@ -21,29 +21,16 @@ const NEXT_REVISION = 'tcq-test-redeploy';
 /** The connection between the page and the server, which a test can interrupt. */
 async function interceptServer(page: Page) {
   let revision = REVISION;
-  const connections: WebSocketRoute[] = [];
-  await page.routeWebSocket(/\/socket\.io\//, (ws) => {
-    connections.push(ws);
-    const server = ws.connectToServer();
-    server.onMessage((message) => {
-      const text = Buffer.from(message).toString('latin1');
-      const changed = text.replace(REVISION, revision);
-      ws.send(changed === text ? message : Buffer.from(changed, 'latin1'));
-    });
+  const socket = await interceptSocket(page, (message) => {
+    const text = Buffer.from(message).toString('latin1');
+    const changed = text.replace(REVISION, revision);
+    return changed === text ? message : Buffer.from(changed, 'latin1');
   });
-
-  /** Drop the page's connection, and wait until it has made another. */
-  async function restart() {
-    const dropped = connections.splice(0);
-    await Promise.all(dropped.map((ws) => ws.close()));
-    await expect.poll(() => connections.length).toBeGreaterThan(0);
-  }
-
   return {
-    restart,
+    restart: socket.drop,
     redeploy: () => {
       revision = NEXT_REVISION;
-      return restart();
+      return socket.drop();
     },
   };
 }

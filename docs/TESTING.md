@@ -12,7 +12,7 @@ Running and debugging the suites is documented in [`CONTRIBUTING.md`](CONTRIBUTI
 
 ## Server unit/integration
 
-Tests in this suite import server modules directly. For tests that need wire coverage, the setup spins up a real `SocketIOServer` on a random port and connects a real `socket.io-client` — handler code runs end-to-end including framing and msgpack, but without an HTTP application or persistent storage (the data store is in-memory). This is the bulk of the test mass: socket handlers, the meeting model, parsers, logging middleware, error handling. What only `index.ts` sets up is tested by starting the server in a process of its own (`spawnServer`): `shutdown.test.ts` checks that it saves when stopped, and `production.test.ts` checks its session cookie, its trust in the reverse proxy, and where it listens, when run as it is deployed.
+Tests in this suite import server modules directly. For tests that need wire coverage, the setup spins up a real `SocketIOServer` on a random port and connects a real `socket.io-client` — handler code runs end-to-end including framing and msgpack, but without an HTTP application or persistent storage (the data store is in-memory). This is the bulk of the test mass: socket handlers, the meeting model, parsers, logging middleware, error handling. What only `index.ts` sets up is tested by starting the server in a process of its own (`spawnServer`): `shutdown.test.ts` checks that it saves when stopped and carries on where it left off when started again, and `production.test.ts` checks its session cookie, its trust in the reverse proxy, and where it listens, when run as it is deployed.
 
 It is also where distributed-systems behaviour is tested. The in-process harness can drive faults nothing higher in the stack can synthesise reliably:
 
@@ -41,12 +41,11 @@ Three things are worth calling out because they aren't visible from the file lay
 
 Playwright builds TCQ, starts the compiled server (port 3001) against a temporary data directory, and drives Chromium, Firefox, and WebKit at the client that it serves, much as in production. Each spec aligns with a claim from `PRD.md`; the project convention (see `CLAUDE.md`) is that any PRD-affecting change comes with an e2e spec.
 
-This is the only suite that exercises real cross-client propagation. `multi-context.spec.ts` opens a second `BrowserContext` and verifies broadcast convergence (one context mutates, the other observes), the connection count, mock-user identity propagation, and the disconnected indicator.
+This is the only suite that exercises real cross-client propagation. `multi-context.spec.ts` opens a second `BrowserContext` and verifies broadcast convergence (one context mutates, the other observes), the connection count, mock-user identity propagation, the disconnected indicator, and a page catching up on what it missed while its connection was cut. Playwright's `setOffline` doesn't reliably close an open WebSocket in every browser, so a test that cuts a connection does it with `interceptSocket` (`helpers.ts`), which stands between the page and the server.
 
-Two distributed scenarios are intentionally **not** tested here, and are documented inline in the spec:
+One distributed scenario is intentionally **not** tested here, and is documented inline in the spec:
 
 - **Simultaneous-action races.** By the time the second context's click handler runs, the broadcast from the first click can already have arrived and updated its local state, so the second emit goes out with the new precondition rather than the stale one the test is trying to construct. The server's precondition guard is exercised directly in the server suite via `emitInParallel`, where both emits provably leave before either side can see the other.
-- **Offline-then-catch-up.** Playwright's `setOffline` doesn't reliably terminate existing WebSockets across all three browsers, so broadcasts can still leak through "while offline" and the assertion that the offline context misses them fails for reasons unrelated to the application. The reconnect-and-reseed codepath is exercised in the server suite.
 
 E2E tests are slow (running across three browsers) and brittle by their nature. They are for what only the full stack can demonstrate, not for behaviour the lower layers already pin down.
 

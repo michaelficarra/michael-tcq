@@ -16,10 +16,12 @@ import {
   addAgendaItem,
   addChair,
   addQueueEntry,
+  chairDock,
   chooseMenuAction,
   createMeeting,
   goToAgendaTab,
   goToQueueTab,
+  interceptSocket,
   openSecondContext,
   meetingIdOf,
   createStartedMeeting,
@@ -271,17 +273,33 @@ test.describe('network disruption', () => {
     }
   });
 
-  // The "context catches up on mutations after returning online" path
-  // is not reliably testable here: Playwright's `setOffline` blocks new
-  // HTTP requests but doesn't consistently terminate an already-open
-  // WebSocket across chromium / firefox / webkit, so a broadcast can
-  // still get through "while offline" in some browsers. The assertion
-  // that the offline context misses the broadcast then fails — not
-  // because the application is broken, but because the test's
-  // simulated offline isn't strong enough. The reconnect-and-resync
-  // codepath itself is covered by the in-process tests in
-  // `socket.test.ts` ("reconnect re-emits state and re-seeds the
-  // surrogate", and the gap-detection block).
+  test('a page that lost its connection catches up once it is back', async ({ browser, page }) => {
+    const meetingId = await createStartedMeeting(page);
+    let socket!: Awaited<ReturnType<typeof interceptSocket>>;
+    const second = await openSecondContext(browser, meetingId, {
+      init: async (context) => {
+        socket = await interceptSocket(context);
+      },
+    });
+    try {
+      const status = second.page.getByRole('navigation', { name: 'Main navigation' }).getByRole('status');
+      await expect(status).toHaveText(/^Live/);
+      await goToQueueTab(second.page);
+
+      await socket.cut();
+      await expect(status).toHaveText('Disconnected');
+      await addQueueEntry(page, 'New Topic', 'Raised while you were away');
+      await chairDock(page).getByRole('button', { name: 'Next Speaker' }).click();
+      await expect(queueSection(page, 'Speaking')).toContainText('Raised while you were away');
+      await expect(second.page.getByText('Raised while you were away')).toHaveCount(0);
+
+      await socket.reconnect();
+      await expect(status).toHaveText(/^Live/);
+      await expect(queueSection(second.page, 'Speaking')).toContainText('Raised while you were away');
+    } finally {
+      await second.context.close();
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------

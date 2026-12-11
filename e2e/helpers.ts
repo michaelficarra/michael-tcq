@@ -11,6 +11,7 @@ import {
   type Download,
   type Locator,
   type Page,
+  type WebSocketRoute,
   blockOtherSites,
   expect,
 } from './fixtures.js';
@@ -645,4 +646,52 @@ export async function readDownloadedFile(download: Download): Promise<string> {
   const path = await download.path();
   if (!path) throw new Error('Download has no file path (was it cancelled?)');
   return readFile(path, 'utf8');
+}
+
+/**
+ * Stand between a page, or every page of a context, and the server, so that a
+ * test can break the connection as a restarting server or a failing network
+ * would. `rewrite`, if given, can change what the server sends.
+ */
+export async function interceptSocket(
+  target: Page | BrowserContext,
+  rewrite: (message: string | Buffer) => string | Buffer = (message) => message,
+) {
+  const connections: WebSocketRoute[] = [];
+  let refusing = false;
+  await target.routeWebSocket(/\/socket\.io\//, (ws) => {
+    // While cut off, the page's attempts to connect again fail at once.
+    if (refusing) {
+      void ws.close();
+      return;
+    }
+    connections.push(ws);
+    const server = ws.connectToServer();
+    server.onMessage((message) => ws.send(rewrite(message)));
+  });
+  // The client falls back to long polling if WebSockets fail.
+  await target.route(/\/socket\.io\/.*transport=polling/, (route) => (refusing ? route.abort() : route.fallback()));
+
+  /** Close the page's connections. */
+  const close = () => Promise.all(connections.splice(0).map((ws) => ws.close()));
+  /** Wait until the page has connected again. */
+  const connected = () => expect.poll(() => connections.length, { timeout: 15_000 }).toBeGreaterThan(0);
+
+  return {
+    /** Close the page's connection, and wait until it has made another. */
+    async drop() {
+      await close();
+      await connected();
+    },
+    /** Close the page's connection, and refuse it another until `reconnect`. */
+    async cut() {
+      refusing = true;
+      await close();
+    },
+    /** Let the page connect again, and wait until it has. */
+    async reconnect() {
+      refusing = false;
+      await connected();
+    },
+  };
 }
