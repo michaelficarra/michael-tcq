@@ -1,14 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { MyMeetingSummary } from '@tcq/shared';
 import { MyMeetingsPanel } from './MyMeetingsPanel.js';
 import { formatFullTimestamp } from '../lib/timeFormat.js';
 
 // Mock useAuth so the panel has a signed-in user without a real AuthProvider.
+const signedIn = vi.hoisted(() => ({ accountId: '1' }));
 vi.mock('../contexts/AuthContext.js', () => ({
   useAuth: () => ({
-    user: { provider: 'github', accountId: '1', handle: 'alice', name: 'Alice', organisation: '' },
+    user: { provider: 'github', accountId: signedIn.accountId, handle: 'alice', name: 'Alice', organisation: '' },
     mockAuth: false,
     switchUser: async () => {},
   }),
@@ -16,6 +17,7 @@ vi.mock('../contexts/AuthContext.js', () => ({
 
 const mockFetch = vi.fn();
 beforeEach(() => {
+  signedIn.accountId = '1';
   vi.stubGlobal('fetch', mockFetch);
   mockFetch.mockReset();
 });
@@ -190,6 +192,26 @@ describe('MyMeetingsPanel', () => {
     renderPanel([plenary]);
     await screen.findByRole('region', { name: 'Live now' });
     expect(screen.queryByRole('heading', { name: 'Recent' })).not.toBeInTheDocument();
+  });
+
+  it('never lists the meetings of the user before, however late they arrive', async () => {
+    let answerFirst: (response: unknown) => void = () => {};
+    mockFetch.mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)));
+    const tree = () => (
+      <MemoryRouter>
+        <MyMeetingsPanel />
+      </MemoryRouter>
+    );
+    const { rerender } = render(tree());
+
+    signedIn.accountId = '2';
+    mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve([editorsCall]) });
+    rerender(tree());
+    expect(await screen.findByRole('link', { name: editorsCall.title })).toBeInTheDocument();
+
+    await act(async () => answerFirst({ ok: true, json: () => Promise.resolve([plenary]) }));
+    expect(screen.queryByRole('link', { name: plenary.title })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: editorsCall.title })).toBeInTheDocument();
   });
 
   it('renders nothing for a user with no meetings', async () => {

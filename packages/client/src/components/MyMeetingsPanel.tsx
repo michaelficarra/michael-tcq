@@ -28,12 +28,15 @@ const LIST_CLASSES = `divide-y divide-stone-200 dark:divide-stone-700 overflow-h
 const ROW_CLASSES = 'relative px-4 py-3 transition-colors hover:bg-stone-100 dark:hover:bg-stone-700/60';
 
 export function MyMeetingsPanel() {
-  // The dev user-switcher updates the AuthContext in place rather than
-  // reloading the page (see AuthContext's BroadcastChannel comment), so
-  // we re-key our fetch on the current user's key. Without this, the
-  // previous user's meetings would linger here until the next 10-s tick.
+  // The dev user-switcher, and signing in as somebody else in another tab,
+  // change the user without reloading the page. The key then starts the lists
+  // afresh, so that nothing fetched for one user can appear for the next.
   const { user } = useAuth();
-  const userId = user ? userKey(user) : undefined;
+  return user && <MeetingLists key={userKey(user)} />;
+}
+
+/** The lists of the signed-in user's meetings. */
+function MeetingLists() {
   const [meetings, setMeetings] = useState<MyMeetingSummary[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -52,20 +55,15 @@ export function MyMeetingsPanel() {
     }
   }, []);
 
-  // Re-fetch on mount, on each identity change, and every 10 s while
-  // mounted, which is also how meetings move between the two lists.
-  // Resetting `meetings` and `loading` synchronously when the identity
-  // changes hides the previous user's meetings for the brief window before
-  // the new user's data arrives, instead of letting them flash through.
+  // Fetch on mount, and every 10 s while mounted, which is also how meetings
+  // move between the two lists.
   useEffect(() => {
+    // The state is set once the response arrives, not within the effect.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMeetings([]);
-    setLoading(true);
-    if (userId === undefined) return;
     fetchMeetings();
     const interval = setInterval(fetchMeetings, 10_000);
     return () => clearInterval(interval);
-  }, [userId, fetchMeetings]);
+  }, [fetchMeetings]);
 
   // Hide everything until the first fetch resolves and when the caller has
   // no associated meetings — empty lists are just noise on the join screen
