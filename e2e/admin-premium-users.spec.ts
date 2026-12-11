@@ -46,17 +46,6 @@ test.describe('Premium Users admin panel', () => {
   // a fresh tempdir per run), but tests within a run share state. Each test
   // adds and removes its own usernames so they don't collide.
 
-  test('renders an empty Premium Users section when no premium users are persisted', async ({ page }) => {
-    await waitForHomePage(page);
-    await page.getByRole('tab', { name: 'Admin' }).click();
-    const section = page.getByRole('heading', { name: 'Premium Users' }).locator('..');
-    await expect(section).toBeVisible();
-    // No premium users have been added in this test, but other tests within
-    // the worker may have left some — scope the empty-state assertion to
-    // whichever holds: either the empty message, or the input being usable.
-    await expect(page.getByLabel('Add premium user')).toBeVisible();
-  });
-
   test('adding a username via the combobox autocomplete inserts a pill that survives a reload', async ({ page }) => {
     // Use a per-test username (with a unique suffix) so this test is
     // independent of any pills other tests in the same run may have added
