@@ -1,7 +1,7 @@
 // Load environment-specific .env file from the project root before anything else.
 // When run via `npm run dev -w packages/server`, cwd is packages/server,
 // so we resolve relative to this file's location (src/) → up to project root.
-import { join, sep } from 'node:path';
+import { join } from 'node:path';
 import dotenv from 'dotenv';
 const projectRoot = join(import.meta.dirname, '../../..');
 const envSuffix =
@@ -26,15 +26,14 @@ import type { MeetingStore } from './store.js';
 import { AppSettingsManager } from './appSettingsManager.js';
 import { FileAppSettingsStore, FirestoreAppSettingsStore, type AppSettingsStore } from './appSettingsStore.js';
 import { createMeetingRoutes } from './routes.js';
-import { createMeetingPreviewHandler } from './meetingPreview.js';
-import { createAuthRoutes, authProvidersHandler } from './auth.js';
+import { createAuthRoutes } from './auth.js';
 import { enabledProviders } from './auth/registry.js';
 import { requireAuth } from './requireAuth.js';
 import { mockAuth, isMockAuthEnabled } from './mockAuth.js';
 import { refreshSessionUser } from './session.js';
 import { securityHeaders } from './securityHeaders.js';
 import { registerSocketHandlers } from './socket.js';
-import { versionHandler } from './versionRoute.js';
+import { publicRoutes } from './publicRoutes.js';
 import { httpLogger } from './httpLogger.js';
 import { errorHandler } from './errorHandler.js';
 import { saveBeforeExit } from './shutdown.js';
@@ -168,6 +167,16 @@ if (process.env.NODE_ENV === 'production') {
 // on every response. Mounted first so it covers auth, API, and static assets.
 app.use(securityHeaders);
 
+// Structured access logging — emits a GCP HttpRequest-shaped entry when each
+// response finishes, by when the middleware below has found the user, if the
+// request has one.
+app.use(httpLogger);
+
+// The client's files and the endpoints for everyone, before the session
+// middleware so that they don't look up a session. In production, the client
+// is served from here; in development, the Vite dev server serves it.
+app.use(publicRoutes(join(import.meta.dirname, '../../client/dist'), meetingManager));
+
 app.use(express.json());
 app.use(sessionMiddleware);
 
@@ -180,78 +189,13 @@ app.use(refreshSessionUser);
 // user so features work without an OAuth App. Does nothing otherwise.
 app.use(mockAuth);
 
-// Structured access logging — emits a GCP HttpRequest-shaped entry when
-// each response finishes. Mounted after session/auth so req.session.user
-// is populated on the logged entry.
-app.use(httpLogger);
-
 // --- Auth routes (no requireAuth — these handle the login flow) ---
 
 app.use('/auth', createAuthRoutes());
 
 // --- Protected API routes ---
 
-// Health check doesn't require authentication
-app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok' });
-});
-
-// Version endpoint: returns the deployed commit SHA, or 204 in dev.
-app.get('/api/version', versionHandler);
-
-// Public list of login options for the login page (no auth required).
-app.get('/api/auth/providers', authProvidersHandler);
-
-// What the login page shows of the meeting a visitor followed a link to (no
-// auth required).
-app.get('/api/meetings/:id/preview', createMeetingPreviewHandler(meetingManager));
-
-// All other /api routes require an authenticated session
 app.use('/api', requireAuth, createMeetingRoutes(meetingManager, io, appSettingsManager));
-
-// --- Static file serving (production) ---
-// In production, the Express server serves the Vite-built client assets.
-// In development, the Vite dev server handles this via proxy.
-const CLIENT_DIST = join(import.meta.dirname, '../../client/dist');
-app.use(
-  express.static(CLIENT_DIST, {
-    setHeaders(res, filePath) {
-      // Vite emits content-hashed filenames under /assets, so they're
-      // safely immutable for a year. Anything else (favicon, robots, the
-      // index.html that occasionally comes through here) must revalidate
-      // each load so a deploy isn't pinned behind a stale cache entry.
-      if (filePath.includes(`${sep}assets${sep}`)) {
-        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-      } else if (filePath.endsWith(`${sep}index.html`)) {
-        res.setHeader('Cache-Control', 'no-cache');
-      }
-    },
-  }),
-);
-
-// Catch-all: serve index.html for client-side routing (e.g. /meeting/:id).
-// This must come after all API and auth routes. Uses a middleware
-// instead of app.get('*') for Express 5 compatibility.
-app.use((_req, res, next) => {
-  // Don't serve index.html for API, auth, or socket.io routes
-  if (_req.path.startsWith('/api/') || _req.path.startsWith('/auth/') || _req.path.startsWith('/socket.io/')) {
-    next();
-    return;
-  }
-  // Only serve for GET requests (not POST, etc.)
-  if (_req.method !== 'GET') {
-    next();
-    return;
-  }
-  // The catch-all serves index.html for client-side routes; the same
-  // revalidate-each-load policy as above applies, since this response is
-  // what bootstraps every fresh tab and must pick up new chunk hashes.
-  res.setHeader('Cache-Control', 'no-cache');
-  res.sendFile(join(CLIENT_DIST, 'index.html'), (err) => {
-    // If the file doesn't exist (dev mode), just skip
-    if (err) next();
-  });
-});
 
 // Error-handling middleware must be registered last so it catches errors
 // from every route and middleware above.

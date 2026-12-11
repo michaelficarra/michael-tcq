@@ -1,0 +1,92 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import express, { type RequestHandler } from 'express';
+import { githubUser } from './auth/githubUser.js';
+import { MeetingManager } from './meetings.js';
+import { publicRoutes } from './publicRoutes.js';
+import { InMemoryStore } from './test/inMemoryStore.js';
+
+describe('publicRoutes', () => {
+  let clientDist: string;
+  let baseUrl: string;
+  let close: () => void;
+  const meetingManager = new MeetingManager(new InMemoryStore());
+  const meeting = meetingManager.create([githubUser({ id: 1, login: 'chair', name: 'Chair', organisation: '' })]);
+
+  // Stands in for what is mounted after the public routes, sessions first.
+  const afterwards = vi.fn<RequestHandler>((_req, res) => {
+    res.status(418).send('not public');
+  });
+
+  beforeAll(async () => {
+    clientDist = await mkdtemp(join(tmpdir(), 'tcq-client-'));
+    await mkdir(join(clientDist, 'assets'));
+    await writeFile(join(clientDist, 'index.html'), '<title>TCQ</title>');
+    await writeFile(join(clientDist, 'assets', 'index-abc123.js'), 'start();');
+    await writeFile(join(clientDist, 'favicon.svg'), '<svg/>');
+
+    const app = express();
+    app.use(publicRoutes(clientDist, meetingManager));
+    app.use(afterwards);
+    const server = app.listen(0);
+    await new Promise((resolve) => server.once('listening', resolve));
+    baseUrl = `http://localhost:${(server.address() as AddressInfo).port}`;
+    close = () => server.close();
+  });
+
+  afterAll(async () => {
+    close();
+    await rm(clientDist, { recursive: true });
+  });
+
+  beforeEach(() => {
+    afterwards.mockClear();
+  });
+
+  it.each([
+    ['the home page', '/', '<title>TCQ</title>', 'no-cache'],
+    ['a page within the app', '/meeting/bright-pine-lake', '<title>TCQ</title>', 'no-cache'],
+    ['a script', '/assets/index-abc123.js', 'start();', 'public, max-age=31536000, immutable'],
+    ['the icon', '/favicon.svg', '<svg/>', 'public, max-age=0'],
+  ])('serves %s without needing a session', async (_what, path, body, cacheControl) => {
+    const res = await fetch(baseUrl + path);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe(body);
+    expect(res.headers.get('cache-control')).toBe(cacheControl);
+    expect(afterwards).not.toHaveBeenCalled();
+  });
+
+  it.each(['/api/health', '/api/version', '/api/auth/providers', `/api/meetings/${meeting.id}/preview`])(
+    'answers %s without needing a session',
+    async (path) => {
+      expect((await fetch(baseUrl + path)).ok).toBe(true);
+      expect(afterwards).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['GET', '/api/me'],
+    ['GET', '/auth/logout'],
+    ['GET', '/socket.io/nowhere'],
+    ['POST', '/'],
+  ])('leaves %s %s to what comes after', async (method, path) => {
+    expect((await fetch(baseUrl + path, { method })).status).toBe(418);
+  });
+
+  it('leaves the pages to what comes after when the client hasn’t been built', async () => {
+    const app = express();
+    app.use(publicRoutes(join(clientDist, 'nowhere'), meetingManager));
+    app.use(afterwards);
+    const server = app.listen(0);
+    await new Promise((resolve) => server.once('listening', resolve));
+    try {
+      const res = await fetch(`http://localhost:${(server.address() as AddressInfo).port}/`);
+      expect(res.status).toBe(418);
+    } finally {
+      server.close();
+    }
+  });
+});

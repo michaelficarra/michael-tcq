@@ -12,7 +12,7 @@ import { getActiveConnectionCount } from './socket.js';
 
 /**
  * Handles `GET /api/meetings/:id/preview`, which must be mounted ahead of
- * `requireAuth`. The response is a `MeetingPreview` built field by field, so
+ * `requireAuth` (see `publicRoutes`). The response is a `MeetingPreview` built field by field, so
  * that nothing added to the meeting's state becomes public by accident.
  *
  * With nobody signed in to count against, lookups are limited per client

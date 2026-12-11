@@ -87,9 +87,9 @@ export function buildUserFields(req: {
 
 /**
  * Express middleware that logs an access-log entry when the response
- * finishes. Must be mounted after session/auth middleware so `req.session.user`
- * is populated, and before the route handlers so every request passes
- * through.
+ * finishes. Must be mounted before the route handlers so every request passes
+ * through. It may come before the session middleware, as the user is read only
+ * once the response is done.
  */
 export const httpLogger: RequestHandler = (req, res, next) => {
   // Bypass health checks to avoid a constant stream of identical entries
