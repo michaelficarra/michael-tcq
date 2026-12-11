@@ -945,30 +945,27 @@ const SortableSession = memo(function SortableSession({
   // item's `initialFields`.
   const [initialSession, setInitialSession] = useState(session);
 
+  // For the tooltip and labels that repeat the name. Memoised because it
+  // parses markdown.
+  const plainName = useMemo(() => plainDisplayText(session.name), [session.name]);
+
   const draggable = isChair && reorderable;
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: session.id,
     disabled: !draggable || editing,
   });
-  // The whole row is the drag handle. Naming it the activator too means a
-  // key pressed on a control inside it, such as its ⋯ menu, doesn't start
-  // a keyboard drag.
-  const setRowRef = useCallback(
-    (node: HTMLLIElement | null) => {
-      setNodeRef(node);
-      setActivatorNodeRef(node);
-    },
-    [setNodeRef, setActivatorNodeRef],
-  );
+  // The whole row can be dragged by pointer, but the session's name alone is
+  // the handle for the keyboard and for screen readers, as the row holds other
+  // controls. Naming it the activator means that a key pressed on one of those,
+  // such as the ⋯ menu, doesn't start a drag.
+  const handleProps = draggable
+    ? { ref: setActivatorNodeRef, 'aria-label': `Drag to reorder session ${plainName}`, ...attributes }
+    : {};
 
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
   };
-
-  // For the tooltip and labels that repeat the name. Memoised because it
-  // parses markdown.
-  const plainName = useMemo(() => plainDisplayText(session.name), [session.name]);
 
   function startEditing() {
     setInitialSession(session);
@@ -996,7 +993,7 @@ const SortableSession = memo(function SortableSession({
 
   if (editing) {
     return (
-      <li ref={setRowRef} style={style} className={`flex flex-wrap items-center gap-3 ${baseClasses}`}>
+      <li ref={setNodeRef} style={style} className={`flex flex-wrap items-center gap-3 ${baseClasses}`}>
         <form
           onSubmit={handleEditSubmit}
           onKeyDown={cancelOnEscape(() => setEditing(false))}
@@ -1030,18 +1027,18 @@ const SortableSession = memo(function SortableSession({
 
   return (
     <li
-      ref={setRowRef}
+      ref={setNodeRef}
       style={style}
       className={`tcq-row ${baseClasses} ${isDragging ? `relative z-10 ${liftedRow}` : ''} ${
         draggable ? 'cursor-grab active:cursor-grabbing' : ''
       }`}
-      aria-label={draggable ? `Drag to reorder session ${plainName}` : undefined}
-      {...(draggable ? { ...attributes, ...listeners } : {})}
+      {...(draggable ? listeners : {})}
     >
       {/* On a phone, the name wraps beside the ⋯ menu rather than truncating,
           and the time left takes a line of its own beneath them. */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
         <span
+          {...handleProps}
           className="text-base font-bold uppercase tracking-wide text-stone-700 dark:text-stone-200 flex-1 min-w-0 truncate
                      max-sm:whitespace-normal max-sm:break-words"
           title={plainName}

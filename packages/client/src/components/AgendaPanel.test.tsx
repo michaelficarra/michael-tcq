@@ -2555,6 +2555,21 @@ describe('AgendaPanel on a phone', () => {
     ).toBeInTheDocument();
   });
 
+  it('keeps a session’s row a list item, whose drag handle leaves out its menu and its times', () => {
+    restorePhone();
+    restorePhone = () => {};
+    renderAgenda(meeting(), chairUser);
+
+    const handle = screen.getByRole('button', { name: /^Drag to reorder session/ });
+    const row = handle.closest('li')!;
+    expect(screen.getAllByRole('listitem')).toContain(row);
+    // Whatever is inside a button is hidden from screen readers, and a button
+    // inside another is one that they may not reach.
+    expect(handle).not.toBe(row);
+    expect(within(handle).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: /^Actions for session/ })).toBeInTheDocument();
+  });
+
   it('keeps the presenters, with their organisations, and the estimate together, after the name', () => {
     renderAgenda(meeting(), chairUser);
     const name = screen.getByText('Iterator helpers');
