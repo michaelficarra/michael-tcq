@@ -7,8 +7,7 @@
 import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { RelativeTime } from '../lib/RelativeTime.js';
-import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
-import { Dialog } from './Dialog.js';
+import { ConfirmDialog } from './ConfirmDialog.js';
 
 interface MeetingInfo {
   id: string;
@@ -183,40 +182,21 @@ export function AdminPanel({ refreshTick }: { refreshTick: number }) {
         </div>
       )}
 
-      {/* Delete confirmation modal */}
-      <Dialog open={deleteConfirm !== null} onClose={() => setDeleteConfirm(null)} label="Confirm deletion" size="sm">
-        {deleteId && (
+      <ConfirmDialog
+        open={deleteConfirm !== null}
+        title="Delete Meeting"
+        body={
           <>
-            <h3
-              {...dialogTitleFocus}
-              className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-2 outline-none"
-            >
-              Delete Meeting
-            </h3>
-            <p className="text-sm text-stone-600 dark:text-stone-400 mb-4">
-              Are you sure you want to delete meeting <strong>{deleteId}</strong>? This will disconnect all participants
-              and hide it from their meeting lists. You can restore it from this panel until the meeting eventually ages
-              out via the standard retention policy.
-            </p>
-            <div className="flex gap-3 justify-end">
-              <button
-                onClick={() => setDeleteConfirm(null)}
-                className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100
-                           transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => handleDelete(deleteId)}
-                className="bg-red-600 text-white px-4 py-1.5 rounded text-sm font-medium
-                           hover:bg-red-700 transition-colors cursor-pointer"
-              >
-                Delete
-              </button>
-            </div>
+            Are you sure you want to delete meeting <strong>{deleteId}</strong>? This will disconnect all participants
+            and hide it from their meeting lists. You can restore it from this panel until the meeting eventually ages
+            out via the standard retention policy.
           </>
-        )}
-      </Dialog>
+        }
+        confirmLabel="Delete"
+        confirmVariant="red"
+        onCancel={() => setDeleteConfirm(null)}
+        onConfirm={() => deleteConfirm !== null && handleDelete(deleteConfirm)}
+      />
     </div>
   );
 }

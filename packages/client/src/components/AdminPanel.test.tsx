@@ -170,7 +170,7 @@ describe('AdminPanel', () => {
 
     // Confirmation dialog should appear
     expect(screen.getByText(/are you sure/i)).toBeInTheDocument();
-    expect(screen.getByRole('dialog', { name: /confirm deletion/i })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Delete Meeting' })).toBeInTheDocument();
   });
 
   it('opens the delete confirmation with its title focused, rather than Delete', async () => {
@@ -186,7 +186,7 @@ describe('AdminPanel', () => {
     });
     fireEvent.click(screen.getAllByText('Delete')[0]);
 
-    const dialog = screen.getByRole('dialog', { name: /confirm deletion/i });
+    const dialog = screen.getByRole('dialog', { name: 'Delete Meeting' });
     expect(within(dialog).getByRole('heading', { name: 'Delete Meeting' })).toHaveFocus();
   });
 
@@ -291,7 +291,7 @@ describe('AdminPanel', () => {
     // assert via the dialog role rather than its text — and target the row's
     // link for the "still in list" check (the lingering dialog also names the
     // meeting in a <strong>).
-    expect(screen.queryByRole('dialog', { name: /confirm deletion/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Delete Meeting' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'bright-pine-lake' })).toBeInTheDocument();
   });
 });

@@ -722,7 +722,7 @@ test.describe('Admin soft-delete and restore', () => {
     await page.getByRole('tab', { name: 'Admin' }).click();
     const row = page.getByRole('row').filter({ hasText: id });
     await row.getByRole('button', { name: 'Delete' }).click();
-    const dialog = page.getByRole('dialog', { name: /confirm deletion/i });
+    const dialog = page.getByRole('dialog', { name: 'Delete Meeting' });
     await expect(dialog).toBeVisible();
 
     await page.keyboard.press('Escape');
@@ -744,7 +744,7 @@ test.describe('Admin soft-delete and restore', () => {
 
     // Open delete dialog and confirm
     await row.getByRole('button', { name: 'Delete' }).click();
-    const dialog = page.getByRole('dialog', { name: /confirm deletion/i });
+    const dialog = page.getByRole('dialog', { name: 'Delete Meeting' });
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'Delete' }).click();
 
