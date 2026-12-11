@@ -603,6 +603,19 @@ export async function dragAndDrop(
   }
 }
 
+/**
+ * Expect a tab list's sliding underline to come to rest beneath the named tab.
+ * The underline is the one decorative element in the list.
+ */
+export async function expectTabUnderlined(tabs: Locator, name: string) {
+  await expect(async () => {
+    const tab = (await tabs.getByRole('tab', { name }).boundingBox())!;
+    const underline = (await tabs.locator('[aria-hidden="true"]').boundingBox())!;
+    expect(Math.abs(underline.x - tab.x)).toBeLessThanOrEqual(2);
+    expect(Math.abs(underline.width - tab.width)).toBeLessThanOrEqual(2);
+  }).toPass({ timeout: 5_000 });
+}
+
 /** Read a Playwright Download into a UTF-8 string. */
 export async function readDownloadedFile(download: Download): Promise<string> {
   const path = await download.path();
