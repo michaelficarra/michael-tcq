@@ -11,23 +11,28 @@ import {
 import { placeholderUser } from '@tcq/shared';
 import { githubUser } from './auth/githubUser.js';
 import type { SessionUser } from './session.js';
+import type { Searcher } from './auth/provider.js';
 
 /**
- * Build a SessionUser-shaped object inline. Keep tests close to the
- * production type without bringing in the toSessionUser helper, which
+ * Build a searcher inline: a SessionUser-shaped object, and a session that
+ * holds `accessToken` unless it is given as undefined. Keep tests close to
+ * the production type without bringing in the toSessionUser helper, which
  * resolves admin status from env vars and would couple test ordering.
  */
-function makeSession(overrides: Partial<SessionUser> = {}): SessionUser {
+function makeSearcher(overrides: Partial<SessionUser> & { accessToken?: string } = {}): Searcher {
+  const { accessToken, ...user } = { accessToken: 'token-searcher', ...overrides };
   return {
-    provider: 'github',
-    accountId: 'searcher',
-    handle: 'searcher',
-    name: 'Searcher',
-    organisation: '',
-    avatarUrl: 'https://github.com/searcher.png?size=80',
-    isAdmin: false,
-    accessToken: 'token-searcher',
-    ...overrides,
+    user: {
+      provider: 'github',
+      accountId: 'searcher',
+      handle: 'searcher',
+      name: 'Searcher',
+      organisation: '',
+      avatarUrl: 'https://github.com/searcher.png?size=80',
+      isAdmin: false,
+      ...user,
+    },
+    session: accessToken === undefined ? {} : { accessToken },
   };
 }
 
@@ -190,7 +195,7 @@ describe('githubDirectory', () => {
         return hook(url, init);
       });
 
-      await warmDirectoryForUser(makeSession());
+      await warmDirectoryForUser(makeSearcher());
 
       // The org list comes first via /user/orgs.
       expect(restCalls[0]).toContain('/user/orgs');
@@ -202,7 +207,7 @@ describe('githubDirectory', () => {
     });
 
     it('drops the access token on a 401 from /user/orgs and stops further calls', async () => {
-      const session = makeSession();
+      const searcher = makeSearcher();
       restoreFetch = setFetchForTesting(async (url) => {
         if (url.endsWith('/user/orgs?per_page=100')) {
           return jsonResponse({ message: 'Bad credentials' }, { status: 401 });
@@ -210,15 +215,15 @@ describe('githubDirectory', () => {
         throw new Error(`unexpected url after 401: ${url}`);
       });
 
-      await warmDirectoryForUser(session);
+      await warmDirectoryForUser(searcher);
       // Token cleared in place — next request behaves as if unauthenticated.
-      expect(session.accessToken).toBeUndefined();
+      expect(searcher.session.accessToken).toBeUndefined();
     });
 
     it('does nothing when the session has no access token', async () => {
       const fetchMock = vi.fn();
       restoreFetch = setFetchForTesting(fetchMock as never);
-      await warmDirectoryForUser(makeSession({ accessToken: undefined }));
+      await warmDirectoryForUser(makeSearcher({ accessToken: undefined }));
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
@@ -227,22 +232,22 @@ describe('githubDirectory', () => {
       // who has concealed every membership shows up here as an empty list.
       // The warm path must complete without errors and without ever calling
       // the per-org members endpoint.
-      const session = makeSession();
+      const searcher = makeSearcher();
       restoreFetch = setFetchForTesting(async (url) => {
         if (url.endsWith('/user/orgs?per_page=100')) return jsonResponse([]);
         throw new Error(`unexpected call for user with no public orgs: ${url}`);
       });
 
-      await expect(warmDirectoryForUser(session)).resolves.toBeUndefined();
+      await expect(warmDirectoryForUser(searcher)).resolves.toBeUndefined();
       // Session still authenticated — empty orgs is a valid response, not an error.
-      expect(session.accessToken).toBe('token-searcher');
+      expect(searcher.session.accessToken).toBe('token-searcher');
     });
 
     it('skips the GraphQL enrichment call when an org has no public members', async () => {
       // The empty-org degenerate case: public_members returns [], so
       // there's nothing to enrich. Production should not fire an empty
       // GraphQL query — that would just waste a rate-limit point.
-      const session = makeSession();
+      const searcher = makeSearcher();
       let graphqlCalls = 0;
       restoreFetch = setFetchForTesting(async (url) => {
         if (url.endsWith('/user/orgs?per_page=100')) return jsonResponse([{ login: 'emptyorg' }]);
@@ -254,14 +259,14 @@ describe('githubDirectory', () => {
         throw new Error(`unexpected: ${url}`);
       });
 
-      await warmDirectoryForUser(session);
+      await warmDirectoryForUser(searcher);
       expect(graphqlCalls).toBe(0);
     });
   });
 
   describe('searchUsers', () => {
     /** Wires up a complete cache for a searcher in tc39 + wintercg with enriched names + companies. */
-    async function seedCacheFor(session: SessionUser) {
+    async function seedCacheFor(searcher: Searcher) {
       restoreFetch = setFetchForTesting(
         fetchHookForOrgs(['tc39', 'wintercg'], {
           tc39: [
@@ -271,11 +276,11 @@ describe('githubDirectory', () => {
           wintercg: [{ id: 200, login: 'wendy', name: 'Wendy', company: 'Wing' }],
         }),
       );
-      await warmDirectoryForUser(session);
+      await warmDirectoryForUser(searcher);
     }
 
     it('synthesises tier-1 avatar URLs from the login (works for mock-auth users)', async () => {
-      const session = makeSession();
+      const searcher = makeSearcher();
       // No org cache — searcher has no orgs, so tier 2 returns nothing.
       restoreFetch = setFetchForTesting(async (url) => {
         if (url.endsWith('/user/orgs?per_page=100')) return jsonResponse([]);
@@ -286,7 +291,7 @@ describe('githubDirectory', () => {
       // A mock-auth meeting user — the avatar URL is the synthesised
       // github.com/{login}.png form carried on the stored User record.
       const meeting = makeMeeting([githubUser({ id: 1, login: 'admin', name: 'Admin' })]);
-      const results = await searchUsers(session, 'adm', meeting, 5);
+      const results = await searchUsers(searcher, 'adm', meeting, 5);
       expect(results).toHaveLength(1);
       expect(results[0].user.avatarUrl).toBe('https://github.com/admin.png?size=80');
     });
@@ -297,8 +302,8 @@ describe('githubDirectory', () => {
       // (filled in by the GraphQL enrichment after REST public_members
       // returns just login + id + avatar). Searching by either field has
       // to surface the member.
-      const session = makeSession();
-      await seedCacheFor(session);
+      const searcher = makeSearcher();
+      await seedCacheFor(searcher);
 
       restoreFetch = setFetchForTesting(async (url) => {
         if (url.includes('/search/users')) return jsonResponse({ items: [] });
@@ -306,23 +311,23 @@ describe('githubDirectory', () => {
       });
 
       // Match by display name (which is *not* a substring of the login).
-      const byName = await searchUsers(session, 'Anderson', undefined, 5);
+      const byName = await searchUsers(searcher, 'Anderson', undefined, 5);
       expect(byName.map((s) => s.user.handle)).toEqual(['alice']);
       expect(byName[0].user.name).toBe('Alice Anderson');
       expect(byName[0].user.organisation).toBe('Acme');
 
       // Match by company.
-      const byCompany = await searchUsers(session, 'Bumble', undefined, 5);
+      const byCompany = await searchUsers(searcher, 'Bumble', undefined, 5);
       expect(byCompany.map((s) => s.user.handle)).toEqual(['allison']);
       expect(byCompany[0].user.organisation).toBe('Bumble');
     });
 
     it('returns meeting users (tier 1) before org members (tier 2)', async () => {
-      const session = makeSession();
-      await seedCacheFor(session);
+      const searcher = makeSearcher();
+      await seedCacheFor(searcher);
 
       const meeting = makeMeeting([githubUser({ id: 2, login: 'alice', name: 'Alice In Meeting' })]);
-      const results = await searchUsers(session, 'al', meeting, 5);
+      const results = await searchUsers(searcher, 'al', meeting, 5);
 
       // The meeting copy of alice (badge 'meeting') wins over the org copy
       // (badge 'org') because tier 1 takes precedence (deduped by login).
@@ -335,11 +340,11 @@ describe('githubDirectory', () => {
     it('only consults cached members of orgs the searcher belongs to (ACL)', async () => {
       // Searcher belongs to no orgs — but tc39 cache exists from a prior user.
       // The search must NOT surface tc39 members to this searcher.
-      const seeder = makeSession({ accountId: 'seeder', handle: 'seeder' });
+      const seeder = makeSearcher({ accountId: 'seeder', handle: 'seeder' });
       await seedCacheFor(seeder);
 
       // The actual searcher has a separate session with no orgs in cache.
-      const searcher = makeSession({ accountId: 'searcher', handle: 'searcher', accessToken: 'tok2' });
+      const searcher = makeSearcher({ accountId: 'searcher', handle: 'searcher', accessToken: 'tok2' });
       // Stub fetch to *only* answer the searcher's own /user/orgs (returning
       // an empty list) and refuse anything else — proves no other call happens
       // because the org member candidates are filtered to the empty set.
@@ -366,8 +371,8 @@ describe('githubDirectory', () => {
     });
 
     it('falls through to tier 3 (/search/users) when tiers 1+2 produce fewer than limit', async () => {
-      const session = makeSession();
-      await seedCacheFor(session);
+      const searcher = makeSearcher();
+      await seedCacheFor(searcher);
 
       restoreFetch = setFetchForTesting(async (url) => {
         if (url.includes('/search/users')) {
@@ -383,15 +388,15 @@ describe('githubDirectory', () => {
         throw new Error(`unexpected url after warm: ${url}`);
       });
 
-      const results = await searchUsers(session, 'al', undefined, 3);
+      const results = await searchUsers(searcher, 'al', undefined, 3);
       // tier 2: alice (100), allison (101) → 2 hits, less than limit 3.
       // tier 3 returns alice (dup) + allen → only allen survives dedup.
       expect(results.map((s) => s.user.handle)).toEqual(['alice', 'allison', 'allen']);
     });
 
     it('skips tier 3 when tiers 1+2 already meet the limit', async () => {
-      const session = makeSession();
-      await seedCacheFor(session);
+      const searcher = makeSearcher();
+      await seedCacheFor(searcher);
 
       let searchCalled = false;
       restoreFetch = setFetchForTesting(async (url) => {
@@ -402,17 +407,17 @@ describe('githubDirectory', () => {
         throw new Error(`unexpected: ${url}`);
       });
 
-      const results = await searchUsers(session, 'al', undefined, 1);
+      const results = await searchUsers(searcher, 'al', undefined, 1);
       expect(results.map((s) => s.user.handle)).toEqual(['alice']);
       expect(searchCalled).toBe(false);
     });
 
     it('drops the access token and returns empty when /search/users returns 401', async () => {
-      const session = makeSession();
-      await seedCacheFor(session);
+      const searcher = makeSearcher();
+      await seedCacheFor(searcher);
       // Above warmed the cache — verify token was set, then make the next
       // search call return 401 and confirm the token gets cleared.
-      expect(session.accessToken).toBe('token-searcher');
+      expect(searcher.session.accessToken).toBe('token-searcher');
 
       restoreFetch = setFetchForTesting(async (url) => {
         if (url.includes('/search/users')) {
@@ -422,13 +427,13 @@ describe('githubDirectory', () => {
       });
 
       // Use a query that won't match cached members so tier 3 must run.
-      const results = await searchUsers(session, 'zzz', undefined, 5);
+      const results = await searchUsers(searcher, 'zzz', undefined, 5);
       expect(results).toEqual([]);
-      expect(session.accessToken).toBeUndefined();
+      expect(searcher.session.accessToken).toBeUndefined();
     });
 
     it('matches case-insensitively across query and stored login/name', async () => {
-      const session = makeSession();
+      const searcher = makeSearcher();
       // Seed an org cache containing mixed-case logins and names.
       restoreFetch = setFetchForTesting(
         fetchHookForOrgs(['tc39'], {
@@ -438,7 +443,7 @@ describe('githubDirectory', () => {
           ],
         }),
       );
-      await warmDirectoryForUser(session);
+      await warmDirectoryForUser(searcher);
 
       // Stub /search/users so tier 3 doesn't crash on a fall-through.
       restoreFetch = setFetchForTesting(async (url) => {
@@ -447,11 +452,11 @@ describe('githubDirectory', () => {
       });
 
       // Uppercase query against lowercase storage.
-      const upperToLower = await searchUsers(session, 'BOB', undefined, 5);
+      const upperToLower = await searchUsers(searcher, 'BOB', undefined, 5);
       expect(upperToLower.map((s) => s.user.handle)).toEqual(['bob-jones']);
 
       // Lowercase query against mixed-case storage.
-      const lowerToMixed = await searchUsers(session, 'alice', undefined, 5);
+      const lowerToMixed = await searchUsers(searcher, 'alice', undefined, 5);
       expect(lowerToMixed.map((s) => s.user.handle)).toEqual(['AliceSmith']);
     });
 
@@ -461,11 +466,11 @@ describe('githubDirectory', () => {
       // whitespace from both sides so the query still hits — otherwise
       // the space character has no counterpart in the login and even
       // subsequence matching fails.
-      const session = makeSession();
+      const searcher = makeSearcher();
       restoreFetch = setFetchForTesting(
         fetchHookForOrgs(['tc39'], { tc39: [{ id: 1, login: 'SaminaHusein', name: 'Samina Husein' }] }),
       );
-      await warmDirectoryForUser(session);
+      await warmDirectoryForUser(searcher);
 
       restoreFetch = setFetchForTesting(async (url) => {
         if (url.includes('/search/users')) return jsonResponse({ items: [] });
@@ -474,15 +479,15 @@ describe('githubDirectory', () => {
 
       // Title-cased query with an internal space — the form a user is
       // most likely to type when they know the display name.
-      const titled = await searchUsers(session, 'Samina Husein', undefined, 5);
+      const titled = await searchUsers(searcher, 'Samina Husein', undefined, 5);
       expect(titled.map((s) => s.user.handle)).toEqual(['SaminaHusein']);
 
       // Lowercase + space — both axes of normalisation working together.
-      const lower = await searchUsers(session, 'samina husein', undefined, 5);
+      const lower = await searchUsers(searcher, 'samina husein', undefined, 5);
       expect(lower.map((s) => s.user.handle)).toEqual(['SaminaHusein']);
 
       // Regression guard: the no-space form must keep working.
-      const collapsed = await searchUsers(session, 'saminahusein', undefined, 5);
+      const collapsed = await searchUsers(searcher, 'saminahusein', undefined, 5);
       expect(collapsed.map((s) => s.user.handle)).toEqual(['SaminaHusein']);
     });
 
@@ -492,7 +497,7 @@ describe('githubDirectory', () => {
       // "Jurgen" ↔ "Jürgen" are equivalent. Covers the case where the
       // typist can't easily produce the accent, *and* the case where
       // the typed query has the accent but the stored field doesn't.
-      const session = makeSession();
+      const searcher = makeSearcher();
       restoreFetch = setFetchForTesting(
         fetchHookForOrgs(['tc39'], {
           tc39: [
@@ -501,7 +506,7 @@ describe('githubDirectory', () => {
           ],
         }),
       );
-      await warmDirectoryForUser(session);
+      await warmDirectoryForUser(searcher);
 
       restoreFetch = setFetchForTesting(async (url) => {
         if (url.includes('/search/users')) return jsonResponse({ items: [] });
@@ -509,20 +514,20 @@ describe('githubDirectory', () => {
       });
 
       // Stored name has accents; typed query has none.
-      const ascii = await searchUsers(session, 'Jose Perez', undefined, 5);
+      const ascii = await searchUsers(searcher, 'Jose Perez', undefined, 5);
       expect(ascii.map((s) => s.user.handle)).toEqual(['joseperez']);
 
       // Typed query has accent; stored name does not.
-      const accented = await searchUsers(session, 'Jürgen', undefined, 5);
+      const accented = await searchUsers(searcher, 'Jürgen', undefined, 5);
       expect(accented.map((s) => s.user.handle)).toEqual(['jurgenschmidt']);
 
       // Both sides accented (round-trip).
-      const both = await searchUsers(session, 'José', undefined, 5);
+      const both = await searchUsers(searcher, 'José', undefined, 5);
       expect(both.map((s) => s.user.handle)).toEqual(['joseperez']);
     });
 
     it('ranks prefix matches above fuzzy (subsequence) matches within a tier', async () => {
-      const session = makeSession();
+      const searcher = makeSearcher();
       // Org cache contains:
       //   - alice (login prefix "al")
       //   - kallai (login subsequence "al" — k(a)l(l)ai)
@@ -537,19 +542,19 @@ describe('githubDirectory', () => {
           ],
         }),
       );
-      await warmDirectoryForUser(session);
+      await warmDirectoryForUser(searcher);
 
       restoreFetch = setFetchForTesting(async (url) => {
         if (url.includes('/search/users')) return jsonResponse({ items: [] });
         throw new Error(`unexpected: ${url}`);
       });
 
-      const results = await searchUsers(session, 'al', undefined, 5);
+      const results = await searchUsers(searcher, 'al', undefined, 5);
       expect(results.map((s) => s.user.handle)).toEqual(['alice', 'kallai']);
     });
 
     it('ranks any prefix match above any non-prefix match across fields', async () => {
-      const session = makeSession();
+      const searcher = makeSearcher();
       // Two candidates:
       //   - "aline": login is only a subsequence match for "ali" and the
       //     name "Alibaba" is an exact prefix match.
@@ -569,22 +574,22 @@ describe('githubDirectory', () => {
           ],
         }),
       );
-      await warmDirectoryForUser(session);
+      await warmDirectoryForUser(searcher);
 
       restoreFetch = setFetchForTesting(async (url) => {
         if (url.includes('/search/users')) return jsonResponse({ items: [] });
         throw new Error(`unexpected: ${url}`);
       });
 
-      const results = await searchUsers(session, 'ali', undefined, 5);
+      const results = await searchUsers(searcher, 'ali', undefined, 5);
       // alibaba (login prefix, weight 3) > aline (name prefix, weight 2) >
       // xalix (login subsequence — different class entirely).
       expect(results.map((s) => s.user.handle)).toEqual(['alibaba', 'aline', 'xalix']);
     });
 
     it('matches against the GitHub `company` field on cached org members', async () => {
-      const session = makeSession();
-      await seedCacheFor(session);
+      const searcher = makeSearcher();
+      await seedCacheFor(searcher);
 
       restoreFetch = setFetchForTesting(async (url) => {
         if (url.includes('/search/users')) return jsonResponse({ items: [] });
@@ -593,7 +598,7 @@ describe('githubDirectory', () => {
 
       // 'acme' isn't in any login or display name in the seed; the only
       // way it surfaces a result is via the company field on alice.
-      const results = await searchUsers(session, 'acme', undefined, 5);
+      const results = await searchUsers(searcher, 'acme', undefined, 5);
       expect(results.map((s) => s.user.handle)).toContain('alice');
     });
 
@@ -602,8 +607,8 @@ describe('githubDirectory', () => {
       // GitHub user as placeholder rows in meeting.users, marked by an
       // empty `avatarUrl`. Those placeholders must not surface in
       // autocomplete — they have no real identity to bind to.
-      const session = makeSession();
-      await seedCacheFor(session);
+      const searcher = makeSearcher();
+      await seedCacheFor(searcher);
 
       restoreFetch = setFetchForTesting(async (url) => {
         if (url.includes('/search/users')) return jsonResponse({ items: [] });
@@ -626,24 +631,24 @@ describe('githubDirectory', () => {
 
       // Query 'alice' — the placeholder must be filtered out so the real
       // tier-2 alice (badge 'org') is what comes back.
-      const aliceResults = await searchUsers(session, 'alice', meeting, 5);
+      const aliceResults = await searchUsers(searcher, 'alice', meeting, 5);
       expect(aliceResults.map((r) => ({ login: r.user.handle, badge: r.badge }))).toEqual([
         { login: 'alice', badge: 'org' },
       ]);
 
       // Query 'unknown' — the placeholder is the only thing that would
       // match; with the filter, no result.
-      const unknownResults = await searchUsers(session, 'unknown', meeting, 5);
+      const unknownResults = await searchUsers(searcher, 'unknown', meeting, 5);
       expect(unknownResults).toEqual([]);
 
       // Resolved meeting users still come through normally.
-      const bobResults = await searchUsers(session, 'bob', meeting, 5);
+      const bobResults = await searchUsers(searcher, 'bob', meeting, 5);
       expect(bobResults.map((s) => s.user.handle)).toEqual(['bob']);
     });
 
     it('skips the empty-query tier-3 call (GitHub rejects q=)', async () => {
-      const session = makeSession();
-      await seedCacheFor(session);
+      const searcher = makeSearcher();
+      await seedCacheFor(searcher);
 
       let searchCalled = false;
       restoreFetch = setFetchForTesting(async (url) => {
@@ -654,7 +659,7 @@ describe('githubDirectory', () => {
         throw new Error(`unexpected: ${url}`);
       });
 
-      const results = await searchUsers(session, '', undefined, 100);
+      const results = await searchUsers(searcher, '', undefined, 100);
       // All cached org members come back; no upstream search.
       expect(searchCalled).toBe(false);
       expect(results.map((s) => s.user.handle).sort()).toEqual(['alice', 'allison', 'wendy']);
@@ -670,8 +675,8 @@ describe('githubDirectory', () => {
       const fetchMock = vi.fn();
       restoreFetch = setFetchForTesting(fetchMock as never);
 
-      const session = makeSession({ accessToken: undefined });
-      const results = await searchUsers(session, 'mike', undefined, 5);
+      const searcher = makeSearcher({ accessToken: undefined });
+      const results = await searchUsers(searcher, 'mike', undefined, 5);
 
       expect(fetchMock).not.toHaveBeenCalled();
       // Anyone whose login, name, or organisation matches "mike" by
@@ -693,7 +698,7 @@ describe('githubDirectory', () => {
      * so a query like "Alice Anderson" has exactly one tier-2 match while
      * "al" has two.
      */
-    async function seedOAuthCache(session: SessionUser) {
+    async function seedOAuthCache(searcher: Searcher) {
       restoreFetch = setFetchForTesting(
         fetchHookForOrgs(['tc39'], {
           tc39: [
@@ -702,7 +707,7 @@ describe('githubDirectory', () => {
           ],
         }),
       );
-      await warmDirectoryForUser(session);
+      await warmDirectoryForUser(searcher);
     }
 
     /**
@@ -720,52 +725,52 @@ describe('githubDirectory', () => {
     }
 
     it('returns the sole tier-1 match', async () => {
-      const session = makeSession();
-      await seedOAuthCache(session);
+      const searcher = makeSearcher();
+      await seedOAuthCache(searcher);
       forbidTier3();
 
       const meeting = makeMeeting([githubUser({ id: 3, login: 'bob', name: 'Bob Smith' })]);
-      const hit = resolvePresenterFromDirectory(session, 'Bob Smith', meeting);
+      const hit = resolvePresenterFromDirectory(searcher, 'Bob Smith', meeting);
       expect(hit).not.toBeNull();
       expect(hit?.user.handle).toBe('bob');
       expect(hit?.badge).toBe('meeting');
     });
 
     it('returns the sole tier-2 match', async () => {
-      const session = makeSession();
-      await seedOAuthCache(session);
+      const searcher = makeSearcher();
+      await seedOAuthCache(searcher);
       forbidTier3();
 
       // "Alice Anderson" only matches Alice — Allison shares the prefix "al"
       // but not the full display name.
-      const hit = resolvePresenterFromDirectory(session, 'Alice Anderson', undefined);
+      const hit = resolvePresenterFromDirectory(searcher, 'Alice Anderson', undefined);
       expect(hit).not.toBeNull();
       expect(hit?.user.handle).toBe('alice');
       expect(hit?.badge).toBe('org');
     });
 
     it('returns null when zero candidates match', async () => {
-      const session = makeSession();
-      await seedOAuthCache(session);
+      const searcher = makeSearcher();
+      await seedOAuthCache(searcher);
       forbidTier3();
 
-      const hit = resolvePresenterFromDirectory(session, 'nonexistent-presenter', undefined);
+      const hit = resolvePresenterFromDirectory(searcher, 'nonexistent-presenter', undefined);
       expect(hit).toBeNull();
     });
 
     it('returns null when more than one candidate matches', async () => {
-      const session = makeSession();
-      await seedOAuthCache(session);
+      const searcher = makeSearcher();
+      await seedOAuthCache(searcher);
       forbidTier3();
 
       // Both alice and allison match "al" by login prefix → ambiguous.
-      const hit = resolvePresenterFromDirectory(session, 'al', undefined);
+      const hit = resolvePresenterFromDirectory(searcher, 'al', undefined);
       expect(hit).toBeNull();
     });
 
     it('counts a tier-1 + tier-2 overlap on the same user as one match', async () => {
-      const session = makeSession();
-      await seedOAuthCache(session);
+      const searcher = makeSearcher();
+      await seedOAuthCache(searcher);
       forbidTier3();
 
       // Tier 1: meeting copy of alice (same login as the org cache).
@@ -774,7 +779,7 @@ describe('githubDirectory', () => {
       // We use a query precise enough that allison (the other org member
       // matching "al") doesn't match.
       const meeting = makeMeeting([githubUser({ id: 2, login: 'alice', name: 'Alice Anderson' })]);
-      const hit = resolvePresenterFromDirectory(session, 'Alice Anderson', meeting);
+      const hit = resolvePresenterFromDirectory(searcher, 'Alice Anderson', meeting);
       expect(hit).not.toBeNull();
       expect(hit?.user.handle).toBe('alice');
       // Tier 1 wins on overlap.
@@ -782,12 +787,12 @@ describe('githubDirectory', () => {
     });
 
     it('returns null for empty or whitespace-only queries', async () => {
-      const session = makeSession();
-      await seedOAuthCache(session);
+      const searcher = makeSearcher();
+      await seedOAuthCache(searcher);
       forbidTier3();
 
-      expect(resolvePresenterFromDirectory(session, '', undefined)).toBeNull();
-      expect(resolvePresenterFromDirectory(session, '   ', undefined)).toBeNull();
+      expect(resolvePresenterFromDirectory(searcher, '', undefined)).toBeNull();
+      expect(resolvePresenterFromDirectory(searcher, '   ', undefined)).toBeNull();
     });
 
     describe('mock-auth mode', () => {
@@ -800,8 +805,8 @@ describe('githubDirectory', () => {
         restoreFetch = setFetchForTesting(fetchMock as never);
 
         // "Daniel Ehrenberg" is exactly one DEV_USERS entry (login littledan).
-        const session = makeSession({ accessToken: undefined });
-        const hit = resolvePresenterFromDirectory(session, 'Daniel Ehrenberg', undefined);
+        const searcher = makeSearcher({ accessToken: undefined });
+        const hit = resolvePresenterFromDirectory(searcher, 'Daniel Ehrenberg', undefined);
 
         expect(fetchMock).not.toHaveBeenCalled();
         expect(hit).not.toBeNull();
@@ -814,8 +819,8 @@ describe('githubDirectory', () => {
 
         // "Daniel" matches at least Daniel Rosenwasser, Daniel Veditz, and
         // Daniel Ehrenberg — 3 hits, far more than 1.
-        const session = makeSession({ accessToken: undefined });
-        const hit = resolvePresenterFromDirectory(session, 'Daniel', undefined);
+        const searcher = makeSearcher({ accessToken: undefined });
+        const hit = resolvePresenterFromDirectory(searcher, 'Daniel', undefined);
         expect(fetchMock).not.toHaveBeenCalled();
         expect(hit).toBeNull();
       });

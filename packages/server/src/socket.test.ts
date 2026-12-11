@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, expectTypeOf, beforeEach, afterEach, vi } from 'vitest';
 import express from 'express';
 import session from 'express-session';
 import { createServer, type Server as HttpServer } from 'node:http';
@@ -14,6 +14,8 @@ import type {
   MeetingState,
   MeetingTitleSetDelta,
   NextSpeakerPayload,
+  PollRequestedEvent,
+  PollRequestRemovedEvent,
   QueueEditedDelta,
   QueueEntryType,
   QueueReorderedDelta,
@@ -41,7 +43,7 @@ import { githubUser } from './auth/githubUser.js';
 import { googleUser } from './auth/googleUser.js';
 import { getActiveConnectionCount, registerSocketHandlers, MAX_SOCKETS_PER_USER } from './socket.js';
 import { resetKnownUsersForTesting } from './knownUsers.js';
-import { toSessionUser, type SessionUser } from './session.js';
+import { toSessionUser } from './session.js';
 import { InMemoryStore } from './test/inMemoryStore.js';
 import { createClientSurrogate } from './test/clientSurrogate.js';
 import { emitInParallel } from './test/concurrency.js';
@@ -71,19 +73,23 @@ interface TestContext {
 const TEST_USER: User = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
 const CHAIR = userKey(TEST_USER);
 
-/** Middleware that signs in `user`, or whoever `connectClient` names for the connection. */
-function sessionAs(user: User): express.RequestHandler {
+/**
+ * Middleware that signs in `user`, or whoever `connectClient` names for the
+ * connection, with `accessToken` as their provider's credential if given.
+ */
+function sessionAs(user: User, accessToken?: string): express.RequestHandler {
   return (req, _res, next) => {
     if (!req.session.user) {
       const as = new URL(req.url, 'http://localhost').searchParams.get('as');
       req.session.user = toSessionUser(as === null ? user : (JSON.parse(as) as User));
+      if (accessToken !== undefined) req.session.accessToken = accessToken;
     }
     next();
   };
 }
 
 /** Spin up a test server with Express session + a specific session user. */
-function createTestServer(user: User = TEST_USER): TestContext {
+function createTestServer(user: User = TEST_USER, accessToken?: string): TestContext {
   const app = express();
   const httpServer = createServer(app);
 
@@ -93,7 +99,7 @@ function createTestServer(user: User = TEST_USER): TestContext {
     saveUninitialized: false,
   });
 
-  const authMiddleware = sessionAs(user);
+  const authMiddleware = sessionAs(user, accessToken);
 
   app.use(sessionMiddleware);
   app.use(authMiddleware);
@@ -181,6 +187,24 @@ function waitForChange(client: TypedClientSocket, mgr: MeetingManager, meetingId
 }
 
 // --- Tests ---
+
+// Checked when the tests are type-checked, not when they run.
+describe('what the server may send a client', () => {
+  type Sent<E extends keyof ServerToClientEvents> = Parameters<ServerToClientEvents[E]>[0];
+
+  it('is a meeting or a poll request only once it is made for that client', () => {
+    // Some poll requests are for chairs and their requester alone.
+    expectTypeOf<MeetingState>().not.toExtend<Sent<'state'>>();
+    expectTypeOf<PollRequestedEvent>().not.toExtend<Sent<'poll:requested'>>();
+    expectTypeOf<PollRequestRemovedEvent>().not.toExtend<Sent<'poll:requestRemoved'>>();
+  });
+
+  it('is to the client what it was', () => {
+    expectTypeOf<Sent<'state'>>().toExtend<MeetingState>();
+    expectTypeOf<Sent<'poll:requested'>>().toExtend<PollRequestedEvent>();
+    expectTypeOf<Sent<'poll:requestRemoved'>>().toExtend<PollRequestRemovedEvent>();
+  });
+});
 
 describe('Socket.IO integration', () => {
   let ctx: TestContext;
@@ -301,8 +325,7 @@ describe('Socket.IO integration', () => {
   });
 
   it('never sends, stores, or logs the access token of a signed-in user', async () => {
-    const signedIn: SessionUser = { ...TEST_USER, isAdmin: false, accessToken: 'secret-token' };
-    const tokenCtx = createTestServer(signedIn);
+    const tokenCtx = createTestServer(TEST_USER, 'secret-token');
     await listen(tokenCtx);
     const otherChair = githubUser({ id: 7, login: 'other-chair', name: 'Other', organisation: '' });
     const meeting = tokenCtx.meetingManager.create([TEST_USER, otherChair]);

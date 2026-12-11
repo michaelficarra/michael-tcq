@@ -178,15 +178,15 @@ export const microsoftProvider: AuthenticationProvider = {
     // Meeting-tier only: Microsoft exposes no public directory we can query
     // without admin-consented Graph scopes, so we only surface Microsoft users
     // already in the meeting. Mirrors ORCID's / Google's local-only design.
-    async searchUsers(_session, query, meeting, limit) {
+    async searchUsers(_searcher, query, meeting, limit) {
       return meetingMicrosoftMatches(meeting, query, limit);
     },
 
-    searchUsersLocal(_session, query, meeting, limit) {
+    searchUsersLocal(_searcher, query, meeting, limit) {
       return meetingMicrosoftMatches(meeting, query, limit);
     },
 
-    resolvePresenterFromDirectory(_session, query, meeting) {
+    resolvePresenterFromDirectory(_searcher, query, meeting) {
       const matches = meetingMicrosoftMatches(meeting, query, 2);
       return matches.length === 1 ? matches[0] : null;
     },

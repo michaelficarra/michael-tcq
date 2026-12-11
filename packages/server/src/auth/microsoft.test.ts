@@ -5,18 +5,22 @@ import { microsoftProvider } from './microsoft.js';
 import { microsoftUser } from './microsoftUser.js';
 import { gravatarUrl } from './gravatar.js';
 import type { SessionUser } from '../session.js';
+import type { Searcher } from './provider.js';
 
-/** Build a SessionUser inline; the Microsoft directory ignores most fields. */
-function makeSession(overrides: Partial<SessionUser> = {}): SessionUser {
+/** Build a searcher inline, with no credential; the Microsoft directory ignores most fields. */
+function makeSearcher(overrides: Partial<SessionUser> = {}): Searcher {
   return {
-    provider: 'microsoft',
-    accountId: 'searcher-sub',
-    handle: undefined,
-    name: 'Searcher',
-    organisation: '',
-    avatarUrl: '',
-    isAdmin: false,
-    ...overrides,
+    user: {
+      provider: 'microsoft',
+      accountId: 'searcher-sub',
+      handle: undefined,
+      name: 'Searcher',
+      organisation: '',
+      avatarUrl: '',
+      isAdmin: false,
+      ...overrides,
+    },
+    session: {},
   };
 }
 
@@ -262,23 +266,23 @@ describe('microsoftProvider', () => {
     ]);
 
     it('searchUsers returns only Microsoft meeting users, case-insensitive', async () => {
-      const results = await directory.searchUsers(makeSession(), 'ADA', meeting, 5);
+      const results = await directory.searchUsers(makeSearcher(), 'ADA', meeting, 5);
       // Matches the Microsoft "Ada Lovelace" but not the Google "Ada Byron".
       expect(results.map((s) => s.user.accountId)).toEqual(['sub-ada']);
       expect(results[0].badge).toBe('meeting');
     });
 
     it('searchUsersLocal mirrors searchUsers synchronously', () => {
-      const results = directory.searchUsersLocal(makeSession(), 'turing', meeting, 5);
+      const results = directory.searchUsersLocal(makeSearcher(), 'turing', meeting, 5);
       expect(results.map((s) => s.user.name)).toEqual(['Alan Turing']);
     });
 
     it('resolvePresenterFromDirectory returns the sole match, null when ambiguous', () => {
-      expect(directory.resolvePresenterFromDirectory(makeSession(), 'turing', meeting)?.user.accountId).toBe(
+      expect(directory.resolvePresenterFromDirectory(makeSearcher(), 'turing', meeting)?.user.accountId).toBe(
         'sub-alan',
       );
       // Both Ada and Alan match the broad query → not unique.
-      expect(directory.resolvePresenterFromDirectory(makeSession(), 'a', meeting)).toBeNull();
+      expect(directory.resolvePresenterFromDirectory(makeSearcher(), 'a', meeting)).toBeNull();
     });
   });
 });

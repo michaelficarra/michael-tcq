@@ -259,9 +259,10 @@ export function createMeetingRoutes(
     const user = mockUserFromLogin(username);
 
     req.session.user = toSessionUser(user);
+    // Any token is the last user's, from a login before mock auth was on.
+    delete req.session.accessToken;
     delete req.session.mockLoggedOut;
-    // Mock-auth users have no access token to leak, but route through
-    // toClientUser anyway for consistency with /api/me.
+    // Route through toClientUser for consistency with /api/me.
     res.json(toClientUser(req.session.user, appSettings));
   });
 
@@ -298,7 +299,7 @@ export function createMeetingRoutes(
     // GitHub seed directory still answers in mock-auth mode). A provider with
     // no directory capability returns nothing.
     const directory = providerById(user.provider)?.directory;
-    const suggestions = directory ? await directory.searchUsers(user, q, meeting, limit) : [];
+    const suggestions = directory ? await directory.searchUsers({ user, session: req.session }, q, meeting, limit) : [];
     res.json({ suggestions });
   });
 
@@ -536,7 +537,7 @@ export function createMeetingRoutes(
       duration: item.duration,
     }));
     if (!importFits(res, meetingId, flatItems)) return;
-    const resolved = await resolveImportedPresenters(user, meeting, flatItems);
+    const resolved = await resolveImportedPresenters({ user, session: req.session }, meeting, flatItems);
     await meetingManager.loadLog(meetingId);
     if (!importStillFits(res, user, meetingId, flatItems, resolved)) return;
 
@@ -576,7 +577,7 @@ export function createMeetingRoutes(
 
     // Presenter resolution and append: resolveImportedPresenters /
     // applyImportedAgendaEntries (importAgendaEntries.ts).
-    const resolved = await resolveImportedPresenters(user, meeting, entries);
+    const resolved = await resolveImportedPresenters({ user, session: req.session }, meeting, entries);
     await meetingManager.loadLog(meetingId);
     if (!importStillFits(res, user, meetingId, entries, resolved)) return;
     const counts = addImport(user, meetingId, () =>

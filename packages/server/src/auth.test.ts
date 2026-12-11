@@ -16,10 +16,15 @@ function createTestApp(store: session.MemoryStore) {
   app.use(session({ store, secret: 'test', resave: false, saveUninitialized: false }));
   app.use(mockAuth);
   app.use('/auth', createAuthRoutes());
-  // Who the session belongs to, and whether it holds their access token.
+  // Who the session belongs to, whether it holds their access token, and
+  // whether their user record does, which it must not.
   app.get('/who', (req, res) => {
     const user = req.session.user;
-    res.json(user ? { handle: user.handle, hasToken: user.accessToken !== undefined } : null);
+    res.json(
+      user
+        ? { handle: user.handle, hasToken: req.session.accessToken !== undefined, userHasToken: 'accessToken' in user }
+        : null,
+    );
   });
   return app;
 }
@@ -57,6 +62,14 @@ describe('Auth routes', () => {
   const storedSessions = () =>
     new Promise<number>((resolve, reject) => {
       store.length((err, length) => (err ? reject(err) : resolve(length ?? 0)));
+    });
+
+  /** The access tokens that the stored sessions hold. */
+  const storedTokens = () =>
+    new Promise<string[]>((resolve, reject) => {
+      store.all((err, sessions) =>
+        err ? reject(err) : resolve(Object.values(sessions ?? {}).flatMap((s) => s.accessToken ?? [])),
+      );
     });
 
   describe('GET /auth/github', () => {
@@ -261,8 +274,17 @@ describe('Auth routes', () => {
       // A new session ID, so that one fixed beforehand by somebody else is no use to them.
       expect(cookieFrom(callback)).not.toBe('');
       expect(cookieFrom(callback)).not.toBe(cookieFrom(start));
-      expect(await who(cookieFrom(callback))).toEqual({ handle: 'octocat', hasToken: true });
+      expect(await who(cookieFrom(callback))).toEqual({ handle: 'octocat', hasToken: true, userHasToken: false });
       expect(await who(cookieFrom(start))).toBeNull();
+    });
+
+    it('lets go of the access token when mock auth signs its user out', async () => {
+      stubGitHub();
+      const { callback } = await logIn();
+      // With no provider configured, the server is in mock auth mode.
+      delete process.env.GITHUB_CLIENT_ID;
+      await fetch(`${baseUrl}/auth/logout`, { headers: { cookie: cookieFrom(callback) }, redirect: 'manual' });
+      expect(await storedTokens()).toEqual([]);
     });
 
     it('returns the user to the page they started from', async () => {

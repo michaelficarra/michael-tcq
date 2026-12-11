@@ -66,8 +66,8 @@ describe('knownUsers', () => {
     expect(getKnownUserByProviderAccount('google', 'sub-ada')).toEqual(renamed);
   });
 
-  it('keeps only profile fields, so a session user leaves its credentials behind', () => {
-    const signedIn: SessionUser = { ...ada, isAdmin: true, accessToken: 'secret-token' };
+  it('keeps only profile fields, so a session user leaves its admin flag behind', () => {
+    const signedIn: SessionUser = { ...ada, isAdmin: true };
     recordUser(signedIn);
     expect(getKnownUserByProviderAccount('google', 'sub-ada')).toStrictEqual(toPlainUser(ada));
   });

@@ -4,18 +4,22 @@ import { userKey } from '@tcq/shared';
 import { discordProvider } from './discord.js';
 import { discordUser } from './discordUser.js';
 import type { SessionUser } from '../session.js';
+import type { Searcher } from './provider.js';
 
-/** Build a SessionUser inline; the Discord directory ignores most fields. */
-function makeSession(overrides: Partial<SessionUser> = {}): SessionUser {
+/** Build a searcher inline, with no credential; the Discord directory ignores most fields. */
+function makeSearcher(overrides: Partial<SessionUser> = {}): Searcher {
   return {
-    provider: 'discord',
-    accountId: 'searcher-id',
-    handle: 'searcher',
-    name: 'Searcher',
-    organisation: '',
-    avatarUrl: '',
-    isAdmin: false,
-    ...overrides,
+    user: {
+      provider: 'discord',
+      accountId: 'searcher-id',
+      handle: 'searcher',
+      name: 'Searcher',
+      organisation: '',
+      avatarUrl: '',
+      isAdmin: false,
+      ...overrides,
+    },
+    session: {},
   };
 }
 
@@ -249,26 +253,28 @@ describe('discordProvider', () => {
     ]);
 
     it('searchUsers returns only Discord meeting users, case-insensitive on display name', async () => {
-      const results = await directory.searchUsers(makeSession(), 'NELLY', meeting, 5);
+      const results = await directory.searchUsers(makeSearcher(), 'NELLY', meeting, 5);
       // Matches the Discord "Nelly Lovelace" but not the ORCID "Nelly Byron".
       expect(results.map((s) => s.user.accountId)).toEqual(['id-nelly']);
       expect(results[0].badge).toBe('meeting');
     });
 
     it('matches on the username (handle) too', async () => {
-      const results = await directory.searchUsers(makeSession(), 'alan_t', meeting, 5);
+      const results = await directory.searchUsers(makeSearcher(), 'alan_t', meeting, 5);
       expect(results.map((s) => s.user.accountId)).toEqual(['id-alan']);
     });
 
     it('searchUsersLocal mirrors searchUsers synchronously', () => {
-      const results = directory.searchUsersLocal(makeSession(), 'turing', meeting, 5);
+      const results = directory.searchUsersLocal(makeSearcher(), 'turing', meeting, 5);
       expect(results.map((s) => s.user.name)).toEqual(['Alan Turing']);
     });
 
     it('resolvePresenterFromDirectory returns the sole match, null when ambiguous', () => {
-      expect(directory.resolvePresenterFromDirectory(makeSession(), 'turing', meeting)?.user.accountId).toBe('id-alan');
+      expect(directory.resolvePresenterFromDirectory(makeSearcher(), 'turing', meeting)?.user.accountId).toBe(
+        'id-alan',
+      );
       // Both Nelly and Alan match the broad query → not unique.
-      expect(directory.resolvePresenterFromDirectory(makeSession(), 'a', meeting)).toBeNull();
+      expect(directory.resolvePresenterFromDirectory(makeSearcher(), 'a', meeting)).toBeNull();
     });
   });
 });

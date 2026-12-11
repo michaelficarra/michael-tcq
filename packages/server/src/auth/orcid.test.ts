@@ -6,19 +6,23 @@ import { orcidProvider } from './orcid.js';
 import { isOrcidId, normaliseOrcidId, gravatarUrl, orcidUser } from './orcidUser.js';
 import { setOrcidFetchForTesting, resetOrcidApiForTesting } from '../orcidApi.js';
 import type { SessionUser } from '../session.js';
+import type { Searcher } from './provider.js';
 
-/** Build a SessionUser inline; the ORCID directory ignores most fields (no
- *  per-user token cache), so a minimal object suffices. */
-function makeSession(overrides: Partial<SessionUser> = {}): SessionUser {
+/** Build a searcher inline, with no credential; the ORCID directory ignores
+ *  most fields (no per-user token cache), so a minimal object suffices. */
+function makeSearcher(overrides: Partial<SessionUser> = {}): Searcher {
   return {
-    provider: 'orcid',
-    accountId: '0000-0000-0000-0001',
-    handle: undefined,
-    name: 'Searcher',
-    organisation: '',
-    avatarUrl: '',
-    isAdmin: false,
-    ...overrides,
+    user: {
+      provider: 'orcid',
+      accountId: '0000-0000-0000-0001',
+      handle: undefined,
+      name: 'Searcher',
+      organisation: '',
+      avatarUrl: '',
+      isAdmin: false,
+      ...overrides,
+    },
+    session: {},
   };
 }
 
@@ -290,7 +294,7 @@ describe('orcidProvider', () => {
         throw new Error(`unexpected: ${url}`);
       });
 
-      const results = await directory.searchUsers(makeSession(), '0000-0002-1825-0097', undefined, 5);
+      const results = await directory.searchUsers(makeSearcher(), '0000-0002-1825-0097', undefined, 5);
       expect(searchCalled).toBe(false);
       expect(results.map((s) => s.user.accountId)).toEqual(['0000-0002-1825-0097']);
       expect(results[0].user.name).toBe('Grace Hopper');
@@ -314,7 +318,7 @@ describe('orcidProvider', () => {
         throw new Error(`unexpected: ${url}`);
       });
 
-      const results = await directory.searchUsers(makeSession(), 'hopper', undefined, 5);
+      const results = await directory.searchUsers(makeSearcher(), 'hopper', undefined, 5);
       expect(results.map((s) => s.user.name)).toEqual(['Grace Hopper']);
       expect(results[0].user.organisation).toBe('US Navy');
     });
@@ -347,7 +351,7 @@ describe('orcidProvider', () => {
       const meeting = makeMeeting([
         orcidUser({ id: '0000-0002-1825-0097', name: 'Grace Hopper', organisation: 'Meeting Org' }),
       ]);
-      const results = await directory.searchUsers(makeSession(), 'grace', meeting, 5);
+      const results = await directory.searchUsers(makeSearcher(), 'grace', meeting, 5);
 
       expect(results.map((s) => s.user.accountId)).toEqual(['0000-0002-1825-0097', '0000-0003-0000-0001']);
       // Tier-1 copy wins the dedupe (carries the meeting badge + meeting org).
@@ -367,7 +371,7 @@ describe('orcidProvider', () => {
       const meeting = makeMeeting([
         { provider: 'github', accountId: '42', handle: 'grace', name: 'Grace GH', organisation: '', avatarUrl: '' },
       ]);
-      const results = await directory.searchUsers(makeSession(), 'grace', meeting, 5);
+      const results = await directory.searchUsers(makeSearcher(), 'grace', meeting, 5);
       expect(results).toEqual([]);
     });
   });
@@ -381,17 +385,17 @@ describe('orcidProvider', () => {
     ]);
 
     it('searchUsersLocal matches meeting users synchronously', () => {
-      const results = directory.searchUsersLocal(makeSession(), 'hopper', meeting, 5);
+      const results = directory.searchUsersLocal(makeSearcher(), 'hopper', meeting, 5);
       expect(results.map((s) => s.user.name)).toEqual(['Grace Hopper']);
       expect(results[0].badge).toBe('meeting');
     });
 
     it('resolvePresenterFromDirectory returns the sole match, null when ambiguous', () => {
-      const sole = directory.resolvePresenterFromDirectory(makeSession(), 'hopper', meeting);
+      const sole = directory.resolvePresenterFromDirectory(makeSearcher(), 'hopper', meeting);
       expect(sole?.user.accountId).toBe('0000-0002-1825-0097');
 
       // "grace" matches both → ambiguous → null.
-      expect(directory.resolvePresenterFromDirectory(makeSession(), 'grace', meeting)).toBeNull();
+      expect(directory.resolvePresenterFromDirectory(makeSearcher(), 'grace', meeting)).toBeNull();
     });
   });
 });

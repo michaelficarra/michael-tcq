@@ -121,10 +121,6 @@ export function createAuthRoutes(): Router {
         return;
       }
       const sessionUser = toSessionUser(profile.user);
-      // Persist any server-side access token alongside the user (e.g. for
-      // GitHub directory refreshes). `toClientUser` strips it before any
-      // response is shaped.
-      if (profile.accessToken) sessionUser.accessToken = profile.accessToken;
 
       // Seed the server-wide known-users cache so this account resolves to a
       // real name + avatar wherever it's later referenced — covering users who
@@ -133,11 +129,6 @@ export function createAuthRoutes(): Router {
       // public lookup-by-id to re-resolve a stored reference. Independent of
       // the session, so it runs before the regenerate below.
       recordUser(profile.user);
-
-      // Fire-and-forget directory warm (no-op for providers without one).
-      provider.directory?.warmDirectory(sessionUser).catch((err) => {
-        warning('directory_warm_failed', { error: serialiseError(err), provider: provider.id });
-      });
 
       // Capture the post-login landing spot before regenerating — regenerate
       // discards all existing session data (including `returnTo`).
@@ -155,6 +146,16 @@ export function createAuthRoutes(): Router {
           return;
         }
         req.session.user = sessionUser;
+        // Kept for later calls on the user's behalf, such as GitHub directory
+        // refreshes, beside the user so that nothing takes it along with them.
+        if (profile.accessToken) req.session.accessToken = profile.accessToken;
+
+        // Fire-and-forget directory warm (no-op for providers without one),
+        // given the new session, from which it deletes a token GitHub rejects.
+        provider.directory?.warmDirectory({ user: sessionUser, session: req.session }).catch((err) => {
+          warning('directory_warm_failed', { error: serialiseError(err), provider: provider.id });
+        });
+
         // Persist the authenticated session before redirecting, so a request
         // that immediately hits a protected route sees it (the store is async
         // in production).
@@ -181,6 +182,7 @@ export function createAuthRoutes(): Router {
       // Keep the session, with a flag so the mock middleware doesn't put the
       // user straight back.
       delete req.session.user;
+      delete req.session.accessToken;
       req.session.mockLoggedOut = true;
       req.session.save(() => {
         res.redirect('/');

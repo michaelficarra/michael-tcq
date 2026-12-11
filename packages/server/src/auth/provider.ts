@@ -15,6 +15,7 @@
  * is an optional capability.
  */
 
+import type { SessionData } from 'express-session';
 import type { User, DirectorySuggestion } from '@tcq/shared';
 import type { MeetingState } from '@tcq/shared';
 import type { SessionUser } from '../session.js';
@@ -39,6 +40,16 @@ export interface OAuthProfile {
 }
 
 /**
+ * Someone searching a directory: who they are, and the session holding the
+ * credential, if any, with which to search on their behalf. A credential the
+ * provider rejects is deleted from that session, so it isn't tried again.
+ */
+export interface Searcher {
+  user: SessionUser;
+  session: Pick<SessionData, 'accessToken'>;
+}
+
+/**
  * A searchable user directory backing the username-autocomplete dropdown
  * and agenda-import presenter resolution. Optional: only providers with a
  * meaningful directory (GitHub's org public-members) implement it. Mirrors
@@ -46,23 +57,23 @@ export interface OAuthProfile {
  */
 export interface DirectoryCapability {
   searchUsers(
-    session: SessionUser,
+    searcher: Searcher,
     query: string,
     meeting: MeetingState | undefined,
     limit: number,
   ): Promise<DirectorySuggestion[]>;
   searchUsersLocal(
-    session: SessionUser,
+    searcher: Searcher,
     query: string,
     meeting: MeetingState | undefined,
     limit: number,
   ): DirectorySuggestion[];
   resolvePresenterFromDirectory(
-    session: SessionUser,
+    searcher: Searcher,
     query: string,
     meeting: MeetingState | undefined,
   ): DirectorySuggestion | null;
-  warmDirectory(session: SessionUser): Promise<void>;
+  warmDirectory(searcher: Searcher): Promise<void>;
 }
 
 export interface AuthenticationProvider {

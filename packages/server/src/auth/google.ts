@@ -169,15 +169,15 @@ export const googleProvider: AuthenticationProvider = {
     // Meeting-tier only: Google's directory API needs admin/Workspace scopes we
     // don't request, so we only ever surface Google users already in the
     // meeting. Mirrors ORCID's local-only design.
-    async searchUsers(_session, query, meeting, limit) {
+    async searchUsers(_searcher, query, meeting, limit) {
       return meetingGoogleMatches(meeting, query, limit);
     },
 
-    searchUsersLocal(_session, query, meeting, limit) {
+    searchUsersLocal(_searcher, query, meeting, limit) {
       return meetingGoogleMatches(meeting, query, limit);
     },
 
-    resolvePresenterFromDirectory(_session, query, meeting) {
+    resolvePresenterFromDirectory(_searcher, query, meeting) {
       const matches = meetingGoogleMatches(meeting, query, 2);
       return matches.length === 1 ? matches[0] : null;
     },

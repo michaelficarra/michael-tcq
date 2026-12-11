@@ -27,6 +27,8 @@ A corpus of queue topics marked EOM, one per way of writing the marker, lives in
 
 The shared markdown subsystem (validator, lenient stripper, plain-text extractor), the shared EOM parser, and the shared queue-ordering rules (where an entry's type fits, where a type change moves it, and which moves a participant may make) are exercised by `packages/server/src/markdown.test.ts`, `packages/server/src/eom.test.ts`, and `packages/server/src/queueOrder.test.ts` — the shared package has no test runner of its own, so its unit tests live in the server workspace, where Vitest is already configured, and the rest of it is exercised by the server and client suites that import it.
 
+A few tests assert types rather than behaviour, with Vitest's `expectTypeOf`, such as those in `socket.test.ts` that keep the server from sending a meeting or poll request it hasn't filtered for its viewer. They do nothing when run: `npm run typecheck` checks them, as it does every test file.
+
 ## Client component/unit
 
 Tests in this suite render React trees in jsdom via React Testing Library. They cover components, hooks, contexts, formatting helpers, and keyboard-shortcut wiring — everything user-facing on the client side that isn't a page-level interaction.

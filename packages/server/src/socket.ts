@@ -5,9 +5,12 @@ import type {
   AdvanceResponse,
   ClientToServerEvents,
   DeltaEventName,
+  ForViewer,
   LogEntry,
   MeetingDeltas,
   PollRequest,
+  PollRequestedEvent,
+  PollRequestRemovedEvent,
   ServerToClientEvents,
   User,
   UserKey,
@@ -359,7 +362,7 @@ function stampPremium(u: User, appSettings: AppSettingsManager): User {
  * structure, but without the poll requests that aren't for them, and with
  * each User in `users` decorated via `stampPremium` so premium-tier
  * membership is visible to every client. Every copy of a meeting sent to a
- * client must come from here.
+ * client must come from here, as `ForViewer` makes sure of over a socket.
  *
  * The source meeting is never mutated — important because it's the live
  * in-memory record. Non-premium users are reused by reference, so this
@@ -369,20 +372,19 @@ export function decorateMeetingForClient(
   meeting: MeetingState,
   appSettings: AppSettingsManager,
   viewer: SessionUser | undefined,
-): MeetingState {
+): ForViewer<MeetingState> {
   const decoratedUsers: Record<UserKey, User> = {};
   for (const [k, u] of Object.entries(meeting.users)) {
     decoratedUsers[k as UserKey] = stampPremium(u, appSettings);
   }
-  const decorated = { ...meeting, users: decoratedUsers };
-  if (!meeting.pollRequests) return decorated;
+  const decorated: MeetingState = { ...meeting, users: decoratedUsers };
   // Pending poll requests are only for chairs and their own requester.
   // Drop the rest entirely (not a stub): even knowing that someone has a
   // pending request, and when, would be usable as a side channel.
-  const visible = meeting.pollRequests.filter((r) => canSeePollRequest(r, meeting, viewer));
-  if (visible.length > 0) return { ...decorated, pollRequests: visible };
-  delete decorated.pollRequests;
-  return decorated;
+  const visible = meeting.pollRequests?.filter((r) => canSeePollRequest(r, meeting, viewer)) ?? [];
+  if (visible.length > 0) decorated.pollRequests = visible;
+  else delete decorated.pollRequests;
+  return decorated as ForViewer<MeetingState>;
 }
 
 /**
@@ -412,22 +414,30 @@ function roomSockets(io: Server<ClientToServerEvents, ServerToClientEvents>, mee
   return out;
 }
 
+/** What each event about a poll request says, before it is made for a viewer. */
+interface PollRequestEvents {
+  'poll:requested': PollRequestedEvent;
+  'poll:requestRemoved': PollRequestRemovedEvent;
+}
+
 /**
  * Send an unversioned poll-request event (`poll:requested` /
  * `poll:requestRemoved`) to exactly the sockets allowed to see `request`:
  * the meeting's chairs and the requester. Everyone else receives nothing.
+ * The only way to send one, as `ForViewer` makes sure of.
  */
-function emitToPollRequestAudience<E extends 'poll:requested' | 'poll:requestRemoved'>(
+function emitToPollRequestAudience<E extends keyof PollRequestEvents>(
   io: Server<ClientToServerEvents, ServerToClientEvents>,
   meeting: MeetingState,
   request: PollRequest,
   event: E,
-  payload: Parameters<ServerToClientEvents[E]>[0],
+  payload: PollRequestEvents[E],
 ): void {
+  // Each socket sent it is one allowed to see it.
+  const forViewer = payload as ForViewer<PollRequestEvents[E]>;
   for (const s of roomSockets(io, meeting.id)) {
     if (!canSeePollRequest(request, meeting, getSocketUser(s))) continue;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (s.emit as (event: E, payload: any) => void)(event, payload);
+    (s.emit as (event: E, payload: ForViewer<PollRequestEvents[E]>) => void)(event, forViewer);
   }
 }
 

@@ -423,8 +423,8 @@ describe('MeetingManager', () => {
   // -- Session users in meeting state --
 
   describe('session users', () => {
-    /** What the OAuth callback stores on the session: a profile, plus server-only fields. */
-    const signedIn: SessionUser = { ...testUser, isAdmin: true, accessToken: 'secret-token' };
+    /** What the OAuth callback stores on the session: a profile, plus a server-only flag. */
+    const signedIn: SessionUser = { ...testUser, isAdmin: true };
 
     it('are recorded in a new meeting as plain profiles', () => {
       const meeting = manager.create([signedIn]);

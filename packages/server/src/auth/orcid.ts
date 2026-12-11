@@ -137,7 +137,7 @@ export const orcidProvider: AuthenticationProvider = {
   },
 
   directory: {
-    async searchUsers(_session, query, meeting, limit) {
+    async searchUsers(_searcher, query, meeting, limit) {
       const tier1 = meetingOrcidMatches(meeting, query, limit);
 
       // A pasted iD resolves directly; otherwise search the registry by
@@ -164,12 +164,12 @@ export const orcidProvider: AuthenticationProvider = {
       return merged;
     },
 
-    searchUsersLocal(_session, query, meeting, limit) {
+    searchUsersLocal(_searcher, query, meeting, limit) {
       // Synchronous tier-1 only (meeting participants); no registry call.
       return meetingOrcidMatches(meeting, query, limit);
     },
 
-    resolvePresenterFromDirectory(_session, query, meeting) {
+    resolvePresenterFromDirectory(_searcher, query, meeting) {
       const matches = meetingOrcidMatches(meeting, query, 2);
       return matches.length === 1 ? matches[0] : null;
     },

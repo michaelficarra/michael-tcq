@@ -943,6 +943,17 @@ export type DeltaEventName = keyof MeetingDeltas;
 
 type DeltaEvents = { [E in DeltaEventName]: (delta: MeetingDeltas[E]) => void };
 
+declare const madeForViewer: unique symbol;
+
+/**
+ * Something the server has made for the client it sends it to, or for any
+ * client, leaving out what they mustn't see, such as other people's poll
+ * requests. Only the server's `decorateMeetingForClient` and
+ * `emitToPollRequestAudience` make one, so that it can't send anything else
+ * in its place. To a client, it is what it would otherwise be.
+ */
+export type ForViewer<T> = T & { readonly [madeForViewer]: true };
+
 /** Events the server sends to connected clients. */
 export interface ServerToClientEvents extends DeltaEvents {
   /**
@@ -951,7 +962,7 @@ export interface ServerToClientEvents extends DeltaEvents {
    * realtime mutation path uses the typed delta events further down
    * this interface; `state` is reserved for the resync codepath.
    */
-  state: (state: MeetingState) => void;
+  state: (state: ForViewer<MeetingState>) => void;
 
   /** Error message — sent when a client action fails validation. */
   error: (message: string) => void;
@@ -982,8 +993,8 @@ export interface ServerToClientEvents extends DeltaEvents {
   'log:appended': (appended: LogAppended) => void;
 
   // ---- Unversioned, audience-scoped (chairs + requester only) ----
-  'poll:requested': (event: PollRequestedEvent) => void;
-  'poll:requestRemoved': (event: PollRequestRemovedEvent) => void;
+  'poll:requested': (event: ForViewer<PollRequestedEvent>) => void;
+  'poll:requestRemoved': (event: ForViewer<PollRequestRemovedEvent>) => void;
 }
 
 /** Events clients send to the server. */

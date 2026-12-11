@@ -92,6 +92,7 @@ export type {
   PollStoppedDelta,
   PollReactedDelta,
   PollRequestedEvent,
+  ForViewer,
   PollRequestRemovedEvent,
 } from './messages.js';
 

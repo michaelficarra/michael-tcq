@@ -161,15 +161,15 @@ export const discordProvider: AuthenticationProvider = {
     // Meeting-tier only: Discord exposes no public directory API for the scopes
     // we request, so we only ever surface Discord users already in the meeting.
     // Mirrors Google's and ORCID's local-only design.
-    async searchUsers(_session, query, meeting, limit) {
+    async searchUsers(_searcher, query, meeting, limit) {
       return meetingDiscordMatches(meeting, query, limit);
     },
 
-    searchUsersLocal(_session, query, meeting, limit) {
+    searchUsersLocal(_searcher, query, meeting, limit) {
       return meetingDiscordMatches(meeting, query, limit);
     },
 
-    resolvePresenterFromDirectory(_session, query, meeting) {
+    resolvePresenterFromDirectory(_searcher, query, meeting) {
       const matches = meetingDiscordMatches(meeting, query, 2);
       return matches.length === 1 ? matches[0] : null;
     },

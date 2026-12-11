@@ -18,14 +18,12 @@ import type { AppSettingsManager } from './appSettingsManager.js';
  * each request (`refreshSessionUser`), so handlers read a typed property
  * instead of re-parsing the admin env var.
  *
- * `accessToken` is the OAuth bearer obtained at the end of the GitHub
- * OAuth callback. It is held server-side only and used for autocomplete-
- * directory refreshes and tier-3 GitHub user search on behalf of the
- * logged-in user. Because a `SessionUser` is accepted wherever a `User` is,
- * the type checker doesn't notice one escaping: anything that stores or
- * sends a user must reduce it with `toPlainUser` or `toClientUser` first.
+ * Because a `SessionUser` is accepted wherever a `User` is, the type checker
+ * doesn't notice one escaping: anything that stores or sends a user reduces
+ * it with `toPlainUser` or `toClientUser` first. It holds no credential, so
+ * one that escapes reveals only whether its user is an admin.
  */
-export type SessionUser = User & { isAdmin: boolean; accessToken?: string };
+export type SessionUser = User & { isAdmin: boolean };
 
 /** Attach `isAdmin` to a User to produce the session-shaped record. */
 export function toSessionUser(user: User): SessionUser {
@@ -50,8 +48,7 @@ const PROFILE_FIELDS = Object.keys({
 
 /**
  * Reduce a user to their profile, leaving behind anything else the object
- * carries, such as a session user's `accessToken` and `isAdmin`. Always
- * returns a new object.
+ * carries, such as a session user's `isAdmin`. Always returns a new object.
  */
 export function toPlainUser(user: User): Omit<User, 'isPremium'> {
   return Object.fromEntries(
@@ -69,14 +66,13 @@ export function isPlainUser(user: User): boolean {
  * (`{ ghid, ghUsername, … }`) to the provider-neutral one, in place on
  * read so a returning user is not forced to re-log-in. The `User` portion
  * goes through the shared `upgradeUser`; `isAdmin` is re-derived from the
- * upgraded record (the admin check now keys on `${provider}:${accountId}`)
- * and any server-side `accessToken` is preserved.
+ * upgraded record (the admin check now keys on `${provider}:${accountId}`).
  */
 function upgradeSessionUser(raw: SessionUser): SessionUser {
-  const { isAdmin: _staleAdmin, accessToken, ...userPart } = raw;
+  const { isAdmin: _staleAdmin, ...userPart } = raw;
   void _staleAdmin;
   const user = upgradeUser(userPart as unknown as User | LegacyUser);
-  return { ...user, isAdmin: isAdmin(user), ...(accessToken ? { accessToken } : {}) };
+  return { ...user, isAdmin: isAdmin(user) };
 }
 
 /**
@@ -88,6 +84,14 @@ function upgradeSessionUser(raw: SessionUser): SessionUser {
 export const refreshSessionUser: RequestHandler = (req, _res, next) => {
   const user = req.session?.user;
   if (user) {
+    // Sessions stored before the access token moved out of the user still
+    // keep it there. Sessions last 7 days, so this can go once the move has
+    // been deployed for that long.
+    const stored = user as SessionUser & { accessToken?: string };
+    if (stored.accessToken !== undefined) {
+      req.session.accessToken = stored.accessToken;
+      delete stored.accessToken;
+    }
     // Legacy session users lack `provider`.
     if (!('provider' in user)) req.session.user = upgradeSessionUser(user);
     else user.isAdmin = isAdmin(user);
@@ -97,9 +101,8 @@ export const refreshSessionUser: RequestHandler = (req, _res, next) => {
 
 /**
  * Reduce a SessionUser to what its own client may see: the user's profile
- * and the two flags below, but not their `accessToken`. Use at every API
- * boundary that returns the current user, so a credential never leaks even
- * if another endpoint grows a careless `res.json(req.session.user)`.
+ * and the two flags below. Use at every API boundary that returns the
+ * current user.
  *
  * Both `isAdmin` and `isPremium` use the omit-when-false strategy: each
  * field is only present (`: true`) when the user qualifies and is omitted
@@ -126,6 +129,14 @@ declare module 'express-session' {
   interface SessionData {
     /** The authenticated GitHub user, set after OAuth callback. */
     user?: SessionUser;
+
+    /**
+     * The OAuth bearer obtained at the end of the GitHub OAuth callback,
+     * with which the user directory searches GitHub on `user`'s behalf. Kept
+     * beside the user rather than in it, so that nothing which stores or
+     * sends the user can take it along.
+     */
+    accessToken?: string;
 
     /**
      * URL to redirect to after authentication. Set when an

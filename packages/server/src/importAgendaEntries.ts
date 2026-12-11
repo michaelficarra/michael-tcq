@@ -11,7 +11,7 @@ import {
 import { providerById } from './auth/registry.js';
 import { MAX_MEETING_USERS, type MeetingManager } from './meetings.js';
 import type { ParsedAgendaImportEntry } from './parseAgendaImport.js';
-import type { SessionUser } from './session.js';
+import type { Searcher } from './auth/provider.js';
 
 /**
  * Turn resolved directory hits into `User` objects for agenda items. Names
@@ -134,12 +134,12 @@ export function importedUsers(
  * every `LOOKUPS_PER_TURN` of them.
  */
 export async function resolveImportedPresenters(
-  user: SessionUser,
+  importer: Searcher,
   meeting: MeetingState,
   entries: ParsedAgendaImportEntry[],
 ): Promise<Map<string, DirectorySuggestion>> {
-  const directory = providerById(user.provider)?.directory;
-  await directory?.warmDirectory(user);
+  const directory = providerById(importer.user.provider)?.directory;
+  await directory?.warmDirectory(importer);
 
   const resolved = new Map<string, DirectorySuggestion>();
   const seenKeys = new Set<string>();
@@ -149,7 +149,7 @@ export async function resolveImportedPresenters(
       const dedupKey = raw.trim().toLowerCase();
       if (dedupKey.length === 0 || seenKeys.has(dedupKey)) continue;
       seenKeys.add(dedupKey);
-      const hit = directory?.resolvePresenterFromDirectory(user, raw, meeting) ?? null;
+      const hit = directory?.resolvePresenterFromDirectory(importer, raw, meeting) ?? null;
       if (hit) resolved.set(dedupKey, hit);
       if (seenKeys.size % LOOKUPS_PER_TURN === 0) await nextTurn();
     }

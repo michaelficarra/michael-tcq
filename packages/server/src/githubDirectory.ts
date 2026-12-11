@@ -33,17 +33,16 @@
  *      after dedup the dropdown can still be filled.
  *
  * Tokens revoked or expired by the user are detected centrally in
- * `githubFetchAs` / `githubGraphqlAs`: any 401 clears the searcher's
+ * `githubFetchAs` / `githubGraphqlAs`: any 401 deletes the searcher's
  * `accessToken` so we don't keep retrying with a known-bad credential,
  * and the request silently degrades (returns `null`).
  */
 
 import type { MeetingState, User, UserKey, DirectorySuggestion } from '@tcq/shared';
 import { DEV_USERS, asUserKey } from '@tcq/shared';
-import type { SessionUser } from './session.js';
 import { isGitHubConfigured, GITHUB_PROVIDER_ID } from './auth/githubUser.js';
 import { warning, info, serialiseError } from './logger.js';
-import { PROVIDER_TIMEOUT_MS } from './auth/provider.js';
+import { PROVIDER_TIMEOUT_MS, type Searcher } from './auth/provider.js';
 
 /** Map an internal (GitHub-shaped) DirectoryUser to the provider-neutral
  *  suggestion returned to callers. The numeric id becomes the accountId. */
@@ -145,34 +144,32 @@ export function resetDirectoryForTesting(): void {
 // -- Token-aware fetch ---------------------------------------------------
 
 /**
- * Call a GitHub API endpoint as the given session user. On 401 (token
- * revoked, expired, or app uninstalled), clear `session.accessToken` so we
- * don't retry the next request with a known-bad credential, log the event,
- * and return `null`. Callers treat `null` as "no data; degrade silently".
+ * Call a GitHub API endpoint on the searcher's behalf. On 401 (token
+ * revoked, expired, or app uninstalled), delete the token from their session
+ * so we don't retry the next request with a known-bad credential, log the
+ * event, and return `null`. Callers treat `null` as "no data; degrade
+ * silently".
  */
-async function githubFetchAs(session: SessionUser, url: string): Promise<Response | null> {
-  if (!session.accessToken) return null;
+async function githubFetchAs(searcher: Searcher, url: string): Promise<Response | null> {
+  if (!searcher.session.accessToken) return null;
   let res: Response;
   try {
     res = await fetchImpl(url, {
       signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       headers: {
-        Authorization: `Bearer ${session.accessToken}`,
+        Authorization: `Bearer ${searcher.session.accessToken}`,
         Accept: 'application/vnd.github+json',
       },
     });
   } catch (err) {
-    warning('github_fetch_failed', { url, error: serialiseError(err), account: session.accountId });
+    warning('github_fetch_failed', { url, error: serialiseError(err), account: searcher.user.accountId });
     return null;
   }
   if (res.status === 401) {
-    info('github_token_revoked', { account: session.accountId });
-    // Mutate in place — the caller still holds the same SessionUser
-    // reference because Express session reads are reference-stable per
-    // request, and the next persistence write (express-session
-    // resave-on-touch / our explicit res.json paths) will flush the
-    // cleared token to the store.
-    delete session.accessToken;
+    info('github_token_revoked', { account: searcher.user.accountId });
+    // express-session stores the session again as it answers the request
+    // the session came with, if that is still to come.
+    delete searcher.session.accessToken;
     return null;
   }
   return res;
@@ -184,39 +181,39 @@ async function githubFetchAs(session: SessionUser, url: string): Promise<Respons
  * success, `null` on auth/network failure or a GraphQL `errors` response.
  */
 async function githubGraphqlAs<T>(
-  session: SessionUser,
+  searcher: Searcher,
   query: string,
   variables: Record<string, unknown>,
 ): Promise<T | null> {
-  if (!session.accessToken) return null;
+  if (!searcher.session.accessToken) return null;
   let res: Response;
   try {
     res = await fetchImpl('https://api.github.com/graphql', {
       signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${session.accessToken}`,
+        Authorization: `Bearer ${searcher.session.accessToken}`,
         'Content-Type': 'application/json',
         Accept: 'application/vnd.github+json',
       },
       body: JSON.stringify({ query, variables }),
     });
   } catch (err) {
-    warning('github_graphql_failed', { error: serialiseError(err), account: session.accountId });
+    warning('github_graphql_failed', { error: serialiseError(err), account: searcher.user.accountId });
     return null;
   }
   if (res.status === 401) {
-    info('github_token_revoked', { account: session.accountId });
-    delete session.accessToken;
+    info('github_token_revoked', { account: searcher.user.accountId });
+    delete searcher.session.accessToken;
     return null;
   }
   if (!res.ok) {
-    warning('github_graphql_failed', { status: res.status, account: session.accountId });
+    warning('github_graphql_failed', { status: res.status, account: searcher.user.accountId });
     return null;
   }
   const body = (await res.json()) as { data?: T; errors?: unknown };
   if (body.errors) {
-    warning('github_graphql_errors', { errors: body.errors, account: session.accountId });
+    warning('github_graphql_errors', { errors: body.errors, account: searcher.user.accountId });
     return null;
   }
   return body.data ?? null;
@@ -293,7 +290,7 @@ const SAFE_LOGIN_FOR_GRAPHQL = /^[A-Za-z0-9-]{1,39}$/;
  * to the basic info it already had.
  */
 async function enrichLoginsWithNameAndCompany(
-  session: SessionUser,
+  searcher: Searcher,
   logins: string[],
 ): Promise<Map<string, EnrichedUserNode>> {
   const out = new Map<string, EnrichedUserNode>();
@@ -307,7 +304,7 @@ async function enrichLoginsWithNameAndCompany(
     // No variables — the aliases above are statically generated and the
     // login values are character-set-validated, so direct interpolation
     // is safe and avoids the need for dynamic variable declarations.
-    const data = await githubGraphqlAs<Record<string, EnrichedUserNode | null>>(session, query, {});
+    const data = await githubGraphqlAs<Record<string, EnrichedUserNode | null>>(searcher, query, {});
     if (!data) continue; // network / auth / GraphQL-errors failure — keep what we have
     for (const node of Object.values(data)) {
       if (node) out.set(node.login.toLowerCase(), node);
@@ -332,7 +329,7 @@ async function enrichLoginsWithNameAndCompany(
  *
  * Coalesces concurrent refreshes for the same org via `inflightOrgRefresh`.
  */
-async function refreshOrgMembers(session: SessionUser, org: string): Promise<void> {
+async function refreshOrgMembers(searcher: Searcher, org: string): Promise<void> {
   const existing = orgMembers.get(org);
   if (existing && isFresh(existing.fetchedAt)) return;
 
@@ -346,7 +343,7 @@ async function refreshOrgMembers(session: SessionUser, org: string): Promise<voi
     const PER_PAGE = 100;
     for (let page = 1; page <= MAX_ORG_PAGES; page++) {
       const res = await githubFetchAs(
-        session,
+        searcher,
         `https://api.github.com/orgs/${encodeURIComponent(org)}/public_members?per_page=${PER_PAGE}&page=${page}`,
       );
       // null means auth or network failure — preserve any previously cached
@@ -359,7 +356,7 @@ async function refreshOrgMembers(session: SessionUser, org: string): Promise<voi
         warning('github_org_members_fetch_failed', {
           org,
           status: res.status,
-          account: session.accountId,
+          account: searcher.user.accountId,
         });
         return;
       }
@@ -373,7 +370,7 @@ async function refreshOrgMembers(session: SessionUser, org: string): Promise<voi
 
     // Step 2: enrich each member with display name + company in batches.
     const enriched = await enrichLoginsWithNameAndCompany(
-      session,
+      searcher,
       basic.map((m) => m.login),
     );
 
@@ -406,11 +403,11 @@ async function refreshOrgMembers(session: SessionUser, org: string): Promise<voi
  * Refresh the org list for a single user if stale. Coalesces concurrent
  * refreshes via `inflightUserOrgsRefresh`.
  */
-async function refreshUserOrgs(session: SessionUser): Promise<void> {
-  const existing = userOrgs.get(session.accountId);
+async function refreshUserOrgs(searcher: Searcher): Promise<void> {
+  const existing = userOrgs.get(searcher.user.accountId);
   if (existing && isFresh(existing.fetchedAt)) return;
 
-  const inflight = inflightUserOrgsRefresh.get(session.accountId);
+  const inflight = inflightUserOrgsRefresh.get(searcher.user.accountId);
   if (inflight) return inflight;
   evictStale(userOrgs);
 
@@ -420,21 +417,21 @@ async function refreshUserOrgs(session: SessionUser): Promise<void> {
     // org memberships, which is exactly the ACL we want for the
     // reduced-permission directory (a searcher can see members of orgs
     // they publicly belong to, and only those).
-    const res = await githubFetchAs(session, 'https://api.github.com/user/orgs?per_page=100');
+    const res = await githubFetchAs(searcher, 'https://api.github.com/user/orgs?per_page=100');
     if (!res || !res.ok) {
-      if (res) warning('github_user_orgs_fetch_failed', { account: session.accountId, status: res.status });
+      if (res) warning('github_user_orgs_fetch_failed', { account: searcher.user.accountId, status: res.status });
       return;
     }
     const data = (await res.json()) as Array<{ login: string }>;
-    userOrgs.set(session.accountId, {
+    userOrgs.set(searcher.user.accountId, {
       fetchedAt: Date.now(),
       orgs: data.map((o) => o.login),
     });
   })().finally(() => {
-    inflightUserOrgsRefresh.delete(session.accountId);
+    inflightUserOrgsRefresh.delete(searcher.user.accountId);
   });
 
-  inflightUserOrgsRefresh.set(session.accountId, refresh);
+  inflightUserOrgsRefresh.set(searcher.user.accountId, refresh);
   return refresh;
 }
 
@@ -445,13 +442,13 @@ async function refreshUserOrgs(session: SessionUser): Promise<void> {
  * background. Errors are logged inside the helpers; this function never
  * throws.
  */
-export async function warmDirectoryForUser(session: SessionUser): Promise<void> {
-  if (!session.accessToken) return;
-  await refreshUserOrgs(session);
-  const orgs = userOrgs.get(session.accountId)?.orgs ?? [];
+export async function warmDirectoryForUser(searcher: Searcher): Promise<void> {
+  if (!searcher.session.accessToken) return;
+  await refreshUserOrgs(searcher);
+  const orgs = userOrgs.get(searcher.user.accountId)?.orgs ?? [];
   // Refresh org members in parallel — each org is independent and the
   // GitHub primary rate limit (5000/hr/user) is generous.
-  await Promise.all(orgs.map((org) => refreshOrgMembers(session, org)));
+  await Promise.all(orgs.map((org) => refreshOrgMembers(searcher, org)));
 }
 
 // -- Fuzzy matching ------------------------------------------------------
@@ -605,14 +602,14 @@ function orgMemberCandidates(searcherAccountId: string): DirectoryUser[] {
 
 // -- Tier 3: global GitHub user search -----------------------------------
 
-async function tier3Search(session: SessionUser, query: string, limit: number): Promise<DirectoryUser[]> {
-  if (!session.accessToken) return [];
+async function tier3Search(searcher: Searcher, query: string, limit: number): Promise<DirectoryUser[]> {
+  if (!searcher.session.accessToken) return [];
   // `+in:login` biases the upstream search toward login matches, which is
   // what the dropdown needs. `per_page` is `limit`, not `limit - already`,
   // because tier-3 hits may overlap with tiers 1/2 and get deduped — asking
   // for `limit` lets the dropdown still fill if every hit overlaps.
   const url = `https://api.github.com/search/users?q=${encodeURIComponent(`${query} in:login`)}&per_page=${limit}&page=1`;
-  const res = await githubFetchAs(session, url);
+  const res = await githubFetchAs(searcher, url);
   if (!res || !res.ok) return [];
   const data = (await res.json()) as { items?: Array<{ id: number; login: string; avatar_url: string }> };
   if (!data.items) return [];
@@ -637,19 +634,19 @@ async function tier3Search(session: SessionUser, query: string, limit: number): 
  * side-effect is autocomplete-only.
  */
 export function searchUsersLocal(
-  session: SessionUser,
+  searcher: Searcher,
   query: string,
   meeting: MeetingState | undefined,
   limit: number,
 ): DirectorySuggestion[] {
-  return searchLocalRaw(session, query, meeting, limit).map(toSuggestion);
+  return searchLocalRaw(searcher, query, meeting, limit).map(toSuggestion);
 }
 
 /** Internal tier-1+2 search returning the GitHub-shaped records used for
  *  ranking/dedup. The public `searchUsersLocal` / `searchUsers` map these to
  *  provider-neutral suggestions at the boundary. */
 function searchLocalRaw(
-  session: SessionUser,
+  searcher: Searcher,
   query: string,
   meeting: MeetingState | undefined,
   limit: number,
@@ -660,7 +657,7 @@ function searchLocalRaw(
   // the single "org" in dev). In OAuth mode, tier 2 comes from the
   // searcher's org-membership cache.
   const tier2Candidates = isGitHubConfigured()
-    ? orgMemberCandidates(session.accountId)
+    ? orgMemberCandidates(searcher.user.accountId)
     : DEV_USERS.map<DirectoryUser>((u) => ({
         id: u.ghid,
         login: u.login,
@@ -680,27 +677,27 @@ function searchLocalRaw(
  * Background-refreshes any stale caches without blocking the response.
  */
 export async function searchUsers(
-  session: SessionUser,
+  searcher: Searcher,
   query: string,
   meeting: MeetingState | undefined,
   limit: number = DEFAULT_AUTOCOMPLETE_LIMIT,
 ): Promise<DirectorySuggestion[]> {
   // Mock-auth mode: no GitHub calls at all. Tier 3 is skipped entirely.
   if (!isGitHubConfigured()) {
-    return searchLocalRaw(session, query, meeting, limit).map(toSuggestion);
+    return searchLocalRaw(searcher, query, meeting, limit).map(toSuggestion);
   }
 
   // Stale caches → kick off a refresh in the background, but answer this
   // request from whatever we have right now. The next request after the
   // refresh settles will see the fresh data.
-  const userOrgsEntry = userOrgs.get(session.accountId);
+  const userOrgsEntry = userOrgs.get(searcher.user.accountId);
   if (!userOrgsEntry || !isFresh(userOrgsEntry.fetchedAt)) {
-    warmDirectoryForUser(session).catch((err) => {
-      warning('directory_lazy_warm_failed', { error: serialiseError(err), account: session.accountId });
+    warmDirectoryForUser(searcher).catch((err) => {
+      warning('directory_lazy_warm_failed', { error: serialiseError(err), account: searcher.user.accountId });
     });
   }
 
-  const preTier3 = searchLocalRaw(session, query, meeting, limit);
+  const preTier3 = searchLocalRaw(searcher, query, meeting, limit);
 
   // Skip tier 3 if tiers 1+2 alone (after dedup) already fill the dropdown.
   if (preTier3.length >= limit) return preTier3.map(toSuggestion);
@@ -709,7 +706,7 @@ export async function searchUsers(
   // GitHub, and there's no useful "everyone" fallback to surface anyway.
   if (query.trim().length === 0) return preTier3.map(toSuggestion);
 
-  const tier3 = await tier3Search(session, query, limit);
+  const tier3 = await tier3Search(searcher, query, limit);
   return mergeTiered([preTier3, tier3], limit).map(toSuggestion);
 }
 
@@ -720,14 +717,14 @@ export async function searchUsers(
  * only auto-bind to people the importer has reason to know.
  */
 export function resolvePresenterFromDirectory(
-  session: SessionUser,
+  searcher: Searcher,
   query: string,
   meeting: MeetingState | undefined,
 ): DirectorySuggestion | null {
   const trimmed = query.trim();
   if (trimmed.length === 0) return null;
   // Ask for two so we can distinguish "exactly one match" from "more than one".
-  const results = searchLocalRaw(session, trimmed, meeting, 2);
+  const results = searchLocalRaw(searcher, trimmed, meeting, 2);
   return results.length === 1 ? toSuggestion(results[0]) : null;
 }
 

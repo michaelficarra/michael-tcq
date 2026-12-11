@@ -1632,6 +1632,36 @@ describe('Meeting REST routes', () => {
  * restart, so the import endpoint awaits a warm before resolving so that
  * a chair who just landed on a fresh instance still gets tier-2 hits.
  */
+describe('POST /api/dev/switch-user', () => {
+  it('lets go of the access token of whoever it switches from', async () => {
+    const app = express();
+    app.use(express.json());
+    app.use(session({ secret: 'test', resave: false, saveUninitialized: false }));
+    app.use((req, _res, next) => {
+      if (!req.session.user) {
+        req.session.user = toSessionUser(TEST_USER);
+        req.session.accessToken = 'token-testuser';
+      }
+      next();
+    });
+    app.use('/api', createMeetingRoutes(new MeetingManager(new InMemoryStore()), {} as never, emptyAppSettings()));
+    app.get('/token', (req, res) => res.json(req.session.accessToken ?? null));
+    const { baseUrl, close } = await listen(app);
+    try {
+      const switched = await fetch(`${baseUrl}/api/dev/switch-user`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'someone-else' }),
+      });
+      expect(switched.status).toBe(200);
+      const cookie = (switched.headers.get('set-cookie') ?? '').split(';')[0];
+      expect(await (await fetch(`${baseUrl}/token`, { headers: { cookie } })).json()).toBeNull();
+    } finally {
+      close();
+    }
+  });
+});
+
 describe('Meeting REST routes — import in OAuth mode', () => {
   const OAUTH_USER: User = githubUser({
     id: 30,
@@ -1719,14 +1749,13 @@ describe('Meeting REST routes — import in OAuth mode', () => {
     const app = express();
     app.use(express.json());
     app.use(session({ secret: 'test', resave: false, saveUninitialized: false }));
-    // OAuth-mode session middleware: stash a SessionUser with an access
+    // OAuth-mode session middleware: stash a SessionUser and an access
     // token so the route handler treats this user as authenticated via
     // GitHub (not mock auth).
     app.use((req, _res, next) => {
       if (!req.session.user) {
-        const su = toSessionUser(OAUTH_USER);
-        su.accessToken = 'token-michaelficarra';
-        req.session.user = su;
+        req.session.user = toSessionUser(OAUTH_USER);
+        req.session.accessToken = 'token-michaelficarra';
       }
       next();
     });
