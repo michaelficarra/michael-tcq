@@ -397,7 +397,7 @@ A **session** is a named time block that visually groups a contiguous run of age
 - **Overflow subheader** — When a session's run exceeds its capacity, an "overflow" subheader, marked as a warning, is inserted automatically before the first overflowing item, dividing the run into a contained prefix and an overflow tail. The subheader cannot be dragged, and it disappears as soon as the run fits again (e.g. after a reorder or duration edit).
 - **Overflowing durations** — Every item in a session's overflow tail has its duration marked as a warning, which screen readers announce as past the session's capacity.
 - **Past sessions** — Both in-list overflow indicators (the overflow subheader and the marked durations) are shown only for **current** and **upcoming** sessions. Once a session is in the past — the meeting has advanced beyond every item in its run, or the meeting has concluded — they are hidden to reduce clutter, since a past session's capacity no longer matters, and its header gives only the time its run took (see **Display**). A session is _current_ when the current agenda item sits within its run and _upcoming_ when the current item precedes its run (or the meeting hasn't started). Every session's header and capacity bar still render.
-- **Live elapsed time** — The current agenda row displays an `(elapsed …)` readout next to its estimate that disappears as soon as the chair advances past the item. Its format and per-second cadence are described under **Queue → Timers**.
+- **Live elapsed time** — The current agenda row displays an `(elapsed …)` readout that disappears as soon as the chair advances past the item. Its format and per-second cadence are described under **Queue → Timers**.
 
 ### Agenda Prologue and Epilogue
 
