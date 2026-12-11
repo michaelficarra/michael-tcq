@@ -24,6 +24,7 @@ import { useMeetingState } from '../contexts/MeetingContext.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { showNotification } from '../lib/notifications.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
+import { nameIn } from '../lib/userNames.js';
 import { isAgendaItem, roundToMinutes } from '@tcq/shared';
 import type { AgendaItem } from '@tcq/shared';
 
@@ -193,7 +194,7 @@ export function useMeetingNotifications(): void {
       const prevIds = new Set((prev.pollRequests ?? []).map((r) => r.id));
       for (const request of meeting.pollRequests ?? []) {
         if (prevIds.has(request.id) || request.requesterId === me) continue;
-        const requesterName = meeting.users[request.requesterId]?.name ?? request.requesterId;
+        const requesterName = nameIn(meeting.users, request.requesterId);
         notify(
           meeting.id,
           `poll-requested:${request.id}`,
@@ -212,7 +213,7 @@ export function useMeetingNotifications(): void {
         if (prevIds.has(id) || id === returnedId) continue;
         const entry = meeting.queue.entries[id];
         if (!entry || entry.type !== 'question' || entry.userId === me) continue;
-        const authorName = meeting.users[entry.userId]?.name ?? entry.userId;
+        const authorName = nameIn(meeting.users, entry.userId);
         notify(meeting.id, `clarifying-question:${id}`, 'Clarifying question', `${authorName} · ${entry.topic}`);
       }
     }
@@ -224,7 +225,7 @@ export function useMeetingNotifications(): void {
         if (prevIds.has(id) || id === returnedId) continue;
         const entry = meeting.queue.entries[id];
         if (!entry || entry.userId === me) continue;
-        const authorName = meeting.users[entry.userId]?.name ?? entry.userId;
+        const authorName = nameIn(meeting.users, entry.userId);
         notify(meeting.id, `point-of-order:${id}`, 'Point of order', `${authorName} · ${entry.topic}`);
       }
     }

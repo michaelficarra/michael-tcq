@@ -35,7 +35,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react';
-import { normaliseGithubUsername, userKey, MAX_USER_HANDLE_LENGTH } from '@tcq/shared';
+import { normaliseGithubUsername, userDisplayName, userKey, MAX_USER_HANDLE_LENGTH } from '@tcq/shared';
 import type { DirectorySuggestion, User, UserSelection } from '@tcq/shared';
 import { UserAvatar } from './UserBadge.js';
 import { CircleXIcon } from './icons.js';
@@ -427,12 +427,12 @@ function MultiCombobox({ meetingId, placeholder, ariaLabel, values, onChange, on
                     px-2 py-1 dark:bg-stone-700 has-[input:focus-visible]:focus-ring`}
       >
         {values.map((v, i) => {
-          // A picked `{user}` prefers the handle for display, falling back to
-          // the display name then the account id. A free-text `{handle}` has no
-          // avatar, so it shows the silhouette: we never synthesise a GitHub
-          // avatar URL here, as avatars come only from the directory.
+          // A picked `{user}` prefers the handle for display. A free-text
+          // `{handle}` has no avatar, so it shows the silhouette: we never
+          // synthesise a GitHub avatar URL here, as avatars come only from the
+          // directory.
           const user = 'user' in v ? v.user : undefined;
-          const label = 'user' in v ? (v.user.handle ?? v.user.name ?? v.user.accountId) : v.handle;
+          const label = 'user' in v ? (v.user.handle ?? userDisplayName(v.user)) : v.handle;
           return (
             <span
               key={`${selectionKey(v)}-${i}`}

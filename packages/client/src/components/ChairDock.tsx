@@ -44,6 +44,7 @@ import { useMenuButton } from '../hooks/useMenuButton.js';
 import { useStepsToFit } from '../hooks/useStepsToFit.js';
 import { nextSpeakerOutcome } from '../lib/nextSpeakerOutcome.js';
 import { NEXT_SPEAKER_SHORTCUT_KEY } from '../lib/shortcutKeys.js';
+import { nameIn } from '../lib/userNames.js';
 import { ChevronDownIcon, EllipsisHorizontalIcon } from './icons.js';
 import { KeyHint } from './KeyHint.js';
 
@@ -132,7 +133,6 @@ export function ChairDock({
 
   const outcome = nextSpeakerOutcome(meeting);
   const nothingToAdvance = outcome.kind === 'none';
-  const nameOf = (key: keyof MeetingState['users']) => meeting.users[key]?.name ?? key;
 
   // Whom ending a turn hands the floor back to: the current item's
   // presenters. There are none when the item has none, or when no item is
@@ -153,7 +153,7 @@ export function ChairDock({
       <>
         <span aria-hidden="true">→</span>
         <span className="sr-only">Up next:</span>
-        {` ${nameOf(outcome.entry.userId)}`}
+        {` ${nameIn(meeting.users, outcome.entry.userId)}`}
       </>
     );
   } else if (outcome.kind === 'end-turn' && presenterIds.length > 0) {
@@ -162,7 +162,7 @@ export function ChairDock({
         {/* U+FE0E asks for the arrow's text form; without it, macOS draws it
             in its emoji font, unlike the → beside a name. */}
         <span aria-hidden="true">{'↩\uFE0E'}</span>
-        {` Back to ${presenterIds.map(nameOf).join(', ')}`}
+        {` Back to ${presenterIds.map((key) => nameIn(meeting.users, key)).join(', ')}`}
       </>
     );
   } else {

@@ -10,12 +10,13 @@
 
 import { useState } from 'react';
 import type { User, UserKey } from '@tcq/shared';
-import { MAX_CHAIRS, userDisplayName, userKey } from '@tcq/shared';
+import { MAX_CHAIRS, userKey } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
 import { textField } from '../lib/inputStyles.js';
+import { nameIn } from '../lib/userNames.js';
 import { Dialog } from './Dialog.js';
 import { AvatarStack } from './AvatarStack.js';
 import { UserBadge } from './UserBadge.js';
@@ -115,7 +116,7 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
               {confirming === chairId ? (
                 <>
                   <span className="flex-1 text-stone-700 dark:text-stone-300">
-                    Remove {chair ? userDisplayName(chair) : chairId} as a chair?
+                    Remove {nameIn(meeting.users, chairId)} as a chair?
                   </span>
                   <button
                     type="button"
@@ -139,7 +140,7 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
                     <button
                       type="button"
                       onClick={() => setConfirming(chairId)}
-                      aria-label={`Remove chair ${chair?.handle ?? chairId}`}
+                      aria-label={`Remove chair ${chair?.handle ?? nameIn(meeting.users, chairId)}`}
                       className="text-stone-600 dark:text-stone-300 hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
                     >
                       Remove

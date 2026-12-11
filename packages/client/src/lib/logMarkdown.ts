@@ -3,24 +3,22 @@
  * the meeting and the now card once it has concluded.
  */
 
-import type { LogEntry, MeetingState, TopicSpeaker, User } from '@tcq/shared';
+import type { LogEntry, MeetingState, TopicSpeaker, User, UserKey } from '@tcq/shared';
 import { QUEUE_ENTRY_LABELS, withEomMarker } from '@tcq/shared';
 import { downloadFile } from './download.js';
 import { formatDuration } from './timeFormat.js';
+import { nameIn } from './userNames.js';
 
 /** Download the meeting's log as a Markdown file, named for the meeting and the current time. */
 export function exportLog(meeting: MeetingState, log: readonly LogEntry[]) {
   downloadFile(serialiseLog(meeting, log), `${meeting.id}-${Math.floor(Date.now() / 1000)}.md`, 'text/markdown');
 }
 
-function userName(users: Record<string, User>, id: string): string {
-  const u = users[id];
+function userName(users: Record<UserKey, User>, id: UserKey): string {
   // GitHub users read naturally as `@handle`; handle-less providers (Google/
-  // Microsoft/ORCID) have no handle, so fall back to their display name rather
-  // than the opaque `provider:accountId` key. The key shows only when the user
-  // isn't in the meeting map at all.
-  if (u?.handle) return `@${u.handle}`;
-  return u?.name ?? id;
+  // Microsoft/ORCID) have no handle, so fall back to their display name.
+  const handle = users[id]?.handle;
+  return handle ? `@${handle}` : nameIn(users, id);
 }
 
 function formatTimestamp(iso: string): string {
@@ -32,12 +30,12 @@ function formatTimestamp(iso: string): string {
 }
 
 /** A speaker's +1s for the Markdown export, as " (+1: @alice, Bob Brown)", or empty when there are none. */
-function supportersSuffix(speaker: TopicSpeaker, users: Record<string, User>): string {
+function supportersSuffix(speaker: TopicSpeaker, users: Record<UserKey, User>): string {
   if (!speaker.supporters || speaker.supporters.length === 0) return '';
   return ` (+1: ${speaker.supporters.map((key) => userName(users, key)).join(', ')})`;
 }
 
-function serialiseSpeakers(speakers: TopicSpeaker[], users: Record<string, User>): string {
+function serialiseSpeakers(speakers: TopicSpeaker[], users: Record<UserKey, User>): string {
   const lines: string[] = [];
   const first = speakers[0];
   const durationStr = first.duration !== undefined ? ` (${formatDuration(first.duration, 'short')})` : ' (ongoing)';
@@ -144,7 +142,7 @@ function serialiseLog(meeting: MeetingState, log: readonly LogEntry[]): string {
   // Participant summary sorted by total speaking time. Seed with every
   // user who has connected via socket (tracked on `participantIds`) so
   // attendees who never spoke still appear in the table with 0s.
-  const speakerTotals = new Map<string, number>();
+  const speakerTotals = new Map<UserKey, number>();
   for (const id of meeting.participantIds) {
     speakerTotals.set(id, 0);
   }

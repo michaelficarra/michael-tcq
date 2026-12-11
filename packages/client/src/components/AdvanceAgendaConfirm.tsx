@@ -26,10 +26,11 @@
 
 import { useId } from 'react';
 import type { AgendaItem, User, UserKey } from '@tcq/shared';
-import { MAX_CONCLUSION_LENGTH, userDisplayName } from '@tcq/shared';
+import { MAX_CONCLUSION_LENGTH } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { dialogAutoFocus } from '../hooks/useNativeDialog.js';
 import { textField } from '../lib/inputStyles.js';
+import { nameIn } from '../lib/userNames.js';
 import { CopyButton } from './CopyButton.js';
 import { DialogError } from './DialogError.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
@@ -168,11 +169,7 @@ interface ItemSummaryProps {
  * any, beneath it.
  */
 function ItemSummary({ label, item, users }: ItemSummaryProps) {
-  const presenters = item.presenterIds.map((pid) => {
-    // The meeting may hold no record of a presenter, as the now card allows.
-    const user: User | undefined = users[pid];
-    return user ? userDisplayName(user) : 'unknown';
-  });
+  const presenters = item.presenterIds.map((id) => nameIn(users, id));
   return (
     <>
       <dt className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 select-none">

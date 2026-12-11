@@ -182,6 +182,20 @@ describe('PollReactions', () => {
     expect(btn).toHaveAttribute('title', 'Alice, Bob');
   });
 
+  it('names someone whose account gives no name by their username, and says when a voter is unknown', () => {
+    const meeting = makeMeeting({
+      users: { 'github:bob': { ...bob, name: '' } },
+      poll: makePoll({
+        reactions: [
+          { optionId: 'opt-1', userId: 'github:bob' },
+          { optionId: 'opt-1', userId: 'github:12345' },
+        ],
+      }),
+    });
+    renderPoll(meeting);
+    expect(screen.getByLabelText(/strong positive: 2/i)).toHaveAttribute('title', 'bob, unknown');
+  });
+
   it('has an accessible group label', () => {
     renderPoll(makeMeeting({ poll: makePoll() }));
     expect(screen.getByRole('group', { name: /poll reactions/i })).toBeInTheDocument();

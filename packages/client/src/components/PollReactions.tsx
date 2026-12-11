@@ -44,6 +44,7 @@ import { SheetHandle } from './PollSummary.js';
 import { PollResultBar } from './PollResultBar.js';
 import { ScrollPane } from './ScrollPane.js';
 import { localiseDateTimes } from '../lib/zonedDateTime.js';
+import { nameIn } from '../lib/userNames.js';
 
 const SELECTED_ROW = 'border-teal-600 dark:border-teal-500 bg-teal-50 dark:bg-teal-900/30';
 const UNSELECTED_ROW =
@@ -151,7 +152,7 @@ export function PollReactions({ onHide }: PollReactionsProps) {
             const reactors = reactorsByOption.get(option.id) ?? [];
             const count = reactors.length;
             const isSelected = viewerKey !== undefined && reactors.includes(viewerKey);
-            const names = reactors.map((key) => meeting.users[key]?.name ?? key).join(', ');
+            const names = reactors.map((key) => nameIn(meeting.users, key)).join(', ');
             const label = localiseDateTimes(option.label);
 
             return (

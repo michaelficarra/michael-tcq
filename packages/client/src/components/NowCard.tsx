@@ -44,8 +44,8 @@
  * its place; `data-now-card` marks the card for it to watch.
  */
 
-import type { AgendaItem, LogEntry, User } from '@tcq/shared';
-import { isAgendaItem, userDisplayName, userKey, userLabel } from '@tcq/shared';
+import type { AgendaItem, LogEntry } from '@tcq/shared';
+import { isAgendaItem, userKey, userLabel } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
@@ -53,6 +53,7 @@ import { idleStatus } from '../lib/idleStatus.js';
 import { spacing } from '../lib/spacing.js';
 import { speakerTimerStart } from '../lib/speakerTimer.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
+import { nameIn } from '../lib/userNames.js';
 import { AgendaProgress } from './AgendaProgress.js';
 import { AgendaSwitch } from './AgendaSwitch.js';
 import { CountUpTimer } from './CountUpTimer.js';
@@ -68,11 +69,6 @@ const LABEL_CLASSES = 'text-xs font-bold uppercase tracking-wider text-stone-500
 
 /** The tinted band behind the agenda strip and the Up Next row. */
 const BAND_CLASSES = 'bg-stone-50 dark:bg-stone-800/60';
-
-/** A user's name, or "unknown" for someone the meeting has no record of. */
-function nameOf(user: User | undefined): string {
-  return user ? userDisplayName(user) : 'unknown';
-}
 
 interface NowCardProps {
   /** The agenda beside the queue, or `null` while it can't be opened. */
@@ -244,7 +240,7 @@ export function NowCard({ agendaBeside = null, log }: NowCardProps) {
                   className="sr-only font-medium text-stone-700 sm:not-sr-only sm:shrink-0 dark:text-stone-200"
                   title={users[topic.userId] && userLabel(users[topic.userId])}
                 >
-                  {nameOf(users[topic.userId])}
+                  {nameIn(users, topic.userId)}
                 </span>
                 <span aria-hidden="true" className="hidden text-stone-400 sm:inline dark:text-stone-500">
                   ·

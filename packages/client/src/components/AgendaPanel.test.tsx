@@ -1073,6 +1073,20 @@ describe('AgendaPanel', () => {
       expect(within(dialog).getByRole('button', { name: 'Remove chair bob' })).toBeInTheDocument();
     });
 
+    it('names a chair who has no username in the button that removes them', () => {
+      mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: true };
+      const meeting = makeMeeting({
+        users: {
+          'github:alice': chairUser,
+          'google:12345': { provider: 'google', accountId: '12345', name: 'Carol', organisation: '' },
+        },
+        chairIds: ['github:alice', 'google:12345'],
+      });
+      renderAgenda(meeting, chairUser);
+
+      expect(within(openManageChairs()).getByRole('button', { name: 'Remove chair Carol' })).toBeInTheDocument();
+    });
+
     it('admins who are not chairs can manage the chairs too', () => {
       mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: true };
       renderAgenda(makeMeeting({ users: { 'github:bob': otherChair }, chairIds: ['github:bob'] }), chairUser);

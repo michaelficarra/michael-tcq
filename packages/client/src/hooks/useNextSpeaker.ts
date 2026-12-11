@@ -15,12 +15,13 @@
  */
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { userDisplayName, type AdvanceResponse, type MeetingState } from '@tcq/shared';
+import type { AdvanceResponse, MeetingState } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { nextSpeakerOutcome } from '../lib/nextSpeakerOutcome.js';
 import { UNDO_NEXT_SPEAKER_SHORTCUT_KEY } from '../lib/shortcutKeys.js';
+import { nameIn } from '../lib/userNames.js';
 import { DEBOUNCE_MS, useAdvanceAction } from './useAdvanceAction.js';
 
 /**
@@ -54,8 +55,7 @@ interface OwnAdvance {
 function speakerName(meeting: MeetingState): string | undefined {
   const { speaker } = meeting.current;
   if (!speaker) return undefined;
-  const user = meeting.users[speaker.userId];
-  return user ? userDisplayName(user) : speaker.userId;
+  return nameIn(meeting.users, speaker.userId);
 }
 
 export function useNextSpeaker(): NextSpeaker {
