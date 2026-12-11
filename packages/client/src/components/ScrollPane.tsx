@@ -118,8 +118,10 @@ export function ScrollPane({ className = '', contentClassName, children }: Scrol
         </div>
       </div>
       {thumb && (
+        // The attribute is for the end-to-end tests, as nothing else names it.
         <div
           aria-hidden="true"
+          data-drawn-scrollbar=""
           className="absolute inset-y-2 right-1 w-1.5 rounded-full bg-stone-200 dark:bg-stone-700"
         >
           {/* The `::before` widens the area to grab. The thumb is at least

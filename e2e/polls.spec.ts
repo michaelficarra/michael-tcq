@@ -463,8 +463,8 @@ async function pollScrollbar(page: import('@playwright/test').Page): Promise<'na
     let scroller = options.parentElement!;
     while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
     if (scroller.offsetWidth - scroller.clientWidth > 2) return 'native';
-    const thumb = scroller.nextElementSibling?.firstElementChild?.getBoundingClientRect();
-    return thumb && thumb.width > 0 && thumb.height > 0 ? 'drawn' : 'none';
+    const drawn = scroller.parentElement!.querySelector('[data-drawn-scrollbar]');
+    return drawn?.checkVisibility() ? 'drawn' : 'none';
   });
 }
 
