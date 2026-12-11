@@ -59,11 +59,11 @@ COPY --from=build /app/packages/server/dist/ packages/server/dist/
 # Client: Vite production build (served as static files by Express)
 COPY --from=build /app/packages/client/dist/ packages/client/dist/
 
-# The server listens on PORT (default 8080 for Cloud Run)
-ENV PORT=8080
+# The server listens on PORT, which the settings it's deployed with also give.
+ENV PORT=3000
 ENV NODE_ENV=production
 
-EXPOSE 8080
+EXPOSE 3000
 
 # Run the compiled server, directly rather than through npm, so that the server
 # itself gets the SIGTERM that asks it to save and stop (see shutdown.ts).
