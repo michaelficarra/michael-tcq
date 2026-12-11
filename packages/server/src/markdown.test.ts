@@ -703,14 +703,43 @@ describe('bare URLs and email addresses around brackets', () => {
     expect(parseInlineMarkdown(source)).toEqual(gfmParser.parse(source));
   });
 
-  // Without the plugin, this takes over 50 times as long. Should this fail
-  // because `remark-gfm` has become as quick, the plugin is no longer needed.
-  it('are found far more quickly than without the plugin after an open bracket', () => {
-    // Long enough for the difference to show, but not to take seconds.
-    const source = `[${'a! '.repeat(5_000)}`;
-    // The quickest of several, in case something else held one up.
-    const quickest = Math.min(...Array.from({ length: 5 }, () => timeTaken(() => parseInlineMarkdown(source))));
-    expect(quickest).toBeLessThan(timeTaken(() => gfmParser.parse(source)) / 5);
+  describe('after an open bracket', () => {
+    /**
+     * How many steps back through what they have parsed `parse` takes for a
+     * text of so many words. Both `remark-gfm` and the plugin look for a mark
+     * on the token at each step, so a getter for tokens without one counts
+     * them. Unlike the time taken, this is the same however busy the computer.
+     */
+    function stepsBack(parse: (source: string) => unknown, words: number): number {
+      const mark = '_gfmAutolinkLiteralWalkedInto';
+      let steps = 0;
+      Object.defineProperty(Object.prototype, mark, {
+        configurable: true,
+        get: () => {
+          steps++;
+          return undefined;
+        },
+        set(this: object, value: unknown) {
+          Object.defineProperty(this, mark, { value, configurable: true, enumerable: true, writable: true });
+        },
+      });
+      try {
+        parse(`[${'a! '.repeat(words)}`);
+      } finally {
+        delete (Object.prototype as Record<string, unknown>)[mark];
+      }
+      return steps;
+    }
+
+    it('are looked for without stepping back over the text again at every word', () => {
+      expect(stepsBack(parseInlineMarkdown, 400)).toBeLessThan(400);
+    });
+
+    // Should this fail, `remark-gfm` no longer needs the plugin.
+    it('would take 4 times the steps for twice the text without the plugin', () => {
+      const parse = (source: string) => gfmParser.parse(source);
+      expect(stepsBack(parse, 400)).toBeGreaterThan(3.5 * stepsBack(parse, 200));
+    });
   });
 });
 
