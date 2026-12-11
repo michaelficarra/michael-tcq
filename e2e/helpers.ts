@@ -84,8 +84,6 @@ export async function switchUser(page: Page, username: string) {
   // The page's top bar. On a phone, a meeting's bottom tab bar is a second
   // navigation landmark, holding buttons of its own.
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
-  // The dev user-switcher input is now a `UserCombobox` (role=combobox)
-  // rather than a plain text input, so we locate it by combobox role.
   const userMenu = nav.getByRole('combobox');
   // If the form isn't visible, click the user button to show it
   if (!(await userMenu.isVisible())) {
@@ -110,16 +108,7 @@ export async function switchUser(page: Page, username: string) {
   await connected;
 }
 
-/**
- * Click a tab by name and wait for it to become the active one. The post-click
- * assertion uses a CSS-based locator (`page.locator('[role="tab"]')`) rather
- * than `getByRole('tab', ...)` because the latter goes through the browser's
- * accessibility tree, and Firefox's a11y tree can be transiently empty during
- * React commits that follow a state broadcast — which caused repeated
- * Firefox-only CI flakes ("element(s) not found" for the tab locator itself,
- * despite the tab being in the DOM). The CSS locator queries the DOM
- * directly and is not subject to that timing.
- */
+/** Click a tab by name and wait for it to become the active one. */
 async function switchToTab(page: Page, name: string) {
   const tab = page.getByRole('tab', { name });
   // On a phone, the tab bar stows away once a tab has scrolled down, as a
@@ -127,7 +116,7 @@ async function switchToTab(page: Page, name: string) {
   // brings it back, as it would for a keyboard user.
   if ((await page.locator('[data-stowed]').count()) > 0) await tab.focus();
   await tab.click();
-  await expect(page.locator('[role="tab"]').filter({ hasText: name })).toHaveAttribute('aria-selected', 'true');
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
 }
 
 /** Navigate to the Agenda tab. */
@@ -469,13 +458,12 @@ export function queueSection(page: Page, headingText: string) {
  * The nav's tabs are clickable while the meeting is still connecting,
  * but they shift sideways when it loads and the meeting's title appears
  * before them, so a click sent at that moment can miss its tab. Waiting
- * for the visible tab panel, which renders in the same commit as the
- * title, settles the nav first. The panel is found by CSS rather than
- * by role for the reason given at `switchToTab`.
+ * for the open tab's panel, which renders in the same commit as the
+ * title, settles the nav first.
  */
 export async function openMeeting(page: Page, meetingId: string) {
   await page.goto(`/meeting/${encodeURIComponent(meetingId)}`);
-  await expect(page.locator('[role="tabpanel"]:not([hidden])')).toBeVisible();
+  await expect(page.getByRole('tabpanel')).toBeVisible();
 }
 
 /**
