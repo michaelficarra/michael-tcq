@@ -214,6 +214,8 @@ function SingleCombobox(props: SingleProps) {
   // dropdown and start picking suggestions.
   const [highlighted, setHighlighted] = useState(-1);
   const suggestions = useSuggestions(meetingId);
+  /** Whether the suggestions are on screen: while open, and only if there are any to show. */
+  const showing = open && hasUserEdited && value.trim().length > 0 && suggestions.results.length > 0;
   const listboxId = useId();
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Anchor ref for the portaled dropdown — needs to be a regular RefObject
@@ -287,7 +289,7 @@ function SingleCombobox(props: SingleProps) {
       // Only commit a suggestion if the user has explicitly highlighted
       // one (highlighted >= 0). Otherwise commit whatever they've typed —
       // this is the free-text fallback for users without GitHub accounts.
-      if (open && highlighted >= 0 && suggestions.results[highlighted]) {
+      if (showing && highlighted >= 0 && suggestions.results[highlighted]) {
         commitUser(suggestions.results[highlighted].user);
       } else {
         commitText(value);
@@ -297,7 +299,7 @@ function SingleCombobox(props: SingleProps) {
       // press — matches the "Escape dismisses" pattern across the app. A
       // press that closes the dropdown is marked handled, so it doesn't also
       // close a dialog around the input.
-      if (open) e.preventDefault();
+      if (showing) e.preventDefault();
       setOpen(false);
       onCancel?.();
     }
@@ -333,10 +335,10 @@ function SingleCombobox(props: SingleProps) {
         maxLength={MAX_USER_HANDLE_LENGTH}
         aria-label={ariaLabel}
         aria-autocomplete="list"
-        aria-controls={listboxId}
-        aria-expanded={open}
+        aria-controls={showing ? listboxId : undefined}
+        aria-expanded={showing}
         aria-activedescendant={
-          open && highlighted >= 0 && suggestions.results[highlighted] ? `${listboxId}-${highlighted}` : undefined
+          showing && highlighted >= 0 && suggestions.results[highlighted] ? `${listboxId}-${highlighted}` : undefined
         }
         role="combobox"
         autoFocus={autoFocus}
@@ -344,7 +346,7 @@ function SingleCombobox(props: SingleProps) {
         autoComplete="off"
         className={inputClassName}
       />
-      {open && hasUserEdited && value.trim().length > 0 && suggestions.results.length > 0 && (
+      {showing && (
         <SuggestionList
           id={listboxId}
           results={suggestions.results}
@@ -395,6 +397,9 @@ function MultiCombobox(props: MultiProps) {
     return suggestions.results.filter((s) => !taken.has(`user:${userKey(s.user)}`));
   }, [suggestions.results, values]);
 
+  /** Whether the suggestions are on screen: while open, and only if there are any to show. */
+  const showing = open && draft.trim().length > 0 && filteredResults.length > 0;
+
   /** Append a selection unless an equal one is already present. */
   function add(sel: SelectedUser) {
     const key = selectionKey(sel);
@@ -440,7 +445,7 @@ function MultiCombobox(props: MultiProps) {
       e.preventDefault();
       // Only commit a suggestion if explicitly highlighted. Otherwise
       // commit the typed draft (free-text fallback).
-      if (open && highlighted >= 0 && filteredResults[highlighted]) {
+      if (showing && highlighted >= 0 && filteredResults[highlighted]) {
         commitUser(filteredResults[highlighted].user);
       } else {
         commitText(draft);
@@ -448,7 +453,7 @@ function MultiCombobox(props: MultiProps) {
     } else if (e.key === 'Backspace' && draft === '' && values.length > 0) {
       // Delete the last token when backspacing into an empty input.
       removeAt(values.length - 1);
-    } else if (e.key === 'Escape' && open) {
+    } else if (e.key === 'Escape' && showing) {
       // Marked handled so that closing the dropdown doesn't also cancel the
       // form or dialog around the input; the next Escape does that.
       e.preventDefault();
@@ -538,10 +543,10 @@ function MultiCombobox(props: MultiProps) {
           maxLength={MAX_USER_HANDLE_LENGTH}
           aria-label={ariaLabel}
           aria-autocomplete="list"
-          aria-controls={listboxId}
-          aria-expanded={open}
+          aria-controls={showing ? listboxId : undefined}
+          aria-expanded={showing}
           aria-activedescendant={
-            open && highlighted >= 0 && filteredResults[highlighted] ? `${listboxId}-${highlighted}` : undefined
+            showing && highlighted >= 0 && filteredResults[highlighted] ? `${listboxId}-${highlighted}` : undefined
           }
           role="combobox"
           autoFocus={autoFocus}
@@ -550,7 +555,7 @@ function MultiCombobox(props: MultiProps) {
           className={`flex-1 min-w-[6rem] bg-transparent outline-none text-sm dark:text-stone-100 ${inputClassName ?? ''}`}
         />
       </div>
-      {open && draft.trim().length > 0 && filteredResults.length > 0 && (
+      {showing && (
         <SuggestionList
           id={listboxId}
           results={filteredResults}

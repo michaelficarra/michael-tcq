@@ -371,6 +371,48 @@ describe('UserCombobox (multi)', () => {
   });
 });
 
+describe('UserCombobox — its suggestion list', () => {
+  const originalFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it.each(['single', 'multi'] as const)(
+    'says it is expanded, and keeps Escape to itself, only while suggestions show (%s)',
+    async (mode) => {
+      globalThis.fetch = stubSuggestions([ghUser('alice')]) as unknown as typeof fetch;
+      const onFormKeyDown = vi.fn((e: { defaultPrevented: boolean }) => e.defaultPrevented);
+      render(
+        <form onKeyDown={onFormKeyDown}>
+          {mode === 'single' ? (
+            <UserCombobox mode="single" onCommit={vi.fn()} ariaLabel="Username" />
+          ) : (
+            <UserCombobox mode="multi" values={[]} onChange={vi.fn()} ariaLabel="Username" />
+          )}
+        </form>,
+      );
+      const input = screen.getByRole('combobox');
+
+      // Focused and empty, there is nothing to expand or to close.
+      fireEvent.focus(input);
+      expect(input).toHaveAttribute('aria-expanded', 'false');
+      expect(input).not.toHaveAttribute('aria-controls');
+      fireEvent.keyDown(input, { key: 'Escape' });
+      expect(onFormKeyDown).toHaveLastReturnedWith(false);
+
+      fireEvent.change(input, { target: { value: 'al' } });
+      expect(await screen.findByRole('listbox')).toHaveAttribute('id', input.getAttribute('aria-controls'));
+      expect(input).toHaveAttribute('aria-expanded', 'true');
+      fireEvent.keyDown(input, { key: 'Escape' });
+      expect(onFormKeyDown).toHaveLastReturnedWith(true);
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+      expect(input).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.keyDown(input, { key: 'Escape' });
+      expect(onFormKeyDown).toHaveLastReturnedWith(false);
+    },
+  );
+});
+
 describe('UserCombobox limits', () => {
   let originalFetch: typeof fetch;
 
