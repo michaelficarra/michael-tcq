@@ -360,4 +360,36 @@ describe('meetingReducer', () => {
       expect('pollRequests' in next.meeting!).toBe(false);
     });
   });
+
+  describe('user records', () => {
+    const bob: User = { ...alice, accountId: 'bob', handle: 'bob', name: 'Bob' };
+    const meeting = makeMeeting({ users: { 'github:alice': alice, 'github:bob': bob } });
+    const usersAfter = (users: Record<string, User>) =>
+      meetingReducer(makeState({ meeting, lastSeenVersion: 0 }), {
+        type: 'chairs:updated',
+        delta: { version: 1, chairIds: ['github:alice'], users },
+      }).meeting!.users;
+
+    // Components skip rendering when they are given the same object again.
+    it('stay the same objects when a delta brings copies of them', () => {
+      expect(usersAfter({ 'github:alice': { ...alice } })).toBe(meeting.users);
+    });
+
+    it('are replaced only where a delta brings something new', () => {
+      const renamed = { ...alice, name: 'Alice Example' };
+      const carol: User = { ...alice, accountId: 'carol', handle: 'carol', name: 'Carol' };
+      const users = usersAfter({ 'github:alice': renamed, 'github:bob': { ...bob }, 'github:carol': carol });
+      expect(users).toEqual({ 'github:alice': renamed, 'github:bob': bob, 'github:carol': carol });
+      expect(users['github:bob']).toBe(bob);
+    });
+
+    it('lose a field that the newer record leaves out', () => {
+      const premium = makeMeeting({ users: { 'github:alice': { ...alice, isPremium: true } } });
+      const next = meetingReducer(makeState({ meeting: premium, lastSeenVersion: 0 }), {
+        type: 'chairs:updated',
+        delta: { version: 1, chairIds: ['github:alice'], users: { 'github:alice': alice } },
+      });
+      expect(next.meeting!.users['github:alice']).toEqual(alice);
+    });
+  });
 });

@@ -713,3 +713,47 @@ describe('LogPanel EOM speakers', () => {
     expect(markdown).toMatch(/^ {2}- \*\*Reply:\*\* Agreed \(EOM\) \(1 sec\) — @carol \(\+1: @bob\)$/m);
   });
 });
+
+describe('LogPanel rendering', () => {
+  // A long log takes over a second to render, so a poll's votes would freeze
+  // the page if each of them rendered all of it.
+  it('renders only the running item again as the meeting goes on around the log', () => {
+    // Counts renders of each item by how often its name is looked up, which
+    // building the sections doesn't do.
+    const reads = { One: 0, Two: 0 };
+    const counted = (name: keyof typeof reads, entry: LogFixture) =>
+      Object.defineProperty({ ...entry, id: name } as LogEntry, 'itemName', {
+        get: () => {
+          reads[name]++;
+          return name;
+        },
+      });
+    const log = [
+      counted('One', started(at(0), 'One', 'item-1')),
+      { ...finished(at(10), 'One', 600_000), id: 'finished' } as LogEntry,
+      counted('Two', started(at(10), 'Two', 'item-2')),
+    ];
+    const meeting = makeMeeting({
+      agenda: [agendaItem('item-1', 'One'), agendaItem('item-2', 'Two')],
+      current: { agendaItemId: 'item-2', topicSpeakers: [] },
+    });
+    const panel = (next: MeetingState, activeConnections = 1) => (
+      <TestMeetingProvider meeting={next} activeConnections={activeConnections}>
+        <LogPanel log={log} />
+      </TestMeetingProvider>
+    );
+    const { rerender } = render(panel(meeting));
+    const before = { ...reads };
+    expect(before.One).toBeGreaterThan(0);
+
+    // Somebody connects, and then the queue closes.
+    rerender(panel(meeting, 2));
+    rerender(panel({ ...meeting, queue: { ...meeting.queue, closed: true } }));
+    expect(reads).toEqual(before);
+
+    const speaker: TopicSpeaker = { userId: 'github:bob', type: 'topic', topic: 'A new topic', startTime: at(11) };
+    rerender(panel({ ...meeting, current: { agendaItemId: 'item-2', topicSpeakers: [speaker] } }));
+    expect(screen.getByText('A new topic')).toBeTruthy();
+    expect(reads.One).toBe(before.One);
+  });
+});

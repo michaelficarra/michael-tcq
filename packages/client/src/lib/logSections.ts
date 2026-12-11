@@ -84,23 +84,17 @@ function pollEvent(entry: PollRanLog): SectionEvent {
   return { kind: 'poll', key: entry.id, startTime: entry.timestamp, entry };
 }
 
+/** Order a section's events by when they started. */
+function sortEvents(events: SectionEvent[]): SectionEvent[] {
+  return events.sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime));
+}
+
 /**
- * Split `log`, in the order the server appended it, into sections. The
- * current topic group (`current.topicSpeakers`) joins the last section when
- * that section is the current agenda item.
- *
- * The meeting state arrives before the log entries that record the same
- * change, since the log is fetched separately once the server says it has
- * grown. Until the log catches up with an agenda advance, its last item is
- * the previous one, open or finished, and the current topic group (the new
- * item's opening turn) must not appear under it. An open item is recognised
- * as the current one by its id; entries logged before ids were recorded
- * have none, and are taken to be current.
+ * Split `log`, in the order the server appended it, into sections. None is
+ * live: what is still running comes from the meeting (see
+ * `withCurrentItem`), which changes far more often than the log.
  */
-export function buildLogSections(
-  log: readonly LogEntry[],
-  current: Pick<CurrentContext, 'agendaItemId' | 'topicSpeakers'>,
-): LogSections {
+export function buildLogSections(log: readonly LogEntry[]): LogSections {
   const sections: LogSection[] = [];
   let meetingStarted: MeetingStartedLog | undefined;
   // The section that topics and polls join: always the last section, when
@@ -138,23 +132,39 @@ export function buildLogSections(
     }
   }
 
-  const isCurrent =
-    open?.started !== undefined &&
-    current.agendaItemId !== undefined &&
-    (open.started.itemId === undefined || open.started.itemId === current.agendaItemId);
-  if (open && isCurrent) {
-    open.live = true;
-    const speakers = current.topicSpeakers;
-    if (speakers.length > 0) {
-      open.events.push({ kind: 'topic', key: 'ongoing', startTime: speakers[0].startTime, speakers, ongoing: true });
-    }
-  }
-
-  for (const section of sections) {
-    section.events.sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime));
-  }
+  for (const section of sections) sortEvents(section.events);
 
   return { sections, meetingStarted };
+}
+
+/**
+ * `sections`, with the last one marked live if it is the current agenda item,
+ * and the current topic group (`current.topicSpeakers`) added to it. The
+ * other sections are the same objects, so they needn't be rendered again.
+ *
+ * The meeting state arrives before the log entries that record the same
+ * change, since the log is fetched separately once the server says it has
+ * grown. Until the log catches up with an agenda advance, its last item is
+ * the previous one, open or finished, and the current topic group (the new
+ * item's opening turn) must not appear under it. An open item is recognised
+ * as the current one by its id; entries logged before ids were recorded
+ * have none, and are taken to be current.
+ */
+export function withCurrentItem(
+  sections: readonly LogSection[],
+  current: Pick<CurrentContext, 'agendaItemId' | 'topicSpeakers'>,
+): readonly LogSection[] {
+  const last = sections.at(-1);
+  if (!last?.started || last.finished || current.agendaItemId === undefined) return sections;
+  const { itemId } = last.started;
+  if (itemId !== undefined && itemId !== current.agendaItemId) return sections;
+
+  const events = [...last.events];
+  const speakers = current.topicSpeakers;
+  if (speakers.length > 0) {
+    events.push({ kind: 'topic', key: 'ongoing', startTime: speakers[0].startTime, speakers, ongoing: true });
+  }
+  return [...sections.slice(0, -1), { ...last, events: sortEvents(events), live: true }];
 }
 
 /** ISO timestamp when a section's stretch of the meeting started. */

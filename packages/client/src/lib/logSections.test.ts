@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import type { AgendaEntry, CurrentContext, LogEntry, TopicSpeaker } from '@tcq/shared';
+import type { AgendaEntry, LogEntry, TopicSpeaker } from '@tcq/shared';
 import {
   buildLogSections,
   finishedItemIds,
   groupSectionsBySession,
   logSectionIds,
   sectionStartTime,
+  withCurrentItem,
 } from './logSections.js';
 
 /** `Omit` applied to each member of a union, so the members stay distinct. */
@@ -79,8 +80,6 @@ function poll(minutes: number, pollTopic: string): LogFixture {
   };
 }
 
-const NOT_RUNNING: CurrentContext = { topicSpeakers: [] };
-
 /** The names of a section's events, in order. */
 function eventNames(section: ReturnType<typeof buildLogSections>['sections'][number]): string[] {
   return section.events.map((e) => (e.kind === 'topic' ? e.speakers[0].topic : (e.entry.topic ?? '')));
@@ -96,7 +95,6 @@ describe('buildLogSections', () => {
         started(10, 'Two'),
         topic(11, 'Second topic'),
       ),
-      NOT_RUNNING,
     );
 
     expect(sections.map((s) => [s.kind, s.started?.itemName, s.finished?.itemName])).toEqual([
@@ -110,7 +108,6 @@ describe('buildLogSections', () => {
   it('returns the meeting-started entry apart from the sections', () => {
     const { sections, meetingStarted } = buildLogSections(
       log({ type: 'meeting-started', timestamp: at(0), chairId: 'github:alice' }, started(0, 'One')),
-      NOT_RUNNING,
     );
 
     expect(meetingStarted?.timestamp).toBe(at(0));
@@ -122,14 +119,13 @@ describe('buildLogSections', () => {
     // while the topic was being discussed is logged before it.
     const { sections } = buildLogSections(
       log(started(0, 'One'), poll(5, 'Mid-topic poll'), topic(3, 'Long topic'), topic(8, 'Later topic')),
-      NOT_RUNNING,
     );
 
     expect(eventNames(sections[0])).toEqual(['Long topic', 'Mid-topic poll', 'Later topic']);
   });
 
   it('gives a finished entry with no open item a section of its own', () => {
-    const { sections } = buildLogSections(log(finished(10, 'Orphan', 10)), NOT_RUNNING);
+    const { sections } = buildLogSections(log(finished(10, 'Orphan', 10)));
 
     expect(sections).toHaveLength(1);
     expect(sections[0].kind).toBe('item');
@@ -139,7 +135,7 @@ describe('buildLogSections', () => {
   });
 
   it('collects events from before the first item into a section of their own', () => {
-    const { sections } = buildLogSections(log(poll(0, 'Early poll'), started(5, 'One')), NOT_RUNNING);
+    const { sections } = buildLogSections(log(poll(0, 'Early poll'), started(5, 'One')));
 
     expect(sections.map((s) => s.kind)).toEqual(['before', 'item']);
     expect(eventNames(sections[0])).toEqual(['Early poll']);
@@ -148,19 +144,23 @@ describe('buildLogSections', () => {
   it('collects events between a finished item and the next into a section of their own', () => {
     const { sections } = buildLogSections(
       log(started(0, 'One'), finished(10, 'One', 10), poll(12, 'Between poll'), started(20, 'Two')),
-      NOT_RUNNING,
     );
 
     expect(sections.map((s) => s.kind)).toEqual(['item', 'between', 'item']);
     expect(eventNames(sections[1])).toEqual(['Between poll']);
   });
+});
 
+describe('withCurrentItem', () => {
   it('adds the ongoing topic group to the open item, in start order', () => {
     const ongoing = [speaker(6, 'Ongoing topic', 1), { ...speaker(7, 'A reply'), type: 'reply' as const }];
-    const { sections } = buildLogSections(log(started(0, 'One'), topic(2, 'Done topic'), poll(8, 'Poll')), {
-      agendaItemId: 'item-1',
-      topicSpeakers: ongoing,
-    });
+    const sections = withCurrentItem(
+      buildLogSections(log(started(0, 'One'), topic(2, 'Done topic'), poll(8, 'Poll'))).sections,
+      {
+        agendaItemId: 'item-1',
+        topicSpeakers: ongoing,
+      },
+    );
 
     expect(eventNames(sections[0])).toEqual(['Done topic', 'Ongoing topic', 'Poll']);
     const group = sections[0].events[1];
@@ -171,7 +171,7 @@ describe('buildLogSections', () => {
   it('leaves out the ongoing topic group while the last item is finished', () => {
     // The state has moved on to the next item but the log hasn't caught up:
     // the new item's opening turn must not appear under the previous item.
-    const { sections } = buildLogSections(log(started(0, 'One'), finished(10, 'One', 10)), {
+    const sections = withCurrentItem(buildLogSections(log(started(0, 'One'), finished(10, 'One', 10))).sections, {
       agendaItemId: 'item-2',
       topicSpeakers: [speaker(10, 'Introducing: Two')],
     });
@@ -182,10 +182,13 @@ describe('buildLogSections', () => {
   it('leaves out the ongoing topic group and the live mark while the log is behind the current item', () => {
     // The state has moved on to the next item, but the log has yet to
     // record the advance, so its last item is the previous one, still open.
-    const { sections } = buildLogSections(log(started(0, 'One', 'item-1'), topic(2, 'Done topic')), {
-      agendaItemId: 'item-2',
-      topicSpeakers: [speaker(10, 'Introducing: Two')],
-    });
+    const sections = withCurrentItem(
+      buildLogSections(log(started(0, 'One', 'item-1'), topic(2, 'Done topic'))).sections,
+      {
+        agendaItemId: 'item-2',
+        topicSpeakers: [speaker(10, 'Introducing: Two')],
+      },
+    );
 
     expect(eventNames(sections[0])).toEqual(['Done topic']);
     expect(sections[0].live).toBe(false);
@@ -194,17 +197,19 @@ describe('buildLogSections', () => {
   it('marks only the open last item live, and only while the meeting is running', () => {
     const entries = log(started(0, 'One'), finished(10, 'One', 10), started(10, 'Two'));
 
-    const running = buildLogSections(entries, { agendaItemId: 'item-2', topicSpeakers: [] }).sections;
+    const { sections } = buildLogSections(entries);
+
+    const running = withCurrentItem(sections, { agendaItemId: 'item-2', topicSpeakers: [] });
     expect(running.map((s) => s.live)).toEqual([false, true]);
 
-    const notRunning = buildLogSections(entries, NOT_RUNNING).sections;
+    const notRunning = withCurrentItem(sections, { topicSpeakers: [] });
     expect(notRunning.map((s) => s.live)).toEqual([false, false]);
   });
 });
 
 describe('sectionStartTime', () => {
   it("is the item's start, or else its first event's", () => {
-    const { sections } = buildLogSections(log(poll(3, 'Early'), started(5, 'One')), NOT_RUNNING);
+    const { sections } = buildLogSections(log(poll(3, 'Early'), started(5, 'One')));
     expect(sections.map(sectionStartTime)).toEqual([at(3), at(5)]);
   });
 });
@@ -220,7 +225,7 @@ describe('groupSectionsBySession', () => {
 
   /** Each group's place, and the names of its sections' items, or of their kind for a gap between items. */
   function grouped(entries: LogEntry[], agenda: AgendaEntry[]) {
-    const { sections } = buildLogSections(entries, NOT_RUNNING);
+    const { sections } = buildLogSections(entries);
     return groupSectionsBySession(sections, agenda).map((group) => [
       typeof group.place === 'object' ? group.place.name : group.place,
       group.sections.map((section) => section.started?.itemName ?? section.kind),
@@ -287,7 +292,7 @@ describe('groupSectionsBySession', () => {
   it('keys each group by its oldest section, so that a group keeps its key as it grows', () => {
     const agenda = [session('am'), item('1'), item('2')];
     const keysOf = (entries: LogEntry[]) =>
-      groupSectionsBySession(buildLogSections(entries, NOT_RUNNING).sections, agenda).map((group) => group.key);
+      groupSectionsBySession(buildLogSections(entries).sections, agenda).map((group) => group.key);
     expect(keysOf(log(started(0, 'One', '1')))).toEqual(['e0']);
     expect(keysOf(log(started(0, 'One', '1'), started(5, 'Two', '2')))).toEqual(['e0']);
   });
@@ -322,7 +327,7 @@ describe('logSectionIds', () => {
       finished(15, 'One', 5),
       started(15, 'Without an id'),
     );
-    const { sections } = buildLogSections(entries, NOT_RUNNING);
+    const { sections } = buildLogSections(entries);
     const ids = logSectionIds(sections);
     expect(sections.map((section) => ids.get(section.key))).toEqual(['log/e0', 'log/e1', 'log/2', 'log/1', 'log/e7']);
   });

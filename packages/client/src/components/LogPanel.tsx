@@ -19,7 +19,7 @@
  * `lib/logMarkdown.ts` writes the log out in full, oldest first, for Export.
  */
 
-import { Fragment, useEffect, useId, useMemo, useState } from 'react';
+import { Fragment, memo, useEffect, useId, useMemo, useState } from 'react';
 import type { LogEntry, MeetingState, PollRanLog, QueueEntryType, TopicSpeaker, User } from '@tcq/shared';
 import { QUEUE_ENTRY_LABELS, introductionTopic } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
@@ -34,6 +34,7 @@ import {
   groupSectionsBySession,
   logSectionIds,
   sectionStartTime,
+  withCurrentItem,
 } from '../lib/logSections.js';
 import { useCoarseNow } from '../lib/clock.js';
 import { formatClockTime, formatDuration, formatFullTimestamp, formatLongDate } from '../lib/timeFormat.js';
@@ -111,6 +112,12 @@ function GroupHeading({ group }: { group: LogGroup }) {
 /** The name of a section's agenda item, as logged, or undefined for one that isn't an item's. */
 function sectionItemName(section: LogSection): string | undefined {
   return section.started?.itemName ?? section.finished?.itemName;
+}
+
+/** The number of a section's item on the agenda, unless it has left the agenda or isn't an item's. */
+function sectionItemNumber(section: LogSection, itemNumbers: ReadonlyMap<string, number>): number | undefined {
+  const itemId = section.started?.itemId;
+  return itemId === undefined ? undefined : itemNumbers.get(itemId);
 }
 
 /**
@@ -310,19 +317,21 @@ interface LogSectionViewProps {
   section: LogSection;
   /** The section's element ID, and so its URL fragment. */
   id: string;
-  itemNumbers: Map<string, number>;
+  /** See `sectionItemNumber`. */
+  itemNumber: number | undefined;
   users: Record<string, User>;
 }
 
 /**
  * A section of the minutes: its heading and times, the item's conclusion,
  * what happened during it, and the queue that was left when it finished.
+ *
+ * Memoised, as the log of a long meeting takes a while to render, and the
+ * meeting's state changes with every vote and queue entry.
  */
-function LogSectionView({ section, id, itemNumbers, users }: LogSectionViewProps) {
+const LogSectionView = memo(function LogSectionView({ section, id, itemNumber, users }: LogSectionViewProps) {
   const headingId = useId();
   const itemName = sectionItemName(section);
-  const itemId = section.started?.itemId;
-  const itemNumber = itemId !== undefined ? itemNumbers.get(itemId) : undefined;
   const conclusion = section.finished?.conclusion;
   const remainingQueue = section.finished?.remainingQueue;
 
@@ -400,7 +409,7 @@ function LogSectionView({ section, id, itemNumbers, users }: LogSectionViewProps
       )}
     </section>
   );
-}
+});
 
 // -- Contents list --
 
@@ -438,7 +447,6 @@ function LogContents({ groups, sectionIds, itemNumbers, minutes }: LogContentsPr
         >
           {group.sections.map((section) => {
             const id = sectionIds.get(section.key)!;
-            const itemId = section.started?.itemId;
             const title =
               section.kind === 'item' ? plainDisplayText(sectionItemName(section) ?? '') : GAP_HEADINGS[section.kind];
             return (
@@ -446,7 +454,7 @@ function LogContents({ groups, sectionIds, itemNumbers, minutes }: LogContentsPr
                 key={section.key}
                 sectionId={id}
                 current={current === id}
-                number={itemId !== undefined && itemNumbers.get(itemId)}
+                number={sectionItemNumber(section, itemNumbers)}
                 numberClassName="mr-2 min-w-[1.5em] text-right"
               >
                 <span className="flex items-baseline gap-1.5">
@@ -520,9 +528,10 @@ function MeetingStart({ iso }: { iso: string }) {
 function Minutes({ meeting, log }: { meeting: MeetingState; log: readonly LogEntry[] }) {
   const { agenda, current, users } = meeting;
   const { agendaItemId, topicSpeakers } = current;
-  const { sections, meetingStarted } = useMemo(
-    () => buildLogSections(log, { agendaItemId, topicSpeakers }),
-    [log, agendaItemId, topicSpeakers],
+  const { sections: loggedSections, meetingStarted } = useMemo(() => buildLogSections(log), [log]);
+  const sections = useMemo(
+    () => withCurrentItem(loggedSections, { agendaItemId, topicSpeakers }),
+    [loggedSections, agendaItemId, topicSpeakers],
   );
   const groups = useMemo(() => groupSectionsBySession(sections, agenda), [sections, agenda]);
   const sectionIds = useMemo(() => logSectionIds(sections), [sections]);
@@ -580,7 +589,7 @@ function Minutes({ meeting, log }: { meeting: MeetingState; log: readonly LogEnt
                   key={section.key}
                   id={sectionIds.get(section.key)!}
                   section={section}
-                  itemNumbers={itemNumbers}
+                  itemNumber={sectionItemNumber(section, itemNumbers)}
                   users={users}
                 />
               ))}

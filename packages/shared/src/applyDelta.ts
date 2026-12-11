@@ -61,14 +61,25 @@ export type MeetingDeltaAction =
   | { type: 'poll:stopped'; delta: PollStoppedDelta }
   | { type: 'poll:reacted'; delta: PollReactedDelta };
 
+/** Whether 2 records of a user say the same. Every field of a user is a primitive. */
+function isSameUserRecord(a: User, b: User): boolean {
+  const fields = Object.keys({ ...a, ...b }) as (keyof User)[];
+  return fields.every((field) => a[field] === b[field]);
+}
+
 /**
- * Merge any newly-introduced user records carried by a delta into the
- * meeting's local `users` cache. Idempotent — known users are
- * overwritten with the (presumably identical) latest snapshot.
+ * Merge the user records carried by a delta into the meeting's local `users`
+ * cache, where each replaces any older record of the same user.
+ *
+ * Most deltas repeat records the meeting already has. What hasn't changed,
+ * up to the whole cache, is returned as the same object, so that the client
+ * doesn't render everything that shows a user again.
  */
 function mergeUsers(current: Record<UserKey, User>, added: Record<UserKey, User> | undefined): Record<UserKey, User> {
-  if (!added) return current;
-  return { ...current, ...added };
+  const changed = (Object.entries(added ?? {}) as [UserKey, User][]).filter(
+    ([key, user]) => !(key in current) || !isSameUserRecord(current[key], user),
+  );
+  return changed.length === 0 ? current : { ...current, ...Object.fromEntries(changed) };
 }
 
 /**
