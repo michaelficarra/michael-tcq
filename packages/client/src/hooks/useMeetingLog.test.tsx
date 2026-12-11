@@ -17,24 +17,11 @@ import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 import { createMockSocket } from '../test/mockSocket.js';
 import { useMeetingLog } from './useMeetingLog.js';
 
-interface Deferred<T> {
-  promise: Promise<T>;
-  resolve: (value: T) => void;
-}
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
-}
-
 /** A single call to the stubbed `fetch`, awaiting its response. */
 interface FetchCall {
   url: URL;
   headers: Record<string, string>;
-  response: Deferred<Response>;
+  response: PromiseWithResolvers<Response>;
 }
 
 /** Replaces `fetch` with a stub that records each call and leaves it pending. */
@@ -43,7 +30,7 @@ function stubFetch(): FetchCall[] {
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init: RequestInit) => {
-      const response = deferred<Response>();
+      const response = Promise.withResolvers<Response>();
       calls.push({ url: new URL(url), headers: init.headers as Record<string, string>, response });
       return response.promise;
     }),
@@ -113,30 +100,43 @@ describe('useMeetingLog', () => {
     expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1', 'log-2']);
   });
 
-  it('appends entries once when two fetches from the same cursor overlap', async () => {
+  it('gets an entry added while a fetch was under way, and each entry once', async () => {
     const calls = stubFetch();
     const { socket, deliver } = createMockSocket();
     const { result } = renderMeetingLog(socket);
 
-    // A `log:dirty` push arrives while the mount fetch is still in flight,
-    // so both fetches ask for the whole log.
+    // The server answers the first fetch, then 2 entries are added one after
+    // the other, and only then does the answer arrive, without them.
     act(() => deliver('log:dirty'));
-    expect(calls).toHaveLength(2);
-    expect(calls.map((call) => call.url.searchParams.get('since'))).toEqual([null, null]);
-
-    // Both responses arrive before either body has been read, as when the
-    // second response's headers come in while the first body is streaming.
-    const firstBody = deferred<LogEntry[]>();
-    const secondBody = deferred<LogEntry[]>();
-    calls[0].response.resolve(logResponse('log-1', firstBody.promise));
-    calls[1].response.resolve(logResponse('log-1', secondBody.promise));
+    act(() => deliver('log:dirty'));
+    expect(calls).toHaveLength(1);
+    calls[0].response.resolve(logResponse('log-1', Promise.resolve([meetingStarted('log-1')])));
     await settle();
 
-    firstBody.resolve([meetingStarted('log-1')]);
-    secondBody.resolve([meetingStarted('log-1')]);
+    expect(calls).toHaveLength(2);
+    expect(calls[1].url.searchParams.get('since')).toBe('log-1');
+    calls[1].response.resolve(
+      logResponse('log-3', Promise.resolve([meetingStarted('log-2'), meetingStarted('log-3')])),
+    );
+    await settle();
+
+    expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1', 'log-2', 'log-3']);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('fetches again after a fetch that failed, when the log changed meanwhile', async () => {
+    const calls = stubFetch();
+    const { socket, deliver } = createMockSocket();
+    const { result } = renderMeetingLog(socket);
+
+    act(() => deliver('log:dirty'));
+    calls[0].response.reject(new TypeError('Failed to fetch'));
+    await settle();
+    calls[1].response.resolve(logResponse('log-1', Promise.resolve([meetingStarted('log-1')])));
     await settle();
 
     expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1']);
+    expect(result.current.loading).toBe(false);
   });
 
   for (const event of ['log:reset', 'connect']) {
