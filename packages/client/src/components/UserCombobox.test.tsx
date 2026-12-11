@@ -206,6 +206,35 @@ describe('UserCombobox (single)', () => {
     expect(onCommit).toHaveBeenCalledWith({ user: ghUser('alice', 'Alice') });
   });
 
+  it('ignores the suggestions for what was typed before, however late they arrive', async () => {
+    /** Answers to the searches made so far, in order, each waiting to be sent. */
+    const answers: ((users: User[]) => void)[] = [];
+    globalThis.fetch = vi.fn(
+      () =>
+        new Promise<Response>((resolve) =>
+          answers.push((users) => resolve(Response.json({ suggestions: users.map((user) => ({ user })) }))),
+        ),
+    ) as unknown as typeof fetch;
+    const onCommit = vi.fn();
+
+    render(<UserCombobox mode="single" onCommit={onCommit} ariaLabel="Username" />);
+    const input = screen.getByRole('combobox');
+    for (const text of ['a', 'alice']) {
+      fireEvent.change(input, { target: { value: text } });
+      act(() => vi.advanceTimersByTime(250));
+    }
+    expect(answers).toHaveLength(2);
+    await act(async () => answers[1]([ghUser('alice', 'Alice')]));
+    await act(async () => answers[0]([ghUser('aaron', 'Aaron')]));
+
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      expect.stringContaining('Alice'),
+    ]);
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onCommit).toHaveBeenCalledWith({ user: ghUser('alice', 'Alice') });
+  });
+
   it('selects the first suggestion after ArrowDown + Enter', async () => {
     vi.useRealTimers();
     const fetchMock = stubSuggestions([ghUser('alice', 'Alice'), ghUser('allison', 'Allison')]);

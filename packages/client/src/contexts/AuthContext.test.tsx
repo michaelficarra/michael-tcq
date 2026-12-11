@@ -262,6 +262,26 @@ describe('AuthContext cross-tab sync', () => {
     peer.close();
   });
 
+  it('ignores an earlier answer that arrives after a later one', async () => {
+    let answerFirst!: (response: unknown) => void;
+    mockFetch.mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)));
+    mockMeOnce(BOB);
+
+    render(
+      <AuthProvider>
+        <CurrentUser />
+      </AuthProvider>,
+    );
+    // Another tab signs in as Bob while the first answer is on its way.
+    const peer = new BroadcastChannel('tcq:auth');
+    peer.postMessage({ type: 'auth-changed' });
+    await waitFor(() => expect(screen.getByText('bob')).toBeInTheDocument());
+
+    await act(async () => answerFirst({ ok: true, json: () => Promise.resolve({ ...ALICE }) }));
+    expect(screen.getByText('bob')).toBeInTheDocument();
+    peer.close();
+  });
+
   it('switchUser triggers a broadcast when the identity changes', async () => {
     localStorage.setItem('tcq:auth:id', 'github:alice');
     mockMeOnce(ALICE);
@@ -297,6 +317,10 @@ describe('AuthContext cross-tab sync', () => {
     });
 
     await waitFor(() => expect(screen.getByText('bob')).toBeInTheDocument());
+    expect(mockFetch).toHaveBeenCalledWith(
+      '/api/dev/switch-user',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ username: 'bob' }) }),
+    );
     await waitFor(() => expect(received).toHaveBeenCalledTimes(1));
     expect(received.mock.calls[0]?.[0]?.data).toEqual({ type: 'auth-changed' });
     expect(localStorage.getItem('tcq:auth:id')).toBe('github:bob');

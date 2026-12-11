@@ -282,6 +282,30 @@ describe('useMeetingNotifications', () => {
     });
   });
 
+  it('does NOT fire "Clarifying question" for one you queued on your own topic', () => {
+    seedPreferences({ enabled: true });
+    const aliceTopic: CurrentTopic = {
+      speakerId: 't1',
+      userId: 'github:alice',
+      topic: 'my topic',
+      startTime: '2026-01-01T00:00:00.000Z',
+    };
+    const { rerender } = render(<Scene meeting={makeMeeting({ current: { topicSpeakers: [], topic: aliceTopic } })} />);
+
+    const next = makeMeeting({
+      queue: {
+        entries: { q1: { id: 'q1', type: 'question', topic: 'to be clear', userId: 'github:alice' } },
+        orderedIds: ['q1'],
+        closed: false,
+      },
+      current: { topicSpeakers: [], topic: aliceTopic },
+    });
+    rerender(<Scene meeting={next} />);
+
+    // Being at the head of the queue, it is next, and only that is said.
+    expect(notificationCtor.mock.calls.map(([title]) => title)).toEqual(["You're up next"]);
+  });
+
   it('names only the author of a clarifying question that is still being typed', () => {
     seedPreferences({ enabled: true });
     // Alice is the current-topic author via t1; no prior question entries.
@@ -398,6 +422,18 @@ describe('useMeetingNotifications', () => {
       tag: 'm:agenda-next:b:2026-01-01T01:00:00.000Z',
       data: MEETING_DATA,
     });
+  });
+
+  it('says nothing when the upcoming agenda item is somebody else’s', () => {
+    seedPreferences({ enabled: true });
+    const current = { topicSpeakers: [], agendaItemId: 'a', agendaItemStartTime: '2026-01-01T01:00:00.000Z' };
+    const opening: AgendaItem = { kind: 'item', id: 'a', name: 'Opening', presenterIds: ['github:alice'] };
+    const { rerender } = render(<Scene meeting={makeMeeting({ agenda: [opening], current })} />);
+
+    const agenda: AgendaItem[] = [opening, { kind: 'item', id: 'b', name: 'Bob’s item', presenterIds: ['github:bob'] }];
+    rerender(<Scene meeting={makeMeeting({ agenda, current })} />);
+
+    expect(notificationCtor).not.toHaveBeenCalled();
   });
 
   it('fires "Agenda advanced" (not "Meeting started") when a concluded meeting resumes with a new item', () => {

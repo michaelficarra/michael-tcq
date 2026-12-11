@@ -23,13 +23,19 @@ interface FetchCall {
   response: PromiseWithResolvers<Response>;
 }
 
-/** Replaces `fetch` with a stub that records each call and leaves it pending. */
+/**
+ * Replaces `fetch` with a stub that records each call and leaves it pending,
+ * until the test answers it or, as a real fetch does, its signal aborts it.
+ */
 function stubFetch(): FetchCall[] {
   const calls: FetchCall[] = [];
   vi.stubGlobal(
     'fetch',
-    vi.fn((url: string) => {
+    vi.fn((url: string, init?: RequestInit) => {
       const response = Promise.withResolvers<Response>();
+      init?.signal?.addEventListener('abort', () =>
+        response.reject(new DOMException('The operation was aborted.', 'AbortError')),
+      );
       calls.push({ url: new URL(url), response });
       return response.promise;
     }),
@@ -279,6 +285,21 @@ describe('useMeetingLog', () => {
     // Later entries follow on from the new one as usual.
     act(() => deliver('log:appended', appended('log-3', 'log-4')));
     expect(result.current.entries.map((entry) => entry.id)).toEqual(['log-1', 'log-3', 'log-4']);
+  });
+
+  it('counts a fetch for the previous meeting, cut short by a switch, as no failure', async () => {
+    const calls = stubFetch();
+    const { socket } = createMockSocket();
+    const { result, rerender } = renderMeetingLog(socket);
+
+    rerender({ meetingId: 'meeting-2' });
+    await settle();
+    expect(result.current.status).toBe('loading');
+
+    calls[1].response.resolve(logResponse('meeting-2-log-1'));
+    await settle();
+    expect(result.current).toEqual({ status: 'loaded', entries: [meetingStarted('meeting-2-log-1')] });
+    expect(calls).toHaveLength(2);
   });
 
   it('discards a fetch for the previous meeting that completes after a switch', async () => {

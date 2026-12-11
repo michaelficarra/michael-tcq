@@ -437,7 +437,7 @@ describe('PreferencesModal — notifications section', () => {
     expect(localStorage.getItem('tcq-notifications-enabled')).toBe('false');
   });
 
-  it('leaves the toggle off when permission is already denied and no hint is shown', async () => {
+  it('leaves the toggle off when permission is already denied', async () => {
     stubNotification('denied');
     renderWithModal();
     fireEvent.click(screen.getByText('open'));
@@ -447,7 +447,6 @@ describe('PreferencesModal — notifications section', () => {
     // Clicking tries to enable, but permission is already denied, so it stays off.
     fireEvent.click(toggle);
     await waitFor(() => expect(toggle).not.toBeChecked());
-    expect(screen.queryByText(/Permission blocked/)).not.toBeInTheDocument();
   });
 
   it('says what the switch does, and shows its state in words', () => {

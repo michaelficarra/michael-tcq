@@ -7,7 +7,7 @@
  * previous test's seed doesn't leak into the next.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { AuthProvider } from '../contexts/AuthContext.js';
@@ -27,7 +27,7 @@ import {
  * `tcq:saved-topics:` storage key — is `github:<id>`.
  */
 function stubMe(id: number, username = 'alice'): void {
-  globalThis.fetch = (async (url: string | URL | Request) => {
+  vi.stubGlobal('fetch', async (url: string | URL | Request) => {
     if (String(url) === '/api/me') {
       return {
         ok: true,
@@ -42,7 +42,7 @@ function stubMe(id: number, username = 'alice'): void {
       } as Response;
     }
     throw new Error(`Unexpected fetch: ${url}`);
-  }) as typeof fetch;
+  });
 }
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -61,6 +61,10 @@ async function renderUseSavedTopics() {
 beforeEach(() => {
   localStorage.clear();
   __resetSavedTopicsCacheForTests();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe('useSavedTopics', () => {
@@ -83,9 +87,9 @@ describe('useSavedTopics', () => {
     expect(result.current.topics).toEqual([]);
   });
 
-  it('returns an empty list when no user is signed in', () => {
-    // No /api/me stub → AuthProvider keeps user as null
-    const { result } = renderHook(() => useSavedTopics(), { wrapper });
+  it('returns an empty list when no user is signed in', async () => {
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 401 }));
+    const { result } = await renderUseSavedTopics();
     expect(result.current.topics).toEqual([]);
     // Mutations are no-ops without a user, so they don't crash.
     expect(result.current.add('hi')).toBeNull();

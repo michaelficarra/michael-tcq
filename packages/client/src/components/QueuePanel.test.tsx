@@ -1186,10 +1186,17 @@ describe('QueuePanel', () => {
   });
 
   it('hides drag handles for non-chairs', () => {
+    // 2 entries, as a chair would get no handle on a lone entry either.
     const meeting = makeMeeting({
       users: { 'github:bob': otherUser },
       chairIds: ['github:bob'],
-      queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'First', userId: 'github:bob' } }, ['q1']),
+      queue: queueOf(
+        {
+          q1: { id: 'q1', type: 'topic', topic: 'First', userId: 'github:bob' },
+          q2: { id: 'q2', type: 'topic', topic: 'Second', userId: 'github:bob' },
+        },
+        ['q1', 'q2'],
+      ),
     });
     renderQueue(meeting, chairUser);
 
@@ -1653,7 +1660,7 @@ describe('QueuePanel', () => {
       expect(within(region).queryByRole('button', { name: 'Withdraw' })).not.toBeInTheDocument();
       // No inline Approve — approval happens in the review dialog after
       // the chair has seen the full proposal.
-      expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Approve/ })).not.toBeInTheDocument();
 
       fireEvent.click(within(alices).getByRole('button', { name: 'Dismiss' }));
       expect(emit).toHaveBeenCalledWith('poll:dismissRequest', { id: 'r2' });

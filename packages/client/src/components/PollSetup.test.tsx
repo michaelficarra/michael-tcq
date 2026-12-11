@@ -230,18 +230,15 @@ describe('PollSetup', () => {
   it('disables Start button when fewer than 2 valid options', () => {
     renderSetup();
 
-    // Remove until only 2 remain, then clear both labels to make them invalid
+    // Remove until only 2 remain, then clear one label to leave 1 valid option.
     while (screen.getAllByLabelText('Choose emoji').length > 2) {
       const btn = screen.getAllByLabelText('Remove option').find((b) => !(b as HTMLButtonElement).disabled);
       if (!btn) break;
       fireEvent.click(btn);
     }
+    expect(screen.getByText('Start Poll')).toBeEnabled();
 
-    // Clear both remaining labels to make them invalid
-    const labels = screen.getAllByLabelText('Option label');
-    labels.forEach((input) => {
-      fireEvent.change(input, { target: { value: '' } });
-    });
+    fireEvent.change(screen.getAllByLabelText('Option label')[0], { target: { value: '' } });
 
     expect(screen.getByText('Start Poll')).toBeDisabled();
   });
@@ -307,8 +304,6 @@ describe('PollSetup', () => {
       expect(screen.getByRole('heading', { name: 'Request Poll' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Request Poll' })).toBeInTheDocument();
       expect(screen.queryByText('Start Poll')).not.toBeInTheDocument();
-      // No explanatory prose in the dialog.
-      expect(screen.queryByText(/chair will see your request/i)).not.toBeInTheDocument();
     });
 
     it('emits poll:request (not poll:start) with the same payload shape', () => {

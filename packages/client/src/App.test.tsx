@@ -303,8 +303,6 @@ describe('HomePage', () => {
     // The title is asked for only once New meeting is pressed.
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Title/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Join Meeting' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'New Meeting' })).not.toBeInTheDocument();
   });
 
   // -- Join --

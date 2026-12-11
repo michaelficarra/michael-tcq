@@ -24,8 +24,9 @@
 
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import type { ReactNode } from 'react';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, screen } from '@testing-library/react';
 import { io } from 'socket.io-client';
+import type { ServerToClientEvents } from '@tcq/shared';
 import { createMockSocket, type MockSocketHarness } from '../test/mockSocket.js';
 import { MeetingProvider, useMeetingState } from '../contexts/MeetingContext.js';
 import { ToastProvider } from '../contexts/ToastContext.js';
@@ -298,22 +299,73 @@ describe('useSocketConnection — connection lifecycle', () => {
     expect(h.emitted.filter((e) => e.event === 'join')).toEqual([]);
   });
 
-  it('H.8: unmount disconnects the socket and removes window listeners', () => {
+  it('H.8: unmount disconnects the socket and removes the window listeners it added', () => {
+    const addSpy = vi.spyOn(window, 'addEventListener');
     const removeSpy = vi.spyOn(window, 'removeEventListener');
     const { unmount } = renderHookInProvider();
     const h = harnesses[0];
+    /** The listeners for `online` and `offline` in the calls that `spy` saw. */
+    const connectivity = (spy: typeof addSpy) =>
+      spy.mock.calls
+        .filter(([type]) => type === 'online' || type === 'offline')
+        .map(([type, listener]) => [type, listener]);
+    const added = connectivity(addSpy);
+    expect(added.map(([type]) => type).sort()).toEqual(['offline', 'online']);
 
     expect(h.disconnected).toBe(false);
 
     unmount();
 
     expect(h.disconnected).toBe(true);
-    // Both `offline` and `online` listeners attached during the
-    // effect must be removed on cleanup. `removeEventListener` could
-    // also be called for unrelated reasons, so filter by type.
-    const removedTypes = removeSpy.mock.calls.map((c) => c[0]);
-    expect(removedTypes).toContain('offline');
-    expect(removedTypes).toContain('online');
+    expect(connectivity(removeSpy)).toEqual(expect.arrayContaining(added));
+  });
+
+  /** Every event the server sends to a meeting page, and whether this hook is what listens for it. */
+  const SERVER_EVENTS: Record<keyof ServerToClientEvents, boolean> = {
+    state: true,
+    error: true,
+    activeConnections: true,
+    'server:revision': true,
+    // `useMeetingLog` follows the log.
+    'log:appended': false,
+    'poll:requested': true,
+    'poll:requestRemoved': true,
+    'participant:joined': true,
+    'chairs:updated': true,
+    'meeting:titleSet': true,
+    'agenda:added': true,
+    'agenda:edited': true,
+    'agenda:deleted': true,
+    'agenda:reordered': true,
+    'agenda:prologueSet': true,
+    'agenda:epilogueSet': true,
+    'agenda:advanced': true,
+    'queue:added': true,
+    'queue:edited': true,
+    'queue:removed': true,
+    'queue:supported': true,
+    'queue:reordered': true,
+    'queue:closedChanged': true,
+    'speaker:advanced': true,
+    'poll:started': true,
+    'poll:stopped': true,
+    'poll:reacted': true,
+  };
+
+  it.each(Object.entries(SERVER_EVENTS).filter(([, listens]) => listens))('listens for %s', (event) => {
+    renderHookInProvider();
+    expect(harnesses[0].listenerCount(event)).toBeGreaterThan(0);
+  });
+
+  it('shows an error that arrives once the meeting has loaded as a toast, keeping the meeting', () => {
+    const { result } = renderHookInProvider();
+    act(() => {
+      harnesses[0].deliver('state', makeMeeting());
+      harnesses[0].deliver('error', 'The queue is closed');
+    });
+
+    expect(screen.getByText('The queue is closed')).toBeInTheDocument();
+    expect(result.current.state).toMatchObject({ error: null, meeting: expect.anything() });
   });
 
   it('H.9: changing userKey tears down the existing socket and creates a new one', () => {

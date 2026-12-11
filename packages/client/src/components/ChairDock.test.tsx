@@ -75,6 +75,8 @@ interface DockOptions {
   onNextSpeaker?: () => void;
   onOpenRestore?: () => void;
   socket?: TypedSocket | null;
+  /** Whether Next Speaker is held back for a moment, as after someone else's change to the queue. */
+  nextSpeakerDisabled?: boolean;
   /** Render the phone's dock, which most tests here are about. */
   compact?: boolean;
 }
@@ -93,7 +95,7 @@ function renderDock(meeting: MeetingState, options: DockOptions = {}) {
         <SocketContext value={options.socket ?? null}>
           <ChairDock
             {...props}
-            nextSpeakerDisabled={false}
+            nextSpeakerDisabled={options.nextSpeakerDisabled ?? false}
             getQueueText={() => 'New Topic: Topic q1 (bob)'}
             compact={options.compact ?? true}
           />
@@ -323,6 +325,17 @@ describe('ChairDock — compact', () => {
     const step = within(openChairActions()).getByRole('menuitem', { name: 'Next Agenda Item' });
     expect(step).toBeDisabled();
     expect(step).toHaveAttribute('title', 'The queue just changed');
+  });
+
+  it('says why Next Speaker is held back for a moment after the queue changed', () => {
+    renderDock(meetingWith([bobsEntry('q1')], { current: { topicSpeakers: [] } }), {
+      advance: { label: 'Start Meeting', primary: true, onClick: vi.fn() },
+      nextSpeakerDisabled: true,
+    });
+
+    const nextSpeaker = within(openChairActions()).getByRole('menuitem', { name: 'Next Speaker' });
+    expect(nextSpeaker).toBeDisabled();
+    expect(nextSpeaker).toHaveAttribute('title', 'The queue just changed');
   });
 
   it('shows "Closed" on the button while the queue is closed, and reopens it from the menu', () => {

@@ -1549,7 +1549,7 @@ describe('AgendaPanel', () => {
 
       // The first two items fill the 30m capacity exactly; the third runs 10m over.
       expect(screen.getByText('Tight').closest('li')).toHaveTextContent('10m over 30m');
-      expect(screen.queryByText(/left/)).not.toBeInTheDocument();
+      expect(screen.getByText('Tight').closest('li')).not.toHaveTextContent('remaining');
       expect(screen.getByLabelText("Estimate: 10m, past the session's capacity")).toBeInTheDocument();
       expect(screen.getAllByLabelText('Estimate: 15m')).toHaveLength(2);
       // The first two fill the bar, which leaves the third no room on it.

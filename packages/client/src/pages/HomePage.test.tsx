@@ -166,14 +166,15 @@ describe('HomePage tab–hash sync', () => {
     });
 
     it('ignores invalid hash values', () => {
-      renderHomePage('#home');
+      // Not Home, where an unknown hash might send it anyway.
+      renderHomePage('#help');
 
       act(() => {
         window.location.hash = '#invalid';
         window.dispatchEvent(new HashChangeEvent('hashchange'));
       });
 
-      expect(screen.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tab', { name: 'Help' })).toHaveAttribute('aria-selected', 'true');
     });
   });
 

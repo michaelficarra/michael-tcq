@@ -1,8 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { asUserKey, MEETING_NOT_FOUND_ERROR, type MeetingState, type QueueEntry, type User } from '@tcq/shared';
+import {
+  asUserKey,
+  MEETING_NOT_FOUND_ERROR,
+  type MeetingState,
+  type QueueEntry,
+  type QueueEntryType,
+  type User,
+} from '@tcq/shared';
 import { MeetingPage } from './MeetingPage.js';
+import { QUEUE_ENTRY_SHORTCUT_KEYS } from '../lib/shortcutKeys.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import type { TypedSocket } from '../contexts/SocketContext.js';
 import { ToastProvider } from '../contexts/ToastContext.js';
@@ -179,15 +187,14 @@ describe('MeetingPage tab–hash sync', () => {
       expect(screen.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
     });
 
-    it('ignores invalid hash values', () => {
-      renderMeetingPage('#queue');
+    it('shows the Queue tab for a hash that names no tab, as for none at all', () => {
+      renderMeetingPage('#agenda');
 
       act(() => {
         window.location.hash = '#invalid';
         window.dispatchEvent(new HashChangeEvent('hashchange'));
       });
 
-      // Should remain on queue
       expect(screen.getByRole('tab', { name: 'Queue' })).toHaveAttribute('aria-selected', 'true');
     });
 
@@ -324,28 +331,11 @@ describe('MeetingPage tab–hash sync', () => {
       });
     }
 
-    it('renders the agenda panel in presentation mode', () => {
-      renderMeetingPage('#agenda');
+    it.each(['Agenda', 'Queue', 'Log', 'Help'])('shows the %s tab in presentation mode, without the nav', (tab) => {
+      renderMeetingPage(`#${tab.toLowerCase()}`);
       enterPresentationMode();
-      expect(screen.getByRole('tabpanel', { name: 'Agenda' })).toBeInTheDocument();
-    });
-
-    it('renders the queue panel in presentation mode', () => {
-      renderMeetingPage('#queue');
-      enterPresentationMode();
-      expect(screen.getByRole('tabpanel', { name: 'Queue' })).toBeInTheDocument();
-    });
-
-    it('renders the log panel in presentation mode', () => {
-      renderMeetingPage('#log');
-      enterPresentationMode();
-      expect(screen.getByRole('tabpanel', { name: 'Log' })).toBeInTheDocument();
-    });
-
-    it('renders the help panel in presentation mode', () => {
-      renderMeetingPage('#help');
-      enterPresentationMode();
-      expect(screen.getByRole('tabpanel', { name: 'Help' })).toBeInTheDocument();
+      expect(screen.queryByRole('navigation', { name: 'Main navigation' })).not.toBeInTheDocument();
+      expect(screen.getByRole('tabpanel', { name: tab })).toBeVisible();
     });
 
     it('moves the connection status from the hidden nav to the corner', () => {
@@ -474,6 +464,29 @@ describe('MeetingPage queue actions on another tab', () => {
     arrive(theirs, { id: 'q2', type: 'topic', topic: 'New topic', userId: 'github:alice', pending: true });
     expect(screen.getByLabelText('Topic description')).toHaveValue('New topic');
   });
+
+  it.each(Object.entries(QUEUE_ENTRY_SHORTCUT_KEYS) as [QueueEntryType, string][])(
+    'adds a %s by its key, replying to the current topic only as a reply',
+    (type, key) => {
+      mockMeetingState.meeting = {
+        ...mockMeetingState.meeting!,
+        current: {
+          ...RUNNING_CURRENT,
+          topic: { speakerId: 'turn-1', userId: 'github:bob', topic: 'Their topic', startTime: '2026-01-01T10:00:00Z' },
+        },
+      };
+      const harness = createMockSocket();
+      mockSocket = harness.socket;
+      renderMeetingPage('#agenda');
+
+      act(() => {
+        fireEvent.keyDown(document, { key });
+      });
+      expect(harness.emitted.filter((e) => e.event === 'queue:add').map((e) => e.args[0])).toEqual([
+        { type, pending: true, currentTopicSpeakerId: type === 'reply' ? 'turn-1' : undefined },
+      ]);
+    },
+  );
 
   it('adds a saved topic, which needs no editing, without leaving the Agenda tab', () => {
     localStorage.setItem(
