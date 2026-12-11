@@ -383,6 +383,22 @@ describe('meetingReducer', () => {
       expect(users['github:bob']).toBe(bob);
     });
 
+    // Whoever did something may have been renamed since they were last heard of.
+    it('are replaced whatever the delta is about', () => {
+      const renamed = { ...alice, name: 'Alice Example' };
+      const next = meetingReducer(makeState({ meeting, lastSeenVersion: 0 }), {
+        type: 'speaker:advanced',
+        delta: {
+          version: 1,
+          current: { topicSpeakers: [] },
+          queue: meeting.queue,
+          lastAdvancementBy: 'github:alice',
+          users: { 'github:alice': renamed },
+        },
+      });
+      expect(next.meeting!.users['github:alice']).toEqual(renamed);
+    });
+
     it('lose a field that the newer record leaves out', () => {
       const premium = makeMeeting({ users: { 'github:alice': { ...alice, isPremium: true } } });
       const next = meetingReducer(makeState({ meeting: premium, lastSeenVersion: 0 }), {

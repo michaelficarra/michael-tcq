@@ -67,13 +67,16 @@ function withPollRequests(meeting: MeetingState, requests: PollRequest[]): Meeti
   return next;
 }
 
-/** How each change is applied: what `meeting` becomes, given what the change's event carried. */
+/**
+ * How each change is applied: what `meeting` becomes, given what the change's
+ * event carried. `applyDelta` sees to what every event can carry, its version
+ * and its users.
+ */
 const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingDeltas[E]) => MeetingState } = {
   'chairs:updated'(meeting, delta) {
     return {
       ...meeting,
       chairIds: delta.chairIds,
-      users: mergeUsers(meeting.users, delta.users),
     };
   },
 
@@ -96,7 +99,6 @@ const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingD
       operational: hasAutoActivation
         ? { ...meeting.operational, lastAdvancementBy: delta.lastAdvancementBy }
         : meeting.operational,
-      users: mergeUsers(meeting.users, delta.users),
     };
   },
 
@@ -104,7 +106,6 @@ const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingD
     return {
       ...meeting,
       agenda: meeting.agenda.map((e) => (e.id === delta.id ? delta.entry : e)),
-      users: mergeUsers(meeting.users, delta.users),
     };
   },
 
@@ -157,7 +158,6 @@ const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingD
         entries: { ...meeting.queue.entries, [delta.entry.id]: delta.entry },
         orderedIds,
       },
-      users: mergeUsers(meeting.users, delta.users),
     };
   },
 
@@ -190,9 +190,8 @@ const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingD
   },
 
   'queue:supported'(meeting, delta) {
-    const users = mergeUsers(meeting.users, delta.users);
     const existing = meeting.queue.entries[delta.id];
-    if (!existing) return { ...meeting, users };
+    if (!existing) return meeting;
     // Leave the key out rather than storing an empty list, matching how
     // the server keeps `supporters` set only when non-empty.
     const entry: QueueEntry = { ...existing };
@@ -204,7 +203,6 @@ const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingD
     return {
       ...meeting,
       queue: { ...meeting.queue, entries: { ...meeting.queue.entries, [delta.id]: entry } },
-      users,
     };
   },
 
@@ -254,14 +252,13 @@ const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingD
         current: delta.current,
         queue: delta.queue,
         operational: { ...meeting.operational, lastAdvancementBy: delta.lastAdvancementBy },
-        users: mergeUsers(meeting.users, delta.users),
       },
       [],
     );
   },
 
   'poll:started'(meeting, delta) {
-    const next = { ...meeting, poll: delta.poll, users: mergeUsers(meeting.users, delta.users) };
+    const next = { ...meeting, poll: delta.poll };
     // Approving a request consumes it.
     const requestId = delta.requestId;
     return requestId === undefined
@@ -279,7 +276,7 @@ const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingD
   'poll:reacted'(meeting, delta) {
     if (!meeting.poll) return meeting;
     const poll = { ...meeting.poll, reactions: delta.reactions };
-    return { ...meeting, poll, users: mergeUsers(meeting.users, delta.users) };
+    return { ...meeting, poll };
   },
 };
 
@@ -299,9 +296,11 @@ export const DELTA_EVENTS = Object.keys(REDUCERS) as readonly DeltaEventName[];
 export function applyDelta(meeting: MeetingState, { type, delta }: MeetingDeltaAction): MeetingState {
   // TypeScript can't tell that the delta is the one that this reducer takes.
   const next = (REDUCERS[type] as (meeting: MeetingState, delta: unknown) => MeetingState)(meeting, delta);
-  return next.operational.version === delta.version
-    ? next
-    : { ...next, operational: { ...next.operational, version: delta.version } };
+  return {
+    ...next,
+    users: mergeUsers(next.users, delta.users),
+    operational: { ...next.operational, version: delta.version },
+  };
 }
 
 /**
