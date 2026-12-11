@@ -26,7 +26,7 @@ interface InlineMarkdownProps {
 
 const RULES = { tags: ALLOWED_HTML_TAGS, attributesByTag: ALLOWED_HTML_ATTRS_BY_TAG };
 
-export function InlineMarkdown({ children, className }: InlineMarkdownProps) {
+export function InlineMarkdown({ children, className = '' }: InlineMarkdownProps) {
   // Tolerant: legacy stored content might contain constructs the validator
   // now rejects (e.g. headings, multi-paragraph). Strip them before parsing
   // so the renderer always sees a clean inline tree. Memoised by input
@@ -38,6 +38,7 @@ export function InlineMarkdown({ children, className }: InlineMarkdownProps) {
     const safe = stripUnsupportedMarkdown(children);
     return safe.length === 0 ? null : parseInlineToHast(safe);
   }, [children]);
-  if (!tree) return <span className={className}></span>;
-  return <span className={className}>{renderMarkdownTree(tree.children, RULES)}</span>;
+  // People paste links, which can be wider than the column the text is in, and
+  // a browser breaks a line only between words unless told otherwise.
+  return <span className={`wrap-anywhere ${className}`}>{tree && renderMarkdownTree(tree.children, RULES)}</span>;
 }

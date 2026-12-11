@@ -11,6 +11,7 @@
 import { test, expect, type Locator, type Page } from './fixtures.js';
 import {
   addAgendaItem,
+  addQueueEntry,
   addSession,
   agendaRows,
   chairDock,
@@ -19,6 +20,7 @@ import {
   goToAgendaTab,
   goToLogTab,
   goToQueueTab,
+  queueSection,
   startMeeting,
   switchUser,
   createStartedMeeting,
@@ -75,9 +77,14 @@ async function expectDirectlyAbove(upper: Locator, lower: Locator) {
   expect(a.y + a.height).toBeCloseTo(b.y, 0);
 }
 
+/** Check that neither the page nor any tab, each of which scrolls in a box of its own, scrolls sideways. */
 async function expectNoSidewaysOverflow(page: Page) {
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  expect(overflow).toBeLessThanOrEqual(0);
+  const overflows = await page.evaluate(() =>
+    [document.documentElement, ...document.querySelectorAll('[data-tab-scroller]')].map(
+      (scroller) => scroller.scrollWidth - scroller.clientWidth,
+    ),
+  );
+  expect(Math.max(...overflows)).toBe(0);
 }
 
 /**
@@ -199,6 +206,32 @@ test.describe('Phone layout', () => {
       await goToAgendaTab(page);
       await expectNoSidewaysOverflow(page);
       await goToLogTab(page);
+      await expectNoSidewaysOverflow(page);
+    });
+
+    test('a link too long for the screen wraps, in names and topics alike', async ({ page }) => {
+      const link = 'https://docs.google.com/presentation/d/1a2B3c4D5e6F7g8H9i0J1k2L3m4N5o6P7q8R9s0T1u2V/edit';
+      await createMeeting(page);
+      await addAgendaItem(page, `Slides: ${link}`, 'admin', 30);
+      await startMeeting(page);
+      await addQueueEntry(page, 'New Topic', `Called: ${link}`);
+      await addQueueEntry(page, 'New Topic', `Waiting: ${link}`);
+      await expectNoSidewaysOverflow(page);
+
+      // The now card cuts off what doesn't fit it, so it never overflows.
+      await chairDock(page)
+        .getByRole('button', { name: /^Next Speaker/ })
+        .click();
+      const speaking = queueSection(page, 'Speaking');
+      await expect(speaking).toContainText('Called: ');
+      const card = await box(speaking);
+      const topic = await box(speaking.getByRole('link', { name: link }));
+      expect(topic.x + topic.width).toBeLessThanOrEqual(card.x + card.width);
+
+      await goToAgendaTab(page);
+      await expectNoSidewaysOverflow(page);
+      await goToLogTab(page);
+      await expect(page.getByRole('tabpanel', { name: 'Log' })).toContainText('Called: ');
       await expectNoSidewaysOverflow(page);
     });
 

@@ -60,7 +60,7 @@ export function ContentsGroup({ heading, children }: { heading?: ReactNode; chil
       {heading !== undefined && (
         <p
           id={headingId}
-          className="mb-1 text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400"
+          className="mb-1 text-xs font-bold uppercase tracking-wider wrap-break-word text-stone-500 dark:text-stone-400"
         >
           {heading}
         </p>

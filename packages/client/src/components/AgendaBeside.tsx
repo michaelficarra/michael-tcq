@@ -264,7 +264,7 @@ const ItemRow = memo(function ItemRow({ item, number, isOwn, isPast, pastCapacit
                   }`}
     >
       <span className="w-5 shrink-0 text-right font-semibold tabular-nums select-none">{number}</span>
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+      <span className="min-w-0 flex-1">
         <InlineMarkdown>{item.name}</InlineMarkdown>
       </span>
       {item.durationMs != null && item.durationMs > 0 && (
@@ -311,7 +311,7 @@ function CurrentItemRow({
             <UserBadge key={pid} user={meeting?.users[pid]} size={16} />
           ))}
         </div>
-        <p className="mt-2 text-lg leading-6 font-semibold text-stone-900 [overflow-wrap:anywhere] dark:text-stone-50">
+        <p className="mt-2 text-lg leading-6 font-semibold text-stone-900 dark:text-stone-50">
           <InlineMarkdown>{item.name}</InlineMarkdown>
         </p>
         {startTime && (

@@ -1040,7 +1040,7 @@ const SortableSession = memo(function SortableSession({
         <span
           {...handleProps}
           className="text-base font-bold uppercase tracking-wide text-stone-700 dark:text-stone-200 flex-1 min-w-0 truncate
-                     max-sm:whitespace-normal max-sm:break-words"
+                     max-sm:whitespace-normal"
           title={plainName}
         >
           <InlineMarkdown>{session.name}</InlineMarkdown>

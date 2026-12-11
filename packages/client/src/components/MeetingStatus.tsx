@@ -108,7 +108,7 @@ function FirstUp({ item, users }: { item: AgendaItem; users: MeetingState['users
       </h3>
       <div className="mt-1 flex items-start gap-3">
         <div className="flex min-w-0 grow flex-wrap items-center gap-x-3 gap-y-1">
-          <p className="min-w-0 font-medium text-stone-800 [overflow-wrap:anywhere] dark:text-stone-100">
+          <p className="min-w-0 font-medium text-stone-800 dark:text-stone-100">
             <span className="mr-2 font-normal text-stone-500 tabular-nums dark:text-stone-400">
               <span className="sr-only">Item </span>1
             </span>

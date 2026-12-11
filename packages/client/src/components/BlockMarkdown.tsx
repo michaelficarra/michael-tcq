@@ -109,7 +109,7 @@ function renderBlock(tag: string, attributes: MarkdownAttributes, contents: Reac
 
 const RULES = { tags: ALLOWED_BLOCK_HTML_TAGS, attributesByTag: ALLOWED_BLOCK_HTML_ATTRS_BY_TAG, renderBlock };
 
-export function BlockMarkdown({ children, className }: BlockMarkdownProps) {
+export function BlockMarkdown({ children, className = '' }: BlockMarkdownProps) {
   // Tolerant pre-pass for legacy or partially-corrupted content, same as
   // InlineMarkdown. Memoised on input — the unified pipeline is the
   // expensive part and a prologue is re-rendered on every meeting state
@@ -118,6 +118,8 @@ export function BlockMarkdown({ children, className }: BlockMarkdownProps) {
     const safe = stripUnsupportedBlockMarkdown(children);
     return safe.length === 0 ? null : parseBlockToHast(safe);
   }, [children]);
-  if (!tree) return <div className={className}></div>;
-  return <div className={className}>{renderMarkdownTree(tree.children, RULES)}</div>;
+  // Breaks a word, such as a pasted link, only where it is wider than its
+  // line. InlineMarkdown's `wrap-anywhere` would also let a table's columns
+  // shrink until every word in them broke.
+  return <div className={`wrap-break-word ${className}`}>{tree && renderMarkdownTree(tree.children, RULES)}</div>;
 }

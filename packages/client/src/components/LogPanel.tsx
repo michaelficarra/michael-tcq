@@ -403,7 +403,7 @@ const LogSectionView = memo(function LogSectionView({ section, id, itemNumber, u
       {remainingQueue && (
         <details className="mt-3">
           <summary className={`cursor-pointer text-xs ${MUTED}`}>Remaining queue</summary>
-          <pre className="mt-1 whitespace-pre-wrap rounded bg-stone-100 p-2 font-mono text-xs text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+          <pre className="mt-1 whitespace-pre-wrap wrap-break-word rounded bg-stone-100 p-2 font-mono text-xs text-stone-600 dark:bg-stone-800 dark:text-stone-300">
             {remainingQueue}
           </pre>
         </details>
