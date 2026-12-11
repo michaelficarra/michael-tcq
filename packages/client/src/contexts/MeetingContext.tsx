@@ -31,8 +31,8 @@ export interface MeetingContextState {
 
   /**
    * Terminal load error — set when the server reports an error before any
-   * meeting state has arrived (e.g. "Meeting not found" on a bad join), so
-   * the meeting page can show a full-page fallback. In-meeting, non-fatal
+   * meeting state has arrived (e.g. `MEETING_NOT_FOUND_ERROR` on a bad join),
+   * so the meeting page can show a full-page fallback. In-meeting, non-fatal
    * errors are surfaced as transient toasts instead (see useSocketConnection).
    */
   error: string | null;

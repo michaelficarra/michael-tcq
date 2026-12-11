@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { MAX_MEETING_TITLE_LENGTH } from '@tcq/shared';
+import { MAX_MEETING_TITLE_LENGTH, type MeetingPreview } from '@tcq/shared';
 import { AuthProvider } from './contexts/AuthContext.js';
 import { PreferencesProvider } from './contexts/PreferencesContext.js';
 import { ToastProvider } from './contexts/ToastContext.js';
@@ -198,6 +198,82 @@ describe('LoginPage', () => {
     expect(screen.queryByText(/Sign in with/)).not.toBeInTheDocument();
     // The mock-auth caption is shown beneath the button.
     expect(screen.getByText('Mock authentication — no OAuth provider is configured.')).toBeInTheDocument();
+  });
+
+  describe("at a meeting's link", () => {
+    /** Renders the page at the link to `bright-pine-lake`, whose lookup is answered with `preview`. */
+    function renderAtMeeting(preview: unknown) {
+      queueResponse('/api/auth/providers', {
+        ok: true,
+        json: () => Promise.resolve({ providers: [{ id: 'github', label: 'GitHub' }] }),
+      });
+      queueResponse('/api/meetings/bright-pine-lake/preview', preview);
+      return renderAt('/meeting/bright-pine-lake');
+    }
+
+    /** A successful lookup. */
+    const found = (preview: MeetingPreview) => ({ ok: true, status: 200, json: () => Promise.resolve(preview) });
+
+    it('names the meeting, and says how many are connected to it, as its own page does', async () => {
+      renderAtMeeting(found({ title: 'TC39 112th plenary', liveConnections: 12 }));
+      expect(await screen.findByRole('heading', { level: 1, name: 'TC39 112th plenary' })).toBeInTheDocument();
+      expect(screen.getByText('Sign in to join')).toBeInTheDocument();
+      expect(screen.getByText('Live')).toBeInTheDocument();
+      expect(screen.getByText('(12)')).toBeInTheDocument();
+      // The visitor isn't connected, so the tooltip doesn't claim it.
+      expect(screen.getByTitle('12 active participant connections')).toBeInTheDocument();
+      expect(screen.queryByText('Welcome to TCQ')).not.toBeInTheDocument();
+      // Signing in goes on to the meeting.
+      expect((await screen.findByText('Sign in with GitHub')).closest('a')).toHaveAttribute(
+        'href',
+        '/auth/github?returnTo=%2Fmeeting%2Fbright-pine-lake',
+      );
+    });
+
+    it('gives only the title of a meeting that is not live', async () => {
+      renderAtMeeting(found({ title: 'TC39 112th plenary' }));
+      expect(await screen.findByRole('heading', { name: 'TC39 112th plenary' })).toBeInTheDocument();
+      expect(screen.queryByText('Live')).not.toBeInTheDocument();
+    });
+
+    it('says before signing in that the link leads to no meeting', async () => {
+      renderAtMeeting({ ok: false, status: 404 });
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'There’s no meeting called “bright-pine-lake”' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('Check the link for a typing mistake, or sign in to find your meetings.'),
+      ).toBeInTheDocument();
+      expect(await screen.findByText('Sign in with GitHub')).toBeInTheDocument();
+    });
+
+    it('falls back to the usual welcome when the lookup is refused or fails', async () => {
+      const { unmount } = renderAtMeeting({ ok: false, status: 429 });
+      expect(await screen.findByText('Welcome to TCQ')).toBeInTheDocument();
+      unmount();
+
+      renderAtMeeting(Promise.reject(new TypeError('Failed to fetch')));
+      expect(await screen.findByText('Welcome to TCQ')).toBeInTheDocument();
+      expect(await screen.findByText('Sign in with GitHub')).toBeInTheDocument();
+    });
+
+    it('holds the buttons back until it knows what goes above them, so they never move', async () => {
+      let answer!: (response: unknown) => void;
+      renderAtMeeting(new Promise((resolve) => (answer = resolve)));
+      // Let the providers, which are already answered, arrive first.
+      await act(async () => {});
+      expect(screen.queryByText('Sign in with GitHub')).not.toBeInTheDocument();
+      expect(screen.queryByText('Welcome to TCQ')).not.toBeInTheDocument();
+
+      await act(async () => answer(found({ title: 'TC39 112th plenary' })));
+      expect(screen.getByText('Sign in with GitHub')).toBeInTheDocument();
+    });
+
+    it('looks up no meeting anywhere else', async () => {
+      renderAt('/');
+      expect(await screen.findByText('Welcome to TCQ')).toBeInTheDocument();
+      expect(mockFetch.mock.calls.map(([url]) => url)).toEqual(['/api/auth/providers']);
+    });
   });
 });
 

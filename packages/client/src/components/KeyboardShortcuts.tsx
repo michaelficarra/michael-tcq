@@ -4,12 +4,13 @@
  * whatever page-specific shortcuts the caller passes, and renders the help
  * dialogue listing the combined set.
  *
- * Rendered by HomePage (the General group alone) and MeetingPage (General
- * plus its queue / navigation / display shortcuts). Deliberately not rendered
+ * Rendered by HomePage (General plus its navigation shortcuts), MeetingPage
+ * (General plus its queue / navigation / display shortcuts), and, in its
+ * place, MeetingNotFound (General alone). Deliberately not rendered
  * on the login page: neither the preferences modal nor this dialogue has an
  * opener there, so the keys would have nothing useful to act on.
  *
- * Exactly one route component is mounted at a time, so there is never more
+ * Exactly one of these is mounted at a time, so there is never more
  * than one instance competing for the same keys.
  */
 

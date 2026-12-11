@@ -78,3 +78,11 @@ export const DEFAULT_POLL_OPTIONS: readonly Omit<PollOption, 'id'>[] = [
   { emoji: '🤔', label: 'Undecided' },
   { emoji: '😕', label: 'Confused' },
 ];
+
+/**
+ * The `error` event's message when a client joins a meeting that doesn't
+ * exist, or that an admin has deleted. The meeting page compares against it
+ * to offer a way on from a mistyped link, rather than showing the message as
+ * it does for any other failure to join.
+ */
+export const MEETING_NOT_FOUND_ERROR = 'Meeting not found';

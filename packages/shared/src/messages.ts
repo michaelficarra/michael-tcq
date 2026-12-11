@@ -840,6 +840,22 @@ export interface MyMeetingSummary {
   role?: 'chair' | 'presenter';
 }
 
+/**
+ * The `GET /api/meetings/:id/preview` response: what the sign-in page shows
+ * someone who followed a meeting's link while signed out. Anyone who has the
+ * link can read it without signing in, so it holds only what the page needs to
+ * show that the link is the right one.
+ */
+export interface MeetingPreview {
+  title: string;
+  /**
+   * Number of sockets connected to the meeting right now. Absent unless the
+   * meeting is live, which, as for the home page's **Live now**, means that
+   * anyone is connected and that it hasn't concluded.
+   */
+  liveConnections?: number;
+}
+
 // -- Event interfaces --
 
 /** Events the server sends to connected clients. */

@@ -1,8 +1,9 @@
 /**
  * Rate limiting for actions whose cost to the server is out of proportion to
  * the effort of requesting them: creating meetings, importing agendas (an
- * outbound fetch), username lookups, Socket.IO events, and starting an OAuth
- * login (an unauthenticated session write).
+ * outbound fetch), username lookups, Socket.IO events, and, for visitors who
+ * aren't signed in, starting an OAuth login (a session write) and looking up
+ * the meeting a link leads to.
  *
  * State is held in process memory, so it is shared correctly only because
  * TCQ runs as a single server process, and it resets on restart. That is
@@ -23,8 +24,9 @@ const DAY = 24 * HOUR;
 
 /**
  * Every rate limit, in one place. Each is set at 2–3× the most a legitimate
- * user plausibly needs. All are keyed per user except `oauthStart`, which
- * runs before anyone is signed in and is keyed per client IP.
+ * user plausibly needs. All are keyed per user except `oauthStart` and
+ * `meetingPreview`, which run before anyone is signed in and are keyed per
+ * client IP.
  */
 export const RATE_LIMITS = {
   /** Meetings a user can create. */
@@ -42,6 +44,13 @@ export const RATE_LIMITS = {
   providerLookups: { limit: 250, windowMs: HOUR },
   /** Starts of an OAuth login, per client IP. */
   oauthStart: { limit: 100, windowMs: 15 * MINUTE },
+  /**
+   * Lookups of a meeting by its link before signing in, per client IP. A whole
+   * room can share an address, and each person may open or reload the sign-in
+   * page several times before they start a login, so this allows 3 for each of
+   * `oauthStart`'s.
+   */
+  meetingPreview: { limit: 300, windowMs: 15 * MINUTE },
 } as const satisfies Record<string, { limit: number; windowMs: number }>;
 
 /** The outcome of `RateLimiter.consume`. */

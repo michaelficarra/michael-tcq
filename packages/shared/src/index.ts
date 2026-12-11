@@ -64,6 +64,7 @@ export type {
   PremiumUserBody,
   PremiumUsersResponse,
   MyMeetingSummary,
+  MeetingPreview,
   ChairsUpdatedDelta,
   MeetingTitleSetDelta,
   AgendaAddedDelta,
@@ -153,6 +154,7 @@ export {
   QUEUE_ENTRY_PRIORITY,
   QUEUE_ENTRY_DEFAULT_TOPICS,
   DEFAULT_POLL_OPTIONS,
+  MEETING_NOT_FOUND_ERROR,
 } from './constants.js';
 export {
   userKey,

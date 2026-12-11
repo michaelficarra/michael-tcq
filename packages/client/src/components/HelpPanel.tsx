@@ -206,7 +206,8 @@ const PARTS: GuidePart[] = [
             <p className={PARAGRAPH}>
               To invite others, choose <strong>Share</strong> from the menu (☰), or from <strong>More</strong> on a
               phone. It gives the meeting's link, with a button to copy it, a QR code that people in the room can scan
-              with their phones, and the meeting's ID.
+              with their phones, and the meeting's ID. Anyone with the link can see the meeting's title, and whether it
+              is live, before they sign in.
             </p>
             <p className={PARAGRAPH}>
               The navigation bar says <strong>Live</strong> while you're connected, with the number of connections to

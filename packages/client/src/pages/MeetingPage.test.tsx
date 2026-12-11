@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import type { MeetingState, User } from '@tcq/shared';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MEETING_NOT_FOUND_ERROR, type MeetingState, type User } from '@tcq/shared';
 import { MeetingPage } from './MeetingPage.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import type { TypedSocket } from '../contexts/SocketContext.js';
@@ -59,7 +59,7 @@ const mockMeetingState = {
   user: chairUser,
   connected: true,
   activeConnections: 1,
-  error: null,
+  error: null as string | null,
 };
 vi.mock('../contexts/MeetingContext.js', async () => {
   const actual = await vi.importActual('../contexts/MeetingContext.js');
@@ -458,6 +458,95 @@ describe('MeetingPage loading → loaded transition', () => {
     rerender(meetingPageTree(''));
     expect(screen.getByRole('tabpanel', { name: 'Queue' })).toBeInTheDocument();
     expect(screen.getByRole('menu')).toBeInTheDocument();
+  });
+});
+
+describe('MeetingPage when the meeting fails to load', () => {
+  beforeEach(() => {
+    mockMeetingState.meeting = null;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true, json: () => Promise.resolve([]) })),
+    );
+  });
+  afterEach(() => {
+    mockMeetingState.error = null;
+    vi.unstubAllGlobals();
+  });
+
+  it('offers a way on from a link to no meeting, without the tabs or status of one', () => {
+    mockMeetingState.error = MEETING_NOT_FOUND_ERROR;
+    renderMeetingPage();
+    expect(screen.getByRole('heading', { name: 'There’s no meeting called “test”' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Meeting link or ID' })).toHaveValue('test');
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.queryByText('Live')).not.toBeInTheDocument();
+  });
+
+  it('has no bottom tab bar on a phone either, so the top bar keeps the menu', () => {
+    const restorePhone = matchPhone(true);
+    try {
+      mockMeetingState.error = MEETING_NOT_FOUND_ERROR;
+      renderMeetingPage();
+      expect(screen.queryByRole('navigation', { name: 'Meeting sections' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Open menu' })).toBeInTheDocument();
+    } finally {
+      restorePhone();
+    }
+  });
+
+  it("leaves a meeting's shortcuts unbound where there is no meeting", () => {
+    mockMeetingState.error = MEETING_NOT_FOUND_ERROR;
+    renderMeetingPage();
+    act(() => {
+      fireEvent.keyDown(document, { key: '1' });
+    });
+    expect(window.location.hash).toBe('');
+    act(() => {
+      fireEvent.keyDown(document, { key: '?' });
+    });
+    const dialog = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    expect(dialog).toHaveAttribute('open');
+    expect(within(dialog).queryByText('Agenda tab')).not.toBeInTheDocument();
+  });
+
+  it('shows any other reason as it is, without claiming that the meeting doesn’t exist', () => {
+    mockMeetingState.error = 'You have too many TCQ tabs or windows open (at most 20).';
+    renderMeetingPage();
+    expect(
+      screen.getByRole('heading', { name: 'You have too many TCQ tabs or windows open (at most 20).' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/');
+    expect(screen.queryByText(/doesn[’']t exist/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Meeting link or ID' })).not.toBeInTheDocument();
+  });
+});
+
+describe('MeetingPage moving between meetings', () => {
+  // Both meetings match the same route, so React Router keeps the page
+  // mounted between them. Nothing of the first may carry over to the second:
+  // joining from the not-found page relies on its error being gone.
+  it('starts afresh when the meeting ID changes', () => {
+    render(
+      <PreferencesProvider>
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/meeting/first']}>
+            <Link to="/meeting/second">Go to the second meeting</Link>
+            <Routes>
+              <Route path="/meeting/:id" element={<MeetingPage />} />
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      </PreferencesProvider>,
+    );
+    // Presentation mode, which hides the top bar, stands for the page's state.
+    act(() => {
+      fireEvent.keyDown(document, { key: 'f' });
+    });
+    expect(screen.queryByRole('navigation', { name: 'Main navigation' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Go to the second meeting' }));
+    expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument();
   });
 });
 
