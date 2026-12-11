@@ -778,7 +778,7 @@ Each agenda item's section can be linked to, as the contents list and the Agenda
 
 ### Export
 
-The **Export** button downloads a Markdown file (named `{meeting-id}-{epoch-seconds}.md`) containing the full meeting log in chronological order (oldest events first). Agenda items are rendered as headings, speaker topics as nested lists with entry types in bold (an EOM speaker's topic ending with "(EOM)", and any +1s listed after the speaker's name), and poll results as lists. All timestamps are UTC. The file ends with a **Participants** summary table listing every user who has joined the meeting via a socket connection, sorted by total speaking time (descending); attendees who joined but never spoke are included with a duration of `0s`. The button is hidden when the log is empty and in presentation mode.
+The **Export** button downloads a Markdown file (named `{meeting-id}-{epoch-seconds}.md`) containing the full meeting log in chronological order (oldest events first). Agenda items are rendered as headings, speaker topics as nested lists with entry types in bold (an EOM speaker's topic ending with "(EOM)", and any +1s listed after the speaker's name), and poll results as lists. All timestamps are UTC. The file ends with a **Participants** summary table listing every user who has joined the meeting via a socket connection, sorted by total speaking time (descending); attendees who joined but never spoke are included with a duration of `0 sec`. The button is hidden when the log is empty and in presentation mode.
 
 Once the meeting has concluded, the Queue tab offers the same export (see **Meetings → Meeting Flow**). Its button is disabled until the log has loaded.
 
