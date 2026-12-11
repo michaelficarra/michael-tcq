@@ -854,7 +854,7 @@ Browser-native notifications can be enabled from the Preferences modal. The top-
 - **When your queue entry is next** — a queue entry you authored has reached the head of the queue.
 - **When your agenda item is next** — the agenda item immediately after the current one lists you as one of its presenters. Each presenter who has opted in is notified independently. (Items with no presenters trigger no notifications.)
 - **When the meeting has started** — fires once when the first agenda item becomes active. Mutually exclusive with "agenda advances" — only the meeting-started notification fires on the initial transition.
-- **When the agenda advances** — the current agenda item has changed after the meeting is already underway.
+- **When the agenda advances** — the current agenda item has changed after the meeting is already underway, or a concluded meeting has resumed with a new item.
 - **When a poll has started** — a chair has opened a new poll. The chair who started the poll is not notified about their own action.
 - **When a clarifying question is raised on your topic** — you are the current topic author, and someone else has queued a clarifying question. You are not notified about your own questions.
 - **When a point of order is raised** — another participant has added a point-of-order entry. The author of a point of order is not notified about their own. Off by default.

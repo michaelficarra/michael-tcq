@@ -158,16 +158,17 @@ export function useMeetingNotifications(): void {
     }
 
     // 3. Meeting started / agenda advanced. Both are current.agendaItemId
-    //    transitions, but the first one (from undefined → set) is treated as
-    //    "meeting started" and subsequent changes are "agenda advanced" — they
-    //    are mutually exclusive so the user never gets both for one event.
+    //    transitions, but the first one is treated as "meeting started" and
+    //    subsequent changes, including the item that resumes a concluded
+    //    meeting, are "agenda advanced" — they are mutually exclusive so the
+    //    user never gets both for one event.
     if (prev.current.agendaItemId !== meeting.current.agendaItemId && meeting.current.agendaItemId) {
       const current = meeting.agenda.find(
         (entry): entry is AgendaItem => isAgendaItem(entry) && entry.id === meeting.current.agendaItemId,
       );
       if (current) {
         const occurrence = `${current.id}:${meeting.current.agendaItemStartTime ?? ''}`;
-        if (!prev.current.agendaItemId) {
+        if (!prev.current.agendaItemId && !meetingConcluded(prev.current)) {
           if (notificationPrefs.onMeetingStarted) {
             notify(meeting.id, `meeting-started:${occurrence}`, 'Meeting started', `First item: ${current.name}`);
           }

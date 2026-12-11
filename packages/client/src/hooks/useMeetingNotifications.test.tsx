@@ -353,6 +353,24 @@ describe('useMeetingNotifications', () => {
     });
   });
 
+  it('fires "Agenda advanced" (not "Meeting started") when a concluded meeting resumes with a new item', () => {
+    seedPreferences({ enabled: true });
+    const agenda = [{ kind: 'item' as const, id: 'a', name: 'Opening', presenterIds: ['github:bob'] }];
+    const startedAt = '2026-01-01T01:00:00.000Z';
+    const { rerender } = render(<Scene meeting={makeMeeting({ agenda, current: { topicSpeakers: [], startedAt } })} />);
+    const added = { kind: 'item' as const, id: 'b', name: 'Follow-up', presenterIds: ['github:bob'] };
+    rerender(
+      <Scene
+        meeting={makeMeeting({
+          agenda: [...agenda, added],
+          current: { topicSpeakers: [], startedAt, agendaItemId: 'b' },
+        })}
+      />,
+    );
+
+    expect(notificationCtor.mock.calls.map(([title]) => title)).toEqual(['Agenda advanced']);
+  });
+
   it('says nothing of the first agenda item being next once the meeting has concluded', () => {
     seedPreferences({ enabled: true });
     const agenda = [{ kind: 'item' as const, id: 'a', name: 'My item', presenterIds: ['github:alice'] }];
