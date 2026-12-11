@@ -241,9 +241,8 @@ test.describe('Agenda tab', () => {
       await page.keyboard.type('Between');
       await page.keyboard.press('Enter');
 
-      await expect(agendaRows(page)).toHaveCount(3);
-      const rows = await agendaRows(page).allTextContents();
-      expect(rows[1]).toContain('Between');
+      // The form is a row too, until the item takes its place.
+      await expect(agendaRows(page)).toContainText(['Alpha', 'Between', 'Bravo']);
     });
 
     test('Esc cancels the form for a new entry', async ({ page }) => {
