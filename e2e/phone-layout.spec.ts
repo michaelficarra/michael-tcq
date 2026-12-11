@@ -348,7 +348,7 @@ test.describe('Phone layout', () => {
       expect((await box(status)).y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height - 1);
     });
 
-    test('items aren’t indented, have no drag handles, and show their presenters beneath their names', async ({
+    test('items aren’t indented, have no drag handles, and show their estimates, then presenters, beneath their names', async ({
       page,
     }) => {
       await expect(page.getByLabel(/^Drag to reorder/)).toHaveCount(0);
@@ -358,6 +358,9 @@ test.describe('Phone layout', () => {
       const name = await box(item.getByText('Iterator helpers for Stage 4'));
       const estimate = await box(item.getByText('30m'));
       expect(estimate.y).toBeGreaterThanOrEqual(name.y + name.height - 1);
+      // In the same order as in a wider window.
+      const presenter = await box(item.getByText('Admin'));
+      expect(presenter.x).toBeGreaterThanOrEqual(estimate.x + estimate.width);
     });
 
     test('Move to… reorders a row', async ({ page }) => {

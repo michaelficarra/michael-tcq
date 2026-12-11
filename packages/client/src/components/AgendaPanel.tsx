@@ -819,11 +819,16 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
           {item.name}
         </InlineMarkdown>
 
-        {/* The presenters, the estimate, and the time elapsed: inline after
-            the name on wider screens, and on a phone a line of their own
-            beneath it, which they wrap within. */}
-        {(item.presenterIds.length > 0 || estimateMs !== undefined || elapsedSince !== undefined) && (
-          <span className="max-sm:mt-0.5 max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-0.5">
+        {/* The item's duration, its presenters, and the time elapsed, on a
+            line of their own beneath the name, within which they wrap. The
+            duration leads, so that the durations of successive rows line up
+            for comparison. */}
+        {(estimateMs !== undefined || item.presenterIds.length > 0 || elapsedSince !== undefined) && (
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+            {estimateMs !== undefined && (
+              <DurationPill durationMs={estimateMs} isPast={isPast} isCurrent={isCurrent} pastCapacity={pastCapacity} />
+            )}
+
             {/* Presenter badges — one per presenter. Stone-500 falls short
                 of 4.5:1 on the current row's teal, so they take the item
                 number's stone-600 there. */}
@@ -832,25 +837,15 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
                 key={pid}
                 user={meeting?.users[pid]}
                 size={16}
-                className={`sm:ml-2 text-sm ${isCurrent ? 'text-stone-600' : 'text-stone-500'} dark:text-stone-400`}
+                className={`text-sm ${isCurrent ? 'text-stone-600' : 'text-stone-500'} dark:text-stone-400`}
               />
             ))}
-
-            {estimateMs !== undefined && (
-              <DurationPill
-                durationMs={estimateMs}
-                isPast={isPast}
-                isCurrent={isCurrent}
-                pastCapacity={pastCapacity}
-                className="sm:ml-2 align-middle"
-              />
-            )}
 
             {/* Live elapsed readout for the current row only. Mounted
                 conditionally so non-current rows don't subscribe to the
                 1-second clock. */}
             {elapsedSince !== undefined && <CurrentItemElapsed startedAt={elapsedSince} />}
-          </span>
+          </div>
         )}
 
         {/* Conclusion — only shown for past items that have one. Authored
@@ -1081,16 +1076,16 @@ interface CurrentItemElapsedProps {
 /**
  * Mounted only on the current agenda row. Subscribes to the shared
  * 1-second clock and renders a live `(elapsed M:SS)` (or `H:MM:SS`)
- * readout next to the row's duration text. Kept as its own component
- * so non-current rows don't subscribe to the clock and re-render every
- * second.
+ * readout at the end of the line beneath the item's name. Kept as its own
+ * component so non-current rows don't subscribe to the clock and re-render
+ * every second.
  */
 function CurrentItemElapsed({ startedAt }: CurrentItemElapsedProps) {
   const now = useNow();
   const elapsedMs = Math.max(0, now - new Date(startedAt).getTime());
   return (
     <span
-      className="sm:ml-2 text-sm text-stone-700 dark:text-stone-200 align-middle tabular-nums"
+      className="text-sm text-stone-700 dark:text-stone-200 tabular-nums"
       title={`Started ${new Date(startedAt).toLocaleString(displayLocale())}`}
       aria-label={`Elapsed: ${formatElapsed(elapsedMs)}`}
     >

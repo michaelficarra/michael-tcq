@@ -366,6 +366,31 @@ test.describe('Agenda tab', () => {
       await expect(item).toHaveCSS('border-left-width', '3px');
     });
 
+    test('each item’s estimate and presenters sit beneath its name, with the estimates lined up', async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await createMeeting(page);
+      await goToAgendaTab(page);
+
+      const names = ['Decimal', 'Iterator helpers: whether to ask for Stage 4 at this meeting'];
+      // Presented by someone else, as the left border on the viewer's own
+      // items shifts what's inside them.
+      for (const name of names) await addAgendaItem(page, name, 'otheruser', 30);
+
+      const estimateStarts: number[] = [];
+      for (const [index, name] of names.entries()) {
+        const row = agendaRows(page).nth(index);
+        const nameBox = (await row.getByText(name).boundingBox())!;
+        const estimateBox = (await row.getByLabel('Estimate: 30m').boundingBox())!;
+        const presenterBox = (await row.getByText('otheruser').boundingBox())!;
+        const nameBottom = nameBox.y + nameBox.height;
+        expect(estimateBox.y).toBeGreaterThanOrEqual(nameBottom - 1);
+        expect(presenterBox.y).toBeGreaterThanOrEqual(nameBottom - 1);
+        expect(presenterBox.x).toBeGreaterThanOrEqual(estimateBox.x + estimateBox.width);
+        estimateStarts.push(estimateBox.x);
+      }
+      expect(estimateStarts[1]).toBeCloseTo(estimateStarts[0], 0);
+    });
+
     test('estimate renders in short duration format', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);

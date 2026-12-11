@@ -560,6 +560,23 @@ describe('AgendaPanel', () => {
     expect(li).toHaveClass('border-l-3');
   });
 
+  it('gives an item’s estimate, then its presenters, then the time elapsed', () => {
+    const meeting = makeMeeting({
+      users: { 'github:alice': chairUser },
+      agenda: [{ kind: 'item', id: '1', name: 'Only', presenterIds: ['github:alice'], durationMs: 20 * MS_PER_MINUTE }],
+      current: { agendaItemId: '1', agendaItemStartTime: new Date().toISOString(), topicSpeakers: [] },
+    });
+    renderAgenda(meeting);
+
+    const name = screen.getByText('Only');
+    const estimate = screen.getByLabelText('Estimate: 20m');
+    const presenter = screen.getByText('Alice');
+    const elapsed = screen.getByLabelText(/^Elapsed: /);
+    expect(precedes(name, estimate)).toBe(true);
+    expect(precedes(estimate, presenter)).toBe(true);
+    expect(precedes(presenter, elapsed)).toBe(true);
+  });
+
   it('shows presenter organisation in parentheses', () => {
     const meeting = makeMeeting({
       users: {
