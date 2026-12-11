@@ -251,12 +251,7 @@ function SavedTopicsSection({ sectionRef }: SavedTopicsSectionProps) {
                 topic={r}
                 autoFocus={r.id === autoFocusId}
                 onAutoFocusConsumed={() => setAutoFocusId(null)}
-                onCommit={(text) => {
-                  // Empty commit removes the row — typical for a freshly
-                  // added entry the user backed out of.
-                  if (text.trim() === '') remove(r.id);
-                  else update(r.id, text);
-                }}
+                onCommit={(text) => update(r.id, text)}
                 onTypeChange={(type) => setType(r.id, type)}
                 onDelete={() => remove(r.id)}
               />
@@ -282,6 +277,7 @@ interface SortableSavedTopicRowProps {
   topic: SavedTopic;
   autoFocus: boolean;
   onAutoFocusConsumed: () => void;
+  /** Called with new text to save, which is never blank. */
   onCommit: (text: string) => void;
   onTypeChange: (type: QueueEntryType) => void;
   onDelete: () => void;
@@ -313,9 +309,14 @@ function SortableSavedTopicRow({
     }
   }, [autoFocus, onAutoFocusConsumed]);
 
+  /** Save what was typed, or put back the saved text if that was nothing. */
   function handleBlur() {
-    if (draft === topic.text) return;
-    onCommit(draft);
+    const text = draft.trim();
+    // The field stays the active element while another window has the focus.
+    // Someone who cleared it may have gone there for the text to paste in.
+    if (text === '' && document.activeElement === inputRef.current) return;
+    setDraft(text || topic.text);
+    if (text !== '' && text !== topic.text) onCommit(text);
   }
 
   function handleKeyDown(e: ReactKeyboardEvent<HTMLInputElement>) {

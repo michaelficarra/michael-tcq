@@ -246,6 +246,14 @@ describe('PreferencesModal — saved topics', () => {
     expect(field).toHaveValue(DEFAULT_TEXT);
     expect(storedTexts()).toEqual([DEFAULT_TEXT]);
   });
+
+  it.each(['', '   '])('puts back what was saved when left as %j', (text) => {
+    const field = typeOverFirst(text);
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(fields()).toHaveLength(1);
+    expect(fields()[0]).toHaveValue(DEFAULT_TEXT);
+    expect(storedTexts()).toEqual([DEFAULT_TEXT]);
+  });
 });
 
 describe('PreferencesModal — notifications section', () => {
