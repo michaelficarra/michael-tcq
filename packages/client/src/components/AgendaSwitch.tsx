@@ -11,9 +11,9 @@ interface AgendaSwitchProps {
 
 /**
  * Opens and closes the agenda beside the queue (see `useAgendaBeside`). It
- * begins the now card's agenda line while the panel is closed, as big as the
- * speaker's picture below it, and the panel's header, smaller, while it is
- * open.
+ * begins the now card's agenda line (or, before the meeting starts, the line
+ * saying so) while the panel is closed, as big as the speaker's picture below
+ * it, and the panel's header, smaller, while it is open.
  *
  * A pseudo-element stretches it over the whole of its nearest positioned
  * ancestor, so the line or header it begins can be clicked anywhere.

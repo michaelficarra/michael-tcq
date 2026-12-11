@@ -550,7 +550,7 @@ test.describe('Agenda tab', () => {
       await expect(dialog.getByRole('term')).toHaveText(['Ending']);
       await expect(dialog.getByText(/will be cleared/)).toHaveCount(0);
       await dialog.getByRole('button', { name: 'Conclude meeting' }).click();
-      await expect(queuePanel.getByText(/Meeting concluded/)).toBeVisible();
+      await expect(queuePanel.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
     });
 
     test('chair can record a conclusion when advancing past an agenda item, and it shows in the log and agenda', async ({

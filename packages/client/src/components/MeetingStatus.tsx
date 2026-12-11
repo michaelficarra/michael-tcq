@@ -1,0 +1,171 @@
+/**
+ * The top of the now card (`NowCard`) while no agenda item is current: where
+ * the meeting stands (see `idleStatus`), and what the viewer can do about it,
+ * in place of the current item.
+ *
+ * - **No agenda yet**: chairs are told to add items and then start, with a
+ *   link to the Agenda tab, and participants that the chairs are preparing
+ *   the agenda.
+ * - **Not started**: who starts the meeting, and the item it will start on.
+ *   While the agenda beside the queue is closed, the heading's row is the
+ *   switch that opens it, as the current item's is (see `AgendaSwitch`).
+ * - **Concluded**: the log, to read or to export, and for chairs, who alone
+ *   can add agenda items, how to continue.
+ *
+ * Presentation mode shows the status without the controls, or the line that
+ * is an instruction to act on one.
+ */
+
+import type { ReactNode } from 'react';
+import type { AgendaItem, LogEntry, MeetingState } from '@tcq/shared';
+import { isAgendaItem } from '@tcq/shared';
+import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
+import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
+import { IDLE_STATUS_HEADINGS, type IdleStatus } from '../lib/idleStatus.js';
+import { exportLog } from '../lib/logMarkdown.js';
+import { spacing } from '../lib/spacing.js';
+import { AgendaSwitch } from './AgendaSwitch.js';
+import { DurationPill } from './DurationPill.js';
+import { InlineMarkdown } from './InlineMarkdown.js';
+import { UserBadge } from './UserBadge.js';
+
+interface MeetingStatusProps {
+  status: IdleStatus;
+  /** The agenda beside the queue, or `null` while it can't be opened. */
+  agendaBeside: AgendaBesideState | null;
+  /** The meeting's log, oldest first, which is empty until it has loaded. */
+  log: readonly LogEntry[];
+}
+
+export function MeetingStatus({ status, agendaBeside, log }: MeetingStatusProps) {
+  const { meeting } = useMeetingState();
+  const isChair = useIsChair();
+  if (!meeting) return null;
+
+  const firstItem = status === 'not-started' ? meeting.agenda.find(isAgendaItem) : undefined;
+  const opensAgenda = agendaBeside !== null && !agendaBeside.open;
+
+  return (
+    <section aria-labelledby="meeting-status-heading">
+      {/* The controls wrap below the text where the 2 don't fit side by side. */}
+      <div
+        className={`flex flex-wrap items-center gap-x-4 gap-y-3 p-4 ${
+          opensAgenda ? 'relative transition-colors select-none hover:bg-teal-50 dark:hover:bg-teal-950/40' : ''
+        }`}
+      >
+        {opensAgenda && <AgendaSwitch open={false} onToggle={agendaBeside.toggle} />}
+        <div className="min-w-0 grow">
+          <h2 id="meeting-status-heading" className="text-lg font-semibold text-stone-900 dark:text-stone-50">
+            {IDLE_STATUS_HEADINGS[status]}
+          </h2>
+          <StatusDetail status={status} isChair={isChair} />
+        </div>
+        {status === 'no-agenda' && isChair && <TabLink href="#agenda">Go to Agenda</TabLink>}
+        {status === 'concluded' && <LogActions meeting={meeting} log={log} />}
+      </div>
+      {firstItem && <FirstUp item={firstItem} users={meeting.users} />}
+    </section>
+  );
+}
+
+/** The line below the heading: what has to happen next, as far as it concerns the viewer. */
+function StatusDetail({ status, isChair }: { status: IdleStatus; isChair: boolean }) {
+  const className = 'text-sm text-stone-600 dark:text-stone-300';
+  switch (status) {
+    case 'no-agenda':
+      return (
+        <p className={className}>
+          {isChair ? 'Add agenda items, then start the meeting.' : 'The chairs are preparing the agenda.'}
+        </p>
+      );
+    case 'not-started':
+      return <p className={className}>{isChair ? 'Start it when you’re ready.' : 'A chair will start it.'}</p>;
+    case 'concluded':
+      // An item added at the end of the agenda becomes current at once.
+      return (
+        isChair && (
+          <p className={`${className} presentation-hidden`}>
+            <a
+              href="#agenda"
+              className="font-medium text-teal-700 underline underline-offset-2 transition-colors hover:text-teal-800
+                         dark:text-teal-400 dark:hover:text-teal-300"
+            >
+              Add an item
+            </a>{' '}
+            to continue.
+          </p>
+        )
+      );
+  }
+}
+
+/** The item the meeting will start on, which is always number 1, as the Agenda tab numbers them. */
+function FirstUp({ item, users }: { item: AgendaItem; users: MeetingState['users'] }) {
+  return (
+    <div className="px-4 pb-4">
+      <h3 className="text-xs font-bold tracking-wider text-stone-500 uppercase select-none dark:text-stone-400">
+        First up
+      </h3>
+      <div className="mt-1 flex items-start gap-3">
+        <div className="flex min-w-0 grow flex-wrap items-center gap-x-3 gap-y-1">
+          <p className="min-w-0 font-medium text-stone-800 [overflow-wrap:anywhere] dark:text-stone-100">
+            <span className="mr-2 font-normal text-stone-500 tabular-nums dark:text-stone-400">
+              <span className="sr-only">Item </span>1
+            </span>
+            <InlineMarkdown>{item.name}</InlineMarkdown>
+          </p>
+          {item.presenterIds.map((pid) => (
+            <UserBadge
+              key={pid}
+              user={users[pid]}
+              size={spacing(4.5)}
+              className="text-sm text-stone-600 dark:text-stone-300"
+            />
+          ))}
+        </div>
+        {item.durationMs != null && item.durationMs > 0 && (
+          <DurationPill durationMs={item.durationMs} isPast={false} pastCapacity={false} className="mt-0.5 shrink-0" />
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** What there is to do with a concluded meeting's log: export it, or read it on the Log tab. */
+function LogActions({ meeting, log }: { meeting: MeetingState; log: readonly LogEntry[] }) {
+  const loaded = log.length > 0;
+  return (
+    <div className="presentation-hidden flex gap-2">
+      {/* Shown before it can be used, so that its arrival doesn't move the link. */}
+      <button
+        type="button"
+        onClick={() => exportLog(meeting, log)}
+        disabled={!loaded}
+        title={loaded ? 'Download the log as a Markdown file' : 'The log hasn’t loaded yet'}
+        className="rounded border border-stone-300 px-3 py-1.5 text-sm font-medium text-stone-700 transition-colors
+                   enabled:cursor-pointer enabled:hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50
+                   dark:border-stone-600 dark:text-stone-200 dark:enabled:hover:bg-stone-800"
+      >
+        Export
+      </button>
+      <TabLink href="#log">Read the Log</TabLink>
+    </div>
+  );
+}
+
+/**
+ * The status's main action: a link to another tab's fragment, which
+ * MeetingPage follows on `hashchange`, as it does for the browser's back
+ * button, so this switches tab without being handed a way to.
+ */
+function TabLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a
+      href={href}
+      className="presentation-hidden inline-flex items-center gap-1.5 rounded border border-transparent bg-teal-700 px-3
+                 py-1.5 text-sm font-medium text-white transition-colors hover:bg-teal-800"
+    >
+      {children} <span aria-hidden="true">&rarr;</span>
+    </a>
+  );
+}

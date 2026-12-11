@@ -2,7 +2,9 @@
  * Queue tab panel — displays the now card (the current agenda item, speaker,
  * topic, and who is up next; see NowCard), any pending poll requests, and
  * the speaker queue, grouped by type under headers, with drag-and-drop
- * reordering for chairs and for participants' own entries.
+ * reordering for chairs and for participants' own entries. While no agenda
+ * item is current, the card says where the meeting stands, and the queue is
+ * left out until a Point of Order is in it.
  *
  * The controls for entering the queue and running the meeting — the entry
  * type buttons and, for chairs, the chair dock — sit in the meeting's footer
@@ -60,7 +62,7 @@ import {
 } from '@dnd-kit/sortable';
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
-import type { PollRequest, QueueEntry, QueueEntryType, QueueRestorePayload, UserKey } from '@tcq/shared';
+import type { LogEntry, PollRequest, QueueEntry, QueueEntryType, QueueRestorePayload, UserKey } from '@tcq/shared';
 
 import {
   QUEUE_ENTRY_TYPES,
@@ -191,6 +193,8 @@ interface QueuePanelProps {
   pollRequestGuard: PollRequestGuard;
   /** The agenda beside the queue, or `null` while it can't be opened (see `useAgendaBeside`). */
   agendaBeside?: AgendaBesideState | null;
+  /** The meeting's log, oldest first (see `useMeetingLog`), which the now card exports. */
+  log: readonly LogEntry[];
   /** Hide the panel when not the active tab (rendered but excluded from a11y tree). */
   hidden?: boolean;
   /**
@@ -208,6 +212,7 @@ export function QueuePanel({
   onAutoEditConsumed,
   pollRequestGuard: requestGuard,
   agendaBeside = null,
+  log,
   hidden = false,
   presenting = false,
   ref,
@@ -227,7 +232,7 @@ export function QueuePanel({
 
   // Set while no agenda item is current (pre-start or concluded), in which
   // state Point of Order is the only addable entry type — for everyone — and
-  // Restore Queue is unavailable altogether.
+  // Restore Queue is unavailable altogether. An empty queue is then left out.
   const notRunningReason = meeting && meetingNotRunningReason(meeting.current);
 
   // Memoised so that unrelated meeting-state changes (poll updates, current
@@ -596,12 +601,12 @@ export function QueuePanel({
           // `.tcq-stage` in index.css). The running poll's dialog, below, is
           // drawn at the same scale.
           <div className="tcq-stage flex h-full flex-col gap-3 px-6 pt-4 pb-3">
-            <NowCard />
+            <NowCard log={log} />
             <PresentedQueue entries={queuedSpeakers} />
           </div>
         ) : (
           <>
-            <NowCard agendaBeside={agendaBeside} />
+            <NowCard agendaBeside={agendaBeside} log={log} />
 
             {/* --- Poll Requests Section --- */}
             {visiblePollRequests.length > 0 && (
@@ -632,87 +637,88 @@ export function QueuePanel({
             )}
 
             {/* --- Speaker Queue Section --- */}
-            <section aria-labelledby="queue-heading">
-              {/* Wraps on narrow screens rather than squeezing the buttons. */}
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
-                <h2
-                  id="queue-heading"
-                  className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none whitespace-nowrap"
-                >
-                  Speaker Queue
-                </h2>
-                {queuedSpeakers.length > 0 && (
-                  <span className="text-sm text-stone-500 dark:text-stone-400 tabular-nums whitespace-nowrap">
-                    {queuedSpeakers.length} {queuedSpeakers.length === 1 ? 'entry' : 'entries'}
-                  </span>
-                )}
-              </div>
-
-              {/* Restore queue textarea — chairs only, opened from the chair dock's
-            Queue menu. */}
-              {restoreOpen && (
-                <div className="mb-3 border border-stone-200 dark:border-stone-700 rounded-lg p-3 bg-white dark:bg-stone-900">
-                  <label
-                    htmlFor="restore-queue"
-                    className="block text-xs font-medium text-stone-600 dark:text-stone-400 mb-1"
+            {(queuedSpeakers.length > 0 || !notRunningReason) && (
+              <section aria-labelledby="queue-heading">
+                {/* Wraps on narrow screens rather than squeezing the buttons. */}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
+                  <h2
+                    id="queue-heading"
+                    className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none whitespace-nowrap"
                   >
-                    Paste queue items (one per line: "Type: topic")
-                  </label>
-                  <textarea
-                    id="restore-queue"
-                    ref={restoreTextareaRef}
-                    value={restoreText}
-                    onChange={(e) => setRestoreText(e.target.value)}
-                    placeholder={
-                      'New Topic: My discussion point\nClarifying Question: How does this work?\nReply: I agree with the previous speaker\nPoint of Order: We should timebox this'
-                    }
-                    rows={5}
-                    // 16px on phones: iOS zooms the page into a smaller field it focuses.
-                    className="w-full border border-field rounded px-3 py-2 text-sm max-sm:text-base mb-2
+                    Speaker Queue
+                  </h2>
+                  {queuedSpeakers.length > 0 && (
+                    <span className="text-sm text-stone-500 dark:text-stone-400 tabular-nums whitespace-nowrap">
+                      {queuedSpeakers.length} {queuedSpeakers.length === 1 ? 'entry' : 'entries'}
+                    </span>
+                  )}
+                </div>
+
+                {/* Restore queue textarea — chairs only, opened from the chair dock's
+            Queue menu. */}
+                {restoreOpen && (
+                  <div className="mb-3 border border-stone-200 dark:border-stone-700 rounded-lg p-3 bg-white dark:bg-stone-900">
+                    <label
+                      htmlFor="restore-queue"
+                      className="block text-xs font-medium text-stone-600 dark:text-stone-400 mb-1"
+                    >
+                      Paste queue items (one per line: "Type: topic")
+                    </label>
+                    <textarea
+                      id="restore-queue"
+                      ref={restoreTextareaRef}
+                      value={restoreText}
+                      onChange={(e) => setRestoreText(e.target.value)}
+                      placeholder={
+                        'New Topic: My discussion point\nClarifying Question: How does this work?\nReply: I agree with the previous speaker\nPoint of Order: We should timebox this'
+                      }
+                      rows={5}
+                      // 16px on phones: iOS zooms the page into a smaller field it focuses.
+                      className="w-full border border-field rounded px-3 py-2 text-sm max-sm:text-base mb-2
                          dark:bg-stone-700 dark:text-stone-100 font-mono"
-                  />
-                  <div className="flex items-center gap-3">
-                    <button
-                      onClick={handleRestoreQueue}
-                      disabled={!restoreText.trim() || restoring}
-                      className="bg-teal-700 text-white px-4 py-1.5 rounded text-sm font-medium
+                    />
+                    <div className="flex items-center gap-3">
+                      <button
+                        onClick={handleRestoreQueue}
+                        disabled={!restoreText.trim() || restoring}
+                        className="bg-teal-700 text-white px-4 py-1.5 rounded text-sm font-medium
                            enabled:hover:bg-teal-800 transition-colors cursor-pointer
                            disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      Add to Queue
-                    </button>
-                    <button
-                      onClick={() => setShowRestore(false)}
-                      className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100
+                      >
+                        Add to Queue
+                      </button>
+                      <button
+                        onClick={() => setShowRestore(false)}
+                        className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100
                            transition-colors cursor-pointer"
-                    >
-                      Cancel
-                    </button>
+                      >
+                        Cancel
+                      </button>
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {queuedSpeakers.length === 0 && !restoreOpen ? (
-                <p className="text-stone-600 dark:text-stone-300 italic text-sm">The queue is empty.</p>
-              ) : (
-                <DndContext
-                  sensors={sensors}
-                  // Picks the drop slot under the dragged row, and reports the
-                  // item it follows as `over` (see lib/queueLayout.ts).
-                  collisionDetection={queueSlotCollision}
-                  // Order matters: built-ins run first to lock the X axis and keep
-                  // the ghost inside the queue list (the parent <ol>), then our
-                  // custom modifier clamps Y to the legal range computed at drag
-                  // start.
-                  modifiers={[restrictToVerticalAxis, restrictToParentElement, restrictDragBounds]}
-                  accessibility={{ announcements }}
-                  onDragStart={handleDragStart}
-                  onDragEnd={handleDragEnd}
-                  onDragCancel={noteRelease}
-                >
-                  <SortableContext items={itemIds} strategy={sortingStrategy}>
-                    <QueueDragPreviewProvider items={items} types={order.types}>
-                      {/* Each run of entries of one type sits under a header naming
+                {queuedSpeakers.length === 0 && !restoreOpen ? (
+                  <p className="text-stone-600 dark:text-stone-300 italic text-sm">The queue is empty.</p>
+                ) : (
+                  <DndContext
+                    sensors={sensors}
+                    // Picks the drop slot under the dragged row, and reports the
+                    // item it follows as `over` (see lib/queueLayout.ts).
+                    collisionDetection={queueSlotCollision}
+                    // Order matters: built-ins run first to lock the X axis and keep
+                    // the ghost inside the queue list (the parent <ol>), then our
+                    // custom modifier clamps Y to the legal range computed at drag
+                    // start.
+                    modifiers={[restrictToVerticalAxis, restrictToParentElement, restrictDragBounds]}
+                    accessibility={{ announcements }}
+                    onDragStart={handleDragStart}
+                    onDragEnd={handleDragEnd}
+                    onDragCancel={noteRelease}
+                  >
+                    <SortableContext items={itemIds} strategy={sortingStrategy}>
+                      <QueueDragPreviewProvider items={items} types={order.types}>
+                        {/* Each run of entries of one type sits under a header naming
                     the type. A drag previews its result by moving rows and
                     headers to where the drop will put them, which
                     `projectQueueLayout` works out on the understanding that
@@ -720,44 +726,45 @@ export function QueuePanel({
                     list runs from its top to its first row's. So no row or
                     header <li> has an outer margin (each is a `flow-root`,
                     which keeps its contents' margins inside it). */}
-                      <ol ref={listRef} aria-label="Queued speakers">
-                        {/* One flat list of headers and rows (not one per run), so
+                        <ol ref={listRef} aria-label="Queued speakers">
+                          {/* One flat list of headers and rows (not one per run), so
                       a row that changes run keeps its element. */}
-                        {runs.flatMap((run, runIndex) => [
-                          // Keyed so that a header survives a drop that moves its run.
-                          <QueueGroupHeader key={`${run.type}-${run.ordinal}`} run={run} runIndex={runIndex} />,
-                          ...queuedSpeakers.slice(run.start, run.start + run.count).map((entry, offset) => {
-                            const index = run.start + offset;
-                            const d = derivationsByEntryId.get(entry.id);
-                            if (!d) return null;
-                            return (
-                              <SortableQueueEntry
-                                key={entry.id}
-                                entry={entry}
-                                index={index}
-                                isChair={isChair}
-                                isOwnEntry={d.isOwnEntry}
-                                canMoveUp={d.canMoveUp}
-                                canMoveDown={d.canMoveDown}
-                                canDrag={d.canDrag}
-                                retypeTypes={retypeTypes}
-                                dragOf={dragOf}
-                                takeRelease={takeRelease}
-                                viewerKey={ownerKey}
-                                atSupportLimit={atSupportLimit}
-                                onDelete={handleRemoveEntry}
-                                initialEditing={autoEditEntryId === entry.id}
-                                onEditingStarted={onAutoEditConsumed}
-                              />
-                            );
-                          }),
-                        ])}
-                      </ol>
-                    </QueueDragPreviewProvider>
-                  </SortableContext>
-                </DndContext>
-              )}
-            </section>
+                          {runs.flatMap((run, runIndex) => [
+                            // Keyed so that a header survives a drop that moves its run.
+                            <QueueGroupHeader key={`${run.type}-${run.ordinal}`} run={run} runIndex={runIndex} />,
+                            ...queuedSpeakers.slice(run.start, run.start + run.count).map((entry, offset) => {
+                              const index = run.start + offset;
+                              const d = derivationsByEntryId.get(entry.id);
+                              if (!d) return null;
+                              return (
+                                <SortableQueueEntry
+                                  key={entry.id}
+                                  entry={entry}
+                                  index={index}
+                                  isChair={isChair}
+                                  isOwnEntry={d.isOwnEntry}
+                                  canMoveUp={d.canMoveUp}
+                                  canMoveDown={d.canMoveDown}
+                                  canDrag={d.canDrag}
+                                  retypeTypes={retypeTypes}
+                                  dragOf={dragOf}
+                                  takeRelease={takeRelease}
+                                  viewerKey={ownerKey}
+                                  atSupportLimit={atSupportLimit}
+                                  onDelete={handleRemoveEntry}
+                                  initialEditing={autoEditEntryId === entry.id}
+                                  onEditingStarted={onAutoEditConsumed}
+                                />
+                              );
+                            }),
+                          ])}
+                        </ol>
+                      </QueueDragPreviewProvider>
+                    </SortableContext>
+                  </DndContext>
+                )}
+              </section>
+            )}
           </>
         )}
 

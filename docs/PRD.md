@@ -152,11 +152,11 @@ If a user navigates to a non-existent meeting, a clear error page is shown with 
 
 A meeting therefore passes through 3 states, which the queue view and the chair dock (see **Queue → Chair Dock**) reflect:
 
-- **Not started** — until the agenda has an item to start on, the queue view says "No agenda yet" and what has to happen first: chairs read "Add agenda items, then start the meeting." beside a **Go to Agenda** link to the Agenda tab, and everyone else reads "The chairs are preparing the agenda." Once it has an item, the queue view displays "Waiting for the meeting to start...", and chairs see a **Start Meeting** button.
+- **Not started** — until the agenda has an item to start on, the queue view says "No agenda yet" and what has to happen first: chairs read "Add agenda items, then start the meeting." beside a **Go to Agenda** link to the Agenda tab, and everyone else reads "The chairs are preparing the agenda." Once it has an item, the queue view says "This meeting hasn't started", with who will start it ("A chair will start it." or, to chairs, "Start it when you're ready.") and, under "First up", the item it will start on: its number, name, presenters, and estimate. Chairs then see a **Start Meeting** button.
 - **In progress** — an agenda item is current, and chairs see an advance button instead, reading **Next Agenda Item** while more items remain and **Conclude meeting** on the final item.
-- **Concluded** — no agenda item is current, as before the meeting started, and the queue view shows "Meeting concluded — add a new agenda item to continue."
+- **Concluded** — no agenda item is current, as before the meeting started, and the queue view says "This meeting has concluded", beside an **Export** button, which downloads the log as the Log tab's does (see **Log → Export**), and a **Read the Log** link to the Log tab. Chairs, who alone can add agenda items, also read "Add an item to continue.", which links to the Agenda tab.
 
-While no agenda item is current, only Points of Order can be added to the queue (see **Queue → Point of Order Only When No Agenda Item Is Current**).
+While no agenda item is current, only Points of Order can be added to the queue (see **Queue → Point of Order Only When No Agenda Item Is Current**). Nothing on the queue view invites anyone into it, and it says nothing of who is speaking, who is up next, or the queue itself, until a Point of Order gives it someone to name.
 
 ### Advancing the Agenda
 
@@ -567,17 +567,17 @@ Restore is only offered while an agenda item is current: before the meeting star
 
 ### Current Agenda Item
 
-The top of the Queue tab is a card showing what is happening now. It opens with the current agenda item: its number (as the Agenda tab numbers it), its name, and its presenters, above a bar that measures how long the item has run against its estimate (see **Timers**). Before the meeting starts, and after it concludes, the card says so in place of an item; before the agenda has an item to start on, it says "No agenda yet", with what has to happen first in place of the current speaker (see **Meetings → Meeting Flow**).
+The top of the Queue tab is a card showing what is happening now. It opens with the current agenda item: its number (as the Agenda tab numbers it), its name, and its presenters, above a bar that measures how long the item has run against its estimate (see **Timers**). Before the meeting starts, and after it concludes, the card instead says where the meeting stands, and what the viewer can do about it (see **Meetings → Meeting Flow**).
 
 In a wide window, the agenda can be open beside the queue, and the current item is then shown there rather than on the card (see **The Agenda Beside the Queue**).
 
-On phones, the card leaves out the item's presenters and its expected end (see **Timers**), so that the queue starts higher up. Once the card has scrolled out of view, a strip at the top of the Queue tab stands in for it, showing the current speaker with their topic and timer, and the current item with the time it has used against its estimate. The strip only repeats the card, so screen readers skip it and it has nothing to focus, and it never covers an entry scrolled into view, such as one whose editor has just opened.
+On phones, the card leaves out the item's presenters and its expected end (see **Timers**), so that the queue starts higher up. Once the card has scrolled out of view, a strip at the top of the Queue tab stands in for it, showing the current speaker with their topic and timer, and the current item with the time it has used against its estimate. While no agenda item is current and nobody holds the floor, it says where the meeting stands, as the card does. The strip only repeats the card, so screen readers skip it and it has nothing to focus, and it never covers an entry scrolled into view, such as one whose editor has just opened.
 
 ### The Agenda Beside the Queue
 
 In a window at least 72rem wide (1152px at the default text size), an abbreviated agenda can be open to the left of the now card and the queue, so that everyone can see what comes next without leaving the queue.
 
-- **Opening and closing** — The card's line for the current agenda item is the switch: it begins with a button, and clicking anywhere on the line but a link in the item's name opens the agenda. While the agenda is open, the line leaves the card, which then starts with the current speaker, and the agenda's heading is the switch that closes it, with its button where the line's was. `a` does the same as either (see **Keyboard Shortcuts**). Keyboard focus on the button follows it from one place to the other.
+- **Opening and closing** — The card's line for the current agenda item is the switch: it begins with a button, and clicking anywhere on the line but a link in the item's name opens the agenda. While the agenda is open, the line leaves the card, which then starts with the current speaker, and the agenda's heading is the switch that closes it, with its button where the line's was. Before the meeting starts, the card's line saying so is the switch, and stays on the card while the agenda is open. `a` does the same as either (see **Keyboard Shortcuts**). Keyboard focus on the button follows it from one place to the other.
 - **States** — It has 2 states: open whenever the window has room, and closed. Every load of the page starts in the first, whatever the window's width, and nothing is remembered between loads. In a narrower window, the agenda goes and the card's line is plain text. Neither changes the state, so an agenda that wasn't closed comes back as the window is widened, and one that was stays closed. Switching tabs doesn't change it either.
 - **What it lists** — It starts at the current session (see **Agenda → Sessions**) and runs to the end of the agenda. That session's finished items are included, dimmed, but earlier sessions are not; **Full agenda**, in the heading, opens the Agenda tab, which has them. While the current item comes before any session, as in an agenda without sessions, it starts at the top of the agenda. Before the meeting starts, it is the whole agenda, under "Waiting for the meeting to start…".
 - **Rows** — Each item is its number, its name, and its duration or estimate. The current item is labelled **Now** and highlighted, and adds what the card's line would show: its presenters, the bar measuring its time, and its expected end. The current user's own items are marked as theirs, sessions have the same header and capacity bar as on the Agenda tab, and durations past a session's capacity are marked as a warning. Nothing in it can be edited.
@@ -586,7 +586,7 @@ In a window at least 72rem wide (1152px at the default text size), an abbreviate
 
 ### Current Speaker
 
-The currently speaking person is the most prominent thing on the Queue tab. The card shows their avatar, name, and organisation; a "Presenter" label on every turn taken by one of the current agenda item's presenters; a label naming the turn's queue entry type, except for a new topic, which goes unlabelled, as does the opening turn an item's first presenter is given when it starts; a large count-up timer of how long they have been speaking (see **Timers**); and the topic or question they queued with. While nobody holds the floor, the card reads "Nobody speaking yet… enter the queue to get started", unless the agenda has no item to start on yet. Only 1 person speaks at a time.
+The currently speaking person is the most prominent thing on the Queue tab. The card shows their avatar, name, and organisation; a "Presenter" label on every turn taken by one of the current agenda item's presenters; a label naming the turn's queue entry type, except for a new topic, which goes unlabelled, as does the opening turn an item's first presenter is given when it starts; a large count-up timer of how long they have been speaking (see **Timers**); and the topic or question they queued with. While an agenda item is current but nobody holds the floor, the card reads "Nobody speaking yet… enter the queue to get started". Only 1 person speaks at a time.
 
 ### Current Topic
 
@@ -594,7 +594,7 @@ When a speaker introduces a new topic, that topic becomes the "current topic". W
 
 ### Up Next
 
-The card ends with who is up next: the type and author of the entry at the head of the queue, or "Nobody in the queue". Before the agenda has an item to start on, the line appears only while someone is queued. Everyone sees it, chairs included, and it remains visible in presentation mode, where the chair dock's own preview of the next speaker is hidden.
+The card ends with who is up next: the type and author of the entry at the head of the queue, or "Nobody in the queue". While no agenda item is current, the line appears only while someone is queued. Everyone sees it, chairs included, and it remains visible in presentation mode, where the chair dock's own preview of the next speaker is hidden.
 
 ### Timers
 
@@ -722,6 +722,8 @@ The sections are grouped under a heading naming the day they started on (e.g. "T
 
 The **Export** button downloads a Markdown file (named `{meeting-id}-{epoch-seconds}.md`) containing the full meeting log in chronological order (oldest events first). Agenda items are rendered as headings, speaker topics as nested lists with entry types in bold (an EOM speaker's topic ending with "(EOM)", and any +1s listed after the speaker's name), and poll results as lists. All timestamps are UTC. The file ends with a **Participants** summary table listing every user who has joined the meeting via a socket connection, sorted by total speaking time (descending); attendees who joined but never spoke are included with a duration of `0s`. The button is hidden when the log is empty and in presentation mode.
 
+Once the meeting has concluded, the Queue tab offers the same export (see **Meetings → Meeting Flow**). Its button is disabled until the log has loaded.
+
 ## Admin Tools
 
 Admins have an **Admin** tab on the home page (see **Home Page**), hidden from everyone else. It holds the active-meetings list, the diagnostics panel, and the Premium Users section described below, all of which refresh every 10 seconds.
@@ -827,10 +829,10 @@ Pressing `f` again (or exiting fullscreen via the browser) returns to normal mod
 
 The Queue tab is laid out for a room to read from a distance. It is sized to the screen, as a slide is, so that it fills a projector at any resolution, with what is happening now, the queue's entries, and any running poll in type large enough to read from the back of the room.
 
-- **What is happening now** is the card at the top of the Queue tab (see **Queue → Current Agenda Item**), as it is there but larger. The agenda is never open beside it.
+- **What is happening now** is the card at the top of the Queue tab (see **Queue → Current Agenda Item**), as it is there but larger. The agenda is never open beside it. Once the meeting has concluded, the card says only that.
 - **The head of the queue** is shown below: up to its first 5 entries, each drawn as on the Queue tab (its position number, then its topic over its author and any +1s), but with nothing to act on: no drag handle, actions button, or 👍 button. They sit under the same group headers as on the Queue tab, each counting all the entries of its group, including any not shown.
 - An entry is shown whole or not at all: those that would be cut off at the bottom of the screen are left out. How many fit depends on how much room what is happening now takes, and on the shape of the screen: the layout is scaled to fill its width, so a 4:3 screen leaves more room below than a 16:9 one.
-- A line along the bottom says how many entries aren't shown ("+ 2 more"), with the connection status at its other end. While the queue is empty, it says so in place of the entries.
+- A line along the bottom says how many entries aren't shown ("+ 2 more"), with the connection status at its other end. While the queue is empty, the tab says so in place of the entries, or, while no agenda item is current, leaves that to the card.
 - **The running poll** opens over the tab as it does elsewhere (see **Polls**), but drawn as large as the rest of the tab, so the room can read its question, options, and counts. It keeps its controls, so a chair presenting from their own device can still stop it, and anyone can hide it and bring it back from its bar, which is drawn as large.
 
 ## Dark Mode

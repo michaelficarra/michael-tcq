@@ -6,21 +6,9 @@ import { formatClockTime, formatDayHeading, formatFullTimestamp, formatLocalDate
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
 
-// LogPanel reads the meeting log via the useMeetingLog hook (which
-// itself calls fetch + listens for log:dirty). For unit tests we
-// short-circuit the hook with a deterministic, in-memory entries
-// array so each test can assert against a known log slice without
-// spinning up a server or a fetch mock.
-vi.mock('../hooks/useMeetingLog.js', () => ({
-  useMeetingLog: vi.fn(() => ({ entries: [], loading: false })),
-}));
-import { useMeetingLog } from '../hooks/useMeetingLog.js';
-
 // Capture the Markdown export instead of downloading it.
 vi.mock('../lib/download.js', () => ({ downloadFile: vi.fn() }));
 import { downloadFile } from '../lib/download.js';
-
-const mockUseMeetingLog = vi.mocked(useMeetingLog);
 
 const alice: User = {
   provider: 'github',
@@ -67,10 +55,9 @@ type LogFixture = DistributiveOmit<LogEntry, 'id'>;
 
 function renderLog(meeting: MeetingState, log: LogFixture[] = []) {
   const entries = log.map((entry, i) => ({ ...entry, id: `e${i}` }) as LogEntry);
-  mockUseMeetingLog.mockReturnValue({ entries, loading: false });
   return render(
     <TestMeetingProvider meeting={meeting}>
-      <LogPanel />
+      <LogPanel log={entries} />
     </TestMeetingProvider>,
   );
 }

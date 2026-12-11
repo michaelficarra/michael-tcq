@@ -1038,8 +1038,14 @@ test.describe('Point of Order only when no agenda item is current', () => {
     await switchUser(page, 'bob');
     await goToQueueTab(page);
 
+    // The card says where the meeting stands in place of an empty queue,
+    // which appears once there is something in it.
+    const queue = page.getByRole('region', { name: 'Speaker Queue' });
+    await expect(page.getByRole('region', { name: 'This meeting hasn’t started' })).toBeVisible();
+    await expect(queue).toHaveCount(0);
     await addQueueEntry(page, 'Point of Order', 'Nobody can hear the chair');
-    await expect(page.getByText('Nobody can hear the chair')).toBeVisible();
+    await expect(queue.getByText('Nobody can hear the chair')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Up Next' })).toContainText('Point of Order');
   });
 
   test('Restore Queue is unavailable to chairs until an agenda item is current', async ({ page }) => {
@@ -1067,7 +1073,7 @@ test.describe('Point of Order only when no agenda item is current', () => {
 
     // …then advance past the final item to conclude the meeting.
     await advanceAgenda(page);
-    await expect(page.getByText('Meeting concluded')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
 
     await expect(page.getByRole('button', { name: 'New Topic' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Point of Order' })).toBeEnabled();

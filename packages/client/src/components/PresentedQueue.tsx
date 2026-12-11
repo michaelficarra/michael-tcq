@@ -10,6 +10,9 @@
  * the connection status, which the hidden nav would otherwise carry, at its
  * other end.
  *
+ * While no agenda item is current, the now card says where the meeting
+ * stands, so an empty queue goes unmentioned, as it does on the Queue tab.
+ *
  * An entry is shown whole or not at all. The now card above takes as much
  * height as its content needs (a topic line, a topic over 2 lines), as do
  * the entries (a topic that wraps), so on a crowded screen not every shown
@@ -19,7 +22,7 @@
 
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { QueueEntry, User, UserKey } from '@tcq/shared';
-import { userKey } from '@tcq/shared';
+import { meetingNotRunningReason, userKey } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { groupRuns } from '../lib/queueLayout.js';
 import { ConnectionStatus } from './ConnectionStatus.js';
@@ -48,6 +51,17 @@ export function PresentedQueue({ entries }: PresentedQueueProps) {
   // group; only those that start among the shown entries are drawn.
   const runs = groupRuns(entries.map((entry) => entry.type)).filter((run) => run.start < shown.length);
   const notShown = entries.length - fitting;
+
+  const bottomLine = (
+    <div className="flex shrink-0 items-center justify-between gap-4 pt-1 text-stone-600 dark:text-stone-300">
+      <span>{notShown > 0 && `+ ${notShown} more`}</span>
+      <ConnectionStatus connected={connected} activeConnections={activeConnections} />
+    </div>
+  );
+
+  if (entries.length === 0 && meeting && meetingNotRunningReason(meeting.current)) {
+    return <div className="flex min-h-0 flex-1 flex-col justify-end">{bottomLine}</div>;
+  }
 
   return (
     <section aria-labelledby="queue-heading" className="flex min-h-0 flex-1 flex-col">
@@ -84,10 +98,7 @@ export function PresentedQueue({ entries }: PresentedQueueProps) {
           ])}
         </ol>
       )}
-      <div className="flex shrink-0 items-center justify-between gap-4 pt-1 text-stone-600 dark:text-stone-300">
-        <span>{notShown > 0 && `+ ${notShown} more`}</span>
-        <ConnectionStatus connected={connected} activeConnections={activeConnections} />
-      </div>
+      {bottomLine}
     </section>
   );
 }

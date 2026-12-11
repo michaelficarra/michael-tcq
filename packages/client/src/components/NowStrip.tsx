@@ -6,7 +6,8 @@
  * finds the card out of view above it.
  *
  * - **Line 1**: the speaker's avatar, name, and organisation, what they
- *   queued to say, and the speaker's timer.
+ *   queued to say, and the speaker's timer. While nobody holds the floor, it
+ *   says so, or where the meeting stands if no agenda item is current.
  * - **Line 2**: the current item's number and name, and the time it has used
  *   against its estimate (`AgendaProgress`).
  *
@@ -22,6 +23,7 @@ import type { AgendaItem } from '@tcq/shared';
 import { isAgendaItem } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
+import { IDLE_STATUS_HEADINGS, idleStatus } from '../lib/idleStatus.js';
 import { speakerTimerStart } from '../lib/speakerTimer.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { CountUpTimer } from './CountUpTimer.js';
@@ -42,6 +44,7 @@ export function NowStrip() {
   const speaker = current.speaker;
   const speakerUser = speaker && users[speaker.userId];
   const speakerStartTime = speakerTimerStart(current);
+  const status = idleStatus(meeting);
 
   return (
     <div
@@ -71,7 +74,9 @@ export function NowStrip() {
             )}
           </>
         ) : (
-          <span className="text-stone-500 dark:text-stone-400">Nobody speaking</span>
+          <span className="text-stone-500 dark:text-stone-400">
+            {status ? IDLE_STATUS_HEADINGS[status] : 'Nobody speaking'}
+          </span>
         )}
       </div>
       {agendaItem && (

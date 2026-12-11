@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 
-import type { CurrentSpeaker, MeetingState, QueueEntry, User } from '@tcq/shared';
+import type { CurrentSpeaker, LogEntry, MeetingState, QueueEntry, User } from '@tcq/shared';
 import { NowCard } from './NowCard.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
+
+// Capture the Markdown export instead of downloading it.
+vi.mock('../lib/download.js', () => ({ downloadFile: vi.fn() }));
+import { downloadFile } from '../lib/download.js';
 
 const alice: User = {
   provider: 'github',
@@ -60,11 +64,16 @@ function runningMeeting(overrides: Partial<MeetingState> = {}): MeetingState {
   });
 }
 
-function renderCard(meeting: MeetingState, user: User | null = null, agendaBeside: AgendaBesideState | null = null) {
+function renderCard(
+  meeting: MeetingState,
+  user: User | null = null,
+  agendaBeside: AgendaBesideState | null = null,
+  log: LogEntry[] = [],
+) {
   return render(
     <TestMeetingProvider meeting={meeting} user={user}>
       <PreferencesProvider>
-        <NowCard agendaBeside={agendaBeside} />
+        <NowCard agendaBeside={agendaBeside} log={log} />
       </PreferencesProvider>
     </TestMeetingProvider>,
   );
@@ -220,7 +229,22 @@ describe('NowCard', () => {
     expect(region('Speaking')).toBeInTheDocument();
   });
 
-  // -- Before there is an agenda to start --
+  it('invites people into the queue while nobody holds the floor', () => {
+    renderCard(runningMeeting(), bob);
+    expect(within(region('Speaking')).getByText(/nobody speaking yet/i)).toBeInTheDocument();
+  });
+
+  // -- While no agenda item is current --
+
+  /** A Point of Order, the only entry the queue takes while no agenda item is current. */
+  const pointOfOrder: QueueEntry = { id: 'p-1', type: 'point-of-order', topic: 'Quorum?', userId: 'github:carol' };
+
+  /** Expect the card to say nothing of a queue that nobody is in. */
+  function expectNothingOfTheQueue() {
+    expect(screen.queryByRole('region', { name: 'Speaking' })).toBeNull();
+    expect(screen.queryByText(/nobody speaking yet/i)).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Up Next' })).toBeNull();
+  }
 
   describe('before the meeting has an agenda item', () => {
     /** A meeting not yet started, with nothing to start it on. */
@@ -229,10 +253,9 @@ describe('NowCard', () => {
 
     it('says there is no agenda yet, and nothing about speaking or entering the queue', () => {
       renderCard(newMeeting(), bob);
-      expect(within(region('Agenda Item')).getByText('No agenda yet')).toBeInTheDocument();
-      expect(screen.queryByText(/waiting for the meeting to start/i)).toBeNull();
-      expect(screen.queryByText(/nobody speaking yet/i)).toBeNull();
-      expect(screen.queryByRole('region', { name: 'Speaking' })).toBeNull();
+      expect(region('No agenda yet')).toBeInTheDocument();
+      expect(screen.queryByText('First up')).toBeNull();
+      expectNothingOfTheQueue();
     });
 
     it('tells a chair what to do, with a link to the Agenda tab', () => {
@@ -250,38 +273,156 @@ describe('NowCard', () => {
 
     it('counts an agenda of only sessions as none, as there is still no item to start on', () => {
       renderCard(newMeeting({ agenda: [{ kind: 'session', id: 's-1', name: 'Morning', capacity: 120 }] }), alice);
-      expect(within(region('Agenda Item')).getByText('No agenda yet')).toBeInTheDocument();
+      expect(region('No agenda yet')).toBeInTheDocument();
     });
 
-    it('leaves out Up Next while nobody is queued, but names a queued Point of Order', () => {
-      const { unmount } = renderCard(newMeeting(), bob);
-      expect(screen.queryByRole('region', { name: 'Up Next' })).toBeNull();
-      unmount();
-
-      const poo: QueueEntry = { id: 'p-1', type: 'point-of-order', topic: 'Quorum?', userId: 'github:carol' };
-      renderCard(newMeeting({ queue: { entries: { 'p-1': poo }, orderedIds: ['p-1'], closed: false } }), bob);
+    it('names a queued Point of Order', () => {
+      renderCard(newMeeting({ queue: { entries: { 'p-1': pointOfOrder }, orderedIds: ['p-1'], closed: false } }), bob);
       expect(within(region('Up Next')).getByText('Carol')).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Speaking' })).toBeNull();
     });
 
     it('still shows whoever holds the floor', () => {
-      const poo: QueueEntry = { id: 'p-1', type: 'point-of-order', topic: 'Quorum?', userId: 'github:carol' };
-      renderCard(newMeeting({ current: { topicSpeakers: [], speaker: speakerOf(poo) } }), bob);
+      renderCard(newMeeting({ current: { topicSpeakers: [], speaker: speakerOf(pointOfOrder) } }), bob);
       expect(within(region('Speaking')).getByText('Quorum?')).toBeInTheDocument();
       expect(screen.getByText('The chairs are preparing the agenda.')).toBeInTheDocument();
     });
+  });
 
-    it('waits for the start once there is an item, and says so once concluded', () => {
-      const agenda: MeetingState['agenda'] = [{ kind: 'item', id: 'item-1', name: 'Opening', presenterIds: [] }];
-      const { unmount } = renderCard(newMeeting({ agenda }), alice);
-      expect(within(region('Agenda Item')).getByText(/waiting for the meeting to start/i)).toBeInTheDocument();
-      expect(screen.queryByText('No agenda yet')).toBeNull();
-      expect(screen.queryByRole('link', { name: 'Go to Agenda' })).toBeNull();
+  describe('before the meeting starts, once it has an agenda item', () => {
+    const readyMeeting = (overrides: Partial<MeetingState> = {}) =>
+      makeMeeting({
+        users: USERS,
+        chairIds: ['github:alice'],
+        agenda: [
+          { kind: 'session', id: 's-1', name: 'Morning', capacity: 120 },
+          { kind: 'item', id: 'item-1', name: 'Opening', presenterIds: ['github:carol'], durationMs: 5 * 60_000 },
+          { kind: 'item', id: 'item-2', name: 'Iterator helpers', presenterIds: ['github:bob'] },
+        ],
+        ...overrides,
+      });
+
+    it('says so, and who will start it, in place of an empty queue', () => {
+      renderCard(readyMeeting(), bob);
+      expect(within(region('This meeting hasn’t started')).getByText('A chair will start it.')).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Agenda Item' })).toBeNull();
+      expectNothingOfTheQueue();
+    });
+
+    it('tells a chair that starting it is up to them', () => {
+      renderCard(readyMeeting(), alice);
+      const status = region('This meeting hasn’t started');
+      expect(within(status).getByText('Start it when you’re ready.')).toBeInTheDocument();
+      expect(within(status).queryByText('A chair will start it.')).toBeNull();
+    });
+
+    it('names the first item, with its presenters and estimate, passing over sessions', () => {
+      renderCard(readyMeeting(), bob);
+      const status = within(region('This meeting hasn’t started'));
+      expect(status.getByRole('heading', { name: 'First up' })).toBeInTheDocument();
+      expect(status.getByText('Opening')).toBeInTheDocument();
+      expect(status.getByText('1')).toBeInTheDocument();
+      expect(status.getByText('Carol')).toBeInTheDocument();
+      expect(status.getByLabelText('Estimate: 5m')).toBeInTheDocument();
+      expect(status.queryByText('Morning')).toBeNull();
+      expect(status.queryByText('Iterator helpers')).toBeNull();
+    });
+
+    it('leaves out the estimate of a first item without one', () => {
+      renderCard(readyMeeting({ agenda: [{ kind: 'item', id: 'i', name: 'Opening', presenterIds: [] }] }), bob);
+      expect(screen.getByText('Opening')).toBeInTheDocument();
+      expect(screen.queryByLabelText(/^Estimate/)).toBeNull();
+    });
+
+    it('opens the agenda beside the queue, while it is closed', () => {
+      const toggle = vi.fn();
+      const { unmount } = renderCard(readyMeeting(), bob, beside(false, toggle));
+      fireEvent.click(within(region('This meeting hasn’t started')).getByRole('button', { name: 'Show the agenda' }));
+      expect(toggle).toHaveBeenCalledTimes(1);
       unmount();
 
-      // A concluded meeting whose items were all deleted afterwards has
-      // been started, so it isn't waiting for an agenda.
-      renderCard(newMeeting({ current: { topicSpeakers: [], startedAt: TEST_TIME } }), alice);
-      expect(within(region('Agenda Item')).getByText(/meeting concluded/i)).toBeInTheDocument();
+      // Open, the agenda has a switch of its own, but the card still says where things stand.
+      renderCard(readyMeeting(), bob, beside(true));
+      expect(region('This meeting hasn’t started')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Show the agenda' })).toBeNull();
+    });
+
+    it('still shows a Point of Order, on the floor and up next', () => {
+      const another: QueueEntry = { ...pointOfOrder, id: 'p-2', topic: 'No audio', userId: 'github:bob' };
+      renderCard(
+        readyMeeting({
+          current: { topicSpeakers: [], speaker: speakerOf(pointOfOrder) },
+          queue: { entries: { 'p-2': another }, orderedIds: ['p-2'], closed: false },
+        }),
+        bob,
+      );
+      expect(region('This meeting hasn’t started')).toBeInTheDocument();
+      expect(within(region('Speaking')).getByText('Quorum?')).toBeInTheDocument();
+      expect(within(region('Up Next')).getByText('Bob')).toBeInTheDocument();
+    });
+  });
+
+  describe('once the meeting has concluded', () => {
+    const concludedMeeting = (overrides: Partial<MeetingState> = {}) =>
+      makeMeeting({
+        id: 'sparkly-baboons',
+        users: USERS,
+        chairIds: ['github:alice'],
+        agenda: [{ kind: 'item', id: 'item-1', name: 'Opening', presenterIds: [] }],
+        current: { topicSpeakers: [], startedAt: TEST_TIME },
+        ...overrides,
+      });
+
+    const LOG: LogEntry[] = [
+      { id: 'e-1', type: 'meeting-started', timestamp: TEST_TIME, chairId: 'github:alice' },
+      {
+        id: 'e-2',
+        type: 'agenda-item-started',
+        timestamp: TEST_TIME,
+        chairId: 'github:alice',
+        itemName: 'Opening',
+        itemPresenterIds: [],
+      },
+    ];
+
+    it('says so, in place of an empty queue, with a link to the Log tab', () => {
+      renderCard(concludedMeeting(), bob, null, LOG);
+      const status = within(region('This meeting has concluded'));
+      expect(status.getByRole('link', { name: 'Read the Log' })).toHaveAttribute('href', '#log');
+      expect(screen.queryByText('First up')).toBeNull();
+      expectNothingOfTheQueue();
+    });
+
+    it('tells only chairs how to continue, as only they can add an item', () => {
+      const { unmount } = renderCard(concludedMeeting(), bob, null, LOG);
+      expect(screen.queryByText(/to continue/)).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Add an item' })).toBeNull();
+      unmount();
+
+      renderCard(concludedMeeting(), alice, null, LOG);
+      const add = screen.getByRole('link', { name: 'Add an item' });
+      expect(add).toHaveAttribute('href', '#agenda');
+      expect(add.parentElement).toHaveTextContent('Add an item to continue.');
+    });
+
+    it('exports the log', () => {
+      renderCard(concludedMeeting(), bob, null, LOG);
+      fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+      expect(downloadFile).toHaveBeenCalledWith(
+        expect.stringContaining('## Opening'),
+        expect.stringMatching(/^sparkly-baboons-\d+\.md$/),
+        'text/markdown',
+      );
+    });
+
+    it('can’t export the log until it has loaded', () => {
+      renderCard(concludedMeeting(), bob);
+      expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled();
+    });
+
+    it('has concluded even if its items have all been deleted since', () => {
+      renderCard(concludedMeeting({ agenda: [] }), alice);
+      expect(region('This meeting has concluded')).toBeInTheDocument();
       expect(screen.queryByText('No agenda yet')).toBeNull();
     });
   });

@@ -43,9 +43,9 @@ function meetingWith(entries: QueueEntry[]): MeetingState {
   });
 }
 
-function renderQueue(entries: QueueEntry[], { connected = true } = {}) {
+function renderQueue(entries: QueueEntry[], { connected = true, current = RUNNING_CURRENT } = {}) {
   return render(
-    <TestMeetingProvider meeting={meetingWith(entries)} connected={connected}>
+    <TestMeetingProvider meeting={{ ...meetingWith(entries), current }} connected={connected}>
       <PresentedQueue entries={entries} />
     </TestMeetingProvider>,
   );
@@ -171,6 +171,18 @@ describe('PresentedQueue', () => {
     renderQueue([]);
     expect(screen.getByText('The queue is empty.')).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Queued speakers' })).toBeNull();
+  });
+
+  it('leaves an empty queue unsaid while no agenda item is current, but keeps the connection status', () => {
+    const { unmount } = renderQueue([], { current: { topicSpeakers: [] } });
+    expect(screen.queryByText('The queue is empty.')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Speaker Queue' })).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('Live');
+    unmount();
+
+    // A Point of Order can still be raised then.
+    renderQueue(entriesOf('point-of-order'), { current: { topicSpeakers: [] } });
+    expect(within(list()).getByText('Topic 1')).toBeInTheDocument();
   });
 
   it('carries the connection status, as the nav that otherwise does is hidden', () => {

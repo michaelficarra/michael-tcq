@@ -595,7 +595,7 @@ test.describe('Live now and Recent meetings', () => {
     await addAgendaItem(page, 'Closing remarks');
     await startMeeting(page);
     await advanceAgenda(page);
-    await expect(page.getByText(/Meeting concluded/)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
     const second = await openSecondContext(browser, id);
     try {
       await expect(second.page.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();

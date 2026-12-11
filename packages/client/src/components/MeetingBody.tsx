@@ -7,7 +7,7 @@
  * dock — is on every tab, so a participant can queue and a chair can run the
  * meeting from the Agenda, Log, or Help tab too. What its controls open
  * therefore can't live in the Queue tab, whose panel renders nothing while
- * hidden. This component holds what the panel and the footer share:
+ * hidden. This component holds what the panels and the footer share:
  *
  * - The poll setup form, which the entry buttons' Request Poll and the dock's
  *   Create Poll both open. It starts a poll for a chair and requests one for
@@ -19,6 +19,9 @@
  *   cooldown locks the Queue tab while its Poll Requests section shifts the
  *   layout, and the footer with it while that tab is open (on another tab,
  *   nothing shifts).
+ * - The meeting's log, which the Log tab shows and the Queue tab's now card
+ *   exports once the meeting has concluded. It is fetched here so that it is
+ *   fetched once.
  * - Restore Queue: the dock's menu item opens the Queue tab, then its
  *   restore panel (see `QueuePanelHandle`).
  */
@@ -28,6 +31,7 @@ import { flushSync } from 'react-dom';
 import { queueBlockReason, type QueueEntryType } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
+import { useMeetingLog } from '../hooks/useMeetingLog.js';
 import { useNativeDialog } from '../hooks/useNativeDialog.js';
 import { usePollRequestGuard } from '../hooks/usePollRequestGuard.js';
 import type { Tab } from '../lib/meetingTabs.js';
@@ -72,6 +76,9 @@ export function MeetingBody({
   const isChair = useIsChair();
   const pollRequestGuard = usePollRequestGuard();
   const queuePanelRef = useRef<QueuePanelHandle>(null);
+  // The log is fetched separately from the realtime state to keep broadcasts
+  // small, and refetched whenever the server says it has grown.
+  const { entries: log } = useMeetingLog(meeting?.id);
 
   // Whether the poll setup form is open. Chairs use it to start a poll;
   // everyone else uses the same form to *request* one, so the dialog's label
@@ -128,11 +135,12 @@ export function MeetingBody({
           hidden={activeTab !== 'queue'}
           presenting={presenting}
           agendaBeside={agendaBeside}
+          log={log}
           autoEditEntryId={autoEditEntryId}
           onAutoEditConsumed={onAutoEditConsumed}
           pollRequestGuard={pollRequestGuard}
         />
-        <LogPanel hidden={activeTab !== 'log'} />
+        <LogPanel hidden={activeTab !== 'log'} log={log} />
         <HelpPanel hidden={activeTab !== 'help'} showChairHelp={isChair} />
       </main>
 

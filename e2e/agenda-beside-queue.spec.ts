@@ -278,14 +278,18 @@ test.describe('The agenda beside the queue', () => {
     await expect(panel(page)).toContainText('Waiting for the meeting to start…');
     await expect(rows(page)).toHaveCount(5);
 
+    // The card has the switch while the panel is closed.
+    const card = page.getByRole('region', { name: 'This meeting hasn’t started' });
+    await expect(card).toBeVisible();
     await hide(page).click();
-    await expect(page.getByText('Waiting for the meeting to start…')).toBeVisible();
-    await show(page).click();
+    await expect(panel(page)).toBeHidden();
+    await card.getByRole('button', { name: 'Show the agenda' }).click();
+    await expect(panel(page)).toBeVisible();
 
     await startMeeting(page);
     await advanceTo(page, 1, 4);
     await advanceAgenda(page);
-    await expect(page.getByText(/Meeting concluded/)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
     await expect(panel(page)).toBeHidden();
     await expect(show(page)).toBeHidden();
   });

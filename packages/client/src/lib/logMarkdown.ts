@@ -1,0 +1,177 @@
+/**
+ * The Markdown export of a meeting's log, which the Log tab offers throughout
+ * the meeting and the now card once it has concluded.
+ */
+
+import type { LogEntry, MeetingState, TopicSpeaker, User } from '@tcq/shared';
+import { QUEUE_ENTRY_LABELS, withEomMarker } from '@tcq/shared';
+import { downloadFile } from './download.js';
+import { formatDuration } from './timeFormat.js';
+
+/** Download the meeting's log as a Markdown file, named for the meeting and the current time. */
+export function exportLog(meeting: MeetingState, log: readonly LogEntry[]) {
+  downloadFile(serialiseLog(meeting, log), `${meeting.id}-${Math.floor(Date.now() / 1000)}.md`, 'text/markdown');
+}
+
+function userName(users: Record<string, User>, id: string): string {
+  const u = users[id];
+  // GitHub users read naturally as `@handle`; handle-less providers (Google/
+  // Microsoft/ORCID) have no handle, so fall back to their display name rather
+  // than the opaque `provider:accountId` key. The key shows only when the user
+  // isn't in the meeting map at all.
+  if (u?.handle) return `@${u.handle}`;
+  return u?.name ?? id;
+}
+
+function formatTimestamp(iso: string): string {
+  const d = new Date(iso);
+  return d
+    .toISOString()
+    .replace('T', ' ')
+    .replace(/\.\d{3}Z$/, ' UTC');
+}
+
+/** A speaker's +1s for the Markdown export, as " (+1: @alice, Bob Brown)", or empty when there are none. */
+function supportersSuffix(speaker: TopicSpeaker, users: Record<string, User>): string {
+  if (!speaker.supporters || speaker.supporters.length === 0) return '';
+  return ` (+1: ${speaker.supporters.map((key) => userName(users, key)).join(', ')})`;
+}
+
+function serialiseSpeakers(speakers: TopicSpeaker[], users: Record<string, User>): string {
+  const lines: string[] = [];
+  const first = speakers[0];
+  const durationStr = first.duration !== undefined ? ` (${formatDuration(first.duration, 'short')})` : ' (ongoing)';
+  lines.push(
+    `- **${QUEUE_ENTRY_LABELS[first.type]}:** ${withEomMarker(first.topic, first.eom)}${durationStr} — ${userName(users, first.userId)}${supportersSuffix(first, users)}`,
+  );
+  for (const s of speakers.slice(1)) {
+    const dur = s.duration !== undefined ? ` (${formatDuration(s.duration, 'short')})` : ' (ongoing)';
+    lines.push(
+      `  - **${QUEUE_ENTRY_LABELS[s.type]}:** ${withEomMarker(s.topic, s.eom)}${dur} — ${userName(users, s.userId)}${supportersSuffix(s, users)}`,
+    );
+  }
+  return lines.join('\n');
+}
+
+/** The whole of the meeting's log as a Markdown document, oldest first. */
+function serialiseLog(meeting: MeetingState, log: readonly LogEntry[]): string {
+  const lines: string[] = ['# Meeting Log', ''];
+  const users = meeting.users;
+
+  for (const entry of log) {
+    switch (entry.type) {
+      case 'meeting-started':
+        lines.push(`Meeting started — ${userName(users, entry.chairId)} (${formatTimestamp(entry.timestamp)})`);
+        lines.push('');
+        break;
+
+      case 'agenda-item-started': {
+        lines.push(`## ${entry.itemName}`);
+        lines.push('');
+        // Items can have no presenters; in that case omit the presenter
+        // segment entirely rather than emit an empty `Presenters: `.
+        const segments: string[] = [];
+        if (entry.itemPresenterIds.length > 0) {
+          const presenters = entry.itemPresenterIds.map((id) => userName(users, id)).join(', ');
+          const label = entry.itemPresenterIds.length === 1 ? 'Presenter' : 'Presenters';
+          segments.push(`${label}: ${presenters}`);
+        }
+        segments.push(`Started: ${formatTimestamp(entry.timestamp)}`);
+        segments.push(`Chair: ${userName(users, entry.chairId)}`);
+        lines.push(segments.join(' | '));
+        lines.push('');
+        break;
+      }
+
+      case 'agenda-item-finished': {
+        const parts = entry.participantIds.map((id) => userName(users, id)).join(', ');
+        lines.push(
+          `**Finished** (${formatDuration(entry.duration, 'short')}, ${entry.participantIds.length} participant${entry.participantIds.length !== 1 ? 's' : ''}) — ${userName(users, entry.chairId)}`,
+        );
+        if (entry.participantIds.length > 0) {
+          lines.push(`Participants: ${parts}`);
+        }
+        if (entry.conclusion) {
+          lines.push('');
+          lines.push(`**Conclusion:** ${entry.conclusion}`);
+        }
+        if (entry.remainingQueue) {
+          lines.push('');
+          lines.push('<details><summary>Remaining queue</summary>');
+          lines.push('');
+          lines.push('```');
+          lines.push(entry.remainingQueue);
+          lines.push('```');
+          lines.push('');
+          lines.push('</details>');
+        }
+        lines.push('');
+        break;
+      }
+
+      case 'topic-discussed':
+        lines.push(serialiseSpeakers(entry.speakers, users));
+        lines.push('');
+        break;
+
+      case 'poll-ran': {
+        const topic = entry.topic ? `**Poll:** ${entry.topic}` : '**Poll**';
+        const chair =
+          entry.startChairId === entry.endChairId
+            ? userName(users, entry.startChairId)
+            : `${userName(users, entry.startChairId)} / ${userName(users, entry.endChairId)}`;
+        const requester = entry.requesterId ? `, requested by ${userName(users, entry.requesterId)}` : '';
+        lines.push(
+          `${topic} (${formatDuration(entry.duration, 'short')}, ${entry.totalVoters} voter${entry.totalVoters !== 1 ? 's' : ''}) — ${chair}${requester}`,
+        );
+
+        lines.push('');
+        for (const r of entry.results) {
+          lines.push(`- ${r.emoji} ${r.label}: ${r.count}`);
+        }
+        lines.push('');
+        break;
+      }
+    }
+  }
+
+  // Current (ongoing) topic speakers
+  if (meeting.current.topicSpeakers.length > 0) {
+    lines.push(serialiseSpeakers(meeting.current.topicSpeakers, users));
+    lines.push('');
+  }
+
+  // Participant summary sorted by total speaking time. Seed with every
+  // user who has connected via socket (tracked on `participantIds`) so
+  // attendees who never spoke still appear in the table with 0s.
+  const speakerTotals = new Map<string, number>();
+  for (const id of meeting.participantIds) {
+    speakerTotals.set(id, 0);
+  }
+  for (const entry of log) {
+    if (entry.type === 'topic-discussed') {
+      for (const s of entry.speakers) {
+        speakerTotals.set(s.userId, (speakerTotals.get(s.userId) ?? 0) + (s.duration ?? 0));
+      }
+    }
+  }
+  for (const s of meeting.current.topicSpeakers) {
+    speakerTotals.set(s.userId, (speakerTotals.get(s.userId) ?? 0) + (s.duration ?? 0));
+  }
+
+  if (speakerTotals.size > 0) {
+    const sorted = [...speakerTotals.entries()].sort((a, b) => b[1] - a[1]);
+
+    lines.push('## Participants');
+    lines.push('');
+    lines.push('| Speaker | Time |');
+    lines.push('| --- | --- |');
+    for (const [id, total] of sorted) {
+      const dur = formatDuration(total, 'short');
+      lines.push(`| ${userName(users, id)} | ${dur} |`);
+    }
+    lines.push('');
+  }
+
+  return lines.join('\n');
+}
