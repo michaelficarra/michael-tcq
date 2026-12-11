@@ -24,17 +24,27 @@ const GITHUB_CLIENT_ID = process.env.GITHUB_CLIENT_ID ?? '';
 const GITHUB_CLIENT_SECRET = process.env.GITHUB_CLIENT_SECRET ?? '';
 
 /**
+ * The characters a GitHub login can have: the underscore is only in those of a
+ * company's managed accounts. Anything else isn't worth asking GitHub about,
+ * and some of it would ask another question: as part of a URL, `..` leads to
+ * the address above.
+ */
+const LOGIN_PATTERN = /^[a-z\d_-]+$/i;
+
+/**
  * Fetch a GitHub user's profile by login using the OAuth app's client
  * credentials (for higher rate limits) or unauthenticated. Used to resolve
  * chair/presenter handles to full User objects. Returns null if the login
  * doesn't exist, and throws if GitHub can't say whether it does.
  */
 export async function fetchGitHubUser(login: string): Promise<User | null> {
+  if (!LOGIN_PATTERN.test(login)) return null;
   return fetchGitHubUserFrom(`https://api.github.com/users/${encodeURIComponent(login)}`);
 }
 
 /** Fetch a GitHub user's profile by numeric id (`GET /user/{id}`). */
 async function fetchGitHubUserById(id: string): Promise<User | null> {
+  if (!/^\d+$/.test(id)) return null;
   return fetchGitHubUserFrom(`https://api.github.com/user/${encodeURIComponent(id)}`);
 }
 

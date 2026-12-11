@@ -8,6 +8,15 @@ function stubGitHub(status: number, body: unknown) {
   return fetchMock;
 }
 
+/** Looks an account up in a way that GitHub would answer for another address altogether. */
+const IMPOSSIBLE_LOOKUPS = [
+  () => githubProvider.resolveByHandle('..'),
+  () => githubProvider.resolveByHandle('.'),
+  () => githubProvider.resolveByHandle('two words'),
+  () => githubProvider.resolveByAccountId!('..'),
+  () => githubProvider.resolveByAccountId!('octocat'),
+];
+
 describe('looking up a GitHub account', () => {
   beforeEach(() => {
     // Without an OAuth app, lookups are answered from the mock users instead.
@@ -18,6 +27,18 @@ describe('looking up a GitHub account', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+  });
+
+  it('gives nobody for what can be no account, without asking GitHub', async () => {
+    const fetchMock = stubGitHub(200, { current_user_url: 'https://api.github.com/user' });
+    for (const lookUp of IMPOSSIBLE_LOOKUPS) expect(await lookUp()).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('asks for a username with an underscore, as companies’ managed accounts have', async () => {
+    const fetchMock = stubGitHub(200, { id: 1, login: 'alice_example', name: 'Alice', company: null });
+    expect(await githubProvider.resolveByHandle('alice_example')).toMatchObject({ handle: 'alice_example' });
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   const lookups = [
