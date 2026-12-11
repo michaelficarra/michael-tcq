@@ -2467,19 +2467,34 @@ describe('MeetingManager limits', () => {
       expect(mgr.getPersistenceHealth().dirtyCount).toBe(1);
     });
 
-    it('flushes every change, waiting for the writes already under way', async () => {
-      const releases: Array<() => void> = [];
-      class HeldStore extends InMemoryStore {
-        async save(meeting: MeetingState): Promise<void> {
-          const snapshot = structuredClone(meeting);
-          await new Promise<void>((resolve) => releases.push(resolve));
-          return super.save(snapshot);
-        }
-        async appendLog(meetingId: string, entry: LogEntry): Promise<void> {
-          await new Promise<void>((resolve) => releases.push(resolve));
-          return super.appendLog(meetingId, entry);
+    /** A store that finishes each write only when told to, though it takes what to write at once. */
+    class HeldStore extends InMemoryStore {
+      /** Finishes each write under way, oldest first. */
+      readonly releases: (() => void)[] = [];
+      private held(): Promise<void> {
+        return new Promise((resolve) => this.releases.push(resolve));
+      }
+      async save(meeting: MeetingState): Promise<void> {
+        const snapshot = structuredClone(meeting);
+        await this.held();
+        return super.save(snapshot);
+      }
+      async appendLog(meetingId: string, entry: LogEntry): Promise<void> {
+        await this.held();
+        return super.appendLog(meetingId, entry);
+      }
+      /** Finish every write until `done` is, the newest of those under way first if `reversed`. */
+      async finish(done: Promise<unknown>, { reversed = false } = {}): Promise<void> {
+        let finished = false;
+        void done.finally(() => (finished = true));
+        while (!finished) {
+          (reversed ? this.releases.pop() : this.releases.shift())?.();
+          await new Promise((resolve) => setImmediate(resolve));
         }
       }
+    }
+
+    it('flushes every change, waiting for the writes already under way', async () => {
       const store = new HeldStore();
       const mgr = new MeetingManager(store);
       const meeting = mgr.create([testUser]);
@@ -2487,15 +2502,48 @@ describe('MeetingManager limits', () => {
       mgr.appendLog(meeting.id, { type: 'meeting-started', timestamp: '', chairId: userKey(testUser) });
       mgr.setPrologue(meeting.id, 'Changed mid-save');
 
-      let flushed = false;
-      const flushing = mgr.flush().then(() => (flushed = true));
-      while (!flushed) {
-        releases.shift()?.();
-        await new Promise((resolve) => setImmediate(resolve));
-      }
-      await flushing;
+      await store.finish(mgr.flush());
       expect((await store.load(meeting.id))!.prologue).toBe('Changed mid-save');
       expect(await store.loadLog(meeting.id)).toHaveLength(1);
+      expect(mgr.getPersistenceHealth().dirtyCount).toBe(0);
+    });
+
+    // Firestore can finish 2 writes in either order.
+    it('leaves the newest copy of a meeting in the store, however its writes are finished', async () => {
+      const store = new HeldStore();
+      const mgr = new MeetingManager(store);
+      const meeting = mgr.create([testUser]);
+      const saves: Promise<unknown>[] = [];
+      for (const prologue of ['First', 'Second', 'Third']) {
+        mgr.setPrologue(meeting.id, prologue);
+        saves.push(mgr.syncOne(meeting.id));
+      }
+
+      await store.finish(Promise.all(saves), { reversed: true });
+      expect((await store.load(meeting.id))!.prologue).toBe('Third');
+      expect(mgr.getPersistenceHealth().dirtyCount).toBe(0);
+    });
+
+    it('does not put a meeting back that was removed while it was being saved', async () => {
+      const store = new HeldStore();
+      const mgr = new MeetingManager(store);
+      const meeting = mgr.create([testUser]);
+      const saves = [mgr.syncOne(meeting.id), mgr.syncOne(meeting.id)];
+      await store.finish(Promise.all([...saves, mgr.remove(meeting.id)]));
+      expect(await store.load(meeting.id)).toBeNull();
+    });
+
+    it('saves a meeting again after a save that failed, if it has changed', async () => {
+      const store = new InMemoryStore();
+      vi.spyOn(store, 'save').mockRejectedValueOnce(new Error('unavailable'));
+      const mgr = new MeetingManager(store);
+      const meeting = mgr.create([testUser]);
+      const failed = mgr.syncOne(meeting.id);
+      mgr.setPrologue(meeting.id, 'Changed');
+      const next = mgr.syncOne(meeting.id);
+      await expect(failed).rejects.toThrow('unavailable');
+      await next;
+      expect((await store.load(meeting.id))!.prologue).toBe('Changed');
       expect(mgr.getPersistenceHealth().dirtyCount).toBe(0);
     });
 

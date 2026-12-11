@@ -332,6 +332,13 @@ function turnInDiscussion(speaker: CurrentSpeaker, startTime: string): TopicSpea
   ];
 }
 
+/** A meeting's write to the store that is under way. */
+interface MeetingSave {
+  underWay: Promise<void>;
+  /** The save to make after it, if one has been asked for, whose result every caller since then shares. */
+  next?: Promise<void>;
+}
+
 /** The size of a log entry, as `MAX_LOG_BYTES` measures it. */
 function logEntryBytes(entry: LogEntry): number {
   return Buffer.byteLength(JSON.stringify(entry));
@@ -369,6 +376,9 @@ export class MeetingManager {
 
   /** Tracks which meetings have unsaved changes. */
   private dirty = new Set<string>();
+
+  /** The meetings being saved now, each at most once at a time (see `syncOne`). */
+  private saves = new Map<string, MeetingSave>();
 
   /** The writes to the store that are under way (see `flush`). */
   private pendingWrites = new Set<Promise<void>>();
@@ -587,6 +597,8 @@ export class MeetingManager {
     this.logKeyRemaps.delete(id);
     this.dirty.delete(id);
     this.fullLogsReported.delete(id);
+    // A save that finished after this would put the meeting back.
+    await this.saves.get(id)?.underWay.catch(() => {});
     await this.store.remove(id);
   }
 
@@ -1841,25 +1853,15 @@ export class MeetingManager {
    * there was nothing to do, and which ones failed.
    */
   async sync(): Promise<{ saved: number; failures: { meetingId: string; error: unknown }[] }> {
-    // Clear the dirty marks before the saves start, so that a mutation
-    // landing while a save is in flight marks its meeting dirty again
-    // rather than being lost when the save completes.
-    const ids = [...this.dirty];
-    this.dirty.clear();
-
-    const saves: { meetingId: string; promise: Promise<void> }[] = [];
-    for (const meetingId of ids) {
-      const meeting = this.meetings.get(meetingId);
-      if (meeting) saves.push({ meetingId, promise: this.tracked(this.store.save(meeting)) });
-    }
+    const saves = [...this.dirty]
+      .filter((meetingId) => this.meetings.has(meetingId))
+      .map((meetingId) => ({ meetingId, promise: this.syncOne(meetingId) }));
 
     const results = await Promise.allSettled(saves.map((save) => save.promise));
     const failures: { meetingId: string; error: unknown }[] = [];
     results.forEach((result, i) => {
       if (result.status === 'fulfilled') return;
-      const { meetingId } = saves[i];
-      this.dirty.add(meetingId);
-      failures.push({ meetingId, error: result.reason });
+      failures.push({ meetingId: saves[i].meetingId, error: result.reason });
     });
     return { saved: saves.length - failures.length, failures };
   }
@@ -1868,17 +1870,38 @@ export class MeetingManager {
    * Persist a single meeting immediately (for high-value mutations
    * like agenda advancement or speaker changes). On failure the meeting
    * stays dirty for the next periodic sync, and the error is rethrown.
+   *
+   * If the meeting is being saved already, this saves it again afterwards, as
+   * it is by then. 2 saves at once could finish in either order, and so leave
+   * the older copy in the store.
    */
-  async syncOne(id: string): Promise<void> {
+  syncOne(id: string): Promise<void> {
+    const save = this.saves.get(id);
+    if (!save) return this.startSave(id);
+    const start = () => this.startSave(id);
+    save.next ??= this.tracked(save.underWay.then(start, start));
+    return save.next;
+  }
+
+  private async startSave(id: string): Promise<void> {
     const meeting = this.meetings.get(id);
-    if (!meeting) return;
-    // As in `sync`: clear the mark first so concurrent changes re-mark it.
+    if (!meeting) {
+      this.saves.delete(id);
+      return;
+    }
+    // Clear the dirty mark before the save starts, so that a mutation landing
+    // while it is under way marks the meeting dirty again rather than being
+    // lost when the save completes.
     this.dirty.delete(id);
+    const save: MeetingSave = { underWay: this.tracked(this.store.save(meeting)) };
+    this.saves.set(id, save);
     try {
-      await this.tracked(this.store.save(meeting));
+      await save.underWay;
     } catch (err) {
-      this.dirty.add(id);
+      if (this.meetings.has(id)) this.dirty.add(id);
       throw err;
+    } finally {
+      if (!save.next) this.saves.delete(id);
     }
   }
 
