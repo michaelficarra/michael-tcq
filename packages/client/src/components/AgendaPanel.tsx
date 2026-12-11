@@ -61,7 +61,7 @@ import { computeContainment, computePastSessions } from '../lib/containment.js';
 import { downloadFile } from '../lib/download.js';
 import { inputValidation, textField } from '../lib/inputStyles.js';
 import { itemSectionId } from '../lib/logSections.js';
-import { liftedRow } from '../lib/rowStyles.js';
+import { liftedRow, slidesAside } from '../lib/rowStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { survivingPredecessor } from '../lib/survivingPredecessor.js';
 import { displayLocale } from '../lib/timeFormat.js';
@@ -735,7 +735,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
       <li
         ref={setNodeRef}
         style={style}
-        className={`flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded ${rowBackground} ${containedClasses} ${currentMarker} ${ownBorder}`}
+        className={`flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded ${slidesAside} ${rowBackground} ${containedClasses} ${currentMarker} ${ownBorder}`}
       >
         {dragHandle}
         <span className="text-lg font-semibold text-stone-600 dark:text-stone-300 tabular-nums min-w-[1.5rem] text-right select-none">
@@ -792,7 +792,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
     <li
       ref={setNodeRef}
       style={style}
-      className={`tcq-row flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded ${
+      className={`tcq-row flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded ${slidesAside} ${
         isDragging ? `relative z-10 bg-white dark:bg-stone-800 ${liftedRow}` : rowBackground
       } ${containedClasses} ${currentMarker} ${ownBorder}`}
     >
@@ -989,7 +989,7 @@ const SortableSession = memo(function SortableSession({
     submit('session:edit', { id: session.id, ...changes }, () => setEditing(false));
   }
 
-  const baseClasses = 'border-y border-stone-300 dark:border-stone-600 px-2 py-1.5 bg-stone-100 dark:bg-stone-800';
+  const baseClasses = `border-y border-stone-300 dark:border-stone-600 px-2 py-1.5 bg-stone-100 dark:bg-stone-800 ${slidesAside}`;
 
   if (editing) {
     return (

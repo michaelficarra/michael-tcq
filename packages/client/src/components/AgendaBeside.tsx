@@ -24,6 +24,7 @@ import { isAgendaItem, isSession, userKey } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { computeContainment } from '../lib/containment.js';
+import { prefersReducedMotion } from '../lib/reducedMotion.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { AgendaProgress } from './AgendaProgress.js';
 import { AgendaSwitch } from './AgendaSwitch.js';
@@ -84,8 +85,7 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
     if (!scroller) return;
     // The button goes once the list is at its top, so it hands its focus on.
     scroller.focus({ preventScroll: true });
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    scroller.scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
+    scroller.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   }
 
   return (

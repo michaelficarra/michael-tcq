@@ -1227,6 +1227,40 @@ test.describe('Queue Reordering', () => {
     await expect(q1Row).not.toContainText('Becomes');
   });
 
+  // Counted with motion allowed too, to show that the count would notice any.
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    test(`rows and headers ${reducedMotion === 'reduce' ? 'jump' : 'slide'} out of a dragged entry's way when reduced motion is '${reducedMotion}'`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion });
+      await createStartedMeeting(page);
+      await addQueueEntry(page, 'Clarifying Question', 'Q1');
+      await addQueueEntry(page, 'Clarifying Question', 'Q2');
+      await addQueueEntry(page, 'New Topic', 'T1');
+
+      const list = page.getByRole('list', { name: 'Queued speakers' });
+      await expect(list.getByRole('listitem')).toHaveCount(3);
+      const slides = await list.evaluateHandle((element) => {
+        const count = { rows: 0, headers: 0 };
+        element.addEventListener('transitionrun', (event) => {
+          if (event.propertyName !== 'transform') return;
+          count[(event.target as Element).matches('[data-queue-group]') ? 'headers' : 'rows'] += 1;
+        });
+        return count;
+      });
+
+      const row = (topic: string) => list.getByRole('listitem').filter({ hasText: topic });
+      await dragAndDrop(page, row('Q1').getByLabel(/Drag to reorder/), row('T1'), async () => {
+        await expect(row('Q1')).toContainText('Becomes New Topic');
+      });
+      await expect(list.getByRole('listitem').last()).toContainText('New Topic: Q1');
+
+      const { rows, headers } = await slides.jsonValue();
+      expect(rows > 0).toBe(reducedMotion === 'no-preference');
+      expect(headers > 0).toBe(reducedMotion === 'no-preference');
+    });
+  }
+
   test("chair drags an entry up into another group: it takes that group's type", async ({ page }) => {
     await createStartedMeeting(page);
 

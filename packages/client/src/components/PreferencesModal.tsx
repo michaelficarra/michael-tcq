@@ -24,6 +24,8 @@ import { notificationsSupported } from '../lib/notifications.js';
 import { useSavedTopics, type SavedTopic } from '../hooks/useSavedTopics.js';
 import { useDragSensors } from '../hooks/useDragSensors.js';
 import { listAnnouncements } from '../lib/listAnnouncements.js';
+import { prefersReducedMotion } from '../lib/reducedMotion.js';
+import { slidesAside } from '../lib/rowStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { Dialog } from './Dialog.js';
 import { DragHandle } from './DragHandle.js';
@@ -82,7 +84,10 @@ export function PreferencesModal() {
   useEffect(() => {
     if (!showPreferences || focusSection == null) return;
     if (focusSection === 'saved-topics') {
-      savedTopicsSectionRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      savedTopicsSectionRef.current?.scrollIntoView({
+        block: 'start',
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      });
     }
     clearFocusSection();
   }, [showPreferences, focusSection, clearFocusSection]);
@@ -311,7 +316,7 @@ function SortableSavedTopicRow({
       ref={setNodeRef}
       style={style}
       onBlur={handleRowBlur}
-      className="flex items-center gap-1 bg-white dark:bg-stone-900 rounded px-1 py-0.5"
+      className={`flex items-center gap-1 bg-white dark:bg-stone-900 rounded px-1 py-0.5 ${slidesAside}`}
     >
       <DragHandle
         label={`Drag to reorder: ${plainDisplayText(topic.text)}`}

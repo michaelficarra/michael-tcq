@@ -120,6 +120,8 @@ import {
   type QueueLayoutProjection,
   type QueueRun,
 } from '../lib/queueLayout.js';
+import { prefersReducedMotion } from '../lib/reducedMotion.js';
+import { slidesAside } from '../lib/rowStyles.js';
 import { localiseDateTimes, plainDisplayText } from '../lib/zonedDateTime.js';
 
 /**
@@ -954,7 +956,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
     const releasedTop = row ? takeRelease(entry.id) : null;
     if (!row || releasedTop === null) return;
     const offset = releasedTop - row.getBoundingClientRect().top;
-    if (offset === 0 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (offset === 0 || prefersReducedMotion()) return;
     settleRef.current = row.animate([{ transform: `translateY(${offset}px)` }, { transform: 'none' }], {
       duration: 200,
       easing: 'ease',
@@ -1016,7 +1018,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
       ref={setRowRef}
       style={style}
       data-queue-item={entry.id}
-      className={`flow-root ${isDragging ? 'relative z-10' : ''}`}
+      className={`flow-root ${slidesAside} ${isDragging ? 'relative z-10' : ''}`}
     >
       {row}
     </li>
@@ -1217,7 +1219,7 @@ const QueueGroupHeader = memo(function QueueGroupHeader({ run, runIndex }: Queue
       aria-hidden="true"
       data-queue-group={run.type}
       data-queue-item={id}
-      className="flow-root"
+      className={`flow-root ${slidesAside}`}
       style={{
         transform: offset ? `translateY(${offset}px)` : undefined,
         opacity: offset === null ? 0 : undefined,

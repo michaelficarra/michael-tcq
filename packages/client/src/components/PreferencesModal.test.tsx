@@ -4,6 +4,7 @@ import { PreferencesModal } from './PreferencesModal.js';
 import { PreferencesProvider, usePreferences } from '../contexts/PreferencesContext.js';
 import { __resetSavedTopicsCacheForTests } from '../hooks/useSavedTopics.js';
 import { registerNotificationWorker } from '../lib/notifications.js';
+import { matchMediaQuery } from '../test/matchMediaQuery.js';
 
 // Saved topics are kept for whoever is signed in.
 vi.mock('../contexts/AuthContext.js', () => ({
@@ -37,7 +38,12 @@ function stubSystemDark() {
  *  hamburger or the `,` shortcut would open it in the real app. */
 function Opener() {
   const { openPreferences } = usePreferences();
-  return <button onClick={openPreferences}>open</button>;
+  return (
+    <>
+      <button onClick={() => openPreferences()}>open</button>
+      <button onClick={() => openPreferences('saved-topics')}>open at saved topics</button>
+    </>
+  );
 }
 
 function renderWithModal() {
@@ -76,6 +82,22 @@ describe('PreferencesModal', () => {
     renderWithModal();
     fireEvent.click(screen.getByText('open'));
     expect(screen.getByRole('heading', { name: 'Preferences' })).toHaveFocus();
+  });
+
+  it.each([
+    ['smoothly', false, 'smooth'],
+    ['at once for someone who prefers reduced motion', true, 'auto'],
+  ] as const)('scrolls to the section it was opened for %s', (_how, reduced, behavior) => {
+    const restore = matchMediaQuery('(prefers-reduced-motion: reduce)', reduced);
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+    try {
+      renderWithModal();
+      fireEvent.click(screen.getByText('open at saved topics'));
+      expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ behavior }));
+    } finally {
+      scrollIntoView.mockRestore();
+      restore();
+    }
   });
 
   it('toggling the shortcuts switch persists to localStorage', () => {
