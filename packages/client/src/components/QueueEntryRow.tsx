@@ -3,7 +3,7 @@
  * topic, with its EOM label, over its author and any +1s. It sits on the
  * list's alternating backgrounds, a Point of Order's tinted and bordered in
  * red, with the viewer's own entries marked by a teal edge and a premium
- * author's by a gradient border.
+ * author's by a glow.
  *
  * Shared by the Queue tab's sortable list, which adds the drag handle, the
  * actions menu, and the +1 toggle, and by presentation mode's list
@@ -64,13 +64,10 @@ export function QueueEntryRow({
 }: QueueEntryRowProps) {
   const author = users[entry.userId];
 
-  // A premium author's entry has an animated gradient border, drawn by a
-  // wrapper <div> around the row's <div>, which keeps the visual classes
-  // (background, borders, padding), so that the gradient on the wrapper's
-  // pseudo-elements peeks out through its padding instead of being masked by
-  // the row's own background. For this to work the row's background must be
-  // fully opaque, so the Point of Order tint is solid in dark mode for
-  // premium entries (the zebra striping is opaque anyway). The flag is
+  // A premium author's entry has an animated glow, which `.premium-border`
+  // in index.css paints over the row's background. The Point of Order tint is
+  // solid in dark mode for premium entries, so that the glow is over an opaque
+  // background there too, as it is over the striped rows. The flag is
   // server-stamped on the user record at broadcast time (omitted when
   // false), so its absence means a regular user.
   const isPremium = !!author?.isPremium;

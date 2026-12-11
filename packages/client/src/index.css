@@ -273,10 +273,10 @@ abbr {
 /*
  * The presentation stage: the Queue tab as presentation mode draws it, and
  * the running poll over it, for a room to read off a projector (see
- * QueuePanel). It is laid out as on a
- * 1024×576 screen and scaled to fill the real one, as a slide is: the
- * spacing, type, and radius scales below are Tailwind's, restated in a rem
- * that grows with the screen (30px on a 1920×1080 projector). Tailwind's
+ * QueuePanel and MeetingBody). It is laid out as on a 1024×576 screen and
+ * scaled to fill the real one, as a slide is: the spacing, type, and radius
+ * scales below are Tailwind's, restated in a rem that grows with the screen
+ * (30px on a 1920×1080 projector). Tailwind's
  * utilities read these variables (`p-4` is `calc(var(--spacing) * 4)`), so
  * everything drawn on the stage scales, the components it shares with the
  * rest of the app included, except lengths written in px, or in rem
@@ -365,23 +365,16 @@ emoji-picker.light {
 }
 
 /*
- * Premium-tier queue-entry visual — a soft, animated, full-row colour
- * glow behind the topic content. Applied to the outer <li> of a queue
- * entry whose owner is in the PREMIUM_USERNAMES env var; the inner
- * content <div> sits on top with its own opaque background, while a
- * blurred copy of an animated gradient at low opacity tints the entire
- * row from behind.
+ * Premium-tier queue-entry visual — a soft, animated colour glow across
+ * the whole row, behind its contents. Applied to a <div> that wraps the
+ * row of a queue entry whose author is premium (see QueueEntryRow).
  *
- * `isolation: isolate` (on both the outer <li> and the inner <div>) is
- * required because the queue entry's <li> already receives a CSS
- * `transform` from dnd-kit's useSortable, which creates a stacking
- * context that would otherwise trap z-index: -1 beneath the page
- * background instead of beneath the content.
+ * The glow is a blurred gradient at low opacity, painted over the row's own
+ * background. `isolation: isolate` on the row keeps the glow's
+ * `z-index: -1` within it, above that background and below the contents.
  *
  * Originally adapted from Example 3 of
  * https://www.letsbuildui.dev/articles/how-to-animate-borders-in-css/
- * — the outward halo and gradient border frame have since been replaced
- * with a uniform inner glow.
  */
 .premium-border {
   position: relative;
@@ -515,7 +508,7 @@ emoji-picker.light {
 }
 
 /*
- * Preferences modal — a native modal <dialog> (opened with showModal()).
+ * The app's dialogs, each a native modal <dialog> (opened with showModal()).
  * The box's cosmetic styling rides on Tailwind utility classes on the
  * element; this block adds what those utilities can't express: the
  * ::backdrop tint and the entry/exit animation into and out of the top
@@ -587,7 +580,7 @@ emoji-picker.light {
 }
 
 /*
- * The running poll on phones (QueuePanel's active-poll dialog, also a
+ * The running poll on phones (MeetingBody's active-poll dialog, also a
  * `.tcq-dialog`): a sheet along the bottom edge, no taller than about two
  * thirds of the screen, so the speaker stays in view above it. It slides up
  * as it opens and down as it closes, in place of the centred dialog's scale.

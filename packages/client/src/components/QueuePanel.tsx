@@ -292,11 +292,8 @@ export function QueuePanel({
     [pollRequests, isChair, ownerKey],
   );
 
-  // The request currently open in the review dialog (chairs: review/edit/
-  // approve; requesters: revise/withdraw). Held by id so a delta that
-  // removes it (another chair approved or dismissed it, or the agenda
-  // advanced) closes the dialog automatically.
-  // The request open in the review dialog, snapshotted at open time. The
+  // The request open in the review dialog (chairs: review/edit/approve;
+  // requesters: revise/withdraw), snapshotted at open time. The
   // live list may change underneath it: if the same requester revises
   // their request (which replaces it under a new id), the dialog keeps
   // showing the snapshot the chair was reading and offers to load the
@@ -1084,15 +1081,13 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
             onKeyDown={(e) => {
               if (e.key === 'Escape') handleEditCancel();
             }}
-            // Pending entries allow empty submit (server falls through to
-            // the default-for-type topic). Pencil-edits on already-saved
-            // entries still require non-empty.
+            // Submitting a pending entry empty cancels it. Pencil-edits on
+            // already-saved entries still require non-empty.
             required={!isPending}
             maxLength={MAX_QUEUE_TOPIC_LENGTH}
             aria-label="Topic description"
             // Focus and select all text on mount so the user can
-            // immediately start typing. (For pending entries the input
-            // starts empty, so the select is a no-op.)
+            // immediately start typing over it.
             ref={editInputRef}
             // 16px on phones: iOS zooms the page into a smaller field it focuses.
             className={`${textField} px-2 py-0.5 max-sm:text-base flex-1 min-w-[100px] ${inputValidation}`}
