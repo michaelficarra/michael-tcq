@@ -163,6 +163,9 @@ const MEETING_EXPIRY_MS = 90 * 24 * 60 * 60 * 1000; // 90 days
  */
 export const MAX_MEETING_USERS = 2_000;
 
+/** Why an action that would take a meeting past `MAX_MEETING_USERS` is refused. */
+export const TOO_MANY_PEOPLE_MESSAGE = `A meeting can involve at most ${MAX_MEETING_USERS.toLocaleString('en-US')} people`;
+
 /** The most log entries a meeting keeps; later entries are dropped. */
 export const MAX_LOG_ENTRIES = 15_000;
 
@@ -681,7 +684,7 @@ export class MeetingManager {
     if (change.users && change.users.length > 0) {
       const newcomers = new Set(change.users.map(userKey).filter((key) => !(key in meeting.users)));
       if (Object.keys(meeting.users).length + newcomers.size > MAX_MEETING_USERS) {
-        return `A meeting can involve at most ${MAX_MEETING_USERS.toLocaleString('en-US')} people`;
+        return TOO_MANY_PEOPLE_MESSAGE;
       }
     }
     const { supporters = 0 } = change;

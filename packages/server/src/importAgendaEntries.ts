@@ -1,3 +1,4 @@
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import type { DirectorySuggestion, MeetingState, User } from '@tcq/shared';
 import {
   placeholderUser,
@@ -7,7 +8,7 @@ import {
   MAX_USER_HANDLE_LENGTH,
 } from '@tcq/shared';
 import { providerById } from './auth/registry.js';
-import type { MeetingManager } from './meetings.js';
+import { MAX_MEETING_USERS, type MeetingManager } from './meetings.js';
 import type { ParsedAgendaImportEntry } from './parseAgendaImport.js';
 import type { SessionUser } from './session.js';
 
@@ -22,6 +23,9 @@ export function mapImportedPresenters(names: string[], resolvedPresenters: Map<s
     return hit ? hit.user : placeholderUser(name);
   });
 }
+
+/** How many presenters `resolveImportedPresenters` looks up before letting other work run. */
+const LOOKUPS_PER_TURN = 50;
 
 /** How many characters of an entry's name `importLimitError` quotes. */
 const NAME_PREVIEW_LENGTH = 40;
@@ -51,6 +55,22 @@ export function importLimitError(entries: ParsedAgendaImportEntry[]): string | n
     }
   }
   return null;
+}
+
+/** The different presenter names in an import, as `resolveImportedPresenters` tells them apart. */
+function presenterNames(entries: ParsedAgendaImportEntry[]): Set<string> {
+  const names = entries.flatMap((entry) => (entry.kind === 'item' ? entry.presenters : []));
+  return new Set(names.map((name) => name.trim().toLowerCase()));
+}
+
+/**
+ * Whether an import names more presenters than a meeting has room for people.
+ * Both import routes check this before looking anyone up, as each lookup
+ * searches the importer's whole directory. Several names can turn out to be
+ * one person, so the exact check, `capacityError`, still has to follow.
+ */
+export function namesTooManyPresenters(entries: ParsedAgendaImportEntry[]): boolean {
+  return presenterNames(entries).size > MAX_MEETING_USERS;
 }
 
 /**
@@ -104,6 +124,9 @@ export function importedUsers(
  * free-text placeholder behaviour. Resolution is per-name, so presenters
  * within a single item can be a mix of resolved and placeholder entries.
  * Names appearing across multiple entries are resolved once.
+ *
+ * Each lookup searches the whole directory, so other work gets a turn after
+ * every `LOOKUPS_PER_TURN` of them.
  */
 export async function resolveImportedPresenters(
   user: SessionUser,
@@ -123,6 +146,7 @@ export async function resolveImportedPresenters(
       seenKeys.add(dedupKey);
       const hit = directory?.resolvePresenterFromDirectory(user, raw, meeting) ?? null;
       if (hit) resolved.set(dedupKey, hit);
+      if (seenKeys.size % LOOKUPS_PER_TURN === 0) await nextTurn();
     }
   }
   return resolved;

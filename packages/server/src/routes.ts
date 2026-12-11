@@ -12,7 +12,7 @@ import {
   userKey,
   MAX_USER_HANDLE_LENGTH,
 } from '@tcq/shared';
-import type { MeetingManager } from './meetings.js';
+import { TOO_MANY_PEOPLE_MESSAGE, type MeetingManager } from './meetings.js';
 import { isMockAuthEnabled } from './mockAuth.js';
 import { providerById } from './auth/registry.js';
 import { resolveSelections } from './resolveUser.js';
@@ -27,6 +27,7 @@ import {
   estimateImportBytes,
   importedUsers,
   importLimitError,
+  namesTooManyPresenters,
   resolveImportedPresenters,
 } from './importAgendaEntries.js';
 import type { ParsedAgendaItem } from './parseAgenda.js';
@@ -110,7 +111,9 @@ export function createMeetingRoutes(
    */
   const importFits = (res: Response, meetingId: string, entries: ParsedAgendaImportEntry[]): boolean => {
     const error =
-      importLimitError(entries) ?? meetingManager.capacityError(meetingId, { agendaEntries: entries.length });
+      importLimitError(entries) ??
+      meetingManager.capacityError(meetingId, { agendaEntries: entries.length }) ??
+      (namesTooManyPresenters(entries) ? TOO_MANY_PEOPLE_MESSAGE : null);
     if (error) {
       res.status(422).json({ error });
       return false;

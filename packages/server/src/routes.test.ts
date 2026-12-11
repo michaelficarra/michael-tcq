@@ -12,7 +12,8 @@ import {
   MAX_PRESENTERS_PER_ITEM,
   MAX_USER_HANDLE_LENGTH,
 } from '@tcq/shared';
-import { MeetingManager, MEETING_SIZE_BUDGET_BYTES } from './meetings.js';
+import { MeetingManager, MAX_MEETING_USERS, MEETING_SIZE_BUDGET_BYTES } from './meetings.js';
+import { providerById } from './auth/registry.js';
 import { RATE_LIMITS } from './rateLimit.js';
 import { setPublicFetchForTesting, PublicFetchError } from './publicFetch.js';
 import { githubUser } from './auth/githubUser.js';
@@ -1302,6 +1303,31 @@ describe('Meeting REST routes', () => {
       const res = await importAgendaFile(meetingId, JSON.stringify([{ type: 'topic', name: 'Hello' }]));
       expect(res.status).toBe(413);
       expect((await res.json()).error).toMatch(/size limit/);
+    });
+
+    it('refuses more presenters than a meeting can hold before looking any of them up', async () => {
+      const meetingId = createMeetingWith();
+      const lookUp = vi.spyOn(providerById('github')!.directory!, 'resolvePresenterFromDirectory');
+      const topics = Array.from(
+        { length: Math.ceil((MAX_MEETING_USERS + 1) / MAX_PRESENTERS_PER_ITEM) },
+        (_, item) => ({
+          type: 'topic',
+          name: 'a',
+          presenters: Array.from(
+            { length: MAX_PRESENTERS_PER_ITEM },
+            (_, n) => `p${item * MAX_PRESENTERS_PER_ITEM + n}`,
+          ),
+        }),
+      );
+
+      const res = await importAgendaFile(meetingId, JSON.stringify(topics));
+
+      expect(res.status).toBe(422);
+      expect(await res.json()).toEqual({
+        error: `A meeting can involve at most ${MAX_MEETING_USERS.toLocaleString('en-US')} people`,
+      });
+      expect(lookUp).not.toHaveBeenCalled();
+      lookUp.mockRestore();
     });
   });
 
