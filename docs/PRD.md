@@ -997,7 +997,7 @@ These apply to everyone, admins included:
 - **Agenda:** at most 600 entries, items and sessions together. Once the agenda has 600, the controls for adding an item or session are disabled. An import that would take the agenda past this is refused whole.
 - **Queue:** at most 400 entries. A participant who isn't a chair may have at most 30 entries in the queue at once, Points of Order included.
 - **People:** at most 2,000 people recorded in a meeting by naming them as chairs or presenters, or by restoring queue entries on their behalf. Joining a meeting is never refused.
-- **Log:** at most 15,000 entries. Later events are not logged.
+- **Log:** at most 15,000 entries, or about 10 MB of text. Later events are not logged.
 - **Remaining queue:** the queue recorded in the log when the agenda advances lists at most 100 entries, followed by a line saying how many more there were.
 - **+1s:** at most 1,000 at a time, counted across the queue and the speakers of the topic under discussion. Once a meeting holds that many, the 👍 buttons for giving one are disabled; withdrawing one still works.
 - **Size:** once a meeting holds about 800 KB of content, actions that add content — renaming the meeting, adding or editing agenda items, sessions, queue entries, polls, the prologue or epilogue, giving a +1, and recording a conclusion — are refused with a message asking the chair to delete content to make room. Deleting, reordering, advancing (without a conclusion), withdrawing a +1, and reacting to polls keep working, so the meeting can always continue and be cleaned up.

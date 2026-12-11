@@ -171,6 +171,14 @@ export const TOO_MANY_PEOPLE_MESSAGE = `A meeting can involve at most ${MAX_MEET
 export const MAX_LOG_ENTRIES = 15_000;
 
 /**
+ * How much a meeting's log may hold before later entries are dropped, in bytes
+ * of UTF-8 JSON. A log is held in memory, and one entry can carry a copy of a
+ * long queue, so `MAX_LOG_ENTRIES` alone would let a log outgrow the server.
+ * This is dozens of times the log of a week's meeting.
+ */
+export const MAX_LOG_BYTES = 10 * 1024 * 1024;
+
+/**
  * The serialised size beyond which a meeting refuses to grow (see
  * `isOverSizeBudget`). Firestore rejects documents over 1 MiB, and a single
  * inbound message (at most `MAX_SOCKET_MESSAGE_BYTES`) can take a meeting
@@ -250,6 +258,18 @@ export type UndoNextSpeakerResult =
       error: string;
     };
 
+/** A meeting's log as held in memory. */
+interface MeetingLog {
+  entries: LogEntry[];
+  /** The total size of `entries`, as `MAX_LOG_BYTES` measures it. */
+  bytes: number;
+}
+
+/** The size of a log entry, as `MAX_LOG_BYTES` measures it. */
+function logEntryBytes(entry: LogEntry): number {
+  return Buffer.byteLength(JSON.stringify(entry));
+}
+
 export class MeetingManager {
   /** The canonical in-memory state for all active meetings. */
   private meetings = new Map<string, MeetingState>();
@@ -261,7 +281,7 @@ export class MeetingManager {
    * `GET /api/meetings/:id/log` endpoint and are notified of new
    * entries via the `log:dirty` socket event.
    */
-  private logs = new Map<string, LogEntry[]>();
+  private logs = new Map<string, MeetingLog>();
 
   /**
    * The last Next Speaker of each meeting where it can still be undone. An
@@ -280,7 +300,7 @@ export class MeetingManager {
   /** The writes to the store that are under way (see `flush`). */
   private pendingWrites = new Set<Promise<void>>();
 
-  /** Meetings whose log has reached `MAX_LOG_ENTRIES` and been reported. */
+  /** Meetings whose log has reached `MAX_LOG_ENTRIES` or `MAX_LOG_BYTES` and been reported. */
   private fullLogsReported = new Set<string>();
 
   /**
@@ -390,7 +410,10 @@ export class MeetingManager {
       if (started) meeting.current.startedAt = started.timestamp;
     }
     this.meetings.set(meeting.id, meeting);
-    this.logs.set(meeting.id, meetingLogs);
+    this.logs.set(meeting.id, {
+      entries: meetingLogs,
+      bytes: meetingLogs.reduce((total, entry) => total + logEntryBytes(entry), 0),
+    });
     // Rebuild the known-users cache from the persisted participants, so a
     // user referenced in any restored meeting resolves to a real name +
     // avatar after a restart — without needing a provider lookup (which
@@ -453,7 +476,7 @@ export class MeetingManager {
     };
 
     this.meetings.set(id, meeting);
-    this.logs.set(id, []);
+    this.logs.set(id, { entries: [], bytes: 0 });
     this.markDirty(id);
     return meeting;
   }
@@ -570,26 +593,27 @@ export class MeetingManager {
    * another message handled during a wait there would find the change half
    * made.
    *
-   * Once a meeting's log holds `MAX_LOG_ENTRIES`, further entries are
-   * dropped (returning null, as for a missing meeting) and a warning is
-   * logged once.
+   * Once a meeting's log holds `MAX_LOG_ENTRIES` or `MAX_LOG_BYTES`, further
+   * entries are dropped (returning null, as for a missing meeting) and a
+   * warning is logged once.
    */
   appendLog(meetingId: string, entry: LogEntryInput): LogEntry | null {
     if (!this.meetings.has(meetingId)) return null;
     let log = this.logs.get(meetingId);
     if (!log) {
-      log = [];
+      log = { entries: [], bytes: 0 };
       this.logs.set(meetingId, log);
     }
-    if (log.length >= MAX_LOG_ENTRIES) {
+    if (log.entries.length >= MAX_LOG_ENTRIES || log.bytes >= MAX_LOG_BYTES) {
       if (!this.fullLogsReported.has(meetingId)) {
         this.fullLogsReported.add(meetingId);
-        warning('meeting_log_full', { meetingId, limit: MAX_LOG_ENTRIES });
+        warning('meeting_log_full', { meetingId, entries: log.entries.length, bytes: log.bytes });
       }
       return null;
     }
     const stored = { ...entry, id: randomUUID() } as LogEntry;
-    log.push(stored);
+    log.entries.push(stored);
+    log.bytes += logEntryBytes(stored);
     const save = this.tracked(this.store.appendLog(meetingId, stored))
       .catch((err) => {
         logError('log_append_failed', {
@@ -613,9 +637,10 @@ export class MeetingManager {
    */
   removeLogEntry(meetingId: string, entryId: string): void {
     const log = this.logs.get(meetingId);
-    const index = log?.findIndex((entry) => entry.id === entryId) ?? -1;
+    const index = log?.entries.findIndex((entry) => entry.id === entryId) ?? -1;
     if (!log || index === -1) return;
-    log.splice(index, 1);
+    const [removed] = log.entries.splice(index, 1);
+    log.bytes -= logEntryBytes(removed);
     // An entry still being saved would reappear if it were removed first.
     const saved = this.logSaves.get(entryId) ?? Promise.resolve();
     this.tracked(saved.then(() => this.store.removeLogEntry(meetingId, entryId))).catch((err) => {
@@ -625,7 +650,7 @@ export class MeetingManager {
 
   /** Return the full log for a meeting in append order. */
   getLog(meetingId: string): LogEntry[] {
-    return this.logs.get(meetingId) ?? [];
+    return this.logs.get(meetingId)?.entries ?? [];
   }
 
   /**
@@ -637,8 +662,7 @@ export class MeetingManager {
    * still gets useful data.
    */
   getLogSince(meetingId: string, sinceId: string | undefined): LogEntry[] {
-    const log = this.logs.get(meetingId);
-    if (!log) return [];
+    const log = this.getLog(meetingId);
     if (sinceId === undefined) return log.slice();
     const index = log.findIndex((entry) => entry.id === sinceId);
     if (index === -1) return log.slice();

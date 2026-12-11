@@ -12,6 +12,7 @@ import {
 import {
   MeetingManager,
   ensureUser,
+  MAX_LOG_BYTES,
   MAX_LOG_ENTRIES,
   MAX_MEETING_USERS,
   MEETING_SIZE_BUDGET_BYTES,
@@ -2194,6 +2195,48 @@ describe('MeetingManager limits', () => {
       expect(manager.getLog(meetingId)).toHaveLength(MAX_LOG_ENTRIES);
       expect(manager.appendLog(meetingId, entry)).toBeNull();
       expect(manager.getLog(meetingId)).toHaveLength(MAX_LOG_ENTRIES);
+    });
+
+    /** An entry that records the queue as `remainingQueue`. */
+    const finishedItem = (remainingQueue: string) => ({
+      type: 'agenda-item-finished' as const,
+      timestamp: new Date().toISOString(),
+      chairId: userKey(testUser),
+      itemName: 'Item',
+      duration: 0,
+      participantIds: [],
+      remainingQueue,
+    });
+
+    it('drops entries once the log holds too much, however few they are', () => {
+      const { id } = manager.create([testUser]);
+      // Each é is 1 character, but 2 bytes.
+      const large = finishedItem('é'.repeat(MAX_LOG_BYTES / 8));
+      for (let i = 0; i < 4; i++) expect(manager.appendLog(id, large)).not.toBeNull();
+      expect(manager.appendLog(id, large)).toBeNull();
+      expect(manager.appendLog(id, finishedItem(''))).toBeNull();
+      expect(manager.getLog(id)).toHaveLength(4);
+
+      // Every other meeting's log still has room.
+      expect(manager.appendLog(manager.create([testUser]).id, large)).not.toBeNull();
+
+      // Removing an entry, as undoing Next Speaker does, makes room for another.
+      manager.removeLogEntry(id, manager.getLog(id)[0].id);
+      expect(manager.appendLog(id, large)).not.toBeNull();
+      expect(manager.appendLog(id, finishedItem(''))).toBeNull();
+    });
+
+    it('counts what a log already held when it is read back', async () => {
+      const store = new InMemoryStore();
+      const before = new MeetingManager(store);
+      const { id } = before.create([testUser]);
+      await before.sync();
+      before.appendLog(id, finishedItem('a'.repeat(MAX_LOG_BYTES)));
+
+      const after = new MeetingManager(store);
+      await after.restore();
+      expect(after.getLog(id)).toHaveLength(1);
+      expect(after.appendLog(id, finishedItem(''))).toBeNull();
     });
 
     it('returns the entry without waiting for it to be saved, and keeps it if saving fails', async () => {
