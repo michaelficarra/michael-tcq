@@ -192,6 +192,37 @@ test.describe('Poll Configuration', () => {
     await page.mouse.click(8, 300);
     await expect(activePoll).not.toBeVisible();
   });
+
+  test('a poll that starts while a chair sets up another keeps its votes, and the chair keeps the form', async ({
+    browser,
+    page,
+  }) => {
+    const second = await openSecondContext(browser, meetingIdOf(page));
+    try {
+      await goToQueueTab(second.page);
+      await chooseChairAction(page, 'Create Poll');
+      const setup = page.getByRole('dialog', { name: 'Create poll' });
+      const topic = setup.getByRole('textbox', { name: 'Poll topic' });
+      await topic.fill('The second poll');
+
+      // Another chair starts one, and somebody votes in it.
+      await startDefaultPoll(second.page);
+      const active = page.getByRole('dialog', { name: 'Active poll' });
+      await active.getByRole('button', { name: /Strongly support/ }).click();
+      await expect(second.page.getByRole('dialog', { name: 'Active poll' }).getByText('1 voted')).toBeVisible();
+
+      await active.getByRole('button', { name: 'Hide' }).click();
+      await expect(setup.getByRole('button', { name: 'Start Poll' })).toBeDisabled();
+      await expect(setup.getByText('Stop the running poll first')).toBeVisible();
+
+      await second.page.getByRole('dialog', { name: 'Active poll' }).getByRole('button', { name: 'Stop Poll' }).click();
+      await expect(topic).toHaveValue('The second poll');
+      await setup.getByRole('button', { name: 'Start Poll' }).click();
+      await expect(active.getByRole('heading', { name: 'The second poll' })).toBeVisible();
+    } finally {
+      await second.context.close();
+    }
+  });
 });
 
 test.describe('Reactions', () => {

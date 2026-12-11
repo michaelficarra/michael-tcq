@@ -1477,7 +1477,8 @@ export class MeetingManager {
   /**
    * Start a poll with custom options. Populates `meeting.poll` with the
    * given options (each assigned a unique UUID), start time, chair, topic,
-   * and selection mode. Any pre-existing poll is replaced.
+   * and selection mode. Returns false, leaving the meeting as it is, if a
+   * poll is already running, as replacing it would discard its reactions.
    */
   startPoll(
     meetingId: string,
@@ -1488,7 +1489,7 @@ export class MeetingManager {
     requesterId?: UserKey,
   ): boolean {
     const meeting = this.meetings.get(meetingId);
-    if (!meeting) return false;
+    if (!meeting || meeting.poll) return false;
 
     meeting.poll = {
       options: options.map((opt) => ({

@@ -100,6 +100,7 @@ import { UserBadge } from './UserBadge.js';
 import { LazyPollSetup } from './LazyPollSetup.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { inputValidation } from '../lib/inputStyles.js';
+import { STOP_RUNNING_POLL_REASON } from '../lib/poll.js';
 import { queueAnnouncements } from '../lib/queueAnnouncements.js';
 import { parseRestoreText } from '../lib/queueText.js';
 import {
@@ -795,11 +796,11 @@ export function QueuePanel({
                       }
                     : undefined
                 }
-                // A meeting runs one poll at a time — approving a second one
-                // mid-poll would silently replace the first.
+                // A meeting runs one poll at a time, so the server refuses to
+                // approve a second.
                 submitDisabledReason={
                   isChair && meeting.poll
-                    ? 'Stop the running poll first'
+                    ? STOP_RUNNING_POLL_REASON
                     : requestGuard.coolingDown
                       ? POLL_REQUEST_COOLDOWN_REASON
                       : undefined

@@ -1619,13 +1619,14 @@ describe('MeetingManager', () => {
       expect(meeting.poll!.options[0].id).not.toBe(meeting.poll!.options[1].id);
     });
 
-    it('replaces any existing poll (reactions reset)', () => {
+    it('leaves a running poll and its reactions alone', () => {
       const meeting = manager.create([testUser]);
-      manager.startPoll(meeting.id, samplePollOptions, chairKey, undefined, true);
+      manager.startPoll(meeting.id, samplePollOptions, chairKey, 'Running', true);
       meeting.poll!.reactions = [{ optionId: meeting.poll!.options[0].id, userId: chairKey }];
+      const running = structuredClone(meeting.poll);
 
-      manager.startPoll(meeting.id, samplePollOptions, chairKey, undefined, true);
-      expect(meeting.poll!.reactions).toHaveLength(0);
+      expect(manager.startPoll(meeting.id, samplePollOptions, chairKey, 'Another', true)).toBe(false);
+      expect(meeting.poll).toEqual(running);
     });
 
     it('returns false for non-existent meeting', () => {
@@ -1654,6 +1655,7 @@ describe('MeetingManager', () => {
       const meeting = manager.create([testUser]);
       manager.startPoll(meeting.id, samplePollOptions, chairKey, undefined, true);
       expect('requesterId' in meeting.poll!).toBe(false);
+      manager.stopPoll(meeting.id);
 
       const requester = { ...testUser, accountId: '77', handle: 'asker', name: 'Asker' };
       manager.startPoll(meeting.id, samplePollOptions, chairKey, 'q', true, userKey(requester));

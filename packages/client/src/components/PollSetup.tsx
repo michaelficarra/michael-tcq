@@ -142,7 +142,7 @@ interface PollSetupProps {
   approveRequestId?: string;
   /**
    * Disable the submit button with an explanation — e.g. while another
-   * poll is already running, so a request can't be approved on top of it.
+   * poll is already running, so a second can't be started or approved.
    */
   submitDisabledReason?: string;
   /**

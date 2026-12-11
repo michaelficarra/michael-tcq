@@ -3255,6 +3255,20 @@ describe('Socket.IO integration', () => {
 
       expect(error).toMatch(/only chairs/i);
     });
+
+    it('refuses while a poll is running, which keeps its votes', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER]);
+      ctx.meetingManager.startPoll(meeting.id, samplePollOptions, userKey(TEST_USER), 'Running', true);
+      meeting.poll!.reactions = [{ optionId: meeting.poll!.options[0].id, userId: userKey(TEST_USER) }];
+      const running = structuredClone(meeting.poll);
+      const client = await joinMeeting(meeting.id);
+
+      const answer = await new Promise<AdvanceResponse>((resolve) =>
+        client.emit('poll:start', { options: samplePollOptions, topic: 'Another' }, resolve),
+      );
+      expect(answer).toEqual({ ok: false, error: expect.stringMatching(/already running/i) });
+      expect(meeting.poll).toEqual(running);
+    });
   });
 
   describe('poll:stop', () => {

@@ -37,6 +37,7 @@ import type { NextSpeaker } from '../hooks/useNextSpeaker.js';
 import { usePollRequestGuard } from '../hooks/usePollRequestGuard.js';
 import { finishedItemIds } from '../lib/logSections.js';
 import type { Tab } from '../lib/meetingTabs.js';
+import { STOP_RUNNING_POLL_REASON } from '../lib/poll.js';
 import { AgendaPanel } from './AgendaPanel.js';
 import { HelpPanel } from './HelpPanel.js';
 import { LazyPollSetup } from './LazyPollSetup.js';
@@ -92,6 +93,11 @@ export function MeetingBody({
   const [showPollSetup, setShowPollSetup] = useState(false);
   const openPollSetup = useCallback(() => setShowPollSetup(true), []);
   const pollSetupMode: 'start' | 'request' = isChair ? 'start' : 'request';
+  // Either can happen while the form is open: another chair starts a poll, or
+  // the queue closes. The server would then refuse it, so its submit button
+  // says why instead.
+  const startBlockReason = meeting?.poll && STOP_RUNNING_POLL_REASON;
+  const requestBlockReason = meeting ? queueBlockReason(meeting, isChair) : undefined;
   const { dialogRef: pollSetupDialogRef, renderContents: showPollSetupContents } = useNativeDialog(showPollSetup, () =>
     setShowPollSetup(false),
   );
@@ -174,11 +180,7 @@ export function MeetingBody({
           <Suspense fallback={<div className="p-6 text-stone-600 dark:text-stone-400">Loading&hellip;</div>}>
             <LazyPollSetup
               mode={pollSetupMode}
-              // The server refuses a request once the queue is closed, so the
-              // form holds on to the draft rather than lose it to a refusal.
-              submitDisabledReason={
-                pollSetupMode === 'request' && meeting ? queueBlockReason(meeting, isChair) : undefined
-              }
+              submitDisabledReason={pollSetupMode === 'start' ? startBlockReason : requestBlockReason}
               onCancel={() => setShowPollSetup(false)}
               onSubmitted={() => setShowPollSetup(false)}
             />

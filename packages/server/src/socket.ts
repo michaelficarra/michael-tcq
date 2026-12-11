@@ -1834,6 +1834,10 @@ export function registerSocketHandlers(
 
       const meeting = meetingManager.get(joinedMeetingId);
       if (!meeting) return;
+      if (meeting.poll) {
+        refuse('A poll is already running — stop it before starting another');
+        return;
+      }
 
       meetingManager.startPoll(
         joinedMeetingId,

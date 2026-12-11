@@ -1099,11 +1099,11 @@ export interface ClientToServerEvents {
    * Possible until the next advancement of the speaker or the agenda, and
    * only once for each `queue:next`. The ack says why when it's refused.
    */
-  'queue:undoNext': (payload: NextSpeakerPayload, ack: (response: AdvanceResponse) => void) => void;
+  'queue:undoNext': (payload: NextSpeakerPayload, ack: Ack) => void;
 
   /**
-   * Start a poll with custom options (chair only).
-   * Clears any existing reactions. Minimum 2 options required.
+   * Start a poll with custom options (chair only), at least 2 of them.
+   * Refused while another poll is running.
    */
   'poll:start': (payload: PollStartPayload, ack?: Ack) => void;
 

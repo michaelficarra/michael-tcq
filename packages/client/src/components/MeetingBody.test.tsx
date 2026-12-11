@@ -288,6 +288,27 @@ describe('MeetingBody running poll', () => {
   });
 });
 
+describe('MeetingBody poll setup', () => {
+  // Another chair can start one while this chair fills in the form.
+  it('keeps a chair’s filled-in form, but not its Start Poll, while another poll runs', async () => {
+    const body = { tab: 'queue' as const, socket: createMockSocket().socket };
+    const { rerender } = render(scene(makeMeeting(), body));
+    fireEvent.click(within(chairDock()).getByRole('button', { name: 'Create Poll' }));
+    const setup = within(await screen.findByRole('dialog', { name: 'Create poll' }));
+    const topic = await setup.findByRole('textbox', { name: /topic/i });
+    fireEvent.change(topic, { target: { value: 'Ship it?' } });
+    expect(setup.getByRole('button', { name: 'Start Poll' })).toBeEnabled();
+
+    rerender(scene(makeMeeting({ poll }), body));
+    expect(setup.getByRole('button', { name: 'Start Poll' })).toBeDisabled();
+    expect(setup.getByText('Stop the running poll first')).toBeVisible();
+
+    rerender(scene(makeMeeting(), body));
+    expect(setup.getByRole('button', { name: 'Start Poll' })).toBeEnabled();
+    expect(topic).toHaveValue('Ship it?');
+  });
+});
+
 describe('MeetingBody interaction lock', () => {
   it('holds the footer while poll requests shift the open Queue tab', () => {
     vi.useFakeTimers();

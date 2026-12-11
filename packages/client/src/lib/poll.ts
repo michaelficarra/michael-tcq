@@ -7,3 +7,6 @@ import type { ActivePoll } from '@tcq/shared';
 export function countVoters(poll: ActivePoll): number {
   return new Set(poll.reactions.map((reaction) => reaction.userId)).size;
 }
+
+/** Why a chair can't start or approve a poll while one is running. */
+export const STOP_RUNNING_POLL_REASON = 'Stop the running poll first';
