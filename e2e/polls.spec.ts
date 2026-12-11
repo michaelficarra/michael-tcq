@@ -1157,9 +1157,9 @@ test.describe('Poll requests', () => {
       await expect(review.getByText(/bob/i).first()).toBeVisible();
       // Footer order: destructive on the left, the primary "continue" action
       // furthest right; Cancel is the ✕ in the header, not a footer button.
-      const footerButtons = review.locator('form > div:last-of-type button');
-      await expect(footerButtons.first()).toHaveText('Dismiss request');
-      await expect(footerButtons.last()).toHaveText('Approve & Start Poll');
+      const dismissBox = (await review.getByRole('button', { name: 'Dismiss request' }).boundingBox())!;
+      const approveBox = (await review.getByRole('button', { name: 'Approve & Start Poll' }).boundingBox())!;
+      expect(dismissBox.x + dismissBox.width).toBeLessThan(approveBox.x);
       await expect(review.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
       await expect(review.getByRole('button', { name: 'Close' })).toBeVisible();
       // The chair may edit before approving.
