@@ -180,6 +180,7 @@ export {
   PLACEHOLDER_PROVIDER,
   queueEntryAsText,
   canonicalUserRef,
+  userOfRef,
   buildUserRefIndex,
   userMatchesIndex,
   isSession,

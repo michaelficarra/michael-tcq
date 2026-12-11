@@ -19,8 +19,8 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PremiumUser, PremiumUsersResponse, User } from '@tcq/shared';
-import { userKey } from '@tcq/shared';
+import type { PremiumUser, PremiumUsersResponse } from '@tcq/shared';
+import { userKey, userOfRef } from '@tcq/shared';
 import { useToast } from '../contexts/ToastContext.js';
 import { textField } from '../lib/inputStyles.js';
 import { UserBadge } from './UserBadge.js';
@@ -37,23 +37,6 @@ function selectionToPremiumRef(sel: SelectedUser): string {
   if (!('user' in sel)) return sel.handle;
   const { user } = sel;
   return user.provider === 'github' ? (user.handle ?? user.accountId) : userKey(user);
-}
-
-/** Build a display-only `User` from a stored premium reference, used only as
- *  the optimistic placeholder while a freshly-added pill awaits the server's
- *  resolved entry (which carries the real display name and avatar). Kept
- *  provider-neutral — the parse mirrors `canonicalUserRef`'s format (bare → a
- *  GitHub handle; `provider:rest` → that provider's account id) and the avatar
- *  is left blank (the badge shows a silhouette) until the resolved entry lands
- *  a moment later. */
-function refToUser(ref: string): User {
-  const colon = ref.indexOf(':');
-  if (colon === -1) {
-    return { provider: 'github', accountId: ref, handle: ref, name: ref, organisation: '', avatarUrl: '' };
-  }
-  const provider = ref.slice(0, colon);
-  const rest = ref.slice(colon + 1);
-  return { provider, accountId: rest, name: rest, organisation: '', avatarUrl: '' };
 }
 
 export function PremiumUsersPanel({ refreshTick }: { refreshTick: number }) {
@@ -117,9 +100,9 @@ export function PremiumUsersPanel({ refreshTick }: { refreshTick: number }) {
     if (value === '' || entries.some((e) => e.ref === value)) return;
     const previous = entries;
     // Optimistic insert so the pill appears immediately; the placeholder
-    // carries a synthesised avatar until the server's resolved entry (real
-    // display name + avatar) replaces it. Sort by ref to match the server.
-    const optimistic = [...entries, { ref: value, user: refToUser(value) }].sort((a, b) => a.ref.localeCompare(b.ref));
+    // carries only what the reference says until the server's resolved entry
+    // (real display name + avatar) replaces it. Sort by ref to match the server.
+    const optimistic = [...entries, { ref: value, user: userOfRef(value) }].sort((a, b) => a.ref.localeCompare(b.ref));
     generationRef.current++;
     setEntries(optimistic);
     try {

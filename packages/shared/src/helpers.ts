@@ -267,6 +267,20 @@ export function canonicalUserRef(raw: string): string | null {
 }
 
 /**
+ * The account that a canonical reference names, as far as the reference itself
+ * says: a `User` for display until, or unless, the account's profile can be
+ * looked up. Its name is the handle or account ID, and it has no avatar. Only a
+ * bare reference, which is a GitHub handle, gives it a `handle`.
+ */
+export function userOfRef(ref: string): User {
+  const colon = ref.indexOf(':');
+  const unknown = { organisation: '', avatarUrl: '' };
+  if (colon === -1) return { provider: GITHUB_PROVIDER, accountId: ref, handle: ref, name: ref, ...unknown };
+  const accountId = ref.slice(colon + 1);
+  return { provider: ref.slice(0, colon), accountId, name: accountId, ...unknown };
+}
+
+/**
  * Pre-indexed admin/premium reference list for O(1) membership checks.
  * `keys` holds canonical `provider:accountId` keys; `githubHandles` holds
  * lowercased GitHub handles (from bare entries and `github:<handle>` entries).
