@@ -1,8 +1,9 @@
 /**
  * Hooks for the chair's advancing controls. `useAdvanceAction` provides the
- * Next Speaker action. If the server rejects it (e.g. because another chair
- * already advanced), the client will receive an updated state broadcast and
- * the user can click again. `useAgendaStepHold` says when to hold the button
+ * Next Speaker action. If another chair advanced first, the server turns it
+ * down and sends the meeting as it now is, which shows the chair what
+ * happened, and they can click again. If it refuses it for another reason, the
+ * reason is shown in a toast. `useAgendaStepHold` says when to hold the button
  * that opens the agenda step's dialog.
  *
  * Each control is held for a moment (see `useActionPause`) after the floor
@@ -18,6 +19,7 @@ import type { AdvanceResponse, MeetingState } from '@tcq/shared';
 import { userKey } from '@tcq/shared';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useMeetingState } from '../contexts/MeetingContext.js';
+import { useToast } from '../contexts/ToastContext.js';
 import { useActionPause } from './useActionPause.js';
 
 /** A chair control that a cooldown holds, each after its own changes to the floor. */
@@ -125,6 +127,7 @@ export function useAdvanceAction(onSent?: (before: MeetingState) => (response: A
 } {
   const socket = useSocket();
   const { meeting } = useMeetingState();
+  const { showToast } = useToast();
 
   const { paused, attempt, coolDown } = useActionPause();
   useFloorChanges('next-speaker', coolDown);
@@ -134,11 +137,11 @@ export function useAdvanceAction(onSent?: (before: MeetingState) => (response: A
     attempt(() => {
       const onAnswer = onSent?.(meeting);
       socket.emit('queue:next', { currentSpeakerEntryId: meeting.current.speaker?.id ?? null }, (response) => {
-        if (response.error) console.warn('[useAdvanceAction] queue:next rejected:', response.error);
+        if (response.error) showToast({ message: response.error });
         onAnswer?.(response);
       });
     });
-  }, [socket, meeting, attempt, onSent]);
+  }, [socket, meeting, attempt, onSent, showToast]);
 
   return { fire, disabled: paused };
 }

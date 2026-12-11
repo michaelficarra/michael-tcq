@@ -159,7 +159,7 @@ describe('useNextSpeaker', () => {
     expect(ending.emitted.map((e) => e.event)).toEqual(['queue:next']);
   });
 
-  it('shows no toast when the advance changed nothing, was refused, or was made elsewhere', () => {
+  it('shows no toast when the advance changed nothing, lost to another, or was made elsewhere', () => {
     // The entry this advance would call is withdrawn before it reaches the
     // server, which then has nothing to do.
     const page = setUp(meetingWith(floor(null), [ALICE], ['entry-1']));
@@ -167,9 +167,16 @@ describe('useNextSpeaker', () => {
     page.ack({ ok: true });
     act(() => vi.advanceTimersByTime(1000));
     page.advance();
-    page.ack({ ok: false, error: 'Speaker already advanced' });
+    page.ack({ ok: false });
     page.receive(meetingWith(floor('turn-b')));
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('says why an advance was refused', () => {
+    const page = setUp(meetingWith(floor('turn-a', ALICE)));
+    page.advance();
+    page.ack({ ok: false, error: 'Only chairs can advance the speaker' });
+    expect(toast('Only chairs can advance the speaker')).toBeInTheDocument();
   });
 
   it('asks the server to undo the turn on show, from the toast’s button', () => {
@@ -243,10 +250,10 @@ describe('useNextSpeaker', () => {
       expect(undos(page)).toEqual([{ currentSpeakerEntryId: null }]);
     });
 
-    it('undoes nothing if the advance was refused, as another chair’s came first', () => {
+    it('undoes nothing if the advance was turned down, as another chair’s came first', () => {
       const page = advanceAndUndo();
       page.receive(meetingWith(floor('turn-b')));
-      page.ack({ ok: false, error: 'Speaker already advanced' });
+      page.ack({ ok: false });
       expect(undos(page)).toEqual([]);
     });
 

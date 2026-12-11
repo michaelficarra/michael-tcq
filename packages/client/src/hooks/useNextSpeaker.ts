@@ -96,7 +96,8 @@ export function useNextSpeaker(): NextSpeaker {
       unansweredRef.current = sent;
       return ({ ok, turnId }: AdvanceResponse) => {
         if (unansweredRef.current === sent) unansweredRef.current = null;
-        // Refused, as someone else changed the speaker first.
+        // Turned down, as someone else changed the speaker first, or refused,
+        // which `useAdvanceAction` reports.
         if (!ok) return;
         if (sent.undo) {
           // Without a turn ID, the advance changed nothing, so this undoes the

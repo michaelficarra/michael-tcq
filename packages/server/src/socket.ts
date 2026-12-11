@@ -2,6 +2,7 @@ import type { Server, Socket } from 'socket.io';
 import type { ZodType } from 'zod';
 import type {
   Ack,
+  AdvanceResponse,
   ClientToServerEvents,
   DeltaEventName,
   LogEntry,
@@ -99,29 +100,6 @@ const CONTENT_ADDING_EVENTS: ReadonlySet<string> = new Set<keyof ClientToServerE
 ]);
 
 /**
- * Events whose client shows the error in a refusing ack itself, so whose
- * handlers answer through `answerTo`. A refused event outside this set also
- * gets an `error` event, which the client shows as a toast, as its handler
- * would have sent.
- */
-const ACK_REPORTED_EVENTS: ReadonlySet<string> = new Set<keyof ClientToServerEvents>([
-  'agenda:add',
-  'agenda:edit',
-  'agenda:setPrologue',
-  'agenda:setEpilogue',
-  'meeting:nextAgendaItem',
-  'meeting:setTitle',
-  'session:add',
-  'session:edit',
-  'queue:edit',
-  'queue:restore',
-  'queue:undoNext',
-  'poll:start',
-  'poll:request',
-  'poll:approveRequest',
-]);
-
-/**
  * The events that Socket.IO raises on a socket itself. Its default parser
  * refuses them from a client, but the MessagePack parser lets them through,
  * and a `disconnect` handler can't tell a client's claim from the real thing.
@@ -155,9 +133,12 @@ function addsContent(event: string, payload: unknown): boolean {
 }
 
 /**
- * The 2 ways a handler answers a message: `accept` once its change is made,
- * or `refuse` with a user-facing reason. Both answer through the message's
- * ack. Without one, as from a script, a refusal is an `error` event instead.
+ * The ways a handler answers a message: `accept` once its change is made,
+ * `refuse` with a user-facing reason, or `decline` without one, when the
+ * sender is sent the meeting instead, which shows them why. Each answers
+ * through the message's ack and nothing else, and the client shows a refusal
+ * there itself. Without an ack, a refusal is an `error` event instead, which
+ * the client shows as a toast, and a message declined goes unanswered.
  *
  * The sender's form closes when its message is accepted, so a handler
  * accepts before it broadcasts the change, as messages arrive in the order
@@ -169,11 +150,12 @@ function answerTo(socket: TypedSocket, ack: Ack | undefined) {
   // The type is only the client's word for it.
   const answer = typeof ack === 'function' ? ack : undefined;
   return {
-    accept: () => answer?.({ ok: true }),
+    accept: (details: Omit<AdvanceResponse, 'ok' | 'error'> = {}) => answer?.({ ok: true, ...details }),
     refuse: (message: string) => {
       if (answer) answer({ ok: false, error: message });
       else socket.emit('error', message);
     },
+    decline: () => answer?.({ ok: false }),
   };
 }
 
@@ -573,17 +555,17 @@ export function registerSocketHandlers(
     // Limits middleware: drops an event that's over the user's rate limit,
     // or that would add content to a meeting over its size budget. Runs
     // before the logger below, so a flood of dropped events isn't logged.
-    // A dropped event with an ack is answered through it (every ack is an
-    // `Ack`), and the client is sent an `error` toast unless it reports the
-    // ack's error itself — for the rate limit, only on the first rejection of
-    // a run.
+    // A dropped event is refused as its handler would refuse it (see
+    // `answerTo`): through its ack, if it has one (every ack is an `Ack`), and
+    // otherwise by an `error` event — for the rate limit, only on the first
+    // rejection of a run.
     socket.use((packet, next) => {
       const [event, ...args] = packet as [string, ...unknown[]];
       const last = args.at(-1);
       const ack = typeof last === 'function' ? (last as Ack) : undefined;
       const refuse = (message: string, notify: boolean) => {
         if (ack) ack({ ok: false, error: message });
-        if (notify && !(ack && ACK_REPORTED_EVENTS.has(event))) socket.emit('error', message);
+        else if (notify) socket.emit('error', message);
       };
 
       if (!user.isAdmin) {
@@ -1137,16 +1119,14 @@ export function registerSocketHandlers(
     // between the user clicking Reply and this handler running — we reject
     // rather than attach the reply to the wrong topic.
     socket.on('queue:add', async (payload, ack?) => {
-      // ack is optional — older clients may emit without a callback.
-      const respond = typeof ack === 'function' ? ack : () => {};
-
-      if (!joinedMeetingId) return;
-
-      const parsed = parsePayload(QueueAddPayloadSchema, payload, sendError);
-      if (!parsed) {
-        respond({ ok: false, error: 'Invalid payload' });
+      const { accept, refuse } = answerTo(socket, ack);
+      if (!joinedMeetingId) {
+        refuse(NOT_IN_MEETING_MESSAGE);
         return;
       }
+
+      const parsed = parsePayload(QueueAddPayloadSchema, payload, refuse);
+      if (!parsed) return;
 
       const addMeeting = meetingManager.get(joinedMeetingId);
 
@@ -1156,8 +1136,7 @@ export function registerSocketHandlers(
       // always permitted. This gate sits above every other check on purpose.
       const blocked = addMeeting && queueBlockReason(addMeeting, meetingManager.isChair(joinedMeetingId, user));
       if (blocked && parsed.type !== 'point-of-order') {
-        socket.emit('error', blocked);
-        respond({ ok: false, error: blocked });
+        refuse(blocked);
         return;
       }
 
@@ -1179,8 +1158,7 @@ export function registerSocketHandlers(
           const message = noActiveTopic
             ? 'No topic is currently active - you can not reply'
             : 'Topic has changed — your reply was not added';
-          socket.emit('error', message);
-          respond({ ok: false, error: message });
+          refuse(message);
           return;
         }
       }
@@ -1192,8 +1170,7 @@ export function registerSocketHandlers(
         queueOwner: meetingManager.isChair(joinedMeetingId, user) ? undefined : userKey(user),
       });
       if (queueFull) {
-        socket.emit('error', queueFull);
-        respond({ ok: false, error: queueFull });
+        refuse(queueFull);
         return;
       }
 
@@ -1207,15 +1184,13 @@ export function registerSocketHandlers(
         // Non-pending adds without a topic are invalid (the schema lets it
         // through because pending omits it). Surface a clear error rather
         // than persisting an empty topic.
-        socket.emit('error', 'Topic is required');
-        respond({ ok: false, error: 'Topic is required' });
+        refuse('Topic is required');
         return;
       }
 
       const entry = meetingManager.addQueueEntry(joinedMeetingId, parsed.type, topic, user, isPendingAdd);
       if (!entry) {
-        socket.emit('error', 'Failed to add queue entry');
-        respond({ ok: false, error: 'Failed to add queue entry' });
+        refuse('Failed to add queue entry');
         return;
       }
 
@@ -1235,18 +1210,17 @@ export function registerSocketHandlers(
       const meeting = meetingManager.get(joinedMeetingId);
       if (!meeting) return;
       const position = meeting.queue.orderedIds.indexOf(entry.id);
+      accept();
       emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'queue:added', {
         entry,
         position,
       });
-      respond({ ok: true });
     });
 
     // --- queue:restore ---
     // A chair re-adds a copied queue ("Restore Queue") on behalf of its
     // original authors, in one message. The restore is accepted or refused
-    // as a whole and the outcome reported through the ack, which the client
-    // surfaces itself (so no `error` event is emitted when there's an ack).
+    // as a whole.
     //
     // Unlike `queue:add`, a restore skips the reply precondition (restoring
     // is a deliberate chair action, not a UI race) and isn't held to the
@@ -1531,22 +1505,17 @@ export function registerSocketHandlers(
 
     // --- queue:next ---
     // Advances to the next speaker (chair-only). Uses a precondition check on
-    // the current speaker entry ID to prevent double-advancement. Uses an ack
-    // callback so the client can detect conflicts.
+    // the current speaker entry ID to prevent double-advancement, and answers
+    // with the turn it began, which the chair can undo.
     socket.on('queue:next', (payload, ack?) => {
-      // ack is optional — clients may emit without a callback
-      const respond = typeof ack === 'function' ? ack : () => {};
-
-      const meetingId = chairedMeeting('advance the speaker', (error) => respond({ ok: false, error }));
+      const { accept, refuse, decline } = answerTo(socket, ack);
+      const meetingId = chairedMeeting('advance the speaker', refuse);
       if (!meetingId) return;
       const meeting = meetingManager.get(meetingId);
       if (!meeting) return;
 
-      const parsed = parsePayload(NextSpeakerPayloadSchema, payload, sendError);
-      if (!parsed) {
-        respond({ ok: false, error: 'Invalid payload' });
-        return;
-      }
+      const parsed = parsePayload(NextSpeakerPayloadSchema, payload, refuse);
+      if (!parsed) return;
 
       const actorId = userKey(user);
       // Precondition check: reject if someone already advanced the speaker.
@@ -1555,22 +1524,22 @@ export function registerSocketHandlers(
       if (parsed.currentSpeakerEntryId !== (meeting.current.speaker?.id ?? null)) {
         // Client's view is stale — send current state so it can update
         socket.emit('state', decorateMeetingForClient(meeting, appSettings, user));
-        respond({ ok: false, error: 'Speaker already advanced' });
+        decline();
         return;
       }
 
       // With nobody speaking and nobody queued, there's nothing to change. The
       // advance before this one can still be undone, as its toast offers.
       if (!meeting.current.speaker && meeting.queue.orderedIds.length === 0) {
-        respond({ ok: true });
+        accept();
         return;
       }
 
       ensureUser(meeting, user);
       const { speaker, logged } = meetingManager.nextSpeaker(meetingId, actorId);
       emitLogAppended(io, meetingManager, meetingId, logged);
+      accept({ turnId: speaker?.id ?? null });
       emitSpeakerChange(io, meetingManager, appSettings, meeting, actorId, 'speaker_advanced');
-      respond({ ok: true, turnId: speaker?.id ?? null });
     });
 
     // --- queue:undoNext ---

@@ -75,8 +75,9 @@ export function startChairBehavior(chair, opts, metrics) {
   const { schedule, recurring, stop } = makeTimerScope(metrics, 'plenary-chair');
 
   /** Makes an ack handler that records when the server refused `event`. */
+  // An advance that another beat is turned down without a reason.
   const reportRefusal = (event) => (ack) => {
-    if (!ack.ok) metrics.write('scenario_error', { scope: event, message: ack.error });
+    if (!ack.ok) metrics.write('scenario_error', { scope: event, message: ack.error ?? 'out of date' });
   };
 
   // Latency probe

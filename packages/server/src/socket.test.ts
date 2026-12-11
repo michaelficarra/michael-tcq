@@ -13,6 +13,7 @@ import type {
   LogEntry,
   MeetingState,
   MeetingTitleSetDelta,
+  NextSpeakerPayload,
   QueueEditedDelta,
   QueueEntryType,
   QueueReorderedDelta,
@@ -1229,14 +1230,12 @@ describe('Socket.IO integration', () => {
       const meeting = createRunningMeeting([chair]);
       const client = await joinMeeting(meeting.id);
 
-      const errorPromise = waitForEvent<string>(client, 'error');
       const ack = await new Promise<AdvanceResponse>((resolve) =>
         // Cast past the payload type, which has no room for `asUsername`.
         client.emit('queue:add', { type: 'topic', topic: 'Theirs', asUsername: 'someone' } as never, resolve),
       );
 
-      expect(ack.ok).toBe(false);
-      expect(await errorPromise).toMatch(/restore queue/i);
+      expect(ack).toEqual({ ok: false, error: expect.stringMatching(/restore queue/i) });
       expect(meeting.queue.orderedIds).toHaveLength(0);
     });
 
@@ -1294,23 +1293,12 @@ describe('Socket.IO integration', () => {
       const { client, meetingId } = await setupWithCurrentTopic();
 
       // Pretend the client captured a stale speakerId (topic moved on before
-      // the reply was processed) — server should emit error, ack should be
-      // ok:false, and nothing should be added to the queue.
+      // the reply was processed) — the server should say so, and nothing
+      // should be added to the queue.
       const errorPromise = waitForEvent<string>(client, 'error');
-      const ackPromise = new Promise<{ ok: boolean; error?: string }>((resolve) => {
-        client.emit(
-          'queue:add',
-          { type: 'reply', topic: 'Stale reply', currentTopicSpeakerId: 'some-other-id' },
-          resolve,
-        );
-      });
+      client.emit('queue:add', { type: 'reply', topic: 'Stale reply', currentTopicSpeakerId: 'some-other-id' });
 
-      const error = await errorPromise;
-      const ack = await ackPromise;
-
-      expect(error).toMatch(/topic has changed/i);
-      expect(ack.ok).toBe(false);
-      expect(ack.error).toMatch(/topic has changed/i);
+      expect(await errorPromise).toMatch(/topic has changed/i);
       expect(ctx.meetingManager.get(meetingId)!.queue.orderedIds).toHaveLength(0);
     });
 
@@ -1318,15 +1306,9 @@ describe('Socket.IO integration', () => {
       const { client, meetingId } = await setupWithCurrentTopic();
 
       const errorPromise = waitForEvent<string>(client, 'error');
-      const ackPromise = new Promise<{ ok: boolean; error?: string }>((resolve) => {
-        client.emit('queue:add', { type: 'reply', topic: 'Stale client reply' }, resolve);
-      });
+      client.emit('queue:add', { type: 'reply', topic: 'Stale client reply' });
 
-      const error = await errorPromise;
-      const ack = await ackPromise;
-
-      expect(error).toMatch(/topic has changed/i);
-      expect(ack.ok).toBe(false);
+      expect(await errorPromise).toMatch(/topic has changed/i);
       expect(ctx.meetingManager.get(meetingId)!.queue.orderedIds).toHaveLength(0);
     });
 
@@ -1360,16 +1342,9 @@ describe('Socket.IO integration', () => {
       const client = await joinMeeting(meeting.id);
 
       const errorPromise = waitForEvent<string>(client, 'error');
-      const ackPromise = new Promise<{ ok: boolean; error?: string }>((resolve) => {
-        client.emit('queue:add', { type: 'reply', topic: 'No topic reply', currentTopicSpeakerId: null }, resolve);
-      });
+      client.emit('queue:add', { type: 'reply', topic: 'No topic reply', currentTopicSpeakerId: null });
 
-      const error = await errorPromise;
-      const ack = await ackPromise;
-
-      expect(error).toMatch(/no topic is currently active/i);
-      expect(ack.ok).toBe(false);
-      expect(ack.error).toMatch(/no topic is currently active/i);
+      expect(await errorPromise).toMatch(/no topic is currently active/i);
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(0);
     });
 
@@ -2377,24 +2352,40 @@ describe('Socket.IO integration', () => {
       expect(state.current.speaker).toBeUndefined();
     });
 
-    it('rejects conflicting advance when currentSpeakerEntryId does not match', async () => {
+    it('turns down an advance that another beat, sending the meeting rather than a reason', async () => {
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
       const meeting = ctx.meetingManager.create([owner]);
       ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Only entry', owner);
 
       const client = await joinMeeting(meeting.id);
+      const sent = waitForEvent<MeetingState>(client, 'state');
 
       // Send queue:next with a wrong currentSpeakerEntryId (simulates someone having already advanced)
-      const ackPromise = new Promise<any>((resolve) => {
-        client.emit('queue:next', { currentSpeakerEntryId: 'stale-id' }, resolve);
-      });
-      const response = await ackPromise;
+      const response = await client.emitWithAck('queue:next', { currentSpeakerEntryId: 'stale-id' });
 
-      expect(response.ok).toBe(false);
-      expect(response.error).toMatch(/already advanced/i);
+      expect(response).toEqual({ ok: false });
+      await sent;
 
       // Queue should not have advanced
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(1);
+    });
+
+    it('answers a malformed advance through its ack alone', async () => {
+      const meeting = createRunningMeeting([TEST_USER]);
+      const client = await joinMeeting(meeting.id);
+      const errors: string[] = [];
+      client.on('error', (message) => errors.push(message));
+
+      const response = await client.emitWithAck('queue:next', {
+        currentSpeakerEntryId: 5,
+      } as unknown as NextSpeakerPayload);
+      // Anything else sent in answer would arrive before the meeting.
+      const resynced = waitForEvent(client, 'state');
+      client.emit('state:resync');
+      await resynced;
+
+      expect(response).toEqual({ ok: false, error: expect.any(String) });
+      expect(errors).toEqual([]);
     });
 
     it('returns ok: true via ack on success', async () => {
@@ -2492,13 +2483,9 @@ describe('Socket.IO integration', () => {
       ctx.meetingManager.nextSpeaker(meeting.id, CHAIR);
 
       // Chair B tries to advance with the stale precondition
-      const ackPromise = new Promise<any>((resolve) => {
-        client.emit('queue:next', { currentSpeakerEntryId: staleEntryId }, resolve);
-      });
-      const response = await ackPromise;
+      const response = await client.emitWithAck('queue:next', { currentSpeakerEntryId: staleEntryId });
 
-      expect(response.ok).toBe(false);
-      expect(response.error).toMatch(/already advanced/i);
+      expect(response).toEqual({ ok: false });
       // Should still be on the first speaker (Chair A's advance), not skipped to second
       const updated = ctx.meetingManager.get(meeting.id)!;
       expect(updated.current.speaker?.topic).toBe('First');
@@ -3187,6 +3174,12 @@ describe('Socket.IO integration', () => {
       ['session:add', () => ({ name: 'Added', capacity: 60 }), () => ({ name: '# A heading', capacity: 60 })],
       ['session:edit', () => ({ id: session.id, name: 'Renamed' }), () => ({ id: session.id, name: '# A heading' })],
       ['queue:edit', () => ({ id: entryId, topic: 'Reworded' }), () => ({ id: entryId, topic: '- a list' })],
+      ['queue:add', () => ({ type: 'topic', topic: 'Added' }), () => ({ type: 'topic', topic: '- a list' })],
+      [
+        'queue:restore',
+        () => ({ entries: [{ type: 'topic', topic: 'Restored' }] }),
+        () => ({ entries: [{ type: 'topic', topic: '- a list' }] }),
+      ],
       ['meeting:setTitle', () => ({ title: 'Renamed' }), () => ({ title: 'a'.repeat(1000) })],
       [
         'poll:start',
@@ -3268,7 +3261,8 @@ describe('Socket.IO integration', () => {
       });
     });
 
-    it.each(messages.filter(([event]) => event !== 'poll:request'))(
+    // Anyone may request a poll or add to the queue.
+    it.each(messages.filter(([event]) => event !== 'poll:request' && event !== 'queue:add'))(
       '%s is answered when its sender may not send it',
       async (event, good) => {
         ctx.meetingManager.removeChair(meeting.id, userKey(TEST_USER));
@@ -5249,13 +5243,11 @@ describe('Socket.IO integration', () => {
       client.emit('agenda:add', { name: 'One more', presenters: [] });
       expect(await errorPromise).toMatch(/reached its size limit/);
 
-      // An ack-bearing event gets the refusal through its ack as well.
-      const toast = waitForEvent<string>(client, 'error');
+      // An event sent with an ack is refused through it instead.
       expect(await addToQueue(client, 'Also refused')).toEqual({
         ok: false,
         error: expect.stringMatching(/size limit/),
       });
-      expect(await toast).toMatch(/size limit/);
 
       const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
       client.emit('agenda:delete', { id: deletable.id });
@@ -6580,7 +6572,8 @@ describe('Socket.IO integration', () => {
       const failures = [r1, r2].filter((r) => !r.ok);
       expect(successes).toHaveLength(1);
       expect(failures).toHaveLength(1);
-      expect(failures[0].error).toMatch(/already advanced/i);
+      // The loser is turned down without a reason, and sent the meeting.
+      expect(failures[0]).toEqual({ ok: false });
 
       // Speaker advanced exactly once: head of the queue is now
       // current, queue still holds the other entry.

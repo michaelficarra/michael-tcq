@@ -733,7 +733,11 @@ export type NextAgendaItemPayload = z.infer<typeof NextAgendaItemPayloadSchema>;
  */
 export interface AdvanceResponse {
   ok: boolean;
-  /** Error message — present when ok is false. */
+  /**
+   * Why the message was refused, to show its sender. Absent when `ok` is false
+   * only for a `queue:next` that another advance beat, whose sender is sent
+   * the meeting instead, which shows them what happened.
+   */
   error?: string;
   /**
    * Sent for a `queue:next` that can be undone: the id of the turn it began,
