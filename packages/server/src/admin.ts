@@ -14,9 +14,9 @@ import { buildUserRefIndex, userMatchesIndex } from '@tcq/shared';
 
 /** Check whether a user is an admin (matches any ADMIN_USERNAMES entry). */
 export function isAdmin(user: User): boolean {
-  // The env var is small and admin checks are infrequent (login, a few
-  // routes), so building the index per call is cheap and keeps it live to
-  // env changes in tests.
+  // The env var is small and this runs at most a few times a request, so
+  // building the index per call is cheap and keeps it live to env changes in
+  // tests.
   const index = buildUserRefIndex((process.env.ADMIN_USERNAMES ?? '').split(','));
   return userMatchesIndex(user, index);
 }

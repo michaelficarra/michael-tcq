@@ -32,7 +32,7 @@ The meeting creator is the initial chair. In addition to all participant capabil
 
 ### Admins
 
-Admins are designated via server configuration, by either a GitHub username or a provider-qualified identifier (e.g. `github:12345`, `google:1057…`, `orcid:0000-0002-1825-0097`). In addition to all participant capabilities, admins can:
+Admins are designated via server configuration, by either a GitHub username or a provider-qualified identifier (e.g. `github:12345`, `google:1057…`, `orcid:0000-0002-1825-0097`). Restarting the server with a changed list of admins takes effect at once, even for users who are already signed in. In addition to all participant capabilities, admins can:
 
 - Use the **Admin** tab on the home page, with its active-meetings list, diagnostics, and premium-user management (see **Admin Tools**).
 - Soft-delete and restore any meeting (see **Admin Tools**).

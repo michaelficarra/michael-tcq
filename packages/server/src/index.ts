@@ -31,7 +31,7 @@ import { createAuthRoutes, authProvidersHandler } from './auth.js';
 import { enabledProviders } from './auth/registry.js';
 import { requireAuth } from './requireAuth.js';
 import { mockAuth, isMockAuthEnabled } from './mockAuth.js';
-import { upgradeSessionUser } from './session.js';
+import { refreshSessionUser } from './session.js';
 import { securityHeaders } from './securityHeaders.js';
 import { registerSocketHandlers } from './socket.js';
 import { versionHandler } from './versionRoute.js';
@@ -171,20 +171,10 @@ app.use(securityHeaders);
 app.use(express.json());
 app.use(sessionMiddleware);
 
-// Upgrade any session persisted in the pre-multi-provider user shape
-// (`{ ghid, ghUsername, … }`) to the provider-neutral one on read, so a
-// returning user isn't forced to log in again. Mounted right after the
-// session middleware and before mock auth, and applied to the Socket.IO
-// engine path too (see below) so WebSocket handshakes see the upgraded user.
-const normaliseSessionUser: express.RequestHandler = (req, _res, next) => {
-  const u = req.session?.user;
-  // Legacy session users lack `provider`; idempotent for already-migrated ones.
-  if (u && !('provider' in u)) {
-    req.session.user = upgradeSessionUser(u);
-  }
-  next();
-};
-app.use(normaliseSessionUser);
+// Bring the session's user up to date. Mounted right after the session
+// middleware and before mock auth, and on the Socket.IO engine path too (see
+// below), so that WebSocket handshakes see the same user.
+app.use(refreshSessionUser);
 
 // Mock auth: when no authentication provider is configured, inject a fake
 // user so features work without an OAuth App. Does nothing otherwise.
@@ -273,10 +263,10 @@ app.use(errorHandler);
 // are authenticated using the same session cookie.
 io.engine.use(sessionMiddleware);
 
-// Upgrade legacy session users on the socket handshake too, before mock
-// auth — otherwise a returning user's WebSocket would carry a pre-migration
-// user that fails the key-based chair/participant checks.
-io.engine.use(normaliseSessionUser);
+// Bring the session's user up to date on the socket handshake too, before
+// mock auth — otherwise a returning user's WebSocket would carry one that is
+// still in an old shape, or still an admin.
+io.engine.use(refreshSessionUser);
 
 // Apply mock auth to socket handshake requests (only effective when no
 // provider is configured — otherwise it's a no-op).

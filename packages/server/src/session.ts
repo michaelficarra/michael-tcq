@@ -6,6 +6,7 @@
  * available everywhere.
  */
 
+import type { RequestHandler } from 'express';
 import type { User, LegacyUser } from '@tcq/shared';
 import { upgradeUser } from '@tcq/shared';
 import { isAdmin } from './admin.js';
@@ -13,8 +14,9 @@ import type { AppSettingsManager } from './appSettingsManager.js';
 
 /**
  * The authenticated user as stored on the session. `User` plus a cached
- * `isAdmin` flag — computed once on login (`toSessionUser`) so request
- * handlers read a typed property instead of re-parsing the admin env var.
+ * `isAdmin` flag — computed on login (`toSessionUser`) and at the start of
+ * each request (`refreshSessionUser`), so handlers read a typed property
+ * instead of re-parsing the admin env var.
  *
  * `accessToken` is the OAuth bearer obtained at the end of the GitHub
  * OAuth callback. It is held server-side only and used for autocomplete-
@@ -68,8 +70,7 @@ export function isPlainUser(user: User): boolean {
  * read so a returning user is not forced to re-log-in. The `User` portion
  * goes through the shared `upgradeUser`; `isAdmin` is re-derived from the
  * upgraded record (the admin check now keys on `${provider}:${accountId}`)
- * and any server-side `accessToken` is preserved. Idempotent: an
- * already-migrated session user is returned with `isAdmin` refreshed.
+ * and any server-side `accessToken` is preserved.
  */
 export function upgradeSessionUser(raw: SessionUser): SessionUser {
   const { isAdmin: _staleAdmin, accessToken, ...userPart } = raw;
@@ -77,6 +78,22 @@ export function upgradeSessionUser(raw: SessionUser): SessionUser {
   const user = upgradeUser(userPart as unknown as User | LegacyUser);
   return { ...user, isAdmin: isAdmin(user), ...(accessToken ? { accessToken } : {}) };
 }
+
+/**
+ * Middleware that brings the session's user up to date with this server: one
+ * stored in the pre-multi-provider shape is upgraded, so that a returning
+ * user isn't forced to log in again, and whether they are an admin is decided
+ * afresh, as a session can outlast a change to `ADMIN_USERNAMES`.
+ */
+export const refreshSessionUser: RequestHandler = (req, _res, next) => {
+  const user = req.session?.user;
+  if (user) {
+    // Legacy session users lack `provider`.
+    if (!('provider' in user)) req.session.user = upgradeSessionUser(user);
+    else user.isAdmin = isAdmin(user);
+  }
+  next();
+};
 
 /**
  * Reduce a SessionUser to what its own client may see: the user's profile
