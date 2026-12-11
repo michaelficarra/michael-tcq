@@ -291,18 +291,21 @@ test.describe('Agenda tab', () => {
   });
 
   test.describe('Agenda Display', () => {
-    test('items are shown in a numbered list with correct numbering', async ({ page }) => {
+    test('items are numbered in order, and sessions are not', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);
 
       await addAgendaItem(page, 'Item Alpha');
+      await addSession(page, 'Afternoon', 60);
       await addAgendaItem(page, 'Item Beta');
       await addAgendaItem(page, 'Item Gamma');
 
-      // Check that all items and their numbers are visible
-      await expect(page.getByText('Item Alpha')).toBeVisible();
-      await expect(page.getByText('Item Beta')).toBeVisible();
-      await expect(page.getByText('Item Gamma')).toBeVisible();
+      await expect(agendaRows(page)).toHaveText([
+        /^\D*1\D*Item Alpha/,
+        /^\D*Afternoon/,
+        /^\D*2\D*Item Beta/,
+        /^\D*3\D*Item Gamma/,
+      ]);
     });
 
     test('the current item is labelled Now, and the label moves on with the meeting', async ({ page }) => {
