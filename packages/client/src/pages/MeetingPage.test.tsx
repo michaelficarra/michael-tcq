@@ -489,10 +489,18 @@ describe('MeetingPage queue actions on another tab', () => {
     expect(harness.emitted).toContainEqual(
       expect.objectContaining({
         event: 'queue:add',
-        args: [expect.objectContaining({ topic: 'I agree' }), expect.any(Function)],
+        args: expect.arrayContaining([expect.objectContaining({ topic: 'I agree' })]),
       }),
     );
     expect(screen.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
+
+    // The server sends a refusal as an `error` event too, which the socket's
+    // hook, mocked here, shows as a toast. A second one would repeat it.
+    const ack = harness.emitted.at(-1)!.args.at(-1);
+    act(() => {
+      if (typeof ack === 'function') ack({ ok: false, error: 'The queue is closed' });
+    });
+    expect(screen.queryByText('The queue is closed')).not.toBeInTheDocument();
   });
 });
 

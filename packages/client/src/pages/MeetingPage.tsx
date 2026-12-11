@@ -168,7 +168,7 @@ function MeetingPageInner() {
       const currentTopicSpeakerId = type === 'reply' ? (meeting.current.topic?.speakerId ?? null) : undefined;
 
       // No topic is sent — the server fills in the default-for-type.
-      socket.emit('queue:add', { type, pending: true, currentTopicSpeakerId }, () => {});
+      socket.emit('queue:add', { type, pending: true, currentTopicSpeakerId });
     },
     [socket, meeting, user, isChair],
   );
@@ -182,9 +182,9 @@ function MeetingPageInner() {
    *
    * The menu goes while the queue can't be joined, and disables a saved topic
    * that can't be added, so the guard below only matters on a race (state
-   * changed between render and click). When it fires — or the server rejects
-   * the add — we surface the reason in a toast and don't enqueue
-   * anything. With nothing to edit, the user stays on whichever tab they
+   * changed between render and click). When it fires, we surface the reason in a
+   * toast and don't enqueue anything, just as happens when the server rejects
+   * the add. With nothing to edit, the user stays on whichever tab they
    * added it from.
    */
   const addSavedTopic = useCallback(
@@ -199,9 +199,7 @@ function MeetingPageInner() {
       }
       // Replies carry the precondition the server checks against the live topic.
       const currentTopicSpeakerId = type === 'reply' ? (meeting.current.topic?.speakerId ?? null) : undefined;
-      socket.emit('queue:add', { type, topic: trimmed, pending: false, currentTopicSpeakerId }, (response) => {
-        if (!response.ok) showToast({ message: response.error ?? 'Failed to add to the queue' });
-      });
+      socket.emit('queue:add', { type, topic: trimmed, pending: false, currentTopicSpeakerId });
     },
     [socket, meeting, user, isChair, showToast],
   );
