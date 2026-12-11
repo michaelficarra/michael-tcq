@@ -25,7 +25,8 @@ export interface Shortcut {
 
 /**
  * Register global keyboard shortcuts. Shortcuts are suppressed when
- * focus is inside a text input, textarea, or contenteditable element.
+ * focus is inside a text input, textarea, or contenteditable element. Each
+ * press acts once, however long the key is held.
  *
  * The listener is swapped in a layout effect so that it changes in the same
  * commit as the DOM. A passive effect runs in a later task, and a key pressed
@@ -65,8 +66,9 @@ export function useKeyboardShortcuts(shortcuts: Shortcut[], enabled: boolean) {
       // When disabled, only fire shortcuts marked as alwaysActive
       if (!enabled && !shortcut.alwaysActive) return;
 
+      // The browser repeats the event for as long as the key is held.
       e.preventDefault();
-      shortcut.action();
+      if (!e.repeat) shortcut.action();
     }
 
     window.addEventListener('keydown', handleKeyDown);

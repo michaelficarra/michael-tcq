@@ -34,6 +34,16 @@ describe('useKeyboardShortcuts', () => {
     expect(action).not.toHaveBeenCalled();
   });
 
+  it('calls the action once for a key held down', () => {
+    const action = vi.fn();
+    renderHook(() => useKeyboardShortcuts([{ key: 's', description: 'Next Speaker', action }], true));
+
+    pressKey('s');
+    pressKey('s', { repeat: true });
+    pressKey('s', { repeat: true });
+    expect(action).toHaveBeenCalledTimes(1);
+  });
+
   it('ignores shortcuts when Ctrl is held', () => {
     const action = vi.fn();
     const shortcuts: Shortcut[] = [{ key: 'n', description: 'Test', action }];
