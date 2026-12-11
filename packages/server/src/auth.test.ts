@@ -110,7 +110,10 @@ describe('Auth routes', () => {
       const refused = await fetch(`${baseUrl}/auth/github`, { redirect: 'manual' });
       expect(refused.status).toBe(429);
       expect(refused.headers.get('content-type')).toMatch(/^text\/plain/);
-      expect(refused.headers.get('retry-after')).toBe(String(15 * 60));
+      // 15 minutes after the first login, so a little less from now.
+      const retryAfter = Number(refused.headers.get('retry-after'));
+      expect(retryAfter).toBeGreaterThan(14 * 60);
+      expect(retryAfter).toBeLessThanOrEqual(15 * 60);
       expect(await refused.text()).toBe('Too many login attempts. Try again in 15 minutes.');
     });
 
