@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from './fixtures.js';
-import { AA, contrast } from './contrast.js';
+import { AA, contrast, focusFromKeyboard } from './contrast.js';
 import { addAgendaItem, createMeeting, interceptSocket } from './helpers.js';
 
 /**
@@ -64,6 +64,7 @@ test.describe('New version', () => {
 
     // The usual teal focus ring would barely show on the banner's amber.
     const reloadNow = banner(page).getByRole('button', { name: 'Reload now' });
+    await focusFromKeyboard(reloadNow);
     expect(await contrast(reloadNow, 'focus ring')).toBeGreaterThanOrEqual(AA.nonText);
 
     // Well before the countdown would reload the page by itself.

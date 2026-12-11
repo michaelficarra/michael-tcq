@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js';
-import { expectReadable, expectVisible } from './contrast.js';
+import { expectReadable, expectVisible, focusFromKeyboard } from './contrast.js';
 import {
   addAgendaItem,
   addQueueEntry,
@@ -30,6 +30,11 @@ for (const theme of ['light', 'dark'] as const) {
       await context.addInitScript((theme) => localStorage.setItem('tcq-theme-preference', theme), theme);
     });
 
+    // The theme that was measured is the one asked for.
+    test.afterEach(async ({ page }) => {
+      await expect(page.locator('html')).toHaveCSS('color-scheme', theme);
+    });
+
     test('form fields and username chips', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);
@@ -43,8 +48,10 @@ for (const theme of ['light', 'dark'] as const) {
       const chip = page.locator('span').filter({ has: remove });
       await expectReadable(chip.getByText('admin', { exact: true }));
       await expectVisible(remove, 'text');
+      await focusFromKeyboard(remove);
       await expectVisible(remove, 'focus ring');
-      await expectVisible(page.locator('div').filter({ has: remove }).last(), 'border');
+      // The box that holds the chips and the field.
+      await expectVisible(presenters.locator('..'), 'border');
     });
 
     test('agenda rows, including those being edited or dragged', async ({ page }) => {
@@ -117,6 +124,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expectReadable(undo);
       await expectReadable(undo.locator('kbd'));
       await expectVisible(undo, 'border');
+      await focusFromKeyboard(undo);
       await expectVisible(undo, 'focus ring');
       await expectVisible(toast.getByRole('button', { name: 'Dismiss notification' }), 'text');
       await expectVisible(toast.locator('.tcq-toast-time'), 'background');
@@ -145,10 +153,12 @@ for (const theme of ['light', 'dark'] as const) {
       await expectReadable(panel.getByLabel(/^Estimate: 50m/));
       await expectReadable(panel.getByText(/over$/));
       await expectReadable(panel.getByRole('link', { name: 'Full agenda' }));
-      await expectVisible(panel.getByRole('button', { name: 'Hide the agenda' }), 'border');
-      await expectVisible(panel.getByRole('button', { name: 'Hide the agenda' }), 'focus ring');
+      const hide = panel.getByRole('button', { name: 'Hide the agenda' });
+      await expectVisible(hide, 'border');
+      await focusFromKeyboard(hide);
+      await expectVisible(hide, 'focus ring');
 
-      await panel.getByRole('button', { name: 'Hide the agenda' }).click();
+      await hide.click();
       // The line is tinted while the pointer is over it.
       await page.getByRole('region', { name: 'Agenda Item' }).hover();
       await expectReadable(page.getByRole('region', { name: 'Agenda Item' }).getByText(/^expected to end by/));

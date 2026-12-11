@@ -15,10 +15,24 @@ type Part = 'text' | 'placeholder' | 'background' | 'border' | 'left border' | '
  * placeholders are measured against the element's own background, and every
  * other part against whatever surrounds the element. Only ancestors are
  * considered: anything else drawn behind the element is missed.
+ *
+ * Measures the colours that a change of state, such as a hover, leads to,
+ * once the transitions it starts have finished. Throws if the part isn't
+ * drawn at all: a border with no width, or a focus ring on an element that
+ * wasn't focused from the keyboard (see `focusFromKeyboard`).
  */
 export function contrast(element: Locator, part: Part = 'text'): Promise<number> {
-  return element.evaluate((el, part) => {
+  return element.evaluate(async (el, part) => {
     type Colour = [red: number, green: number, blue: number, alpha: number];
+
+    // A state just entered restyles the page at the next frame, and starts
+    // its transitions from the colours before it.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const transitions: Animation[] = [];
+    for (let node: Element | null = el; node; node = node.parentElement) {
+      transitions.push(...node.getAnimations().filter((animation) => animation instanceof CSSTransition));
+    }
+    await Promise.allSettled(transitions.map((transition) => transition.finished));
 
     // A canvas converts any CSS colour, `oklch()` included, to sRGB.
     const canvas = document.createElement('canvas');
@@ -39,6 +53,13 @@ export function contrast(element: Locator, part: Part = 'text'): Promise<number>
     const fade = ([r, g, b, a]: Colour, opacity: string): Colour => [r, g, b, a * Number(opacity)];
 
     const style = getComputedStyle(el);
+    const drawn = {
+      border: style.borderBottomStyle !== 'none' && parseFloat(style.borderBottomWidth) > 0,
+      'left border': style.borderLeftStyle !== 'none' && parseFloat(style.borderLeftWidth) > 0,
+      'focus ring': style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0,
+    };
+    if (part === 'focus ring' && !el.matches(':focus-visible')) throw new Error('Not focused from the keyboard');
+    if (part in drawn && !drawn[part as keyof typeof drawn]) throw new Error(`No ${part} is drawn`);
     let front = parse(
       {
         text: style.color,
@@ -75,14 +96,25 @@ export function contrast(element: Locator, part: Part = 'text'): Promise<number>
   }, part);
 }
 
-/** Expect the element's text to reach 4.5:1 against its background, once any colour transition settles. */
+/**
+ * Move focus to `element` with the Tab key, which is how its focus ring comes
+ * to be drawn: by stepping back from it with Shift+Tab, and then onto it.
+ */
+export async function focusFromKeyboard(element: Locator) {
+  await element.focus();
+  await element.page().keyboard.press('Shift+Tab');
+  await element.page().keyboard.press('Tab');
+  await expect(element).toBeFocused();
+}
+
+/** Expect the element's text to reach 4.5:1 against its background, waiting for it to be drawn so. */
 export async function expectReadable(element: Locator, part: 'text' | 'placeholder' = 'text') {
   await expect
     .poll(() => contrast(element, part), { message: `${part} contrast of ${element}` })
     .toBeGreaterThanOrEqual(AA.text);
 }
 
-/** Expect a part of the element to reach 3:1 against what surrounds it, once any colour transition settles. */
+/** Expect a part of the element to reach 3:1 against what surrounds it, waiting for it to be drawn so. */
 export async function expectVisible(element: Locator, part: Part) {
   await expect
     .poll(() => contrast(element, part), { message: `${part} contrast of ${element}` })
