@@ -495,7 +495,7 @@ test.describe('Hiding the poll', () => {
     await activePoll.getByRole('button', { name: 'Hide' }).click();
     await expect(activePoll).not.toBeVisible();
 
-    await expect(barVote(page)).toHaveAccessibleDescription(/^Poll \d+:\d\d · 1 voted$/);
+    await expect(pollBar(page)).toContainText(/\d+:\d\d · 1 voted/);
     const bar = (await pollBar(page).boundingBox())!;
     const entryButtons = (await page.getByRole('group', { name: 'Queue entry types' }).boundingBox())!;
     expect(bar.y + bar.height).toBeLessThanOrEqual(entryButtons.y);
@@ -619,7 +619,7 @@ test.describe('Polls on phones', () => {
     await activePoll.getByRole('button', { name: 'Hide' }).click();
     await expect(activePoll).not.toBeVisible();
 
-    await expect(barVote(page)).toHaveAccessibleDescription(/^Poll \d+:\d\d · 0 voted$/);
+    await expect(pollBar(page)).toContainText(/\d+:\d\d · 0 voted/);
     // Stacked at the foot of the page: the bar, the entry buttons, then the
     // chair dock.
     const bar = (await pollBar(page).boundingBox())!;

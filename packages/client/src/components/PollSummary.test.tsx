@@ -47,7 +47,10 @@ describe('PollBar', () => {
     renderBar(onShow);
     const bar = screen.getByRole('region', { name: 'Poll' });
     const vote = within(bar).getByRole('button', { name: 'Vote' });
-    expect(vote).toHaveAccessibleDescription('Poll 0:42 · 1 voted');
+    expect(bar).toHaveTextContent('0:42 · 1 voted');
+    // Vote's description leaves out what changes by itself, as some screen
+    // readers read a description again each time it changes.
+    expect(vote).toHaveAccessibleDescription('Poll');
     fireEvent.click(vote);
     expect(onShow).toHaveBeenCalledTimes(1);
   });
@@ -55,7 +58,7 @@ describe('PollBar', () => {
   it('names the question the poll asks, as text', () => {
     renderBar(() => {}, { topic: 'Should **iterator helpers** advance?' });
     expect(screen.getByRole('button', { name: 'Vote' })).toHaveAccessibleDescription(
-      'Poll Should iterator helpers advance? 0:42 · 1 voted',
+      'Poll Should iterator helpers advance?',
     );
   });
 

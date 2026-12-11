@@ -15,7 +15,9 @@
  * gives focus back to the Vote that opened it as it closes, and the page
  * doesn't shift as the poll is hidden and shown. The bar can be clicked
  * anywhere (see `pressAnywhere`), while assistive technology finds one button
- * named Vote, described by the summary beside it.
+ * named Vote, described as the poll's. The description leaves out the time and
+ * the count, which change by themselves: some screen readers read a focused
+ * control's description again each time it changes.
  */
 
 import { useId } from 'react';
@@ -43,7 +45,8 @@ interface PollBarProps {
 
 export function PollBar({ onShow, presenting }: PollBarProps) {
   const { meeting } = useMeetingState();
-  const summaryId = useId();
+  const labelId = useId();
+  const questionId = useId();
   // The poll's dialog is light-dismissed by a pointerup outside it, and the
   // pointerup that ends the swipe is one. Shown during it, the dialog would
   // close again at once, so it is shown once the swipe's events are over.
@@ -65,13 +68,15 @@ export function PollBar({ onShow, presenting }: PollBarProps) {
       <div className="flex items-center gap-3 max-sm:mt-1.5 max-sm:gap-2">
         <ChartBarIcon className="h-4 w-4 shrink-0 text-teal-700 dark:text-teal-300" />
         <p
-          id={summaryId}
           className="flex min-w-0 flex-1 items-center gap-3 text-sm whitespace-nowrap text-stone-600 max-sm:gap-1.5
                      dark:text-stone-300"
         >
-          <span className="text-xs font-bold tracking-wider text-teal-800 uppercase dark:text-teal-200">Poll</span>{' '}
+          <span id={labelId} className="text-xs font-bold tracking-wider text-teal-800 uppercase dark:text-teal-200">
+            Poll
+          </span>{' '}
           {question && (
             <span
+              id={questionId}
               title={question}
               className="min-w-0 truncate font-medium text-stone-800 max-sm:hidden dark:text-stone-100"
             >
@@ -87,7 +92,7 @@ export function PollBar({ onShow, presenting }: PollBarProps) {
         <button
           type="button"
           onClick={onShow}
-          aria-describedby={summaryId}
+          aria-describedby={question ? `${labelId} ${questionId}` : labelId}
           className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded bg-teal-700 px-4 py-1.5 text-sm
                      font-semibold text-white transition-colors group-hover/bar:bg-teal-800 max-sm:px-3"
         >
