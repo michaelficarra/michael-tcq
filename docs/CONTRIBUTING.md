@@ -28,7 +28,7 @@ This starts both the Express API server (port 3000) and the Vite dev server (por
 
 The Vite dev server proxies `/api`, `/auth`, and `/socket.io` requests to the Express server, so you should always access the app through port 5173 during development.
 
-**Authentication:** By default, the server runs in mock auth mode: the login page's **Enter dev mode** button signs you in as `admin`, an administrator, so you can develop and test without configuring OAuth. Click the user in the navigation bar to switch to another mock user. To test with real sign-in, see the next section.
+**Authentication:** By default, the server runs in mock auth mode, which signs you in as `admin`, an administrator, so you can develop and test without configuring OAuth. You see the login page only after logging out, and its **Enter dev mode** button signs you back in. Click the user in the navigation bar to switch to another mock user. To test with real sign-in, see the next section.
 
 ### 3. (Optional) Configure OAuth
 
