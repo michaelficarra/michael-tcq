@@ -70,11 +70,12 @@ interface TestContext {
 /** The default test user — used by most socket tests as the session identity. */
 const TEST_USER: User = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
 
-/** Middleware that sets a specific user on the session. */
+/** Middleware that signs in `user`, or whoever `connectClient` names for the connection. */
 function sessionAs(user: User): express.RequestHandler {
   return (req, _res, next) => {
     if (!req.session.user) {
-      req.session.user = toSessionUser(user);
+      const as = new URL(req.url, 'http://localhost').searchParams.get('as');
+      req.session.user = toSessionUser(as === null ? user : (JSON.parse(as) as User));
     }
     next();
   };
@@ -132,9 +133,10 @@ function listen(ctx: TestContext): Promise<string> {
 
 /**
  * Create a client socket connected to the test server. `auth` is sent in the
- * handshake, as the app's client sends the meeting it is joining.
+ * handshake, as the app's client sends the meeting it is joining. `as` signs
+ * the connection in as somebody other than the server's default user.
  */
-function connectClient(baseUrl: string, auth?: { meetingId: string }): TypedClientSocket {
+function connectClient(baseUrl: string, auth?: { meetingId: string }, as?: User): TypedClientSocket {
   return ioClient(baseUrl, {
     // Disable reconnection in tests so disconnects are clean
     reconnection: false,
@@ -142,6 +144,7 @@ function connectClient(baseUrl: string, auth?: { meetingId: string }): TypedClie
     // Must match the server-side parser configured above.
     parser: msgpackParser,
     auth,
+    query: as && { as: JSON.stringify(as) },
   });
 }
 
@@ -201,8 +204,8 @@ describe('Socket.IO integration', () => {
   });
 
   /** Helper to create and track a client socket. */
-  function makeClient(auth?: { meetingId: string }): TypedClientSocket {
-    const client = connectClient(ctx.baseUrl, auth);
+  function makeClient(auth?: { meetingId: string }, as?: User): TypedClientSocket {
+    const client = connectClient(ctx.baseUrl, auth, as);
     clients.push(client);
     return client;
   }
@@ -415,9 +418,9 @@ describe('Socket.IO integration', () => {
 
   // -- Agenda events --
 
-  /** Helper: connect a client, join a meeting, and wait for initial state. */
-  async function joinMeeting(meetingId: string): Promise<TypedClientSocket> {
-    const client = makeClient();
+  /** Helper: connect a client, as `TEST_USER` unless told otherwise, join a meeting, and wait for initial state. */
+  async function joinMeeting(meetingId: string, as?: User): Promise<TypedClientSocket> {
+    const client = makeClient(undefined, as);
     const statePromise = waitForChange(client, ctx.meetingManager, meetingId);
     await new Promise<void>((r) => client.on('connect', r));
     client.emit('join', meetingId);
@@ -2710,11 +2713,14 @@ describe('Socket.IO integration', () => {
 
       const first = await joinMeeting(meeting.id);
       await send(first, 'queue:next', meeting.id);
-      const second = await joinMeeting(meeting.id);
+      const second = await joinMeeting(meeting.id, author);
       const delta = waitForEvent<SpeakerAdvancedDelta>(first, 'speaker:advanced');
       expect(await send(second, 'queue:undoNext', meeting.id)).toEqual({ ok: true });
 
-      expect((await delta).current.speaker?.id).toBe(before.current.speaker?.id);
+      expect(await delta).toMatchObject({
+        current: { speaker: { id: before.current.speaker!.id } },
+        lastAdvancementBy: userKey(author),
+      });
       expect(snapshot(meeting.id)).toEqual(before);
     });
 

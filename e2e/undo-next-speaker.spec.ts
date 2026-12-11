@@ -1,6 +1,7 @@
 import { test, expect, type Locator, type Page } from './fixtures.js';
 import {
   addAgendaItem,
+  addChair,
   addQueueEntry,
   advanceAgenda,
   chairDock,
@@ -136,23 +137,31 @@ test.describe('Undoing Next Speaker', () => {
 
   test('only the window that advanced offers to undo, though every chair can', async ({ browser, page }) => {
     const meetingId = await setUpDiscussion(page);
-    const second = await openSecondContext(browser, meetingId);
+    await goToAgendaTab(page);
+    await addChair(page, 'bob');
+    await goToQueueTab(page);
+    // The same chair's other window, as on a projector, and another chair's.
+    const own = await openSecondContext(browser, meetingId);
+    const other = await openSecondContext(browser, meetingId, { asUser: 'bob' });
     try {
-      await goToQueueTab(second.page);
       await addQueueEntry(page, 'New Topic', 'Called by mistake');
       await callNext(page, 'Called by mistake');
       await expect(undoToast(page)).toBeVisible();
-      await expect(speaking(second.page)).toContainText('Called by mistake');
-      await expect(undoToast(second.page)).toHaveCount(0);
+      for (const window of [own.page, other.page]) {
+        await goToQueueTab(window);
+        await expect(speaking(window)).toContainText('Called by mistake');
+        await expect(undoToast(window)).toHaveCount(0);
+      }
 
-      await press(second.page, 'u');
-      for (const chair of [page, second.page]) {
-        await expect(speaking(chair)).toContainText('Current topic');
-        await expect(entries(chair)).toContainText(['New Topic: Called by mistake']);
-        await expect(undoToast(chair)).toHaveCount(0);
+      await press(other.page, 'u');
+      for (const window of [page, own.page, other.page]) {
+        await expect(speaking(window)).toContainText('Current topic');
+        await expect(entries(window)).toContainText(['New Topic: Called by mistake']);
+        await expect(undoToast(window)).toHaveCount(0);
       }
     } finally {
-      await second.context.close();
+      await own.context.close();
+      await other.context.close();
     }
   });
 
