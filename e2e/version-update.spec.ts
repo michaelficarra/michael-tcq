@@ -79,6 +79,22 @@ test.describe('New version', () => {
     await reloaded;
   });
 
+  test('a page from before a redeploy reloads when part of it has gone', async ({ page }) => {
+    // The home page doesn't load the meeting page until it's needed, by when
+    // a redeploy has replaced it.
+    let removed = 0;
+    await page.route(
+      /\/MeetingPage\b/,
+      (route) => {
+        removed++;
+        return route.fulfill({ status: 404 });
+      },
+      { times: 1 },
+    );
+    await createMeeting(page);
+    expect(removed).toBe(1);
+  });
+
   test('reconnecting to the same server announces nothing', async ({ page }) => {
     const server = await interceptServer(page);
     await createMeeting(page);

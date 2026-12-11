@@ -6,5 +6,8 @@
  */
 
 import { lazy } from 'react';
+import { loadChunk } from '../lib/loadChunk.js';
 
-export const LazyPollSetup = lazy(() => import('./PollSetup.js').then((m) => ({ default: m.PollSetup })));
+export const LazyPollSetup = lazy(() =>
+  loadChunk(() => import('./PollSetup.js').then((m) => ({ default: m.PollSetup }))),
+);
