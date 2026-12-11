@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import {
   waitForHomePage,
   createMeeting,
@@ -431,19 +431,107 @@ test.describe('Navigation', () => {
     ]);
   });
 
-  test('the tabs start after the logo when the nav is too narrow for everything', async ({ page }) => {
-    await createMeeting(page);
-    // A long name widens the user badge, which never shrinks, so the nav
-    // runs out of room at the narrowest width that has the tabs in it, and
-    // truncates the title to nothing. Narrower, on a phone, the tabs move to
-    // a bar along the bottom (see phone-layout.spec.ts).
-    await switchUser(page, 'a-participant-with-a-long-github-login');
-    await page.setViewportSize({ width: 640, height: 800 });
+  test.describe('in a narrowing window', () => {
+    /** What the nav shows: its short forms, and how much of the title it cuts off. */
+    const navForms = (page: Page) =>
+      page.getByRole('navigation', { name: 'Main navigation' }).evaluate((nav) => {
+        // Text left to screen readers is clipped to a pixel rather than removed.
+        const isHidden = (el: Element) => el.getBoundingClientRect().width <= 1;
+        const title = nav.querySelector('.truncate')!;
+        return {
+          avatarOnly: isHidden([...nav.querySelectorAll('img')].at(-1)!.nextElementSibling!),
+          countOnly: isHidden(nav.querySelector('[role="status"]')!),
+          titleCut: title.scrollWidth - title.clientWidth,
+          overflow: nav.scrollWidth - nav.clientWidth,
+        };
+      });
 
-    const nav = page.getByRole('navigation', { name: 'Main navigation' });
-    const logoBox = (await nav.getByRole('link', { name: 'TCQ' }).boundingBox())!;
-    const tabBox = (await nav.getByRole('tab', { name: 'Agenda' }).boundingBox())!;
-    expect(tabBox.x).toBeGreaterThanOrEqual(logoBox.x + logoBox.width);
+    test('the nav gives up the user name, then the word "Live", and keeps the title whole', async ({ page }) => {
+      await createMeeting(page, { title: 'TC39 112th plenary' });
+      // Wide enough a name that it has to go well before the status shortens.
+      await switchUser(page, 'a-participant-with-a-long-github-login');
+      const nav = page.getByRole('navigation', { name: 'Main navigation' });
+      await expect(nav.getByTitle('Connected — 1 active participant connection')).toBeVisible();
+
+      // The widest window in which each has shortened. 640px is the narrowest
+      // with the tabs in the nav.
+      const widest = { avatarOnly: 0, countOnly: 0 };
+      for (let width = 1100; width >= 640; width -= 20) {
+        await page.setViewportSize({ width, height: 700 });
+        // Retried, as the nav shortens once the browser reports the resize.
+        await expect(async () => {
+          const { titleCut, overflow } = await navForms(page);
+          expect(titleCut, `title cut off at ${width}px`).toBeLessThanOrEqual(0);
+          expect(overflow, `overflow at ${width}px`).toBeLessThanOrEqual(0);
+        }).toPass({ timeout: 5_000 });
+        const { avatarOnly, countOnly } = await navForms(page);
+        if (avatarOnly) widest.avatarOnly ||= width;
+        if (countOnly) widest.countOnly ||= width;
+      }
+      expect(widest.avatarOnly).toBeGreaterThan(640);
+      expect(widest.avatarOnly).toBeLessThan(1100);
+      expect(widest.avatarOnly).toBeGreaterThan(widest.countOnly);
+
+      // Whatever is hidden, screen readers still get.
+      await expect(nav.getByRole('status')).toHaveText('Live');
+      await expect(nav.getByRole('button', { name: 'a-participant-with-a-long-github-login' })).toBeVisible();
+
+      // A wider window brings everything back.
+      await page.setViewportSize({ width: 1100, height: 700 });
+      await expect.poll(() => navForms(page)).toMatchObject({ avatarOnly: false, countOnly: false });
+    });
+
+    test('a longer title takes the room of the user name, and a shorter one gives it back', async ({ page }) => {
+      await createMeeting(page, { title: 'TC39' });
+      await page.setViewportSize({ width: 760, height: 700 });
+      await expect.poll(() => navForms(page)).toMatchObject({ avatarOnly: false });
+
+      for (const [title, avatarOnly] of [
+        ['The 112th meeting of Ecma TC39, hosted remotely', true],
+        ['TC39', false],
+      ] as const) {
+        await page.getByRole('button', { name: /rename meeting/ }).click();
+        const dialog = page.getByRole('dialog', { name: 'Rename meeting' });
+        await dialog.getByLabel('Meeting title').fill(title);
+        await dialog.getByRole('button', { name: 'Save' }).click();
+        await expect(dialog).toBeHidden();
+        await expect.poll(() => navForms(page)).toMatchObject({ avatarOnly });
+      }
+    });
+
+    test('a lost connection is still put into words', async ({ context, page }) => {
+      await createMeeting(page, { title: 'The 112th meeting of Ecma TC39, hosted remotely across many time zones' });
+      await page.setViewportSize({ width: 640, height: 700 });
+      await expect.poll(() => navForms(page)).toMatchObject({ countOnly: true });
+
+      await context.setOffline(true);
+      const status = page.getByRole('navigation', { name: 'Main navigation' }).getByRole('status');
+      await expect(status).toHaveText('Disconnected');
+      await expect.poll(() => navForms(page)).toMatchObject({ countOnly: false });
+    });
+
+    test('the title is cut short between the logo and the tabs once nothing else can give way', async ({ page }) => {
+      await createMeeting(page, { title: 'The 112th meeting of Ecma TC39, hosted remotely across many time zones' });
+      await page.setViewportSize({ width: 640, height: 700 });
+      await expect.poll(() => navForms(page)).toMatchObject({ avatarOnly: true, countOnly: true, overflow: 0 });
+
+      const nav = page.getByRole('navigation', { name: 'Main navigation' });
+      const logo = (await nav.getByRole('link', { name: 'TCQ' }).boundingBox())!;
+      const title = (await nav.getByText(/^The 112th meeting/).boundingBox())!;
+      const tab = (await nav.getByRole('tab', { name: 'Agenda' }).boundingBox())!;
+      expect(title.x).toBeGreaterThanOrEqual(logo.x + logo.width);
+      expect(title.x + title.width).toBeLessThanOrEqual(tab.x);
+    });
+
+    test('the title gives way to the user-switcher form too', async ({ page }) => {
+      await createMeeting(page, { title: 'TC39 112th plenary' });
+      const nav = page.getByRole('navigation', { name: 'Main navigation' });
+      await page.setViewportSize({ width: 640, height: 700 });
+      await nav.getByRole('button', { name: 'Admin', exact: true }).click();
+      await expect(nav.getByRole('combobox')).toBeVisible();
+      const overflow = await nav.evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(0);
+    });
   });
 
   test('the Help tab is available on the home page', async ({ page }) => {

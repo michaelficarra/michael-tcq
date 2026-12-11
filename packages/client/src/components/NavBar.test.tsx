@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -6,6 +6,15 @@ import { NavBar } from './NavBar.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting } from '../test/makeMeeting.js';
+
+// jsdom has no layout, so every row fits in it. Tests of a nav that doesn't
+// say here how many steps it takes to fit; the measuring is covered in
+// useStepsToFit.test.tsx, and in a real browser in
+// e2e/meetings-and-navigation.spec.ts.
+const fit = vi.hoisted(() => ({ steps: 0 }));
+vi.mock('../hooks/useStepsToFit.js', () => ({
+  useStepsToFit: (maxSteps: number) => [() => {}, Math.min(fit.steps, maxSteps)],
+}));
 
 // Mock useAuth so NavBar can render UserMenu without a real AuthProvider
 const mockUseAuth = vi.fn();
@@ -149,6 +158,11 @@ describe('NavBar', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Connecting…');
   });
 
+  it("names the user in their avatar's tooltip, for when their name is hidden", () => {
+    renderNav(<NavBar activeTab="queue" onTabChange={() => {}} />);
+    expect(screen.getByTitle('Alice (@alice · github)')).toContainElement(screen.getByText('Alice'));
+  });
+
   it('offers Share in the menu when the page provides it', () => {
     const onShare = vi.fn();
     renderNav(<NavBar activeTab="queue" onTabChange={() => {}} onShare={onShare} />);
@@ -175,6 +189,48 @@ describe('NavBar', () => {
     const tablist = screen.getByRole('tablist', { name: 'Meeting views' });
     const indicator = tablist.querySelector('[aria-hidden="true"]');
     expect(indicator).toBeInTheDocument();
+  });
+});
+
+describe('NavBar, shortened to fit', () => {
+  afterEach(() => {
+    fit.steps = 0;
+  });
+
+  /** Which of its short forms the nav has taken after `steps` steps, and whether the title may then be cut short. */
+  function formsAfter(steps: number, compact = false) {
+    fit.steps = steps;
+    const { unmount } = renderNav(
+      <TestMeetingProvider meeting={makeMeeting({ title: 'TC39 plenary' })} activeConnections={12}>
+        <NavBar activeTab="queue" onTabChange={() => {}} compact={compact} />
+      </TestMeetingProvider>,
+    );
+    const nav = screen.getByRole('navigation');
+    const forms = {
+      avatarOnly: screen.getByText('Alice').closest('.sr-only') !== null,
+      status: screen.getByRole('status').nextElementSibling!.textContent,
+      tightGaps: screen.queryByRole('tablist')?.classList.contains('gap-3'),
+      titleYields: !nav.querySelector('a')!.parentElement!.classList.contains('shrink-0'),
+    };
+    unmount();
+    return forms;
+  }
+
+  it('gives up the user name, then the word "Live", then room between its parts, and only then the title', () => {
+    const full = { avatarOnly: false, status: '(12)', tightGaps: false, titleYields: false };
+    expect(formsAfter(0)).toEqual(full);
+    expect(formsAfter(1)).toEqual({ ...full, avatarOnly: true });
+    expect(formsAfter(2)).toEqual({ ...full, avatarOnly: true, status: '12' });
+    expect(formsAfter(3)).toEqual({ avatarOnly: true, status: '12', tightGaps: true, titleYields: true });
+  });
+
+  it('takes no steps on a phone, where the tabs leave the status room and only the title yields', () => {
+    expect(formsAfter(3, true)).toEqual({
+      avatarOnly: true,
+      status: '(12)',
+      tightGaps: undefined,
+      titleYields: true,
+    });
   });
 });
 

@@ -63,3 +63,26 @@ describe('ConnectionStatus', () => {
     expect(dot).toBeEmptyDOMElement();
   });
 });
+
+describe('ConnectionStatus, short', () => {
+  it('lets the count stand for "Live", without parentheses, keeping the word for screen readers', () => {
+    const { container } = render(<ConnectionStatus connected={true} activeConnections={3} short />);
+    const word = screen.getByRole('status');
+    expect(word).toHaveTextContent(/^Live$/);
+    expect(word).toHaveClass('sr-only');
+    expect(word.nextElementSibling).toHaveTextContent(/^3$/);
+    expect(container.firstElementChild).toHaveAttribute('title', 'Connected — 3 active participant connections');
+    expect(screen.getByText('— 3 active participant connections')).toHaveClass('sr-only');
+  });
+
+  it('keeps the word whenever there is no count to stand for it, so that the dot is never alone', () => {
+    const { rerender } = render(<ConnectionStatus connected={true} activeConnections={0} short />);
+    expect(screen.getByText('Live')).not.toHaveClass('sr-only');
+
+    rerender(<ConnectionStatus connected={false} activeConnections={3} short />);
+    expect(screen.getByText('Disconnected')).not.toHaveClass('sr-only');
+
+    rerender(<ConnectionStatus connected={false} activeConnections={0} connecting short />);
+    expect(screen.getByText('Connecting…')).not.toHaveClass('sr-only');
+  });
+});

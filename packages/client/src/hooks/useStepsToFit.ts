@@ -13,9 +13,10 @@
  *
  * A row overflows, and so asks for a step, only if its contents refuse to
  * shrink or wrap while steps remain (`shrink-0`, `whitespace-nowrap`). Once
- * they have all been taken, let it wrap, so that nothing is ever out of
- * reach. Measure an element without padding of its own, as browsers differ on
- * whether content overflowing into the padding counts.
+ * they have all been taken, let it wrap, or let what is left truncate, so
+ * that nothing is ever out of reach. Measure an element without padding of
+ * its own, as browsers differ on whether content overflowing into the padding
+ * counts.
  *
  * Without layout, as in jsdom, every row fits and no steps are taken.
  */

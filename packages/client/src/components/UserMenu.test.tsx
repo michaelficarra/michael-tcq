@@ -171,3 +171,12 @@ describe('UserMenu (compact, on a phone)', () => {
     expect(screen.getByRole('combobox')).toHaveValue('admin');
   });
 });
+
+describe('UserMenu (avatar alone)', () => {
+  it('keeps the name for screen readers, and the hamburger', () => {
+    renderWithPrefs(<UserMenu avatarOnly />);
+    expect(screen.getByText('Admin').closest('.sr-only')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /admin/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open menu' })).toBeInTheDocument();
+  });
+});
