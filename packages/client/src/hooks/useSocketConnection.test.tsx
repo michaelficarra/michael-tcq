@@ -14,7 +14,7 @@
  *     v2 because the listener would still see the previous render's
  *     `lastSeen`).
  *   - Connection lifecycle: `connect`, `disconnect`, browser
- *     `offline` / `online`, `userGhid`-driven socket rebuild, useEffect
+ *     `offline` / `online`, `userKey`-driven socket rebuild, useEffect
  *     cleanup on unmount.
  *
  * The mock socket lives in `../test/mockSocket.ts`. `vi.mock('socket.io-client')`
@@ -73,17 +73,17 @@ afterEach(() => {
  * Render the hook inside a real `MeetingProvider`, with a thin reader
  * that exposes the current state alongside the hook's return value.
  * Tests use the returned `result` to read state and `rerender` to
- * change props (e.g. the userGhid swap test).
+ * change props (e.g. the userKey swap test).
  */
 interface HookProps {
   meetingId: string;
-  userGhid: number | null;
+  userKey: string | null;
 }
 
-function renderHookInProvider(initialProps: HookProps = { meetingId: 'test-meeting', userGhid: 1 }) {
+function renderHookInProvider(initialProps: HookProps = { meetingId: 'test-meeting', userKey: 'github:1' }) {
   return renderHook(
-    ({ meetingId, userGhid }: HookProps) => {
-      const socket = useSocketConnection(meetingId, userGhid);
+    ({ meetingId, userKey }: HookProps) => {
+      const socket = useSocketConnection(meetingId, userKey);
       const state = useMeetingState();
       return { socket, state };
     },
@@ -235,7 +235,7 @@ describe('useSocketConnection — delta handling', () => {
 
 describe('useSocketConnection — connection lifecycle', () => {
   it('H.7: names the meeting in the handshake; connect and disconnect flip setConnected', () => {
-    const { result } = renderHookInProvider({ meetingId: 'meeting-xyz', userGhid: 1 });
+    const { result } = renderHookInProvider({ meetingId: 'meeting-xyz', userKey: 'github:1' });
     const h = harnesses[0];
 
     // Socket.IO sends `auth` in the handshake of every connection, its
@@ -281,13 +281,13 @@ describe('useSocketConnection — connection lifecycle', () => {
     expect(removedTypes).toContain('online');
   });
 
-  it('H.9: changing userGhid tears down the existing socket and creates a new one', () => {
-    const { rerender } = renderHookInProvider({ meetingId: 'meeting', userGhid: 1 });
+  it('H.9: changing userKey tears down the existing socket and creates a new one', () => {
+    const { rerender } = renderHookInProvider({ meetingId: 'meeting', userKey: 'github:1' });
     expect(harnesses).toHaveLength(1);
     const first = harnesses[0];
     expect(first.disconnected).toBe(false);
 
-    rerender({ meetingId: 'meeting', userGhid: 2 });
+    rerender({ meetingId: 'meeting', userKey: 'github:2' });
 
     // The old socket was torn down and a fresh one created. Both
     // observable through the harness queue and the io() call count.
@@ -316,7 +316,7 @@ describe('useSocketConnection — connection lifecycle', () => {
     act(() => harnesses[0].deliver('server:revision', { revision: 'abc-1' }));
     first.unmount();
 
-    const second = renderHookInProvider({ meetingId: 'another-meeting', userGhid: 1 });
+    const second = renderHookInProvider({ meetingId: 'another-meeting', userKey: 'github:1' });
     act(() => harnesses.at(-1)!.deliver('server:revision', { revision: 'abc-2' }));
     expect(second.result.current.state.outdated).toBe(true);
   });
