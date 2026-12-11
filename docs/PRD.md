@@ -191,7 +191,13 @@ The meeting view has 4 tabs:
 
   Each section can be linked to, and its link opens the Help tab scrolled to it: the URL fragment `#help/` followed by the section's name, such as `#help/now`.
 
-Switching tabs keeps what was typed in a form left open on the tab: a new or edited agenda item or session, the prologue or epilogue, an agenda's URL to import, a queue entry, or a queue to restore. Coming back to the Agenda tab scrolls to the form, rather than to the current item.
+A tab opens at its top, wherever the last one was scrolled to, unless there is something further down it to show:
+
+- **Agenda** — a form left open, or else the current item (see **Agenda → Agenda Display**).
+- **Queue** — the form of one of the participant's own entries, which can be at the end of a long queue: that of an entry just added from another tab, with its button or its keyboard shortcut (see **Queue → Entering the Queue**), or one left open.
+- **Log** and **Help** — the section that the URL names.
+
+Switching tabs keeps what was typed in a form left open on the tab: a new or edited agenda item or session, the prologue or epilogue, an agenda's URL to import, a queue entry, or a queue to restore.
 
 Below whichever tab is open, along the bottom of the page, sit the entry type buttons for entering the queue (see **Queue → Entering the Queue**) and, for chairs, the chair dock below them (see **Queue → Chair Dock**), so that queueing and running the meeting never need a visit to the Queue tab. On phones, while a poll runs, the poll's bar sits above them (see **Polls**). Each tab scrolls above these bars, which never cover any of its content.
 

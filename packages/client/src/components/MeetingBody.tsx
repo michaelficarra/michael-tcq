@@ -26,7 +26,7 @@
  *   restore panel (see `QueuePanelHandle`).
  */
 
-import { Suspense, useCallback, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { flushSync } from 'react-dom';
 import { queueBlockReason, type QueueEntryType } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
@@ -92,6 +92,15 @@ export function MeetingBody({
   const { entries: log } = useMeetingLog(meeting?.id);
   const loggedItemIds = useMemo(() => finishedItemIds(log), [log]);
 
+  // The tabs that scroll in `<main>` share its scroll position, so a tab would
+  // otherwise open as far down as the last one was. A layout effect, so that
+  // it runs before the effects in which a tab scrolls itself as it opens, to
+  // the current agenda item or to the section that the URL names.
+  const mainRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    mainRef.current!.scrollTop = 0;
+  }, [activeTab]);
+
   // Whether the poll setup form is open. Chairs use it to start a poll;
   // everyone else uses the same form to *request* one, so the dialog's label
   // and the submit action follow `isChair`.
@@ -138,7 +147,7 @@ export function MeetingBody({
         Every tab but Queue, which scrolls within its panel, scrolls here.
         Scrolling either down stows the phone's tab bar (see useStowOnScroll).
       */}
-      <main data-tab-scroller="" className="flex-1 overflow-y-auto min-h-0">
+      <main ref={mainRef} data-tab-scroller="" className="flex-1 overflow-y-auto min-h-0">
         <MeetingTab tab="agenda" hidden={activeTab !== 'agenda'}>
           <AgendaPanel hidden={activeTab !== 'agenda'} loggedItemIds={loggedItemIds} />
         </MeetingTab>

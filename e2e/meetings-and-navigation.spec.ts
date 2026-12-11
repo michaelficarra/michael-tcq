@@ -7,6 +7,7 @@ import {
   goToLogTab,
   goToHelpTab,
   addAgendaItem,
+  addQueueEntry,
   addSession,
   agendaRows,
   chooseMenuAction,
@@ -19,6 +20,7 @@ import {
   expectTabUnderlined,
   meetingIdOf,
   createStartedMeeting,
+  queueSection,
 } from './helpers.js';
 
 test.describe('Creating a Meeting', () => {
@@ -416,6 +418,53 @@ test.describe('Navigation', () => {
     expect(logBox.x).toBeGreaterThan(0);
     expect(helpBox.x).toBeCloseTo(logBox.x, 0);
     expect(helpBox.width).toBeCloseTo(logBox.width, 0);
+  });
+
+  test('a tab opens at its top, wherever the last one was scrolled to', async ({ page }) => {
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    await page.getByLabel('Agenda file').setInputFiles({
+      name: 'agenda.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(
+        JSON.stringify(Array.from({ length: 40 }, (_, i) => ({ type: 'topic', name: `Item number ${i + 1}` }))),
+      ),
+    });
+    const firstItem = page.getByText('Item number 1', { exact: true });
+    await page.getByText('Item number 40').scrollIntoViewIfNeeded();
+    await expect(firstItem).not.toBeInViewport();
+
+    await goToHelpTab(page);
+    const guideTitle = page.getByRole('heading', { name: 'How to Use TCQ' });
+    await expect(guideTitle).toBeInViewport();
+
+    await page.getByRole('heading', { name: 'How Long Meetings Are Kept' }).scrollIntoViewIfNeeded();
+    await expect(guideTitle).not.toBeInViewport();
+    await goToAgendaTab(page);
+    await expect(firstItem).toBeInViewport();
+  });
+
+  test('the Queue tab opens at the form of an entry added from another tab, however long the queue', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 400 });
+    await createStartedMeeting(page);
+    for (let i = 1; i <= 8; i++) await addQueueEntry(page, 'New Topic', `Topic ${i}`);
+    const speaking = queueSection(page, 'Speaking');
+    const form = page.getByLabel('Topic description');
+
+    // A new topic joins the end of the queue.
+    await goToAgendaTab(page);
+    await page.locator('body').press('n');
+    await expect(form).toBeFocused();
+    await expect(form).toBeInViewport();
+    await expect(speaking).toBeVisible();
+    await expect(speaking).not.toBeInViewport();
+
+    // The form is still there to finish on coming back.
+    await goToHelpTab(page);
+    await goToQueueTab(page);
+    await expect(form).toBeInViewport();
   });
 
   test('top navigation bar shows the TCQ logo linking to home, tabs, and user menu', async ({ page }) => {
