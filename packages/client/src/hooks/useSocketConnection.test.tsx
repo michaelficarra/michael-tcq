@@ -151,6 +151,41 @@ describe('useSocketConnection — delta handling', () => {
     expect(resyncs).toHaveLength(1);
   });
 
+  it('asks for the state once per gap, and again only if it doesn’t arrive', () => {
+    vi.useFakeTimers();
+    try {
+      renderHookInProvider();
+      const h = harnesses[0];
+      const resyncs = () => h.emitted.filter((e) => e.event === 'state:resync').length;
+      act(() => h.deliver('state', makeMeeting()));
+
+      // Everything that happens before the state arrives is past the gap too.
+      act(() => {
+        for (let version = 3; version < 13; version++) h.deliver('queue:closedChanged', closedDelta(version, true));
+      });
+      expect(resyncs()).toBe(1);
+
+      // The server may have refused the request, as by its limit on events.
+      act(() => vi.advanceTimersByTime(5000));
+      expect(resyncs()).toBe(2);
+
+      const { operational, ...meeting } = makeMeeting();
+      act(() => h.deliver('state', { ...meeting, operational: { ...operational, version: 12 } }));
+      act(() => vi.advanceTimersByTime(60_000));
+      expect(resyncs()).toBe(2);
+
+      act(() => h.deliver('queue:closedChanged', closedDelta(14, true)));
+      expect(resyncs()).toBe(3);
+
+      // Reconnecting brings the state without being asked.
+      act(() => h.deliver('disconnect', 'transport close'));
+      act(() => vi.advanceTimersByTime(60_000));
+      expect(resyncs()).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('H.3: a late / duplicate delta is silently dropped', () => {
     const { result } = renderHookInProvider();
     const h = harnesses[0];

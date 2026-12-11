@@ -34,6 +34,9 @@ const DELTA_EVENT_TYPES = [
   'poll:reacted',
 ] as const satisfies readonly Extract<MeetingAction, { delta: unknown }>['type'][];
 
+/** How long to wait for a `state` that was asked for before asking again. */
+const RESYNC_RETRY_MS = 5000;
+
 /**
  * Connect to the server via Socket.IO, join a meeting room, and dispatch
  * state updates into MeetingContext.
@@ -106,6 +109,8 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
     // us whether the meeting is still there.
     socket.on('disconnect', (reason) => {
       dispatch({ type: 'setConnected', connected: false });
+      // Joining again brings the state by itself.
+      stopAwaitingState();
       if (reason !== 'io server disconnect') return;
       // What this page has is now out of date, and an error is about whether
       // it may have the meeting at all, as when the page was loading.
@@ -130,6 +135,20 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
     window.addEventListener('offline', handleOffline);
     window.addEventListener('online', handleOnline);
 
+    // Set while a `state` that this page asked for is on its way.
+    let resyncTimer: ReturnType<typeof setTimeout> | undefined;
+
+    /** Ask for a fresh `state`, again and again until one arrives, as the server may refuse a request. */
+    function requestState() {
+      socket.emit('state:resync');
+      resyncTimer = setTimeout(requestState, RESYNC_RETRY_MS);
+    }
+
+    function stopAwaitingState() {
+      clearTimeout(resyncTimer);
+      resyncTimer = undefined;
+    }
+
     // The server sends the full meeting state on initial join, on
     // automatic reconnect, and in response to a `state:resync` request.
     // The bootstrap payload's `operational.version` reseeds the local
@@ -138,6 +157,7 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
       // Reseed synchronously so any delta decoded in the same JS turn
       // as this state event sees the up-to-date cursor.
       lastSeenVersionRef.current = meeting.operational.version;
+      stopAwaitingState();
       closures = 0;
       dispatch({ type: 'state', meeting });
     });
@@ -149,8 +169,9 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
     //    cursor *synchronously* so a back-to-back delta in the same
     //    turn sees the new cursor before its own check runs.
     //  - On a forward gap (`version > lastSeen + 1`), drops the delta
-    //    and asks the server for a fresh `state` snapshot — the replayed
-    //    snapshot reseeds the cursor and resumes streaming.
+    //    and asks the server for a fresh `state` snapshot, unless it is
+    //    waiting for one already — the replayed snapshot reseeds the
+    //    cursor and resumes streaming.
     //  - Drops late or duplicate deltas silently.
     for (const eventType of DELTA_EVENT_TYPES) {
       socket.on(eventType, (delta: { version: number }) => {
@@ -162,9 +183,7 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
           dispatch({ type: eventType, delta } as MeetingAction);
           return;
         }
-        if (delta.version > expected) {
-          socket.emit('state:resync');
-        }
+        if (delta.version > expected && resyncTimer === undefined) requestState();
       });
     }
 
@@ -204,6 +223,7 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
 
     return () => {
       clearTimeout(reconnectTimer);
+      stopAwaitingState();
       socket.disconnect();
       setSocket(null);
       window.removeEventListener('offline', handleOffline);
