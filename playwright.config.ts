@@ -54,10 +54,9 @@ export default defineConfig({
   ],
   webServer: {
     command: [
-      // K_REVISION is set so the server emits a non-null revision on the
-      // `server:revision` WebSocket event, which the stale-version e2e
-      // test relies on as the baseline it compares `/api/version` polls
-      // against.
+      // K_REVISION is set so that the server reports a revision on the
+      // `server:revision` WebSocket event, as a deployed one does, which
+      // e2e/version-update.spec.ts relies on.
       `export NODE_ENV=test DATA_DIR=${dataDir} PORT=${SERVER_PORT} K_REVISION=tcq-test-baseline`,
       `&& npm run build -w packages/shared`,
       `&& npx concurrently`,

@@ -17,7 +17,6 @@ import { SocketContext, useSocket } from '../contexts/SocketContext.js';
 import { useAuth } from '../contexts/AuthContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { useSocketConnection } from '../hooks/useSocketConnection.js';
-import { useStaleVersionCheck } from '../hooks/useStaleVersionCheck.js';
 import { type Shortcut } from '../hooks/useKeyboardShortcuts.js';
 import { useMeetingNotifications } from '../hooks/useMeetingNotifications.js';
 import { useAgendaBeside } from '../hooks/useAgendaBeside.js';
@@ -97,14 +96,11 @@ function MeetingPageInner() {
   }, []);
 
   const [presentationMode, setPresentationMode] = useState(false);
-  const { meeting, connected, activeConnections, error, serverRevision } = useMeetingState();
+  const { meeting, connected, activeConnections, error, outdated } = useMeetingState();
   const dispatch = useMeetingDispatch();
   const { showToast } = useToast();
   const { user } = useAuth();
   const socket = useSocket();
-  // Watches for a Cloud Run revision change vs the revision this WebSocket
-  // bound to; flips true so we can surface the reload banner.
-  const versionStale = useStaleVersionCheck(serverRevision);
 
   // Push the authenticated user from AuthContext into MeetingContext
   // so that components like useIsChair() can check permissions.
@@ -352,13 +348,9 @@ function MeetingPageInner() {
           onSavedTopic={addSavedTopic}
         />
 
-        {/*
-          Reload banner shown when the WebSocket is bound to a Cloud Run
-          revision that's been superseded by a newer deploy. Rendered
-          here (not at app root) because the staleness check needs the
-          WebSocket's revision as its baseline — see useStaleVersionCheck.
-        */}
-        {versionStale && <StaleVersionBanner />}
+        {/* Rendered here, not at the app's root, as it is the meeting's
+            socket that finds out about a redeploy. */}
+        {outdated && <StaleVersionBanner />}
       </>
     );
   }

@@ -48,13 +48,10 @@ export interface MeetingContextState {
   lastSeenVersion: number | null;
 
   /**
-   * Cloud Run revision (`K_REVISION`) of the server process this socket
-   * is bound to. Reported by the server via `server:revision` once per
-   * socket, and used as the authoritative baseline for the staleness
-   * check that polls `/api/version`. `null` before the event arrives or
-   * when the server isn't running on Cloud Run (local dev, tests).
+   * Whether TCQ has been redeployed since the page was loaded (see
+   * `lib/serverRevision`), so the page should be reloaded.
    */
-  serverRevision: string | null;
+  outdated: boolean;
 }
 
 const initialState: MeetingContextState = {
@@ -64,7 +61,7 @@ const initialState: MeetingContextState = {
   activeConnections: 0,
   error: null,
   lastSeenVersion: null,
-  serverRevision: null,
+  outdated: false,
 };
 
 // -- Actions --
@@ -75,7 +72,7 @@ export type MeetingAction =
   | { type: 'setConnected'; connected: boolean }
   | { type: 'setActiveConnections'; count: number }
   | { type: 'setError'; error: string }
-  | { type: 'setServerRevision'; revision: string | null }
+  | { type: 'setOutdated' }
   | { type: 'optimisticAgendaReorder'; oldIndex: number; newIndex: number }
   /**
    * A queue entry dropped at `newIndex` as an `entryType`, the type of the
@@ -112,8 +109,8 @@ export function meetingReducer(state: MeetingContextState, action: MeetingAction
       return { ...state, activeConnections: action.count };
     case 'setError':
       return { ...state, error: action.error };
-    case 'setServerRevision':
-      return { ...state, serverRevision: action.revision };
+    case 'setOutdated':
+      return { ...state, outdated: true };
     case 'optimisticAgendaReorder': {
       if (!state.meeting) return state;
       const agenda = [...state.meeting.agenda];

@@ -31,6 +31,7 @@ import { MeetingProvider, useMeetingState } from '../contexts/MeetingContext.js'
 import { ToastProvider } from '../contexts/ToastContext.js';
 import { useSocketConnection } from './useSocketConnection.js';
 import { makeMeeting } from '../test/makeMeeting.js';
+import { __resetServerRevisionForTests } from '../lib/serverRevision.js';
 
 // `socket.io-client` is mocked so we can intercept every `io()` call
 // the hook makes. The factory needs to be a vi.fn so individual tests
@@ -50,6 +51,7 @@ const ioMock = vi.mocked(io);
 let harnesses: MockSocketHarness[];
 
 beforeEach(() => {
+  __resetServerRevisionForTests();
   harnesses = [];
   ioMock.mockReset();
   ioMock.mockImplementation(() => {
@@ -291,17 +293,36 @@ describe('useSocketConnection — connection lifecycle', () => {
     expect(ioMock).toHaveBeenCalledTimes(2);
   });
 
-  it('H.10b: a server:revision event stores the revision in context', () => {
+  it('H.10b: the page is outdated once it reconnects to a server with another revision', () => {
     const { result } = renderHookInProvider();
-    const h = harnesses[0];
+    const reportRevision = (revision: string | null) =>
+      act(() => harnesses.at(-1)!.deliver('server:revision', { revision }));
 
-    expect(result.current.state.serverRevision).toBeNull();
+    reportRevision('abc-1');
+    // Reconnecting to the same server changes nothing.
+    reportRevision('abc-1');
+    expect(result.current.state.outdated).toBe(false);
 
-    act(() => {
-      h.deliver('server:revision', { revision: 'tcq-00042-abc' });
-    });
+    reportRevision('abc-2');
+    expect(result.current.state.outdated).toBe(true);
+  });
 
-    expect(result.current.state.serverRevision).toBe('tcq-00042-abc');
+  it('H.10c: the page stays outdated, without a reload, when another meeting is opened', () => {
+    const first = renderHookInProvider();
+    act(() => harnesses[0].deliver('server:revision', { revision: 'abc-1' }));
+    first.unmount();
+
+    const second = renderHookInProvider({ meetingId: 'another-meeting', userGhid: 1 });
+    act(() => harnesses.at(-1)!.deliver('server:revision', { revision: 'abc-2' }));
+    expect(second.result.current.state.outdated).toBe(true);
+  });
+
+  it('H.10d: the page is never outdated while the server reports no revision', () => {
+    const { result } = renderHookInProvider();
+    act(() => harnesses[0].deliver('server:revision', { revision: null }));
+    act(() => harnesses[0].deliver('server:revision', { revision: 'abc-1' }));
+    act(() => harnesses[0].deliver('server:revision', { revision: null }));
+    expect(result.current.state.outdated).toBe(false);
   });
 
   it('H.10: a browser offline event dispatches setConnected:false ahead of the WS detecting', () => {

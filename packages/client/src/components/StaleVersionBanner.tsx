@@ -3,9 +3,9 @@ import { useCallback, useEffect, useState, type RefCallback } from 'react';
 const RELOAD_DELAY_SECONDS = 10;
 
 /**
- * Full-width banner shown when the client detects it's connected to a
- * stale (drained) Cloud Run revision. Counts down and reloads the page so
- * the user picks up the new revision; brief delay gives users a moment
+ * Full-width banner shown when TCQ has been redeployed since the page was
+ * loaded (see `lib/serverRevision`). Counts down and reloads the page so
+ * the user picks up the new version; brief delay gives users a moment
  * to copy any unsaved text out of an input before the reload wipes it.
  *
  * Promoted to the top layer via `popover="manual"` — the same Popover-API

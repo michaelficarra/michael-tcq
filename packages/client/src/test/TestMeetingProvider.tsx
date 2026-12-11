@@ -34,7 +34,7 @@ export function TestMeetingProvider({
     activeConnections,
     error: null,
     lastSeenVersion: meeting?.operational.version ?? null,
-    serverRevision: null,
+    outdated: false,
   };
 
   // ToastProvider is included so components that raise toasts (e.g. AgendaPanel's

@@ -6,9 +6,8 @@ import type { RequestHandler } from 'express';
 //
 // JSON responses also include `revision`, the per-deploy identifier from the
 // K_REVISION env var, which scripts/deploy.sh also sets (the name is borrowed
-// from Cloud Run, which injected it automatically). The client polls this to
-// detect that a redeploy has happened since it connected, and the deploy
-// script polls it to confirm the new revision is up. `revision` changes on
+// from Cloud Run, which injected it automatically). The deploy script polls
+// this to confirm the new revision is up. `revision` changes on
 // every deploy even when the commit doesn't (e.g. a configuration change with
 // the same image), which `sha` would miss.
 export const versionHandler: RequestHandler = (req, res) => {

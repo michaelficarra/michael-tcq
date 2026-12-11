@@ -4,6 +4,7 @@ import msgpackParser from 'socket.io-msgpack-parser';
 import type { TypedSocket } from '../contexts/SocketContext.js';
 import { useMeetingDispatch, type MeetingAction } from '../contexts/MeetingContext.js';
 import { useToast } from '../contexts/ToastContext.js';
+import { noteServerRevision } from '../lib/serverRevision.js';
 
 /**
  * Discriminated-action types that mirror the server's delta event names.
@@ -160,13 +161,10 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
       dispatch({ type: 'setActiveConnections', count });
     });
 
-    // The server reports its Cloud Run revision once per socket on
-    // join. Stored in context so the staleness check can compare
-    // periodic `/api/version` polls against the revision this
-    // WebSocket actually landed on (not whatever the first HTTP
-    // request happened to hit).
+    // The server reports its revision on every join, so once a redeploy
+    // has restarted it, reconnecting shows that this page is from before.
     socket.on('server:revision', ({ revision }) => {
-      dispatch({ type: 'setServerRevision', revision });
+      if (noteServerRevision(revision)) dispatch({ type: 'setOutdated' });
     });
 
     // Server-side errors split by whether a meeting has loaded yet:
