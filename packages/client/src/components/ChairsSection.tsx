@@ -14,7 +14,8 @@ import { MAX_CHAIRS, userDisplayName, userKey } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
-import { dialogTitleFocus, useNativeDialog } from '../hooks/useNativeDialog.js';
+import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
+import { Dialog } from './Dialog.js';
 import { AvatarStack } from './AvatarStack.js';
 import { UserBadge } from './UserBadge.js';
 import { UserCombobox, toUserSelection, type SelectedUser } from './UserCombobox.js';
@@ -81,7 +82,6 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
   const { meeting } = useMeetingState();
   const { user, isAdmin } = useAuth();
   const socket = useSocket();
-  const { dialogRef, renderContents } = useNativeDialog(open, onClose);
   // The chair whose removal awaits confirmation.
   const [confirming, setConfirming] = useState<UserKey | null>(null);
 
@@ -102,91 +102,78 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
   }
 
   return (
-    <dialog
-      ref={dialogRef}
-      aria-label="Chairs"
-      className="tcq-dialog w-[min(28rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
-                 border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-6 text-left
-                 shadow-lg dark:shadow-stone-950/50"
-    >
-      {renderContents && (
-        <>
-          <h2
-            {...dialogTitleFocus}
-            className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-4 outline-none"
-          >
-            Chairs
-          </h2>
-          <ul className="mb-5 divide-y divide-stone-100 dark:divide-stone-800">
-            {meeting.chairIds.map((chairId) => {
-              const chair = meeting.users[chairId];
-              return (
-                <li key={chairId} className="flex items-center gap-3 py-1.5 min-h-10 text-sm">
-                  {confirming === chairId ? (
-                    <>
-                      <span className="flex-1 text-stone-700 dark:text-stone-300">
-                        Remove {chair ? userDisplayName(chair) : chairId} as a chair?
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => remove(chair)}
-                        className="bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded font-medium cursor-pointer"
-                      >
-                        Remove
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirming(null)}
-                        className="text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100 cursor-pointer"
-                      >
-                        Keep
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <UserBadge user={chair} size={24} className="flex-1 min-w-0" />
-                      {canRemove(chairId) && (
-                        <button
-                          type="button"
-                          onClick={() => setConfirming(chairId)}
-                          aria-label={`Remove chair ${chair?.handle ?? chairId}`}
-                          className="text-stone-600 dark:text-stone-300 hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
-                        >
-                          Remove
-                        </button>
-                      )}
-                    </>
+    <Dialog open={open} onClose={onClose} label="Chairs" size="md">
+      <h2 {...dialogTitleFocus} className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-4 outline-none">
+        Chairs
+      </h2>
+      <ul className="mb-5 divide-y divide-stone-100 dark:divide-stone-800">
+        {meeting.chairIds.map((chairId) => {
+          const chair = meeting.users[chairId];
+          return (
+            <li key={chairId} className="flex items-center gap-3 py-1.5 min-h-10 text-sm">
+              {confirming === chairId ? (
+                <>
+                  <span className="flex-1 text-stone-700 dark:text-stone-300">
+                    Remove {chair ? userDisplayName(chair) : chairId} as a chair?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => remove(chair)}
+                    className="bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded font-medium cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirming(null)}
+                    className="text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100 cursor-pointer"
+                  >
+                    Keep
+                  </button>
+                </>
+              ) : (
+                <>
+                  <UserBadge user={chair} size={24} className="flex-1 min-w-0" />
+                  {canRemove(chairId) && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirming(chairId)}
+                      aria-label={`Remove chair ${chair?.handle ?? chairId}`}
+                      className="text-stone-600 dark:text-stone-300 hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
+                    >
+                      Remove
+                    </button>
                   )}
-                </li>
-              );
-            })}
-          </ul>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
 
-          <p className="text-xs font-medium text-stone-600 dark:text-stone-400 mb-1">Add a chair</p>
-          <UserCombobox
-            mode="single"
-            meetingId={meeting.id}
-            placeholder="username"
-            ariaLabel="New chair username"
-            onCommit={add}
-            disabled={chairsFull}
-            wrapperClassName="w-full"
-            inputClassName="w-full border border-field rounded px-2 py-1 text-sm
+      <p className="text-xs font-medium text-stone-600 dark:text-stone-400 mb-1">Add a chair</p>
+      <UserCombobox
+        mode="single"
+        meetingId={meeting.id}
+        placeholder="username"
+        ariaLabel="New chair username"
+        onCommit={add}
+        disabled={chairsFull}
+        wrapperClassName="w-full"
+        inputClassName="w-full border border-field rounded px-2 py-1 text-sm
                             dark:bg-stone-700 dark:text-stone-100 disabled:opacity-50"
-          />
-          {chairsFull && <p className="text-xs text-stone-600 dark:text-stone-300 mt-1">{CHAIRS_FULL_MESSAGE}</p>}
+      />
+      {chairsFull && <p className="text-xs text-stone-600 dark:text-stone-300 mt-1">{CHAIRS_FULL_MESSAGE}</p>}
 
-          <div className="flex justify-end mt-5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="bg-teal-700 hover:bg-teal-800 text-white px-4 py-1.5 rounded text-sm font-medium cursor-pointer"
-            >
-              Done
-            </button>
-          </div>
-        </>
-      )}
-    </dialog>
+      <div className="flex justify-end mt-5">
+        <button
+          type="button"
+          onClick={onClose}
+          className="bg-teal-700 hover:bg-teal-800 text-white px-4 py-1.5 rounded text-sm font-medium cursor-pointer"
+        >
+          Done
+        </button>
+      </div>
+    </Dialog>
   );
 }

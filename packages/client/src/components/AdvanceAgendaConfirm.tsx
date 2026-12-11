@@ -20,9 +20,8 @@
  * button takes the teal primary style; red stays reserved for Point of
  * Order.
  *
- * MeetingFooter owns the `<dialog>` element and its lifecycle, below every
- * tab with the chair dock that opens it, and chooses the items this names
- * (its `advanceItems`).
+ * MeetingFooter owns the dialog, below every tab with the chair dock that
+ * opens it, and chooses the items this names (its `advanceItems`).
  */
 
 import { useId } from 'react';

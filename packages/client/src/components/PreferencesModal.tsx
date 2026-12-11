@@ -7,14 +7,7 @@
  *
  * Persists changes to localStorage immediately (no Save button).
  *
- * Built on a native modal <dialog> opened with showModal(): focus trapping,
- * focus restoration, Esc / Android-back dismissal, and top-layer stacking
- * come for free from the platform. Light dismiss (click outside) is declared
- * with `closedby="any"`, with a JS coordinate fallback for browsers that lack
- * it (notably Safari). `showPreferences` from PreferencesContext stays the
- * single source of truth: an effect mirrors it onto showModal()/close(), and
- * the dialog's `close` event mirrors any platform-driven close back into it.
- * The ::backdrop tint and entry/exit animation live in index.css.
+ * `showPreferences` from PreferencesContext says whether it is open.
  */
 
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
@@ -42,7 +35,7 @@ import { usePreferences, type NotificationPrefs } from '../contexts/PreferencesC
 import { THEMES, type Theme } from '../lib/theme.js';
 import { notificationsSupported } from '../lib/notifications.js';
 import { useSavedTopics, type SavedTopic } from '../hooks/useSavedTopics.js';
-import { useNativeDialog } from '../hooks/useNativeDialog.js';
+import { Dialog } from './Dialog.js';
 import { DialogHeader } from './DialogHeader.js';
 import { KeyboardShortcutsSwitch } from './KeyboardShortcutsDialog.js';
 import { SettingSwitch } from './SettingSwitch.js';
@@ -97,10 +90,6 @@ export function PreferencesModal() {
 
   const supported = notificationsSupported();
 
-  // Native modal <dialog> lifecycle (showModal/close sync, focus trap, Esc /
-  // light dismiss, exit animation, content-gating) lives in the shared hook.
-  const { dialogRef, renderContents } = useNativeDialog(showPreferences, closePreferences);
-
   // Section refs so we can scroll a deep-linked section into view on open.
   const savedTopicsSectionRef = useRef<HTMLElement | null>(null);
 
@@ -115,83 +104,69 @@ export function PreferencesModal() {
     clearFocusSection();
   }, [showPreferences, focusSection, clearFocusSection]);
 
-  // The dialog stays mounted even when closed so showModal() has an element
-  // to act on and the exit transition can play; a closed <dialog> is
-  // display:none, so it stays out of the layout and the a11y tree. Its
-  // contents render only while `renderContents` (open or animating closed).
   return (
-    <dialog
-      ref={dialogRef}
-      aria-label="Preferences"
-      className="tcq-dialog w-[min(32rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
-                 border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-6 pt-6 pb-2 text-left
-                 shadow-lg dark:shadow-stone-950/50"
-    >
-      {renderContents && (
-        <>
-          <DialogHeader title="Preferences" onClose={closePreferences} />
+    <Dialog open={showPreferences} onClose={closePreferences} label="Preferences" size="lg" padding="px-6 pt-6 pb-2">
+      <DialogHeader title="Preferences" onClose={closePreferences} />
 
-          {/* Each row pads itself, so the dialog's short bottom padding plus
+      {/* Each row pads itself, so the dialog's short bottom padding plus
               the last row's makes up the usual p-6. */}
-          <div className="divide-y divide-stone-200 dark:divide-stone-700">
-            <section className="py-4">
-              <label className="flex items-center justify-between gap-4 text-sm text-stone-800 dark:text-stone-200">
-                Theme
-                <select
-                  value={theme}
-                  onChange={(e) => setTheme(e.target.value as Theme)}
-                  className="border border-field rounded px-2 py-1 text-sm
+      <div className="divide-y divide-stone-200 dark:divide-stone-700">
+        <section className="py-4">
+          <label className="flex items-center justify-between gap-4 text-sm text-stone-800 dark:text-stone-200">
+            Theme
+            <select
+              value={theme}
+              onChange={(e) => setTheme(e.target.value as Theme)}
+              className="border border-field rounded px-2 py-1 text-sm
                            bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 cursor-pointer"
-                >
-                  {THEMES.map((value) => (
-                    <option key={value} value={value}>
-                      {THEME_LABELS[value]}
-                    </option>
-                  ))}
-                </select>
+            >
+              {THEMES.map((value) => (
+                <option key={value} value={value}>
+                  {THEME_LABELS[value]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </section>
+
+        <section className="py-4">
+          <KeyboardShortcutsSwitch enabled={shortcutsEnabled} onChange={setShortcutsEnabled} />
+        </section>
+
+        <section className="py-4">
+          <SettingSwitch
+            label="Notifications"
+            description={
+              supported
+                ? 'Alerts from this browser while the meeting is open in a tab.'
+                : 'Your browser doesn’t support notifications.'
+            }
+            checked={notificationsEnabled}
+            onChange={setNotificationsEnabled}
+            disabled={!supported}
+          />
+          <div className="mt-3 ml-1 flex flex-col gap-1.5">
+            {NOTIFICATION_OPTIONS.map((option) => (
+              <label
+                key={option.key}
+                className={`inline-flex items-start gap-2 text-sm text-stone-600 dark:text-stone-400 ${notificationsEnabled ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}
+              >
+                <input
+                  type="checkbox"
+                  checked={notificationPrefs[option.key]}
+                  onChange={(e) => setNotificationPrefs({ ...notificationPrefs, [option.key]: e.target.checked })}
+                  disabled={!notificationsEnabled}
+                  className={`mt-0.5 ${notificationsEnabled ? 'cursor-pointer' : 'cursor-not-allowed'}`}
+                />
+                {option.label}
               </label>
-            </section>
-
-            <section className="py-4">
-              <KeyboardShortcutsSwitch enabled={shortcutsEnabled} onChange={setShortcutsEnabled} />
-            </section>
-
-            <section className="py-4">
-              <SettingSwitch
-                label="Notifications"
-                description={
-                  supported
-                    ? 'Alerts from this browser while the meeting is open in a tab.'
-                    : 'Your browser doesn’t support notifications.'
-                }
-                checked={notificationsEnabled}
-                onChange={setNotificationsEnabled}
-                disabled={!supported}
-              />
-              <div className="mt-3 ml-1 flex flex-col gap-1.5">
-                {NOTIFICATION_OPTIONS.map((option) => (
-                  <label
-                    key={option.key}
-                    className={`inline-flex items-start gap-2 text-sm text-stone-600 dark:text-stone-400 ${notificationsEnabled ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={notificationPrefs[option.key]}
-                      onChange={(e) => setNotificationPrefs({ ...notificationPrefs, [option.key]: e.target.checked })}
-                      disabled={!notificationsEnabled}
-                      className={`mt-0.5 ${notificationsEnabled ? 'cursor-pointer' : 'cursor-not-allowed'}`}
-                    />
-                    {option.label}
-                  </label>
-                ))}
-              </div>
-            </section>
-
-            <SavedTopicsSection sectionRef={savedTopicsSectionRef} />
+            ))}
           </div>
-        </>
-      )}
-    </dialog>
+        </section>
+
+        <SavedTopicsSection sectionRef={savedTopicsSectionRef} />
+      </div>
+    </Dialog>
   );
 }
 

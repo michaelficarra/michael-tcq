@@ -3,16 +3,11 @@
  * pressing '?'. Lists the shortcuts by category, each a grid of keycaps and
  * labels, and ends with a labelled switch that enables or disables them,
  * persisted to localStorage.
- *
- * Built on the shared native-<dialog> hook (see useNativeDialog): the platform
- * provides focus trapping, focus restoration, and Esc / light-dismiss. The
- * element is always mounted and rendered by the parent unconditionally; `open`
- * drives showModal()/close().
  */
 
 import { useId } from 'react';
 import type { Shortcut } from '../hooks/useKeyboardShortcuts.js';
-import { useNativeDialog } from '../hooks/useNativeDialog.js';
+import { Dialog } from './Dialog.js';
 import { DialogHeader } from './DialogHeader.js';
 import { SettingSwitch } from './SettingSwitch.js';
 
@@ -46,41 +41,30 @@ export function KeyboardShortcutsDialog({
   onEnabledChange,
   onClose,
 }: KeyboardShortcutsDialogProps) {
-  const { dialogRef, renderContents } = useNativeDialog(open, onClose);
   const groups = groupByCategory(shortcuts);
 
   return (
-    <dialog
-      ref={dialogRef}
-      aria-label="Keyboard shortcuts"
-      className="tcq-dialog w-[min(32rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
-                 border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-6 text-left
-                 shadow-lg dark:shadow-stone-950/50"
-    >
-      {renderContents && (
-        <>
-          <DialogHeader title="Keyboard shortcuts" onClose={onClose} />
+    <Dialog open={open} onClose={onClose} label="Keyboard shortcuts" size="lg">
+      <DialogHeader title="Keyboard shortcuts" onClose={onClose} />
 
-          {/* A container rather than the viewport decides the column count,
+      {/* A container rather than the viewport decides the column count,
               since the dialog is narrower than the window it sits in. The
               keys and labels take their colour from here, which mutes them
               while shortcuts are off. */}
-          <div
-            className={`@container flex flex-col gap-4 select-none ${
-              enabled ? 'text-stone-700 dark:text-stone-300' : 'text-stone-500 dark:text-stone-400'
-            }`}
-          >
-            {groups.map(([category, groupShortcuts]) => (
-              <ShortcutGroup key={category} category={category} shortcuts={groupShortcuts} />
-            ))}
-          </div>
+      <div
+        className={`@container flex flex-col gap-4 select-none ${
+          enabled ? 'text-stone-700 dark:text-stone-300' : 'text-stone-500 dark:text-stone-400'
+        }`}
+      >
+        {groups.map(([category, groupShortcuts]) => (
+          <ShortcutGroup key={category} category={category} shortcuts={groupShortcuts} />
+        ))}
+      </div>
 
-          <div className="mt-5 pt-4 border-t border-stone-200 dark:border-stone-700">
-            <KeyboardShortcutsSwitch enabled={enabled} onChange={onEnabledChange} />
-          </div>
-        </>
-      )}
-    </dialog>
+      <div className="mt-5 pt-4 border-t border-stone-200 dark:border-stone-700">
+        <KeyboardShortcutsSwitch enabled={enabled} onChange={onEnabledChange} />
+      </div>
+    </Dialog>
   );
 }
 

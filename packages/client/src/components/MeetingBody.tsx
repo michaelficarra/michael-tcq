@@ -33,12 +33,12 @@ import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { TabDraftsProvider } from '../contexts/TabDraftsContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { useMeetingLog } from '../hooks/useMeetingLog.js';
-import { useNativeDialog } from '../hooks/useNativeDialog.js';
 import type { NextSpeaker } from '../hooks/useNextSpeaker.js';
 import { usePollRequestGuard } from '../hooks/usePollRequestGuard.js';
 import { finishedItemIds } from '../lib/logSections.js';
 import type { Tab } from '../lib/meetingTabs.js';
 import { STOP_RUNNING_POLL_REASON } from '../lib/poll.js';
+import { Dialog } from './Dialog.js';
 import { AgendaPanel } from './AgendaPanel.js';
 import { TabBoundary } from './ErrorBoundary.js';
 import { HelpPanel } from './HelpPanel.js';
@@ -103,9 +103,6 @@ export function MeetingBody({
   // says why instead.
   const startBlockReason = meeting?.poll && STOP_RUNNING_POLL_REASON;
   const requestBlockReason = meeting ? queueBlockReason(meeting, isChair) : undefined;
-  const { dialogRef: pollSetupDialogRef, renderContents: showPollSetupContents } = useNativeDialog(showPollSetup, () =>
-    setShowPollSetup(false),
-  );
 
   // The start time of the running poll if this viewer has hidden it. Each
   // poll has its own start time, so the next poll opens for everyone, even
@@ -117,10 +114,6 @@ export function MeetingBody({
   // The dialog closes when the server stops the poll as well as when the
   // viewer hides it, so hiding notes the poll that is still running, if any.
   const hidePoll = () => setHiddenPollStart(runningPoll?.startTime ?? null);
-  const { dialogRef: activePollDialogRef, renderContents: showActivePollContents } = useNativeDialog(
-    pollShown,
-    hidePoll,
-  );
 
   /**
    * Open the Queue tab's restore panel, from the chair dock on any tab. The
@@ -180,24 +173,22 @@ export function MeetingBody({
 
       {/* Poll setup modal — "Create poll" for chairs, "Request poll" for
           participants */}
-      <dialog
-        ref={pollSetupDialogRef}
-        aria-label={pollSetupMode === 'request' ? 'Request poll' : 'Create poll'}
-        className="tcq-dialog w-[min(28rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
-                   border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-left
-                   shadow-lg dark:shadow-stone-950/50"
+      <Dialog
+        open={showPollSetup}
+        onClose={() => setShowPollSetup(false)}
+        label={pollSetupMode === 'request' ? 'Request poll' : 'Create poll'}
+        size="md"
+        padding=""
       >
-        {showPollSetupContents && (
-          <Suspense fallback={<div className="p-6 text-stone-600 dark:text-stone-400">Loading&hellip;</div>}>
-            <LazyPollSetup
-              mode={pollSetupMode}
-              submitDisabledReason={pollSetupMode === 'start' ? startBlockReason : requestBlockReason}
-              onCancel={() => setShowPollSetup(false)}
-              onSubmitted={() => setShowPollSetup(false)}
-            />
-          </Suspense>
-        )}
-      </dialog>
+        <Suspense fallback={<div className="p-6 text-stone-600 dark:text-stone-400">Loading&hellip;</div>}>
+          <LazyPollSetup
+            mode={pollSetupMode}
+            submitDisabledReason={pollSetupMode === 'start' ? startBlockReason : requestBlockReason}
+            onCancel={() => setShowPollSetup(false)}
+            onSubmitted={() => setShowPollSetup(false)}
+          />
+        </Suspense>
+      </Dialog>
 
       {/* Active poll modal — opens for everyone as a poll starts, centred
           on wider screens and a sheet along the bottom edge on phones
@@ -205,18 +196,18 @@ export function MeetingBody({
           While open it is a flex column of limited height, in which
           PollReactions scrolls its options. The dialog scrolls as a whole
           only in a window too short even for that. */}
-      <dialog
-        ref={activePollDialogRef}
-        aria-label="Active poll"
+      <Dialog
+        open={pollShown}
+        onClose={hidePoll}
+        label="Active poll"
+        size="xl"
+        padding=""
         // In presentation mode the poll is a stage of its own, drawn at the
-        // scale of the Queue tab's stage so the room can read it; its width
-        // is on the spacing scale (36rem elsewhere) to grow with it.
-        className={`tcq-dialog tcq-sheet w-[min(calc(var(--spacing)*144),calc(100vw-2rem))] max-h-[calc(100dvh-6rem)]
-                   flex-col overflow-y-auto rounded-lg border border-stone-200 dark:border-stone-700 bg-white
-                   dark:bg-stone-900 text-left shadow-lg open:flex dark:shadow-stone-950/50 ${presenting ? 'tcq-stage' : ''}`}
+        // scale of the Queue tab's stage so the room can read it.
+        className={`tcq-sheet flex-col open:flex ${presenting ? 'tcq-stage' : ''}`}
       >
-        {showActivePollContents && <PollReactions onHide={hidePoll} />}
-      </dialog>
+        <PollReactions onHide={hidePoll} />
+      </Dialog>
     </>
   );
 }

@@ -64,7 +64,7 @@ import { useSocket } from '../contexts/SocketContext.js';
 import { useHasTabDrafts } from '../contexts/TabDraftsContext.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { useToast } from '../contexts/ToastContext.js';
-import { dialogTitleFocus, useNativeDialog } from '../hooks/useNativeDialog.js';
+import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { serializeAgenda } from '../lib/agendaExport.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
@@ -77,6 +77,7 @@ import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { survivingPredecessor } from '../lib/survivingPredecessor.js';
 import { displayLocale } from '../lib/timeFormat.js';
 import { useNow } from '../lib/secondClock.js';
+import { Dialog } from './Dialog.js';
 import { AgendaForm } from './AgendaForm.js';
 import { AddSectionButton } from './AddSectionButton.js';
 import { AGENDA_FULL_MESSAGE, AgendaAddBar } from './AgendaAddBar.js';
@@ -1464,44 +1465,30 @@ interface ConfirmDialogProps {
  * Enter doesn't confirm it.
  */
 function ConfirmDialog({ open, title, body, confirmLabel, confirmVariant, onCancel, onConfirm }: ConfirmDialogProps) {
-  const { dialogRef, renderContents } = useNativeDialog(open, onCancel);
   const confirmClasses = confirmVariant === 'red' ? 'bg-red-600 hover:bg-red-700' : 'bg-amber-700 hover:bg-amber-800';
   return (
-    <dialog
-      ref={dialogRef}
-      aria-label={title}
-      className="tcq-dialog w-[min(24rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
-                 border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-6 text-left
-                 shadow-lg dark:shadow-stone-950/50"
-    >
-      {renderContents && (
-        <>
-          <h3
-            {...dialogTitleFocus}
-            className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-2 outline-none"
-          >
-            {title}
-          </h3>
-          <p className="text-sm text-stone-600 dark:text-stone-400 mb-4">{body}</p>
-          <div className="flex gap-3 justify-end">
-            <button
-              type="button"
-              onClick={onCancel}
-              className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100
+    <Dialog open={open} onClose={onCancel} label={title} size="sm">
+      <h3 {...dialogTitleFocus} className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-2 outline-none">
+        {title}
+      </h3>
+      <p className="text-sm text-stone-600 dark:text-stone-400 mb-4">{body}</p>
+      <div className="flex gap-3 justify-end">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100
                          transition-colors cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={onConfirm}
-              className={`${confirmClasses} text-white px-4 py-1.5 rounded text-sm font-medium transition-colors cursor-pointer`}
-            >
-              {confirmLabel}
-            </button>
-          </div>
-        </>
-      )}
-    </dialog>
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={onConfirm}
+          className={`${confirmClasses} text-white px-4 py-1.5 rounded text-sm font-medium transition-colors cursor-pointer`}
+        >
+          {confirmLabel}
+        </button>
+      </div>
+    </Dialog>
   );
 }

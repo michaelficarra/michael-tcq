@@ -87,8 +87,8 @@ import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { useInteractionLock } from '../hooks/useInteractionLock.js';
 import { useOutOfView } from '../hooks/useOutOfView.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
-import { useNativeDialog } from '../hooks/useNativeDialog.js';
 import { POLL_REQUEST_COOLDOWN_REASON, type PollRequestGuard } from '../hooks/usePollRequestGuard.js';
+import { Dialog } from './Dialog.js';
 import { AgendaBeside } from './AgendaBeside.js';
 import { CHIP_CLASSES, ENTRY_TYPE_STYLES, EntryTypeIcon, QueueGroupLabel } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
@@ -327,13 +327,6 @@ export function QueuePanel({
   // rather than locking a hand-picked set of controls, swallow every
   // activation on the panel for the cooldown (see `useInteractionLock`).
   const lockProps = useInteractionLock(requestGuard.coolingDown);
-
-  // Native modal <dialog> lifecycle for the review dialog (showModal/close
-  // sync, focus trap, Esc / light dismiss, exit animation, content-gating).
-  const { dialogRef: reviewDialogRef, renderContents: showReviewContents } = useNativeDialog(
-    reviewRequest !== undefined,
-    closeReview,
-  );
 
   /**
    * The drag of the entry at `activeIndex`: the list as drawn, and the drop
@@ -763,14 +756,14 @@ export function QueuePanel({
         {/* Poll request review modal — the same setup form pre-filled from a
           pending request. Chairs can edit and approve (or dismiss);
           requesters can revise (or withdraw) their own. */}
-        <dialog
-          ref={reviewDialogRef}
-          aria-label={isChair ? 'Review poll request' : 'Edit poll request'}
-          className="tcq-dialog w-[min(36rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
-                   border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-left
-                   shadow-lg dark:shadow-stone-950/50"
+        <Dialog
+          open={reviewRequest !== undefined}
+          onClose={closeReview}
+          label={isChair ? 'Review poll request' : 'Edit poll request'}
+          size="xl"
+          padding=""
         >
-          {showReviewContents && reviewRequest && (
+          {reviewRequest && (
             <Suspense fallback={<div className="p-6 text-stone-600 dark:text-stone-400">Loading&hellip;</div>}>
               <LazyPollSetup
                 // Keyed on the snapshot so the form re-seeds only when a
@@ -825,7 +818,7 @@ export function QueuePanel({
               />
             </Suspense>
           )}
-        </dialog>
+        </Dialog>
       </div>
     </div>
   );

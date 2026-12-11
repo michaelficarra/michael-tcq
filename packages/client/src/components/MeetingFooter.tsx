@@ -43,11 +43,11 @@ import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import type { NextSpeaker } from '../hooks/useNextSpeaker.js';
 import { useAgendaStepHold } from '../hooks/useAdvanceAction.js';
 import { useInteractionLock } from '../hooks/useInteractionLock.js';
-import { useNativeDialog } from '../hooks/useNativeDialog.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { usePublishedHeight } from '../hooks/usePublishedHeight.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { queueAsText } from '../lib/queueText.js';
+import { Dialog } from './Dialog.js';
 import { AdvanceAgendaConfirm } from './AdvanceAgendaConfirm.js';
 import { ChairDock } from './ChairDock.js';
 import { PollBar } from './PollSummary.js';
@@ -111,10 +111,6 @@ export function MeetingFooter({
   // dialog is opened (see `chairAdvance`), so revisits show what was
   // previously saved.
   const [conclusionDraft, setConclusionDraft] = useState('');
-
-  const { dialogRef: advanceDialogRef, renderContents: showAdvanceContents } = useNativeDialog(showAdvanceConfirm, () =>
-    setShowAdvanceConfirm(false),
-  );
 
   if (!meeting) return null;
 
@@ -214,14 +210,13 @@ export function MeetingFooter({
           one starting, gives the chair somewhere to record the ending item's
           conclusion, and warns of the queue it clears (see
           AdvanceAgendaConfirm). */}
-      <dialog
-        ref={advanceDialogRef}
-        aria-label="Confirm agenda advancement"
-        className="tcq-dialog w-[min(28rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
-                   border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-6 text-left
-                   shadow-lg dark:shadow-stone-950/50"
+      <Dialog
+        open={showAdvanceConfirm}
+        onClose={() => setShowAdvanceConfirm(false)}
+        label="Confirm agenda advancement"
+        size="md"
       >
-        {showAdvanceContents && advanceItems && (
+        {advanceItems && (
           <AdvanceAgendaConfirm
             ending={advanceItems.ending}
             starting={advanceItems.starting}
@@ -234,7 +229,7 @@ export function MeetingFooter({
             getQueueText={getQueueText}
           />
         )}
-      </dialog>
+      </Dialog>
     </>
   );
 }

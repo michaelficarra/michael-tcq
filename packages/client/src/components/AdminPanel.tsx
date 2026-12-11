@@ -7,7 +7,8 @@
 import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { RelativeTime } from '../lib/RelativeTime.js';
-import { useNativeDialog, dialogTitleFocus } from '../hooks/useNativeDialog.js';
+import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
+import { Dialog } from './Dialog.js';
 
 interface MeetingInfo {
   id: string;
@@ -25,11 +26,6 @@ export function AdminPanel({ refreshTick }: { refreshTick: number }) {
   const [loading, setLoading] = useState(true);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
 
-  // Native modal <dialog> lifecycle for the delete-confirmation dialog.
-  const { dialogRef: deleteDialogRef, renderContents: showDeleteContents } = useNativeDialog(
-    deleteConfirm !== null,
-    () => setDeleteConfirm(null),
-  );
   // The contents linger through the close animation, but `deleteConfirm` is
   // nulled on close — retain the last id (store-info-from-previous-render
   // state) so the message doesn't blank out mid-fade.
@@ -188,14 +184,8 @@ export function AdminPanel({ refreshTick }: { refreshTick: number }) {
       )}
 
       {/* Delete confirmation modal */}
-      <dialog
-        ref={deleteDialogRef}
-        aria-label="Confirm deletion"
-        className="tcq-dialog w-[min(24rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg
-                   border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-6 text-left
-                   shadow-lg dark:shadow-stone-950/50"
-      >
-        {showDeleteContents && deleteId && (
+      <Dialog open={deleteConfirm !== null} onClose={() => setDeleteConfirm(null)} label="Confirm deletion" size="sm">
+        {deleteId && (
           <>
             <h3
               {...dialogTitleFocus}
@@ -226,7 +216,7 @@ export function AdminPanel({ refreshTick }: { refreshTick: number }) {
             </div>
           </>
         )}
-      </dialog>
+      </Dialog>
     </div>
   );
 }

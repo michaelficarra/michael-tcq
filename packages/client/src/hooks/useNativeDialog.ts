@@ -1,6 +1,6 @@
 /**
- * Drives a native modal `<dialog>` from React state, encapsulating the pattern
- * piloted on the Preferences modal and now shared by every modal in the app.
+ * Drives a native modal `<dialog>` from React state, for the `Dialog`
+ * component, which every modal in the app is drawn in.
  *
  * The caller owns an `open` boolean (its source of truth) and renders a single
  * always-mounted `<dialog class="tcq-dialog">`. This hook:
