@@ -870,9 +870,12 @@ test.describe('Agenda tab', () => {
       await startMeeting(page);
       // Advance through five items so item 6 is the current one — far
       // enough down the list to live below the fold once we shrink the
-      // viewport.
-      for (let i = 0; i < 5; i++) {
+      // viewport. Each advancement must reach the page before the next (see
+      // `advanceAgenda`).
+      const currentItem = page.getByRole('region', { name: 'Agenda Item' });
+      for (let i = 2; i <= 6; i++) {
         await advanceAgenda(page);
+        await expect(currentItem).toContainText(`Item ${i}`);
       }
 
       // Now shrink the viewport so the assertion meaningfully exercises
@@ -887,11 +890,7 @@ test.describe('Agenda tab', () => {
 
       const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
       const currentRow = agendaPanel.locator('li.tcq-agenda-current-item');
-      // The feature being verified is "whichever row is current ends up
-      // visible after the tab switch" — deliberately don't assert on the
-      // item's name, since the precise number-of-advances → current-item
-      // mapping is sensitive to how quickly each advance round-trip
-      // completes and varies between local and CI.
+      await expect(currentRow).toContainText('Item 6');
       await expect(currentRow).toBeInViewport();
 
       // Regression (#61): `scrollIntoView` scrolls every scrollable
