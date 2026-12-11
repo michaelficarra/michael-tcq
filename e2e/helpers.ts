@@ -308,6 +308,11 @@ export async function startMeeting(page: Page) {
  * from whichever tab is open. Always opens the confirmation dialog (so the
  * chair can record a conclusion); this helper fills the conclusion if one is
  * provided and then confirms.
+ *
+ * Returns once the dialog closes, which is before the server's advancement
+ * reaches the page. Wait for the new current item to show before advancing
+ * again: until then the dialog opens for the item being left, and closes
+ * itself as soon as that item stops being current.
  */
 export async function advanceAgenda(page: Page, conclusion?: string) {
   // On the last item the button is relabelled "Conclude meeting"; either
