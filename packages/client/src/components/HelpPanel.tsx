@@ -427,7 +427,8 @@ const PARTS: GuidePart[] = [
             </p>
             <p className={PARAGRAPH}>
               Press <Kbd>?</Kbd> at any time to see every keyboard shortcut, including the keys for entering the queue
-              and <Kbd>1</Kbd>–<Kbd>4</Kbd> for switching tabs. You can turn the shortcuts off there, too.
+              and <Kbd>1</Kbd>–<Kbd>4</Kbd> for switching tabs. You can turn the shortcuts off there, too. That includes{' '}
+              <Kbd>?</Kbd>, so turn them back on in <strong>Preferences</strong>.
             </p>
           </>
         ),
