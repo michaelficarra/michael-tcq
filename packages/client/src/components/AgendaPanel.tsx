@@ -33,7 +33,7 @@ import { DndContext, closestCenter, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
-import type { AgendaEditPayload, AgendaItem, Session, SessionEditPayload } from '@tcq/shared';
+import type { AgendaEditPayload, AgendaItem, Session, SessionEditPayload, User, UserKey } from '@tcq/shared';
 import {
   isAgendaItem,
   isSession,
@@ -173,6 +173,10 @@ export function AgendaPanel({ hidden = false, loggedItemIds = NO_ITEMS }: Agenda
 
   // Each item's display number. Memoised for the same reason as `containment`.
   const itemNumbers = useMemo(() => agendaItemNumbers(agenda ?? []), [agenda]);
+
+  // What the rows are sorted by. A new array would draw every row again, as
+  // each reads it through `useSortable`.
+  const entryIds = useMemo(() => (agenda ?? []).map((entry) => entry.id), [agenda]);
 
   // What screen readers hear during a drag, in place of dnd-kit's defaults,
   // which name entries by id.
@@ -395,6 +399,8 @@ export function AgendaPanel({ hidden = false, loggedItemIds = NO_ITEMS }: Agenda
           linksToLog={index !== currentIndex && loggedItemIds.has(entry.id)}
           currentItemStartedAt={index === currentIndex ? meeting.current.agendaItemStartTime : undefined}
           agendaFull={agendaFull}
+          meetingId={meeting.id}
+          users={meeting.users}
           onInsert={openInsertion}
           onMove={openMove}
           onDelete={handleDelete}
@@ -461,11 +467,7 @@ export function AgendaPanel({ hidden = false, loggedItemIds = NO_ITEMS }: Agenda
           onDragEnd={handleDragEnd}
           accessibility={{ announcements }}
         >
-          <SortableContext
-            items={meeting.agenda.map((i) => i.id)}
-            strategy={verticalListSortingStrategy}
-            disabled={!isChair}
-          >
+          <SortableContext items={entryIds} strategy={verticalListSortingStrategy} disabled={!isChair}>
             <ol className="mb-4 space-y-1" aria-label="Agenda items">
               {rows}
             </ol>
@@ -595,6 +597,13 @@ interface SortableAgendaItemProps {
   currentItemStartedAt: string | undefined;
   /** Whether the agenda is full, which disables adding below. */
   agendaFull: boolean;
+  /**
+   * The meeting's ID and users, to name the presenters and suggest others.
+   * Passed in rather than read from the meeting, which would draw every row
+   * again at every change.
+   */
+  meetingId: string;
+  users: Readonly<Record<UserKey, User>>;
   onInsert: InsertHandler;
   onMove: (id: string) => void;
   onDelete: (id: string) => void;
@@ -614,11 +623,12 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
   linksToLog,
   currentItemStartedAt,
   agendaFull,
+  meetingId,
+  users,
   onInsert,
   onMove,
   onDelete,
 }: SortableAgendaItemProps) {
-  const { meeting } = useMeetingState();
   const [editing, setEditing] = useState(false);
   const { submit } = useSubmission({ open: editing });
   const [editName, setEditName] = useState('');
@@ -667,7 +677,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
     // edit); an unresolved key (rare — a free-text presenter the directory
     // never matched) degrades to a `{handle}` chip carrying the raw key.
     const presenters = item.presenterIds.map((k): SelectedUser => {
-      const u = meeting?.users[k];
+      const u = users[k];
       return u ? { user: u } : { handle: k };
     });
     const duration = item.durationMs != null && item.durationMs > 0 ? String(roundToMinutes(item.durationMs)) : '';
@@ -764,7 +774,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
               onChange={setEditPresenters}
               onTypedChange={setTypedPresenter}
               maxValues={MAX_PRESENTERS_PER_ITEM}
-              meetingId={meeting?.id}
+              meetingId={meetingId}
               ariaLabel="Presenters"
               placeholder="presenters"
             />
@@ -836,7 +846,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
               {item.presenterIds.map((pid) => (
                 <UserBadge
                   key={pid}
-                  user={meeting?.users[pid]}
+                  user={users[pid]}
                   size={16}
                   className={`text-sm ${isCurrent ? 'text-stone-600' : 'text-stone-500'} dark:text-stone-400`}
                 />

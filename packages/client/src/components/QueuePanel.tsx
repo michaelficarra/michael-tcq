@@ -58,7 +58,15 @@ import {
 } from '@dnd-kit/sortable';
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
-import type { LogEntry, PollRequest, QueueEntry, QueueEntryType, QueueRestorePayload, UserKey } from '@tcq/shared';
+import type {
+  LogEntry,
+  PollRequest,
+  QueueEntry,
+  QueueEntryType,
+  QueueRestorePayload,
+  User,
+  UserKey,
+} from '@tcq/shared';
 
 import {
   QUEUE_ENTRY_TYPES,
@@ -722,6 +730,7 @@ export function QueuePanel({
                                   takeRelease={takeRelease}
                                   viewerKey={ownerKey}
                                   atSupportLimit={atSupportLimit}
+                                  users={meeting.users}
                                   onDelete={handleRemoveEntry}
                                 />
                               );
@@ -839,6 +848,11 @@ interface SortableQueueEntryProps extends QueueEntryDerivations {
   viewerKey: UserKey | null;
   /** Whether the meeting holds as many +1s as it can (see `EomSupport`). */
   atSupportLimit: boolean;
+  /**
+   * The meeting's users, to name the entry's author. Passed in rather than
+   * read from the meeting, which would draw every row again at every change.
+   */
+  users: Readonly<Record<UserKey, User>>;
   onDelete: (id: string) => void;
 }
 
@@ -855,9 +869,9 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   takeRelease,
   viewerKey,
   atSupportLimit,
+  users,
   onDelete,
 }: SortableQueueEntryProps) {
-  const { meeting } = useMeetingState();
   const socket = useSocket();
 
   // The entry is "pending" when the server has it in the initial-editing
@@ -1005,7 +1019,6 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   const canEdit = (isOwnEntry || isChair) && !isPending;
   const canDelete = isOwnEntry || isChair;
   const changeableTypes = isChair && !isPending ? retypeTypes : NO_TYPES;
-  const users = meeting?.users ?? {};
 
   /**
    * The row's <li>: the node dnd-kit measures and moves. It has no margin of
