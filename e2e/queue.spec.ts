@@ -239,18 +239,22 @@ test.describe('Queue Display', () => {
     await expect(queueSection(page, 'Speaker Queue')).toContainText('3 entries');
   });
 
-  test('own entries have a visible left border', async ({ page }) => {
-    await addQueueEntry(page, 'New Topic', 'My entry');
+  test('each user’s own entries are marked at their left edge', async ({ page }) => {
+    const leftEdge = (topic: string) =>
+      page
+        .getByRole('list', { name: 'Queued speakers' })
+        .getByRole('listitem')
+        .filter({ hasText: topic })
+        .locator('> div')
+        .first()
+        .evaluate((row) => getComputedStyle(row).borderLeft);
 
-    // Border classes live on the inner styled <div>, not the <li> itself —
-    // the <li> is the premium-border wrapper.
-    const item = page
-      .getByRole('list', { name: 'Queued speakers' })
-      .getByRole('listitem')
-      .first()
-      .locator('> div')
-      .first();
-    await expect(item).toHaveCSS('border-left-width', '3px');
+    await addQueueEntry(page, 'New Topic', 'From admin');
+    const marked = await leftEdge('From admin');
+    await switchUser(page, 'bob');
+    await addQueueEntry(page, 'New Topic', 'From bob');
+    expect(await leftEdge('From bob')).toBe(marked);
+    expect(await leftEdge('From admin')).not.toBe(marked);
   });
 
   test("chairs find Edit and Delete in an entry's actions menu", async ({ page }) => {
