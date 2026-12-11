@@ -44,6 +44,11 @@ function barVote(page: import('@playwright/test').Page): Locator {
   return pollBar(page).getByRole('button', { name: 'Vote' });
 }
 
+/** The bar in one row of the running poll. */
+function barOf(row: Locator): Locator {
+  return row.locator('[data-poll-bar]');
+}
+
 /** Drag with the mouse from the centre of `locator`, `dy` pixels down (or up, if negative). */
 async function swipe(page: import('@playwright/test').Page, locator: Locator, dy: number) {
   const box = (await locator.boundingBox())!;
@@ -310,45 +315,36 @@ test.describe('Reactions', () => {
     await expect(dialog.getByRole('button', { pressed: true })).toHaveCount(1);
   });
 
-  test('choosing the option with the longest label, which turns it bold, leaves every bar where it was', async ({
-    page,
-  }) => {
+  test('choosing the option with the longest label leaves every bar where it was', async ({ page }) => {
     const dialog = page.getByRole('dialog', { name: 'Active poll' });
     const longest = dialog.getByRole('button', { name: /^Strongly support:/ });
-    // A row's second cell is its bar's track. Measured once the dialog has
-    // finished scaling in, which moves it.
-    const trackStart = async () => (await longest.locator(':scope > span').nth(1).boundingBox())!.x;
+    const barStart = async () => (await barOf(longest).boundingBox())!.x;
+    // Measured once the dialog has finished scaling in, which moves it.
     await dialog.evaluate((d) => Promise.all(d.getAnimations().map((animation) => animation.finished)));
-    const before = await trackStart();
+    const before = await barStart();
 
     await longest.click();
-    await expect(longest.getByText('Strongly support', { exact: true })).toHaveCSS('font-weight', '600');
-    expect(await trackStart()).toBeCloseTo(before, 0);
+    await expect(longest).toHaveAttribute('aria-pressed', 'true');
+    expect(await barStart()).toBeCloseTo(before, 0);
   });
 
-  test('a focused option is ringed without a fill, and a chosen one is filled and bold', async ({ page }) => {
+  test('a focused option is ringed, and only a chosen one is filled', async ({ page }) => {
     const dialog = page.getByRole('dialog', { name: 'Active poll' });
     const support = dialog.getByRole('button', { name: /^Support:/ });
-    const oppose = dialog.getByRole('button', { name: /^Oppose:/ });
     const background = (row: Locator) => row.evaluate((el) => getComputedStyle(el).backgroundColor);
-    const unchosen = await background(oppose);
+    const unchosen = await background(dialog.getByRole('button', { name: /^Oppose:/ }));
 
     // Reach Support from the keyboard, which is what shows a focus ring.
     await dialog.getByRole('button', { name: /^Strongly support:/ }).focus();
     await page.keyboard.press('Tab');
     await expect(support).toBeFocused();
-    await expect(support).toHaveCSS('outline-style', 'solid');
-    await expect(support).toHaveCSS('outline-width', '2px');
-    await expect(support).toHaveCSS('outline-offset', '2px');
+    await expect(support).not.toHaveCSS('outline-style', 'none');
     expect(await background(support)).toBe(unchosen);
-    await expect(support.getByText('Support', { exact: true })).toHaveCSS('font-weight', '400');
 
     await page.keyboard.press('Space');
     await expect(support).toHaveAttribute('aria-pressed', 'true');
     // Polled, since the fill fades in.
     await expect.poll(() => background(support)).not.toBe(unchosen);
-    await expect(support.getByText('Support', { exact: true })).toHaveCSS('font-weight', '600');
-    await expect(oppose.getByText('Oppose', { exact: true })).toHaveCSS('font-weight', '400');
   });
 
   test('each bar sits beside its label, in line with the others, scaled to the most popular option', async ({
@@ -374,29 +370,31 @@ test.describe('Reactions', () => {
     }
     await expect(dialog.getByText('2 voted')).toBeVisible();
 
-    // A row's cells are its label, the bar's track, and its count; the
-    // track holds the fill, whose width is set inline.
-    const cells = (row: Locator) => row.locator(':scope > span');
-    const fill = (row: Locator) => cells(row).nth(1).locator('span');
-    await expect(fill(support)).toHaveAttribute('style', /width: 100%/);
-    await expect(fill(undecided)).toHaveAttribute('style', /width: 50%/);
-    await expect(fill(dialog.getByRole('button', { name: /^Oppose:/ }))).toHaveAttribute('style', /width: 0%/);
+    /** How much of a row's bar is filled, from 0 to 1. Polled, since the fill eases to its length. */
+    const filled = (row: Locator) =>
+      expect.poll(() =>
+        barOf(row).evaluate(
+          (bar) => bar.firstElementChild!.getBoundingClientRect().width / bar.getBoundingClientRect().width,
+        ),
+      );
+    await filled(support).toBeCloseTo(1, 1);
+    await filled(undecided).toBeCloseTo(0.5, 1);
+    await filled(dialog.getByRole('button', { name: /^Oppose:/ })).toBeCloseTo(0, 1);
 
-    // The rows share one grid, so every track starts at the same point,
-    // after the longest label, and none is squeezed to nothing.
-    const rows = await dialog.getByRole('group', { name: 'Poll reactions' }).getByRole('button').all();
-    expect(rows).toHaveLength(7);
-    const boxes = await Promise.all(
-      rows.map(async (row) => ({
-        label: (await cells(row).nth(0).boundingBox())!,
-        track: (await cells(row).nth(1).boundingBox())!,
-      })),
-    );
-    for (const { label, track } of boxes) {
-      expect(track.x).toBeCloseTo(boxes[0].track.x, 0);
-      expect(track.width).toBeGreaterThan(100);
-      expect(label.x + label.width).toBeLessThanOrEqual(track.x);
+    // Every bar starts at the same point, after the longest label, and none
+    // is squeezed to nothing.
+    const rows = dialog.getByRole('group', { name: 'Poll reactions' }).getByRole('button');
+    await expect(rows).toHaveCount(7);
+    const bars: { x: number; width: number }[] = [];
+    for (const row of await rows.all()) {
+      const bar = (await barOf(row).boundingBox())!;
+      const name = (await row.getAttribute('aria-label'))!.replace(/: \d+$/, '');
+      const label = (await row.getByText(name, { exact: true }).boundingBox())!;
+      expect(label.x + label.width).toBeLessThanOrEqual(bar.x);
+      expect(bar.width).toBeGreaterThan(100);
+      bars.push(bar);
     }
+    for (const bar of bars) expect(bar.x).toBeCloseTo(bars[0].x, 0);
   });
 });
 

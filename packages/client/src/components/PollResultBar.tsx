@@ -7,11 +7,18 @@
  * are all empty while nobody has voted. It is decorative: the count beside
  * it carries the same information. It sits in its own column, never behind
  * text, so nothing covers the fill and no text has to contrast with it.
+ *
+ * Nothing else tells the bars apart from the rest of a row, so they have the
+ * attribute `data-poll-bar` for the end-to-end tests to find them by.
  */
 export function PollResultBar({ count, mostVotes }: { count: number; mostVotes: number }) {
   const fill = mostVotes > 0 ? count / mostVotes : 0;
   return (
-    <span aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700">
+    <span
+      aria-hidden="true"
+      data-poll-bar=""
+      className="h-2 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"
+    >
       {/* Votes arrive one at a time, so easing between widths is cheap, and
           it shows a new leader pulling ahead as the other bars shrink.
           There is no transition on first render, so the log's bars, which
