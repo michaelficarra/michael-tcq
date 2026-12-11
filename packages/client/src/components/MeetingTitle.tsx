@@ -25,10 +25,7 @@ export function MeetingTitle() {
 
   if (!isChair) {
     return (
-      <span
-        title={title}
-        className="block min-w-0 max-w-64 truncate text-base font-semibold text-stone-800 dark:text-stone-200"
-      >
+      <span title={title} className="block min-w-0 truncate text-base font-semibold text-stone-800 dark:text-stone-200">
         {title}
       </span>
     );
@@ -47,9 +44,8 @@ export function MeetingTitle() {
         aria-label={`${title}, rename meeting`}
         // The title takes exactly the room a participant's does, so the tabs
         // after it don't move for chairs: the negative margins cancel the
-        // padding that holds the hover background, and the cap is
-        // `max-w-64` plus that padding (the 3 in 67).
-        className="inline-flex min-w-0 max-w-67 items-center rounded px-1.5 py-1 -mx-1.5
+        // padding that holds the hover background.
+        className="inline-flex min-w-0 items-center rounded px-1.5 py-1 -mx-1.5
                    text-base font-semibold text-stone-800 dark:text-stone-200
                    cursor-pointer transition-colors hover:bg-stone-100 dark:hover:bg-stone-800
                    focus-visible:bg-stone-100 dark:focus-visible:bg-stone-800"

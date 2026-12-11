@@ -564,6 +564,15 @@ test.describe('Navigation', () => {
         .toMatchObject({ avatarOnly: false, countOnly: false });
     });
 
+    test('a long title is shown whole where there is room for it', async ({ page }) => {
+      const title = 'The 112th meeting of Ecma TC39, hosted remotely across many time zones';
+      await page.setViewportSize({ width: 1280, height: 700 });
+      await createMeeting(page, { title });
+      await expect
+        .poll(() => navForms(page, { title }))
+        .toMatchObject({ titleCut: 0, avatarOnly: false, countOnly: false, overflow: 0 });
+    });
+
     test('a longer title takes the room of the user name, and a shorter one gives it back', async ({ page }) => {
       await createMeeting(page, { title: 'TC39' });
       await page.setViewportSize({ width: 760, height: 700 });
