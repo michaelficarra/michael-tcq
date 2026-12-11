@@ -38,7 +38,7 @@ import { addQueueEntryAs, populate } from './seed.mjs';
 
 const { serverUrl, clientUrl } = getUrls();
 
-const { meetingId, chairSocket } = await populate(serverUrl, {
+const { meetingId, chair } = await populate(serverUrl, {
   title: 'TC39 112th plenary',
   chairs: ['bakkot', 'ljharb', 'michaelficarra'],
   primaryChair: 'bakkot',
@@ -67,11 +67,11 @@ const sizes = {};
 
 try {
   // Asked after the reply was called, so that it waits at the head of the queue.
-  await addQueueEntryAs(serverUrl, meetingId, chairSocket, 'shvaikalesh', {
+  await addQueueEntryAs(chair, 'shvaikalesh', {
     type: 'question',
     topic: 'Should the static method live on the constructor or a namespace?',
   });
-  const itemStart = Date.parse(chairSocket.getState().current.agendaItemStartTime);
+  const itemStart = Date.parse(chair.getState().current.agendaItemStartTime);
 
   for (const theme of ['light', 'dark']) {
     const options = {
@@ -148,5 +148,5 @@ try {
     console.log(`✓ sizes → ${sizesPath}`);
   }
 } finally {
-  await chairSocket.close();
+  chair.close();
 }

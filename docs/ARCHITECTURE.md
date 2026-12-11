@@ -104,7 +104,9 @@ tcq/
 │   ├── load-test/               # Load-test harness
 │   ├── setup.sh                 # Provision GCP and apply configuration changes
 │   ├── deploy.sh                # Deploy a commit on main to the Compute Engine VM
-│   └── lib/common.sh            # Helpers shared by setup.sh and deploy.sh
+│   └── lib/
+│       ├── meetingClient.mjs    # Client with which the scripts take part in meetings
+│       └── common.sh            # Helpers shared by setup.sh and deploy.sh
 └── docs/                        # PRD, Architecture, Contributing, Testing, Deployment
 ```
 

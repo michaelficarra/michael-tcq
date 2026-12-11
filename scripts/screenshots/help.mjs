@@ -11,7 +11,7 @@ import { populate } from './seed.mjs';
 
 const { serverUrl, clientUrl } = getUrls();
 
-const { meetingId, chairSocket } = await populate(serverUrl, {
+const { meetingId, chair } = await populate(serverUrl, {
   title: 'TC39 112th plenary',
   chairs: ['bakkot'],
   agenda: [{ name: 'Iterator helpers for Stage 4', presenters: ['michaelficarra'], duration: 30 }],
@@ -26,5 +26,5 @@ try {
     await page.getByRole('heading', { name: 'How to Use TCQ' }).waitFor();
   });
 } finally {
-  await chairSocket.close();
+  chair.close();
 }

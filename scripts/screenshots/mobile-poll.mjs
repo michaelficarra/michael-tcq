@@ -19,7 +19,7 @@ import { populate } from './seed.mjs';
 
 const { serverUrl, clientUrl } = getUrls();
 
-const { meetingId, chairSocket } = await populate(serverUrl, {
+const { meetingId, chair } = await populate(serverUrl, {
   title: 'TC39 112th plenary',
   chairs: ['ljharb', 'bakkot', 'michaelficarra'],
   primaryChair: 'ljharb',
@@ -50,5 +50,5 @@ try {
     await page.getByRole('dialog', { name: 'Active poll' }).waitFor();
   });
 } finally {
-  await chairSocket.close();
+  chair.close();
 }

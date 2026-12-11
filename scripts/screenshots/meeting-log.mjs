@@ -21,7 +21,7 @@ import { populate } from './seed.mjs';
 
 const { serverUrl, clientUrl } = getUrls();
 
-const { meetingId, chairSocket } = await populate(serverUrl, {
+const { meetingId, chair } = await populate(serverUrl, {
   title: 'TC39 112th plenary',
   chairs: ['bakkot', 'ljharb', 'michaelficarra'],
   primaryChair: 'bakkot',
@@ -83,5 +83,5 @@ try {
     await page.getByRole('button', { name: 'Export' }).waitFor({ timeout: 10_000 });
   });
 } finally {
-  await chairSocket.close();
+  chair.close();
 }

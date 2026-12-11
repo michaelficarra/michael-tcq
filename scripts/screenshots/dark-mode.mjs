@@ -16,7 +16,7 @@ import { populate } from './seed.mjs';
 
 const { serverUrl, clientUrl } = getUrls();
 
-const { meetingId, chairSocket } = await populate(serverUrl, {
+const { meetingId, chair } = await populate(serverUrl, {
   title: 'TC39 112th plenary',
   chairs: ['bakkot', 'ljharb', 'michaelficarra'],
   primaryChair: 'bakkot',
@@ -45,7 +45,7 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
   ],
 });
 
-const itemStart = Date.parse(chairSocket.getState().current.agendaItemStartTime);
+const itemStart = Date.parse(chair.getState().current.agendaItemStartTime);
 
 try {
   await runScreenshot(
@@ -63,5 +63,5 @@ try {
     },
   );
 } finally {
-  await chairSocket.close();
+  chair.close();
 }

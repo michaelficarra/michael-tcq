@@ -17,11 +17,11 @@
 // `bakkot`'s events under the per-user rate limit across the run.
 
 import { getUrls, runScreenshot } from './lib.mjs';
-import { addQueueEntryAs, populate, reactToPollAs } from './seed.mjs';
+import { addQueueEntryAs, advanceSpeaker, populate, reactToPollAs } from './seed.mjs';
 
 const { serverUrl, clientUrl } = getUrls();
 
-const { meetingId, chairSocket } = await populate(serverUrl, {
+const { meetingId, chair } = await populate(serverUrl, {
   title: 'TC39 112th plenary',
   chairs: ['ljharb', 'bakkot', 'syg'],
   primaryChair: 'ljharb',
@@ -49,7 +49,7 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
   tookMinutes: [22, 18],
 });
 
-const itemStart = Date.parse(chairSocket.getState().current.agendaItemStartTime);
+const itemStart = Date.parse(chair.getState().current.agendaItemStartTime);
 const options = { viewport: { width: 1280, height: 760 }, fixedTime: itemStart + (12 * 60 + 41) * 1000 };
 
 try {
@@ -58,19 +58,15 @@ try {
     ['rkirsling', 'topic', 'Web compatibility risk with the proposed method names'],
     ['domenic', 'topic', 'I would like to see test262 tests before we advance'],
   ]) {
-    await addQueueEntryAs(serverUrl, meetingId, chairSocket, username, { type, topic });
+    await addQueueEntryAs(chair, username, { type, topic });
   }
   // Calls hax, whose topic the question is then about.
-  await chairSocket.emitWithAckAndWait(
-    'queue:next',
-    { currentSpeakerEntryId: chairSocket.getState().current.speaker?.id ?? null },
-    'speaker:advanced',
-  );
-  await addQueueEntryAs(serverUrl, meetingId, chairSocket, 'shvaikalesh', {
+  await advanceSpeaker(chair);
+  await addQueueEntryAs(chair, 'shvaikalesh', {
     type: 'question',
     topic: 'Does flatMap close the inner iterator early?',
   });
-  await chairSocket.emitAndWait(
+  const { poll } = await chair.act(
     'poll:start',
     {
       topic: 'Should iterator helpers advance to Stage 4?',
@@ -83,23 +79,23 @@ try {
     },
     'poll:started',
   );
-  const [yes] = chairSocket.getState().poll.options;
+  const [yes] = poll.options;
   for (const username of ['hax', 'rkirsling', 'shvaikalesh']) {
-    await reactToPollAs(serverUrl, meetingId, chairSocket, username, yes.id);
+    await reactToPollAs(chair, username, yes.id);
   }
 
   await runScreenshot('agenda-beside-queue', options, async ({ page, switchUser }) => {
     await page.goto(`${clientUrl}/`);
     await switchUser('domenic');
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#queue`);
-    const poll = page.getByRole('dialog', { name: 'Active poll' });
-    await poll.getByRole('button', { name: 'Hide' }).click();
-    await poll.waitFor({ state: 'hidden' });
+    const pollDialog = page.getByRole('dialog', { name: 'Active poll' });
+    await pollDialog.getByRole('button', { name: 'Hide' }).click();
+    await pollDialog.waitFor({ state: 'hidden' });
     await page.getByRole('complementary', { name: 'Agenda' }).waitFor();
     await page.getByText('Does flatMap close the inner iterator early?').waitFor();
     // Hide's click leaves the pointer over the queue, which would shade an entry.
     await page.mouse.move(0, 0);
   });
 } finally {
-  await chairSocket.close();
+  chair.close();
 }

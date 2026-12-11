@@ -7,13 +7,6 @@
 // a meeting, and populates it with agenda items, sessions, and a speaker
 // queue whose EOM entries others have +1'd.
 //
-// The action queue advances on every state-mutating broadcast: the
-// initial `state` snapshot at join time, plus every typed delta event
-// produced by the mutations this script triggers. A local copy of
-// `MeetingState` is kept in sync via `@tcq/shared`'s `applyDelta` so each
-// action can read the just-updated state (e.g. to find the id of the
-// session it just added).
-//
 // Each user's events are paced to stay within the server's per-user rate
 // limit on Socket.IO events, so a large agenda takes a few seconds longer
 // to seed rather than failing.
@@ -23,22 +16,11 @@
 // Usage:
 //   node scripts/seed-meeting.mjs
 
-import { io } from 'socket.io-client';
-import msgpackParser from 'socket.io-msgpack-parser';
-import { applyDelta, DELTA_EVENTS } from '@tcq/shared';
+import { actAs, assertServerRunning, createMeeting, joinMeeting } from './lib/meetingClient.mjs';
 
 const SERVER = 'http://localhost:3000';
 
-// --- Health check ---------------------------------------------------------
-
-try {
-  const res = await fetch(`${SERVER}/api/health`);
-  if (!res.ok) throw new Error(`status ${res.status}`);
-} catch {
-  console.error(`Error: server is not running at ${SERVER}`);
-  console.error('Start it with: npm run dev');
-  process.exit(1);
-}
+await assertServerRunning(SERVER);
 
 // --- Member pool ----------------------------------------------------------
 
@@ -237,50 +219,6 @@ console.log(
   `Seeding meeting with ${agendaCount} agenda items, ${sessionCount} sessions, ` + `and ${queueCount} queue topics`,
 );
 
-// --- REST setup -----------------------------------------------------------
-
-// Create the meeting, titled, with three real TC39 members as chairs.
-const createRes = await fetch(`${SERVER}/api/meetings`, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  // Chairs are provider-neutral UserSelections; a bare GitHub handle is the
-  // simplest form and resolves server-side.
-  body: JSON.stringify({
-    chairs: [{ handle: PEOPLE[0] }, { handle: PEOPLE[1] }, { handle: PEOPLE[2] }],
-    title: 'TC39 112th plenary',
-  }),
-});
-if (!createRes.ok) {
-  console.error(`Error creating meeting: ${createRes.status} ${await createRes.text()}`);
-  process.exit(1);
-}
-const meetingId = (await createRes.json()).id;
-console.log(`Created meeting: ${meetingId} (chairs: ${PEOPLE[0]}, ${PEOPLE[1]}, ${PEOPLE[2]})`);
-
-// Switch to a chair so the main socket has permission to manage the meeting.
-const chairCookie = await switchUserCookie(PEOPLE[0]);
-console.log(`Switched to chair: ${PEOPLE[0]}`);
-
-/**
- * POST /api/dev/switch-user with the given username and return a single
- * `cookie:` request-header string built from the response's Set-Cookie
- * header(s). The session those cookies identify is the one the next
- * Socket.IO connection will pick up via `io.engine.use(sessionMiddleware)`.
- */
-async function switchUserCookie(username) {
-  const res = await fetch(`${SERVER}/api/dev/switch-user`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username }),
-  });
-  if (!res.ok) {
-    console.error(`Error switching to ${username}: ${res.status} ${await res.text()}`);
-    process.exit(1);
-  }
-  const cookies = res.headers.getSetCookie?.() ?? [];
-  return cookies.map((c) => c.split(';')[0]).join('; ');
-}
-
 // --- Pool of plausible agenda topics --------------------------------------
 
 const agendaPool = [
@@ -455,266 +393,89 @@ const sessionPool = [
 // order preserves the Day 1/2/3 sequencing.
 const selectedAgenda = shuffle([...agendaPool]).slice(0, agendaCount);
 const selectedSessions = sessionPool.slice(0, sessionCount);
-const selectedQueue = shuffle([...queuePool])
-  .slice(0, queueCount)
-  .map((topic) => ({ topic }));
+const selectedQueue = shuffle([...queuePool]).slice(0, queueCount);
 
-// --- Action queue ---------------------------------------------------------
+// --- Seeding --------------------------------------------------------------
 
-// Each action is `(state) => void`. The queue advances every time a
-// state-mutating event arrives (initial `state` snapshot, or any of
-// `DELTA_EVENTS`). We keep a local copy of
-// `MeetingState` in sync so each action can read whatever the previous
-// one produced.
-const actions = [];
+const chairs = PEOPLE.slice(0, 3);
+const meetingId = await createMeeting(SERVER, { chairs, title: 'TC39 112th plenary' });
+console.log(`Created meeting: ${meetingId} (chairs: ${chairs.join(', ')})`);
 
-// The server drops any Socket.IO event over a per-user rate limit
-// (`RATE_LIMITS.socketEvents` in packages/server/src/rateLimit.ts: 40 events
-// in any 10 seconds), and a dropped event's delta never arrives to step the
-// action queue on. The chair alone sends more than that for a large agenda,
-// and may also be picked to author queue entries, so every user's events
-// are paced to stay below it. The margin covers the time between this
-// script's sending an event and the server's counting it.
-const EVENT_LIMIT = 36;
-const EVENT_WINDOW_MS = 10_000;
-
-/** When each user's events in the last `EVENT_WINDOW_MS` were sent, oldest first, by username. */
-const sentTimes = new Map();
-
-/** Wait until `username` may send another event, and count it as sent. */
-async function paceEvent(username) {
-  let times = sentTimes.get(username);
-  if (!times) sentTimes.set(username, (times = []));
-  for (;;) {
-    while (times.length > 0 && times[0] <= Date.now() - EVENT_WINDOW_MS) times.shift();
-    if (times.length < EVENT_LIMIT) break;
-    await new Promise((resolve) => setTimeout(resolve, times[0] + EVENT_WINDOW_MS - Date.now()));
-  }
-  times.push(Date.now());
-}
-
-/** Emit `event` on the chair's socket, once the chair's pacing allows. */
-async function emitAsChair(event, ...args) {
-  await paceEvent(PEOPLE[0]);
-  socket.emit(event, ...args);
-}
-
-function pickPresenters(n) {
-  return shuffle([...PEOPLE]).slice(0, n);
-}
+const chair = await joinMeeting(SERVER, meetingId, chairs[0]);
 
 // Prologue + epilogue: seed both so the agenda tab has non-empty
 // example block-markdown content in dev mode. The strings exercise a
 // representative chunk of the allowlist (headings, lists, inline
 // links, raw `<details>`/`<summary>`).
-actions.push(() =>
-  emitAsChair('agenda:setPrologue', {
+await chair.act(
+  'agenda:setPrologue',
+  {
     prologue:
       '# Welcome\n\nA few notes before we start:\n\n- Please mute when not speaking.\n- Add yourself to the queue rather than interrupting.\n- Use **point of order** for procedural objections.',
-  }),
+  },
+  'agenda:prologueSet',
 );
-actions.push(() =>
-  emitAsChair('agenda:setEpilogue', {
+await chair.act(
+  'agenda:setEpilogue',
+  {
     epilogue:
       '<details><summary>Post-meeting reminders</summary>\n\n- File issues for anything we deferred.\n- Action items go in the meeting notes.\n\n</details>',
-  }),
+  },
+  'agenda:epilogueSet',
 );
 
-// Add agenda items. Most have one presenter; some have two or three to
+// Most agenda items have one presenter; some have two or three to
 // exercise the multi-presenter data model.
-selectedAgenda.forEach((item) => {
+const itemIds = [];
+for (const { name, duration } of selectedAgenda) {
   const r = Math.random();
   const presenterCount = r < 0.1 ? 3 : r < 0.3 ? 2 : 1;
-  // The add schema accepts a positive integer or an omitted field for
-  // 'no estimate' — it rejects null. Build the payload conditionally so
-  // pool entries without a curated duration just don't carry the key.
-  const payload = {
-    name: item.name,
-    // Presenters are provider-neutral UserSelections; bare GitHub handles
-    // resolve server-side.
-    presenters: pickPresenters(presenterCount).map((handle) => ({ handle })),
-  };
-  if (item.duration != null) payload.duration = item.duration;
-  actions.push(() => emitAsChair('agenda:add', payload));
-});
+  const presenters = shuffle([...PEOPLE])
+    .slice(0, presenterCount)
+    .map((handle) => ({ handle }));
+  // An item without a curated duration has no estimate.
+  const { entry } = await chair.act('agenda:add', { name, presenters, duration }, 'agenda:added');
+  itemIds.push(entry.id);
+}
 
-// Sessions: snapshot evenly-spaced insertion targets on the first add
-// (when state.agenda is exactly the agenda items, no sessions yet), then
-// session:add each one and reorder it into its target slot. The server
-// appends new sessions to the end, and applyDelta('agenda:added') does
-// the same locally — so each just-added session is at `agenda.at(-1)`.
-let sessionTargets = null;
-selectedSessions.forEach((session, k) => {
-  actions.push((state) => {
-    if (sessionTargets === null) {
-      const itemIds = state.agenda.filter((e) => e.kind !== 'session').map((e) => e.id);
-      const N = itemIds.length;
-      const K = selectedSessions.length;
-      sessionTargets = selectedSessions.map((_, i) => {
-        const idx = Math.floor((i * N) / K);
-        return idx === 0 ? null : itemIds[idx - 1];
-      });
-    }
-    emitAsChair('session:add', { name: session.name, capacity: session.capacity });
-  });
-  actions.push((state) => {
-    const newSessionId = state.agenda.at(-1).id;
-    emitAsChair('agenda:reorder', { id: newSessionId, afterId: sessionTargets[k] });
-  });
-});
+// Spread the sessions evenly over the items, the first at the very top.
+for (const [i, { name, capacity }] of selectedSessions.entries()) {
+  const itemsBefore = Math.floor((i * itemIds.length) / selectedSessions.length);
+  const afterId = itemsBefore === 0 ? null : itemIds[itemsBefore - 1];
+  await chair.act('session:add', { name, capacity, afterId }, 'agenda:added');
+}
 
-// Start the meeting. The schema requires currentAgendaItemId; null means
-// "starting from cold", which is the only case we ever hit here. The
-// server skips session headers, so this lands on the first real item.
-actions.push((state) =>
-  emitAsChair(
-    'meeting:nextAgendaItem',
-    { currentAgendaItemId: state.current?.agendaItemId ?? null },
-    // A message sent with an ack is refused through it, not by an `error` event.
-    (response) => {
-      if (response.ok) return;
-      console.error(`Server error: ${response.error}`);
-      process.exit(1);
-    },
-  ),
-);
+// Start the meeting, on the first item.
+await chair.act('meeting:nextAgendaItem', { currentAgendaItemId: null }, 'agenda:advanced');
 
-// Queue: each entry is added by a randomly-chosen author via a temp
-// socket. The chair socket receives the resulting `queue:added` delta
-// from the room broadcast and that's what advances the action queue.
-selectedQueue.forEach((item) => {
-  item.author = PEOPLE[Math.floor(Math.random() * PEOPLE.length)];
-  // Seed entries are added in the finished state — `pending` is omitted
-  // so the server treats this as a normal (non-initial-edit) add and
-  // stamps the supplied topic directly. The temp socket disconnects
-  // shortly after; if it had added a pending entry instead, the server
-  // would delete it on disconnect, which isn't what we want for a seed.
-  actions.push(() => emitAsUser(item.author, 'queue:add', { type: 'topic', topic: item.topic }));
-});
-
-// +1s: between 1 and 4 people other than its author +1 each EOM entry.
-// Planned once the queue is in, when the entries' ids are known; this
-// action emits nothing itself, so it steps the queue on.
-actions.push((state) => {
-  for (const id of state.queue.orderedIds) {
-    const entry = state.queue.entries[id];
-    if (!entry.eom) continue;
-    const author = state.users[entry.userId]?.handle?.toLowerCase();
-    const supporters = shuffle(PEOPLE.filter((login) => login.toLowerCase() !== author)).slice(0, randRange(1, 4));
-    for (const login of supporters) {
-      actions.push(() => emitAsUser(login, 'queue:support', { id, supported: true }));
-    }
+// Each queue entry is by someone chosen at random, and, if it is marked EOM,
+// between 1 and 4 others +1 it.
+for (const topic of selectedQueue) {
+  const author = PEOPLE[randRange(0, PEOPLE.length - 1)];
+  const { entry } = await actAs(chair, author, 'queue:add', { type: 'topic', topic }, 'queue:added');
+  if (!entry.eom) continue;
+  const others = PEOPLE.filter((username) => username !== author);
+  for (const supporter of shuffle(others).slice(0, randRange(1, 4))) {
+    await actAs(chair, supporter, 'queue:support', { id: entry.id, supported: true }, 'queue:supported');
   }
-  step();
-});
-
-/**
- * Emit `event` as a specific user by:
- * 1. POST /api/dev/switch-user to get a fresh session cookie for that user.
- * 2. Open a temp Socket.IO connection with that cookie.
- * 3. Join the meeting; on the first state, emit the event and disconnect
- *    after a short grace period so the server's broadcast goes out.
- *
- * The chair socket (separate connection) receives the resulting delta
- * from the room broadcast — that's what advances the main action queue,
- * so a refused event ends the run: its delta would never arrive.
- */
-async function emitAsUser(username, event, payload) {
-  const cookie = await switchUserCookie(username);
-  const tmpSocket = io(SERVER, {
-    transports: ['websocket'],
-    extraHeaders: { cookie },
-    parser: msgpackParser,
-  });
-  tmpSocket.on('connect', async () => {
-    await paceEvent(username);
-    tmpSocket.emit('join', meetingId);
-  });
-  tmpSocket.once('state', async () => {
-    await paceEvent(username);
-    tmpSocket.emit(event, payload);
-    setTimeout(() => tmpSocket.disconnect(), 100);
-  });
-  tmpSocket.on('error', (msg) => {
-    console.error(`Error as ${username}: ${msg}`);
-    process.exit(1);
-  });
 }
 
-// --- Main socket: connect, join, drive the queue --------------------------
+const { agenda, queue, users } = chair.getState();
+chair.close();
 
-const socket = io(SERVER, {
-  transports: ['websocket'],
-  extraHeaders: { cookie: chairCookie },
-  parser: msgpackParser,
-});
+const sessions = agenda.filter((entry) => entry.kind === 'session').length;
+console.log(`
+Meeting seeded successfully!
 
-// Local state, kept in sync with the server via applyDelta.
-let meetingState = null;
-let actionIndex = 0;
-
-socket.on('connect', () => {
-  emitAsChair('join', meetingId);
-});
-
-socket.on('error', (msg) => {
-  console.error(`Server error: ${msg}`);
-  process.exit(1);
-});
-
-socket.on('state', (state) => {
-  meetingState = state;
-  step();
-});
-
-for (const event of DELTA_EVENTS) {
-  socket.on(event, (delta) => {
-    if (meetingState) {
-      meetingState = applyDelta(meetingState, { type: event, delta });
-    }
-    // The authors of the queue's entries join too, but nothing waits for that.
-    if (event !== 'participant:joined') step();
-  });
+  Agenda items:     ${agenda.length - sessions}
+  Sessions:         ${sessions}
+  Queue entries:    ${queue.orderedIds.length}
+`);
+for (const [i, id] of queue.orderedIds.entries()) {
+  const { type, eom, topic, userId, supporters } = queue.entries[id];
+  const plusOnes = supporters ? ` +${supporters.length}` : '';
+  console.log(`    ${i + 1}. [${type}]${eom ? ' [EOM]' : ''} ${topic} (${users[userId].name})${plusOnes}`);
 }
-
-function step() {
-  armWatchdog();
-  if (actionIndex < actions.length) {
-    const action = actions[actionIndex++];
-    action(meetingState);
-    return;
-  }
-  // All actions complete — print summary, disconnect, exit.
-  console.log('');
-  console.log('Meeting seeded successfully!');
-  console.log('');
-  const itemEntries = meetingState.agenda.filter((e) => e.kind !== 'session');
-  const sessionEntries = meetingState.agenda.filter((e) => e.kind === 'session');
-  console.log(`  Agenda items:     ${itemEntries.length}`);
-  console.log(`  Sessions:         ${sessionEntries.length}`);
-  console.log(`  Queue entries:    ${meetingState.queue.orderedIds.length}`);
-  console.log('');
-  meetingState.queue.orderedIds.forEach((id, i) => {
-    const e = meetingState.queue.entries[id];
-    const u = meetingState.users[e.userId];
-    const plusOnes = e.supporters ? ` +${e.supporters.length}` : '';
-    console.log(`    ${i + 1}. [${e.type}]${e.eom ? ' [EOM]' : ''} ${e.topic} (${u?.name ?? e.userId})${plusOnes}`);
-  });
-  console.log('');
-  console.log(`  URL: http://localhost:5173/meeting/${meetingId}`);
-  console.log('');
-  socket.disconnect();
-  process.exit(0);
-}
-
-// Give up once the server has gone 30 seconds without answering. Every step
-// re-arms this, so pacing's pauses, which are shorter, don't trip it.
-let watchdog;
-function armWatchdog() {
-  clearTimeout(watchdog);
-  watchdog = setTimeout(() => {
-    console.error('Timed out waiting for server responses');
-    process.exit(1);
-  }, 30000);
-}
-armWatchdog();
+console.log(`
+  URL: http://localhost:5173/meeting/${meetingId}
+`);

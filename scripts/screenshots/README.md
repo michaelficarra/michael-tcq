@@ -98,7 +98,7 @@ import { populate } from './seed.mjs';
 
 const { serverUrl, clientUrl } = getUrls();
 
-const { meetingId, chairSocket } = await populate(serverUrl, {
+const { meetingId, chair } = await populate(serverUrl, {
   chairs: ['bakkot' /* …other TC39 usernames… */],
   agenda: [/* … */],
   // start, queue, sessions, runPoll, advance*, etc.
@@ -116,7 +116,7 @@ try {
     // …drive the UI to the state you want to capture…
   });
 } finally {
-  await chairSocket.close();
+  chair.close();
 }
 ```
 
@@ -128,17 +128,23 @@ For modal captures, set `scenarioTakesShot: true`, compute the dialog's clip rec
 
 ## Module API
 
-### `seed.mjs` (no Playwright)
+### `../lib/meetingClient.mjs` (no Playwright)
+
+The client with which this repository's scripts take part in meetings. Its comments describe each function in full.
 
 - `assertServerRunning(serverUrl)` — bail out early if `/api/health` doesn't respond.
-- `switchUserCookie(serverUrl, username)` — `POST /api/dev/switch-user`, returns a joined cookie header.
-- `createMeeting(serverUrl, { chairs, title })` — `POST /api/meetings`, returns the meeting id. `title` is optional.
-- `openMeetingSocket(serverUrl, meetingId, username)` — opens a Socket.IO connection, joins the meeting, and returns helpers (`emit`, `emitAndWait`, `emitWithAckAndWait`, `waitFor`, `getState`, `close`). Auto-applies every delta to a locally-maintained `MeetingState` so passive observation stays consistent.
-- `addQueueEntryAs(serverUrl, meetingId, chairSocket, username, payload)` — adds a queue entry attributed to `username` via a throwaway socket; the chair socket's `queue:added` watcher keeps its local state in sync. Resolves with the `queue:added` delta, whose `entry` carries the new entry's id.
-- `reactToPollAs(serverUrl, meetingId, chairSocket, username, optionId)` — same pattern, for `poll:react`.
-- `supportQueueEntryAs(serverUrl, meetingId, chairSocket, username, entryId)` — same pattern, for a `queue:support` +1 on an EOM entry.
-- `requestPollAs(serverUrl, meetingId, chairSocket, username, { topic, multiSelect, options })` — same pattern, for a `poll:request` left pending for the chairs. The chair socket applies `poll:requested` and `poll:requestRemoved`, which aren't versioned deltas, with their own reducers from `@tcq/shared`.
-- `populate(serverUrl, spec)` — high-level meeting builder. Accepts a title, chairs, agenda, sessions, prologue/epilogue, queue entries (each optionally +1'd by a list of `supporters`), replies or clarifying questions to the topic on the floor, pending poll requests, advancement counts, and an optional poll, which runs before the agenda advances. Items advanced past can each be given a conclusion (`conclusions`) and the time they took (`tookMinutes`), since in a seeded meeting each takes about a second. Returns `{ meetingId, chairSocket }`.
+- `createMeeting(serverUrl, { chairs, title })` — returns the meeting id. `title` is optional.
+- `joinMeeting(serverUrl, meetingId, username)` — signs somebody in and joins them to a meeting. Returns a client, whose `getState()` is the meeting as it is now, and whose `act(event, payload, change)` sends an event and resolves with what the delta named `change` carries once it arrives, or rejects with the server's reason for refusing. `close()` leaves.
+
+### `seed.mjs` (no Playwright)
+
+Each function but `populate` takes a `chair`: a client that is in the meeting, and has seen the change by the time the function resolves.
+
+- `addQueueEntryAs(chair, username, payload)` — has `username` join, add a queue entry, and leave. Resolves with the `queue:added` delta, whose `entry` carries the new entry's id.
+- `reactToPollAs(chair, username, optionId)` — same pattern, for `poll:react`.
+- `supportQueueEntryAs(chair, username, entryId)` — same pattern, for a `queue:support` +1 on an EOM entry.
+- `advanceSpeaker(chair)` and `advanceAgenda(chair, conclusion)` — have `chair` call the next speaker, or move on to the next agenda item.
+- `populate(serverUrl, spec)` — high-level meeting builder. Accepts a title, chairs, agenda, sessions, prologue/epilogue, queue entries (each optionally +1'd by a list of `supporters`), replies or clarifying questions to the topic on the floor, pending poll requests, advancement counts, and an optional poll, which runs before the agenda advances. Items advanced past can each be given a conclusion (`conclusions`) and the time they took (`tookMinutes`), since in a seeded meeting each takes about a second. Returns `{ meetingId, chair }`, with `chair` still in the meeting.
 
 ### `lib.mjs` (Playwright)
 
@@ -154,6 +160,6 @@ Like [`scripts/seed-meeting.mjs`](../seed-meeting.mjs), these scripts depend dir
 
 - meeting REST endpoints (`/api/meetings`, `/api/dev/switch-user`, `/api/my-meetings`),
 - Socket.IO event names or payload shapes in [`packages/shared/src/messages.ts`](../../packages/shared/src/messages.ts), or
-- the typed delta stream / `applyDelta` reducer in the shared package,
+- how a client joins a meeting and follows it,
 
-update `scripts/screenshots/seed.mjs` (especially its `UNVERSIONED_EVENTS` and the emit shapes inside `populate`) alongside the code change. The same advice that's already in `CLAUDE.md`'s "Important Files" entry for `seed-meeting.mjs` applies here verbatim.
+update `scripts/screenshots/seed.mjs`, for the events that it sends, or `scripts/lib/meetingClient.mjs`, for everything else, alongside the code change. The same advice that's already in `CLAUDE.md`'s "Important Files" entry for `seed-meeting.mjs` applies here verbatim.

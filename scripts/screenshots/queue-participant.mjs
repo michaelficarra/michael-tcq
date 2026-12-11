@@ -23,7 +23,7 @@ import { addQueueEntryAs, populate } from './seed.mjs';
 
 const { serverUrl, clientUrl } = getUrls();
 
-const { meetingId, chairSocket } = await populate(serverUrl, {
+const { meetingId, chair } = await populate(serverUrl, {
   title: 'TC39 112th plenary',
   chairs: ['bakkot', 'ljharb', 'michaelficarra'],
   primaryChair: 'bakkot',
@@ -64,7 +64,7 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
 try {
   // A clarifying question sorts ahead of a reply, so had it been queued with
   // the others, calling the next speaker would have called it instead.
-  await addQueueEntryAs(serverUrl, meetingId, chairSocket, 'shvaikalesh', {
+  await addQueueEntryAs(chair, 'shvaikalesh', {
     type: 'question',
     topic: 'Should the static method live on the constructor or a namespace?',
   });
@@ -77,5 +77,5 @@ try {
     await page.getByRole('group', { name: 'Queue entry types' }).waitFor();
   });
 } finally {
-  await chairSocket.close();
+  chair.close();
 }

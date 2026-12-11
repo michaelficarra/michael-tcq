@@ -14,11 +14,11 @@
 // the run.
 
 import { getUrls, runScreenshot } from './lib.mjs';
-import { addQueueEntryAs, populate, supportQueueEntryAs } from './seed.mjs';
+import { addQueueEntryAs, advanceSpeaker, populate, supportQueueEntryAs } from './seed.mjs';
 
 const { serverUrl, clientUrl } = getUrls();
 
-const { meetingId, chairSocket } = await populate(serverUrl, {
+const { meetingId, chair } = await populate(serverUrl, {
   title: 'TC39 112th plenary',
   chairs: ['ljharb', 'bakkot', 'michaelficarra'],
   primaryChair: 'ljharb',
@@ -35,20 +35,16 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
 try {
   // Advancing the agenda clears the queue, so the speaker and the queue are
   // seeded only now that the third item is running.
-  await addQueueEntryAs(serverUrl, meetingId, chairSocket, 'bakkot', {
+  await addQueueEntryAs(chair, 'bakkot', {
     type: 'topic',
     topic: 'Memory overhead of deeply chained lazy iterators',
   });
   // The item's presenter holds the floor as it starts; call Kevin after them.
-  await chairSocket.emitWithAckAndWait(
-    'queue:next',
-    { currentSpeakerEntryId: chairSocket.getState().current?.speaker?.id ?? null },
-    'speaker:advanced',
-  );
-  await addQueueEntryAs(serverUrl, meetingId, chairSocket, 'michaelficarra', {
+  await advanceSpeaker(chair);
+  await addQueueEntryAs(chair, 'michaelficarra', {
     type: 'reply',
     topic: 'We measured this; overhead is one allocation per helper',
-    currentTopicSpeakerId: chairSocket.getState().current.topic.speakerId,
+    currentTopicSpeakerId: chair.getState().current.topic.speakerId,
   });
   for (const [as, topic] of [
     ['ljharb', 'Web compatibility risk with the proposed method names'],
@@ -58,10 +54,10 @@ try {
     ['syg', 'Have we considered the interaction with async iterator helpers?'],
     ['littledan', 'How does this interact with the explicit resource management proposal?'],
   ]) {
-    const added = await addQueueEntryAs(serverUrl, meetingId, chairSocket, as, { type: 'topic', topic });
+    const added = await addQueueEntryAs(chair, as, { type: 'topic', topic });
     if (as === 'eemeli') {
       for (const supporter of ['domenic', 'rkirsling', 'hax']) {
-        await supportQueueEntryAs(serverUrl, meetingId, chairSocket, supporter, added.entry.id);
+        await supportQueueEntryAs(chair, supporter, added.entry.id);
       }
     }
   }
@@ -87,5 +83,5 @@ try {
     },
   );
 } finally {
-  await chairSocket.close();
+  chair.close();
 }

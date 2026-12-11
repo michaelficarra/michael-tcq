@@ -17,7 +17,7 @@ import { populate } from './seed.mjs';
 
 const { serverUrl, clientUrl } = getUrls();
 
-const { meetingId, chairSocket } = await populate(serverUrl, {
+const { meetingId, chair } = await populate(serverUrl, {
   title: 'TC39 112th plenary',
   chairs: ['bakkot', 'ljharb', 'michaelficarra'],
   primaryChair: 'bakkot',
@@ -48,7 +48,7 @@ const { meetingId, chairSocket } = await populate(serverUrl, {
   ],
 });
 
-const itemStart = Date.parse(chairSocket.getState().current.agendaItemStartTime);
+const itemStart = Date.parse(chair.getState().current.agendaItemStartTime);
 const options = {
   viewport: { width: 390, height: 844 },
   isMobile: true,
@@ -66,5 +66,5 @@ try {
     await page.getByRole('button', { name: /^Chair actions/ }).waitFor();
   });
 } finally {
-  await chairSocket.close();
+  chair.close();
 }

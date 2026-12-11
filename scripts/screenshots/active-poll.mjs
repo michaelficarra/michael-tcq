@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // active-poll.png — an active poll with reactions tallied across the
-// default options. The poll is started via socket protocol, then
-// throwaway sockets attributed to several TC39 members each emit a
-// `poll:react` so the counts are non-zero.
+// default options. Several TC39 members join to react, so that the
+// counts are non-zero.
 //
 // Captures the full viewport (no clip), so the dialog appears
 // centred over the dimmed queue. Height ~700 fits the dialog's
@@ -14,7 +13,7 @@ import { populate } from './seed.mjs';
 
 const { serverUrl, clientUrl } = getUrls();
 
-const { meetingId, chairSocket } = await populate(serverUrl, {
+const { meetingId, chair } = await populate(serverUrl, {
   title: 'TC39 112th plenary',
   chairs: ['bakkot'],
   agenda: [{ name: 'Iterator helpers for Stage 4', presenters: ['michaelficarra'], duration: 30 }],
@@ -52,5 +51,5 @@ try {
     await page.getByRole('dialog', { name: 'Active poll' }).waitFor({ timeout: 60_000 });
   });
 } finally {
-  await chairSocket.close();
+  chair.close();
 }

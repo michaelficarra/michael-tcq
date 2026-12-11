@@ -16,23 +16,24 @@
 // localhost:3000/5173.
 
 import { getUrls, runScreenshot } from './lib.mjs';
-import { assertServerRunning, createMeeting, openMeetingSocket, populate } from './seed.mjs';
+import { assertServerRunning, createMeeting, joinMeeting } from '../lib/meetingClient.mjs';
+import { populate } from './seed.mjs';
 
 const { serverUrl, clientUrl } = getUrls();
 
 await assertServerRunning(serverUrl);
 // Created in this order so the titled meeting is the more recently active
 // of the 2, and leads the Recent list: populating its agenda is activity,
-// but joining a meeting isn't. Each socket closes before the shot, leaving
+// but joining a meeting isn't. Everyone leaves before the shot, leaving
 // both meetings with nobody connected.
 const untitledId = await createMeeting(serverUrl, { chairs: ['ljharb'] });
-await (await openMeetingSocket(serverUrl, untitledId, 'chicoxyzzy')).close();
-const { meetingId: titledId, chairSocket: titledChairSocket } = await populate(serverUrl, {
+(await joinMeeting(serverUrl, untitledId, 'chicoxyzzy')).close();
+const { meetingId: titledId, chair: titledChair } = await populate(serverUrl, {
   title: 'ECMA-262 editors’ call',
   chairs: ['bakkot'],
   agenda: [{ name: 'Editorial PRs', presenters: ['chicoxyzzy'] }],
 });
-await titledChairSocket.close();
+titledChair.close();
 
 // How long before the shot each Recent meeting was last active. The server
 // stamps a meeting's last activity as it happens, so both would read "just
@@ -47,15 +48,15 @@ const backdatedBy = new Map([
   [untitledId, (5 * 24 + 3) * HOUR],
 ]);
 
-const { meetingId, chairSocket } = await populate(serverUrl, {
+const { meetingId, chair } = await populate(serverUrl, {
   title: 'TC39 112th plenary',
   chairs: ['chicoxyzzy'],
   agenda: [{ name: 'Iterator helpers for Stage 4', presenters: ['michaelficarra'], duration: 30 }],
   start: true,
 });
-// The chair's socket and these 2 make the 3 connections the Live now row counts.
-const participantSockets = await Promise.all(
-  ['bakkot', 'ljharb'].map((username) => openMeetingSocket(serverUrl, meetingId, username)),
+// The chair and these 2 make the 3 connections the Live now row counts.
+const participants = await Promise.all(
+  ['bakkot', 'ljharb'].map((username) => joinMeeting(serverUrl, meetingId, username)),
 );
 
 try {
@@ -82,5 +83,5 @@ try {
     await recent.getByText('5d ago').waitFor();
   });
 } finally {
-  await Promise.all([chairSocket, ...participantSockets].map((socket) => socket.close()));
+  for (const client of [chair, ...participants]) client.close();
 }

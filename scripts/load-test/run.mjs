@@ -40,10 +40,8 @@ import { resolve } from 'node:path';
 import { writeFileSync } from 'node:fs';
 import { fork } from 'node:child_process';
 import os from 'node:os';
-import { io } from 'socket.io-client';
-import msgpackParser from 'socket.io-msgpack-parser';
-import { applyDelta } from '@tcq/shared';
 
+import { assertServerRunning, createMeeting, joinMeeting, signIn } from '../lib/meetingClient.mjs';
 import { createVirtualClient } from './virtualClient.mjs';
 import { createMetrics, summariseLatency } from './metrics.mjs';
 import { startServerProbe } from './serverProbe.mjs';
@@ -132,21 +130,6 @@ function parseArgs(argv) {
   return args;
 }
 
-// --- Auth helper (only for fixture provisioning + admin probe cookie) ----
-
-async function switchUserCookie(username) {
-  const res = await fetch(`${SERVER}/api/dev/switch-user`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username }),
-  });
-  if (!res.ok) {
-    throw new Error(`switch-user(${username}) failed: ${res.status} ${await res.text()}`);
-  }
-  const cookies = res.headers.getSetCookie?.() ?? [];
-  return cookies.map((c) => c.split(';')[0]).join('; ');
-}
-
 // --- Fixture meeting provisioning ----------------------------------------
 
 const AGENDA_NAMES = [
@@ -190,78 +173,24 @@ const SESSION_BLOCKS = [
 ];
 
 async function provisionFixtureMeeting() {
-  await switchUserCookie(ADMIN_USERNAME);
-  const adminCookie = await switchUserCookie(ADMIN_USERNAME);
-  const createRes = await fetch(`${SERVER}/api/meetings`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', cookie: adminCookie },
-    body: JSON.stringify({ chairs: [{ handle: ADMIN_USERNAME }] }),
-  });
-  if (!createRes.ok) {
-    throw new Error(`create meeting failed: ${createRes.status} ${await createRes.text()}`);
+  const meetingId = await createMeeting(SERVER, { chairs: [ADMIN_USERNAME] });
+  const chair = await joinMeeting(SERVER, meetingId, ADMIN_USERNAME);
+
+  const itemIds = [];
+  for (const name of AGENDA_NAMES) {
+    const item = { name, presenters: [{ handle: ADMIN_USERNAME }], duration: 15 };
+    const { entry } = await chair.act('agenda:add', item, 'agenda:added');
+    itemIds.push(entry.id);
   }
-  const { id: meetingId } = await createRes.json();
+  // Spread the sessions evenly over the items, the first at the very top.
+  for (const [i, { name, capacity }] of SESSION_BLOCKS.entries()) {
+    const itemsBefore = Math.floor((i * itemIds.length) / SESSION_BLOCKS.length);
+    const afterId = itemsBefore === 0 ? null : itemIds[itemsBefore - 1];
+    await chair.act('session:add', { name, capacity, afterId }, 'agenda:added');
+  }
 
-  await new Promise((doneSeed, failSeed) => {
-    const socket = io(SERVER, {
-      transports: ['websocket'],
-      extraHeaders: { cookie: adminCookie },
-      parser: msgpackParser,
-    });
-
-    let state = null;
-    const actions = [];
-
-    for (const name of AGENDA_NAMES) {
-      actions.push(() => socket.emit('agenda:add', { name, presenters: [{ handle: ADMIN_USERNAME }], duration: 15 }));
-    }
-    let sessionTargets = null;
-    SESSION_BLOCKS.forEach((session, k) => {
-      actions.push(() => {
-        if (sessionTargets === null) {
-          const itemIds = state.agenda.filter((e) => e.kind !== 'session').map((e) => e.id);
-          const N = itemIds.length;
-          const K = SESSION_BLOCKS.length;
-          sessionTargets = SESSION_BLOCKS.map((_, i) => {
-            const idx = Math.floor((i * N) / K);
-            return idx === 0 ? null : itemIds[idx - 1];
-          });
-        }
-        socket.emit('session:add', { name: session.name, capacity: session.capacity });
-      });
-      actions.push(() => {
-        const newSessionId = state.agenda.at(-1).id;
-        socket.emit('agenda:reorder', { id: newSessionId, afterId: sessionTargets[k] });
-      });
-    });
-
-    let i = 0;
-    function step() {
-      if (i >= actions.length) {
-        socket.disconnect();
-        doneSeed();
-        return;
-      }
-      const action = actions[i++];
-      action();
-    }
-
-    socket.on('connect', () => socket.emit('join', meetingId));
-    socket.on('error', (msg) => failSeed(new Error(`fixture seed error: ${msg}`)));
-    socket.on('state', (s) => {
-      state = s;
-      step();
-    });
-    for (const e of ['agenda:added', 'agenda:reordered']) {
-      socket.on(e, (delta) => {
-        state = applyDelta(state, { type: e, delta });
-        step();
-      });
-    }
-    setTimeout(() => failSeed(new Error('fixture seed timed out')), 30_000);
-  });
-
-  return { meetingId, adminCookie };
+  chair.close();
+  return meetingId;
 }
 
 // --- Worker pool ----------------------------------------------------------
@@ -405,9 +334,7 @@ function writeSummary({ summaryPath, args, runStart, stages, stopReason, samples
   lines.push('');
   lines.push(`## Aggregate event counts`);
   lines.push('');
-  // Counts derived directly from the events stream, since per-client
-  // counters live in worker processes and aren't directly addressable
-  // from the parent. The events stream is the source of truth.
+  // Counted from the events stream, which the workers' samples arrive in too.
   const count = (cat) => samples.filter((s) => s.category === cat).length;
   lines.push(`- Client connects (\`client_ready\`): ${count('client_ready')}`);
   lines.push(`- Client errors (\`client_error\`): ${count('client_error')}`);
@@ -439,22 +366,15 @@ async function main() {
   console.log(`[run] writing to ${runDir}`);
   console.log(`[run] scenario=${args.scenario} workers=${args.workers}`);
 
-  // Sanity-check the server is up before doing anything.
-  try {
-    const r = await fetch(`${SERVER}/api/health`);
-    if (!r.ok) throw new Error(`/api/health returned ${r.status}`);
-  } catch (err) {
-    console.error(`[run] server not reachable at ${SERVER}: ${err.message}`);
-    console.error(`[run] start the server first with: ADMIN_USERNAMES=${ADMIN_USERNAME} npm run dev`);
-    process.exit(1);
-  }
+  await assertServerRunning(SERVER, `ADMIN_USERNAMES=${ADMIN_USERNAME} npm run dev`);
 
   console.log(`[run] provisioning fixture meeting…`);
-  const { meetingId, adminCookie } = await provisionFixtureMeeting();
+  const meetingId = await provisionFixtureMeeting();
   console.log(`[run] meeting ${meetingId} ready`);
   metrics.write('fixture_ready', { meetingId });
 
   // Server probe stays in the parent — one source of truth, no IPC.
+  const adminCookie = await signIn(SERVER, ADMIN_USERNAME);
   const probe = startServerProbe({ serverUrl: SERVER, adminCookie, metrics });
 
   // Chair stays in the parent: it drives the meeting flow, owns the
