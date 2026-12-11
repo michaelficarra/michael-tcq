@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
-import { asUserKey, MEETING_NOT_FOUND_ERROR, type MeetingState, type User } from '@tcq/shared';
+import { asUserKey, MEETING_NOT_FOUND_ERROR, type MeetingState, type QueueEntry, type User } from '@tcq/shared';
 import { MeetingPage } from './MeetingPage.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import type { TypedSocket } from '../contexts/SocketContext.js';
@@ -440,18 +440,39 @@ describe('MeetingPage queue actions on another tab', () => {
     expect(screen.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('pressing "n" on the Agenda tab opens the Queue tab, where the new entry is edited', () => {
+  it('pressing "n" on the Agenda tab opens the Queue tab, where only the new entry is edited', () => {
     const harness = createMockSocket();
-    // The page listens once for the entry's arrival, to open its editor.
-    Object.assign(harness.socket, { once: vi.fn() });
     mockSocket = harness.socket;
-    renderMeetingPage('#agenda');
+    const { rerender } = renderMeetingPage('#agenda');
 
     act(() => {
       fireEvent.keyDown(document, { key: 'n' });
     });
     expect(emittedEvents(harness)).toContain('queue:add');
     expect(screen.getByRole('tab', { name: 'Queue' })).toHaveAttribute('aria-selected', 'true');
+
+    /** The meeting once `entries` have been queued, in order. */
+    const arrive = (...entries: QueueEntry[]) => {
+      mockMeetingState.meeting = {
+        ...mockMeetingState.meeting!,
+        queue: {
+          closed: false,
+          orderedIds: entries.map((entry) => entry.id),
+          entries: Object.fromEntries(entries.map((entry) => [entry.id, entry])),
+        },
+      };
+      act(() => harness.deliver('queue:added', { version: 1, entry: entries.at(-1) }));
+      rerender(meetingPageTree('#agenda'));
+    };
+
+    // Somebody else's entry reaches the queue first.
+    const theirs: QueueEntry = { id: 'q1', type: 'topic', topic: 'Their point', userId: 'github:bob' };
+    arrive(theirs);
+    expect(screen.getByText('Their point')).toBeVisible();
+    expect(screen.queryByLabelText('Topic description')).not.toBeInTheDocument();
+
+    arrive(theirs, { id: 'q2', type: 'topic', topic: 'New topic', userId: 'github:alice', pending: true });
+    expect(screen.getByLabelText('Topic description')).toHaveValue('New topic');
   });
 
   it('adds a saved topic, which needs no editing, without leaving the Agenda tab', () => {

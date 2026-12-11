@@ -143,29 +143,21 @@ function MeetingPageInner() {
     return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
   }, []);
 
-  // --- Auto-edit state (shared between keyboard shortcuts and SpeakerControls) ---
-
-  const [autoEditEntryId, setAutoEditEntryId] = useState<string | null>(null);
-  // Stable across renders so QueuePanel and its memo'd SortableQueueEntry
-  // children don't invalidate every render.
-  const handleAutoEditConsumed = useCallback(() => setAutoEditEntryId(null), []);
+  // --- Adding to the queue (from keyboard shortcuts and SpeakerControls) ---
 
   const isChair = useIsChair();
 
   /**
-   * Add a queue entry in the "pending initial-edit" state and trigger
-   * auto-edit on it. The server stamps the entry with the default-for-type
-   * topic and `pending: true`; until the author finalises (Save / Cancel /
-   * Escape), every participant's row renders a typing-indicator in place
-   * of the topic text. Used by both keyboard shortcuts and the
-   * SpeakerControls buttons.
+   * Add a queue entry in the "pending initial-edit" state. The server stamps
+   * the entry with the default-for-type topic and `pending: true`; until the
+   * author finalises (Save / Cancel / Escape), every participant's row
+   * renders a typing-indicator in place of the topic text, except the
+   * author's own, whose editor opens as it arrives (see QueuePanel). Used by
+   * both keyboard shortcuts and the SpeakerControls buttons.
    *
    * For replies, sends the current topic's speakerId as a precondition so
    * the server can reject the add when the chair has advanced onto a
-   * different topic (or cleared it via agenda advance) in between. On
-   * rejection, the server runs the ack with `ok: false` and does NOT
-   * broadcast state for this action — we tear the state listener down so
-   * a later unrelated broadcast can't mis-fire the auto-edit.
+   * different topic (or cleared it via agenda advance) in between.
    */
   const addQueueEntry = useCallback(
     (type: 'topic' | 'reply' | 'question' | 'point-of-order') => {
@@ -182,24 +174,8 @@ function MeetingPageInner() {
 
       const currentTopicSpeakerId = type === 'reply' ? (meeting.current.topic?.speakerId ?? null) : undefined;
 
-      // The server emits a `queue:added` delta before firing the ack, so
-      // the listener must be armed before we emit. The delta carries the
-      // new entry's id directly, so there's no need to diff orderedIds.
-      // The ack only tells us whether to keep the listener (success) or
-      // discard it (rejection — the server didn't broadcast anything).
-      const queueAddedHandler = (delta: import('@tcq/shared').QueueAddedDelta) => {
-        setAutoEditEntryId(delta.entry.id);
-      };
-      socket.once('queue:added', queueAddedHandler);
-
-      // No topic is sent — the server fills in the default-for-type. The
-      // `pending: true` flag tells the server to render this as an
-      // initial-edit entry (typing dots for all viewers).
-      socket.emit('queue:add', { type, pending: true, currentTopicSpeakerId }, (response) => {
-        if (!response.ok) {
-          socket.off('queue:added', queueAddedHandler);
-        }
-      });
+      // No topic is sent — the server fills in the default-for-type.
+      socket.emit('queue:add', { type, pending: true, currentTopicSpeakerId }, () => {});
     },
     [socket, meeting, isChair],
   );
@@ -208,8 +184,8 @@ function MeetingPageInner() {
    * Add a saved topic to the queue immediately at its configured priority,
    * skipping the pending initial-edit state. The topic text is passed verbatim
    * — these are pre-composed entries (typically EOM acknowledgements) that the
-   * user doesn't need to edit. No auto-edit listener is armed, so the entry
-   * lands finished and the focus stays where the user left it.
+   * user doesn't need to edit. The entry lands finished, so the focus stays
+   * where the user left it.
    *
    * The menu goes while the queue can't be joined, and disables a saved Reply
    * with nothing to reply to, so the guards below only matter on a race
@@ -372,10 +348,8 @@ function MeetingPageInner() {
           presenting={presenting}
           agendaBeside={agendaBeside}
           nextSpeaker={nextSpeaker}
-          autoEditEntryId={presentationMode ? null : autoEditEntryId}
           onAddEntry={addQueueEntry}
           onSavedTopic={addSavedTopic}
-          onAutoEditConsumed={handleAutoEditConsumed}
         />
 
         {/*

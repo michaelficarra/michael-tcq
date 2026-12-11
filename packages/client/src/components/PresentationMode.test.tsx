@@ -70,10 +70,8 @@ describe('Presentation mode', () => {
             onTabChange={() => {}}
             presenting={presenting}
             nextSpeaker={{ advance: () => {}, disabled: false, undo: () => {} }}
-            autoEditEntryId={null}
             onAddEntry={() => {}}
             onSavedTopic={() => {}}
-            onAutoEditConsumed={() => {}}
           />,
           meeting,
           user,

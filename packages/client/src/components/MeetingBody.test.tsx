@@ -92,10 +92,8 @@ function Body({ tab, presenting = false, agendaBeside, onAddEntry = () => {} }: 
       presenting={presenting}
       agendaBeside={agendaBeside}
       nextSpeaker={useNextSpeaker()}
-      autoEditEntryId={null}
       onAddEntry={onAddEntry}
       onSavedTopic={() => {}}
-      onAutoEditConsumed={() => {}}
     />
   );
 }

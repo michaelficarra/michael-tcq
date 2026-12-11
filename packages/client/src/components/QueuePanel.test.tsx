@@ -90,11 +90,9 @@ const STARTABLE_AGENDA: MeetingState['agenda'] = [{ kind: 'item', id: 'item-1', 
  * (see MeetingBody).
  */
 function QueueTab({
-  autoEditEntryId = null,
   onAddEntry = () => {},
   presenting = false,
 }: {
-  autoEditEntryId?: string | null;
   onAddEntry?: (type: QueueEntryType) => void;
   presenting?: boolean;
 }) {
@@ -104,10 +102,8 @@ function QueueTab({
       onTabChange={() => {}}
       presenting={presenting}
       nextSpeaker={useNextSpeaker()}
-      autoEditEntryId={autoEditEntryId}
       onAddEntry={onAddEntry}
       onSavedTopic={() => {}}
-      onAutoEditConsumed={() => {}}
     />
   );
 }
@@ -1102,29 +1098,12 @@ describe('QueuePanel', () => {
     });
     renderQueue(meeting, chairUser, mockSocket);
 
-    // Simulate auto-edit on a newly created entry — the QueuePanel receives
-    // autoEditEntryId which triggers initialEditing on the matching entry.
-    // For this test, we re-render with autoEditEntryId set.
-    const { unmount } = render(
-      <TestMeetingProvider meeting={meeting} user={chairUser}>
-        <PreferencesProvider>
-          <SocketContext value={mockSocket}>
-            <QueueTab autoEditEntryId="q1" />
-          </SocketContext>
-        </PreferencesProvider>
-      </TestMeetingProvider>,
-    );
-
     // The entry should be in edit mode with the placeholder text
-    const input = screen.getAllByLabelText('Topic description')[0];
-    expect(input).toHaveValue('New topic');
+    expect(screen.getByLabelText('Topic description')).toHaveValue('New topic');
 
     // Click Cancel without modifying text — should delete the entry
-    const cancelBtn = screen.getAllByText('Cancel')[0];
-    fireEvent.click(cancelBtn);
+    fireEvent.click(screen.getByText('Cancel'));
     expect(emit).toHaveBeenCalledWith('queue:remove', { id: 'q1' });
-
-    unmount();
   });
 
   it('removes new entry when Cancel is clicked even after modifying text', () => {
@@ -1137,16 +1116,7 @@ describe('QueuePanel', () => {
         'q1',
       ]),
     });
-
-    render(
-      <TestMeetingProvider meeting={meeting} user={chairUser}>
-        <PreferencesProvider>
-          <SocketContext value={mockSocket}>
-            <QueueTab autoEditEntryId="q1" />
-          </SocketContext>
-        </PreferencesProvider>
-      </TestMeetingProvider>,
-    );
+    renderQueue(meeting, chairUser, mockSocket);
 
     // Modify the text
     const input = screen.getByLabelText('Topic description');
@@ -1167,16 +1137,7 @@ describe('QueuePanel', () => {
         'q1',
       ]),
     });
-
-    render(
-      <TestMeetingProvider meeting={meeting} user={chairUser}>
-        <PreferencesProvider>
-          <SocketContext value={mockSocket}>
-            <QueueTab autoEditEntryId="q1" />
-          </SocketContext>
-        </PreferencesProvider>
-      </TestMeetingProvider>,
-    );
+    renderQueue(meeting, chairUser, mockSocket);
 
     // Press Escape without modifying text — should delete the entry
     const input = screen.getByLabelText('Topic description');

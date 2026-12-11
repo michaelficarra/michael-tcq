@@ -221,10 +221,8 @@ describe('a form that sends what its user typed', () => {
               onTabChange={() => {}}
               presenting={false}
               nextSpeaker={{ advance: () => {}, disabled: false, undo: () => {} }}
-              autoEditEntryId={null}
               onAddEntry={() => {}}
               onSavedTopic={() => {}}
-              onAutoEditConsumed={() => {}}
             />
           </SocketContext>
         </PreferencesProvider>

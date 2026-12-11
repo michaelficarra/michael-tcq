@@ -58,14 +58,10 @@ interface MeetingBodyProps {
   agendaBeside?: AgendaBesideState | null;
   /** Advancing to the next speaker, which the page shares between the chair dock and its shortcuts. */
   nextSpeaker: NextSpeaker;
-  /** ID of a newly added queue entry that should open in edit mode. */
-  autoEditEntryId: string | null;
   /** Add a queue entry with placeholder text and trigger auto-edit (see MeetingPage). */
   onAddEntry: (type: QueueEntryType) => void;
   /** Add one of the user's saved topics, finished, at its priority (see MeetingPage). */
   onSavedTopic: (text: string, type: QueueEntryType) => void;
-  /** Called when the auto-edit has been consumed by the entry component. */
-  onAutoEditConsumed: () => void;
 }
 
 export function MeetingBody({
@@ -74,10 +70,8 @@ export function MeetingBody({
   presenting,
   agendaBeside = null,
   nextSpeaker,
-  autoEditEntryId,
   onAddEntry,
   onSavedTopic,
-  onAutoEditConsumed,
 }: MeetingBodyProps) {
   const { meeting } = useMeetingState();
   const isChair = useIsChair();
@@ -152,8 +146,6 @@ export function MeetingBody({
             presenting={presenting}
             agendaBeside={agendaBeside}
             log={log}
-            autoEditEntryId={autoEditEntryId}
-            onAutoEditConsumed={onAutoEditConsumed}
             pollRequestGuard={pollRequestGuard}
           />
         </TabBoundary>

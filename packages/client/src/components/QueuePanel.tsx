@@ -183,10 +183,6 @@ export interface QueuePanelHandle {
 }
 
 interface QueuePanelProps {
-  /** ID of a newly added queue entry that should open in edit mode. */
-  autoEditEntryId: string | null;
-  /** Called when the auto-edit has been consumed by the entry component. */
-  onAutoEditConsumed: () => void;
   /**
    * The meeting's one guard on the poll-request actions (see
    * `usePollRequestGuard`), whose cooldown also locks this tab, and the
@@ -210,8 +206,6 @@ interface QueuePanelProps {
 }
 
 export function QueuePanel({
-  autoEditEntryId,
-  onAutoEditConsumed,
   pollRequestGuard: requestGuard,
   agendaBeside = null,
   log,
@@ -748,8 +742,6 @@ export function QueuePanel({
                                   viewerKey={ownerKey}
                                   atSupportLimit={atSupportLimit}
                                   onDelete={handleRemoveEntry}
-                                  initialEditing={autoEditEntryId === entry.id}
-                                  onEditingStarted={onAutoEditConsumed}
                                 />
                               );
                             }),
@@ -867,10 +859,6 @@ interface SortableQueueEntryProps extends QueueEntryDerivations {
   /** Whether the meeting holds as many +1s as it can (see `EomSupport`). */
   atSupportLimit: boolean;
   onDelete: (id: string) => void;
-  /** When true, the entry renders in edit mode immediately. */
-  initialEditing?: boolean;
-  /** Called when the initial editing state has been consumed. */
-  onEditingStarted?: () => void;
 }
 
 const SortableQueueEntry = memo(function SortableQueueEntry({
@@ -887,8 +875,6 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   viewerKey,
   atSupportLimit,
   onDelete,
-  initialEditing = false,
-  onEditingStarted,
 }: SortableQueueEntryProps) {
   const { meeting } = useMeetingState();
   const socket = useSocket();
@@ -901,14 +887,10 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   // disconnect.
   const isPending = entry.pending === true;
 
-  // Open the editor automatically when:
-  //   - this is the author's freshly-added pending entry (`isPending &&
-  //     isOwnEntry`), or
-  //   - the parent flagged this entry via `autoEditEntryId` (legacy /
-  //     post-edit-pencil case).
-  // Once cleared (Save/Cancel), `editing` goes false; the pending flag
-  // also clears via the server delta, so we won't reopen.
-  const shouldOpenInitially = (isPending && isOwnEntry) || initialEditing;
+  // Open the editor automatically on the author's freshly-added entry. Once
+  // cleared (Save/Cancel), `editing` goes false; the pending flag also clears
+  // via the server delta, so we won't reopen.
+  const shouldOpenInitially = isPending && isOwnEntry;
   const [editing, setEditing] = useState(shouldOpenInitially);
   const { submit } = useSubmission({ open: editing });
   // Both pending entries (server stamps the default-for-type as the
@@ -920,20 +902,15 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   const editableTopic = withEomMarker(entry.topic, entry.eom);
   const [editTopic, setEditTopic] = useState(shouldOpenInitially ? editableTopic : '');
 
-  // When `initialEditing` or `isPending` flips on while we're not yet in
-  // edit mode (e.g. the `queue:added` delta just arrived for the author's
-  // own add), enter edit mode and notify the parent so it can clear
-  // `autoEditEntryId`.
+  // The row may already be on screen when it turns out to be the author's own
+  // pending entry, so open the editor then too.
   useEffect(() => {
     if (shouldOpenInitially && !editing) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setEditTopic(editableTopic);
       setEditing(true);
     }
-    if (initialEditing) {
-      onEditingStarted?.();
-    }
-  }, [shouldOpenInitially, initialEditing]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shouldOpenInitially]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Ref callback for the edit input — focuses and selects text only
   // on initial mount, not on re-renders.
