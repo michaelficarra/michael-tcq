@@ -166,6 +166,15 @@ function setAndPersist(key: string, next: SavedTopic[]): void {
   notify();
 }
 
+// Browsers send this only to the other tabs when one changes what is stored, so
+// each reads the new list rather than overwriting it with its own next change.
+// The key is null when everything stored was cleared.
+window.addEventListener('storage', ({ key }) => {
+  if (key === null) cache.clear();
+  else if (!cache.delete(key)) return;
+  notify();
+});
+
 /** Exposed for tests: drop all in-memory cache so the next read re-loads
  *  from localStorage. Not used in production code. */
 export function __resetSavedTopicsCacheForTests(): void {

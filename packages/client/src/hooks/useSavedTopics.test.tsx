@@ -112,6 +112,28 @@ describe('useSavedTopics', () => {
     expect(stored).toHaveLength(initialLen + 1);
   });
 
+  it('takes up a change made in another tab, and keeps it when adding here', async () => {
+    stubMe(8);
+    const { result } = renderHook(() => useSavedTopics(), { wrapper });
+    await act(async () => {});
+    const key = 'tcq:saved-topics:github:8';
+    const [seeded] = result.current.topics;
+
+    // A browser writes the other tab's change before it tells this one.
+    const theirs = { id: 'theirs', text: 'Added in the other tab', type: 'reply' };
+    localStorage.setItem(key, JSON.stringify([seeded, theirs]));
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key }));
+    });
+    expect(result.current.topics).toEqual([seeded, theirs]);
+
+    act(() => {
+      result.current.add('Added here');
+    });
+    const stored = JSON.parse(localStorage.getItem(key)!) as { text: string }[];
+    expect(stored.map((topic) => topic.text)).toEqual([seeded.text, 'Added in the other tab', 'Added here']);
+  });
+
   it('add returns null and is a no-op at the cap', async () => {
     // Seed exactly MAX entries
     const full = Array.from({ length: SAVED_TOPICS_MAX }, (_, i) => ({ id: `id-${i}`, text: `t-${i}` }));
