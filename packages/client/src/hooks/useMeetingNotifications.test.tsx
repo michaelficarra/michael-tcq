@@ -273,6 +273,39 @@ describe('useMeetingNotifications', () => {
     });
   });
 
+  it('names only the author of a clarifying question that is still being typed', () => {
+    seedPreferences({ enabled: true });
+    // Alice is the current-topic author via t1; no prior question entries.
+    const aliceTopic = {
+      speakerId: 't1',
+      userId: 'github:alice',
+      topic: 'my topic',
+      startTime: '2026-01-01T00:00:00.000Z',
+    };
+    const prev = makeMeeting({
+      current: { topicSpeakers: [], topic: aliceTopic },
+    });
+    const { rerender } = render(<Scene meeting={prev} user={alice} />);
+
+    const next = makeMeeting({
+      queue: {
+        entries: {
+          q1: { id: 'q1', type: 'question', topic: 'Clarifying question', userId: 'github:bob', pending: true },
+        },
+        orderedIds: ['q1'],
+        closed: false,
+      },
+      current: { topicSpeakers: [], topic: aliceTopic },
+    });
+    rerender(<Scene meeting={next} user={alice} />);
+
+    expect(notificationCtor).toHaveBeenCalledWith('Clarifying question', {
+      body: 'Bob',
+      tag: 'm:clarifying-question:q1',
+      data: MEETING_DATA,
+    });
+  });
+
   it('does NOT fire "Clarifying question" when the current topic is not yours', () => {
     seedPreferences({ enabled: true });
     // Bob is the current-topic author; a question from another user shouldn't

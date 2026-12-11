@@ -18,7 +18,7 @@
  */
 
 import { useEffect, useRef } from 'react';
-import type { MeetingState } from '@tcq/shared';
+import type { MeetingState, QueueEntry } from '@tcq/shared';
 import { currentAgendaItem, meetingConcluded, nextAgendaItem, roundToMinutes, userKey } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
@@ -60,6 +60,15 @@ function pointOfOrderIds(state: MeetingState): Set<string> {
     if (state.queue.entries[id]?.type === 'point-of-order') ids.add(id);
   }
   return ids;
+}
+
+/**
+ * Who added a queue entry, and what about. While its author is still typing, it
+ * has only a stand-in for a topic, which is left out.
+ */
+function entrySummary(meeting: MeetingState, entry: QueueEntry): string {
+  const author = nameIn(meeting.users, entry.userId);
+  return entry.pending ? author : `${author} · ${entry.topic}`;
 }
 
 export function useMeetingNotifications(): void {
@@ -188,8 +197,7 @@ export function useMeetingNotifications(): void {
         if (prevIds.has(id) || id === returnedId) continue;
         const entry = meeting.queue.entries[id];
         if (!entry || entry.type !== 'question' || entry.userId === me) continue;
-        const authorName = nameIn(meeting.users, entry.userId);
-        notify(meeting.id, `clarifying-question:${id}`, 'Clarifying question', `${authorName} · ${entry.topic}`);
+        notify(meeting.id, `clarifying-question:${id}`, 'Clarifying question', entrySummary(meeting, entry));
       }
     }
 
@@ -200,8 +208,7 @@ export function useMeetingNotifications(): void {
         if (prevIds.has(id) || id === returnedId) continue;
         const entry = meeting.queue.entries[id];
         if (!entry || entry.userId === me) continue;
-        const authorName = nameIn(meeting.users, entry.userId);
-        notify(meeting.id, `point-of-order:${id}`, 'Point of order', `${authorName} · ${entry.topic}`);
+        notify(meeting.id, `point-of-order:${id}`, 'Point of order', entrySummary(meeting, entry));
       }
     }
   }, [meeting, user, notificationsEnabled, setNotificationsEnabled, notificationPrefs]);
