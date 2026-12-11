@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import msgpackParser from 'socket.io-msgpack-parser';
 import type { TypedSocket } from '../contexts/SocketContext.js';
+import { useAuth } from '../contexts/AuthContext.js';
 import { useMeetingDispatch, type MeetingAction } from '../contexts/MeetingContext.js';
 import { useToast } from '../contexts/ToastContext.js';
+import { retryDelay } from '../lib/retryDelay.js';
 import { noteServerRevision } from '../lib/serverRevision.js';
 
 /**
@@ -52,6 +54,7 @@ const DELTA_EVENT_TYPES = [
 export function useSocketConnection(meetingId: string, userKey: string | null): TypedSocket | null {
   const dispatch = useMeetingDispatch();
   const { showToast } = useToast();
+  const { refreshUser } = useAuth();
   const [socket, setSocket] = useState<TypedSocket | null>(null);
   // The version cursor lives in a ref rather than React state so the
   // socket listeners can both read it and *write* it synchronously. If
@@ -92,8 +95,24 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
       dispatch({ type: 'setConnected', connected: true });
     });
 
-    socket.on('disconnect', () => {
+    // How many times in a row the server has closed the connection.
+    let closures = 0;
+    let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+
+    // Socket.IO reconnects by itself when the connection is lost, but not when
+    // the server closed it, as it does when nobody is signed in any more, when
+    // the user has too many connections, and when an admin deletes the meeting.
+    // So find out whether anybody is signed in, and connect again, which tells
+    // us whether the meeting is still there.
+    socket.on('disconnect', (reason) => {
       dispatch({ type: 'setConnected', connected: false });
+      if (reason !== 'io server disconnect') return;
+      // What this page has is now out of date, and an error is about whether
+      // it may have the meeting at all, as when the page was loading.
+      lastSeenVersionRef.current = null;
+      void refreshUser();
+      closures++;
+      reconnectTimer = setTimeout(() => socket.connect(), retryDelay(closures));
     });
 
     // Detect network loss immediately via the browser's offline event,
@@ -119,6 +138,7 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
       // Reseed synchronously so any delta decoded in the same JS turn
       // as this state event sees the up-to-date cursor.
       lastSeenVersionRef.current = meeting.operational.version;
+      closures = 0;
       dispatch({ type: 'state', meeting });
     });
 
@@ -168,9 +188,10 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
     });
 
     // Server-side errors split by whether a meeting has loaded yet:
-    //  - Before any bootstrap `state` (cursor still null): a terminal join
-    //    failure like "Meeting not found". Dispatch to context so the page
-    //    shows its full-page error fallback rather than a toast that vanishes.
+    //  - Before any bootstrap `state`, or since the server closed the
+    //    connection (cursor null): a join failure like "Meeting not found".
+    //    Dispatch to context so the page shows its full-page error fallback
+    //    rather than a toast that vanishes.
     //  - After the meeting is loaded: a non-fatal validation error (e.g. "The
     //    queue is closed", "Only chairs can…"). Surface it as a transient toast.
     socket.on('error', (message) => {
@@ -182,12 +203,13 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
     });
 
     return () => {
+      clearTimeout(reconnectTimer);
       socket.disconnect();
       setSocket(null);
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('online', handleOnline);
     };
-  }, [meetingId, dispatch, showToast, userKey]);
+  }, [meetingId, dispatch, showToast, refreshUser, userKey]);
 
   return socket;
 }

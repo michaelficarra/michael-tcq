@@ -46,12 +46,16 @@ vi.mock('socket.io-client', () => ({
 // dependency on Node Buffer that's awkward in jsdom).
 vi.mock('socket.io-msgpack-parser', () => ({ default: {} }));
 
+const refreshUser = vi.fn(async () => {});
+vi.mock('../contexts/AuthContext.js', () => ({ useAuth: () => ({ refreshUser }) }));
+
 const ioMock = vi.mocked(io);
 
 let harnesses: MockSocketHarness[];
 
 beforeEach(() => {
   __resetServerRevisionForTests();
+  refreshUser.mockClear();
   harnesses = [];
   ioMock.mockReset();
   ioMock.mockImplementation(() => {
@@ -323,6 +327,69 @@ describe('useSocketConnection — connection lifecycle', () => {
     act(() => harnesses[0].deliver('server:revision', { revision: 'abc-1' }));
     act(() => harnesses[0].deliver('server:revision', { revision: null }));
     expect(result.current.state.outdated).toBe(false);
+  });
+
+  describe('when the server closes the connection itself', () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    /** A hook that had loaded its meeting when the server closed its connection. */
+    function closedByServer() {
+      const { result, unmount } = renderHookInProvider();
+      const h = harnesses[0];
+      act(() => {
+        h.simulateConnect();
+        h.deliver('state', makeMeeting());
+        h.simulateDisconnect('io server disconnect');
+      });
+      return { result, unmount, h };
+    }
+
+    it('connects again, less and less often, as Socket.IO leaves that to the page', () => {
+      const { result, h } = closedByServer();
+      expect(result.current.state.connected).toBe(false);
+      expect(h.connectCalls).toBe(0);
+      vi.advanceTimersByTime(1000);
+      expect(h.connectCalls).toBe(1);
+
+      act(() => h.simulateDisconnect('io server disconnect'));
+      vi.advanceTimersByTime(1000);
+      expect(h.connectCalls).toBe(1);
+      vi.advanceTimersByTime(1000);
+      expect(h.connectCalls).toBe(2);
+    });
+
+    it('asks who is signed in, as it may be nobody', () => {
+      closedByServer();
+      expect(refreshUser).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows on the whole page why it isn’t let back in, until it is', () => {
+      const { result, h } = closedByServer();
+      act(() => {
+        h.simulateConnect();
+        h.deliver('error', 'Meeting not found');
+      });
+      expect(result.current.state.error).toBe('Meeting not found');
+
+      act(() => h.deliver('state', makeMeeting()));
+      expect(result.current.state.error).toBeNull();
+    });
+
+    it('stops trying once the page is left', () => {
+      const { unmount, h } = closedByServer();
+      unmount();
+      vi.advanceTimersByTime(60_000);
+      expect(h.connectCalls).toBe(0);
+    });
+
+    it('leaves reconnecting after a lost connection to Socket.IO', () => {
+      renderHookInProvider();
+      act(() => harnesses[0].simulateDisconnect());
+      vi.advanceTimersByTime(60_000);
+      expect(harnesses[0].connectCalls).toBe(0);
+      expect(refreshUser).not.toHaveBeenCalled();
+    });
   });
 
   it('H.10: a browser offline event dispatches setConnected:false ahead of the WS detecting', () => {

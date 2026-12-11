@@ -297,7 +297,7 @@ function MeetingPageInner() {
 
   // With no meeting there is nothing for the nav's tabs, the connection
   // status, or the shortcuts above to act on, so this replaces the whole page.
-  if (error === MEETING_NOT_FOUND_ERROR && !meeting) {
+  if (error === MEETING_NOT_FOUND_ERROR) {
     return <MeetingNotFound meetingId={meetingId} />;
   }
 
@@ -311,7 +311,7 @@ function MeetingPageInner() {
   // switcher, or shortcuts dialogue stays open.
   let content: ReactNode;
 
-  if (error && !meeting) {
+  if (error) {
     // Error state — show the reason with a link back to the home page
     content = (
       <main className="flex-1 overflow-y-auto min-h-0 p-6 max-w-xl mx-auto text-center mt-12">

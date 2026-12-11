@@ -30,10 +30,11 @@ export interface MeetingContextState {
   activeConnections: number;
 
   /**
-   * Terminal load error — set when the server reports an error before any
-   * meeting state has arrived (e.g. `MEETING_NOT_FOUND_ERROR` on a bad join),
-   * so the meeting page can show a full-page fallback. In-meeting, non-fatal
-   * errors are surfaced as transient toasts instead (see useSocketConnection).
+   * Why the page may not have the meeting, such as `MEETING_NOT_FOUND_ERROR`,
+   * which it then shows instead of the meeting. Set when the server reports
+   * an error before sending any meeting state, or after closing the
+   * connection, and cleared by the next state. In-meeting, non-fatal errors
+   * are surfaced as transient toasts instead (see useSocketConnection).
    */
   error: string | null;
 

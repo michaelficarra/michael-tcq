@@ -336,7 +336,7 @@ Socket.IO is the right transport for TCQ because it directly maps to the applica
 
 - **Rooms** — Each meeting is a Socket.IO room. When a client joins a meeting, they join the room. When state changes, the server broadcasts to the room. This is a single line of code.
 - **Bidirectional communication** — Clients send actions (add to queue, reorder agenda) and the server sends state updates. Both directions use the same connection.
-- **Automatic reconnection** — If a participant's connection drops (laptop sleep, network hiccup, an upstream restart), Socket.IO reconnects and the client re-syncs state. This is critical for a meeting tool and survives upstream connection-drop conditions transparently.
+- **Automatic reconnection** — If a participant's connection drops (laptop sleep, network hiccup, an upstream restart), Socket.IO reconnects and the client re-syncs state. This is critical for a meeting tool and survives upstream connection-drop conditions transparently. Socket.IO doesn't reconnect a client whose connection the server itself closed, as it does when nobody is signed in, when a user has too many connections, and when a meeting is deleted. There `useSocketConnection` reconnects, with a growing delay, after checking who is signed in, so the page either carries on or says why it can't.
 - **Fallback transports** — Socket.IO falls back to long-polling if WebSocket connections are blocked by corporate proxies or firewalls, which is relevant for a standards committee tool where participants may be on restricted networks.
 - **Typed events** — Socket.IO supports TypeScript event type definitions on both client and server, using the shared types from `@tcq/shared`.
 

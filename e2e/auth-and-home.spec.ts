@@ -797,6 +797,18 @@ test.describe('Admin soft-delete and restore', () => {
     await expect(page.getByRole('heading', { name: `There’s no meeting called “${id}”` })).toBeVisible();
   });
 
+  test('deleting a meeting tells whoever has it open', async ({ page, browser }) => {
+    const id = await createMeeting(page);
+    const participant = await openSecondContext(browser, id, { asUser: 'alice' });
+    try {
+      const res = await page.request.delete(`/api/admin/meetings/${id}`);
+      expect(res.ok()).toBe(true);
+      await expect(participant.page.getByRole('heading', { name: `There’s no meeting called “${id}”` })).toBeVisible();
+    } finally {
+      await participant.context.close();
+    }
+  });
+
   test("soft-deleted meeting disappears from the home page's meeting lists", async ({ page }) => {
     // Left untitled, the meeting's link is named by its unique ID.
     const id = await createMeeting(page, { title: '' });

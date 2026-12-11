@@ -613,7 +613,7 @@ export function registerSocketHandlers(
         warning('socket_connection_limit', { socketId: socket.id, ...attributionFields(user) });
         socket.emit(
           'error',
-          `You have too many TCQ tabs or windows open (at most ${MAX_SOCKETS_PER_USER}). Close some, then reload this page.`,
+          `You have too many TCQ tabs or windows open (at most ${MAX_SOCKETS_PER_USER}). Close some to carry on here.`,
         );
         socket.disconnect(true);
         return;

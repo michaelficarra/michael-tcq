@@ -36,6 +36,9 @@ interface AuthState {
   /** True when the current user has admin privileges. */
   isAdmin: boolean;
 
+  /** Ask the server again who is signed in. */
+  refreshUser: () => Promise<void>;
+
   /** Switch to a different mock user (dev only). Reloads auth state. */
   switchUser: (username: string) => Promise<void>;
 }
@@ -45,6 +48,7 @@ const AuthContext = createContext<AuthState>({
   loading: true,
   mockAuth: false,
   isAdmin: false,
+  refreshUser: async () => {},
   switchUser: async () => {},
 });
 
@@ -179,5 +183,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [fetchMe],
   );
 
-  return <AuthContext value={{ user, loading, mockAuth, isAdmin: adminFlag, switchUser }}>{children}</AuthContext>;
+  return (
+    <AuthContext value={{ user, loading, mockAuth, isAdmin: adminFlag, refreshUser: fetchMe, switchUser }}>
+      {children}
+    </AuthContext>
+  );
 }

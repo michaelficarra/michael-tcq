@@ -74,14 +74,22 @@ export interface MockSocketHarness {
   /** Convenience for the `connect` lifecycle event. */
   simulateConnect(): void;
 
-  /** Convenience for the `disconnect` lifecycle event. */
-  simulateDisconnect(): void;
+  /**
+   * Convenience for the `disconnect` lifecycle event, by default because the
+   * connection was lost. After 'io server disconnect', Socket.IO doesn't
+   * reconnect unless told to.
+   */
+  simulateDisconnect(reason?: string): void;
+
+  /** How many times `socket.connect()` has been called. */
+  readonly connectCalls: number;
 }
 
 export function createMockSocket(): MockSocketHarness {
   const ee = new TinyEmitter();
   const emitted: { event: string; args: unknown[] }[] = [];
   let disconnected = false;
+  let connectCalls = 0;
 
   const fakeSocket = {
     on(event: string, listener: (...args: unknown[]) => void) {
@@ -96,13 +104,17 @@ export function createMockSocket(): MockSocketHarness {
       emitted.push({ event, args });
       return fakeSocket;
     },
+    connect() {
+      connectCalls++;
+      return fakeSocket;
+    },
     disconnect() {
       disconnected = true;
       fakeSocket.connected = false;
       // Fire `disconnect` so listeners that rely on it (e.g. the hook's
       // `setConnected: false` dispatch) execute, matching real
       // Socket.IO's behaviour where `disconnect()` triggers the event.
-      ee.emit('disconnect');
+      ee.emit('disconnect', 'io client disconnect');
       return fakeSocket;
     },
     // Like Socket.IO's own flag: false until `connect`, and false again
@@ -131,9 +143,12 @@ export function createMockSocket(): MockSocketHarness {
       fakeSocket.connected = true;
       ee.emit('connect');
     },
-    simulateDisconnect() {
+    simulateDisconnect(reason = 'transport close') {
       fakeSocket.connected = false;
-      ee.emit('disconnect');
+      ee.emit('disconnect', reason);
+    },
+    get connectCalls() {
+      return connectCalls;
     },
   };
 

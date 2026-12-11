@@ -792,7 +792,7 @@ A diagnostics panel (alongside the meetings list) summarises server health: wall
 
 ### Soft-Delete and Restore
 
-Admins can **soft-delete** any meeting (with a confirmation dialog). A soft-deleted meeting is no longer joinable — attempting to join (by URL or otherwise) responds as if the meeting did not exist, any clients currently connected to the meeting are disconnected, and the meeting is hidden from every user's home-page meeting lists. Soft-deleted meetings remain visible on the admin active-meetings list, rendered with a strikethrough and with the meeting ID no longer linked. A soft-deleted meeting is still subject to the normal 90-day inactivity retention (see **Persistence**), so it is eventually purged outright.
+Admins can **soft-delete** any meeting (with a confirmation dialog). A soft-deleted meeting is no longer joinable — attempting to join (by URL or otherwise) responds as if the meeting did not exist, anyone who has the meeting open is told that it wasn't found, and the meeting is hidden from every user's home-page meeting lists. Soft-deleted meetings remain visible on the admin active-meetings list, rendered with a strikethrough and with the meeting ID no longer linked. A soft-deleted meeting is still subject to the normal 90-day inactivity retention (see **Persistence**), so it is eventually purged outright.
 
 Admins can **restore** a soft-deleted meeting. The Delete button on each admin row is replaced by a **Restore** button on rows in the soft-deleted state; clicking it returns the meeting to the live set immediately, with no confirmation prompt. Restored meetings become joinable again and reappear in associated users' home-page meeting lists.
 
@@ -933,7 +933,7 @@ If the deployed server version changes while a participant is in a meeting — f
 
 ## Error Handling
 
-- A link to a non-existent meeting shows a page for correcting it (see **Meetings → Joining a Meeting**).
+- A link to a non-existent meeting shows a page for correcting it (see **Meetings → Joining a Meeting**). A meeting that an admin deletes while it is open gives way to the same page.
 - Any other error that keeps a meeting from loading (e.g. having too many connections open; see **Limits**) is shown as a full-page error, giving the reason, with a link back to the home page.
 - Nobody is treated as signed out because the server failed to answer, for example while it restarts: a page that is loading keeps loading, one that is open stays as it is, and both keep asking until the server answers.
 - If something in a meeting stops a tab from being displayed, the tab says so in place of its content, and the rest of the page keeps working. The tab recovers by itself once whatever stopped it has gone, for example because a chair edited it. If the whole page can't be displayed, it says "Something went wrong", with a **Reload** button.
@@ -964,7 +964,7 @@ Each signed-in user may perform these actions at most so often, counted over a r
 | Starting a sign-in, per network address                             | 100 per 15 minutes | A plain-text page saying how long to wait                                                    |
 | Opening a meeting's link while signed out, per network address      | 300 per 15 minutes | The login page doesn't name the meeting, but signing in still works                          |
 
-A user may also have at most 20 connections to the server open at once, across all their tabs, windows, and devices; a further connection shows an error asking them to close some. Admins are exempt.
+A user may also have at most 20 connections to the server open at once, across all their tabs, windows, and devices; a further connection shows an error asking them to close some, and the page opens the meeting once they have. Admins are exempt.
 
 ### Sizes
 
