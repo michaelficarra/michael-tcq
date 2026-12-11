@@ -80,6 +80,7 @@ tcq/
 │           ├── auth.ts          # Generic OAuth routes (/auth/:providerId)
 │           ├── auth/            # AuthenticationProvider interface, registry, GitHub + ORCID + Discord + Google + Microsoft impls
 │           ├── meetings.ts      # MeetingManager class and mutations
+│           ├── logEntries.ts    # Builds the log entries those mutations add
 │           ├── socket.ts        # Socket.IO event handlers
 │           ├── parseAgenda.ts   # TC39 agenda markdown parser
 │           ├── agendaParser.ts  # Runs that parser on a worker thread, with a time limit

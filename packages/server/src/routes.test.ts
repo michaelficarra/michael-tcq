@@ -39,6 +39,7 @@ function emptyAppSettings(): AppSettingsManager {
  * Uses the built-in fetch against a dynamically assigned port.
  */
 const TEST_USER: User = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: '' });
+const CHAIR = userKey(TEST_USER);
 
 /**
  * Mirror of the directory's match check (case-insensitive exact / prefix
@@ -1165,13 +1166,15 @@ describe('Meeting REST routes', () => {
     ])('logs the item that resumes a concluded meeting, imported from %s', async (_, importItem) => {
       const meetingId = createMeetingWith();
       manager.addAgendaItem(meetingId, 'Discussed', [TEST_USER]);
-      manager.nextAgendaItem(meetingId);
-      manager.nextAgendaItem(meetingId);
+      manager.nextAgendaItem(meetingId, CHAIR);
+      manager.nextAgendaItem(meetingId, CHAIR);
+      const logBefore = [...manager.getLog(meetingId)];
 
       expect((await importItem(meetingId, 'One more thing')).status).toBe(200);
       const { current } = manager.get(meetingId)!;
       expect(current.agendaItemId).toBeDefined();
       expect(manager.getLog(meetingId)).toEqual([
+        ...logBefore,
         expect.objectContaining({
           type: 'agenda-item-started',
           itemId: current.agendaItemId,
@@ -1183,7 +1186,7 @@ describe('Meeting REST routes', () => {
 
       // While an item is current, or before the meeting starts, an import starts nothing.
       expect((await importItem(meetingId, 'And another')).status).toBe(200);
-      expect(manager.getLog(meetingId)).toHaveLength(1);
+      expect(manager.getLog(meetingId)).toHaveLength(logBefore.length + 1);
       const unstarted = createMeetingWith();
       expect((await importItem(unstarted, 'Welcome')).status).toBe(200);
       expect(manager.getLog(unstarted)).toEqual([]);

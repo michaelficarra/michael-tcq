@@ -69,6 +69,7 @@ interface TestContext {
 
 /** The default test user — used by most socket tests as the session identity. */
 const TEST_USER: User = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
+const CHAIR = userKey(TEST_USER);
 
 /** Middleware that signs in `user`, or whoever `connectClient` names for the connection. */
 function sessionAs(user: User): express.RequestHandler {
@@ -441,7 +442,7 @@ describe('Socket.IO integration', () => {
   function createRunningMeeting(chairs: Parameters<MeetingManager['create']>[0]) {
     const meeting = ctx.meetingManager.create(chairs);
     ctx.meetingManager.addAgendaItem(meeting.id, 'Queue test item', []);
-    ctx.meetingManager.nextAgendaItem(meeting.id);
+    ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
     return meeting;
   }
 
@@ -453,14 +454,9 @@ describe('Socket.IO integration', () => {
       clock.mockRestore();
     }
 
-    /** A meeting under way that nobody has had open for a while, with 1 entry in its log. */
+    /** A meeting under way that nobody has had open for a while. */
     async function idleMeeting() {
       const meeting = createRunningMeeting([TEST_USER]);
-      ctx.meetingManager.appendLog(meeting.id, {
-        type: 'meeting-started',
-        timestamp: new Date().toISOString(),
-        chairId: userKey(TEST_USER),
-      });
       await ctx.meetingManager.flush();
       unloadIdleLogs();
       expect(ctx.meetingManager.isLogLoaded(meeting.id)).toBe(false);
@@ -481,6 +477,7 @@ describe('Socket.IO integration', () => {
       expect(response).toMatchObject({ ok: true });
       expect(ctx.meetingManager.getLog(meeting.id).map((e) => e.type)).toEqual([
         'meeting-started',
+        'agenda-item-started',
         'agenda-item-finished',
       ]);
     });
@@ -748,8 +745,8 @@ describe('Socket.IO integration', () => {
       const meeting = ctx.meetingManager.create([owner]);
       ctx.meetingManager.addAgendaItem(meeting.id, 'Original', [owner]);
       // Start, then advance past the last item — meeting is now past-final.
-      ctx.meetingManager.nextAgendaItem(meeting.id);
-      ctx.meetingManager.nextAgendaItem(meeting.id);
+      ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
+      ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
       expect(ctx.meetingManager.get(meeting.id)!.current.agendaItemId).toBeUndefined();
       expect(ctx.meetingManager.get(meeting.id)!.current.startedAt).toBeDefined();
 
@@ -798,8 +795,8 @@ describe('Socket.IO integration', () => {
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
       const meeting = ctx.meetingManager.create([owner]);
       ctx.meetingManager.addAgendaItem(meeting.id, 'Item', [owner]);
-      ctx.meetingManager.nextAgendaItem(meeting.id);
-      ctx.meetingManager.nextAgendaItem(meeting.id);
+      ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
+      ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
 
       ctx.meetingManager.addSession(meeting.id, 'Session', 30);
       const post = ctx.meetingManager.get(meeting.id)!;
@@ -861,7 +858,7 @@ describe('Socket.IO integration', () => {
       const first = ctx.meetingManager.addAgendaItem(meeting.id, 'First', [owner])!;
       ctx.meetingManager.addAgendaItem(meeting.id, 'Second', [owner]);
       // Advance onto `first` so it becomes the current agenda item.
-      ctx.meetingManager.nextAgendaItem(meeting.id);
+      ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
       expect(ctx.meetingManager.get(meeting.id)!.current.agendaItemId).toBe(first.id);
 
       const client = await joinMeeting(meeting.id);
@@ -2381,7 +2378,7 @@ describe('Socket.IO integration', () => {
       ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'My topic', speaker);
       ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Next topic', chair);
       // Advance to make the speaker the current speaker
-      ctx.meetingManager.nextSpeaker(meeting.id);
+      ctx.meetingManager.nextSpeaker(meeting.id, CHAIR);
 
       const client = await joinMeeting(meeting.id);
 
@@ -2435,7 +2432,7 @@ describe('Socket.IO integration', () => {
       const staleEntryId = meeting.current.speaker?.id ?? null;
 
       // Chair A advances (server-side, simulating the first concurrent click)
-      ctx.meetingManager.nextSpeaker(meeting.id);
+      ctx.meetingManager.nextSpeaker(meeting.id, CHAIR);
 
       // Chair B tries to advance with the stale precondition
       const ackPromise = new Promise<any>((resolve) => {
@@ -2465,7 +2462,7 @@ describe('Socket.IO integration', () => {
       const meeting = ctx.meetingManager.create([TEST_USER]);
       ctx.meetingManager.addAgendaItem(meeting.id, 'Undo test item', presenters);
       ctx.meetingManager.addAgendaItem(meeting.id, 'Next item', []);
-      ctx.meetingManager.nextAgendaItem(meeting.id);
+      ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
       return meeting;
     }
 
@@ -2659,6 +2656,7 @@ describe('Socket.IO integration', () => {
     it('takes its own entry out of the log from behind a later one, and tells clients to refetch', async () => {
       const meeting = startMeeting();
       enqueue(meeting.id, 'topic');
+      const logBefore = [...ctx.meetingManager.getLog(meeting.id)];
       const client = await joinMeeting(meeting.id);
       await send(client, 'queue:next', meeting.id);
       const poll = ctx.meetingManager.appendLog(meeting.id, {
@@ -2670,13 +2668,17 @@ describe('Socket.IO integration', () => {
         totalVoters: 0,
         results: [],
       });
-      expect(ctx.meetingManager.getLog(meeting.id).map((e) => e.type)).toEqual(['topic-discussed', 'poll-ran']);
+      expect(ctx.meetingManager.getLog(meeting.id).map((e) => e.type)).toEqual([
+        ...logBefore.map((e) => e.type),
+        'topic-discussed',
+        'poll-ran',
+      ]);
 
       const reset = new Promise<void>((resolve) => client.once('log:reset', resolve));
       await send(client, 'queue:undoNext', meeting.id);
       await reset;
 
-      expect(ctx.meetingManager.getLog(meeting.id)).toEqual([poll]);
+      expect(ctx.meetingManager.getLog(meeting.id)).toEqual([...logBefore, poll]);
     });
 
     it('leaves the log alone when the advance wrote nothing to it', async () => {
@@ -2916,13 +2918,14 @@ describe('Socket.IO integration', () => {
         await joined;
 
         const before = structuredClone(target);
+        const logBefore = [...ctx.meetingManager.getLog(target.id)];
         const seen: string[] = [];
         observer.onAny((event) => seen.push(event));
         for (const finish of held.splice(0)) finish();
         await vi.waitFor(check);
 
         expect(target).toEqual(before);
-        expect(ctx.meetingManager.getLog(target.id)).toEqual([]);
+        expect(ctx.meetingManager.getLog(target.id)).toEqual(logBefore);
         // Anything sent to the other meeting by mistake would arrive before this.
         const resynced = waitForEvent(observer, 'state');
         observer.emit('state:resync');
@@ -3069,7 +3072,7 @@ describe('Socket.IO integration', () => {
       for (const name of ['Second item', 'Third item']) ctx.meetingManager.addAgendaItem(meeting.id, name, []);
       // Someone has spoken to the current item, so that advancing has a topic to log.
       ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Earlier topic', otherChair);
-      ctx.meetingManager.nextSpeaker(meeting.id);
+      ctx.meetingManager.nextSpeaker(meeting.id, CHAIR);
       meeting.current.topicSpeakers = [
         { userId: userKey(otherChair), type: 'topic', topic: 'Earlier topic', startTime: new Date().toISOString() },
       ];
@@ -3605,7 +3608,7 @@ describe('Socket.IO integration', () => {
     it('sends requests to chairs and the requester, and nothing at all to other participants', async () => {
       const meeting = multi.mgr.create([chair]);
       multi.mgr.addAgendaItem(meeting.id, 'Item', []);
-      multi.mgr.nextAgendaItem(meeting.id);
+      multi.mgr.nextAgendaItem(meeting.id, CHAIR);
       const c = await joinAs('chair', meeting.id);
       const a = await joinAs('asker', meeting.id);
       const b = await joinAs('bystander', meeting.id);
@@ -3839,7 +3842,7 @@ describe('Socket.IO integration', () => {
       const meeting = ctx.meetingManager.create([TEST_USER]);
       ctx.meetingManager.addAgendaItem(meeting.id, 'First', []);
       ctx.meetingManager.addAgendaItem(meeting.id, 'Second', []);
-      ctx.meetingManager.nextAgendaItem(meeting.id);
+      ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
       ctx.meetingManager.requestPoll(meeting.id, samplePollOptions, requester, undefined, true);
       const client = await joinMeeting(meeting.id);
 
@@ -4028,8 +4031,8 @@ describe('Socket.IO integration', () => {
       ctx.meetingManager.addAgendaItem(meeting.id, 'Only item', [owner]);
       const client = await joinMeeting(meeting.id);
       // The meeting starts and ends before this chair's browser hears of either.
-      ctx.meetingManager.nextAgendaItem(meeting.id);
-      ctx.meetingManager.nextAgendaItem(meeting.id);
+      ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
+      ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
 
       const statePromise = waitForEvent<MeetingState>(client, 'state');
       const response = await new Promise<any>((resolve) => {
@@ -4054,7 +4057,7 @@ describe('Socket.IO integration', () => {
       const staleItemId = meeting.current.agendaItemId ?? null;
 
       // Chair A starts the meeting (server-side, simulating the first concurrent click)
-      ctx.meetingManager.nextAgendaItem(meeting.id);
+      ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
 
       // Chair B tries to start with the stale precondition (null)
       const ackPromise = new Promise<any>((resolve) => {
@@ -4655,7 +4658,7 @@ describe('Socket.IO integration', () => {
      */
     function startMeeting(meetingId: string, presenter: ReturnType<typeof githubUser>) {
       ctx.meetingManager.addAgendaItem(meetingId, 'Item 1', [presenter]);
-      ctx.meetingManager.nextAgendaItem(meetingId);
+      ctx.meetingManager.nextAgendaItem(meetingId, CHAIR);
     }
 
     it('chair can close and open the queue', async () => {
@@ -4811,8 +4814,8 @@ describe('Socket.IO integration', () => {
     function concludedMeeting(chairs: ReturnType<typeof githubUser>[]) {
       const meeting = ctx.meetingManager.create(chairs);
       ctx.meetingManager.addAgendaItem(meeting.id, 'Item 1', [chairs[0]]);
-      ctx.meetingManager.nextAgendaItem(meeting.id); // start
-      ctx.meetingManager.nextAgendaItem(meeting.id); // conclude
+      ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR); // start
+      ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR); // conclude
       return meeting;
     }
 
@@ -5180,7 +5183,7 @@ describe('Socket.IO integration', () => {
       const meeting = ctx.meetingManager.create([TEST_USER]);
       ctx.meetingManager.addAgendaItem(meeting.id, 'First', []);
       ctx.meetingManager.addAgendaItem(meeting.id, 'Second', []);
-      ctx.meetingManager.nextAgendaItem(meeting.id);
+      ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
       for (let i = 0; i < 105; i++) ctx.meetingManager.addQueueEntry(meeting.id, 'topic', `Topic ${i}`, TEST_USER);
       const client = await joinMeeting(meeting.id);
 

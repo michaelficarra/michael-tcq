@@ -2,7 +2,6 @@ import type { Server, Socket } from 'socket.io';
 import type { ZodType } from 'zod';
 import type {
   Ack,
-  AgendaItem,
   ClientToServerEvents,
   LogEntry,
   PollRequest,
@@ -49,7 +48,6 @@ import {
   queueBlockReason,
   queueMoveError,
   QUEUE_CHANGED_REASON,
-  queueEntryAsText,
 } from '@tcq/shared';
 import type { MeetingManager } from './meetings.js';
 import { ensureUser, MEETING_FULL_MESSAGE } from './meetings.js';
@@ -65,13 +63,6 @@ import { RateLimiter, RATE_LIMITS, formatRetryAfter } from './rateLimit.js';
  * their tabs, windows, and devices. Admins are exempt.
  */
 export const MAX_SOCKETS_PER_USER = 20;
-
-/**
- * The most queue entries an `agenda-item-finished` log entry lists in its
- * `remainingQueue`; the rest are summarised in one closing line. Keeps each
- * log document small whatever the size of the queue.
- */
-const REMAINING_QUEUE_SNAPSHOT_LIMIT = 100;
 
 /** Why an agenda item or session wasn't added: another chair deleted the entry it was to follow. */
 const ADDED_AFTER_MISSING_MESSAGE = 'The agenda entry to add after no longer exists';
@@ -156,27 +147,6 @@ function addsContent(event: string, payload: unknown): boolean {
 }
 
 /**
- * The queue as text for an `agenda-item-finished` log entry, or undefined
- * when the queue is empty. Each entry is one line, the same as Copy Queue
- * writes it (see `queueEntryAsText`), so Restore Queue can read it back.
- *
- * At most `REMAINING_QUEUE_SNAPSHOT_LIMIT` entries are listed. A final
- * "…and N more" line counts the rest; having no type label, it is skipped
- * by Restore Queue.
- */
-function remainingQueueText(meeting: MeetingState): string | undefined {
-  const ids = meeting.queue.orderedIds;
-  if (ids.length === 0) return undefined;
-  const lines = ids
-    .slice(0, REMAINING_QUEUE_SNAPSHOT_LIMIT)
-    .map((id) => queueEntryAsText(meeting.queue.entries[id], meeting.users));
-  if (ids.length > REMAINING_QUEUE_SNAPSHOT_LIMIT) {
-    lines.push(`…and ${ids.length - REMAINING_QUEUE_SNAPSHOT_LIMIT} more`);
-  }
-  return lines.join('\n');
-}
-
-/**
  * The 2 ways a handler answers a message: `accept` once its change is made,
  * or `refuse` with a user-facing reason. Both answer through the message's
  * ack. Without one, as from a script, a refusal is an `error` event instead.
@@ -216,123 +186,19 @@ function parsePayload<T>(schema: ZodType<T>, payload: unknown, refuse: (message:
 // (`resolveSelections`), provider-neutrally. The handlers below feed it the
 // `UserSelection[]` from the wire.
 
-// -- Log helpers --
-
 /**
- * Finalise the duration of the last speaker in the current topic group.
- * Called before advancing to the next speaker or changing agenda items.
- */
-function finaliseLastSpeakerDuration(meeting: MeetingState, now: string): void {
-  const speakers = meeting.current.topicSpeakers;
-  if (speakers.length > 0) {
-    const last = speakers[speakers.length - 1];
-    if (last.duration === undefined) {
-      last.duration = new Date(now).getTime() - new Date(last.startTime).getTime();
-    }
-  }
-}
-
-/**
- * Finalise the current topic group into a TopicDiscussedLog entry
- * and append it to the meeting log. Resets the topic-group accumulator.
- * Returns the appended entry, or null if there was no topic group to
- * finalise.
- */
-function finaliseTopicGroup(
-  meetingManager: MeetingManager,
-  meeting: MeetingState,
-  chairId: UserKey,
-  now: string,
-): LogEntry | null {
-  if (meeting.current.topicSpeakers.length === 0) return null;
-
-  finaliseLastSpeakerDuration(meeting, now);
-
-  const speakers = meeting.current.topicSpeakers;
-  const firstStart = new Date(speakers[0].startTime).getTime();
-  const duration = new Date(now).getTime() - firstStart;
-
-  const stored = meetingManager.appendLog(meeting.id, {
-    type: 'topic-discussed',
-    timestamp: speakers[0].startTime,
-    chairId,
-    topicName: speakers[0].topic,
-    speakers: [...speakers],
-    duration,
-  });
-
-  meeting.current.topicSpeakers = [];
-  return stored;
-}
-
-/**
- * Collect distinct participant user IDs from topic-discussed log entries
- * that occurred after a given timestamp (the agenda item start).
- * Excludes Point of Order speakers.
- */
-function collectParticipantIds(
-  meetingManager: MeetingManager,
-  meeting: MeetingState,
-  sinceTimestamp: string,
-): UserKey[] {
-  const seen = new Set<UserKey>();
-
-  // Gather from finalised topic groups
-  for (const entry of meetingManager.getLog(meeting.id)) {
-    if (entry.type !== 'topic-discussed') continue;
-    if (entry.timestamp < sinceTimestamp) continue;
-    for (const speaker of entry.speakers) {
-      if (speaker.type === 'point-of-order') continue;
-      seen.add(speaker.userId);
-    }
-  }
-
-  // Also include speakers from the current (not yet finalised) topic group
-  for (const speaker of meeting.current.topicSpeakers) {
-    if (speaker.type === 'point-of-order') continue;
-    seen.add(speaker.userId);
-  }
-
-  return [...seen];
-}
-
-/**
- * Notify all sockets in a meeting room that the log has new entries.
- * The payload carries only the latest entry id; clients fetch the
- * actual data via `GET /api/meetings/:id/log?since=<theirCursor>`.
- * No-op when `latestId` is null, which happens when an attempted
- * `appendLog` returned null (e.g. the meeting was just removed).
+ * Tell everyone in a meeting that its log has grown by `logged`. The event
+ * carries only the latest entry's id, and clients fetch what they lack from
+ * `GET /api/meetings/:id/log?since=<theirCursor>`. Nothing is sent if nothing
+ * was logged, as when the log is full.
  */
 export function emitLogDirty(
   io: Server<ClientToServerEvents, ServerToClientEvents>,
   meetingId: string,
-  latestId: string | null,
+  logged: readonly LogEntry[],
 ): void {
-  if (latestId === null) return;
-  io.to(meetingId).emit('log:dirty', latestId);
-}
-
-/**
- * Record that `chairId` resumed a concluded meeting by adding `item`, which is
- * now its current item (see `MeetingManager.addAgendaItem`). Returns the ID of
- * the log entry, for `emitLogDirty`. The log must be loaded.
- */
-export function recordResumption(
-  meetingManager: MeetingManager,
-  meeting: MeetingState,
-  item: AgendaItem,
-  chairId: UserKey,
-): string | null {
-  meeting.operational.lastAdvancementBy = chairId;
-  const entry = meetingManager.appendLog(meeting.id, {
-    type: 'agenda-item-started',
-    timestamp: meeting.current.agendaItemStartTime ?? new Date().toISOString(),
-    chairId,
-    itemId: item.id,
-    itemName: item.name,
-    itemPresenterIds: item.presenterIds,
-  });
-  return entry?.id ?? null;
+  const latest = logged.at(-1);
+  if (latest) io.to(meetingId).emit('log:dirty', latest.id);
 }
 
 /**
@@ -348,7 +214,6 @@ function emitSpeakerChange(
   actorId: UserKey,
   trigger: 'speaker_advanced' | 'speaker_advance_undone',
 ): void {
-  meeting.operational.lastAdvancementBy = actorId;
   emitDelta(io, meetingManager, meeting.id, 'speaker:advanced', {
     current: meeting.current,
     queue: meeting.queue,
@@ -358,10 +223,6 @@ function emitSpeakerChange(
     // profile.
     users: usersRecordFor([meeting.users[actorId]], appSettings),
   });
-  // Mirror the historical full-state broadcast behaviour: clear
-  // `lastAdvancementBy` after the emit so it only ever rides on the
-  // immediately-following delta.
-  delete meeting.operational.lastAdvancementBy;
 
   meetingManager.syncOne(meeting.id).catch((err) => {
     logError('meeting_sync_failed', { meetingId: meeting.id, trigger, error: serialiseError(err) });
@@ -1049,6 +910,7 @@ export function registerSocketHandlers(
       }
 
       const meeting = meetingManager.get(meetingId);
+      if (!meeting) return;
       const resolved = resolveSelections(user, meeting, presenterSelections);
       // Sync-when-possible: the await is only paid when at least one
       // presenter required a provider lookup, preserving the synchronous
@@ -1069,40 +931,26 @@ export function registerSocketHandlers(
         return;
       }
 
-      // Past-final auto-activation: the manager mutates `current`/`queue`
-      // atomically with the add when the meeting was past-final. Detect
-      // it by checking whether the new item is now the current one —
-      // then mirror the advance handler's side-effects (log
-      // `agenda-item-started`, stamp `lastAdvancementBy`, bundle the
-      // fresh state into the delta so clients apply it atomically).
-      const meetingAfter = meetingManager.get(meetingId);
-      const autoActivated = meetingAfter !== undefined && meetingAfter.current.agendaItemId === entry.id;
-
-      let logIdToEmit: string | null = null;
-      let chairId: UserKey | undefined;
-      if (autoActivated) {
-        chairId = ensureUser(meetingAfter, user);
-        logIdToEmit = recordResumption(meetingManager, meetingAfter, entry, chairId);
-      }
-
-      // The chair's User record always rides along on auto-activation so
-      // any profile changes propagate to client caches. Plain presenter records cover the
-      // standard "added an item with new presenters" case.
-      const resumedBy = autoActivated && chairId ? [meetingAfter.users[chairId]] : [];
-      const usersForDelta = usersRecordFor([...presenters, ...resumedBy], appSettings);
+      // Adding to the end of a concluded meeting resumes it: the new item is
+      // already the current one. That is logged, and the new state goes with
+      // the item, so that clients show both at once. So does the chair's User
+      // record, which may have changed.
+      const resumed = meeting.current.agendaItemId === entry.id;
+      const chairId = resumed ? ensureUser(meeting, user) : undefined;
+      const logged = chairId ? meetingManager.logResumption(meeting, entry, chairId) : [];
+      const resumedBy = chairId ? [meeting.users[chairId]] : [];
 
       accept();
       emitDelta(io, meetingManager, meetingId, 'agenda:added', {
         entry,
         afterId: parsed.afterId,
-        current: autoActivated ? meetingAfter.current : undefined,
-        queue: autoActivated ? meetingAfter.queue : undefined,
-        lastAdvancementBy: autoActivated ? chairId : undefined,
-        users: usersForDelta,
+        current: resumed ? meeting.current : undefined,
+        queue: resumed ? meeting.queue : undefined,
+        lastAdvancementBy: chairId,
+        users: usersRecordFor([...presenters, ...resumedBy], appSettings),
       });
-      if (autoActivated) {
-        delete meetingAfter.operational.lastAdvancementBy;
-        emitLogDirty(io, meetingId, logIdToEmit);
+      if (resumed) {
+        emitLogDirty(io, meetingId, logged);
         // Auto-activation is a high-value event (it transitions the
         // meeting from past-final back into in-progress) — persist
         // immediately like the advance handler.
@@ -1769,49 +1617,11 @@ export function registerSocketHandlers(
         return;
       }
 
-      const now = new Date().toISOString();
       ensureUser(meeting, user);
-
-      // Copy the floor before anything below changes it, so that this advance
-      // can be undone. The one before can't be from here on.
-      meetingManager.forgetSpeakerAdvance(meetingId);
-      const { speaker, topic, topicSpeakers } = meeting.current;
-      const before = structuredClone({ speaker, topic, topicSpeakers });
-
-      // Peek at the next speaker before advancing (to decide on topic grouping)
-      const nextEntryId = meeting.queue.orderedIds[0];
-      const nextEntry = nextEntryId ? meeting.queue.entries[nextEntryId] : undefined;
-
-      // Finalise the previous speaker's duration
-      finaliseLastSpeakerDuration(meeting, now);
-
-      // If the next speaker starts a new topic, finalise the current topic group
-      let topicLogId: string | null = null;
-      if (nextEntry && nextEntry.type === 'topic') {
-        const topicEntry = finaliseTopicGroup(meetingManager, meeting, actorId, now);
-        if (topicEntry) topicLogId = topicEntry.id;
-      }
-
-      const newSpeaker = meetingManager.nextSpeaker(meetingId);
-
-      // Add the new speaker to the current topic group (skip point-of-order)
-      if (newSpeaker && newSpeaker.type !== 'point-of-order') {
-        meeting.current.topicSpeakers.push({
-          userId: newSpeaker.userId,
-          type: newSpeaker.type,
-          topic: newSpeaker.topic,
-          ...(newSpeaker.eom ? { eom: true } : {}),
-          ...(newSpeaker.supporters ? { supporters: [...newSpeaker.supporters] } : {}),
-          startTime: now,
-        });
-        meetingManager.markDirty(meetingId);
-      }
-
-      meetingManager.recordSpeakerAdvance(meetingId, { before, entry: nextEntry, logEntryId: topicLogId });
-
+      const { speaker, logged } = meetingManager.nextSpeaker(meetingId, actorId);
       emitSpeakerChange(io, meetingManager, appSettings, meeting, actorId, 'speaker_advanced');
-      emitLogDirty(io, meetingId, topicLogId);
-      respond({ ok: true, turnId: newSpeaker?.id ?? null });
+      emitLogDirty(io, meetingId, logged);
+      respond({ ok: true, turnId: speaker?.id ?? null });
     });
 
     // --- queue:undoNext ---
@@ -1882,51 +1692,9 @@ export function registerSocketHandlers(
       const meeting = meetingManager.get(meetingId);
       if (!meeting) return;
 
-      const now = new Date().toISOString();
-      const chairId = ensureUser(meeting, user);
-
-      // Build the log entry before stopPoll clears the active poll
-      const poll = meeting.poll;
-      let pollLog: LogEntry | null = null;
-      if (poll) {
-        // Single pass over reactions: tally distinct voters and per-option
-        // counts together. The previous form filtered reactions once per
-        // option, which is O(reactions × options) — a one-pass aggregation
-        // is O(reactions + options) and behaves better as polls scale.
-        const voterSet = new Set<string>();
-        const counts = new Map<string, number>();
-        for (const r of poll.reactions) {
-          voterSet.add(r.userId);
-          counts.set(r.optionId, (counts.get(r.optionId) ?? 0) + 1);
-        }
-
-        // Build results sorted by count descending
-        const results = poll.options
-          .map((opt) => ({
-            emoji: opt.emoji,
-            label: opt.label,
-            count: counts.get(opt.id) ?? 0,
-          }))
-          .sort((a, b) => b.count - a.count);
-
-        pollLog = meetingManager.appendLog(meetingId, {
-          type: 'poll-ran',
-          timestamp: poll.startTime,
-          startChairId: poll.startChairId,
-          endChairId: chairId,
-          ...(poll.requesterId ? { requesterId: poll.requesterId } : {}),
-          topic: poll.topic,
-
-          duration: new Date(now).getTime() - new Date(poll.startTime).getTime(),
-          totalVoters: voterSet.size,
-          results,
-        });
-      }
-
-      meetingManager.stopPoll(meetingId);
-
+      const logged = meetingManager.stopPoll(meetingId, ensureUser(meeting, user));
       emitDelta(io, meetingManager, meetingId, 'poll:stopped', {});
-      emitLogDirty(io, meetingId, pollLog?.id ?? null);
+      emitLogDirty(io, meetingId, logged);
     });
 
     // --- poll:react ---
@@ -2109,130 +1877,28 @@ export function registerSocketHandlers(
         return;
       }
 
-      const now = new Date().toISOString();
       const chairId = ensureUser(meeting, user);
-      const isFirstItem = !meeting.current.agendaItemId;
-      const outgoingItem = meetingManager.getCurrentAgendaItem(meetingId);
-      const outgoingStartTime = meeting.current.agendaItemStartTime;
-
-      // Track the most recently appended log entry id so we can emit a
-      // single log:dirty at the end with the final cursor — clients
-      // catch up on every prior append in one fetch.
-      let latestLogId: string | null = null;
-      // Collect any agenda items the handler mutates so we can carry
-      // them in the `agenda:advanced` delta's `agendaUpdates` map.
-      const agendaUpdates: Record<string, Partial<AgendaItem>> = {};
-
-      // Finalise log entries for the outgoing agenda item
-      if (outgoingItem && outgoingStartTime) {
-        // Finalise the current topic group
-        const topicEntry = finaliseTopicGroup(meetingManager, meeting, chairId, now);
-        if (topicEntry) latestLogId = topicEntry.id;
-
-        // Collect participants from all topic groups during this item
-        const participantIds = collectParticipantIds(meetingManager, meeting, outgoingStartTime);
-
-        const remainingQueue = remainingQueueText(meeting);
-
-        const durationMs = new Date(now).getTime() - new Date(outgoingStartTime).getTime();
-
-        // Replace the outgoing item's estimate with the exact elapsed time.
-        // It is deliberately left unrounded: clients sum completed items'
-        // durations into session totals, and rounding each one would
-        // accumulate into a phantom overflow. Rounding happens only for
-        // display.
-        outgoingItem.durationMs = durationMs;
-
-        // Persist the chair's conclusion onto the outgoing item, if provided.
-        // Trim and treat empty as "no conclusion" so revisits start from a
-        // clean slate when cleared. `undefined` (field omitted) leaves any
-        // existing conclusion untouched — but in the dialog flow the client
-        // always sends the field, so this branch only matters for callers
-        // that emit without a conclusion (e.g. tests).
-        let conclusionForLog: string | undefined;
-        if (parsed.conclusion !== undefined) {
-          const trimmed = parsed.conclusion.trim();
-          outgoingItem.conclusion = trimmed.length > 0 ? trimmed : undefined;
-          conclusionForLog = outgoingItem.conclusion;
-        } else {
-          conclusionForLog = outgoingItem.conclusion;
-        }
-
-        // Capture the outgoing item's mutated fields for the delta.
-        agendaUpdates[outgoingItem.id] = {
-          durationMs: outgoingItem.durationMs,
-          conclusion: outgoingItem.conclusion,
-        };
-
-        // Append agenda-item-finished
-        const finishedEntry = meetingManager.appendLog(meetingId, {
-          type: 'agenda-item-finished',
-          timestamp: now,
-          chairId,
-          itemName: outgoingItem.name,
-          duration: durationMs,
-          participantIds,
-          remainingQueue,
-          conclusion: conclusionForLog,
-        });
-        if (finishedEntry) latestLogId = finishedEntry.id;
-      }
-
-      // nextAgendaItem seeds current.speaker, current.topicSpeakers (with the
-      // first presenter introducing), and resets the queue. Its internal
-      // timestamp may be a few ms off from `now` captured above — acceptable
-      // for display / duration purposes.
-      const advanceResult = meetingManager.nextAgendaItem(meetingId);
-      if (advanceResult.kind === 'none') {
+      const result = meetingManager.nextAgendaItem(meetingId, chairId, parsed.conclusion);
+      if (result.kind === 'none') {
         refuse('No more agenda items');
-        // Even if we can't advance, prior appendLog calls (topic group
-        // finalisation, agenda-item-finished) may have produced log
-        // entries that connected clients should learn about.
-        emitLogDirty(io, meetingId, latestLogId);
         return;
       }
+      const { finished, logged } = result;
 
-      // Past-final transition: the chair advanced past the last item to
-      // record its conclusion. No new agenda-item-started log (no item
-      // to introduce) — the outgoing item's conclusion is the only
-      // signal. The cleared `current` rides on the same delta as the
-      // outgoing item's agendaUpdates.
-      if (advanceResult.kind === 'advanced') {
-        // Append meeting-started or agenda-item-started
-        if (isFirstItem) {
-          const startedEntry = meetingManager.appendLog(meetingId, {
-            type: 'meeting-started',
-            timestamp: now,
-            chairId,
-          });
-          if (startedEntry) latestLogId = startedEntry.id;
-        }
-
-        const itemStartedEntry = meetingManager.appendLog(meetingId, {
-          type: 'agenda-item-started',
-          timestamp: now,
-          chairId,
-          itemId: advanceResult.item.id,
-          itemName: advanceResult.item.name,
-          itemPresenterIds: advanceResult.item.presenterIds,
-        });
-        if (itemStartedEntry) latestLogId = itemStartedEntry.id;
-      }
-
-      meeting.operational.lastAdvancementBy = chairId;
-      meetingManager.markDirty(meetingId);
       accept();
       emitDelta(io, meetingManager, meetingId, 'agenda:advanced', {
         current: meeting.current,
         queue: meeting.queue,
-        agendaUpdates: Object.keys(agendaUpdates).length > 0 ? agendaUpdates : undefined,
+        // What advancing changed about the item it ended.
+        agendaUpdates: finished && {
+          [finished.id]: { durationMs: finished.durationMs, conclusion: finished.conclusion },
+        },
         lastAdvancementBy: chairId,
         // Carry the chair's current User record, which `ensureUser` may
         // have just refreshed, so that client caches pick it up.
         users: usersRecordFor([meeting.users[chairId]], appSettings),
       });
-      delete meeting.operational.lastAdvancementBy;
-      emitLogDirty(io, meetingId, latestLogId);
+      emitLogDirty(io, meetingId, logged);
 
       // Persist immediately — agenda advancement is a high-value event
       meetingManager.syncOne(meetingId).catch((err) => {

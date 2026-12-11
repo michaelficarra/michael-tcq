@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import type { AgendaEntry } from '@tcq/shared';
-import { MS_PER_MINUTE } from '@tcq/shared';
+import { MS_PER_MINUTE, userKey } from '@tcq/shared';
 import { MeetingManager } from './meetings.js';
 import { githubUser } from './auth/githubUser.js';
 import { InMemoryStore } from './test/inMemoryStore.js';
 import { buildSessionSlotStates, findSessionSlotForDuration, applyUrlImport } from './slotImportedItems.js';
 
 const testUser = githubUser({ id: 1, login: 'chair', name: 'Chair', organisation: '' });
+const CHAIR = userKey(testUser);
 
 function session(id: string, capacity: number): AgendaEntry {
   return { kind: 'session', id, name: id, capacity };
@@ -91,7 +92,7 @@ describe('applyUrlImport', () => {
     manager.addAgendaItem(meeting.id, 'Discussed in the morning', [testUser], 10);
     manager.addSession(meeting.id, 'Afternoon', 30);
     manager.addAgendaItem(meeting.id, 'Discussed in the afternoon', [testUser], 30);
-    for (let i = 0; i < 3; i++) manager.nextAgendaItem(meeting.id);
+    for (let i = 0; i < 3; i++) manager.nextAgendaItem(meeting.id, CHAIR);
     const currentItem = () => manager.get(meeting.id)!.current.agendaItemId;
     expect(currentItem()).toBeUndefined();
 

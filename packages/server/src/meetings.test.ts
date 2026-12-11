@@ -28,6 +28,7 @@ function asItem(entry: AgendaEntry | undefined): AgendaItem {
 }
 
 const testUser = githubUser({ id: 1, login: 'alice', name: 'Alice', organisation: 'Test Org' });
+const CHAIR = userKey(testUser);
 
 const otherUser = githubUser({ id: 2, login: 'bob', name: 'Bob', organisation: 'Other Org' });
 
@@ -636,9 +637,9 @@ describe('MeetingManager', () => {
     it('auto-activates a new item when the meeting is in the past-final state', () => {
       const meeting = manager.create([testUser]);
       manager.addAgendaItem(meeting.id, 'Original', [testUser]);
-      manager.nextAgendaItem(meeting.id); // start
+      manager.nextAgendaItem(meeting.id, CHAIR); // start
       const startedAt = meeting.current.startedAt;
-      manager.nextAgendaItem(meeting.id); // conclude — enters past-final
+      manager.nextAgendaItem(meeting.id, CHAIR); // conclude — enters past-final
 
       // Sanity: in past-final.
       expect(meeting.current.agendaItemId).toBeUndefined();
@@ -672,8 +673,8 @@ describe('MeetingManager', () => {
       // Reach the past-final state.
       const meeting = manager.create([testUser]);
       manager.addAgendaItem(meeting.id, 'Item', [testUser]);
-      manager.nextAgendaItem(meeting.id);
-      manager.nextAgendaItem(meeting.id); // concluded
+      manager.nextAgendaItem(meeting.id, CHAIR);
+      manager.nextAgendaItem(meeting.id, CHAIR); // concluded
 
       // Adding a session header doesn't take the meeting out of
       // past-final — sessions are never `current` and can't seed a
@@ -715,8 +716,8 @@ describe('MeetingManager', () => {
     it('auto-activates an item inserted after every other agenda item in the past-final state', () => {
       const meeting = manager.create([testUser]);
       const first = manager.addAgendaItem(meeting.id, 'First', [testUser])!;
-      manager.nextAgendaItem(meeting.id); // start
-      manager.nextAgendaItem(meeting.id); // conclude
+      manager.nextAgendaItem(meeting.id, CHAIR); // start
+      manager.nextAgendaItem(meeting.id, CHAIR); // conclude
       // A trailing session header holds no item, so an item inserted
       // before it still comes after every agenda item.
       manager.addSession(meeting.id, 'Trailing session', 30);
@@ -730,9 +731,9 @@ describe('MeetingManager', () => {
       const meeting = manager.create([testUser]);
       const first = manager.addAgendaItem(meeting.id, 'First', [testUser])!;
       manager.addAgendaItem(meeting.id, 'Second', [testUser]);
-      manager.nextAgendaItem(meeting.id); // start
-      manager.nextAgendaItem(meeting.id); // Second
-      manager.nextAgendaItem(meeting.id); // conclude
+      manager.nextAgendaItem(meeting.id, CHAIR); // start
+      manager.nextAgendaItem(meeting.id, CHAIR); // Second
+      manager.nextAgendaItem(meeting.id, CHAIR); // conclude
 
       // Activating it would turn "Second", already discussed, into an
       // upcoming item.
@@ -807,7 +808,7 @@ describe('MeetingManager', () => {
     it('reflects edits to the current agenda item via the agenda array', () => {
       const meeting = manager.create([testUser]);
       manager.addAgendaItem(meeting.id, 'Current', [testUser]);
-      manager.nextAgendaItem(meeting.id);
+      manager.nextAgendaItem(meeting.id, CHAIR);
 
       const itemId = meeting.current.agendaItemId!;
       manager.editAgendaItem(meeting.id, itemId, { name: 'Updated' });
@@ -848,7 +849,7 @@ describe('MeetingManager', () => {
       const meeting = manager.create([testUser]);
       manager.addAgendaItem(meeting.id, 'First', [testUser]);
       manager.addAgendaItem(meeting.id, 'Second', [testUser]);
-      manager.nextAgendaItem(meeting.id);
+      manager.nextAgendaItem(meeting.id, CHAIR);
       const currentId = meeting.current.agendaItemId;
       expect(currentId).toBeDefined();
 
@@ -935,7 +936,7 @@ describe('MeetingManager', () => {
       manager.addAgendaItem(meeting.id, 'First', [testUser]);
       manager.addAgendaItem(meeting.id, 'Second', [testUser]);
 
-      const result = manager.nextAgendaItem(meeting.id);
+      const result = manager.nextAgendaItem(meeting.id, CHAIR);
       expect(result.kind).toBe('advanced');
       expect(result.kind === 'advanced' && result.item.name).toBe('First');
       expect(meeting.agenda.find((i) => i.id === meeting.current.agendaItemId)?.name).toBe('First');
@@ -945,7 +946,7 @@ describe('MeetingManager', () => {
       const meeting = manager.create([testUser]);
       manager.addAgendaItem(meeting.id, 'Proposal', [otherUser]);
 
-      manager.nextAgendaItem(meeting.id);
+      manager.nextAgendaItem(meeting.id, CHAIR);
 
       expect(meeting.current.speaker).toBeDefined();
       const speaker = meeting.current.speaker!;
@@ -959,7 +960,7 @@ describe('MeetingManager', () => {
       const meeting = manager.create([testUser]);
       manager.addAgendaItem(meeting.id, 'Joint', [otherUser, testUser]);
 
-      manager.nextAgendaItem(meeting.id);
+      manager.nextAgendaItem(meeting.id, CHAIR);
 
       const speaker = meeting.current.speaker!;
       expect(meeting.users[speaker.userId].accountId).toBe(otherUser.accountId);
@@ -971,11 +972,11 @@ describe('MeetingManager', () => {
       manager.addAgendaItem(meeting.id, 'Second', [otherUser]);
 
       // Start meeting (first item)
-      manager.nextAgendaItem(meeting.id);
+      manager.nextAgendaItem(meeting.id, CHAIR);
       expect(meeting.agenda.find((i) => i.id === meeting.current.agendaItemId)?.name).toBe('First');
 
       // Advance to second item
-      const result = manager.nextAgendaItem(meeting.id);
+      const result = manager.nextAgendaItem(meeting.id, CHAIR);
       expect(result.kind === 'advanced' && result.item.name).toBe('Second');
       expect(meeting.agenda.find((i) => i.id === meeting.current.agendaItemId)?.name).toBe('Second');
       const speaker = meeting.current.speaker!;
@@ -986,7 +987,7 @@ describe('MeetingManager', () => {
       const meeting = manager.create([testUser]);
       const item = manager.addAgendaItem(meeting.id, 'Open floor', [])!;
 
-      const result = manager.nextAgendaItem(meeting.id);
+      const result = manager.nextAgendaItem(meeting.id, CHAIR);
       expect(result.kind === 'advanced' && result.item.id).toBe(item.id);
       expect(meeting.current.agendaItemId).toBe(item.id);
       expect(meeting.current.agendaItemStartTime).toBeDefined();
@@ -1001,9 +1002,9 @@ describe('MeetingManager', () => {
       const meeting = manager.create([testUser]);
       manager.addAgendaItem(meeting.id, 'Only item', [testUser]);
 
-      manager.nextAgendaItem(meeting.id); // first
-      const result = manager.nextAgendaItem(meeting.id); // past the end
-      expect(result).toEqual({ kind: 'concluded' });
+      manager.nextAgendaItem(meeting.id, CHAIR); // first
+      const result = manager.nextAgendaItem(meeting.id, CHAIR); // past the end
+      expect(result).toMatchObject({ kind: 'concluded', finished: { name: 'Only item' } });
       // Past-final shape: no current item, but startedAt persists so
       // the UI can distinguish concluded from pre-start. Queue is
       // wiped and reopened.
@@ -1020,20 +1021,20 @@ describe('MeetingManager', () => {
     it('leaves a concluded meeting as it is', () => {
       const meeting = manager.create([testUser]);
       manager.addAgendaItem(meeting.id, 'Only item', [testUser]);
-      manager.nextAgendaItem(meeting.id); // start
-      manager.nextAgendaItem(meeting.id); // conclude
+      manager.nextAgendaItem(meeting.id, CHAIR); // start
+      manager.nextAgendaItem(meeting.id, CHAIR); // conclude
 
-      expect(manager.nextAgendaItem(meeting.id)).toEqual({ kind: 'none' });
+      expect(manager.nextAgendaItem(meeting.id, CHAIR)).toEqual({ kind: 'none' });
       expect(meeting.current.agendaItemId).toBeUndefined();
     });
 
     it('returns none for an empty agenda', () => {
       const meeting = manager.create([testUser]);
-      expect(manager.nextAgendaItem(meeting.id)).toEqual({ kind: 'none' });
+      expect(manager.nextAgendaItem(meeting.id, CHAIR)).toEqual({ kind: 'none' });
     });
 
     it('returns none for non-existent meeting', () => {
-      expect(manager.nextAgendaItem('no-such-meeting')).toEqual({ kind: 'none' });
+      expect(manager.nextAgendaItem('no-such-meeting', CHAIR)).toEqual({ kind: 'none' });
     });
 
     it('stamps startedAt on the first advance and leaves it untouched on later advances', () => {
@@ -1042,11 +1043,11 @@ describe('MeetingManager', () => {
       manager.addAgendaItem(meeting.id, 'Second', [testUser]);
 
       expect(meeting.current.startedAt).toBeUndefined();
-      manager.nextAgendaItem(meeting.id);
+      manager.nextAgendaItem(meeting.id, CHAIR);
       const firstStartedAt = meeting.current.startedAt;
       expect(firstStartedAt).toBeDefined();
 
-      manager.nextAgendaItem(meeting.id);
+      manager.nextAgendaItem(meeting.id, CHAIR);
       // Same timestamp — `startedAt` is set once and never overwritten.
       expect(meeting.current.startedAt).toBe(firstStartedAt);
     });
@@ -1055,9 +1056,9 @@ describe('MeetingManager', () => {
       const meeting = manager.create([testUser]);
       manager.addAgendaItem(meeting.id, 'Only', [testUser]);
 
-      manager.nextAgendaItem(meeting.id);
+      manager.nextAgendaItem(meeting.id, CHAIR);
       const startedAt = meeting.current.startedAt;
-      manager.nextAgendaItem(meeting.id); // concludes
+      manager.nextAgendaItem(meeting.id, CHAIR); // concludes
       expect(meeting.current.startedAt).toBe(startedAt);
     });
 
@@ -1067,7 +1068,7 @@ describe('MeetingManager', () => {
       manager.addAgendaItem(meeting.id, 'Second', [testUser]);
 
       // Start, then simulate some queue state
-      manager.nextAgendaItem(meeting.id);
+      manager.nextAgendaItem(meeting.id, CHAIR);
       const otherKey = ensureUser(meeting, otherUser);
       const q1Entry = { id: 'q1', type: 'topic' as const, topic: 'old topic', userId: otherKey };
       meeting.queue.entries['q1'] = q1Entry;
@@ -1080,7 +1081,7 @@ describe('MeetingManager', () => {
       };
 
       // Advance — queue and topic should be cleared
-      manager.nextAgendaItem(meeting.id);
+      manager.nextAgendaItem(meeting.id, CHAIR);
       expect(meeting.queue.orderedIds).toHaveLength(0);
       expect(meeting.current.topic).toBeUndefined();
     });
@@ -1444,7 +1445,7 @@ describe('MeetingManager', () => {
       manager.addQueueEntry(meeting.id, 'topic', 'First', testUser);
       manager.addQueueEntry(meeting.id, 'topic', 'Second', otherUser);
 
-      const speaker = manager.nextSpeaker(meeting.id);
+      const speaker = manager.nextSpeaker(meeting.id, CHAIR).speaker;
 
       expect(speaker).not.toBeNull();
       expect(speaker!.topic).toBe('First');
@@ -1457,7 +1458,7 @@ describe('MeetingManager', () => {
       const meeting = manager.create([testUser]);
       manager.addQueueEntry(meeting.id, 'topic', 'New discussion', testUser);
 
-      manager.nextSpeaker(meeting.id);
+      manager.nextSpeaker(meeting.id, CHAIR);
 
       expect(meeting.current.topic?.topic).toBe('New discussion');
     });
@@ -1466,7 +1467,7 @@ describe('MeetingManager', () => {
       const meeting = manager.create([testUser]);
       manager.addQueueEntry(meeting.id, 'topic', '+1 for Stage 1 (EOM)', testUser);
 
-      const speaker = manager.nextSpeaker(meeting.id);
+      const speaker = manager.nextSpeaker(meeting.id, CHAIR).speaker;
 
       expect(speaker).toMatchObject({ topic: '+1 for Stage 1', eom: true });
       expect(meeting.current.topic).toMatchObject({ topic: '+1 for Stage 1', eom: true });
@@ -1477,7 +1478,7 @@ describe('MeetingManager', () => {
       const entry = manager.addQueueEntry(meeting.id, 'topic', '+1 for Stage 1 (EOM)', testUser)!;
       manager.setQueueEntrySupport(meeting.id, entry.id, otherUser, true);
 
-      const speaker = manager.nextSpeaker(meeting.id);
+      const speaker = manager.nextSpeaker(meeting.id, CHAIR).speaker;
 
       expect(speaker!.supporters).toEqual([userKey(otherUser)]);
       expect(meeting.current.topic!.supporters).toEqual([userKey(otherUser)]);
@@ -1487,7 +1488,7 @@ describe('MeetingManager', () => {
       const meeting = manager.create([testUser]);
       manager.addQueueEntry(meeting.id, 'topic', '+1 for Stage 1 (EOM)', testUser);
 
-      manager.nextSpeaker(meeting.id);
+      manager.nextSpeaker(meeting.id, CHAIR);
 
       expect(meeting.current.speaker).not.toHaveProperty('supporters');
       expect(meeting.current.topic).not.toHaveProperty('supporters');
@@ -1497,7 +1498,7 @@ describe('MeetingManager', () => {
       const meeting = manager.create([testUser]);
       manager.addQueueEntry(meeting.id, 'topic', 'New discussion', testUser);
 
-      manager.nextSpeaker(meeting.id);
+      manager.nextSpeaker(meeting.id, CHAIR);
 
       expect(meeting.current.speaker).not.toHaveProperty('eom');
       expect(meeting.current.topic).not.toHaveProperty('eom');
@@ -1516,7 +1517,7 @@ describe('MeetingManager', () => {
       };
 
       manager.addQueueEntry(meeting.id, 'question', 'A question', otherUser);
-      manager.nextSpeaker(meeting.id);
+      manager.nextSpeaker(meeting.id, CHAIR);
 
       // currentTopic should remain unchanged
       expect(meeting.current.topic?.topic).toBe('Previous topic');
@@ -1534,14 +1535,14 @@ describe('MeetingManager', () => {
         startTime: new Date().toISOString(),
       };
 
-      const result = manager.nextSpeaker(meeting.id);
+      const result = manager.nextSpeaker(meeting.id, CHAIR).speaker;
 
       expect(result).toBeNull();
       expect(meeting.current.speaker).toBeUndefined();
     });
 
-    it('returns null for non-existent meeting', () => {
-      expect(manager.nextSpeaker('no-such-meeting')).toBeNull();
+    it('changes nothing for a non-existent meeting', () => {
+      expect(manager.nextSpeaker('no-such-meeting', CHAIR)).toEqual({ speaker: null, logged: [] });
     });
   });
 
@@ -1636,13 +1637,11 @@ describe('MeetingManager', () => {
     { emoji: '👀', label: 'Watching' },
   ];
 
-  const chairKey = userKey(testUser);
-
   describe('startPoll', () => {
     it('enables poll with custom options', () => {
       const meeting = manager.create([testUser]);
 
-      const result = manager.startPoll(meeting.id, samplePollOptions, chairKey, undefined, true);
+      const result = manager.startPoll(meeting.id, samplePollOptions, CHAIR, undefined, true);
       expect(result).toBe(true);
       expect(meeting.poll).toBeDefined();
       expect(meeting.poll!.options).toHaveLength(3);
@@ -1655,44 +1654,48 @@ describe('MeetingManager', () => {
 
     it('leaves a running poll and its reactions alone', () => {
       const meeting = manager.create([testUser]);
-      manager.startPoll(meeting.id, samplePollOptions, chairKey, 'Running', true);
-      meeting.poll!.reactions = [{ optionId: meeting.poll!.options[0].id, userId: chairKey }];
+      manager.startPoll(meeting.id, samplePollOptions, CHAIR, 'Running', true);
+      meeting.poll!.reactions = [{ optionId: meeting.poll!.options[0].id, userId: CHAIR }];
       const running = structuredClone(meeting.poll);
 
-      expect(manager.startPoll(meeting.id, samplePollOptions, chairKey, 'Another', true)).toBe(false);
+      expect(manager.startPoll(meeting.id, samplePollOptions, CHAIR, 'Another', true)).toBe(false);
       expect(meeting.poll).toEqual(running);
     });
 
     it('returns false for non-existent meeting', () => {
-      expect(manager.startPoll('no-such-meeting', samplePollOptions, chairKey, undefined, true)).toBe(false);
+      expect(manager.startPoll('no-such-meeting', samplePollOptions, CHAIR, undefined, true)).toBe(false);
     });
   });
 
   describe('stopPoll', () => {
     it('disables poll by clearing meeting.poll', () => {
       const meeting = manager.create([testUser]);
-      manager.startPoll(meeting.id, samplePollOptions, chairKey, undefined, true);
-      meeting.poll!.reactions = [{ optionId: meeting.poll!.options[0].id, userId: chairKey }];
+      manager.startPoll(meeting.id, samplePollOptions, CHAIR, undefined, true);
+      meeting.poll!.reactions = [{ optionId: meeting.poll!.options[0].id, userId: CHAIR }];
 
-      const result = manager.stopPoll(meeting.id);
-      expect(result).toBe(true);
+      const logged = manager.stopPoll(meeting.id, CHAIR);
+      expect(logged).toMatchObject([{ type: 'poll-ran', totalVoters: 1 }]);
+      expect(manager.getLog(meeting.id)).toEqual(logged);
       expect(meeting.poll).toBeUndefined();
     });
 
-    it('returns false for non-existent meeting', () => {
-      expect(manager.stopPoll('no-such-meeting')).toBe(false);
+    it('logs nothing when there is no poll to stop', () => {
+      const meeting = manager.create([testUser]);
+      expect(manager.stopPoll(meeting.id, CHAIR)).toEqual([]);
+      expect(manager.getLog(meeting.id)).toEqual([]);
+      expect(manager.stopPoll('no-such-meeting', CHAIR)).toEqual([]);
     });
   });
 
   describe('startPoll with requesterId', () => {
     it('stamps requesterId only when provided', () => {
       const meeting = manager.create([testUser]);
-      manager.startPoll(meeting.id, samplePollOptions, chairKey, undefined, true);
+      manager.startPoll(meeting.id, samplePollOptions, CHAIR, undefined, true);
       expect('requesterId' in meeting.poll!).toBe(false);
-      manager.stopPoll(meeting.id);
+      manager.stopPoll(meeting.id, CHAIR);
 
       const requester = { ...testUser, accountId: '77', handle: 'asker', name: 'Asker' };
-      manager.startPoll(meeting.id, samplePollOptions, chairKey, 'q', true, userKey(requester));
+      manager.startPoll(meeting.id, samplePollOptions, CHAIR, 'q', true, userKey(requester));
       expect(meeting.poll!.requesterId).toBe(userKey(requester));
     });
   });
@@ -1755,14 +1758,14 @@ describe('MeetingManager', () => {
       const meeting = manager.create([testUser]);
       manager.addAgendaItem(meeting.id, 'First', []);
       manager.addAgendaItem(meeting.id, 'Second', []);
-      manager.nextAgendaItem(meeting.id);
+      manager.nextAgendaItem(meeting.id, CHAIR);
 
       manager.requestPoll(meeting.id, samplePollOptions, asker, undefined, true);
-      expect(manager.nextAgendaItem(meeting.id).kind).toBe('advanced');
+      expect(manager.nextAgendaItem(meeting.id, CHAIR).kind).toBe('advanced');
       expect('pollRequests' in meeting).toBe(false);
 
       manager.requestPoll(meeting.id, samplePollOptions, asker, undefined, true);
-      expect(manager.nextAgendaItem(meeting.id).kind).toBe('concluded');
+      expect(manager.nextAgendaItem(meeting.id, CHAIR).kind).toBe('concluded');
       expect('pollRequests' in meeting).toBe(false);
     });
 
@@ -1774,7 +1777,7 @@ describe('MeetingManager', () => {
   describe('setReaction', () => {
     it('adds a reaction when the user has not reacted to this option', () => {
       const meeting = manager.create([testUser]);
-      manager.startPoll(meeting.id, samplePollOptions, chairKey, undefined, true);
+      manager.startPoll(meeting.id, samplePollOptions, CHAIR, undefined, true);
       const optionId = meeting.poll!.options[0].id;
 
       const result = manager.setReaction(meeting.id, optionId, testUser, true);
@@ -1786,7 +1789,7 @@ describe('MeetingManager', () => {
 
     it('withdraws a reaction, and says whether anything changed', () => {
       const meeting = manager.create([testUser]);
-      manager.startPoll(meeting.id, samplePollOptions, chairKey, undefined, true);
+      manager.startPoll(meeting.id, samplePollOptions, CHAIR, undefined, true);
       const optionId = meeting.poll!.options[0].id;
 
       expect(manager.setReaction(meeting.id, optionId, testUser, false)).toBe(false);
@@ -1799,7 +1802,7 @@ describe('MeetingManager', () => {
 
     it('allows multiple different options from the same user in multi-select mode', () => {
       const meeting = manager.create([testUser]);
-      manager.startPoll(meeting.id, samplePollOptions, chairKey, undefined, true);
+      manager.startPoll(meeting.id, samplePollOptions, CHAIR, undefined, true);
 
       manager.setReaction(meeting.id, meeting.poll!.options[0].id, testUser, true);
       manager.setReaction(meeting.id, meeting.poll!.options[1].id, testUser, true);
@@ -1808,7 +1811,7 @@ describe('MeetingManager', () => {
 
     it('allows different users to react to the same option', () => {
       const meeting = manager.create([testUser]);
-      manager.startPoll(meeting.id, samplePollOptions, chairKey, undefined, true);
+      manager.startPoll(meeting.id, samplePollOptions, CHAIR, undefined, true);
       const optionId = meeting.poll!.options[0].id;
 
       manager.setReaction(meeting.id, optionId, testUser, true);
@@ -1823,7 +1826,7 @@ describe('MeetingManager', () => {
 
     it('returns false for an invalid option ID', () => {
       const meeting = manager.create([testUser]);
-      manager.startPoll(meeting.id, samplePollOptions, chairKey, undefined, true);
+      manager.startPoll(meeting.id, samplePollOptions, CHAIR, undefined, true);
       expect(manager.setReaction(meeting.id, 'invalid-option', testUser, true)).toBe(false);
     });
 
@@ -1839,7 +1842,7 @@ describe('MeetingManager', () => {
           { emoji: '👍', label: 'Yes' },
           { emoji: '👎', label: 'No' },
         ],
-        chairKey,
+        CHAIR,
         undefined,
         false,
       );
@@ -1865,7 +1868,7 @@ describe('MeetingManager', () => {
           { emoji: '👍', label: 'Yes' },
           { emoji: '👎', label: 'No' },
         ],
-        chairKey,
+        CHAIR,
         undefined,
         true,
       );
@@ -1998,9 +2001,9 @@ describe('MeetingManager', () => {
       manager.addSession(meeting.id, 'Block', 30);
       const third = manager.addAgendaItem(meeting.id, 'Third', [testUser])!;
 
-      const r1 = manager.nextAgendaItem(meeting.id);
+      const r1 = manager.nextAgendaItem(meeting.id, CHAIR);
       expect(r1.kind === 'advanced' && r1.item.id).toBe(first.id);
-      const r2 = manager.nextAgendaItem(meeting.id);
+      const r2 = manager.nextAgendaItem(meeting.id, CHAIR);
       expect(r2.kind === 'advanced' && r2.item.id).toBe(third.id);
     });
 
@@ -2009,14 +2012,14 @@ describe('MeetingManager', () => {
       manager.addAgendaItem(meeting.id, 'Only', [testUser]);
       manager.addSession(meeting.id, 'Tail', 30);
 
-      manager.nextAgendaItem(meeting.id); // advance to "Only"
-      expect(manager.nextAgendaItem(meeting.id)).toEqual({ kind: 'concluded' });
+      manager.nextAgendaItem(meeting.id, CHAIR); // advance to "Only"
+      expect(manager.nextAgendaItem(meeting.id, CHAIR).kind).toBe('concluded');
     });
 
     it('returns none when the agenda contains only sessions', () => {
       const meeting = manager.create([testUser]);
       manager.addSession(meeting.id, 'Empty block', 30);
-      expect(manager.nextAgendaItem(meeting.id)).toEqual({ kind: 'none' });
+      expect(manager.nextAgendaItem(meeting.id, CHAIR)).toEqual({ kind: 'none' });
     });
 
     it('starts from the first agenda item even when preceded by sessions', () => {
@@ -2024,7 +2027,7 @@ describe('MeetingManager', () => {
       manager.addSession(meeting.id, 'Intro', 10);
       const first = manager.addAgendaItem(meeting.id, 'First', [testUser])!;
 
-      const result = manager.nextAgendaItem(meeting.id);
+      const result = manager.nextAgendaItem(meeting.id, CHAIR);
       expect(result.kind === 'advanced' && result.item.id).toBe(first.id);
     });
   });

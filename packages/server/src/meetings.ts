@@ -41,6 +41,8 @@ import { generateMeetingId } from './meetingId.js';
 import { info, notice, warning, error as logError, serialiseError } from './logger.js';
 import { recordUser } from './knownUsers.js';
 import { isPlainUser, toPlainUser } from './session.js';
+import type { LogEntryInput } from './logEntries.js';
+import { agendaItemFinished, agendaItemStarted, endLastTurn, pollRan, topicDiscussed } from './logEntries.js';
 
 /**
  * Register a user in a meeting's users map, returning their canonical key.
@@ -218,27 +220,35 @@ export interface CapacityChange {
 }
 
 /**
- * `Omit` distributed over a discriminated union. Plain `Omit<LogEntry, 'id'>`
- * collapses to the shared keys only (just `timestamp`) because TS computes
- * `keyof T` against the union, losing per-variant fields. The conditional
- * `T extends unknown` re-distributes so each variant is omitted individually
- * — `Omit<MeetingStartedLog, 'id'> | Omit<AgendaItemStartedLog, 'id'> | ...`
- * — keeping callers' literal payloads type-checked against their variant.
- */
-type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
-type LogEntryInput = DistributiveOmit<LogEntry, 'id'>;
-
-/**
  * Outcome of `MeetingManager.nextAgendaItem`. See the method's doc for
  * the meaning of each variant.
  */
-export type NextAgendaItemResult = { kind: 'advanced'; item: AgendaItem } | { kind: 'concluded' } | { kind: 'none' };
+export type NextAgendaItemResult =
+  | {
+      kind: 'advanced';
+      /** The item that is now current. */
+      item: AgendaItem;
+      /** The item this ended, with its duration and conclusion, or undefined if none was current. */
+      finished: AgendaItem | undefined;
+      /** What was added to the log, for the caller to announce. */
+      logged: LogEntry[];
+    }
+  | { kind: 'concluded'; finished: AgendaItem | undefined; logged: LogEntry[] }
+  | { kind: 'none' };
+
+/** Outcome of `MeetingManager.nextSpeaker`. */
+export interface NextSpeakerResult {
+  /** Who now has the floor, or null if the queue was empty. */
+  speaker: CurrentSpeaker | null;
+  /** What was added to the log, for the caller to announce. */
+  logged: LogEntry[];
+}
 
 /**
  * What a meeting's last Next Speaker changed, for a chair to undo (see
  * `MeetingManager.undoNextSpeaker`).
  */
-export interface SpeakerAdvance {
+interface SpeakerAdvance {
   /** The floor as it was: who was speaking, on what topic, and that topic's turns so far. */
   before: Pick<CurrentContext, 'speaker' | 'topic' | 'topicSpeakers'>;
   /** The entry it called, exactly as it left the queue, or undefined if the queue was empty. */
@@ -643,6 +653,12 @@ export class MeetingManager {
     this.logSaves.set(stored.id, save);
     void save.then(() => this.logSaves.delete(stored.id));
     return stored;
+  }
+
+  /** Add to a meeting's log as `appendLog` does, returning whatever was added: nothing, once the log is full. */
+  private log(meetingId: string, entry: LogEntryInput): LogEntry[] {
+    const stored = this.appendLog(meetingId, entry);
+    return stored ? [stored] : [];
   }
 
   /**
@@ -1210,7 +1226,10 @@ export class MeetingManager {
   }
 
   /**
-   * Advance the agenda. Three possible outcomes:
+   * Advance the agenda as `chairId`, ending the current item with
+   * `conclusion`, if given, and logging what ended and began. A blank
+   * conclusion clears any the item had, and undefined leaves it. Three
+   * possible outcomes:
    * - `advanced`: stepped forward (including starting the meeting on
    *   the first item). `meeting.current` is mutated to point at the
    *   new item; `startedAt` is stamped on first advance.
@@ -1221,15 +1240,22 @@ export class MeetingManager {
    *   add a new agenda item (which auto-activates via `addAgendaItem`).
    * - `none`: nothing to advance to (empty agenda, or agenda is all
    *   session headers, or meeting already past-final).
+   *
+   * The log must be loaded (see `loadLog`).
    */
-  nextAgendaItem(meetingId: string): NextAgendaItemResult {
+  nextAgendaItem(meetingId: string, chairId: UserKey, conclusion?: string): NextAgendaItemResult {
     const meeting = this.meetings.get(meetingId);
     if (!meeting) return { kind: 'none' };
 
     const nextItem = nextAgendaItem(meeting);
-    if (!nextItem) {
-      if (meeting.current.agendaItemId === undefined) return { kind: 'none' };
+    if (!nextItem && meeting.current.agendaItemId === undefined) return { kind: 'none' };
 
+    const now = new Date().toISOString();
+    const logged: LogEntry[] = [];
+    const finished = currentAgendaItem(meeting);
+    if (finished) logged.push(...this.finishAgendaItem(meeting, finished, chairId, now, conclusion));
+
+    if (!nextItem) {
       // A current item with no successor → transition to past-final so
       // the chair can record a conclusion for the final item.
       this.forgetSpeakerAdvance(meetingId);
@@ -1245,11 +1271,14 @@ export class MeetingManager {
       // Pending poll requests were about the item just concluded.
       delete meeting.pollRequests;
       this.markDirty(meetingId);
-      return { kind: 'concluded' };
+      return { kind: 'concluded', finished, logged };
     }
 
-    const now = new Date().toISOString();
+    if (meeting.current.startedAt === undefined) {
+      logged.push(...this.log(meetingId, { type: 'meeting-started', timestamp: now, chairId }));
+    }
     this.activateAgendaItem(meeting, nextItem, now);
+    logged.push(...this.log(meetingId, agendaItemStarted(nextItem, chairId, now)));
     // Pending poll requests are temperature checks on the outgoing item;
     // they don't carry over. Mirrored by the client reducer's
     // `agenda:advanced` case (see `applyDelta`). Deliberately *not* done
@@ -1258,7 +1287,51 @@ export class MeetingManager {
     delete meeting.pollRequests;
 
     this.markDirty(meetingId);
-    return { kind: 'advanced', item: nextItem };
+    return { kind: 'advanced', item: nextItem, finished, logged };
+  }
+
+  /**
+   * End `item`, the current agenda item: give it the time it took and the
+   * chair's conclusion, and log the topic being discussed and then the item.
+   */
+  private finishAgendaItem(
+    meeting: MeetingState,
+    item: AgendaItem,
+    chairId: UserKey,
+    now: string,
+    conclusion: string | undefined,
+  ): LogEntry[] {
+    const startTime = meeting.current.agendaItemStartTime;
+    if (startTime === undefined) return [];
+    const logged = this.logTopicGroup(meeting, chairId, now);
+
+    // The item's estimate gives way to the time it took, unrounded, as
+    // clients add up finished items for the session totals, and rounding
+    // each one would accumulate into an overflow that isn't there.
+    item.durationMs = Date.parse(now) - Date.parse(startTime);
+    if (conclusion !== undefined) item.conclusion = conclusion.trim() || undefined;
+
+    logged.push(
+      ...this.log(meeting.id, agendaItemFinished(meeting, this.getLog(meeting.id), item, startTime, chairId, now)),
+    );
+    return logged;
+  }
+
+  /** End the current topic group at `now`, and log it. Does nothing if nobody has spoken in it. */
+  private logTopicGroup(meeting: MeetingState, chairId: UserKey, now: string): LogEntry[] {
+    endLastTurn(meeting.current.topicSpeakers, now);
+    const entry = topicDiscussed(meeting.current.topicSpeakers, chairId, now);
+    meeting.current.topicSpeakers = [];
+    return entry ? this.log(meeting.id, entry) : [];
+  }
+
+  /**
+   * Log that `chairId` resumed a concluded meeting by adding `item`, which
+   * is now its current item (see `addAgendaItem`). The log must be loaded.
+   */
+  logResumption(meeting: MeetingState, item: AgendaItem, chairId: UserKey): LogEntry[] {
+    const startTime = meeting.current.agendaItemStartTime ?? new Date().toISOString();
+    return this.log(meeting.id, agendaItemStarted(item, chairId, startTime));
   }
 
   // -- Queue mutations --
@@ -1402,75 +1475,57 @@ export class MeetingManager {
   }
 
   /**
-   * Advance to the next speaker. Pops the first entry from the queue,
-   * snapshots it into `current.speaker`, and removes it from `queue.entries`
-   * (the struct is now the sole reference).
+   * Advance to the next speaker as `chairId`: end the current turn, and give
+   * the floor to the first entry in the queue, which leaves it. An entry of
+   * type "topic" also becomes the current topic, and the one before it is
+   * logged. If the queue is empty, the floor is left empty.
    *
-   * - If the entry type is "topic", it also becomes the current topic.
-   * - If the queue is empty, clears the current speaker (returns null).
-   *
-   * Returns the new current speaker struct, or null if the queue was empty.
+   * What this changes is kept, so that it can be undone (see
+   * `undoNextSpeaker`). The log must be loaded (see `loadLog`).
    */
-  nextSpeaker(meetingId: string): CurrentSpeaker | null {
+  nextSpeaker(meetingId: string, chairId: UserKey): NextSpeakerResult {
     const meeting = this.meetings.get(meetingId);
-    if (!meeting) return null;
-
-    if (meeting.queue.orderedIds.length === 0) {
-      // Queue is empty — clear the current speaker
-      meeting.current.speaker = undefined;
-      this.markDirty(meetingId);
-      return null;
-    }
-
-    // Pop the first entry from the queue and remove it from the entries map —
-    // the CurrentSpeaker struct now holds all the info we need.
-    const entryId = meeting.queue.orderedIds.shift()!;
-    const entry = meeting.queue.entries[entryId];
-    delete meeting.queue.entries[entryId];
+    if (!meeting) return { speaker: null, logged: [] };
 
     const now = new Date().toISOString();
-    const eom = entry.eom ? { eom: true } : {};
-    // A fresh copy for each holder, so none of them shares an array with another.
-    const supporters = () => (entry.supporters ? { supporters: [...entry.supporters] } : {});
-    const speaker: CurrentSpeaker = {
-      id: entryId,
-      type: entry.type,
-      topic: entry.topic,
-      ...eom,
-      ...supporters(),
-      userId: entry.userId,
-      source: 'queue',
-      startTime: now,
-    };
+    const { current, queue } = meeting;
+    const before = structuredClone({
+      speaker: current.speaker,
+      topic: current.topic,
+      topicSpeakers: current.topicSpeakers,
+    });
 
-    meeting.current.speaker = speaker;
+    const entryId = queue.orderedIds.shift();
+    const entry = entryId === undefined ? undefined : queue.entries[entryId];
+    if (entry) delete queue.entries[entry.id];
 
-    // If this is a new topic, update the current topic
-    if (entry.type === 'topic') {
-      meeting.current.topic = {
-        speakerId: speaker.id,
+    endLastTurn(current.topicSpeakers, now);
+    const logged = entry?.type === 'topic' ? this.logTopicGroup(meeting, chairId, now) : [];
+
+    current.speaker = undefined;
+    if (entry) {
+      /** What is recorded of every turn, as a fresh copy, so that no 2 holders share an array. */
+      const turn = () => ({
         userId: entry.userId,
         topic: entry.topic,
-        ...eom,
-        ...supporters(),
+        ...(entry.eom ? { eom: true } : {}),
+        ...(entry.supporters ? { supporters: [...entry.supporters] } : {}),
         startTime: now,
-      };
+      });
+      current.speaker = { ...turn(), id: entry.id, type: entry.type, source: 'queue' };
+      if (entry.type === 'topic') current.topic = { ...turn(), speakerId: entry.id };
+      // A Point of Order interrupts the discussion rather than joining it.
+      if (entry.type !== 'point-of-order') current.topicSpeakers.push({ ...turn(), type: entry.type });
     }
 
+    const [topicEntry] = logged;
+    this.speakerAdvances.set(meetingId, { before, entry, logEntryId: topicEntry?.id ?? null });
     this.markDirty(meetingId);
-    return speaker;
-  }
-
-  /**
-   * Keep what a Next Speaker changed, so that it can be undone. Replaces the
-   * record of the one before, as only the last can be.
-   */
-  recordSpeakerAdvance(meetingId: string, advance: SpeakerAdvance): void {
-    this.speakerAdvances.set(meetingId, advance);
+    return { speaker: current.speaker ?? null, logged };
   }
 
   /** Rule out undoing the last Next Speaker, because the floor is about to change again. */
-  forgetSpeakerAdvance(meetingId: string): void {
+  private forgetSpeakerAdvance(meetingId: string): void {
     this.speakerAdvances.delete(meetingId);
   }
 
@@ -1691,15 +1746,17 @@ export class MeetingManager {
   }
 
   /**
-   * Stop the active poll. Clears `meeting.poll`.
+   * Stop the active poll as `chairId`, and log its results. Does nothing if
+   * there is no poll. The log must be loaded (see `loadLog`).
    */
-  stopPoll(meetingId: string): boolean {
+  stopPoll(meetingId: string, chairId: UserKey): LogEntry[] {
     const meeting = this.meetings.get(meetingId);
-    if (!meeting) return false;
+    if (!meeting?.poll) return [];
 
+    const logged = this.log(meetingId, pollRan(meeting.poll, chairId, new Date().toISOString()));
     meeting.poll = undefined;
     this.markDirty(meetingId);
-    return true;
+    return logged;
   }
 
   /**

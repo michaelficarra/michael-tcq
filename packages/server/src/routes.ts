@@ -1,6 +1,7 @@
 import { Router, type Response } from 'express';
 import type { Server } from 'socket.io';
 import type {
+  LogEntry,
   MeetingState,
   MyMeetingSummary,
   PremiumUsersResponse,
@@ -33,7 +34,6 @@ import {
   emitFullState,
   emitLogDirty,
   broadcastPremiumChange,
-  recordResumption,
 } from './socket.js';
 import { AgendaParseError, parseAgendaInWorker } from './agendaParser.js';
 import { loadAgendaJson } from './parseAgendaImport.js';
@@ -196,16 +196,19 @@ export function createMeetingRoutes(
     const hadCurrentItem = currentAgendaItem(meeting) !== undefined;
     const added = add();
     const resumedWith = hadCurrentItem ? undefined : currentAgendaItem(meeting);
-    const logId = resumedWith
-      ? recordResumption(meetingManager, meeting, resumedWith, ensureUser(meeting, user))
-      : null;
+    let logged: LogEntry[] = [];
+    if (resumedWith) {
+      const chairId = ensureUser(meeting, user);
+      meeting.operational.lastAdvancementBy = chairId;
+      logged = meetingManager.logResumption(meeting, resumedWith, chairId);
+    }
     // `emitFullState` also serves broadcasts that aren't interactions, so it
     // doesn't record activity itself the way `emitDelta` does.
     meetingManager.recordActivity(meetingId);
     // A single full-state emit is cheaper than an `agenda:added` delta for
     // each entry.
     emitFullState(io, meetingManager, meetingId, appSettings);
-    emitLogDirty(io, meetingId, logId);
+    emitLogDirty(io, meetingId, logged);
     if (resumedWith) {
       meetingManager.syncOne(meetingId).catch((err) => {
         logError('meeting_sync_failed', { meetingId, trigger: 'import_resumed_meeting', error: serialiseError(err) });
