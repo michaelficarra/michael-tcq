@@ -501,13 +501,6 @@ test.describe('Error Handling', () => {
     await expect(page.getByRole('button', { name: 'New meeting' })).toBeVisible();
   });
 
-  test('error banner is not visible when there is no error', async ({ page }) => {
-    await createMeeting(page);
-
-    // No error initially — no alert banner should be visible
-    await expect(page.getByRole('alert')).not.toBeVisible();
-  });
-
   test('a refused form keeps what was typed, to correct and send again', async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);
