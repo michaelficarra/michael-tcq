@@ -4888,6 +4888,21 @@ describe('Socket.IO integration', () => {
       expect(again.connected).toBe(true);
     });
 
+    it('closes a connection that sends an event only Socket.IO may, rather than believing it', async () => {
+      const meeting = createRunningMeeting([OTHER_CHAIR]);
+      const honest = await joinMeeting(meeting.id);
+      const forger = await joinMeeting(meeting.id);
+      expect(getActiveConnectionCount(meeting.id)).toBe(2);
+
+      // Sent as a bare packet, as the client library refuses the name. Were
+      // the event believed, the server would count this connection as gone
+      // while it lasts, and again when it ends.
+      (forger as any).packet({ type: 2, data: ['disconnect', 'forged'], options: {} });
+      await vi.waitFor(() => expect(forger.connected).toBe(false));
+      expect(getActiveConnectionCount(meeting.id)).toBe(1);
+      expect(honest.connected).toBe(true);
+    });
+
     it('refuses content-adding actions once a meeting is over its size budget, but still allows deletions', async () => {
       const meeting = createRunningMeeting([TEST_USER]);
       const deletable = ctx.meetingManager.addAgendaItem(meeting.id, 'Deletable', [])!;

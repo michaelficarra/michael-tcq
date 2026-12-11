@@ -121,6 +121,20 @@ const ACK_REPORTED_EVENTS: ReadonlySet<string> = new Set<keyof ClientToServerEve
   'poll:approveRequest',
 ]);
 
+/**
+ * The events that Socket.IO raises on a socket itself. Its default parser
+ * refuses them from a client, but the MessagePack parser lets them through,
+ * and a `disconnect` handler can't tell a client's claim from the real thing.
+ */
+const SOCKET_IO_EVENTS: ReadonlySet<string> = new Set([
+  'connect',
+  'connect_error',
+  'disconnect',
+  'disconnecting',
+  'newListener',
+  'removeListener',
+]);
+
 /** The answer to a message from a socket that is in no meeting, or whose meeting has gone. */
 const NOT_IN_MEETING_MESSAGE = 'You are not in a meeting';
 
@@ -644,6 +658,18 @@ export function registerSocketHandlers(
 
     /** Refuse a message that takes no ack, so that can't be answered through one (see `answerTo`). */
     const sendError = (message: string) => socket.emit('error', message);
+
+    // Close the connection of a client that sends one of Socket.IO's own
+    // events, as the default parser does. No honest client can, as the client
+    // library refuses to send them.
+    socket.use(([event], next) => {
+      if (!SOCKET_IO_EVENTS.has(event)) {
+        next();
+        return;
+      }
+      warning('socket_reserved_event', { socketId: socket.id, event, ...attributionFields(user) });
+      socket.disconnect(true);
+    });
 
     // Limits middleware: drops an event that's over the user's rate limit,
     // or that would add content to a meeting over its size budget. Runs
