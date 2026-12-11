@@ -1771,26 +1771,29 @@ describe('MeetingManager', () => {
     });
   });
 
-  describe('toggleReaction', () => {
+  describe('setReaction', () => {
     it('adds a reaction when the user has not reacted to this option', () => {
       const meeting = manager.create([testUser]);
       manager.startPoll(meeting.id, samplePollOptions, chairKey, undefined, true);
       const optionId = meeting.poll!.options[0].id;
 
-      const result = manager.toggleReaction(meeting.id, optionId, testUser);
+      const result = manager.setReaction(meeting.id, optionId, testUser, true);
       expect(result).toBe(true);
       expect(meeting.poll!.reactions).toHaveLength(1);
       expect(meeting.poll!.reactions[0].optionId).toBe(optionId);
       expect(meeting.users[meeting.poll!.reactions[0].userId].handle).toBe('alice');
     });
 
-    it('removes a reaction when the user already has it (toggle off)', () => {
+    it('withdraws a reaction, and says whether anything changed', () => {
       const meeting = manager.create([testUser]);
       manager.startPoll(meeting.id, samplePollOptions, chairKey, undefined, true);
       const optionId = meeting.poll!.options[0].id;
 
-      manager.toggleReaction(meeting.id, optionId, testUser);
-      manager.toggleReaction(meeting.id, optionId, testUser);
+      expect(manager.setReaction(meeting.id, optionId, testUser, false)).toBe(false);
+      expect(manager.setReaction(meeting.id, optionId, testUser, true)).toBe(true);
+      expect(manager.setReaction(meeting.id, optionId, testUser, true)).toBe(false);
+      expect(meeting.poll!.reactions).toHaveLength(1);
+      expect(manager.setReaction(meeting.id, optionId, testUser, false)).toBe(true);
       expect(meeting.poll!.reactions).toHaveLength(0);
     });
 
@@ -1798,8 +1801,8 @@ describe('MeetingManager', () => {
       const meeting = manager.create([testUser]);
       manager.startPoll(meeting.id, samplePollOptions, chairKey, undefined, true);
 
-      manager.toggleReaction(meeting.id, meeting.poll!.options[0].id, testUser);
-      manager.toggleReaction(meeting.id, meeting.poll!.options[1].id, testUser);
+      manager.setReaction(meeting.id, meeting.poll!.options[0].id, testUser, true);
+      manager.setReaction(meeting.id, meeting.poll!.options[1].id, testUser, true);
       expect(meeting.poll!.reactions).toHaveLength(2);
     });
 
@@ -1808,24 +1811,24 @@ describe('MeetingManager', () => {
       manager.startPoll(meeting.id, samplePollOptions, chairKey, undefined, true);
       const optionId = meeting.poll!.options[0].id;
 
-      manager.toggleReaction(meeting.id, optionId, testUser);
-      manager.toggleReaction(meeting.id, optionId, otherUser);
+      manager.setReaction(meeting.id, optionId, testUser, true);
+      manager.setReaction(meeting.id, optionId, otherUser, true);
       expect(meeting.poll!.reactions).toHaveLength(2);
     });
 
     it('returns false when poll is not active', () => {
       const meeting = manager.create([testUser]);
-      expect(manager.toggleReaction(meeting.id, 'any-id', testUser)).toBe(false);
+      expect(manager.setReaction(meeting.id, 'any-id', testUser, true)).toBe(false);
     });
 
     it('returns false for an invalid option ID', () => {
       const meeting = manager.create([testUser]);
       manager.startPoll(meeting.id, samplePollOptions, chairKey, undefined, true);
-      expect(manager.toggleReaction(meeting.id, 'invalid-option', testUser)).toBe(false);
+      expect(manager.setReaction(meeting.id, 'invalid-option', testUser, true)).toBe(false);
     });
 
     it('returns false for non-existent meeting', () => {
-      expect(manager.toggleReaction('no-such-meeting', 'any', testUser)).toBe(false);
+      expect(manager.setReaction('no-such-meeting', 'any', testUser, true)).toBe(false);
     });
 
     it('in single-select mode, removes previous reaction when selecting a new option', () => {
@@ -1844,12 +1847,12 @@ describe('MeetingManager', () => {
       const opt1 = meeting.poll!.options[0].id;
       const opt2 = meeting.poll!.options[1].id;
 
-      manager.toggleReaction(meeting.id, opt1, testUser);
+      manager.setReaction(meeting.id, opt1, testUser, true);
       expect(meeting.poll!.reactions).toHaveLength(1);
       expect(meeting.poll!.reactions[0].optionId).toBe(opt1);
 
       // Select a different option — should replace, not add
-      manager.toggleReaction(meeting.id, opt2, testUser);
+      manager.setReaction(meeting.id, opt2, testUser, true);
       expect(meeting.poll!.reactions).toHaveLength(1);
       expect(meeting.poll!.reactions[0].optionId).toBe(opt2);
     });
@@ -1867,8 +1870,8 @@ describe('MeetingManager', () => {
         true,
       );
 
-      manager.toggleReaction(meeting.id, meeting.poll!.options[0].id, testUser);
-      manager.toggleReaction(meeting.id, meeting.poll!.options[1].id, testUser);
+      manager.setReaction(meeting.id, meeting.poll!.options[0].id, testUser, true);
+      manager.setReaction(meeting.id, meeting.poll!.options[1].id, testUser, true);
       expect(meeting.poll!.reactions).toHaveLength(2);
     });
   });

@@ -170,7 +170,7 @@ export function startParticipantBehavior(p, opts, metrics) {
     }
     if (poll.startTime === lastReactedKey) return;
     const opt = pickRandom(poll.options);
-    p.emit('poll:react', { optionId: opt.id });
+    p.emit('poll:react', { optionId: opt.id, reacted: true });
     lastReactedKey = poll.startTime;
   }, cfg.pollReactCheckIntervalMs);
 

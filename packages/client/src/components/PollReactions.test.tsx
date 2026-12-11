@@ -156,14 +156,23 @@ describe('PollReactions', () => {
     expect(followingBtn).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('emits poll:react with optionId when clicked', () => {
+  it('says which state a click asks for, so that 2 clicks before an answer don’t cancel out', () => {
     const emit = vi.fn();
     const mockSocket = { emit } as unknown as TypedSocket;
-
-    renderPoll(makeMeeting({ poll: makePoll() }), alice, mockSocket);
+    const poll = makePoll();
+    const { unmount } = renderPoll(makeMeeting({ poll }), alice, mockSocket);
 
     fireEvent.click(screen.getByLabelText(/confused/i));
-    expect(emit).toHaveBeenCalledWith('poll:react', { optionId: 'opt-4' });
+    fireEvent.click(screen.getByLabelText(/confused/i));
+    const vote = ['poll:react', { optionId: 'opt-4', reacted: true }];
+    expect(emit.mock.calls).toEqual([vote, vote]);
+    unmount();
+    emit.mockClear();
+
+    const voted = { ...poll, reactions: [{ optionId: 'opt-4', userId: userKey(alice) }] };
+    renderPoll(makeMeeting({ poll: voted }), alice, mockSocket);
+    fireEvent.click(screen.getByLabelText(/confused/i));
+    expect(emit.mock.calls).toEqual([['poll:react', { optionId: 'opt-4', reacted: false }]]);
   });
 
   it('shows user names in the tooltip', () => {

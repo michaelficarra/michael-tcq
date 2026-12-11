@@ -659,12 +659,13 @@ export const PollApproveRequestPayloadSchema = PollStartPayloadSchema.partial().
 export type PollApproveRequestPayload = z.infer<typeof PollApproveRequestPayloadSchema>;
 
 /**
- * Payload for toggling a poll reaction. References the option by its ID.
- * Each user can have at most one reaction per option; sending the same
- * option again removes it (toggle).
+ * Payload for choosing an option of the running poll, or withdrawing the
+ * choice. Like `QueueSupportPayloadSchema`, it names the state the sender wants
+ * rather than toggling, so a repeated message changes nothing.
  */
 export const PollReactPayloadSchema = z.object({
   optionId: EntityIdSchema,
+  reacted: z.boolean(),
 });
 export type PollReactPayload = z.infer<typeof PollReactPayloadSchema>;
 
@@ -1119,8 +1120,8 @@ export interface ClientToServerEvents {
   'poll:stop': () => void;
 
   /**
-   * Toggle a reaction during an active poll. Any authenticated
-   * user can react. Sending the same reaction again removes it.
+   * Choose an option of the running poll, or withdraw that choice. Anybody in
+   * the meeting can.
    */
   'poll:react': (payload: PollReactPayload) => void;
 

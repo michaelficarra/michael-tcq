@@ -3356,7 +3356,7 @@ describe('Socket.IO integration', () => {
       const client = await joinMeeting(meeting.id);
 
       const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('poll:react', { optionId });
+      client.emit('poll:react', { optionId, reacted: true });
       const state = await statePromise;
 
       expect(state.poll!.reactions).toHaveLength(1);
@@ -3364,25 +3364,20 @@ describe('Socket.IO integration', () => {
       expect(state.users[state.poll!.reactions[0].userId].handle).toBe('testuser');
     });
 
-    it('toggles off an existing reaction', async () => {
+    it('withdraws a reaction, and tells nobody of a repeated one', async () => {
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
       const meeting = ctx.meetingManager.create([owner]);
       ctx.meetingManager.startPoll(meeting.id, samplePollOptions, userKey(owner), undefined, true);
       const optionId = meeting.poll!.options[0].id;
-
       const client = await joinMeeting(meeting.id);
+      const reacted: unknown[] = [];
+      client.on('poll:reacted', ({ reactions }) => reacted.push(reactions));
 
-      // Add
-      let statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('poll:react', { optionId });
-      await statePromise;
-
-      // Toggle off
-      statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('poll:react', { optionId });
-      const state = await statePromise;
-
-      expect(state.poll!.reactions).toHaveLength(0);
+      // Two clicks while the connection was down arrive together.
+      client.emit('poll:react', { optionId, reacted: true });
+      client.emit('poll:react', { optionId, reacted: true });
+      client.emit('poll:react', { optionId, reacted: false });
+      await vi.waitFor(() => expect(reacted).toEqual([[{ optionId, userId: userKey(owner) }], []]));
     });
 
     it('rejects when poll is not active', async () => {
@@ -3392,7 +3387,7 @@ describe('Socket.IO integration', () => {
       const client = await joinMeeting(meeting.id);
 
       const errorPromise = waitForEvent<string>(client, 'error');
-      client.emit('poll:react', { optionId: 'any' });
+      client.emit('poll:react', { optionId: 'any', reacted: true });
       const error = await errorPromise;
 
       expect(error).toMatch(/not active/i);
@@ -4367,7 +4362,7 @@ describe('Socket.IO integration', () => {
 
       // React to an option
       statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('poll:react', { optionId: state.poll!.options[0].id });
+      client.emit('poll:react', { optionId: state.poll!.options[0].id, reacted: true });
       await statePromise;
 
       // Stop the poll
@@ -5554,7 +5549,7 @@ describe('Socket.IO integration', () => {
       // --- poll:reacted ---
       await runStep('poll:reacted', driver, surrogate, meeting.id, () => {
         const optionId = ctx.meetingManager.get(meeting.id)!.poll!.options[0].id;
-        driver.emit('poll:react', { optionId });
+        driver.emit('poll:react', { optionId, reacted: true });
       });
 
       // --- poll:stopped ---

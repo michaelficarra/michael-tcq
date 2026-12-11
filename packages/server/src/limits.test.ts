@@ -128,7 +128,7 @@ describe('text length limits', () => {
       [QueueReorderPayloadSchema, (id) => ({ id, afterId: null, type: 'topic' })],
       [QueueReorderPayloadSchema, (afterId) => ({ id: 'q', afterId, type: 'topic' })],
       [NextSpeakerPayloadSchema, (currentSpeakerEntryId) => ({ currentSpeakerEntryId })],
-      [PollReactPayloadSchema, (optionId) => ({ optionId })],
+      [PollReactPayloadSchema, (optionId) => ({ optionId, reacted: true })],
       [PollApproveRequestPayloadSchema, (id) => ({ id })],
       [PollRequestIdPayloadSchema, (id) => ({ id })],
     ];

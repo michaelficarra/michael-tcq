@@ -9,6 +9,7 @@ import type {
   PollRequest,
   QueueEntry,
   QueueEntryType,
+  Reaction,
   Session,
   TopicSpeaker,
   User,
@@ -1733,37 +1734,27 @@ export class MeetingManager {
   }
 
   /**
-   * Toggle a reaction for a user on a specific poll option.
-   * If the user already reacted to this option, the reaction is removed.
-   * If they haven't, a reaction is added.
+   * Choose (`reacted`) or withdraw an option of the running poll for a user.
+   * Where only 1 option may be chosen, it replaces the user's earlier choice.
    *
-   * In multi-select mode (default), each user can react to each option
-   * at most once. In single-select mode, selecting a new option removes
-   * any previous selection by that user.
-   *
-   * Returns false if the meeting doesn't exist, no poll is active, or
-   * the option ID is invalid.
+   * Returns whether anything changed: it doesn't if the meeting, the poll, or
+   * the option doesn't exist, or if the user's choice was already as asked.
    */
-  toggleReaction(meetingId: string, optionId: string, user: User): boolean {
+  setReaction(meetingId: string, optionId: string, user: User, reacted: boolean): boolean {
     const meeting = this.meetings.get(meetingId);
-    if (!meeting || !meeting.poll) return false;
+    const poll = meeting?.poll;
+    if (!meeting || !poll?.options.some((o) => o.id === optionId)) return false;
 
-    const poll = meeting.poll;
-    if (!poll.options.some((o) => o.id === optionId)) return false;
+    const key = userKey(user);
+    const isThis = (r: Reaction) => r.optionId === optionId && r.userId === key;
+    if (poll.reactions.some(isThis) === reacted) return false;
 
-    const key = ensureUser(meeting, user);
-
-    const existingIndex = poll.reactions.findIndex((r) => r.optionId === optionId && r.userId === key);
-
-    if (existingIndex !== -1) {
-      // Remove it (toggle off)
-      poll.reactions.splice(existingIndex, 1);
-    } else {
-      // In single-select mode, remove any existing reaction by this user first
-      if (!poll.multiSelect) {
-        poll.reactions = poll.reactions.filter((r) => r.userId !== key);
-      }
+    ensureUser(meeting, user);
+    if (reacted) {
+      if (!poll.multiSelect) poll.reactions = poll.reactions.filter((r) => r.userId !== key);
       poll.reactions.push({ optionId, userId: key });
+    } else {
+      poll.reactions = poll.reactions.filter((r) => !isThis(r));
     }
 
     this.markDirty(meetingId);

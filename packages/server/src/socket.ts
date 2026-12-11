@@ -1927,25 +1927,22 @@ export function registerSocketHandlers(
     });
 
     // --- poll:react ---
-    // Any authenticated user can toggle a reaction on a poll
-    // check option. Sending the same option ID again removes it.
+    // Anybody in the meeting can choose an option of the running poll, or
+    // withdraw their choice of it.
     socket.on('poll:react', (payload) => {
       if (!joinedMeetingId) return;
 
       const parsed = parsePayload(PollReactPayloadSchema, payload, sendError);
       if (!parsed) return;
 
-      const toggled = meetingManager.toggleReaction(joinedMeetingId, parsed.optionId, user);
-      if (!toggled) {
+      const poll = meetingManager.get(joinedMeetingId)?.poll;
+      if (!poll?.options.some((option) => option.id === parsed.optionId)) {
         socket.emit('error', 'Poll is not active or option is invalid');
         return;
       }
-
-      const meeting = meetingManager.get(joinedMeetingId);
-      if (!meeting?.poll) return;
-      emitDelta(io, meetingManager, joinedMeetingId, 'poll:reacted', {
-        reactions: [...meeting.poll.reactions],
-      });
+      // If the choice was already as asked, there's nothing to send.
+      if (!meetingManager.setReaction(joinedMeetingId, parsed.optionId, user, parsed.reacted)) return;
+      emitDelta(io, meetingManager, joinedMeetingId, 'poll:reacted', { reactions: [...poll.reactions] });
     });
 
     // --- poll:request ---

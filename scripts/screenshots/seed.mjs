@@ -272,7 +272,7 @@ export function addQueueEntryAs(serverUrl, meetingId, chairSocket, username, pay
 
 /** React to the active poll as `username`. */
 export function reactToPollAs(serverUrl, meetingId, chairSocket, username, optionId) {
-  return emitAs(serverUrl, meetingId, chairSocket, username, 'poll:react', { optionId }, 'poll:reacted');
+  return emitAs(serverUrl, meetingId, chairSocket, username, 'poll:react', { optionId, reacted: true }, 'poll:reacted');
 }
 
 /** +1 the EOM queue entry `entryId` as `username`. */

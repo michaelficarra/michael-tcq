@@ -179,11 +179,14 @@ export function startParticipantBehavior(p, opts, metrics) {
   // Continuous poll react flipping. Uses local state to read the
   // current poll's options; if the poll is between cycles (the chair
   // is restarting it), this just no-ops for that tick.
+  const chosen = new Set();
   recurring(async () => {
     const poll = p.getState()?.poll;
     if (!poll || poll.options.length === 0) return;
     const opt = pickRandom(poll.options);
-    p.emit('poll:react', { optionId: opt.id });
+    const reacted = !chosen.delete(opt.id);
+    if (reacted) chosen.add(opt.id);
+    p.emit('poll:react', { optionId: opt.id, reacted });
   }, cfg.pollReactIntervalMs);
 
   return { stop };

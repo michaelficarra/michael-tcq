@@ -77,9 +77,9 @@ export function PollReactions({ onHide }: PollReactionsProps) {
   const countOf = (optionId: string) => reactorsByOption.get(optionId)?.length ?? 0;
   const mostVotes = Math.max(0, ...poll.options.map((option) => countOf(option.id)));
 
-  /** Toggle a reaction for the current user on the given option. */
-  function handleReact(optionId: string) {
-    socket?.emit('poll:react', { optionId });
+  /** Choose the given option for the current user, or withdraw their choice of it. */
+  function handleReact(optionId: string, reacted: boolean) {
+    socket?.emit('poll:react', { optionId, reacted });
   }
 
   /**
@@ -159,7 +159,7 @@ export function PollReactions({ onHide }: PollReactionsProps) {
               <button
                 key={option.id}
                 type="button"
-                onClick={() => handleReact(option.id)}
+                onClick={() => handleReact(option.id, !isSelected)}
                 title={names || label}
                 aria-label={`${label}: ${count}`}
                 aria-pressed={isSelected}
