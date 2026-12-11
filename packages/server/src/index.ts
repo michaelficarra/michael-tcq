@@ -81,7 +81,12 @@ const io = new SocketIOServer<ClientToServerEvents, ServerToClientEvents>(httpSe
   maxHttpBufferSize: MAX_SOCKET_MESSAGE_BYTES,
 });
 
-const PORT = process.env.PORT ?? 3000;
+const PORT = Number(process.env.PORT ?? 3000);
+// In production, accept connections only from the same machine, where Caddy
+// passes on everyone else's. Someone who got past it would avoid HTTPS, and
+// could pose as any address, as the server takes Caddy's word for where a
+// request came from.
+const HOST = process.env.NODE_ENV === 'production' ? '127.0.0.1' : undefined;
 const SESSION_SECRET = process.env.SESSION_SECRET ?? 'dev-secret-replace-me';
 const STORE_TYPE = process.env.STORE ?? 'file';
 
@@ -284,7 +289,7 @@ async function start() {
     process.exit(1);
   });
 
-  httpServer.listen(PORT, () => {
+  httpServer.listen({ port: PORT, host: HOST }, () => {
     info('server_listening', { port: PORT });
   });
 }
