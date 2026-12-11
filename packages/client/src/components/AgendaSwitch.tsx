@@ -34,8 +34,8 @@ function keepFocus(button: HTMLButtonElement) {
  * saying so) while the panel is closed, as big as the speaker's picture below
  * it, and the panel's header, smaller, while it is open.
  *
- * A pseudo-element stretches it over the whole of its nearest positioned
- * ancestor, so the line or header it begins can be clicked anywhere.
+ * The line or header that it begins can be clicked anywhere (see
+ * `pressAnywhere`).
  */
 export function AgendaSwitch({ open, onToggle }: AgendaSwitchProps) {
   const label = open ? 'Hide the agenda' : 'Show the agenda';
@@ -48,7 +48,7 @@ export function AgendaSwitch({ open, onToggle }: AgendaSwitchProps) {
       aria-label={label}
       title={label}
       {...useKeyShortcutProps(AGENDA_SHORTCUT_KEY)}
-      className={`flex shrink-0 cursor-pointer items-center justify-center border after:absolute after:inset-0 ${
+      className={`flex shrink-0 cursor-pointer items-center justify-center border ${
         open
           ? `size-8.5 rounded-md border-teal-600 bg-teal-50 text-teal-800 dark:border-teal-500 dark:bg-teal-950/60
              dark:text-teal-200`

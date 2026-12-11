@@ -116,6 +116,19 @@ test.describe('The agenda beside the queue', () => {
     await expect(panel(page)).toBeVisible();
   });
 
+  test('the agenda line shows who its presenters are on hover, and opens from them too', async ({ page }) => {
+    await createMeeting(page);
+    await addAgendaItem(page, 'Item 1', 'admin');
+    await startMeeting(page);
+    await hide(page).click();
+
+    // Hovering checks that nothing covers the name, and so its tooltip.
+    const presenter = current(page).getByTitle('@admin · github');
+    await presenter.hover();
+    await presenter.click();
+    await expect(panel(page)).toBeVisible();
+  });
+
   test('links to the Agenda tab, and leaves links in an item’s name working', async ({ page, context }) => {
     await createMeeting(page);
     await addAgendaItem(page, 'Read the [notes](https://example.com/notes)');

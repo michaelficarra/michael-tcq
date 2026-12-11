@@ -515,8 +515,11 @@ test.describe('Hiding the poll', () => {
     await expect(pollBar(page).getByText('Advance to Stage 4?')).toBeVisible();
 
     await goToLogTab(page);
-    // Anywhere on the bar will do.
-    await pollBar(page).getByText('Advance to Stage 4?').click({ force: true });
+    // Anywhere on the bar will do. Nothing covers the question, which has a
+    // tooltip for when it is cut short.
+    const question = pollBar(page).getByTitle('Advance to Stage 4?');
+    await question.hover();
+    await question.click();
     await expect(activePoll).toBeVisible();
     await expect(page).toHaveURL(/#log$/);
   });
@@ -1079,7 +1082,16 @@ test.describe('Poll requests', () => {
       // request as Review does.
       const topic = (await chairList.getByText('Review me').boundingBox())!;
       await page.mouse.click(topic.x + topic.width / 2, topic.y + topic.height / 2);
-      await expect(page.getByRole('dialog', { name: 'Review poll request' })).toBeVisible();
+      const dialog = page.getByRole('dialog', { name: 'Review poll request' });
+      await expect(dialog).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(dialog).not.toBeVisible();
+
+      // Nothing covers the requester's tooltip, as hovering it here checks.
+      const requester = chairList.getByTitle('@bob · github');
+      await requester.hover();
+      await requester.click();
+      await expect(dialog).toBeVisible();
     } finally {
       await second.context.close();
     }

@@ -101,6 +101,7 @@ import { LazyPollSetup } from './LazyPollSetup.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { inputValidation, textField } from '../lib/inputStyles.js';
 import { STOP_RUNNING_POLL_REASON } from '../lib/poll.js';
+import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { queueAnnouncements } from '../lib/queueAnnouncements.js';
 import { parseRestoreText } from '../lib/queueText.js';
 import {
@@ -1263,11 +1264,10 @@ const POLL_REQUEST_BUTTON_CLASSES = `inline-flex h-7 items-center justify-center
  * reads the whole proposal and approves it. **Dismiss** (**Withdraw**)
  * drops the request without opening it.
  *
- * A pseudo-element stretches Review over the whole request, as `PollBar`
- * stretches Vote, so a click anywhere on the request but Dismiss opens it,
- * while assistive technology finds one button named Review. Dismiss sits
- * above the pseudo-element. Both buttons are described by the requester and
- * topic, which tell one request's buttons from another's.
+ * A click anywhere on the request but Dismiss opens it (see `pressAnywhere`),
+ * while assistive technology finds one button named Review. Both buttons are
+ * described by the requester and topic, which tell one request's buttons from
+ * another's.
  *
  * Wider screens lay the request out in a row. On a phone, which has no room
  * for that row, the request becomes a card: the topic on a line of its own,
@@ -1287,10 +1287,13 @@ function PollRequestRow({
   const describedBy = `${requesterId} ${topicId}`;
   return (
     <li
-      className="relative flex items-center gap-3 rounded-md border border-stone-200 bg-stone-50 py-1 pr-1 pl-3 text-sm
-                 transition-colors has-[[data-open-request]:hover]:border-teal-500/60
-                 has-[[data-open-request]:hover]:bg-stone-100 max-sm:flex-wrap max-sm:gap-y-2 max-sm:p-3
-                 dark:border-stone-700 dark:bg-stone-800 dark:has-[[data-open-request]:hover]:bg-stone-700/70"
+      onClick={pressAnywhere}
+      className="flex cursor-pointer items-center gap-3 rounded-md border border-stone-200 bg-stone-50
+                 py-1 pr-1 pl-3 text-sm transition-colors select-none
+                 not-has-[[data-dismiss-request]:hover]:hover:border-teal-500/60
+                 not-has-[[data-dismiss-request]:hover]:hover:bg-stone-100 max-sm:flex-wrap max-sm:gap-y-2 max-sm:p-3
+                 dark:border-stone-700 dark:bg-stone-800
+                 dark:not-has-[[data-dismiss-request]:hover]:hover:bg-stone-700/70"
     >
       <span id={requesterId} className="shrink-0">
         <UserBadge user={requester} size={18} className="text-stone-700 dark:text-stone-200" />
@@ -1318,9 +1321,7 @@ function PollRequestRow({
           type="button"
           onClick={onOpen}
           aria-describedby={describedBy}
-          data-open-request
           className={`${POLL_REQUEST_BUTTON_CLASSES} cursor-pointer border-teal-600 text-teal-700 hover:bg-teal-50
-                      after:absolute after:inset-0 after:rounded-md
                       dark:border-teal-500 dark:text-teal-400 dark:hover:bg-teal-950/40`}
         >
           {isChair ? 'Review' : 'Edit'}
@@ -1331,7 +1332,8 @@ function PollRequestRow({
           aria-describedby={describedBy}
           disabled={dismissDisabled}
           title={dismissDisabledReason}
-          className={`${POLL_REQUEST_BUTTON_CLASSES} relative z-10 border-stone-300 text-stone-600
+          data-dismiss-request
+          className={`${POLL_REQUEST_BUTTON_CLASSES} border-stone-300 text-stone-600
                       enabled:cursor-pointer enabled:hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50
                       dark:border-stone-600 dark:text-stone-400 dark:enabled:hover:bg-stone-800`}
         >

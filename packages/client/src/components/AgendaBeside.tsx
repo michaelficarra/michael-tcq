@@ -24,6 +24,7 @@ import { isAgendaItem, isSession, userKey } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { computeContainment } from '../lib/containment.js';
+import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { prefersReducedMotion } from '../lib/reducedMotion.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { AgendaProgress } from './AgendaProgress.js';
@@ -94,10 +95,10 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
         className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm
                    dark:border-stone-700 dark:bg-stone-900"
       >
-        {/* `relative` for the switch, which stretches over the header. */}
         <div
-          className="relative flex shrink-0 items-center gap-2.5 border-b border-stone-200 bg-stone-50 py-1.75 pr-4 pl-2
-                     transition-colors select-none hover:bg-teal-50 dark:border-stone-700 dark:bg-stone-800/60
+          onClick={pressAnywhere}
+          className="flex shrink-0 cursor-pointer items-center gap-2.5 border-b border-stone-200 bg-stone-50 py-1.75
+                     pr-4 pl-2 transition-colors select-none hover:bg-teal-50 dark:border-stone-700 dark:bg-stone-800/60
                      dark:hover:bg-teal-950/40"
         >
           <AgendaSwitch open onToggle={onToggle} />
@@ -108,10 +109,10 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
             Agenda
           </h2>
           {/* A link to the tab's fragment, which MeetingPage follows on
-              `hashchange`. It stays above the switch. */}
+              `hashchange`. */}
           <a
             href="#agenda"
-            className="relative z-10 text-sm font-medium text-teal-700 transition-colors hover:text-teal-800
+            className="text-sm font-medium text-teal-700 transition-colors hover:text-teal-800
                        dark:text-teal-400 dark:hover:text-teal-300"
           >
             Full agenda

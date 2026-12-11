@@ -50,6 +50,7 @@ import { useMeetingState } from '../contexts/MeetingContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { idleStatus } from '../lib/idleStatus.js';
+import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { spacing } from '../lib/spacing.js';
 import { speakerTimerStart } from '../lib/speakerTimer.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
@@ -111,11 +112,11 @@ export function NowCard({ agendaBeside = null, log }: NowCardProps) {
       {agendaItem && !agendaBeside?.open && (
         <section
           aria-labelledby="agenda-item-heading"
+          onClick={agendaBeside ? pressAnywhere : undefined}
           className={`border-b border-stone-200 px-4 py-3 dark:border-stone-700 ${BAND_CLASSES} ${
-            // Links in the item's name stay above the switch.
             agendaBeside
-              ? `relative flex items-center gap-3 transition-colors select-none hover:bg-teal-50
-                 dark:hover:bg-teal-950/40 [&_p_a]:relative [&_p_a]:z-10`
+              ? `flex cursor-pointer items-center gap-3 transition-colors select-none hover:bg-teal-50
+                 dark:hover:bg-teal-950/40`
               : ''
           }`}
         >

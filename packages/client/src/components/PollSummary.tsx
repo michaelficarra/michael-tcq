@@ -13,15 +13,16 @@
  * It renders for as long as a poll runs, open or hidden. While the poll is
  * open it covers the bar, but the bar stays mounted: the open poll's dialog
  * gives focus back to the Vote that opened it as it closes, and the page
- * doesn't shift as the poll is hidden and shown. A pseudo-element stretches
- * Vote over the whole bar, so all of it can be clicked, while assistive
- * technology finds one button named Vote, described by the summary beside it.
+ * doesn't shift as the poll is hidden and shown. The bar can be clicked
+ * anywhere (see `pressAnywhere`), while assistive technology finds one button
+ * named Vote, described by the summary beside it.
  */
 
 import { useId } from 'react';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
 import { countVoters } from '../lib/poll.js';
+import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { CountUpTimer } from './CountUpTimer.js';
 import { ChartBarIcon, ChevronDownIcon } from './icons.js';
@@ -49,14 +50,15 @@ export function PollBar({ onShow, presenting }: PollBarProps) {
   const swipe = useSheetSwipe({ direction: 'up', onSwipe: () => window.setTimeout(onShow) });
   if (!meeting?.poll) return null;
   const poll = meeting.poll;
-  // As text, since a link in it would lie under Vote.
+  // As text, so that clicking any of it shows the poll.
   const question = poll.topic && plainDisplayText(poll.topic);
 
   return (
     <section
       aria-label="Poll"
       {...swipe}
-      className={`relative border-t border-stone-200 bg-white px-6 py-1.5 select-none max-sm:touch-none max-sm:px-4
+      onClick={pressAnywhere}
+      className={`group/bar cursor-pointer border-t border-stone-200 bg-white px-6 py-1.5 select-none max-sm:touch-none max-sm:px-4
                   max-sm:pb-2.5 dark:border-stone-700 dark:bg-stone-900 ${presenting ? 'tcq-stage' : ''}`}
     >
       <SheetHandle className="sm:hidden" />
@@ -87,8 +89,7 @@ export function PollBar({ onShow, presenting }: PollBarProps) {
           onClick={onShow}
           aria-describedby={summaryId}
           className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded bg-teal-700 px-4 py-1.5 text-sm
-                     font-semibold text-white transition-colors after:absolute after:inset-0 hover:bg-teal-800
-                     max-sm:px-3"
+                     font-semibold text-white transition-colors group-hover/bar:bg-teal-800 max-sm:px-3"
         >
           Vote
           {/* Points up: the sheet rises from here. */}

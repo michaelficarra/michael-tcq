@@ -23,6 +23,7 @@ import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { IDLE_STATUS_HEADINGS, type IdleStatus } from '../lib/idleStatus.js';
 import { exportLog } from '../lib/logMarkdown.js';
+import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { spacing } from '../lib/spacing.js';
 import { AgendaSwitch } from './AgendaSwitch.js';
 import { DurationPill } from './DurationPill.js';
@@ -49,8 +50,9 @@ export function MeetingStatus({ status, agendaBeside, log }: MeetingStatusProps)
     <section aria-labelledby="meeting-status-heading">
       {/* The controls wrap below the text where the 2 don't fit side by side. */}
       <div
+        onClick={opensAgenda ? pressAnywhere : undefined}
         className={`flex flex-wrap items-center gap-x-4 gap-y-3 p-4 ${
-          opensAgenda ? 'relative transition-colors select-none hover:bg-teal-50 dark:hover:bg-teal-950/40' : ''
+          opensAgenda ? 'cursor-pointer transition-colors select-none hover:bg-teal-50 dark:hover:bg-teal-950/40' : ''
         }`}
       >
         {opensAgenda && <AgendaSwitch open={false} onToggle={agendaBeside.toggle} />}
