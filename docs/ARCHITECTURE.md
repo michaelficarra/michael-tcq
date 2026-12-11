@@ -436,7 +436,7 @@ On the client, `hooks/useNextSpeaker` owns both actions for the meeting page, wh
 
 A small `AppSettings` document holds global, admin-managed settings that change at runtime — currently just the **premium-tier user list** (see the PRD's **Admin Tools → Premium Users**). A single `AppSettingsManager` mediates reads and writes:
 
-- Reads are synchronous — every state broadcast goes through `isPremium(user)`, which is a `Set` membership check against the canonical (trimmed, lowercased) form.
+- Reads are synchronous — every state broadcast goes through `isPremium(user)`, which is a `Set` membership check against the canonical form (`canonicalUserRef`): trimmed, and lowercased for GitHub only, as other providers' account IDs are case-sensitive.
 - Writes are eager — each add/remove awaits the underlying store before returning, so a 200 from the admin endpoint implies the change is durable.
 - Settings that can't be loaded at startup don't stop the server: it tries again every 30 seconds, and nobody has a premium badge meanwhile. Every write replaces the whole document, so one made while the list only looks empty would erase it. The manager therefore loads the settings before any change, and refuses the change if it still can't.
 - Persistence mirrors the meeting-store split: `FileAppSettingsStore` writes a single JSON file at `.data/app-settings.json` (atomic via tmp + rename) for local dev; `FirestoreAppSettingsStore` writes a single document at `app-settings/singleton` for production. The default-on-missing semantics keep first boot crash-free.
