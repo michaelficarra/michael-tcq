@@ -33,6 +33,8 @@ export function AgendaForm({ afterId, onCancel, onSubmit }: AgendaFormProps) {
 
   const [name, setName] = useState('');
   const [presenters, setPresenters] = useState<SelectedUser[]>([]);
+  // A presenter typed into the input, but not yet added to the list.
+  const [typedPresenter, setTypedPresenter] = useState<SelectedUser | null>(null);
   const [estimate, setEstimate] = useState('');
 
   // Focus the name input when the form opens
@@ -55,7 +57,7 @@ export function AgendaForm({ afterId, onCancel, onSubmit }: AgendaFormProps) {
       'agenda:add',
       {
         name: trimmedName,
-        presenters: presenters.map(toUserSelection),
+        presenters: [...presenters, ...(typedPresenter ? [typedPresenter] : [])].map(toUserSelection),
         duration: durationValue,
         ...(afterId !== undefined ? { afterId } : {}),
       },
@@ -92,6 +94,7 @@ export function AgendaForm({ afterId, onCancel, onSubmit }: AgendaFormProps) {
             mode="multi"
             values={presenters}
             onChange={setPresenters}
+            onTypedChange={setTypedPresenter}
             maxValues={MAX_PRESENTERS_PER_ITEM}
             meetingId={meeting?.id}
             ariaLabel="Presenters"

@@ -91,6 +91,20 @@ describe('AgendaForm', () => {
     expect(emit.mock.calls[0][1]).not.toHaveProperty('afterId');
   });
 
+  it('includes a presenter typed but not yet added to the list', () => {
+    const emit = vi.fn();
+    renderForm(answeringSocket(emit));
+
+    fireEvent.change(screen.getByLabelText('Agenda Item Name'), { target: { value: 'Two presenters' } });
+    const presenters = screen.getByLabelText('Presenters');
+    fireEvent.change(presenters, { target: { value: 'bob' } });
+    fireEvent.keyDown(presenters, { key: 'Enter' });
+    fireEvent.change(presenters, { target: { value: 'carol' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    expect(emit.mock.calls[0][1]).toMatchObject({ presenters: [{ handle: 'bob' }, { handle: 'carol' }] });
+  });
+
   it('cancels on Escape', () => {
     const onCancel = vi.fn();
     renderForm(null, onCancel);

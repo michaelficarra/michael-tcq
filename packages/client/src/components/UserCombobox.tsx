@@ -162,6 +162,12 @@ interface MultiProps extends CommonProps {
   /** Called when the selection list changes (added or removed). */
   onChange: (next: SelectedUser[]) => void;
   /**
+   * Called as the user types, with what committing the typed text would add,
+   * or null if nothing. A form submitted with text still in the input should
+   * include it, as the user has no reason to think it was left out.
+   */
+  onTypedChange: (typed: SelectedUser | null) => void;
+  /**
    * The most selections allowed. Once reached, the input stops accepting
    * text (selections can still be removed) and says why.
    */
@@ -197,6 +203,8 @@ interface SuggestionInputOptions {
   isTaken?: (user: User) => boolean;
   /** Called with each person committed. The text is then cleared. */
   onCommit: (selection: SelectedUser) => void;
+  /** Called whenever the text changes, including when it is cleared. */
+  onTextChange?: (text: string) => void;
   /** The element the suggestions line up beneath. */
   anchorRef: RefObject<HTMLElement | null>;
 }
@@ -213,9 +221,14 @@ function useSuggestionInput({
   commitKeys,
   isTaken,
   onCommit,
+  onTextChange,
   anchorRef,
 }: SuggestionInputOptions) {
-  const [text, setText] = useState(initialText);
+  const [text, setTextState] = useState(initialText);
+  function setText(next: string) {
+    setTextState(next);
+    onTextChange?.(next);
+  }
   // Pre-filled inputs (e.g. the dev user-switcher prefilled with the current
   // username) shouldn't fetch suggestions or open the dropdown until the
   // user has actually edited the value.
@@ -377,7 +390,7 @@ function SingleCombobox({
 
 // -- Multi-select (chip) variant ----------------------------------------
 
-function MultiCombobox({ meetingId, placeholder, ariaLabel, values, onChange, maxValues }: MultiProps) {
+function MultiCombobox({ meetingId, placeholder, ariaLabel, values, onChange, onTypedChange, maxValues }: MultiProps) {
   const full = maxValues !== undefined && values.length >= maxValues;
   const taken = new Set(values.map(selectionKey));
 
@@ -391,6 +404,10 @@ function MultiCombobox({ meetingId, placeholder, ariaLabel, values, onChange, ma
     // A duplicate clears the text too, but adds nothing.
     onCommit: (selection) => {
       if (!full && !taken.has(selectionKey(selection))) onChange([...values, selection]);
+    },
+    onTextChange: (next) => {
+      const handle = normaliseGithubUsername(next);
+      onTypedChange(handle && !full && !taken.has(selectionKey({ handle })) ? { handle } : null);
     },
     anchorRef,
   });

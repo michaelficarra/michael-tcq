@@ -1254,6 +1254,16 @@ describe('AgendaPanel', () => {
       expect(emit).not.toHaveBeenCalled();
     });
 
+    it('includes a presenter typed but not yet added to the list when saving an item', () => {
+      const emit = renderPastItemForEditing();
+      fireEvent.change(screen.getByLabelText('Presenters'), { target: { value: 'bob' } });
+      fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+      expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:edit', {
+        id: '1',
+        presenters: [{ provider: 'github', accountId: 'alice' }, { handle: 'bob' }],
+      });
+    });
+
     it('sends only what was changed of a session', () => {
       const emit = vi.fn();
       mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };

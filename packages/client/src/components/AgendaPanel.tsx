@@ -641,6 +641,8 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
   const { submit } = useSubmission({ open: editing });
   const [editName, setEditName] = useState('');
   const [editPresenters, setEditPresenters] = useState<SelectedUser[]>([]);
+  // A presenter typed into the input, but not yet added to the list.
+  const [typedPresenter, setTypedPresenter] = useState<SelectedUser | null>(null);
   const [editDuration, setEditDuration] = useState('');
   // The fields as they were when the form opened. Saving leaves out whichever
   // are still the same, so it neither undoes what another chair has changed
@@ -694,6 +696,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
     setInitialFields({ name: item.name, presenters, duration });
     setEditName(item.name);
     setEditPresenters(presenters);
+    setTypedPresenter(null);
     setEditDuration(duration);
     setEditing(true);
   }
@@ -706,7 +709,8 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
 
     const changes: Omit<AgendaEditPayload, 'id'> = {};
     if (trimmedName !== initialFields.name) changes.name = trimmedName;
-    if (editPresenters !== initialFields.presenters) changes.presenters = editPresenters.map(toUserSelection);
+    const presenters = typedPresenter ? [...editPresenters, typedPresenter] : editPresenters;
+    if (presenters !== initialFields.presenters) changes.presenters = presenters.map(toUserSelection);
     if (editDuration !== initialFields.duration) {
       const minutes = parseInt(editDuration, 10);
       changes.duration = minutes > 0 ? minutes : null;
@@ -780,6 +784,7 @@ const SortableAgendaItem = memo(function SortableAgendaItem({
               mode="multi"
               values={editPresenters}
               onChange={setEditPresenters}
+              onTypedChange={setTypedPresenter}
               maxValues={MAX_PRESENTERS_PER_ITEM}
               meetingId={meeting?.id}
               ariaLabel="Presenters"

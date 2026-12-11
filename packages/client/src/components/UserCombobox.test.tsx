@@ -262,7 +262,9 @@ describe('UserCombobox (multi)', () => {
 
     function Host() {
       const [values, setValues] = useState<SelectedUser[]>([]);
-      return <UserCombobox mode="multi" values={values} onChange={setValues} ariaLabel="Tokens" />;
+      return (
+        <UserCombobox mode="multi" values={values} onChange={setValues} onTypedChange={() => {}} ariaLabel="Tokens" />
+      );
     }
     render(<Host />);
     const input = screen.getByRole('combobox');
@@ -277,7 +279,9 @@ describe('UserCombobox (multi)', () => {
 
     function Host() {
       const [values, setValues] = useState<SelectedUser[]>([]);
-      return <UserCombobox mode="multi" values={values} onChange={setValues} ariaLabel="Tokens" />;
+      return (
+        <UserCombobox mode="multi" values={values} onChange={setValues} onTypedChange={() => {}} ariaLabel="Tokens" />
+      );
     }
     render(<Host />);
     const input = screen.getByRole('combobox');
@@ -292,7 +296,15 @@ describe('UserCombobox (multi)', () => {
     globalThis.fetch = stubSuggestions([]) as unknown as typeof fetch;
     const onChange = vi.fn();
 
-    render(<UserCombobox mode="multi" values={[{ handle: 'alice' }]} onChange={onChange} ariaLabel="Tokens" />);
+    render(
+      <UserCombobox
+        mode="multi"
+        values={[{ handle: 'alice' }]}
+        onChange={onChange}
+        onTypedChange={() => {}}
+        ariaLabel="Tokens"
+      />,
+    );
     const input = screen.getByRole('combobox');
     fireEvent.change(input, { target: { value: 'Alice' } });
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -305,7 +317,7 @@ describe('UserCombobox (multi)', () => {
     globalThis.fetch = stubSuggestions([]) as unknown as typeof fetch;
     const onChange = vi.fn();
 
-    render(<UserCombobox mode="multi" values={[]} onChange={onChange} ariaLabel="Tokens" />);
+    render(<UserCombobox mode="multi" values={[]} onChange={onChange} onTypedChange={() => {}} ariaLabel="Tokens" />);
     const input = screen.getByRole('combobox');
     fireEvent.change(input, { target: { value: 'alice' } });
 
@@ -345,7 +357,13 @@ describe('UserCombobox (multi)', () => {
     globalThis.fetch = stubSuggestions([]) as unknown as typeof fetch;
 
     const { container } = render(
-      <UserCombobox mode="multi" values={[{ handle: 'someone' }]} onChange={vi.fn()} ariaLabel="Tokens" />,
+      <UserCombobox
+        mode="multi"
+        values={[{ handle: 'someone' }]}
+        onChange={vi.fn()}
+        onTypedChange={() => {}}
+        ariaLabel="Tokens"
+      />,
     );
 
     const sources = Array.from(container.querySelectorAll('img')).map((img) => img.getAttribute('src') ?? '');
@@ -360,7 +378,9 @@ describe('UserCombobox (multi)', () => {
 
     function Host() {
       const [values, setValues] = useState<SelectedUser[]>([userSel('alice'), userSel('bob')]);
-      return <UserCombobox mode="multi" values={values} onChange={setValues} ariaLabel="Tokens" />;
+      return (
+        <UserCombobox mode="multi" values={values} onChange={setValues} onTypedChange={() => {}} ariaLabel="Tokens" />
+      );
     }
     render(<Host />);
     const input = screen.getByRole('combobox');
@@ -387,7 +407,7 @@ describe('UserCombobox — its suggestion list', () => {
           {mode === 'single' ? (
             <UserCombobox mode="single" onCommit={vi.fn()} ariaLabel="Username" />
           ) : (
-            <UserCombobox mode="multi" values={[]} onChange={vi.fn()} ariaLabel="Username" />
+            <UserCombobox mode="multi" values={[]} onChange={vi.fn()} onTypedChange={() => {}} ariaLabel="Username" />
           )}
         </form>,
       );
@@ -429,7 +449,7 @@ describe('UserCombobox limits', () => {
     render(
       <>
         <UserCombobox mode="single" onCommit={vi.fn()} ariaLabel="One" />
-        <UserCombobox mode="multi" values={[]} onChange={vi.fn()} ariaLabel="Many" />
+        <UserCombobox mode="multi" values={[]} onChange={vi.fn()} onTypedChange={() => {}} ariaLabel="Many" />
       </>,
     );
     expect(screen.getByLabelText('One')).toHaveAttribute('maxLength', String(MAX_USER_HANDLE_LENGTH));
@@ -439,7 +459,16 @@ describe('UserCombobox limits', () => {
   it('accepts no more than maxValues selections, but still allows removing them', () => {
     function Harness() {
       const [values, setValues] = useState<SelectedUser[]>([{ handle: 'alice' }]);
-      return <UserCombobox mode="multi" values={values} onChange={setValues} ariaLabel="Tokens" maxValues={2} />;
+      return (
+        <UserCombobox
+          mode="multi"
+          values={values}
+          onChange={setValues}
+          onTypedChange={() => {}}
+          ariaLabel="Tokens"
+          maxValues={2}
+        />
+      );
     }
     render(<Harness />);
     const input = screen.getByRole('combobox');
