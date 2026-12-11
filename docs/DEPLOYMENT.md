@@ -22,9 +22,10 @@ TCQ uses environment-specific `.env` files:
 | File               | Purpose                                                 | Committed to git? |
 | ------------------ | ------------------------------------------------------- | ----------------- |
 | `.env.development` | Local development defaults (no secrets)                 | Yes               |
+| `.env.test`        | Settings for the end-to-end tests (no secrets)          | Yes               |
 | `.env.production`  | Production settings and secrets, edited on your machine | No (gitignored)   |
 
-The server loads `.env.development` or `.env.production` based on `NODE_ENV`. In development (`npm run dev`), `NODE_ENV` is unset so `.env.development` is used.
+The server loads `.env.development`, `.env.test`, or `.env.production` based on `NODE_ENV`. In development (`npm run dev`), `NODE_ENV` is unset so `.env.development` is used.
 
 In production, `.env.production` is where settings are edited, and `scripts/setup.sh` copies each setting to where it's used:
 
