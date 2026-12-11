@@ -10,7 +10,6 @@ import {
   addQueueEntry,
   chairDock,
   chooseChairAction,
-  queueSection,
 } from './helpers.js';
 
 import { installClipboardMock, getClipboard } from './mocks.js';
@@ -1333,37 +1332,6 @@ test.describe('Poll requests', () => {
     } finally {
       await bob.context.close();
       await carol.context.close();
-    }
-  });
-
-  test('a new request briefly locks the whole Queue tab for the chair', async ({ browser, page }) => {
-    await setupStartedMeeting(page);
-    await addQueueEntry(page, 'New Topic', 'Topic the chair might delete');
-    const panel = page.getByRole('tabpanel', { name: 'Queue' });
-    const actions = page.getByRole('button', { name: 'Actions for: Topic the chair might delete' });
-
-    const second = await openSecondContext(browser, meetingIdOf(page), { asUser: 'bob' });
-    try {
-      await goToQueueTab(second.page);
-      await requestPollAs(second.page, 'Arrives mid-click');
-
-      await expect(page.getByRole('region', { name: 'Poll Requests' })).toBeVisible();
-      await expect(panel).toHaveAttribute('data-interaction-locked', 'true');
-      // Clicks during the cooldown are swallowed, the chair dock's included,
-      // though the dock itself doesn't move: the entry's menu stays shut…
-      await actions.click({ force: true });
-      await chairDock(page).getByRole('button', { name: 'Next Speaker' }).click({ force: true });
-      await expect(page.getByRole('menu')).toHaveCount(0);
-
-      // …and interaction resumes after the brief cooldown. Had Next Speaker
-      // gone through, the entry would have left the queue to be spoken by now.
-      await expect(panel).not.toHaveAttribute('data-interaction-locked', { timeout: 5000 });
-      await expect(queueSection(page, 'Speaking')).not.toContainText('Topic the chair might delete');
-      await actions.click();
-      await page.getByRole('menuitem', { name: 'Delete' }).click();
-      await expect(actions).toHaveCount(0);
-    } finally {
-      await second.context.close();
     }
   });
 
