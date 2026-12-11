@@ -743,9 +743,11 @@ test.describe('Agenda tab', () => {
     // tests below pin down only the client-side UI mechanics and the server's
     // error response path — both of which only the full stack can demonstrate.
 
-    test('chair opens the import form, submits a URL, and receives a server error for a missing fixture', async ({
-      page,
-    }) => {
+    test('an import that fails says why beside the form, which keeps the URL', async ({ page }) => {
+      // The server would fetch the document from GitHub, so this answers in its
+      // place. packages/server/src/routes.test.ts covers what it answers.
+      const error = 'Failed to fetch URL: the server responded with status 404';
+      await page.route('**/import-agenda', (route) => route.fulfill({ status: 502, json: { error } }));
       await createMeeting(page);
       await goToAgendaTab(page);
 
@@ -756,16 +758,12 @@ test.describe('Agenda tab', () => {
       await expect(urlInput).toBeVisible();
       await expect(urlInput).toBeFocused();
 
-      // Submit a URL that satisfies the client's regex but points to a
-      // non-existent TC39 agenda document. The server fetches it and surfaces
-      // the failure as a 502 error which the form renders in an alert.
-      await urlInput.fill('https://github.com/tc39/agendas/blob/main/1900/01.md');
+      const url = 'https://github.com/tc39/agendas/blob/main/1900/01.md';
+      await urlInput.fill(url);
       await page.getByRole('button', { name: 'Import', exact: true }).click();
 
-      // The error message bubbles up to the form's alert region. We only
-      // assert that *some* error is shown — the exact wording depends on
-      // upstream (404 vs 503 vs DNS), but the form always renders the alert.
-      await expect(page.getByRole('alert')).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByRole('alert')).toHaveText(error);
+      await expect(urlInput).toHaveValue(url);
     });
 
     test('Cancel closes the import form without affecting the agenda', async ({ page }) => {
