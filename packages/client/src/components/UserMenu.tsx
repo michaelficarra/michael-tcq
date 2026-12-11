@@ -5,10 +5,13 @@
  * Used in both the NavBar (meeting page) and the HomePage header. Only the
  * meeting page passes `onShare`, so only its menu offers Share. On a phone the
  * meeting page passes `compact`: the user shows as their avatar alone, and the
- * ≡ menu's items move to the bottom tab bar's More (see `AppMenuItems`).
+ * ≡ menu's items move to the bottom tab bar's More (see `AppMenuItems`). In a
+ * wider window that is still short of room it passes `avatarOnly`, which hides
+ * just the name.
  */
 
 import { useRef, useState } from 'react';
+import { userDisplayName, userLabel } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { usePopover } from '../hooks/usePopover.js';
@@ -24,20 +27,35 @@ interface UserMenuProps {
    * tab bar holds under More.
    */
   compact?: boolean;
+  /** Show the user by their avatar alone, with their name left to screen readers, as `compact` also does. */
+  avatarOnly?: boolean;
 }
 
-export function UserMenu({ onShare, compact = false }: UserMenuProps) {
+export function UserMenu({ onShare, compact = false, avatarOnly = compact }: UserMenuProps) {
   const { user, mockAuth, switchUser } = useAuth();
 
   if (mockAuth && user) {
-    return <DevUserSwitcher user={user} switchUser={switchUser} onShare={onShare} compact={compact} />;
+    return (
+      <DevUserSwitcher
+        user={user}
+        switchUser={switchUser}
+        onShare={onShare}
+        compact={compact}
+        avatarOnly={avatarOnly}
+      />
+    );
   }
 
   return (
     <span className="inline-flex items-center gap-3">
       {user && (
-        <span className="text-sm text-stone-500 dark:text-stone-400">
-          <UserBadge user={user} size={20} nameClassName={compact ? 'sr-only' : ''} />
+        // The avatar's hover text, which says who is signed in while their
+        // name is hidden. The name, while shown, has hover text of its own.
+        <span
+          title={`${userDisplayName(user)} (${userLabel(user)})`}
+          className="text-sm text-stone-500 dark:text-stone-400"
+        >
+          <UserBadge user={user} size={20} nameClassName={avatarOnly ? 'sr-only' : ''} />
         </span>
       )}
       {!compact && <HamburgerMenu onShare={onShare} />}
@@ -243,7 +261,7 @@ interface DevUserSwitcherProps extends UserMenuProps {
  * In dev mode, shows the current user's avatar and name as a clickable
  * button. Clicking it reveals an input to switch to a different mock user.
  */
-function DevUserSwitcher({ user, switchUser, onShare, compact }: DevUserSwitcherProps) {
+function DevUserSwitcher({ user, switchUser, onShare, compact, avatarOnly }: DevUserSwitcherProps) {
   const [open, setOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
 
@@ -267,7 +285,7 @@ function DevUserSwitcher({ user, switchUser, onShare, compact }: DevUserSwitcher
           className="self-stretch inline-flex items-center text-sm text-stone-600 dark:text-stone-300 hover:text-stone-800 dark:hover:text-stone-100 transition-colors cursor-pointer"
           title="Click to switch user (dev mode)"
         >
-          <UserBadge user={user} size={20} nameClassName={compact ? 'sr-only' : ''} />
+          <UserBadge user={user} size={20} nameClassName={avatarOnly ? 'sr-only' : ''} />
         </button>
         {!compact && <HamburgerMenu onShare={onShare} />}
       </span>

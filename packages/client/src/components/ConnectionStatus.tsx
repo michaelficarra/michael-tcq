@@ -2,6 +2,8 @@
  * The meeting's connection status in words: "Live", "Disconnected", or
  * "Connecting…", after a coloured dot. The word, not the colour, carries the
  * meaning, so it reads the same to colour-blind and screen-reader users.
+ * Where room is short (see `short`), the connection count can stand for
+ * "Live", as neither of the other two states has one.
  *
  * Shown in the nav, and in the bottom-right corner during presentation mode,
  * where the nav is hidden. While connected, the number of active connections
@@ -24,9 +26,16 @@ interface ConnectionStatusProps {
    * "Connecting…" instead of "Disconnected".
    */
   connecting?: boolean;
+  /** Shorten "Live (12)" to "12", leaving "Live" to screen readers. */
+  short?: boolean;
 }
 
-export function ConnectionStatus({ connected, activeConnections, connecting = false }: ConnectionStatusProps) {
+export function ConnectionStatus({
+  connected,
+  activeConnections,
+  connecting = false,
+  short = false,
+}: ConnectionStatusProps) {
   const showCount = connected && activeConnections > 0;
   const count = `${activeConnections} active participant connection${activeConnections === 1 ? '' : 's'}`;
 
@@ -54,13 +63,17 @@ export function ConnectionStatus({ connected, activeConnections, connecting = fa
   return (
     <span title={title} className={`inline-flex items-center gap-1.5 text-sm font-medium cursor-default ${tone}`}>
       <span aria-hidden="true" className={`w-2 h-2 rounded-full transition-colors ${dot}`} />
-      <span role="status">{word}</span>
+      {/* The word goes only where the count is there to stand for it: the dot alone would leave its colour to say
+          whether the meeting is live. */}
+      <span role="status" className={short && showCount ? 'sr-only' : undefined}>
+        {word}
+      </span>
       {showCount && (
         <>
           {/* Digits of equal width, so that the status changes width only when the count gains or loses a digit.
               The margin narrows the row's gap to about a word space, so that the count reads as part of the label. */}
           <span aria-hidden="true" className="-ml-0.5 tabular-nums">
-            ({activeConnections})
+            {short ? activeConnections : `(${activeConnections})`}
           </span>
           <span className="sr-only"> — {count}</span>
         </>
