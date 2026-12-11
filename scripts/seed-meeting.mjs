@@ -25,7 +25,7 @@
 
 import { io } from 'socket.io-client';
 import msgpackParser from 'socket.io-msgpack-parser';
-import { applyDelta } from '@tcq/shared';
+import { applyDelta, DELTA_EVENTS } from '@tcq/shared';
 
 const SERVER = 'http://localhost:3000';
 
@@ -462,8 +462,8 @@ const selectedQueue = shuffle([...queuePool])
 // --- Action queue ---------------------------------------------------------
 
 // Each action is `(state) => void`. The queue advances every time a
-// state-mutating event arrives (initial `state` snapshot, or any of the
-// delta events listed in DELTA_EVENTS below). We keep a local copy of
+// state-mutating event arrives (initial `state` snapshot, or any of
+// `DELTA_EVENTS`). We keep a local copy of
 // `MeetingState` in sync so each action can read whatever the previous
 // one produced.
 const actions = [];
@@ -667,19 +667,6 @@ socket.on('state', (state) => {
   step();
 });
 
-// Every typed delta this script can elicit. Listing them explicitly (vs
-// catching every event the server defines) keeps the script's
-// expectations narrow — an unrelated delta arriving here would be a sign
-// the protocol or another client has changed in a way we should review.
-const DELTA_EVENTS = [
-  'agenda:added',
-  'agenda:reordered',
-  'agenda:advanced',
-  'agenda:prologueSet',
-  'agenda:epilogueSet',
-  'queue:added',
-  'queue:supported',
-];
 for (const event of DELTA_EVENTS) {
   socket.on(event, (delta) => {
     if (meetingState) {

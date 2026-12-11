@@ -10,56 +10,11 @@
  * on React or any DOM environment.
  */
 
-import type {
-  AgendaAddedDelta,
-  AgendaAdvancedDelta,
-  AgendaDeletedDelta,
-  AgendaEditedDelta,
-  AgendaEpilogueSetDelta,
-  AgendaPrologueSetDelta,
-  AgendaReorderedDelta,
-  ChairsUpdatedDelta,
-  MeetingTitleSetDelta,
-  PollReactedDelta,
-  PollRequestRemovedEvent,
-  PollRequestedEvent,
-  PollStartedDelta,
-  PollStoppedDelta,
-  QueueAddedDelta,
-  QueueClosedChangedDelta,
-  QueueEditedDelta,
-  QueueRemovedDelta,
-  QueueReorderedDelta,
-  QueueSupportedDelta,
-  SpeakerAdvancedDelta,
-} from './messages.js';
+import type { DeltaEventName, MeetingDeltas, PollRequestRemovedEvent, PollRequestedEvent } from './messages.js';
 import type { AgendaEntry, MeetingState, PollRequest, QueueEntry, User, UserKey } from './types.js';
 
-/**
- * Discriminated union of all delta-shaped actions. The `type` matches
- * the corresponding `ServerToClientEvents` event name 1:1, which makes
- * dispatching from a socket listener a no-op rename.
- */
-export type MeetingDeltaAction =
-  | { type: 'chairs:updated'; delta: ChairsUpdatedDelta }
-  | { type: 'meeting:titleSet'; delta: MeetingTitleSetDelta }
-  | { type: 'agenda:added'; delta: AgendaAddedDelta }
-  | { type: 'agenda:edited'; delta: AgendaEditedDelta }
-  | { type: 'agenda:deleted'; delta: AgendaDeletedDelta }
-  | { type: 'agenda:reordered'; delta: AgendaReorderedDelta }
-  | { type: 'agenda:prologueSet'; delta: AgendaPrologueSetDelta }
-  | { type: 'agenda:epilogueSet'; delta: AgendaEpilogueSetDelta }
-  | { type: 'queue:added'; delta: QueueAddedDelta }
-  | { type: 'queue:edited'; delta: QueueEditedDelta }
-  | { type: 'queue:removed'; delta: QueueRemovedDelta }
-  | { type: 'queue:supported'; delta: QueueSupportedDelta }
-  | { type: 'queue:reordered'; delta: QueueReorderedDelta }
-  | { type: 'queue:closedChanged'; delta: QueueClosedChangedDelta }
-  | { type: 'speaker:advanced'; delta: SpeakerAdvancedDelta }
-  | { type: 'agenda:advanced'; delta: AgendaAdvancedDelta }
-  | { type: 'poll:started'; delta: PollStartedDelta }
-  | { type: 'poll:stopped'; delta: PollStoppedDelta }
-  | { type: 'poll:reacted'; delta: PollReactedDelta };
+/** A change to a meeting, as `applyDelta` takes it: the name of its event, and what that carried. */
+export type MeetingDeltaAction = { [E in DeltaEventName]: { type: E; delta: MeetingDeltas[E] } }[DeltaEventName];
 
 /** Whether 2 records of a user say the same. Every field of a user is a primitive. */
 function isSameUserRecord(a: User, b: User): boolean {
@@ -112,214 +67,241 @@ function withPollRequests(meeting: MeetingState, requests: PollRequest[]): Meeti
   return next;
 }
 
-/**
- * Apply a versioned delta on top of an existing `MeetingState`. The
+/** How each change is applied: what `meeting` becomes, given what the change's event carried. */
+const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingDeltas[E]) => MeetingState } = {
+  'chairs:updated'(meeting, delta) {
+    return {
+      ...meeting,
+      chairIds: delta.chairIds,
+      users: mergeUsers(meeting.users, delta.users),
+    };
+  },
 
- * gap-detection check on the socket listener is what guarantees the
- * delta is the next-expected one — this function does no version
- * checking itself.
+  'meeting:titleSet'(meeting, delta) {
+    return { ...meeting, title: delta.value };
+  },
+
+  'agenda:added'(meeting, delta) {
+    // The server auto-activates a newly-added agenda item when the
+    // meeting is in the past-final state. In that case the delta also
+    // carries fresh `current`/`queue` snapshots, which we apply
+    // atomically so the client never observes a torn state where the
+    // new item exists but isn't yet current.
+    const hasAutoActivation = delta.current !== undefined;
+    return {
+      ...meeting,
+      agenda: insertAfter(meeting.agenda, delta.entry, delta.afterId),
+      current: hasAutoActivation ? delta.current! : meeting.current,
+      queue: hasAutoActivation && delta.queue ? delta.queue : meeting.queue,
+      operational: hasAutoActivation
+        ? { ...meeting.operational, lastAdvancementBy: delta.lastAdvancementBy }
+        : meeting.operational,
+      users: mergeUsers(meeting.users, delta.users),
+    };
+  },
+
+  'agenda:edited'(meeting, delta) {
+    return {
+      ...meeting,
+      agenda: meeting.agenda.map((e) => (e.id === delta.id ? delta.entry : e)),
+      users: mergeUsers(meeting.users, delta.users),
+    };
+  },
+
+  'agenda:deleted'(meeting, delta) {
+    return {
+      ...meeting,
+      agenda: meeting.agenda.filter((e) => e.id !== delta.id),
+      current: delta.currentCleared ? { ...meeting.current, agendaItemId: undefined } : meeting.current,
+    };
+  },
+
+  'agenda:reordered'(meeting, delta) {
+    const byId = new Map(meeting.agenda.map((e) => [e.id, e] as const));
+    const reordered = delta.orderedIds
+      .map((id) => byId.get(id))
+      .filter((e): e is NonNullable<typeof e> => e !== undefined);
+    return { ...meeting, agenda: reordered };
+  },
+
+  'agenda:prologueSet'(meeting, delta) {
+    // Clearing: drop the key entirely (don't leave a stored empty
+    // string) so the Firestore round-trip stays tidy and the client
+    // empty-vs-unset check is a single `meeting.prologue === undefined`.
+    const next = { ...meeting };
+    if (delta.value === undefined || delta.value === '') {
+      delete next.prologue;
+    } else {
+      next.prologue = delta.value;
+    }
+    return next;
+  },
+
+  'agenda:epilogueSet'(meeting, delta) {
+    const next = { ...meeting };
+    if (delta.value === undefined || delta.value === '') {
+      delete next.epilogue;
+    } else {
+      next.epilogue = delta.value;
+    }
+    return next;
+  },
+
+  'queue:added'(meeting, delta) {
+    const orderedIds = [...meeting.queue.orderedIds];
+    orderedIds.splice(delta.position, 0, delta.entry.id);
+    return {
+      ...meeting,
+      queue: {
+        ...meeting.queue,
+        entries: { ...meeting.queue.entries, [delta.entry.id]: delta.entry },
+        orderedIds,
+      },
+      users: mergeUsers(meeting.users, delta.users),
+    };
+  },
+
+  'queue:edited'(meeting, delta) {
+    return {
+      ...meeting,
+      queue: {
+        ...meeting.queue,
+        entries: { ...meeting.queue.entries, [delta.id]: delta.entry },
+      },
+    };
+  },
+
+  'queue:removed'(meeting, delta) {
+    // Construct a fresh entries map without the removed id rather than
+    // using destructuring rest (the rest binding triggers an unused-var
+    // lint warning when the dropped key isn't referenced).
+    const remaining: typeof meeting.queue.entries = {};
+    for (const [id, entry] of Object.entries(meeting.queue.entries)) {
+      if (id !== delta.id) remaining[id] = entry;
+    }
+    return {
+      ...meeting,
+      queue: {
+        ...meeting.queue,
+        entries: remaining,
+        orderedIds: meeting.queue.orderedIds.filter((id) => id !== delta.id),
+      },
+    };
+  },
+
+  'queue:supported'(meeting, delta) {
+    const users = mergeUsers(meeting.users, delta.users);
+    const existing = meeting.queue.entries[delta.id];
+    if (!existing) return { ...meeting, users };
+    // Leave the key out rather than storing an empty list, matching how
+    // the server keeps `supporters` set only when non-empty.
+    const entry: QueueEntry = { ...existing };
+    if (delta.supporters.length > 0) {
+      entry.supporters = delta.supporters;
+    } else {
+      delete entry.supporters;
+    }
+    return {
+      ...meeting,
+      queue: { ...meeting.queue, entries: { ...meeting.queue.entries, [delta.id]: entry } },
+      users,
+    };
+  },
+
+  'queue:reordered'(meeting, delta) {
+    // Replace any entries whose type changed with the move, then
+    // re-order according to the canonical orderedIds.
+    let entries = meeting.queue.entries;
+    if (delta.updatedEntries) {
+      entries = { ...entries };
+      for (const [id, entry] of Object.entries(delta.updatedEntries)) {
+        if (entries[id]) entries[id] = entry;
+      }
+    }
+    return {
+      ...meeting,
+      queue: { ...meeting.queue, entries, orderedIds: delta.orderedIds },
+    };
+  },
+
+  'queue:closedChanged'(meeting, delta) {
+    return { ...meeting, queue: { ...meeting.queue, closed: delta.closed } };
+  },
+
+  'speaker:advanced'(meeting, delta) {
+    return {
+      ...meeting,
+      current: delta.current,
+      queue: delta.queue,
+      operational: { ...meeting.operational, lastAdvancementBy: delta.lastAdvancementBy },
+    };
+  },
+
+  'agenda:advanced'(meeting, delta) {
+    const agenda = delta.agendaUpdates
+      ? meeting.agenda.map((e) => {
+          const update = delta.agendaUpdates?.[e.id];
+          return update ? ({ ...e, ...update } as typeof e) : e;
+        })
+      : meeting.agenda;
+    // Pending poll requests are temperature checks on the outgoing
+    // item, so advancing the agenda discards them (the server does the
+    // same in `nextAgendaItem`).
+    return withPollRequests(
+      {
+        ...meeting,
+        agenda,
+        current: delta.current,
+        queue: delta.queue,
+        operational: { ...meeting.operational, lastAdvancementBy: delta.lastAdvancementBy },
+        users: mergeUsers(meeting.users, delta.users),
+      },
+      [],
+    );
+  },
+
+  'poll:started'(meeting, delta) {
+    const next = { ...meeting, poll: delta.poll, users: mergeUsers(meeting.users, delta.users) };
+    // Approving a request consumes it.
+    const requestId = delta.requestId;
+    return requestId === undefined
+      ? next
+      : withPollRequests(
+          next,
+          (meeting.pollRequests ?? []).filter((r) => r.id !== requestId),
+        );
+  },
+
+  'poll:stopped'(meeting, delta) {
+    return { ...meeting, poll: undefined };
+  },
+
+  'poll:reacted'(meeting, delta) {
+    if (!meeting.poll) return meeting;
+    const poll = { ...meeting.poll, reactions: delta.reactions };
+    return { ...meeting, poll, users: mergeUsers(meeting.users, delta.users) };
+  },
+};
+
+/** The names of the events that carry changes to a meeting. */
+export const DELTA_EVENTS = Object.keys(REDUCERS) as readonly DeltaEventName[];
+
+/**
+ * Apply a versioned delta on top of an existing `MeetingState`. It must be
+ * the next one, which `followMeeting` makes sure of: this function does no
+ * version checking itself.
  *
  * Every result also has its `operational.version` advanced to the
  * delta's `version` so the local state's `version` field stays in
  * lockstep with the server's authoritative counter — this is what the
  * reducer/server-equivalence test asserts on every mutation.
  */
-export function applyDelta(meeting: MeetingState, action: MeetingDeltaAction): MeetingState {
-  const next = applyDeltaInner(meeting, action);
-  return next.operational.version === action.delta.version
+export function applyDelta(meeting: MeetingState, { type, delta }: MeetingDeltaAction): MeetingState {
+  // TypeScript can't tell that the delta is the one that this reducer takes.
+  const next = (REDUCERS[type] as (meeting: MeetingState, delta: unknown) => MeetingState)(meeting, delta);
+  return next.operational.version === delta.version
     ? next
-    : { ...next, operational: { ...next.operational, version: action.delta.version } };
-}
-
-function applyDeltaInner(meeting: MeetingState, action: MeetingDeltaAction): MeetingState {
-  switch (action.type) {
-    case 'chairs:updated':
-      return {
-        ...meeting,
-        chairIds: action.delta.chairIds,
-        users: mergeUsers(meeting.users, action.delta.users),
-      };
-    case 'meeting:titleSet':
-      return { ...meeting, title: action.delta.value };
-    case 'agenda:added': {
-      // The server auto-activates a newly-added agenda item when the
-      // meeting is in the past-final state. In that case the delta also
-      // carries fresh `current`/`queue` snapshots, which we apply
-      // atomically so the client never observes a torn state where the
-      // new item exists but isn't yet current.
-      const hasAutoActivation = action.delta.current !== undefined;
-      return {
-        ...meeting,
-        agenda: insertAfter(meeting.agenda, action.delta.entry, action.delta.afterId),
-        current: hasAutoActivation ? action.delta.current! : meeting.current,
-        queue: hasAutoActivation && action.delta.queue ? action.delta.queue : meeting.queue,
-        operational: hasAutoActivation
-          ? { ...meeting.operational, lastAdvancementBy: action.delta.lastAdvancementBy }
-          : meeting.operational,
-        users: mergeUsers(meeting.users, action.delta.users),
-      };
-    }
-    case 'agenda:edited':
-      return {
-        ...meeting,
-        agenda: meeting.agenda.map((e) => (e.id === action.delta.id ? action.delta.entry : e)),
-        users: mergeUsers(meeting.users, action.delta.users),
-      };
-    case 'agenda:deleted':
-      return {
-        ...meeting,
-        agenda: meeting.agenda.filter((e) => e.id !== action.delta.id),
-        current: action.delta.currentCleared ? { ...meeting.current, agendaItemId: undefined } : meeting.current,
-      };
-    case 'agenda:reordered': {
-      const byId = new Map(meeting.agenda.map((e) => [e.id, e] as const));
-      const reordered = action.delta.orderedIds
-        .map((id) => byId.get(id))
-        .filter((e): e is NonNullable<typeof e> => e !== undefined);
-      return { ...meeting, agenda: reordered };
-    }
-    case 'agenda:prologueSet': {
-      // Clearing: drop the key entirely (don't leave a stored empty
-      // string) so the Firestore round-trip stays tidy and the client
-      // empty-vs-unset check is a single `meeting.prologue === undefined`.
-      const next = { ...meeting };
-      if (action.delta.value === undefined || action.delta.value === '') {
-        delete next.prologue;
-      } else {
-        next.prologue = action.delta.value;
-      }
-      return next;
-    }
-    case 'agenda:epilogueSet': {
-      const next = { ...meeting };
-      if (action.delta.value === undefined || action.delta.value === '') {
-        delete next.epilogue;
-      } else {
-        next.epilogue = action.delta.value;
-      }
-      return next;
-    }
-    case 'queue:added': {
-      const orderedIds = [...meeting.queue.orderedIds];
-      orderedIds.splice(action.delta.position, 0, action.delta.entry.id);
-      return {
-        ...meeting,
-        queue: {
-          ...meeting.queue,
-          entries: { ...meeting.queue.entries, [action.delta.entry.id]: action.delta.entry },
-          orderedIds,
-        },
-        users: mergeUsers(meeting.users, action.delta.users),
-      };
-    }
-    case 'queue:edited':
-      return {
-        ...meeting,
-        queue: {
-          ...meeting.queue,
-          entries: { ...meeting.queue.entries, [action.delta.id]: action.delta.entry },
-        },
-      };
-    case 'queue:removed': {
-      // Construct a fresh entries map without the removed id rather than
-      // using destructuring rest (the rest binding triggers an unused-var
-      // lint warning when the dropped key isn't referenced).
-      const remaining: typeof meeting.queue.entries = {};
-      for (const [id, entry] of Object.entries(meeting.queue.entries)) {
-        if (id !== action.delta.id) remaining[id] = entry;
-      }
-      return {
-        ...meeting,
-        queue: {
-          ...meeting.queue,
-          entries: remaining,
-          orderedIds: meeting.queue.orderedIds.filter((id) => id !== action.delta.id),
-        },
-      };
-    }
-    case 'queue:supported': {
-      const users = mergeUsers(meeting.users, action.delta.users);
-      const existing = meeting.queue.entries[action.delta.id];
-      if (!existing) return { ...meeting, users };
-      // Leave the key out rather than storing an empty list, matching how
-      // the server keeps `supporters` set only when non-empty.
-      const entry: QueueEntry = { ...existing };
-      if (action.delta.supporters.length > 0) {
-        entry.supporters = action.delta.supporters;
-      } else {
-        delete entry.supporters;
-      }
-      return {
-        ...meeting,
-        queue: { ...meeting.queue, entries: { ...meeting.queue.entries, [action.delta.id]: entry } },
-        users,
-      };
-    }
-    case 'queue:reordered': {
-      // Replace any entries whose type changed with the move, then
-      // re-order according to the canonical orderedIds.
-      let entries = meeting.queue.entries;
-      if (action.delta.updatedEntries) {
-        entries = { ...entries };
-        for (const [id, entry] of Object.entries(action.delta.updatedEntries)) {
-          if (entries[id]) entries[id] = entry;
-        }
-      }
-      return {
-        ...meeting,
-        queue: { ...meeting.queue, entries, orderedIds: action.delta.orderedIds },
-      };
-    }
-    case 'queue:closedChanged':
-      return { ...meeting, queue: { ...meeting.queue, closed: action.delta.closed } };
-    case 'speaker:advanced':
-      return {
-        ...meeting,
-        current: action.delta.current,
-        queue: action.delta.queue,
-        operational: { ...meeting.operational, lastAdvancementBy: action.delta.lastAdvancementBy },
-      };
-    case 'agenda:advanced': {
-      const agenda = action.delta.agendaUpdates
-        ? meeting.agenda.map((e) => {
-            const update = action.delta.agendaUpdates?.[e.id];
-            return update ? ({ ...e, ...update } as typeof e) : e;
-          })
-        : meeting.agenda;
-      // Pending poll requests are temperature checks on the outgoing
-      // item, so advancing the agenda discards them (the server does the
-      // same in `nextAgendaItem`).
-      return withPollRequests(
-        {
-          ...meeting,
-          agenda,
-          current: action.delta.current,
-          queue: action.delta.queue,
-          operational: { ...meeting.operational, lastAdvancementBy: action.delta.lastAdvancementBy },
-          users: mergeUsers(meeting.users, action.delta.users),
-        },
-        [],
-      );
-    }
-    case 'poll:started': {
-      const next = { ...meeting, poll: action.delta.poll, users: mergeUsers(meeting.users, action.delta.users) };
-      // Approving a request consumes it.
-      const requestId = action.delta.requestId;
-      return requestId === undefined
-        ? next
-        : withPollRequests(
-            next,
-            (meeting.pollRequests ?? []).filter((r) => r.id !== requestId),
-          );
-    }
-    case 'poll:stopped':
-      return { ...meeting, poll: undefined };
-    case 'poll:reacted': {
-      if (!meeting.poll) return meeting;
-      const poll = { ...meeting.poll, reactions: action.delta.reactions };
-      return { ...meeting, poll, users: mergeUsers(meeting.users, action.delta.users) };
-    }
-  }
+    : { ...next, operational: { ...next.operational, version: delta.version } };
 }
 
 /**

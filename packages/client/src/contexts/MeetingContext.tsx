@@ -39,12 +39,8 @@ export interface MeetingContextState {
   error: string | null;
 
   /**
-   * Highest `operational.version` we've successfully applied. Set from
-   * the bootstrap `state` event and incremented as delta events arrive.
-   * `null` before any state has loaded. Used by the socket listener to
-   * detect a missed delta — if an arriving delta's version isn't exactly
-   * `lastSeenVersion + 1`, the listener requests a `state:resync` and
-   * drops the delta.
+   * The version of `meeting`: that of the last update applied to it (see
+   * `followMeeting`). `null` before any state has loaded.
    */
   lastSeenVersion: number | null;
 
@@ -84,10 +80,7 @@ export type MeetingAction =
   // only — see `PollRequestedEvent`). They don't touch `lastSeenVersion`.
   | { type: 'pollRequested'; event: PollRequestedEvent }
   | { type: 'pollRequestRemoved'; event: PollRequestRemovedEvent }
-  // Versioned delta actions — one per `ServerToClientEvents` delta event.
-  // Defined in `@tcq/shared` so the same union backs both the React
-  // reducer and the integration-test surrogate that verifies client and
-  // server stay byte-identical after every mutation.
+  // Changes to the meeting, each named after the event that carries it.
   | MeetingDeltaAction;
 
 export function meetingReducer(state: MeetingContextState, action: MeetingAction): MeetingContextState {
@@ -142,29 +135,9 @@ export function meetingReducer(state: MeetingContextState, action: MeetingAction
       return state.meeting ? { ...state, meeting: applyPollRequested(state.meeting, action.event) } : state;
     case 'pollRequestRemoved':
       return state.meeting ? { ...state, meeting: applyPollRequestRemoved(state.meeting, action.event) } : state;
-    // Versioned delta cases — apply via `applyDelta` and bump
-    // `lastSeenVersion` to the delta's version.
-    case 'chairs:updated':
-    case 'meeting:titleSet':
-    case 'agenda:added':
-    case 'agenda:edited':
-    case 'agenda:deleted':
-    case 'agenda:reordered':
-    case 'agenda:prologueSet':
-    case 'agenda:epilogueSet':
-    case 'queue:added':
-    case 'queue:edited':
-    case 'queue:removed':
-    case 'queue:supported':
-    case 'queue:reordered':
-    case 'queue:closedChanged':
-    case 'speaker:advanced':
-    case 'agenda:advanced':
-    case 'poll:started':
-    case 'poll:stopped':
-    case 'poll:reacted':
+    // Every other action is a change to the meeting, named after its event.
+    default:
       if (!state.meeting) return state;
-
       return {
         ...state,
         meeting: applyDelta(state.meeting, action),

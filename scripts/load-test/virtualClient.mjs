@@ -9,32 +9,7 @@
 
 import { io } from 'socket.io-client';
 import msgpackParser from 'socket.io-msgpack-parser';
-import { applyDelta } from '@tcq/shared';
-
-// Every typed delta the server can emit. Listed explicitly (rather than
-// generated) so a new event added server-side surfaces here as a missing
-// case rather than silently going unmeasured.
-export const DELTA_EVENTS = [
-  'chairs:updated',
-  'meeting:titleSet',
-  'agenda:added',
-  'agenda:edited',
-  'agenda:deleted',
-  'agenda:reordered',
-  'agenda:prologueSet',
-  'agenda:epilogueSet',
-  'queue:added',
-  'queue:edited',
-  'queue:removed',
-  'queue:supported',
-  'queue:reordered',
-  'queue:closedChanged',
-  'speaker:advanced',
-  'agenda:advanced',
-  'poll:started',
-  'poll:stopped',
-  'poll:reacted',
-];
+import { applyDelta, DELTA_EVENTS } from '@tcq/shared';
 
 // Probe topic format: `probe-<counter>-<emitMs>`. Plain ASCII so the
 // inline-markdown validator on the server accepts it as-is.

@@ -3,7 +3,9 @@ import type { ZodType } from 'zod';
 import type {
   Ack,
   ClientToServerEvents,
+  DeltaEventName,
   LogEntry,
+  MeetingDeltas,
   PollRequest,
   ServerToClientEvents,
   User,
@@ -321,30 +323,6 @@ export function broadcastPremiumChange(
   }
 }
 
-/** The set of `ServerToClientEvents` that participate in version sequencing. */
-type DeltaEventName =
-  | 'chairs:updated'
-  | 'meeting:titleSet'
-  | 'agenda:added'
-  | 'agenda:edited'
-  | 'agenda:deleted'
-  | 'agenda:reordered'
-  | 'agenda:prologueSet'
-  | 'agenda:epilogueSet'
-  | 'queue:added'
-  | 'queue:edited'
-  | 'queue:removed'
-  | 'queue:supported'
-  | 'queue:reordered'
-  | 'queue:closedChanged'
-  | 'speaker:advanced'
-  | 'agenda:advanced'
-  | 'poll:started'
-  | 'poll:stopped'
-  | 'poll:reacted';
-
-type DeltaEventPayload<E extends DeltaEventName> = Parameters<ServerToClientEvents[E]>[0];
-
 /**
  * Emit a versioned state-mutation delta to every socket in a meeting's
  * room. Handles the per-meeting version bump and short-circuits if the
@@ -360,14 +338,14 @@ function emitDelta<E extends DeltaEventName>(
   meetingManager: MeetingManager,
   meetingId: string,
   event: E,
-  payload: Omit<DeltaEventPayload<E>, 'version'>,
+  payload: Omit<MeetingDeltas[E], 'version'>,
 ): void {
   const version = meetingManager.bumpVersion(meetingId);
   if (version === null) return;
   meetingManager.recordActivity(meetingId);
   // Socket.IO's typed `emit` resolves to a per-event signature derived
-  // from `ServerToClientEvents[E]`, and TypeScript can't reconcile the
-  // 15-arm discriminated union here. The public `payload` type above
+  // from `ServerToClientEvents[E]`, and TypeScript can't reconcile that
+  // with a generic `E`. The public `payload` type above
   // still gives the call site full type safety; we route through `any`
   // only at the emit boundary.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

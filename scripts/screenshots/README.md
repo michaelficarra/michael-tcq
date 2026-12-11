@@ -156,4 +156,4 @@ Like [`scripts/seed-meeting.mjs`](../seed-meeting.mjs), these scripts depend dir
 - Socket.IO event names or payload shapes in [`packages/shared/src/messages.ts`](../../packages/shared/src/messages.ts), or
 - the typed delta stream / `applyDelta` reducer in the shared package,
 
-update `scripts/screenshots/seed.mjs` (especially its `DELTA_EVENTS` and `UNVERSIONED_EVENTS` lists and the emit shapes inside `populate`) alongside the code change. The same advice that's already in `CLAUDE.md`'s "Important Files" entry for `seed-meeting.mjs` applies here verbatim.
+update `scripts/screenshots/seed.mjs` (especially its `UNVERSIONED_EVENTS` and the emit shapes inside `populate`) alongside the code change. The same advice that's already in `CLAUDE.md`'s "Important Files" entry for `seed-meeting.mjs` applies here verbatim.

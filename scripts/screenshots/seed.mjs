@@ -6,40 +6,13 @@
 // drive state mutations over WebSockets while keeping a local
 // `MeetingState` in sync via `@tcq/shared`'s `applyDelta`.
 //
-// Keep the `DELTA_EVENTS` list and the emit shapes in sync with
+// Keep `UNVERSIONED_EVENTS` and the emit shapes in sync with
 // `packages/shared/src/messages.ts` — see CLAUDE.md's "Important Files"
 // section for the rationale.
 
 import { io } from 'socket.io-client';
 import msgpackParser from 'socket.io-msgpack-parser';
-import { applyDelta, applyPollRequested, applyPollRequestRemoved } from '@tcq/shared';
-
-// Every typed delta this module's chair socket subscribes to. The chair
-// socket auto-applies each arriving delta to its local `MeetingState`,
-// regardless of whether the change originated from the chair's own
-// emit or a throwaway socket somewhere else — this matches what the
-// browser does and keeps the screenshot scripts simple.
-const DELTA_EVENTS = [
-  'chairs:updated',
-  'meeting:titleSet',
-  'agenda:added',
-  'agenda:edited',
-  'agenda:deleted',
-  'agenda:reordered',
-  'agenda:advanced',
-  'agenda:prologueSet',
-  'agenda:epilogueSet',
-  'queue:added',
-  'queue:edited',
-  'queue:removed',
-  'queue:supported',
-  'queue:reordered',
-  'queue:closedChanged',
-  'speaker:advanced',
-  'poll:started',
-  'poll:stopped',
-  'poll:reacted',
-];
+import { applyDelta, applyPollRequested, applyPollRequestRemoved, DELTA_EVENTS } from '@tcq/shared';
 
 // The unversioned events the chair socket also follows, each with the
 // reducer that applies it. Pending poll requests reach only chairs and the
@@ -103,7 +76,8 @@ export async function assertServerRunning(serverUrl) {
 
 /**
  * Open a Socket.IO connection as the given user, await the initial
- * `state` snapshot, and subscribe to every delta in `DELTA_EVENTS`.
+ * `state` snapshot, and subscribe to every event in
+ * `DELTA_EVENTS`.
  *
  * The returned object exposes:
  *  - `socket`           — the raw Socket.IO client

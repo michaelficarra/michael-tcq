@@ -899,8 +899,43 @@ export interface LogAppended {
   entries: LogEntry[];
 }
 
+/**
+ * Every change to a meeting that its clients are sent, by the name of its
+ * event. Each carries a per-meeting monotonic `version` (see
+ * `OperationalState.version`), which shows a client when it has missed one
+ * (see `followMeeting`).
+ *
+ * To add a change, name it here and say how it's applied in `applyDelta`, and
+ * everything that sends, receives, or tests changes follows.
+ */
+export interface MeetingDeltas {
+  'chairs:updated': ChairsUpdatedDelta;
+  'meeting:titleSet': MeetingTitleSetDelta;
+  'agenda:added': AgendaAddedDelta;
+  'agenda:edited': AgendaEditedDelta;
+  'agenda:deleted': AgendaDeletedDelta;
+  'agenda:reordered': AgendaReorderedDelta;
+  'agenda:prologueSet': AgendaPrologueSetDelta;
+  'agenda:epilogueSet': AgendaEpilogueSetDelta;
+  'queue:added': QueueAddedDelta;
+  'queue:edited': QueueEditedDelta;
+  'queue:removed': QueueRemovedDelta;
+  'queue:supported': QueueSupportedDelta;
+  'queue:reordered': QueueReorderedDelta;
+  'queue:closedChanged': QueueClosedChangedDelta;
+  'speaker:advanced': SpeakerAdvancedDelta;
+  'agenda:advanced': AgendaAdvancedDelta;
+  'poll:started': PollStartedDelta;
+  'poll:stopped': PollStoppedDelta;
+  'poll:reacted': PollReactedDelta;
+}
+
+export type DeltaEventName = keyof MeetingDeltas;
+
+type DeltaEvents = { [E in DeltaEventName]: (delta: MeetingDeltas[E]) => void };
+
 /** Events the server sends to connected clients. */
-export interface ServerToClientEvents {
+export interface ServerToClientEvents extends DeltaEvents {
   /**
    * Full meeting state — sent on initial join, on automatic reconnect,
    * and in response to a client-initiated `state:resync` request. The
@@ -937,30 +972,6 @@ export interface ServerToClientEvents {
    */
   'log:appended': (appended: LogAppended) => void;
 
-  // ---- Versioned state-mutation deltas ----
-  // Each carries a per-meeting monotonic `version` (see
-  // `OperationalState.version`). Clients drop deltas whose version is
-  // not exactly `lastSeen + 1` and request `state:resync` on a gap.
-
-  'chairs:updated': (delta: ChairsUpdatedDelta) => void;
-  'meeting:titleSet': (delta: MeetingTitleSetDelta) => void;
-  'agenda:added': (delta: AgendaAddedDelta) => void;
-  'agenda:edited': (delta: AgendaEditedDelta) => void;
-  'agenda:deleted': (delta: AgendaDeletedDelta) => void;
-  'agenda:reordered': (delta: AgendaReorderedDelta) => void;
-  'agenda:prologueSet': (delta: AgendaPrologueSetDelta) => void;
-  'agenda:epilogueSet': (delta: AgendaEpilogueSetDelta) => void;
-  'queue:added': (delta: QueueAddedDelta) => void;
-  'queue:edited': (delta: QueueEditedDelta) => void;
-  'queue:removed': (delta: QueueRemovedDelta) => void;
-  'queue:supported': (delta: QueueSupportedDelta) => void;
-  'queue:reordered': (delta: QueueReorderedDelta) => void;
-  'queue:closedChanged': (delta: QueueClosedChangedDelta) => void;
-  'speaker:advanced': (delta: SpeakerAdvancedDelta) => void;
-  'agenda:advanced': (delta: AgendaAdvancedDelta) => void;
-  'poll:started': (delta: PollStartedDelta) => void;
-  'poll:stopped': (delta: PollStoppedDelta) => void;
-  'poll:reacted': (delta: PollReactedDelta) => void;
   // ---- Unversioned, audience-scoped (chairs + requester only) ----
   'poll:requested': (event: PollRequestedEvent) => void;
   'poll:requestRemoved': (event: PollRequestRemovedEvent) => void;

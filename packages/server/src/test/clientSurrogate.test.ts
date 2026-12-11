@@ -102,9 +102,9 @@ describe('clientSurrogate fault injection', () => {
 
       // Waiting for the next event lets the delayed delta finally land.
       // It also produces a gap (lastSeen stays at 5 because gap-detection
-      // doesn't advance it), so we end with two gap events total.
+      // doesn't advance it), but the first request is still unanswered.
       await surrogate.waitForNextEvent();
-      expect(surrogate.resyncRequestCount).toBe(2);
+      expect(surrogate.resyncRequestCount).toBe(1);
       expect(countEvents(surrogate, (e) => e.endsWith('[gap]'))).toBe(2);
 
       surrogate.detach();
@@ -129,7 +129,7 @@ describe('clientSurrogate fault injection', () => {
       // agenda:added (v7).
       expect(gapEvents.map((e) => e.event)).toEqual(['queue:added[gap]', 'agenda:added[gap]']);
       expect(gapEvents.map((e) => e.version)).toEqual([8, 7]);
-      expect(emitted.filter((e) => e.event === 'state:resync')).toHaveLength(2);
+      expect(emitted.filter((e) => e.event === 'state:resync')).toHaveLength(1);
 
       surrogate.detach();
     });
@@ -183,7 +183,7 @@ describe('clientSurrogate fault injection', () => {
       const gapEvents = surrogate.events.filter((e) => e.event.endsWith('[gap]'));
       // Arrival order is preserved on flush: agenda first, then queue.
       expect(gapEvents.map((e) => e.event)).toEqual(['agenda:added[gap]', 'queue:added[gap]']);
-      expect(emitted.filter((e) => e.event === 'state:resync')).toHaveLength(2);
+      expect(emitted.filter((e) => e.event === 'state:resync')).toHaveLength(1);
 
       surrogate.detach();
     });

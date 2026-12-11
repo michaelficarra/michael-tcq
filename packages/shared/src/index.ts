@@ -68,6 +68,8 @@ export type {
   PremiumUsersResponse,
   MyMeetingSummary,
   MeetingPreview,
+  DeltaEventName,
+  MeetingDeltas,
   ChairsUpdatedDelta,
   MeetingTitleSetDelta,
   AgendaAddedDelta,
@@ -213,8 +215,10 @@ export {
 } from './migrate.js';
 export type { LegacyUser } from './migrate.js';
 export { splitEomMarker, isEomMarker, withEomMarker } from './eom.js';
-export { applyDelta, applyPollRequested, applyPollRequestRemoved } from './applyDelta.js';
+export { applyDelta, applyPollRequested, applyPollRequestRemoved, DELTA_EVENTS } from './applyDelta.js';
 export type { MeetingDeltaAction } from './applyDelta.js';
+export { followMeeting } from './followMeeting.js';
+export type { MeetingFollower, MeetingUpdate } from './followMeeting.js';
 export { DEV_USERS } from './devUsers.js';
 export type { DevUser } from './devUsers.js';
 export {

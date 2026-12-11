@@ -1,10 +1,8 @@
 /**
- * Test-only client surrogate that mirrors `useSocketConnection`'s wire
- * handling exactly: it listens for `state` and the 15 typed delta
- * events, applies them via the shared `applyDelta` (the same function
- * the real client reducer calls), and tracks `lastSeenVersion` for gap
- * detection. Tests assert against `surrogate.state` to verify the
- * client converges to the same `MeetingState` the server holds.
+ * Test-only client surrogate: it follows a meeting with the same code as the
+ * app (`followMeeting`, `applyDelta`), but outside a browser. Tests assert
+ * against `surrogate.state` to verify the client converges to the same
+ * `MeetingState` the server holds.
  *
  * Fault-injection knobs on top of the production behaviour:
  *
@@ -42,43 +40,16 @@ import {
   applyDelta,
   applyPollRequested,
   applyPollRequestRemoved,
+  DELTA_EVENTS,
+  followMeeting,
   type ClientToServerEvents,
-  type MeetingDeltaAction,
+  type DeltaEventName,
   type MeetingState,
   type ServerToClientEvents,
 } from '@tcq/shared';
 
 /** Socket.IO client typed against TCQ's events. */
 type TypedClientSocket = ClientSocket<ServerToClientEvents, ClientToServerEvents>;
-
-/**
- * Names of the events the surrogate handles as state-mutation deltas
- * (everything that participates in version sequencing). Mirrors
- * `DELTA_EVENT_TYPES` in `useSocketConnection.ts`.
- */
-const DELTA_EVENT_TYPES = [
-  'chairs:updated',
-  'meeting:titleSet',
-  'agenda:added',
-  'agenda:edited',
-  'agenda:deleted',
-  'agenda:reordered',
-  'agenda:prologueSet',
-  'agenda:epilogueSet',
-  'queue:added',
-  'queue:edited',
-  'queue:removed',
-  'queue:supported',
-  'queue:reordered',
-  'queue:closedChanged',
-  'speaker:advanced',
-  'agenda:advanced',
-  'poll:started',
-  'poll:stopped',
-  'poll:reacted',
-] as const satisfies readonly MeetingDeltaAction['type'][];
-
-type DeltaEventName = (typeof DELTA_EVENT_TYPES)[number];
 
 /** Configuration for fault injection. */
 export interface SurrogateOptions {
@@ -101,8 +72,8 @@ export interface ClientSurrogate {
   readonly lastSeenVersion: number | null;
 
   /**
-   * Total number of `state:resync` requests this surrogate has
-   * issued — incremented every time it detects a forward version gap.
+   * Total number of `state:resync` requests this surrogate has issued: one
+   * for each gap, unless it is already waiting for the answer to another.
    */
   readonly resyncRequestCount: number;
 
@@ -159,20 +130,22 @@ export interface ClientSurrogate {
 /** A delta envelope as it arrives off the wire. */
 type DeltaEnvelope = { version: number };
 
+function isDeltaEvent(event: string): event is DeltaEventName {
+  return (DELTA_EVENTS as readonly string[]).includes(event);
+}
+
 /** A delta held in a fault-injection buffer. */
 type BufferedDelta = { eventType: DeltaEventName; delta: DeltaEnvelope };
 
 /**
- * Wrap a connected Socket.IO client with the version-tracking and
- * delta-application logic the real React client runs in
- * `useSocketConnection` + `MeetingContext`. The socket should already
+ * Have a connected Socket.IO client follow its meeting, as the app does, with
+ * the faults that a test asks for injected between the two. The socket should already
  * have completed the `join` handshake (so a `state` event is incoming
  * or about to arrive) — the surrogate seeds itself off the first
  * `state` event it sees.
  */
 export function createClientSurrogate(socket: TypedClientSocket, options: SurrogateOptions = {}): ClientSurrogate {
   let state: MeetingState | null = null;
-  let lastSeenVersion: number | null = null;
   let resyncRequestCount = 0;
   const events: { event: string; version: number | null }[] = [];
   const waiters: (() => void)[] = [];
@@ -200,12 +173,21 @@ export function createClientSurrogate(socket: TypedClientSocket, options: Surrog
   // leak timers past their lifetime.
   const pendingTimers = new Set<ReturnType<typeof setTimeout>>();
 
+  // Everything this has the socket listen for, to undo in `detach`.
+  const listeners: [event: never, listener: never][] = [];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each event carries something else
+  function listen(event: string, listener: (payload: any) => void) {
+    listeners.push([event as never, listener as never]);
+    socket.on(event as never, listener as never);
+  }
+
   function notifyWaiters() {
     while (waiters.length > 0) waiters.shift()!();
-    if (lastSeenVersion !== null) {
+    const { version } = follower;
+    if (version !== null) {
       const remaining: typeof versionWaiters = [];
       for (const w of versionWaiters) {
-        if (lastSeenVersion >= w.version) w.resolve();
+        if (version >= w.version) w.resolve();
         else remaining.push(w);
       }
       versionWaiters.length = 0;
@@ -213,17 +195,36 @@ export function createClientSurrogate(socket: TypedClientSocket, options: Surrog
     }
   }
 
-  // --- state listener ---
-  function handleState(meeting: MeetingState) {
-    state = meeting;
-    lastSeenVersion = meeting.operational.version;
-    events.push({ event: 'state', version: lastSeenVersion });
-    notifyWaiters();
-  }
-  socket.on('state', handleState);
+  // What the follower listens to in place of the socket. Each change passes
+  // through `deliver`, which may lose it, hold it up, or change its turn.
+  const deltaListeners = new Map<DeltaEventName, (delta: DeltaEnvelope) => void>();
+  const follower = followMeeting(
+    {
+      on(event, listener) {
+        if (isDeltaEvent(event)) {
+          deltaListeners.set(event, listener);
+          listen(event, (delta: DeltaEnvelope) => deliver(event, delta));
+        } else {
+          listen(event, listener);
+        }
+      },
+      // `detach` removes everything.
+      off() {},
+      emit(event) {
+        resyncRequestCount++;
+        socket.emit(event);
+      },
+    },
+    (update) => {
+      if (update.type === 'state') state = update.meeting;
+      else if (state) state = applyDelta(state, update);
+      events.push({ event: update.type, version: state?.operational.version ?? null });
+      notifyWaiters();
+    },
+  );
 
-  // Unversioned, audience-scoped poll-request events (mirrors the real
-  // client). They don't advance the version cursor.
+  // Unversioned, audience-scoped poll-request events, which the app also
+  // applies as they come.
   function handlePollRequested(event: Parameters<ServerToClientEvents['poll:requested']>[0]) {
     if (state) state = applyPollRequested(state, event);
     events.push({ event: 'poll:requested', version: null });
@@ -234,37 +235,16 @@ export function createClientSurrogate(socket: TypedClientSocket, options: Surrog
     events.push({ event: 'poll:requestRemoved', version: null });
     notifyWaiters();
   }
-  socket.on('poll:requested', handlePollRequested);
-  socket.on('poll:requestRemoved', handlePollRequestRemoved);
+  listen('poll:requested', handlePollRequested);
+  listen('poll:requestRemoved', handlePollRequestRemoved);
 
-  /**
-   * The "real" per-delta logic — applied once a delta has cleared all
-   * fault-injection gates. Mirrors what `useSocketConnection` does on
-   * the real client.
-   */
+  /** Give the follower a delta that has cleared all fault-injection gates, noting any gap before it. */
   function processDelta(eventType: DeltaEventName, delta: DeltaEnvelope) {
-    const lastSeen = lastSeenVersion;
-    if (lastSeen === null) return;
-    const expected = lastSeen + 1;
-    if (delta.version === expected) {
-      lastSeenVersion = delta.version;
-      if (state) {
-        state = applyDelta(state, { type: eventType, delta } as MeetingDeltaAction);
-      }
-      events.push({ event: eventType, version: delta.version });
-      notifyWaiters();
-      return;
-    }
-    if (delta.version > expected) {
-      resyncRequestCount += 1;
+    if (follower.version !== null && delta.version > follower.version + 1) {
       events.push({ event: `${eventType}[gap]`, version: delta.version });
-      socket.emit('state:resync');
       notifyWaiters();
-      return;
     }
-    // Late/duplicate deltas (delta.version <= lastSeen) are dropped
-    // silently, matching the real client; deliberately skipped from
-    // `events` to avoid noise.
+    deltaListeners.get(eventType)!(delta);
   }
 
   /**
@@ -316,21 +296,12 @@ export function createClientSurrogate(socket: TypedClientSocket, options: Surrog
     processDelta(eventType, delta);
   }
 
-  // --- delta listeners ---
-  type DeltaListener = (delta: DeltaEnvelope) => void;
-  const deltaListeners: { event: DeltaEventName; listener: DeltaListener }[] = [];
-  for (const eventType of DELTA_EVENT_TYPES) {
-    const listener: DeltaListener = (delta) => deliver(eventType, delta);
-    socket.on(eventType, listener);
-    deltaListeners.push({ event: eventType, listener });
-  }
-
   return {
     get state() {
       return state;
     },
     get lastSeenVersion() {
-      return lastSeenVersion;
+      return follower.version;
     },
     get resyncRequestCount() {
       return resyncRequestCount;
@@ -350,7 +321,7 @@ export function createClientSurrogate(socket: TypedClientSocket, options: Surrog
     },
     waitForVersion(version) {
       return new Promise<void>((resolve) => {
-        if (lastSeenVersion !== null && lastSeenVersion >= version) {
+        if (follower.version !== null && follower.version >= version) {
           resolve();
           return;
         }
@@ -394,12 +365,8 @@ export function createClientSurrogate(socket: TypedClientSocket, options: Surrog
       pendingTimers.add(timer);
     },
     detach() {
-      socket.off('state', handleState);
-      socket.off('poll:requested', handlePollRequested);
-      socket.off('poll:requestRemoved', handlePollRequestRemoved);
-      for (const { event, listener } of deltaListeners) {
-        socket.off(event, listener);
-      }
+      follower.stop();
+      for (const [event, listener] of listeners) socket.off(event, listener);
       for (const t of pendingTimers) clearTimeout(t);
       pendingTimers.clear();
     },
