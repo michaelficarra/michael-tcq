@@ -299,14 +299,15 @@ test.describe('Phone layout', () => {
       await entryButtons(page).getByRole('button', { name: 'Point of Order' }).click();
       const input = page.getByLabel('Topic description');
       await expect(input).toBeFocused();
-      const strip = page.locator('[data-now-strip]');
+      // Measured in 1 go, as the strip may go at any moment, once the entry has
+      // scrolled into view.
       await expect
-        .poll(async () => {
-          const field = await box(input);
-          if ((await strip.count()) === 0) return true;
-          const stripBox = await box(strip);
-          return field.y >= stripBox.y + stripBox.height;
-        })
+        .poll(() =>
+          input.evaluate((field) => {
+            const strip = document.querySelector('[data-now-strip]');
+            return !strip || field.getBoundingClientRect().top >= strip.getBoundingClientRect().bottom;
+          }),
+        )
         .toBe(true);
     });
 
