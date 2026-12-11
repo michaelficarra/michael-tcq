@@ -2,7 +2,6 @@ import { test, expect, type Locator } from './fixtures.js';
 import {
   createMeeting,
   goToAgendaTab,
-  goToQueueTab,
   goToLogTab,
   addAgendaItem,
   startMeeting,
