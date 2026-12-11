@@ -13,6 +13,7 @@
 import { createContext, useContext, useEffect, useRef, useState, useCallback, type ReactNode } from 'react';
 import type { User } from '@tcq/shared';
 import { userKey } from '@tcq/shared';
+import { retryDelay } from '../lib/retryDelay.js';
 
 // Channel name and storage key used to keep the logged-in identity in sync
 // across tabs of the same browser. See the BroadcastChannel effect below.
@@ -26,7 +27,7 @@ interface AuthState {
   /** The authenticated user, or null if not logged in. */
   user: User | null;
 
-  /** True while the initial /api/me request is in flight. */
+  /** True until the server first answers who is signed in. */
   loading: boolean;
 
   /** True when the server is using mock auth (no auth provider configured). */
@@ -53,6 +54,26 @@ export function useAuth(): AuthState {
   return useContext(AuthContext);
 }
 
+/** Who is signed in, as the server tells it. */
+interface Me {
+  user: User;
+  mockAuth: boolean;
+  isAdmin: boolean;
+}
+
+/** Ask the server who is signed in: null for nobody, or 'unknown' if it fails to answer. */
+async function requestMe(): Promise<Me | null | 'unknown'> {
+  try {
+    const res = await fetch('/api/me');
+    if (res.status === 401) return null;
+    if (!res.ok) return 'unknown';
+    const { mockAuth, isAdmin, ...user } = await res.json();
+    return { user, mockAuth: !!mockAuth, isAdmin: !!isAdmin };
+  } catch {
+    return 'unknown';
+  }
+}
+
 /** Provider that fetches the current user on mount. */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -65,45 +86,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // to construct it exactly once per provider lifetime.
   const channelRef = useRef<BroadcastChannel | null>(null);
 
-  // Fetch the current user from the server
+  // Counts the fetches started, so that each can tell whether it is still the
+  // latest, as only the latest may say who is signed in.
+  const fetchCountRef = useRef(0);
+
+  // Fetch the current user from the server, trying again until it answers.
+  // Until then, whoever was signed in still is: only the server can say that
+  // nobody is, and it being restarted or out of reach doesn't.
   const fetchMe = useCallback(async () => {
-    let nextId = '';
+    const count = ++fetchCountRef.current;
+    const superseded = () => fetchCountRef.current !== count;
+
+    let me = await requestMe();
+    for (let failures = 1; me === 'unknown'; failures++) {
+      await new Promise((resolve) => setTimeout(resolve, retryDelay(failures)));
+      if (superseded()) return;
+      me = await requestMe();
+    }
+    if (superseded()) return;
+
+    setUser(me?.user ?? null);
+    setAdminFlag(me?.isAdmin ?? false);
+    if (me) setMockAuth(me.mockAuth);
+    setLoading(false);
+
+    // Compare the freshly observed identity against the marker persisted
+    // by whichever tab last saw an auth change. If the marker is missing,
+    // this is the first read in this browser — seed it without broadcasting,
+    // since either no peer tabs exist or they're about to write the same
+    // value themselves on their own initial fetchMe.
+    const nextId = me ? userKey(me.user) : '';
     try {
-      const res = await fetch('/api/me');
-      if (!res.ok) {
-        setUser(null);
-        return;
+      const marker = localStorage.getItem(AUTH_ID_STORAGE_KEY);
+      if (marker === null) {
+        localStorage.setItem(AUTH_ID_STORAGE_KEY, nextId);
+      } else if (marker !== nextId) {
+        localStorage.setItem(AUTH_ID_STORAGE_KEY, nextId);
+        channelRef.current?.postMessage({ type: 'auth-changed' });
       }
-      const data = await res.json();
-      setMockAuth(!!data.mockAuth);
-      setAdminFlag(!!data.isAdmin);
-      // Remove the extra flags before storing as User
-      delete data.mockAuth;
-      delete data.isAdmin;
-      const fetched = data as User;
-      nextId = userKey(fetched);
-      setUser(fetched);
     } catch {
-      setUser(null);
-    } finally {
-      setLoading(false);
-      // Compare the freshly observed identity against the marker persisted
-      // by whichever tab last saw an auth change. If the marker is missing,
-      // this is the first read in this browser — seed it without broadcasting,
-      // since either no peer tabs exist or they're about to write the same
-      // value themselves on their own initial fetchMe.
-      try {
-        const marker = localStorage.getItem(AUTH_ID_STORAGE_KEY);
-        if (marker === null) {
-          localStorage.setItem(AUTH_ID_STORAGE_KEY, nextId);
-        } else if (marker !== nextId) {
-          localStorage.setItem(AUTH_ID_STORAGE_KEY, nextId);
-          channelRef.current?.postMessage({ type: 'auth-changed' });
-        }
-      } catch {
-        // localStorage may be unavailable (e.g. strict privacy modes); the
-        // app still works, just without cross-tab sync.
-      }
+      // localStorage may be unavailable (e.g. strict privacy modes); the
+      // app still works, just without cross-tab sync.
     }
   }, []);
 
@@ -112,6 +135,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // not synchronous within the effect body.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchMe();
+    // Counting on stops any fetch that is still trying.
+    const fetchCount = fetchCountRef;
+    return () => void fetchCount.current++;
   }, [fetchMe]);
 
   // Subscribe to the auth-sync BroadcastChannel so login/logout/dev-switch

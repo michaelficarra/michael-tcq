@@ -75,7 +75,7 @@ const BOB = {
 
 function mockMeOnce(user: typeof ALICE | null, opts: { mockAuth?: boolean; isAdmin?: boolean } = {}) {
   if (user === null) {
-    mockFetch.mockResolvedValueOnce({ ok: false });
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 401 });
   } else {
     mockFetch.mockResolvedValueOnce({
       ok: true,
@@ -89,6 +89,58 @@ function CurrentUser() {
   if (loading) return <span>loading</span>;
   return <span>{user ? user.handle : 'anon'}</span>;
 }
+
+describe('AuthContext when the server fails to answer', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  /** Let `ms` pass, and everything that it sets off finish. */
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  const renderCurrentUser = () =>
+    render(
+      <AuthProvider>
+        <CurrentUser />
+      </AuthProvider>,
+    );
+
+  it.each([
+    ['an error', () => mockFetch.mockResolvedValueOnce({ ok: false, status: 503 })],
+    ['no answer', () => mockFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))],
+  ])('keeps loading after %s, rather than asking to sign in, and tries again', async (_, fail) => {
+    fail();
+    fail();
+    mockMeOnce(ALICE);
+    renderCurrentUser();
+    await wait(0);
+    expect(screen.getByText('loading')).toBeInTheDocument();
+
+    await wait(10_000);
+    expect(screen.getByText('alice')).toBeInTheDocument();
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps the current user, here and in other tabs, until it hears otherwise', async () => {
+    mockMeOnce(ALICE);
+    renderCurrentUser();
+    await wait(0);
+    const otherTab = new BroadcastChannel('tcq:auth');
+    const heard = vi.fn();
+    otherTab.onmessage = heard;
+
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 502 });
+    otherTab.postMessage({ type: 'auth-changed' });
+    await wait(0);
+    expect(screen.getByText('alice')).toBeInTheDocument();
+    expect(localStorage.getItem('tcq:auth:id')).toBe('github:alice');
+
+    mockMeOnce(null);
+    await wait(10_000);
+    expect(screen.getByText('anon')).toBeInTheDocument();
+    expect(heard).toHaveBeenCalledTimes(1);
+    otherTab.close();
+  });
+});
 
 describe('AuthContext cross-tab sync', () => {
   it('seeds the localStorage marker on first read without broadcasting', async () => {
