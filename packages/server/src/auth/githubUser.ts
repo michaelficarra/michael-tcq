@@ -7,11 +7,10 @@
  * GitHub's `accountId` is the **numeric GitHub user id** (as a string). The
  * `handle` preserves the login's casing for display. Because the key isn't
  * derivable from a handle alone, code that has only a typed-in handle
- * resolves it via `findGitHubUserByHandle` (meeting lookup) or the
- * provider's `resolveByHandle` (API / mock), both of which yield the id.
+ * resolves it through `../resolveUser.ts`.
  */
 
-import type { MeetingState, User } from '@tcq/shared';
+import type { User } from '@tcq/shared';
 
 /** The provider id GitHub-sourced users carry in `User.provider`. */
 export const GITHUB_PROVIDER_ID = 'github';
@@ -49,20 +48,4 @@ export function githubUser(fields: {
     organisation: fields.organisation?.trim() ?? '',
     avatarUrl: githubAvatarUrl(fields.login),
   };
-}
-
-/**
- * Find a user already present in a meeting by their handle, case-insensitively.
- * This is how a typed-in handle is resolved to its full record (and key)
- * without a fresh API call — the key can't be derived from a handle alone.
- * Provider-agnostic: matches any provider's handle (users without a handle,
- * e.g. ORCID, simply never match).
- */
-export function findUserByHandle(meeting: MeetingState | undefined, handle: string): User | undefined {
-  if (!meeting) return undefined;
-  const wanted = handle.toLowerCase();
-  for (const u of Object.values(meeting.users)) {
-    if (u.handle?.toLowerCase() === wanted) return u;
-  }
-  return undefined;
 }

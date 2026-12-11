@@ -9,8 +9,9 @@
  *     (it's the acting user, or already a meeting participant), otherwise via
  *     the provider's `resolveByAccountId`.
  *   - `{ handle }` — free text typed without picking a suggestion. Resolved
- *     via the searcher's provider `resolveByHandle` (GitHub today), falling
- *     back to an unverified `placeholder:` user.
+ *     to an account of the searcher's own provider: the searcher, one already
+ *     known, or else whoever the provider's `resolveByHandle` finds (GitHub
+ *     today). Falls back to an unverified `placeholder:` user.
  *
  * A synchronous fast path (`resolveSelectionsSync`) covers the cases that
  * don't need a provider API call, preserving the per-handler event ordering
@@ -29,7 +30,6 @@ import { userKey, placeholderUser } from '@tcq/shared';
 import { toPlainUser, type SessionUser } from './session.js';
 import { isMockAuthEnabled } from './mockAuth.js';
 import { providerById } from './auth/registry.js';
-import { findUserByHandle } from './auth/githubUser.js';
 import { mockUserFromLogin, mockUserFromId } from './mockUser.js';
 import { getKnownUser, getKnownUserByHandle } from './knownUsers.js';
 import { RateLimiter, RATE_LIMITS } from './rateLimit.js';
@@ -134,6 +134,22 @@ export function selectionIsSelf(
 }
 
 /**
+ * Find the user in the meeting who has a handle, without regard to case. Only
+ * one provider's accounts are considered: a handle identifies an account only
+ * within its provider, and anyone can take a name at another provider that
+ * belongs to someone else at this one. Failing that, the name may have been
+ * recorded in the meeting before, without an account.
+ */
+function findUserByHandle(meeting: MeetingState | undefined, provider: string, handle: string): User | undefined {
+  if (!meeting) return undefined;
+  const wanted = handle.toLowerCase();
+  return (
+    Object.values(meeting.users).find((u) => u.provider === provider && u.handle?.toLowerCase() === wanted) ??
+    meeting.users[userKey(placeholderUser(handle))]
+  );
+}
+
+/**
  * Resolve one selection without any network call, or return `null` when a
  * provider API round-trip is required (OAuth-mode account/handle not already
  * known). Mock-auth mode resolves everything synchronously (no API).
@@ -146,11 +162,11 @@ function resolveSelectionSync(
   if ('handle' in sel) {
     const handle = sel.handle;
     if (session.handle?.toLowerCase() === handle.toLowerCase()) return toPlainUser(session);
-    const known = findUserByHandle(meeting, handle);
+    const known = findUserByHandle(meeting, session.provider, handle);
     if (known) return known;
     // Server-wide known-users fallback: a handle seen on this server (in
     // another meeting, or at login) resolves without a provider round-trip.
-    const seen = getKnownUserByHandle(handle);
+    const seen = getKnownUserByHandle(session.provider, handle);
     if (seen) return seen;
     // Dev (mock-auth) mode: resolve synchronously via the seed-aware helper.
     if (isMockAuthEnabled()) return mockUserFromLogin(handle);

@@ -2,7 +2,7 @@
  * Socket.IO event logging helpers.
  *
  * `denormalisePayload` swaps entity IDs (agenda entry ids, queue entry ids,
- * poll option ids, usernames) for the entities they reference in the
+ * poll option ids, accounts) for the entities they reference in the
  * current meeting state. Each entry in the log is then self-contained —
  * an operator reading `agenda:reorder` sees the full item being moved
  * without having to cross-reference a separate state dump.
@@ -18,7 +18,6 @@
 import type { MeetingState, UserKey } from '@tcq/shared';
 import type { SessionUser } from './session.js';
 import { findQueueEntry } from './meetings.js';
-import { findUserByHandle } from './auth/githubUser.js';
 
 /** Look up an agenda entry (item or session header) by id. */
 function lookupAgendaEntry(meeting: MeetingState, id: unknown): unknown {
@@ -26,26 +25,15 @@ function lookupAgendaEntry(meeting: MeetingState, id: unknown): unknown {
   return meeting.agenda.find((e) => e.id === id);
 }
 
-/** Look up a user by handle (case-insensitive), returning the stored User if known. */
-function lookupUser(meeting: MeetingState, username: unknown): unknown {
-  if (typeof username !== 'string') return undefined;
-  return findUserByHandle(meeting, username);
-}
-
 /**
- * Resolve a `UserSelection` (chair/presenter wire ref) to its stored User for
- * readable logging — `{provider,accountId}` via the meeting's users map,
- * `{handle}` via a handle scan. Falls back to the raw selection when unknown.
+ * Resolve a `UserSelection` (chair/presenter wire ref) that names an account
+ * to its stored User, if the meeting has it. A typed name is logged as it was
+ * typed: which account it refers to is for the event's handler to work out.
  */
 function lookupSelection(meeting: MeetingState, sel: unknown): unknown {
-  if (sel && typeof sel === 'object') {
-    if ('handle' in sel && typeof sel.handle === 'string') {
-      return findUserByHandle(meeting, sel.handle) ?? sel;
-    }
-    if ('provider' in sel && 'accountId' in sel) {
-      const key = `${(sel as { provider: string }).provider}:${(sel as { accountId: string }).accountId}` as UserKey;
-      return meeting.users[key] ?? sel;
-    }
+  if (sel && typeof sel === 'object' && 'provider' in sel && 'accountId' in sel) {
+    const key = `${(sel as { provider: string }).provider}:${(sel as { accountId: string }).accountId}` as UserKey;
+    return meeting.users[key] ?? sel;
   }
   return sel;
 }
@@ -93,14 +81,6 @@ export function denormalisePayload(event: string, payload: unknown, meeting: Mee
     if (meeting.current.topic?.speakerId === p.currentTopicSpeakerId) {
       p.currentTopicSpeakerId = meeting.current.topic;
     }
-  }
-
-  // queue:restore — each entry's asUsername names its author.
-  if (event === 'queue:restore' && Array.isArray(p.entries)) {
-    p.entries = p.entries.map((entry: unknown) => {
-      if (!entry || typeof entry !== 'object' || !('asUsername' in entry)) return entry;
-      return { ...entry, asUsername: lookupUser(meeting, entry.asUsername) ?? entry.asUsername };
-    });
   }
 
   // queue:next and queue:undoNext — currentSpeakerEntryId is the speaker id

@@ -121,15 +121,13 @@ describe('denormalisePayload', () => {
 
   it('replaces meeting:updateChairs selections with User objects', () => {
     const meeting = makeMeeting();
-    // A mix of selection shapes: a `{handle}` resolved by handle scan and a
-    // `{provider,accountId}` resolved via the meeting's users map. Both
-    // denormalise to the stored User for readable logging.
+    // A picked account becomes the meeting's record of them; a typed name stays as typed.
     const out = denormalisePayload(
       'meeting:updateChairs',
       { chairs: [{ handle: 'alice' }, { provider: 'github', accountId: '2' }] },
       meeting,
     ) as { chairs: unknown[] };
-    expect(out.chairs).toEqual([githubUser({ id: 1, login: 'alice' }), githubUser({ id: 2, login: 'bob' })]);
+    expect(out.chairs).toEqual([{ handle: 'alice' }, githubUser({ id: 2, login: 'bob' })]);
   });
 
   it('replaces queue:add currentTopicSpeakerId with the current topic', () => {
@@ -143,26 +141,6 @@ describe('denormalisePayload', () => {
       speakerId: 'speaker-1',
       topic: 'Discussing things',
     });
-  });
-
-  it('replaces each queue:restore author ref with the known user', () => {
-    const meeting = makeMeeting();
-    const out = denormalisePayload(
-      'queue:restore',
-      {
-        entries: [
-          { type: 'topic', topic: 'Known', asUsername: 'alice' },
-          { type: 'topic', topic: 'Unknown', asUsername: 'stranger' },
-          { type: 'topic', topic: 'Own' },
-        ],
-      },
-      meeting,
-    ) as { entries: unknown[] };
-    expect(out.entries).toEqual([
-      { type: 'topic', topic: 'Known', asUsername: githubUser({ id: 1, login: 'alice' }) },
-      { type: 'topic', topic: 'Unknown', asUsername: 'stranger' },
-      { type: 'topic', topic: 'Own' },
-    ]);
   });
 
   it('replaces meeting:nextAgendaItem currentAgendaItemId with the agenda item', () => {

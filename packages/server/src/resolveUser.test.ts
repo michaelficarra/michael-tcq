@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { MeetingState, User, UserSelection } from '@tcq/shared';
-import { userKey } from '@tcq/shared';
+import { placeholderUser, userKey } from '@tcq/shared';
 import { resolveSelections, resolveUserRef, resetResolveUserForTesting } from './resolveUser.js';
 import { recordUser, resetKnownUsersForTesting } from './knownUsers.js';
 import type { SessionUser } from './session.js';
@@ -90,6 +90,54 @@ describe('resolveSelections — known-users fallback', () => {
     const result = resolveSelections(searcher, emptyMeeting(), [{ handle: 'alice' }]);
     expect(Array.isArray(result)).toBe(true);
     expect((result as User[])[0]).toEqual(alice);
+  });
+});
+
+describe('resolveSelections — a handle held by accounts of several providers', () => {
+  const account = (provider: string, accountId: string): User => ({
+    provider,
+    accountId,
+    handle: 'Zed',
+    name: `Zed of ${provider}`,
+    organisation: '',
+    avatarUrl: '',
+  });
+  const discordZed = account('discord', '7');
+  const githubZed = account('github', '26');
+  const placeholderZed = placeholderUser('zed');
+
+  function meetingWith(...users: User[]): MeetingState {
+    return { ...emptyMeeting(), users: Object.fromEntries(users.map((user) => [userKey(user), user])) };
+  }
+
+  beforeEach(() => {
+    resetKnownUsersForTesting();
+    resetResolveUserForTesting();
+    lookups.byHandle.mockReset().mockResolvedValue(null);
+  });
+
+  it("finds the account of the typist's own provider in the meeting", () => {
+    const meeting = meetingWith(discordZed, placeholderZed, githubZed);
+    expect(resolveSelections(searcher, meeting, [{ handle: 'zed' }])).toEqual([githubZed]);
+    expect(resolveSelections({ ...searcher, provider: 'discord' }, meeting, [{ handle: 'zed' }])).toEqual([discordZed]);
+  });
+
+  it("finds the account of the typist's own provider among the users seen on the server", () => {
+    recordUser(discordZed);
+    recordUser(githubZed);
+    expect(resolveSelections(searcher, emptyMeeting(), [{ handle: 'zed' }])).toEqual([githubZed]);
+  });
+
+  it("looks the handle up with the typist's provider when only another provider's account has it", async () => {
+    recordUser(discordZed);
+    lookups.byHandle.mockResolvedValue(githubZed);
+    expect(await resolveSelections(searcher, meetingWith(discordZed), [{ handle: 'zed' }])).toEqual([githubZed]);
+  });
+
+  it('finds the name as it was recorded before, without an account', () => {
+    expect(resolveSelections(searcher, meetingWith(discordZed, placeholderZed), [{ handle: 'Zed' }])).toEqual([
+      placeholderZed,
+    ]);
   });
 });
 

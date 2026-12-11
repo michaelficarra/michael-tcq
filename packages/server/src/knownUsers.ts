@@ -49,15 +49,15 @@ export function getKnownUserByProviderAccount(provider: string, accountId: strin
 }
 
 /**
- * Find a known user whose handle matches (case-insensitive). Used by the
+ * Find a provider's known user by handle (case-insensitive). Used by the
  * free-text resolution path, which only has a typed handle to go on. A linear
  * scan is fine: the cache is bounded by the user base and this only runs when
  * the cheaper key/meeting lookups have already missed.
  */
-export function getKnownUserByHandle(handle: string): User | undefined {
+export function getKnownUserByHandle(provider: string, handle: string): User | undefined {
   const h = handle.toLowerCase();
   for (const user of knownUsers.values()) {
-    if (user.handle && user.handle.toLowerCase() === h) return user;
+    if (user.provider === provider && user.handle?.toLowerCase() === h) return user;
   }
   return undefined;
 }

@@ -104,7 +104,7 @@ async function resolveOne(ref: string): Promise<User> {
   // reference, which has no public lookup-by-id. A bare reference is a GitHub
   // handle; otherwise it's a `provider:accountId` key.
   const seen = parsed.isBareHandle
-    ? getKnownUserByHandle(parsed.accountId)
+    ? getKnownUserByHandle(parsed.provider, parsed.accountId)
     : getKnownUserByProviderAccount(parsed.provider, parsed.accountId);
   if (seen) {
     // Promote into the TTL cache so the panel's ~10 s poll is pure-cache for

@@ -41,9 +41,10 @@ describe('knownUsers', () => {
       avatarUrl: '',
     };
     recordUser(alice);
-    expect(getKnownUserByHandle('alice')).toEqual(alice);
-    expect(getKnownUserByHandle('ALICE')).toEqual(alice);
-    expect(getKnownUserByHandle('bob')).toBeUndefined();
+    expect(getKnownUserByHandle('github', 'alice')).toEqual(alice);
+    expect(getKnownUserByHandle('github', 'ALICE')).toEqual(alice);
+    expect(getKnownUserByHandle('github', 'bob')).toBeUndefined();
+    expect(getKnownUserByHandle('discord', 'alice')).toBeUndefined();
   });
 
   it('ignores placeholder users so they never poison a real key', () => {
