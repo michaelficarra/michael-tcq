@@ -298,7 +298,7 @@ The server exposes a small number of REST endpoints:
 | `/api/health`                          | GET       | Health check                                                                                          |
 | `/api/me`                              | GET       | Return current authenticated user (includes `mockAuth` flag)                                          |
 | `/api/meetings`                        | POST      | Create a new meeting                                                                                  |
-| `/api/meetings/:id`                    | GET       | Get a meeting's current state                                                                         |
+| `/api/meetings/:id`                    | GET       | Get a meeting's current state, as the caller may see it                                               |
 | `/api/meetings/:id/preview`            | GET       | A meeting's title and, while it is live, its connection count, for the login page (public)            |
 | `/api/meetings/:id/log`                | GET       | Fetch the meeting log (supports `?since=<id>` and ETag)                                               |
 | `/api/dev/switch-user`                 | POST      | Switch mock auth identity (dev mode only)                                                             |

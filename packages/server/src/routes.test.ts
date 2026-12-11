@@ -234,6 +234,28 @@ describe('Meeting REST routes', () => {
       expect(body.id).toBe(created.id);
     });
 
+    it('gives a participant their own poll request, but nobody else’s', async () => {
+      const asker = githubUser({ id: 2, login: 'asker', name: 'Asker', organisation: '' });
+      const meeting = manager.create([asker]);
+      const request = (user: User, topic: string) => {
+        const options = ['Yes', 'No'].map((label) => ({ emoji: '👍', label }));
+        expect(manager.requestPoll(meeting.id, options, user, topic, false)).not.toBeNull();
+      };
+      const topics = async () => {
+        const body = await (await fetch(`${baseUrl}/api/meetings/${meeting.id}`)).json();
+        return body.pollRequests?.map((r: { topic: string }) => r.topic);
+      };
+
+      request(asker, 'Not for everyone yet');
+      expect(await topics()).toBeUndefined();
+      request(TEST_USER, 'My own');
+      expect(await topics()).toEqual(['My own']);
+
+      // Chairs see every request.
+      manager.addChair(meeting.id, TEST_USER);
+      expect(await topics()).toEqual(['Not for everyone yet', 'My own']);
+    });
+
     it('returns 404 for a non-existent meeting', async () => {
       const res = await fetch(`${baseUrl}/api/meetings/no-such-meeting`);
       expect(res.status).toBe(404);

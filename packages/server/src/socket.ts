@@ -482,14 +482,17 @@ function stampPremium(u: User, appSettings: AppSettingsManager): User {
 }
 
 /**
- * Produce a wire-shaped copy of the meeting state for broadcast: same
- * structure, but each User in `users` is decorated via `stampPremium` so
- * premium-tier membership is visible to every connected client. The
- * source meeting is never mutated — important because it's the live
+ * Produce a wire-shaped copy of the meeting state for `viewer`: same
+ * structure, but without the poll requests that aren't for them, and with
+ * each User in `users` decorated via `stampPremium` so premium-tier
+ * membership is visible to every client. Every copy of a meeting sent to a
+ * client must come from here.
+ *
+ * The source meeting is never mutated — important because it's the live
  * in-memory record. Non-premium users are reused by reference, so this
  * is cheap when no premium participants are present.
  */
-function decorateMeetingForClient(
+export function decorateMeetingForClient(
   meeting: MeetingState,
   appSettings: AppSettingsManager,
   viewer: SessionUser | undefined,

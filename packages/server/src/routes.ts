@@ -19,7 +19,7 @@ import { resolveSelections } from './resolveUser.js';
 import { DEFAULT_AUTOCOMPLETE_LIMIT } from './githubDirectory.js';
 import { resolvePremiumUsers } from './premiumDirectory.js';
 import { mockUserFromLogin } from './mockUser.js';
-import { getActiveConnectionCount, emitFullState, broadcastPremiumChange } from './socket.js';
+import { getActiveConnectionCount, decorateMeetingForClient, emitFullState, broadcastPremiumChange } from './socket.js';
 import { AgendaParseError, parseAgendaInWorker } from './agendaParser.js';
 import { loadAgendaJson } from './parseAgendaImport.js';
 import {
@@ -244,19 +244,20 @@ export function createMeetingRoutes(
     }
 
     const meeting = meetingManager.create(chairs, parsed.data.title);
-    res.status(201).json(meeting);
+    res.status(201).json(decorateMeetingForClient(meeting, appSettings, user));
   });
 
-  // Get a meeting's current state by ID. Soft-deleted meetings respond
-  // 404, identical to a never-existed id — non-admin callers should never
-  // be able to tell the difference.
+  // Get a meeting's current state by ID, as the caller would see it on
+  // joining: without other people's poll requests. Soft-deleted meetings
+  // respond 404, identical to a never-existed id — non-admin callers should
+  // never be able to tell the difference.
   router.get('/meetings/:id', (req, res) => {
     const meeting = meetingManager.get(req.params.id);
     if (!meeting || meeting.deletedAt !== undefined) {
       res.status(404).json({ error: 'Meeting not found' });
       return;
     }
-    res.json(meeting);
+    res.json(decorateMeetingForClient(meeting, appSettings, req.session.user));
   });
 
   // List the meetings the current user is associated with — surfaced on the
