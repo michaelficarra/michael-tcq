@@ -17,7 +17,7 @@ export function EomPill({ className = '' }: { className?: string }) {
     <abbr
       title="End of message"
       className={`inline-block shrink-0 rounded-md px-2 py-0.5 align-[0.1em] text-xs leading-4 font-bold
-                  no-underline cursor-help bg-violet-600 text-white
+                  no-underline cursor-help select-none bg-violet-600 text-white
                   dark:bg-violet-400 dark:text-violet-950 ${className}`}
     >
       EOM

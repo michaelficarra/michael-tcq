@@ -78,11 +78,14 @@ export function QueueGroupLabel({ type, count }: { type: QueueEntryType; count: 
 }
 
 /**
- * The shape of a chip that names the role a speaker's turn plays, such as
- * its entry type, or marks the current agenda item (`NowChip`). Callers add
- * the colours.
+ * What chips have in common, whether they name the role a speaker's turn
+ * plays, such as its entry type, or mark the current agenda item (`NowChip`).
+ * A chip labels what is beside it rather than being content of its own, so
+ * its text can't be selected, and the cursor over it is the regular arrow.
+ * Callers add the colours.
  */
-export const CHIP_CLASSES = 'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold';
+export const CHIP_CLASSES =
+  'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold cursor-default select-none';
 
 /** A chip naming an entry type, with its icon, tinted in the type's colour. */
 export function EntryTypeChip({ type }: { type: QueueEntryType }) {
