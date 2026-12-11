@@ -52,6 +52,9 @@ import {
   MAX_QUEUE_TOPIC_LENGTH,
   MAX_SESSION_NAME_LENGTH,
   MAX_USER_HANDLE_LENGTH,
+  MAX_PROVIDER_LENGTH,
+  MAX_ACCOUNT_ID_LENGTH,
+  MAX_USER_REF_LENGTH,
   utf8ByteLength,
 } from './limits.js';
 
@@ -353,8 +356,8 @@ const githubUsername = (msg = 'Username is required') =>
 
 /** An account, named by the 2 parts of its user key. */
 const AccountSchema = z.object({
-  provider: z.string().min(1).max(64),
-  accountId: z.string().min(1).max(256),
+  provider: z.string().min(1).max(MAX_PROVIDER_LENGTH, tooLongMessage('Provider', MAX_PROVIDER_LENGTH)),
+  accountId: z.string().min(1).max(MAX_ACCOUNT_ID_LENGTH, tooLongMessage('Account ID', MAX_ACCOUNT_ID_LENGTH)),
 });
 
 /**
@@ -788,7 +791,7 @@ export type ImportAgendaFileBody = z.infer<typeof ImportAgendaFileBodySchema>;
  */
 const userRef = z
   .string()
-  .max(256)
+  .max(MAX_USER_REF_LENGTH, tooLongMessage('A username or provider:id', MAX_USER_REF_LENGTH))
   .superRefine((raw, ctx) => {
     const ref = canonicalUserRef(raw);
     if (ref === null) {

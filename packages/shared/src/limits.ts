@@ -86,6 +86,15 @@ export const MAX_POLL_OPTION_EMOJI_LENGTH = 64;
  */
 export const MAX_USER_HANDLE_LENGTH = 200;
 
+/** The name of an authentication provider, such as "github". */
+export const MAX_PROVIDER_LENGTH = 64;
+
+/** A provider's own ID for an account. OpenID Connect allows 255 characters. */
+export const MAX_ACCOUNT_ID_LENGTH = 256;
+
+/** An account as `provider:accountId`, as an admin may name a premium user. */
+export const MAX_USER_REF_LENGTH = MAX_PROVIDER_LENGTH + 1 + MAX_ACCOUNT_ID_LENGTH;
+
 /** The URL given to "Import Agenda from URL". */
 export const MAX_IMPORT_URL_LENGTH = 500;
 

@@ -7,6 +7,7 @@ import {
   AgendaReorderPayloadSchema,
   AgendaSetEpiloguePayloadSchema,
   AgendaSetProloguePayloadSchema,
+  ChairRemovePayloadSchema,
   CreateMeetingBodySchema,
   ImportAgendaBodySchema,
   ImportAgendaFileBodySchema,
@@ -18,6 +19,7 @@ import {
   PollRequestIdPayloadSchema,
   PollRequestPayloadSchema,
   PollStartPayloadSchema,
+  PremiumUserBodySchema,
   QueueAddPayloadSchema,
   QueueEditPayloadSchema,
   QueueRemovePayloadSchema,
@@ -28,6 +30,7 @@ import {
   SessionDeletePayloadSchema,
   SessionEditPayloadSchema,
   UserSelectionSchema,
+  MAX_ACCOUNT_ID_LENGTH,
   MAX_AGENDA_FILE_BYTES,
   MAX_AGENDA_ITEM_NAME_LENGTH,
   MAX_AGENDA_MINUTES,
@@ -45,10 +48,12 @@ import {
   MAX_POLL_TOPIC_LENGTH,
   MAX_PRESENTERS_PER_ITEM,
   MAX_PROLOGUE_EPILOGUE_LENGTH,
+  MAX_PROVIDER_LENGTH,
   MAX_QUEUE_ENTRIES,
   MAX_QUEUE_TOPIC_LENGTH,
   MAX_SESSION_NAME_LENGTH,
   MAX_USER_HANDLE_LENGTH,
+  MAX_USER_REF_LENGTH,
   utf8ByteLength,
 } from '@tcq/shared';
 
@@ -239,6 +244,17 @@ describe('text length limits', () => {
       (asUsername) => ({ entries: [{ type: 'topic', topic: 'Topic', asUsername }] }),
       MAX_USER_HANDLE_LENGTH,
     );
+  });
+
+  it('caps the parts of an account, and a premium user given as one', () => {
+    expectStringLimit(ChairRemovePayloadSchema, (provider) => ({ provider, accountId: '1' }), MAX_PROVIDER_LENGTH);
+    expectStringLimit(
+      ChairRemovePayloadSchema,
+      (accountId) => ({ provider: 'github', accountId }),
+      MAX_ACCOUNT_ID_LENGTH,
+    );
+    const ref = (value: string) => `oidc:${value.slice('oidc:'.length)}`;
+    expectStringLimit(PremiumUserBodySchema, (value) => ({ username: ref(value) }), MAX_USER_REF_LENGTH);
   });
 
   it('caps the import URL', () => {
