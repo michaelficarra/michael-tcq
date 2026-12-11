@@ -10,8 +10,8 @@
  * rather than by day, as a session can span midnight for some participants
  * and not for others.
  *
- * In a wide window, a contents list beside the minutes links to every
- * section and marks the one being read. A section's element ID is its URL
+ * In a wide window, except in presentation mode, a contents list beside the
+ * minutes links to every section and marks the one being read. A section's element ID is its URL
  * fragment, so `#log/<agenda item id>` opens the Log tab at that item, as
  * the Agenda tab's links do.
  *
@@ -460,8 +460,8 @@ function LogContents({ groups, sectionIds, itemNumbers, minutes }: LogContentsPr
 
   return (
     // Lowered to bring its first heading level with that of the minutes, which
-    // shares a taller row with the Export button, except while presenting.
-    <ContentsList current={current} className="pt-0.75 [.presentation-mode_&]:pt-0">
+    // shares a taller row with the Export button.
+    <ContentsList current={current} className="pt-0.75">
       {groups.map((group) => (
         <ContentsGroup
           key={group.key}
@@ -515,6 +515,8 @@ interface LogPanelProps {
   /** Whether `log` has been fetched yet. */
   status: LogStatus;
   hidden?: boolean;
+  /** Whether the meeting is in presentation mode, which leaves out the contents list. */
+  presenting?: boolean;
 }
 
 /** What the panel says in place of the minutes while there is nothing to show in them. */
@@ -524,7 +526,7 @@ const NO_LOG: Record<LogStatus, string> = {
   loaded: 'No events yet. The log will populate as the meeting progresses.',
 };
 
-export function LogPanel({ log, status, hidden = false }: LogPanelProps) {
+export function LogPanel({ log, status, hidden = false, presenting = false }: LogPanelProps) {
   const { meeting } = useMeetingState();
 
   // When hidden (not the active tab) or meeting state not yet loaded, render
@@ -543,7 +545,7 @@ export function LogPanel({ log, status, hidden = false }: LogPanelProps) {
       hidden={hidden}
       className="mx-auto max-w-3xl p-4 has-[nav]:max-w-[68.5rem] sm:p-6"
     >
-      {!hidden && meeting && <Minutes meeting={meeting} log={log} status={status} />}
+      {!hidden && meeting && <Minutes meeting={meeting} log={log} status={status} presenting={presenting} />}
     </div>
   );
 }
@@ -559,8 +561,21 @@ function MeetingStart({ iso }: { iso: string }) {
   );
 }
 
-/** The panel's content: the log as minutes, with the Export button, and the contents list where there is room. */
-function Minutes({ meeting, log, status }: { meeting: MeetingState; log: readonly LogEntry[]; status: LogStatus }) {
+/**
+ * The panel's content: the log as minutes, with the Export button, and the
+ * contents list where there is room, unless the meeting is being presented.
+ */
+function Minutes({
+  meeting,
+  log,
+  status,
+  presenting,
+}: {
+  meeting: MeetingState;
+  log: readonly LogEntry[];
+  status: LogStatus;
+  presenting: boolean;
+}) {
   const { agenda, current, users } = meeting;
   const { agendaItemId, topicSpeakers } = current;
   const { sections: loggedSections, meetingStarted } = useMemo(() => buildLogSections(log), [log]);
@@ -573,7 +588,7 @@ function Minutes({ meeting, log, status }: { meeting: MeetingState; log: readonl
   const itemNumbers = useMemo(() => agendaItemNumbers(agenda), [agenda]);
 
   const hasSections = sections.length > 0;
-  const showContents = useMediaQuery(LOG_CONTENTS_MEDIA_QUERY) && hasSections;
+  const showContents = useMediaQuery(LOG_CONTENTS_MEDIA_QUERY) && hasSections && !presenting;
   const [minutes, setMinutes] = useState<HTMLElement | null>(null);
 
   // The browser looks for the section a URL names before there is one: the

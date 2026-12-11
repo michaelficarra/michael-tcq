@@ -56,17 +56,17 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
  */
 type LogFixture = DistributiveOmit<LogEntry, 'id'>;
 
-function logPanel(meeting: MeetingState, log: LogFixture[] = []) {
+function logPanel(meeting: MeetingState, log: LogFixture[] = [], presenting = false) {
   const entries = log.map((entry, i) => ({ ...entry, id: `e${i}` }) as LogEntry);
   return (
     <TestMeetingProvider meeting={meeting}>
-      <LogPanel log={entries} status="loaded" />
+      <LogPanel log={entries} status="loaded" presenting={presenting} />
     </TestMeetingProvider>
   );
 }
 
-function renderLog(meeting: MeetingState, log: LogFixture[] = []) {
-  return render(logPanel(meeting, log));
+function renderLog(meeting: MeetingState, log: LogFixture[] = [], presenting = false) {
+  return render(logPanel(meeting, log, presenting));
 }
 
 /** An ISO timestamp `minutes` after 10:00 UTC on 1 January 2026. */
@@ -563,6 +563,12 @@ describe('LogPanel contents list', () => {
     restoreMatchMedia();
     renderLog(meeting, log);
     expect(screen.queryByRole('navigation')).toBeNull();
+  });
+
+  it('is left out while the meeting is presented, leaving the minutes', () => {
+    renderLog(meeting, log, true);
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(screen.getByRole('heading', { name: /Proposal A/ })).toBeInTheDocument();
   });
 });
 

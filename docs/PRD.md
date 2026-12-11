@@ -776,7 +776,7 @@ The log ends with a line saying when the meeting started, with the date, and the
 
 #### Contents List
 
-In a window at least 1024px wide, a contents list sits beside the minutes, and stays in view as they scroll. It lists every section in the same order and under the same headings, each as a link with the item's number and its name as plain text, cut short to fit on 1 line, with the full name on hover. The current item is labelled **Now**.
+In a window at least 1024px wide, a contents list sits beside the minutes, and stays in view as they scroll, except in presentation mode (see **Presentation Mode**). It lists every section in the same order and under the same headings, each as a link with the item's number and its name as plain text, cut short to fit on 1 line, with the full name on hover. The current item is labelled **Now**.
 
 The list marks the section being read: the one nearest the top of the screen. The last few sections can't be scrolled that far, so once the end of the log is in view, it marks the one whose link was followed, if that is on the screen, or else the last one, unless the first is still at the top. The Help tab's contents list works the same way. A list too long for the window scrolls by itself to keep the marked link in view.
 
@@ -887,7 +887,7 @@ Pressing `f` toggles presentation mode, for showing the meeting on a projector. 
 
 - The browser enters fullscreen.
 - The navigation bar is hidden (as, on phones, is the bottom tab bar), and the connection status it carries (see **Real-Time Updates**) moves to the bottom of the screen, below the tab's content rather than over it.
-- All interactive controls are hidden: forms, entry type buttons, drag handles, the queue entries' actions buttons and 👍 buttons, the chair dock, the agenda's controls for adding and exporting, the agenda rows' ⋯ menus and **Log →** links, and the **Manage** chairs button.
+- All interactive controls are hidden: forms, entry type buttons, drag handles, the queue entries' actions buttons and 👍 buttons, the chair dock, the agenda's controls for adding and exporting, the agenda rows' ⋯ menus and **Log →** links, the Log's **Export** button and contents list, and the **Manage** chairs button.
 - The agenda items, the chairs' avatars, the running poll and its bar, and +1s on EOM entries remain visible, and the Queue tab shows what is happening now and the head of the queue, as below.
 
 Pressing `f` again (or exiting fullscreen via the browser) returns to normal mode.

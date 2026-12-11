@@ -221,7 +221,7 @@ test.describe('Presentation Mode', () => {
     await expect(page.getByRole('region', { name: 'Agenda Item' }).getByText(/^\d+:\d{2}$/)).toBeVisible();
   });
 
-  test('Export button is hidden in presentation mode', async ({ page }) => {
+  test('the Log leaves out its Export button and contents list in presentation mode', async ({ page }) => {
     await createStartedMeeting(page);
 
     // Generate a log entry so the Export button would normally show.
@@ -229,11 +229,16 @@ test.describe('Presentation Mode', () => {
     await page.getByRole('button', { name: 'Next Speaker' }).click();
     await page.getByRole('button', { name: 'Next Speaker' }).click();
 
+    await page.setViewportSize({ width: 1280, height: 720 });
     await goToLogTab(page);
+    const contents = page.getByRole('navigation', { name: 'Contents' });
     await expect(page.getByRole('button', { name: 'Export' })).toBeVisible();
+    await expect(contents).toBeVisible();
 
     await page.locator('body').press('f');
     await expect(page.getByRole('button', { name: 'Export' })).not.toBeVisible();
+    await expect(contents).toHaveCount(0);
+    await expect(page.getByRole('tabpanel', { name: 'Log' }).getByText('Something')).toBeVisible();
   });
 
   test('pressing "f" again exits presentation mode', async ({ page }) => {

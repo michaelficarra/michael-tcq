@@ -162,7 +162,7 @@ export function MeetingBody({
           />
         </MeetingTab>
         <MeetingTab tab="log" hidden={activeTab !== 'log'}>
-          <LogPanel hidden={activeTab !== 'log'} log={log} status={logStatus} />
+          <LogPanel hidden={activeTab !== 'log'} log={log} status={logStatus} presenting={presenting} />
         </MeetingTab>
         <MeetingTab tab="help" hidden={activeTab !== 'help'}>
           <HelpPanel hidden={activeTab !== 'help'} showChairHelp={isChair} />
