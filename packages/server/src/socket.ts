@@ -1762,6 +1762,13 @@ export function registerSocketHandlers(
         return;
       }
 
+      // With nobody speaking and nobody queued, there's nothing to change. The
+      // advance before this one can still be undone, as its toast offers.
+      if (!meeting.current.speaker && meeting.queue.orderedIds.length === 0) {
+        respond({ ok: true });
+        return;
+      }
+
       const now = new Date().toISOString();
       ensureUser(meeting, user);
 
@@ -1800,15 +1807,11 @@ export function registerSocketHandlers(
         meetingManager.markDirty(meetingId);
       }
 
-      // With nobody speaking and nobody queued, nothing changed to undo.
-      const undoable = before.speaker !== undefined || newSpeaker !== null;
-      if (undoable) {
-        meetingManager.recordSpeakerAdvance(meetingId, { before, entry: nextEntry, logEntryId: topicLogId });
-      }
+      meetingManager.recordSpeakerAdvance(meetingId, { before, entry: nextEntry, logEntryId: topicLogId });
 
       emitSpeakerChange(io, meetingManager, appSettings, meeting, actorId, 'speaker_advanced');
       emitLogDirty(io, meetingId, topicLogId);
-      respond({ ok: true, ...(undoable ? { turnId: newSpeaker?.id ?? null } : {}) });
+      respond({ ok: true, turnId: newSpeaker?.id ?? null });
     });
 
     // --- queue:undoNext ---

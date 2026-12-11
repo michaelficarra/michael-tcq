@@ -2687,6 +2687,21 @@ describe('Socket.IO integration', () => {
       expect(resets).toBe(0);
     });
 
+    it('can still undo an advance after another press that changes nothing', async () => {
+      const meeting = startMeeting();
+      const before = snapshot(meeting.id);
+      const client = await joinMeeting(meeting.id);
+      // The first press ends the presenter's turn, leaving nobody to call.
+      expect(await send(client, 'queue:next', meeting.id)).toEqual({ ok: true, turnId: null });
+
+      const { version } = meeting.operational;
+      expect(await send(client, 'queue:next', meeting.id)).toEqual({ ok: true });
+      expect(meeting.operational.version).toBe(version);
+
+      expect(await send(client, 'queue:undoNext', meeting.id)).toEqual({ ok: true });
+      expect(snapshot(meeting.id)).toEqual(before);
+    });
+
     it('lets one chair undo another’s advance', async () => {
       const meeting = startMeeting();
       ctx.meetingManager.addChair(meeting.id, author);
