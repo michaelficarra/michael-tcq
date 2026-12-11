@@ -436,6 +436,13 @@ test.describe('Home Page', () => {
   });
 });
 
+/**
+ * The server learns that a page has left a meeting a moment later, so the home
+ * page that replaced it may still count its own connection. The home page asks
+ * again every 10 seconds, so expectations about who is connected wait longer.
+ */
+const UNTIL_REFRESHED = { timeout: 15_000 };
+
 /** The home page's list of live meetings. */
 function liveNow(page: Page) {
   return page.getByRole('region', { name: 'Live now' });
@@ -445,6 +452,7 @@ function liveNow(page: Page) {
 function recent(page: Page) {
   return page.getByRole('region', { name: 'Recent' });
 }
+
 test.describe('Live now and Recent meetings', () => {
   test('are hidden for a user with no associated meetings', async ({ page }) => {
     await waitForHomePage(page);
@@ -464,7 +472,7 @@ test.describe('Live now and Recent meetings', () => {
     const id = await createMeeting(page, { title: '' });
     await waitForHomePage(page);
     const link = recent(page).getByRole('link', { name: id });
-    await expect(link).toBeVisible();
+    await expect(link).toBeVisible(UNTIL_REFRESHED);
     await link.click();
     await page.waitForURL(`**/meeting/${encodeURIComponent(id)}`);
     expect(page.url()).toContain(`/meeting/${encodeURIComponent(id)}`);
@@ -516,7 +524,7 @@ test.describe('Live now and Recent meetings', () => {
       const row = liveNow(page)
         .getByRole('listitem')
         .filter({ has: page.getByRole('link', { name: id }) });
-      await expect(row).toContainText('Live · 1 connected');
+      await expect(row).toContainText('Live · 1 connected', UNTIL_REFRESHED);
       await expect(row.getByText('Chair', { exact: true })).toBeVisible();
       await expect(row).toContainText('Rejoin');
       await expect(row).not.toContainText('Now:');
@@ -566,7 +574,7 @@ test.describe('Live now and Recent meetings', () => {
       const status = row.getByText('Live · 1 connected');
       const now = row.getByText('Now: Iterator helpers');
       const rejoin = row.getByText('Rejoin');
-      await expect(status).toBeVisible();
+      await expect(status).toBeVisible(UNTIL_REFRESHED);
 
       const [statusBox, nowBox, rejoinBox] = await Promise.all(
         [status, now, rejoin].map((locator) => locator.boundingBox()),
@@ -607,7 +615,7 @@ test.describe('Live now and Recent meetings', () => {
       const row = liveNow(attendee.page)
         .getByRole('listitem')
         .filter({ has: linkTo(attendee.page) });
-      await expect(row).toContainText('Live · 1 connected');
+      await expect(row).toContainText('Live · 1 connected', UNTIL_REFRESHED);
       await expect(row.getByText(/^(Chair|Presenter)$/)).toHaveCount(0);
     } finally {
       await attendee.context.close();
@@ -619,7 +627,7 @@ test.describe('Live now and Recent meetings', () => {
       .getByRole('listitem')
       .filter({ has: linkTo(page) });
     const tag = row.getByText('Presenter', { exact: true });
-    await expect(tag).toBeVisible();
+    await expect(tag).toBeVisible(UNTIL_REFRESHED);
     await expect(row.getByText('Chair', { exact: true })).toHaveCount(0);
 
     // On a phone the tag sits beside the title or, when it doesn't fit, on a
@@ -818,7 +826,7 @@ test.describe('Admin soft-delete and restore', () => {
 
     // The newly-created meeting surfaces in the lists while live.
     await waitForHomePage(page);
-    await expect(recent(page).getByRole('link', { name: id })).toBeVisible();
+    await expect(recent(page).getByRole('link', { name: id })).toBeVisible(UNTIL_REFRESHED);
 
     // Soft-delete via the admin panel.
     await page.getByRole('tab', { name: 'Admin' }).click();
