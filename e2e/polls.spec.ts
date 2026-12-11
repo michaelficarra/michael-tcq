@@ -403,6 +403,127 @@ test.describe('Termination', () => {
 });
 
 // ---------------------------------------------------------------------------
+// The running poll's layout
+// ---------------------------------------------------------------------------
+
+/** How many options {@link startLongPoll} gives its poll: more than fit on any screen tested here. */
+const LONG_POLL_OPTIONS = 20;
+
+/** Start a poll with {@link LONG_POLL_OPTIONS} options, the last labelled "Last", and wait for it to open. */
+async function startLongPoll(page: import('@playwright/test').Page, topic: string) {
+  await chooseChairAction(page, 'Create Poll');
+  const setup = page.getByRole('dialog', { name: 'Create poll' });
+  await setup.getByLabel('Poll topic').fill(topic);
+  const labels = setup.getByLabel('Option label');
+  await expect(labels.first()).toBeVisible();
+  for (let i = await labels.count(); i < LONG_POLL_OPTIONS; i++) {
+    await setup.getByRole('button', { name: /Add Option/i }).click();
+    await labels.nth(i).fill(i === LONG_POLL_OPTIONS - 1 ? 'Last' : `Extra ${i}`);
+  }
+  await setup.getByRole('button', { name: 'Start Poll' }).click();
+  await expect(page.getByRole('dialog', { name: 'Active poll' })).toBeVisible();
+}
+
+/**
+ * Which scrollbar the running poll shows at rest: `native`, one that takes up
+ * space beside the content, and so always shows; `drawn`, the app's own, in
+ * place of a native one that shows only during scrolling; or `none`. Which of
+ * the first 2 it is depends on the browser and the platform.
+ */
+async function pollScrollbar(page: import('@playwright/test').Page): Promise<'native' | 'drawn' | 'none'> {
+  return page.getByRole('group', { name: 'Poll reactions' }).evaluate((options) => {
+    let scroller = options.parentElement!;
+    while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!;
+    if (scroller.offsetWidth - scroller.clientWidth > 2) return 'native';
+    const thumb = scroller.nextElementSibling?.firstElementChild?.getBoundingClientRect();
+    return thumb && thumb.width > 0 && thumb.height > 0 ? 'drawn' : 'none';
+  });
+}
+
+test.describe('The running poll’s layout', () => {
+  test.beforeEach(async ({ page }) => {
+    await setupStartedMeeting(page);
+  });
+
+  test('the chair’s buttons are below the options, away from Hide, and a poll that fits shows no scrollbar', async ({
+    page,
+  }) => {
+    await startDefaultPoll(page);
+    const activePoll = page.getByRole('dialog', { name: 'Active poll' });
+    const options = activePoll.getByRole('group', { name: 'Poll reactions' });
+    const top = async (locator: Locator) => (await locator.boundingBox())!.y;
+    const bottom = async (locator: Locator) => {
+      const box = (await locator.boundingBox())!;
+      return box.y + box.height;
+    };
+
+    expect(await bottom(activePoll.getByRole('button', { name: 'Hide' }))).toBeLessThan(await top(options));
+    for (const name of ['Copy Results', 'Stop Poll']) {
+      expect(await top(activePoll.getByRole('button', { name }))).toBeGreaterThan(await bottom(options));
+    }
+    expect(await pollScrollbar(page)).toBe('none');
+  });
+
+  for (const [screen, viewport] of [
+    ['a wide screen', { width: 1280, height: 720 }],
+    ['a phone', { width: 390, height: 844 }],
+  ] as const) {
+    test.describe(`on ${screen}`, () => {
+      test.use({ viewport });
+
+      test('options that don’t fit scroll under a visible scrollbar, while the rest of the poll stays put', async ({
+        page,
+      }) => {
+        await startLongPoll(page, 'Which weeks?');
+        const activePoll = page.getByRole('dialog', { name: 'Active poll' });
+        const lastOption = activePoll.getByRole('button', { name: /^Last:/ });
+        const fixed = [
+          activePoll.getByRole('heading', { name: 'Which weeks?' }),
+          activePoll.getByRole('button', { name: 'Hide' }),
+          activePoll.getByText('0 voted'),
+          activePoll.getByRole('button', { name: 'Copy Results' }),
+          activePoll.getByRole('button', { name: 'Stop Poll' }),
+        ];
+
+        await expect(lastOption).not.toBeInViewport();
+        await expect.poll(() => pollScrollbar(page)).not.toBe('none');
+
+        await activePoll.getByRole('button', { name: /^Support:/ }).hover();
+        await page.mouse.wheel(0, 5000);
+        await expect(lastOption).toBeInViewport({ ratio: 1 });
+        for (const part of fixed) await expect(part).toBeInViewport({ ratio: 1 });
+
+        // The last option is clear of the footer, so it can be chosen.
+        await lastOption.click();
+        await expect(lastOption).toHaveAttribute('aria-pressed', 'true');
+      });
+
+      test('the longest question leaves room for the options, and can be read to its end', async ({ page }) => {
+        const question = `${'word '.repeat(149)}end?`;
+        await startLongPoll(page, question);
+        const activePoll = page.getByRole('dialog', { name: 'Active poll' });
+        await expect(activePoll.getByRole('button', { name: /^Strongly support:/ })).toBeInViewport({ ratio: 1 });
+        for (const name of ['Hide', 'Stop Poll']) {
+          await expect(activePoll.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+        }
+
+        // Scrolling over the question moves it alone.
+        const heading = activePoll.getByRole('heading', { name: question });
+        const headingBottom = async () => {
+          const box = (await heading.boundingBox())!;
+          return box.y + box.height;
+        };
+        const optionsTop = (await activePoll.getByRole('group', { name: 'Poll reactions' }).boundingBox())!.y;
+        const hide = (await activePoll.getByRole('button', { name: 'Hide' }).boundingBox())!;
+        await page.mouse.move(hide.x - 100, hide.y + hide.height / 2);
+        await page.mouse.wheel(0, 5000);
+        await expect.poll(headingBottom).toBeLessThanOrEqual(optionsTop);
+      });
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
 // Hiding the poll, and the poll on phones
 // ---------------------------------------------------------------------------
 

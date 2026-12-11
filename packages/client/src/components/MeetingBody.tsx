@@ -166,7 +166,10 @@ export function MeetingBody({
 
       {/* Active poll modal — opens for everyone as a poll starts, centred
           on wider screens and a sheet along the bottom edge on phones
-          (.tcq-sheet). Each viewer can hide it until they choose to vote. */}
+          (.tcq-sheet). Each viewer can hide it until they choose to vote.
+          While open it is a flex column of limited height, in which
+          PollReactions scrolls its options. The dialog scrolls as a whole
+          only in a window too short even for that. */}
       <dialog
         ref={activePollDialogRef}
         aria-label="Active poll"
@@ -174,8 +177,8 @@ export function MeetingBody({
         // scale of the Queue tab's stage so the room can read it; its width
         // is on the spacing scale (36rem elsewhere) to grow with it.
         className={`tcq-dialog tcq-sheet w-[min(calc(var(--spacing)*144),calc(100vw-2rem))] max-h-[calc(100dvh-6rem)]
-                   overflow-y-auto rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900
-                   p-4 pt-2 sm:p-6 text-left shadow-lg dark:shadow-stone-950/50 ${presenting ? 'tcq-stage' : ''}`}
+                   flex-col overflow-y-auto rounded-lg border border-stone-200 dark:border-stone-700 bg-white
+                   dark:bg-stone-900 text-left shadow-lg open:flex dark:shadow-stone-950/50 ${presenting ? 'tcq-stage' : ''}`}
       >
         {showActivePollContents && <PollReactions onHide={hidePoll} />}
       </dialog>

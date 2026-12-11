@@ -11,12 +11,18 @@
  * phones a grab handle tops the sheet, and a swipe down on the handle or the
  * heading hides the poll too.
  *
- * Below are how long the poll has been open and how many people have voted,
- * with the chair's Copy Results and Stop Poll at the end of the line, where
- * they stay in reach however many options the poll has. Then each option is
- * a row: its emoji and label, a bar for its count, and the count. The bars
- * are scaled to the leading option (see `PollResultBar`), so they don't show
- * how much of the room voted; the voter count does.
+ * Below are how long the poll has been open and how many people have voted.
+ * Then each option is a row: its emoji and label, a bar for its count, and
+ * the count. The bars are scaled to the leading option (see `PollResultBar`),
+ * so they don't show how much of the room voted; the voter count does.
+ *
+ * The chair's Copy Results and Stop Poll are in a footer below the options,
+ * so that Stop Poll, which ends the poll for everyone, is well away from Hide.
+ *
+ * Options that don't fit scroll, under a scrollbar that always shows (see
+ * `ScrollPane`), between the header and the footer, which stay put. The
+ * question takes up at most a quarter of the screen's height, to leave room
+ * for the options, and scrolls by itself if it is longer.
  *
  * Clicking a row toggles the user's reaction to that option. A row the user
  * has chosen is filled teal, ticked, and labelled in bold, so that it never
@@ -32,11 +38,11 @@ import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
 import { countVoters } from '../lib/poll.js';
 import { CountUpTimer } from './CountUpTimer.js';
 import { CopyButton } from './CopyButton.js';
-import { MinusIcon } from './icons.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { LocalisedText } from './LocalisedText.js';
 import { SheetHandle } from './PollSummary.js';
 import { PollResultBar } from './PollResultBar.js';
+import { ScrollPane } from './ScrollPane.js';
 import { localiseDateTimes } from '../lib/zonedDateTime.js';
 
 const SELECTED_ROW = 'border-teal-600 dark:border-teal-500 bg-teal-50 dark:bg-teal-900/30';
@@ -89,113 +95,128 @@ export function PollReactions({ onHide }: PollReactionsProps) {
   }
 
   return (
-    <div>
+    <div className="flex min-h-0 flex-col">
       {/* The sheet's top, which a swipe down lowers on phones. */}
-      <div {...swipe} className="max-sm:touch-none max-sm:select-none">
+      <div {...swipe} className="shrink-0 px-4 pt-2 max-sm:touch-none max-sm:select-none sm:px-6 sm:pt-6">
         <SheetHandle className="mb-3 sm:hidden" />
-        <div className="flex items-start gap-3">
-          <h2
-            {...dialogTitleFocus}
-            className="min-w-0 flex-1 text-lg font-semibold text-stone-800 outline-none dark:text-stone-200"
-          >
-            {poll.topic ? <InlineMarkdown>{poll.topic}</InlineMarkdown> : 'Poll'}
-          </h2>
+        <div className="flex items-start">
+          <ScrollPane className="max-h-[25dvh] min-w-0 flex-1" contentClassName="pr-4">
+            {/* A question long enough to scroll is for a finger to scroll,
+                not to swipe the sheet down by. That needs stating on the
+                heading, because a scroller turns touch scrolling back on for
+                what is inside it, whatever the elements around it say. */}
+            <h2
+              {...dialogTitleFocus}
+              className="text-lg font-semibold text-stone-800 outline-none max-sm:touch-none
+                         max-sm:in-data-overflows:touch-auto dark:text-stone-200"
+            >
+              {poll.topic ? <InlineMarkdown>{poll.topic}</InlineMarkdown> : 'Poll'}
+            </h2>
+          </ScrollPane>
           <button
             type="button"
             onClick={onHide}
-            className="mt-0.5 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-stone-300 px-2 py-0.5
-                       text-sm text-stone-600 transition-colors hover:bg-stone-100 dark:border-stone-600 dark:text-stone-300
-                       dark:hover:bg-stone-800"
+            // Filled, and without an icon: an outline around a lone symbol
+            // would look like a shortcut's keycap (see `KeyHint`).
+            className="shrink-0 cursor-pointer rounded bg-stone-100 px-3 py-1 text-sm font-medium text-stone-700
+                       transition-colors hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-200
+                       dark:hover:bg-stone-700"
           >
-            <MinusIcon className="h-4 w-4" />
             Hide
           </button>
         </div>
       </div>
 
-      <div className="mt-1 mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <p className="text-sm text-stone-600 dark:text-stone-300">
-          {/* An empty className drops the timer's own size and colour, so it
-              matches the voter count beside it. */}
-          <CountUpTimer since={poll.startTime} className="" /> · <span>{countVoters(poll)} voted</span>
-        </p>
-        {isChair && (
-          <div className="ml-auto flex gap-2">
-            <CopyButton
-              getText={resultsAsText}
-              className="border border-stone-300 dark:border-stone-600 rounded px-3 py-1 text-sm
-                         text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
-            >
-              Copy Results
-            </CopyButton>
-            <button
-              type="button"
-              onClick={() => socket?.emit('poll:stop')}
-              className="bg-red-600 hover:bg-red-700 dark:bg-red-700 dark:hover:bg-red-800 text-white rounded px-3 py-1 text-sm
-                         transition-colors cursor-pointer"
-            >
-              Stop Poll
-            </button>
-          </div>
-        )}
-      </div>
+      <p className="mt-1 mb-2 shrink-0 px-4 text-sm text-stone-600 sm:px-6 dark:text-stone-300">
+        {/* An empty className drops the timer's own size and colour, so it
+            matches the voter count beside it. */}
+        <CountUpTimer since={poll.startTime} className="" /> · <span>{countVoters(poll)} voted</span>
+      </p>
 
-      {/* Each row is a subgrid of this grid, so the bars all start where the
-          longest label ends, which is at most 60% of the way across. */}
-      <div
-        role="group"
-        aria-label="Poll reactions"
-        className="grid grid-cols-[fit-content(60%)_1fr_auto] gap-x-3 gap-y-1.5"
+      {/* While the options scroll, a rule like the footer's marks the edge
+          they scroll under. In a window too short for the rest of the poll
+          and 2 options, they stop shrinking, and the whole dialog scrolls. */}
+      <ScrollPane
+        className="min-h-24 border-stone-200 data-overflows:border-t dark:border-stone-700"
+        contentClassName={`px-4 pt-2 pb-4 sm:px-6 ${isChair ? '' : 'sm:pb-6'}`}
       >
-        {poll.options.map((option) => {
-          const reactors = reactorsByOption.get(option.id) ?? [];
-          const count = reactors.length;
-          const isSelected = viewerKey !== undefined && reactors.includes(viewerKey);
-          const names = reactors.map((key) => meeting.users[key]?.name ?? key).join(', ');
-          const label = localiseDateTimes(option.label);
+        {/* Each row is a subgrid of this grid, so the bars all start where the
+            longest label ends, which is at most 60% of the way across. */}
+        <div
+          role="group"
+          aria-label="Poll reactions"
+          className="grid grid-cols-[fit-content(60%)_1fr_auto] gap-x-3 gap-y-1.5"
+        >
+          {poll.options.map((option) => {
+            const reactors = reactorsByOption.get(option.id) ?? [];
+            const count = reactors.length;
+            const isSelected = viewerKey !== undefined && reactors.includes(viewerKey);
+            const names = reactors.map((key) => meeting.users[key]?.name ?? key).join(', ');
+            const label = localiseDateTimes(option.label);
 
-          return (
-            <button
-              key={option.id}
-              type="button"
-              onClick={() => handleReact(option.id)}
-              title={names || label}
-              aria-label={`${label}: ${count}`}
-              aria-pressed={isSelected}
-              // At least 44px tall on phones, to suit a thumb.
-              className={`col-span-full grid grid-cols-subgrid items-center rounded-lg border px-3 py-2 text-left text-sm
-                          transition-colors cursor-pointer max-sm:min-h-11 ${isSelected ? SELECTED_ROW : UNSELECTED_ROW}`}
-            >
-              <span className="flex gap-2 text-stone-800 dark:text-stone-100">
-                <span className="shrink-0">{option.emoji}</span>
-                {/* The hidden `::after`, a bold copy of the label, keeps the
-                    label as wide as it is in bold, so choosing the longest
-                    option doesn't widen the label column and move every bar. */}
-                <span
-                  data-label={label}
-                  className={`min-w-0 wrap-break-word after:invisible after:block after:h-0 after:overflow-hidden
-                              after:font-semibold after:content-[attr(data-label)] ${isSelected ? 'font-semibold' : ''}`}
-                >
-                  <LocalisedText>{option.label}</LocalisedText>
-                </span>
-              </span>
-              <PollResultBar count={count} mostVotes={mostVotes} />
-              <span
-                className={`flex items-center justify-end gap-1.5 font-semibold tabular-nums ${
-                  isSelected ? 'text-teal-700 dark:text-teal-300' : 'text-stone-700 dark:text-stone-200'
-                }`}
+            return (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => handleReact(option.id)}
+                title={names || label}
+                aria-label={`${label}: ${count}`}
+                aria-pressed={isSelected}
+                // At least 44px tall on phones, to suit a thumb.
+                className={`col-span-full grid grid-cols-subgrid items-center rounded-lg border px-3 py-2 text-left text-sm
+                            transition-colors cursor-pointer max-sm:min-h-11 ${isSelected ? SELECTED_ROW : UNSELECTED_ROW}`}
               >
-                {/* Always laid out, so ticking a row doesn't widen the count
-                    column and shorten every bar. */}
-                <span aria-hidden="true" className={isSelected ? undefined : 'invisible'}>
-                  ✓
+                <span className="flex gap-2 text-stone-800 dark:text-stone-100">
+                  <span className="shrink-0">{option.emoji}</span>
+                  {/* The hidden `::after`, a bold copy of the label, keeps the
+                      label as wide as it is in bold, so choosing the longest
+                      option doesn't widen the label column and move every bar. */}
+                  <span
+                    data-label={label}
+                    className={`min-w-0 wrap-break-word after:invisible after:block after:h-0 after:overflow-hidden
+                                after:font-semibold after:content-[attr(data-label)] ${isSelected ? 'font-semibold' : ''}`}
+                  >
+                    <LocalisedText>{option.label}</LocalisedText>
+                  </span>
                 </span>
-                <span className="min-w-[2ch] text-right">{count}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
+                <PollResultBar count={count} mostVotes={mostVotes} />
+                <span
+                  className={`flex items-center justify-end gap-1.5 font-semibold tabular-nums ${
+                    isSelected ? 'text-teal-700 dark:text-teal-300' : 'text-stone-700 dark:text-stone-200'
+                  }`}
+                >
+                  {/* Always laid out, so ticking a row doesn't widen the count
+                      column and shorten every bar. */}
+                  <span aria-hidden="true" className={isSelected ? undefined : 'invisible'}>
+                    ✓
+                  </span>
+                  <span className="min-w-[2ch] text-right">{count}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </ScrollPane>
+
+      {isChair && (
+        <div className="flex shrink-0 justify-end gap-2 border-t border-stone-200 px-4 py-3 sm:px-6 dark:border-stone-700">
+          <CopyButton
+            getText={resultsAsText}
+            className="border border-stone-300 dark:border-stone-600 rounded px-3 py-1 text-sm
+                       text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
+          >
+            Copy Results
+          </CopyButton>
+          <button
+            type="button"
+            onClick={() => socket?.emit('poll:stop')}
+            className="bg-red-600 hover:bg-red-700 dark:bg-red-700 dark:hover:bg-red-800 text-white rounded px-3 py-1 text-sm
+                       transition-colors cursor-pointer"
+          >
+            Stop Poll
+          </button>
+        </div>
+      )}
     </div>
   );
 }
