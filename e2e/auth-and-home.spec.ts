@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures.js';
+import { test, expect, blockOtherSites, type Page } from './fixtures.js';
 import {
   waitForHomePage,
   createMeeting,
@@ -77,17 +77,21 @@ test.describe('Authentication / Login', () => {
     await expect(page.getByTitle('Connected — 1 active participant connection')).toBeVisible();
 
     const context = await browser.newContext();
-    const visitor = await context.newPage();
-    await visitor.goto('/auth/logout');
-    await visitor.waitForURL('/');
-    await visitor.goto(`/meeting/${encodeURIComponent(id)}`);
-    await expect(visitor.getByRole('heading', { level: 1, name: 'TC39 112th plenary' })).toBeVisible();
-    await expect(visitor.getByTitle('1 active participant connection')).toContainText('Live(1)');
-    await expect(visitor.getByText('Welcome to TCQ')).toHaveCount(0);
+    try {
+      await blockOtherSites(context);
+      const visitor = await context.newPage();
+      await visitor.goto('/auth/logout');
+      await visitor.waitForURL('/');
+      await visitor.goto(`/meeting/${encodeURIComponent(id)}`);
+      await expect(visitor.getByRole('heading', { level: 1, name: 'TC39 112th plenary' })).toBeVisible();
+      await expect(visitor.getByTitle('1 active participant connection')).toContainText('Live(1)');
+      await expect(visitor.getByText('Welcome to TCQ')).toHaveCount(0);
 
-    await visitor.getByRole('link', { name: 'Enter dev mode' }).click();
-    await expect(visitor.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
-    await context.close();
+      await visitor.getByRole('link', { name: 'Enter dev mode' }).click();
+      await expect(visitor.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
+    } finally {
+      await context.close();
+    }
   });
 
   test('a signed-out visitor at a link to no meeting is told before signing in', async ({ page }) => {
