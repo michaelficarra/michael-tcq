@@ -11,7 +11,7 @@
 // has an entry in the queue, and has hidden the running poll: the bar above
 // the entry buttons brings it back.
 //
-// 1280px wide, unlike the README's other shots, since the agenda needs at
+// 1280px wide, wider than the README's other shots, since the agenda needs at
 // least 1152px. The browser's clock is set 12 minutes into the item, as in
 // queue-chair.png. Seeded as `ljharb`, as presentation-mode.png is, to keep
 // `bakkot`'s events under the per-user rate limit across the run.
