@@ -56,8 +56,9 @@ export function publicRoutes(clientDist: string, meetingManager: MeetingManager)
 
   // Catch-all: serve index.html for client-side routing (e.g. /meeting/:id).
   // Uses a middleware instead of router.get('*') for Express 5 compatibility.
+  // The client sends HEAD requests to find out whether a page can be loaded.
   router.use((req, res, next) => {
-    if (req.method !== 'GET') {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
       next();
       return;
     }

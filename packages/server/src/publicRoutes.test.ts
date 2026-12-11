@@ -61,6 +61,12 @@ describe('publicRoutes', () => {
     expect(afterwards).not.toHaveBeenCalled();
   });
 
+  it.each(['/', '/meeting/bright-pine-lake'])('says that it has %s without sending it', async (path) => {
+    const res = await fetch(baseUrl + path, { method: 'HEAD' });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('');
+  });
+
   it.each(['/api/health', '/api/version', '/api/auth/providers', `/api/meetings/${meeting.id}/preview`])(
     'answers %s without needing a session',
     async (path) => {
