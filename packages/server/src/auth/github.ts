@@ -27,7 +27,7 @@ const GITHUB_CLIENT_SECRET = process.env.GITHUB_CLIENT_SECRET ?? '';
  * Fetch a GitHub user's profile by login using the OAuth app's client
  * credentials (for higher rate limits) or unauthenticated. Used to resolve
  * chair/presenter handles to full User objects. Returns null if the login
- * doesn't exist.
+ * doesn't exist, and throws if GitHub can't say whether it does.
  */
 export async function fetchGitHubUser(login: string): Promise<User | null> {
   return fetchGitHubUserFrom(`https://api.github.com/users/${encodeURIComponent(login)}`);
@@ -49,7 +49,8 @@ async function fetchGitHubUserFrom(url: string): Promise<User | null> {
         : {}),
     },
   });
-  if (!res.ok) return null;
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
   const data = await res.json();
   return githubUser({ id: data.id, login: data.login, name: data.name, organisation: data.company });
 }

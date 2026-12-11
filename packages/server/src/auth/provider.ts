@@ -77,7 +77,8 @@ export interface AuthenticationProvider {
   /**
    * Resolve a typed-in handle to a full User — used for the free-text path
    * of chair/presenter entry. Returns null when the handle doesn't resolve
-   * to a real account.
+   * to a real account, which is remembered for a while. Throws when the
+   * provider can't be asked, as in an outage, so that it's asked again.
    */
   resolveByHandle(handle: string): Promise<User | null>;
 
@@ -85,7 +86,8 @@ export interface AuthenticationProvider {
    * Resolve a stable account id to a full, authoritative User — used to
    * re-resolve a selection picked from the directory, so the server never
    * trusts client-supplied display fields or avatar URLs. Returns null when
-   * the account no longer exists. Optional: a provider without stable-id
+   * the account no longer exists, and throws as `resolveByHandle` does.
+   * Optional: a provider without stable-id
    * lookup can omit it (such selections then can't be validated).
    */
   resolveByAccountId?(accountId: string): Promise<User | null>;
