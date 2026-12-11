@@ -605,7 +605,11 @@ export function registerSocketHandlers(
       ...(handshakeMeetingId !== undefined ? { meetingId: truncateForLog(handshakeMeetingId) } : {}),
     });
 
-    // Track which meeting this socket has joined (at most one).
+    // Track which meeting this socket has joined (at most one). The client can
+    // join another at any time, so a handler that awaits must copy this first
+    // and use only the copy: otherwise, it would finish in a meeting where it
+    // never checked what the user may do. Their role can change during the wait
+    // too, so a handler that has yet to make its change must check that again.
     let joinedMeetingId: string | null = null;
 
     // Limits middleware: drops an event that's over the user's rate limit,
@@ -782,9 +786,10 @@ export function registerSocketHandlers(
     // an empty one or one that excludes themselves.
     socket.on('meeting:updateChairs', async (payload) => {
       if (!joinedMeetingId) return;
+      const meetingId = joinedMeetingId;
 
       const userIsAdmin = user.isAdmin;
-      const userIsChair = meetingManager.isChair(joinedMeetingId, user);
+      const userIsChair = meetingManager.isChair(meetingId, user);
 
       if (!userIsChair && !userIsAdmin) {
         socket.emit('error', 'Only chairs or admins can update the chair list');
@@ -810,9 +815,13 @@ export function registerSocketHandlers(
       }
 
       // Resolve each selection to a User (provider-neutral).
-      const meeting = meetingManager.get(joinedMeetingId);
+      const meeting = meetingManager.get(meetingId);
       const resolvedChairs = resolveSelections(user, meeting, selections);
       const chairs = resolvedChairs instanceof Promise ? await resolvedChairs : resolvedChairs;
+      if (!userIsAdmin && !meetingManager.isChair(meetingId, user)) {
+        socket.emit('error', 'Only chairs or admins can update the chair list');
+        return;
+      }
       // Non-admins must end up with at least one chair (the self-inclusion
       // guard above already required it among the selections); admins may
       // deliberately set an empty list.
@@ -820,17 +829,17 @@ export function registerSocketHandlers(
         socket.emit('error', 'At least one valid chair is required');
         return;
       }
-      const tooManyPeople = meetingManager.capacityError(joinedMeetingId, { users: chairs });
+      const tooManyPeople = meetingManager.capacityError(meetingId, { users: chairs });
       if (tooManyPeople) {
         socket.emit('error', tooManyPeople);
         return;
       }
 
       const chairsBefore = new Set(meeting?.chairIds ?? []);
-      meetingManager.updateChairs(joinedMeetingId, chairs);
-      const updated = meetingManager.get(joinedMeetingId);
+      meetingManager.updateChairs(meetingId, chairs);
+      const updated = meetingManager.get(meetingId);
       if (!updated) return;
-      emitDelta(io, meetingManager, joinedMeetingId, 'chairs:updated', {
+      emitDelta(io, meetingManager, meetingId, 'chairs:updated', {
         chairIds: updated.chairIds,
         users: usersRecordFor(chairs, appSettings),
       });
@@ -838,7 +847,7 @@ export function registerSocketHandlers(
       // pending poll requests (all of them as a chair, only their own
       // otherwise), so re-send them a fresh, correctly filtered snapshot.
       const chairsAfter = new Set(updated.chairIds);
-      for (const s of roomSockets(io, joinedMeetingId)) {
+      for (const s of roomSockets(io, meetingId)) {
         const viewer = getSocketUser(s);
         if (!viewer) continue;
         const key = userKey(viewer);
@@ -870,7 +879,8 @@ export function registerSocketHandlers(
     // re-resolved against the provider; unmatched free text → placeholders).
     socket.on('agenda:add', async (payload) => {
       if (!joinedMeetingId) return;
-      if (!meetingManager.isChair(joinedMeetingId, user)) {
+      const meetingId = joinedMeetingId;
+      if (!meetingManager.isChair(meetingId, user)) {
         socket.emit('error', 'Only chairs can add agenda items');
         return;
       }
@@ -879,27 +889,31 @@ export function registerSocketHandlers(
       if (!parsed) return;
       const { name, presenters: presenterSelections } = parsed;
 
-      const agendaFull = meetingManager.capacityError(joinedMeetingId, { agendaEntries: 1 });
+      const agendaFull = meetingManager.capacityError(meetingId, { agendaEntries: 1 });
       if (agendaFull) {
         socket.emit('error', agendaFull);
         return;
       }
 
-      const meeting = meetingManager.get(joinedMeetingId);
+      const meeting = meetingManager.get(meetingId);
       const resolved = resolveSelections(user, meeting, presenterSelections);
       // Sync-when-possible: the await is only paid when at least one
       // presenter required a provider lookup, preserving the synchronous
       // handler ordering everywhere else.
       const presenters = resolved instanceof Promise ? await resolved : resolved;
-      const tooManyPeople = meetingManager.capacityError(joinedMeetingId, { users: presenters });
-      if (tooManyPeople) {
-        socket.emit('error', tooManyPeople);
+      if (!meetingManager.isChair(meetingId, user)) {
+        socket.emit('error', 'Only chairs can add agenda items');
+        return;
+      }
+      const overCapacity = meetingManager.capacityError(meetingId, { agendaEntries: 1, users: presenters });
+      if (overCapacity) {
+        socket.emit('error', overCapacity);
         return;
       }
 
       // The schema already constrains duration to a positive whole number of
       // minutes; undefined = no estimate.
-      const entry = meetingManager.addAgendaItem(joinedMeetingId, name, presenters, parsed.duration, parsed.afterId);
+      const entry = meetingManager.addAgendaItem(meetingId, name, presenters, parsed.duration, parsed.afterId);
       if (!entry) {
         socket.emit('error', ADDED_AFTER_MISSING_MESSAGE);
         return;
@@ -911,14 +925,14 @@ export function registerSocketHandlers(
       // then mirror the advance handler's side-effects (log
       // `agenda-item-started`, stamp `lastAdvancementBy`, bundle the
       // fresh state into the delta so clients apply it atomically).
-      const meetingAfter = meetingManager.get(joinedMeetingId);
+      const meetingAfter = meetingManager.get(meetingId);
       const autoActivated = meetingAfter !== undefined && meetingAfter.current.agendaItemId === entry.id;
 
       let logIdToEmit: string | null = null;
       let chairId: UserKey | undefined;
       if (autoActivated) {
         chairId = ensureUser(meetingAfter, user);
-        const startedEntry = await meetingManager.appendLog(joinedMeetingId, {
+        const startedEntry = await meetingManager.appendLog(meetingId, {
           type: 'agenda-item-started',
           timestamp: meetingAfter.current.agendaItemStartTime ?? new Date().toISOString(),
           chairId,
@@ -936,7 +950,7 @@ export function registerSocketHandlers(
       const usersForDelta: Record<UserKey, User> = usersRecordFor(presenters, appSettings);
       if (autoActivated && chairId) usersForDelta[chairId] = meetingAfter.users[chairId];
 
-      emitDelta(io, meetingManager, joinedMeetingId, 'agenda:added', {
+      emitDelta(io, meetingManager, meetingId, 'agenda:added', {
         entry,
         afterId: parsed.afterId,
         current: autoActivated ? meetingAfter.current : undefined,
@@ -946,13 +960,13 @@ export function registerSocketHandlers(
       });
       if (autoActivated) {
         delete meetingAfter.operational.lastAdvancementBy;
-        emitLogDirty(io, joinedMeetingId, logIdToEmit);
+        emitLogDirty(io, meetingId, logIdToEmit);
         // Auto-activation is a high-value event (it transitions the
         // meeting from past-final back into in-progress) — persist
         // immediately like the advance handler.
-        meetingManager.syncOne(joinedMeetingId).catch((err) => {
+        meetingManager.syncOne(meetingId).catch((err) => {
           logError('meeting_sync_failed', {
-            meetingId: joinedMeetingId,
+            meetingId: meetingId,
             trigger: 'agenda_added_auto_activated',
             error: serialiseError(err),
           });
@@ -964,7 +978,8 @@ export function registerSocketHandlers(
     // Chair edits an existing agenda item's name, presenters, or duration.
     socket.on('agenda:edit', async (payload) => {
       if (!joinedMeetingId) return;
-      if (!meetingManager.isChair(joinedMeetingId, user)) {
+      const meetingId = joinedMeetingId;
+      if (!meetingManager.isChair(meetingId, user)) {
         socket.emit('error', 'Only chairs can edit agenda items');
         return;
       }
@@ -977,10 +992,14 @@ export function registerSocketHandlers(
       if (parsed.name !== undefined) updates.name = parsed.name;
 
       if (parsed.presenters !== undefined) {
-        const meeting = meetingManager.get(joinedMeetingId);
+        const meeting = meetingManager.get(meetingId);
         const resolved = resolveSelections(user, meeting, parsed.presenters);
         updates.presenters = resolved instanceof Promise ? await resolved : resolved;
-        const tooManyPeople = meetingManager.capacityError(joinedMeetingId, { users: updates.presenters });
+        if (!meetingManager.isChair(meetingId, user)) {
+          socket.emit('error', 'Only chairs can edit agenda items');
+          return;
+        }
+        const tooManyPeople = meetingManager.capacityError(meetingId, { users: updates.presenters });
         if (tooManyPeople) {
           socket.emit('error', tooManyPeople);
           return;
@@ -992,16 +1011,16 @@ export function registerSocketHandlers(
         updates.durationMinutes = parsed.duration === null || parsed.duration <= 0 ? null : parsed.duration;
       }
 
-      const edited = meetingManager.editAgendaItem(joinedMeetingId, parsed.id, updates);
+      const edited = meetingManager.editAgendaItem(meetingId, parsed.id, updates);
       if (!edited) {
         socket.emit('error', 'Agenda item not found');
         return;
       }
 
-      const meeting = meetingManager.get(joinedMeetingId);
+      const meeting = meetingManager.get(meetingId);
       const entry = meeting?.agenda.find((e) => e.id === parsed.id);
       if (!entry) return;
-      emitDelta(io, meetingManager, joinedMeetingId, 'agenda:edited', {
+      emitDelta(io, meetingManager, meetingId, 'agenda:edited', {
         id: parsed.id,
         entry,
         users: updates.presenters ? usersRecordFor(updates.presenters, appSettings) : undefined,
@@ -1358,9 +1377,13 @@ export function registerSocketHandlers(
       );
       const entryUsers = entries.map((e) => (e.asUsername === undefined ? user : authors.get(e.asUsername)!));
 
-      // …and again once they're resolved, as the meeting may have changed
-      // during the lookups.
+      // …and again once they're resolved, as the meeting and its chairs may
+      // have changed during the lookups.
       if (!meetingManager.has(meetingId)) return;
+      if (!meetingManager.isChair(meetingId, user)) {
+        refuse('Only chairs can restore the queue');
+        return;
+      }
       const overCapacity =
         meetingNotRunningReason(meeting.current) ??
         meetingManager.capacityError(meetingId, { queueEntries: entries.length, users: entryUsers });
@@ -1611,7 +1634,8 @@ export function registerSocketHandlers(
       const respond = typeof ack === 'function' ? ack : () => {};
 
       if (!joinedMeetingId) return;
-      const meeting = meetingManager.get(joinedMeetingId);
+      const meetingId = joinedMeetingId;
+      const meeting = meetingManager.get(meetingId);
       if (!meeting) return;
 
       const parsed = parsePayload(NextSpeakerPayloadSchema, payload, socket);
@@ -1621,7 +1645,7 @@ export function registerSocketHandlers(
       }
 
       const actorId = userKey(user);
-      if (!meetingManager.isChair(joinedMeetingId, user)) {
+      if (!meetingManager.isChair(meetingId, user)) {
         respond({ ok: false, error: 'Only chairs can advance the speaker' });
         return;
       }
@@ -1642,7 +1666,7 @@ export function registerSocketHandlers(
       // Copy the floor before anything below changes it, so that this advance
       // can be undone. The one before can't be from here on: logging below
       // can yield to other events while this advance is half done.
-      meetingManager.forgetSpeakerAdvance(joinedMeetingId);
+      meetingManager.forgetSpeakerAdvance(meetingId);
       const { speaker, topic, topicSpeakers } = meeting.current;
       const before = structuredClone({ speaker, topic, topicSpeakers });
 
@@ -1662,7 +1686,7 @@ export function registerSocketHandlers(
 
       // Looked up again, as the head of the queue can have changed while logging.
       const calledEntry = meeting.queue.entries[meeting.queue.orderedIds[0]];
-      const newSpeaker = meetingManager.nextSpeaker(joinedMeetingId);
+      const newSpeaker = meetingManager.nextSpeaker(meetingId);
 
       // Add the new speaker to the current topic group (skip point-of-order)
       if (newSpeaker && newSpeaker.type !== 'point-of-order') {
@@ -1674,17 +1698,17 @@ export function registerSocketHandlers(
           ...(newSpeaker.supporters ? { supporters: [...newSpeaker.supporters] } : {}),
           startTime: now,
         });
-        meetingManager.markDirty(joinedMeetingId);
+        meetingManager.markDirty(meetingId);
       }
 
       // With nobody speaking and nobody queued, nothing changed to undo.
       const undoable = before.speaker !== undefined || newSpeaker !== null;
       if (undoable) {
-        meetingManager.recordSpeakerAdvance(joinedMeetingId, { before, entry: calledEntry, logEntryId: topicLogId });
+        meetingManager.recordSpeakerAdvance(meetingId, { before, entry: calledEntry, logEntryId: topicLogId });
       }
 
       emitSpeakerChange(io, meetingManager, meeting, actorId, 'speaker_advanced');
-      emitLogDirty(io, joinedMeetingId, topicLogId);
+      emitLogDirty(io, meetingId, topicLogId);
       respond({ ok: true, ...(undoable ? { turnId: newSpeaker?.id ?? null } : {}) });
     });
 
@@ -1696,7 +1720,8 @@ export function registerSocketHandlers(
       const respond = typeof ack === 'function' ? ack : () => {};
 
       if (!joinedMeetingId) return;
-      const meeting = meetingManager.get(joinedMeetingId);
+      const meetingId = joinedMeetingId;
+      const meeting = meetingManager.get(meetingId);
       if (!meeting) return;
 
       const parsed = parsePayload(NextSpeakerPayloadSchema, payload, socket);
@@ -1705,12 +1730,12 @@ export function registerSocketHandlers(
         return;
       }
 
-      if (!meetingManager.isChair(joinedMeetingId, user)) {
+      if (!meetingManager.isChair(meetingId, user)) {
         respond({ ok: false, error: 'Only chairs can undo Next Speaker' });
         return;
       }
 
-      const result = meetingManager.undoNextSpeaker(joinedMeetingId, parsed.currentSpeakerEntryId);
+      const result = meetingManager.undoNextSpeaker(meetingId, parsed.currentSpeakerEntryId);
       if (!result.ok) {
         respond(result);
         return;
@@ -1718,8 +1743,8 @@ export function registerSocketHandlers(
 
       emitSpeakerChange(io, meetingManager, meeting, ensureUser(meeting, user), 'speaker_advance_undone');
       if (result.logEntryId !== null) {
-        await meetingManager.removeLogEntry(joinedMeetingId, result.logEntryId);
-        io.to(joinedMeetingId).emit('log:reset');
+        await meetingManager.removeLogEntry(meetingId, result.logEntryId);
+        io.to(meetingId).emit('log:reset');
       }
       respond({ ok: true });
     });
@@ -1757,12 +1782,13 @@ export function registerSocketHandlers(
     // Chair stops the poll. Clears all reactions and appends a poll-ran log entry.
     socket.on('poll:stop', async () => {
       if (!joinedMeetingId) return;
-      if (!meetingManager.isChair(joinedMeetingId, user)) {
+      const meetingId = joinedMeetingId;
+      if (!meetingManager.isChair(meetingId, user)) {
         socket.emit('error', 'Only chairs can stop a poll');
         return;
       }
 
-      const meeting = meetingManager.get(joinedMeetingId);
+      const meeting = meetingManager.get(meetingId);
       if (!meeting) return;
 
       const now = new Date().toISOString();
@@ -1792,7 +1818,7 @@ export function registerSocketHandlers(
           }))
           .sort((a, b) => b.count - a.count);
 
-        pollLog = await meetingManager.appendLog(joinedMeetingId, {
+        pollLog = await meetingManager.appendLog(meetingId, {
           type: 'poll-ran',
           timestamp: poll.startTime,
           startChairId: poll.startChairId,
@@ -1806,10 +1832,10 @@ export function registerSocketHandlers(
         });
       }
 
-      meetingManager.stopPoll(joinedMeetingId);
+      meetingManager.stopPoll(meetingId);
 
-      emitDelta(io, meetingManager, joinedMeetingId, 'poll:stopped', {});
-      emitLogDirty(io, joinedMeetingId, pollLog?.id ?? null);
+      emitDelta(io, meetingManager, meetingId, 'poll:stopped', {});
+      emitLogDirty(io, meetingId, pollLog?.id ?? null);
     });
 
     // --- poll:react ---
@@ -1963,7 +1989,8 @@ export function registerSocketHandlers(
       const respond = typeof ack === 'function' ? ack : () => {};
 
       if (!joinedMeetingId) return;
-      if (!meetingManager.isChair(joinedMeetingId, user)) {
+      const meetingId = joinedMeetingId;
+      if (!meetingManager.isChair(meetingId, user)) {
         respond({ ok: false, error: 'Only chairs can advance the agenda' });
         return;
       }
@@ -1977,7 +2004,7 @@ export function registerSocketHandlers(
       // Precondition check: reject if another chair already advanced the agenda.
       // The client sends the currentAgendaItemId it sees; if it doesn't match
       // the server's current agenda item, another chair has already acted.
-      const meeting = meetingManager.get(joinedMeetingId);
+      const meeting = meetingManager.get(meetingId);
       if (!meeting) return;
       if (parsed.currentAgendaItemId !== (meeting.current.agendaItemId ?? null)) {
         socket.emit('state', decorateMeetingForClient(meeting, appSettings, user));
@@ -1988,12 +2015,12 @@ export function registerSocketHandlers(
       const now = new Date().toISOString();
       const chairId = ensureUser(meeting, user);
       const isFirstItem = !meeting.current.agendaItemId;
-      const outgoingItem = meetingManager.getCurrentAgendaItem(joinedMeetingId);
+      const outgoingItem = meetingManager.getCurrentAgendaItem(meetingId);
       const outgoingStartTime = meeting.current.agendaItemStartTime;
 
       // As in queue:next, the last speaker advance can't be undone once the
       // logging below may yield to other events.
-      meetingManager.forgetSpeakerAdvance(joinedMeetingId);
+      meetingManager.forgetSpeakerAdvance(meetingId);
 
       // Track the most recently appended log entry id so we can emit a
       // single log:dirty at the end with the final cursor — clients
@@ -2045,7 +2072,7 @@ export function registerSocketHandlers(
         };
 
         // Append agenda-item-finished
-        const finishedEntry = await meetingManager.appendLog(joinedMeetingId, {
+        const finishedEntry = await meetingManager.appendLog(meetingId, {
           type: 'agenda-item-finished',
           timestamp: now,
           chairId,
@@ -2062,13 +2089,13 @@ export function registerSocketHandlers(
       // first presenter introducing), and resets the queue. Its internal
       // timestamp may be a few ms off from `now` captured above — acceptable
       // for display / duration purposes.
-      const advanceResult = meetingManager.nextAgendaItem(joinedMeetingId);
+      const advanceResult = meetingManager.nextAgendaItem(meetingId);
       if (advanceResult.kind === 'none') {
         respond({ ok: false, error: 'No more agenda items' });
         // Even if we can't advance, prior appendLog calls (topic group
         // finalisation, agenda-item-finished) may have produced log
         // entries that connected clients should learn about.
-        emitLogDirty(io, joinedMeetingId, latestLogId);
+        emitLogDirty(io, meetingId, latestLogId);
         return;
       }
 
@@ -2080,7 +2107,7 @@ export function registerSocketHandlers(
       if (advanceResult.kind === 'advanced') {
         // Append meeting-started or agenda-item-started
         if (isFirstItem) {
-          const startedEntry = await meetingManager.appendLog(joinedMeetingId, {
+          const startedEntry = await meetingManager.appendLog(meetingId, {
             type: 'meeting-started',
             timestamp: now,
             chairId,
@@ -2088,7 +2115,7 @@ export function registerSocketHandlers(
           if (startedEntry) latestLogId = startedEntry.id;
         }
 
-        const itemStartedEntry = await meetingManager.appendLog(joinedMeetingId, {
+        const itemStartedEntry = await meetingManager.appendLog(meetingId, {
           type: 'agenda-item-started',
           timestamp: now,
           chairId,
@@ -2100,8 +2127,8 @@ export function registerSocketHandlers(
       }
 
       meeting.operational.lastAdvancementBy = chairId;
-      meetingManager.markDirty(joinedMeetingId);
-      emitDelta(io, meetingManager, joinedMeetingId, 'agenda:advanced', {
+      meetingManager.markDirty(meetingId);
+      emitDelta(io, meetingManager, meetingId, 'agenda:advanced', {
         current: meeting.current,
         queue: meeting.queue,
         agendaUpdates: Object.keys(agendaUpdates).length > 0 ? agendaUpdates : undefined,
@@ -2111,13 +2138,13 @@ export function registerSocketHandlers(
         users: { [chairId]: meeting.users[chairId] },
       });
       delete meeting.operational.lastAdvancementBy;
-      emitLogDirty(io, joinedMeetingId, latestLogId);
+      emitLogDirty(io, meetingId, latestLogId);
       respond({ ok: true });
 
       // Persist immediately — agenda advancement is a high-value event
-      meetingManager.syncOne(joinedMeetingId).catch((err) => {
+      meetingManager.syncOne(meetingId).catch((err) => {
         logError('meeting_sync_failed', {
-          meetingId: joinedMeetingId,
+          meetingId: meetingId,
           trigger: 'agenda_advanced',
           error: serialiseError(err),
         });

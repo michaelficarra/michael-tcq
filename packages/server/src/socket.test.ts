@@ -32,9 +32,11 @@ import {
 } from '@tcq/shared';
 import { MeetingManager, ensureUser, MAX_MEETING_USERS, MEETING_SIZE_BUDGET_BYTES } from './meetings.js';
 import { RATE_LIMITS } from './rateLimit.js';
+import { githubProvider } from './auth/github.js';
 import { githubUser } from './auth/githubUser.js';
 import { googleUser } from './auth/googleUser.js';
 import { getActiveConnectionCount, registerSocketHandlers, MAX_SOCKETS_PER_USER } from './socket.js';
+import { resetKnownUsersForTesting } from './knownUsers.js';
 import { toSessionUser, type SessionUser } from './session.js';
 import { InMemoryStore } from './test/inMemoryStore.js';
 import { createClientSurrogate } from './test/clientSurrogate.js';
@@ -2688,6 +2690,149 @@ describe('Socket.IO integration', () => {
       await send(client, 'queue:next', meeting.id);
       expect(await send(client, 'queue:undoNext', meeting.id)).toEqual({ ok: true });
     });
+  });
+
+  describe('changes that wait partway through', () => {
+    const otherChair = githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' });
+
+    /** A meeting the connected user chairs. */
+    let own: MeetingState;
+    /** Functions that let each provider lookup or log write being held back finish. */
+    let held: (() => void)[];
+
+    beforeEach(() => {
+      held = [];
+      const hold = () => new Promise<void>((resolve) => held.push(resolve));
+      // Names are looked up with their provider only when one is configured.
+      vi.stubEnv('GITHUB_CLIENT_ID', 'test-client-id');
+      vi.stubEnv('GITHUB_CLIENT_SECRET', 'test-client-secret');
+      vi.spyOn(githubProvider, 'resolveByHandle').mockImplementation(async (handle) => {
+        await hold();
+        return githubUser({ id: 500, login: handle, name: handle, organisation: '' });
+      });
+
+      own = createRunningMeeting([TEST_USER, otherChair]);
+      ctx.meetingManager.addAgendaItem(own.id, 'Second item', []);
+      vi.spyOn(InMemoryStore.prototype, 'appendLog').mockImplementation(hold);
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllEnvs();
+      resetKnownUsersForTesting();
+    });
+
+    /** Let everything held back finish, including whatever starts as a result. */
+    async function release(until: () => void): Promise<void> {
+      await vi.waitFor(() => {
+        for (const finish of held.splice(0)) finish();
+        until();
+      });
+    }
+
+    /** Each change, how to make it, and how to tell that it reached `own`. */
+    const changes: Array<[event: string, emit: (client: TypedClientSocket) => void, check: () => void]> = [
+      [
+        'meeting:updateChairs',
+        (client) =>
+          client.emit('meeting:updateChairs', { chairs: [{ handle: 'testuser' }, { handle: 'someone-new' }] }),
+        () => expect(own.chairIds).toEqual([userKey(TEST_USER), 'github:500']),
+      ],
+      [
+        'agenda:add',
+        (client) => client.emit('agenda:add', { name: 'Added', presenters: [{ handle: 'someone-new' }] }),
+        () => expect(own.agenda.map((e) => e.name)).toContain('Added'),
+      ],
+      [
+        'agenda:edit',
+        (client) =>
+          client.emit('agenda:edit', { id: own.agenda[1].id, name: 'Edited', presenters: [{ handle: 'someone-new' }] }),
+        () => expect(own.agenda[1].name).toBe('Edited'),
+      ],
+      [
+        'queue:restore',
+        (client) =>
+          client.emit(
+            'queue:restore',
+            { entries: [{ type: 'topic', topic: 'Restored', asUsername: 'someone-new' }] },
+            () => {},
+          ),
+        () => expect(own.queue.orderedIds).toHaveLength(1),
+      ],
+      [
+        'queue:next',
+        (client) => {
+          ctx.meetingManager.addQueueEntry(own.id, 'topic', 'Next topic', otherChair);
+          own.current.topicSpeakers = [
+            { userId: userKey(otherChair), type: 'topic', topic: 'Last topic', startTime: new Date().toISOString() },
+          ];
+          client.emit('queue:next', { currentSpeakerEntryId: null }, () => {});
+        },
+        () => expect(own.current.speaker?.topic).toBe('Next topic'),
+      ],
+      [
+        'poll:stop',
+        (client) => {
+          ctx.meetingManager.startPoll(own.id, samplePollOptions, userKey(TEST_USER), undefined, false);
+          client.emit('poll:stop');
+        },
+        () => expect(own.poll).toBeUndefined(),
+      ],
+      [
+        'meeting:nextAgendaItem',
+        (client) =>
+          client.emit('meeting:nextAgendaItem', { currentAgendaItemId: own.current.agendaItemId ?? null }, () => {}),
+        () => expect(own.current.agendaItemId).toBe(own.agenda[1].id),
+      ],
+    ];
+
+    it.each(changes)(
+      '%s applies to the meeting it was sent in, though its sender has since joined another',
+      async (_, emit, check) => {
+        const target = createRunningMeeting([otherChair]);
+        const observer = await joinMeeting(target.id);
+        const client = await joinMeeting(own.id);
+
+        emit(client);
+        await vi.waitFor(() => expect(held).not.toHaveLength(0));
+        const joined = waitForEvent(client, 'state');
+        client.emit('join', target.id);
+        await joined;
+
+        const before = structuredClone(target);
+        const seen: string[] = [];
+        observer.onAny((event) => seen.push(event));
+        await release(check);
+
+        expect(target).toEqual(before);
+        expect(ctx.meetingManager.getLog(target.id)).toEqual([]);
+        // Anything sent to the other meeting by mistake would arrive before this.
+        const resynced = waitForEvent(observer, 'state');
+        observer.emit('state:resync');
+        await resynced;
+        expect(seen).toEqual(['state']);
+      },
+    );
+
+    // The others wait only to log a change that has already been authorised.
+    it.each(changes.filter(([event]) => !['queue:next', 'poll:stop', 'meeting:nextAgendaItem'].includes(event)))(
+      '%s is refused if its sender stops being a chair while names are looked up',
+      async (_, emit) => {
+        const client = await joinMeeting(own.id);
+        emit(client);
+        await vi.waitFor(() => expect(held).not.toHaveLength(0));
+
+        ctx.meetingManager.updateChairs(own.id, [otherChair]);
+        const before = structuredClone(own);
+        for (const finish of held.splice(0)) finish();
+        // The lookup's result is handled before the next message from the same client.
+        const resynced = waitForEvent(client, 'state');
+        client.emit('state:resync');
+        await resynced;
+
+        expect(own).toEqual(before);
+      },
+    );
   });
 
   // -- Chair management events --
