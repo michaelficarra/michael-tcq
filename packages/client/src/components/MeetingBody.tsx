@@ -26,10 +26,11 @@
  *   restore panel (see `QueuePanelHandle`).
  */
 
-import { Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { flushSync } from 'react-dom';
 import { queueBlockReason, type QueueEntryType } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
+import { TabDraftsProvider } from '../contexts/TabDraftsContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { useMeetingLog } from '../hooks/useMeetingLog.js';
 import { useNativeDialog } from '../hooks/useNativeDialog.js';
@@ -62,6 +63,15 @@ interface MeetingBodyProps {
   onAddEntry: (type: QueueEntryType) => void;
   /** Add one of the user's saved topics, finished, at its priority (see MeetingPage). */
   onSavedTopic: (text: string, type: QueueEntryType) => void;
+}
+
+/** What each of the meeting's tabs is wrapped in. */
+function MeetingTab(props: ComponentProps<typeof TabBoundary>) {
+  return (
+    <TabDraftsProvider>
+      <TabBoundary {...props} />
+    </TabDraftsProvider>
+  );
 }
 
 export function MeetingBody({
@@ -136,10 +146,10 @@ export function MeetingBody({
         Scrolling either down stows the phone's tab bar (see useStowOnScroll).
       */}
       <main data-tab-scroller="" className="flex-1 overflow-y-auto min-h-0">
-        <TabBoundary tab="agenda" hidden={activeTab !== 'agenda'}>
+        <MeetingTab tab="agenda" hidden={activeTab !== 'agenda'}>
           <AgendaPanel hidden={activeTab !== 'agenda'} loggedItemIds={loggedItemIds} />
-        </TabBoundary>
-        <TabBoundary tab="queue" hidden={activeTab !== 'queue'}>
+        </MeetingTab>
+        <MeetingTab tab="queue" hidden={activeTab !== 'queue'}>
           <QueuePanel
             ref={queuePanelRef}
             hidden={activeTab !== 'queue'}
@@ -148,13 +158,13 @@ export function MeetingBody({
             log={log}
             pollRequestGuard={pollRequestGuard}
           />
-        </TabBoundary>
-        <TabBoundary tab="log" hidden={activeTab !== 'log'}>
+        </MeetingTab>
+        <MeetingTab tab="log" hidden={activeTab !== 'log'}>
           <LogPanel hidden={activeTab !== 'log'} log={log} />
-        </TabBoundary>
-        <TabBoundary tab="help" hidden={activeTab !== 'help'}>
+        </MeetingTab>
+        <MeetingTab tab="help" hidden={activeTab !== 'help'}>
           <HelpPanel hidden={activeTab !== 'help'} showChairHelp={isChair} />
-        </TabBoundary>
+        </MeetingTab>
       </main>
 
       <MeetingFooter

@@ -251,6 +251,80 @@ describe('MeetingBody footer', () => {
   });
 });
 
+describe('MeetingBody leaving a tab with something typed in it', () => {
+  /** The Agenda tab, with a button for each tab, as the page's bars have. */
+  function Tabs() {
+    const [activeTab, setActiveTab] = useState<Tab>('agenda');
+    return (
+      <>
+        {TABS.map((tab) => (
+          <button key={tab} onClick={() => setActiveTab(tab)}>{`Switch to ${tab}`}</button>
+        ))}
+        <MeetingBody
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          presenting={false}
+          nextSpeaker={useNextSpeaker()}
+          onAddEntry={() => {}}
+          onSavedTopic={() => {}}
+        />
+      </>
+    );
+  }
+  const switchTo = (tab: Tab) => fireEvent.click(screen.getByRole('button', { name: `Switch to ${tab}` }));
+  const renderTabs = (meeting: MeetingState) =>
+    render(
+      <TestMeetingProvider meeting={meeting} user={chairUser}>
+        <PreferencesProvider>
+          <Tabs />
+        </PreferencesProvider>
+      </TestMeetingProvider>,
+    );
+
+  it('keeps a new agenda item as it was typed', () => {
+    renderTabs(makeMeeting());
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
+    fireEvent.change(screen.getByLabelText('Agenda Item Name'), { target: { value: 'Half a na' } });
+    fireEvent.change(screen.getByLabelText('Estimate'), { target: { value: '25' } });
+
+    switchTo('queue');
+    expect(openTab()).toHaveAccessibleName('Queue');
+    switchTo('agenda');
+    expect(screen.getByLabelText('Agenda Item Name')).toHaveValue('Half a na');
+    expect(screen.getByLabelText('Estimate')).toHaveValue(25);
+  });
+
+  it('keeps the address of an agenda to import', () => {
+    renderTabs(makeMeeting());
+    fireEvent.click(screen.getByRole('button', { name: 'More ways to add' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Import from URL…' }));
+    fireEvent.change(screen.getByRole('textbox', { name: /url/i }), { target: { value: 'https://example.com/a.md' } });
+    switchTo('log');
+    switchTo('agenda');
+    expect(screen.getByRole('textbox', { name: /url/i })).toHaveValue('https://example.com/a.md');
+  });
+
+  it('keeps the topic of a new queue entry', () => {
+    const meeting = makeMeeting();
+    meeting.queue.entries.q2 = { id: 'q2', type: 'topic', topic: 'New topic', userId: 'github:alice', pending: true };
+    meeting.queue.orderedIds.push('q2');
+    renderTabs(meeting);
+    switchTo('queue');
+    fireEvent.change(screen.getByLabelText('Topic description'), { target: { value: 'Half a tho' } });
+    switchTo('help');
+    switchTo('queue');
+    expect(screen.getByLabelText('Topic description')).toHaveValue('Half a tho');
+  });
+
+  it('renders nothing for a tab left with no form open', () => {
+    renderTabs(makeMeeting());
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    switchTo('log');
+    expect(document.getElementById('panel-agenda')).toBeEmptyDOMElement();
+  });
+});
+
 describe('MeetingBody tab that fails to render', () => {
   it('shows why in its place, keeps the rest of the meeting, and recovers once the cause is gone', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});

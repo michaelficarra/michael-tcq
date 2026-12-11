@@ -80,6 +80,7 @@ import {
 } from '@tcq/shared';
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
+import { useHasTabDrafts } from '../contexts/TabDraftsContext.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { useToast } from '../contexts/ToastContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
@@ -220,6 +221,7 @@ export function QueuePanel({
   // The tab laid out for a phone, which presentation mode replaces with its
   // stage, as it does the wider layout.
   const phoneTab = usePhoneLayout() && !presenting;
+  const hasDrafts = useHasTabDrafts();
 
   // The scrolling content, in which a phone watches for the now card to
   // scroll away, to show the now strip in its place.
@@ -444,7 +446,7 @@ export function QueuePanel({
   const restoreTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [restoreText, setRestoreText] = useState('');
   // Set while a restore awaits the server's answer.
-  const { submit: submitRestore, sending: restoring } = useSubmission();
+  const { submit: submitRestore, sending: restoring } = useSubmission({ open: showRestore });
   const { showToast } = useToast();
 
   // Restore Queue is chair-only and unavailable while no agenda item is
@@ -480,8 +482,9 @@ export function QueuePanel({
   // only the empty tabpanel shell. Keeping the shell in the DOM avoids the
   // mount/unmount race on tab switch; skipping the inner content avoids
   // re-rendering the whole panel on every state broadcast while the user is
-  // on another tab.
-  if (hidden || !meeting) {
+  // on another tab. A form left open needs the content, though, as the text
+  // typed in it is kept there.
+  if ((hidden && !hasDrafts) || !meeting) {
     return <div id="panel-queue" role="tabpanel" aria-label="Queue" hidden={hidden} className="p-4 sm:p-6 space-y-6" />;
   }
 
@@ -559,6 +562,7 @@ export function QueuePanel({
       id="panel-queue"
       role="tabpanel"
       aria-label="Queue"
+      hidden={hidden}
       // Exactly as tall as the page's scroller, so the panel scrolls its own
       // content in an inner element, beside which the agenda scrolls on its
       // own, and over the top of which the now strip is positioned (hence

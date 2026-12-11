@@ -26,6 +26,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { isSession, MAX_AGENDA_ENTRIES, MAX_AGENDA_FILE_BYTES, MAX_IMPORT_URL_LENGTH } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
+import { useTabDraft } from '../contexts/TabDraftsContext.js';
 import { inputValidation } from '../lib/inputStyles.js';
 import { ADD_LINK_CLASSES, AddSectionButton } from './AddSectionButton.js';
 import { DropdownMenu } from './DropdownMenu.js';
@@ -51,6 +52,8 @@ export function AgendaAddBar({ onAdd, appendFormOpen, onAddEpilogue }: AgendaAdd
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Also while importing and after it fails, so that the result isn't missed.
+  useTabDraft(showImport || importing || importError !== null);
 
   if (!meeting) return null;
   const agendaFull = meeting.agenda.length >= MAX_AGENDA_ENTRIES;

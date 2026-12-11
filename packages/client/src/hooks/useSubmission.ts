@@ -1,7 +1,8 @@
 /**
  * Sends what a user typed in a form, and tells the form once the server has
  * accepted it. The form stays open until then, so a refusal leaves the text
- * there to correct and send again, as does losing the connection.
+ * there to correct and send again, as does losing the connection, and so does
+ * a look at another tab (see `TabDraftsContext`).
  *
  * The reason for a refusal is shown as a toast, or, for a form in a modal
  * dialog, handed back as `error` for the dialog to show (see `DialogError`).
@@ -13,6 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AdvanceResponse, ClientToServerEvents } from '@tcq/shared';
 import { useSocket } from '../contexts/SocketContext.js';
+import { useTabDraft } from '../contexts/TabDraftsContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 
 /** The messages the server answers: those that take an ack after their payload. */
@@ -61,6 +63,7 @@ export interface Submission {
 export function useSubmission({ open = true, inDialog = false }: SubmissionOptions = {}): Submission {
   const socket = useSocket();
   const { showToast } = useToast();
+  useTabDraft(open);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

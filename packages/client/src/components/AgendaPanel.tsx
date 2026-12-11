@@ -61,6 +61,7 @@ import {
 } from '@tcq/shared';
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
+import { useHasTabDrafts } from '../contexts/TabDraftsContext.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { dialogTitleFocus, useNativeDialog } from '../hooks/useNativeDialog.js';
@@ -158,6 +159,7 @@ export function AgendaPanel({ hidden = false, loggedItemIds = NO_ITEMS }: Agenda
   // A phone has no room for drag handles, and a drag there would fight the
   // page's scrolling, so rows are moved with Move to… instead.
   const reorderable = !usePhoneLayout();
+  const hasDrafts = useHasTabDrafts();
   const [insertion, setInsertion] = useState<Insertion | null>(null);
   // The entry the Move dialog is open for.
   const [movingId, setMovingId] = useState<string | null>(null);
@@ -229,12 +231,12 @@ export function AgendaPanel({ hidden = false, loggedItemIds = NO_ITEMS }: Agenda
     setEditingEpilogue(false);
   }
 
-  // Scroll the current agenda item into view whenever the tab becomes
-  // visible (including the initial mount when the user lands directly on
-  // `#agenda`). Seeded `true` so the first render with `hidden=false` is
-  // treated as a hidden→visible edge. Re-runs when `currentAgendaItemId`
-  // changes too, but the `!wasHidden` guard makes that a no-op — the
-  // trigger is *tab visibility*, not *active-item change*.
+  // Scroll the current agenda item, or a form that was left open, into view
+  // whenever the tab becomes visible (including the initial mount when the
+  // user lands directly on `#agenda`). Seeded `true` so the first render
+  // with `hidden=false` is treated as a hidden→visible edge. Re-runs when
+  // `currentAgendaItemId` changes too, but the `!wasHidden` guard makes that
+  // a no-op — the trigger is *tab visibility*, not *active-item change*.
   //
   // The active row is tagged with the dedicated `tcq-agenda-current-item`
   // class (see SortableAgendaItem below). Keeping the marker class
@@ -246,8 +248,8 @@ export function AgendaPanel({ hidden = false, loggedItemIds = NO_ITEMS }: Agenda
     const wasHidden = prevHiddenRef.current;
     prevHiddenRef.current = hidden;
     if (!wasHidden || hidden) return;
-    if (!currentAgendaItemId) return;
-    const el = document.querySelector('.tcq-agenda-current-item');
+    const openForm = document.querySelector('#panel-agenda form');
+    const el = openForm ?? document.querySelector('.tcq-agenda-current-item');
     el?.scrollIntoView({ block: 'center', behavior: 'auto' });
   }, [hidden, currentAgendaItemId]);
 
@@ -255,8 +257,9 @@ export function AgendaPanel({ hidden = false, loggedItemIds = NO_ITEMS }: Agenda
   // only the empty tabpanel shell. Keeping the shell in the DOM avoids the
   // mount/unmount race on tab switch that caused Firefox CI flakes; skipping
   // the inner content avoids re-rendering the whole panel on every state
-  // broadcast for tabs the user isn't looking at.
-  if (hidden || !meeting) {
+  // broadcast for tabs the user isn't looking at. A form left open needs the
+  // content, though, as the text typed in it is kept there.
+  if ((hidden && !hasDrafts) || !meeting) {
     return <div id="panel-agenda" role="tabpanel" aria-label="Agenda" hidden={hidden} className="p-4 sm:p-6" />;
   }
 
@@ -432,7 +435,7 @@ export function AgendaPanel({ hidden = false, loggedItemIds = NO_ITEMS }: Agenda
   pushInsertionAt(undefined);
 
   return (
-    <div id="panel-agenda" role="tabpanel" aria-label="Agenda" className="p-4 sm:p-6">
+    <div id="panel-agenda" role="tabpanel" aria-label="Agenda" hidden={hidden} className="p-4 sm:p-6">
       {/* Export shares the chairs' row, as the Log's shares its heading's. */}
       <div className="mb-4 flex items-center justify-between gap-4">
         <ChairsSection />
