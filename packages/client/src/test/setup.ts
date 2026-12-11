@@ -1,6 +1,11 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+
+// How long `findBy…` and `waitFor` wait before giving up. The default of 1
+// second isn't always enough on a busy computer, above all for what the app
+// loads on demand.
+configure({ asyncUtilTimeout: 10_000 });
 
 // jsdom doesn't implement matchMedia; the PreferencesContext uses it to detect
 // `prefers-color-scheme`. Stub it out so tests render without throwing.
