@@ -351,6 +351,12 @@ const githubUsername = (msg = 'Username is required') =>
     .transform(normaliseGithubUsername)
     .pipe(z.string().min(1, msg).max(MAX_USER_HANDLE_LENGTH, tooLongMessage('A username', MAX_USER_HANDLE_LENGTH)));
 
+/** An account, named by the 2 parts of its user key. */
+const AccountSchema = z.object({
+  provider: z.string().min(1).max(64),
+  accountId: z.string().min(1).max(256),
+});
+
 /**
  * A user reference committed from a user selector (chair/presenter inputs).
  * Two shapes:
@@ -362,13 +368,7 @@ const githubUsername = (msg = 'Username is required') =>
  *     The server resolves it via the searcher's provider's handle lookup
  *     (GitHub today), falling back to an unverified placeholder.
  */
-export const UserSelectionSchema = z.union([
-  z.object({
-    provider: z.string().min(1).max(64),
-    accountId: z.string().min(1).max(256),
-  }),
-  z.object({ handle: githubUsername() }),
-]);
+export const UserSelectionSchema = z.union([AccountSchema, z.object({ handle: githubUsername() })]);
 export type UserSelection = z.infer<typeof UserSelectionSchema>;
 
 /** Over-limit message for an agenda item's presenter list. */
@@ -679,14 +679,13 @@ export const MeetingSetTitlePayloadSchema = z.object({
 });
 export type MeetingSetTitlePayload = z.infer<typeof MeetingSetTitlePayloadSchema>;
 
-/**
- * Payload for updating the list of meeting chairs. Chair/admin only. At
- * least one chair must remain (except when an admin performs the update).
- */
-export const ChairsUpdatePayloadSchema = z.object({
-  chairs: z.array(UserSelectionSchema).max(MAX_CHAIRS, chairsTooMany),
-});
-export type ChairsUpdatePayload = z.infer<typeof ChairsUpdatePayloadSchema>;
+/** Payload for making somebody a chair. */
+export const ChairAddPayloadSchema = z.object({ user: UserSelectionSchema });
+export type ChairAddPayload = z.infer<typeof ChairAddPayloadSchema>;
+
+/** Payload for removing a chair, named by their account. */
+export const ChairRemovePayloadSchema = AccountSchema;
+export type ChairRemovePayload = z.infer<typeof ChairRemovePayloadSchema>;
 
 /**
  * Payload for advancing to the next speaker, and for undoing that. Includes
@@ -978,8 +977,14 @@ export interface ClientToServerEvents {
   /** Edit an existing agenda item (chair only). */
   'agenda:edit': (payload: AgendaEditPayload, ack?: Ack) => void;
 
-  /** Update the list of meeting chairs. Chair only. At least one must remain. */
-  'meeting:updateChairs': (payload: ChairsUpdatePayload) => void;
+  /**
+   * Make somebody a chair, or stop them being one. Chair or admin only, and
+   * only an admin may remove themselves. Each changes 1 chair, rather than
+   * sending the whole list, so that chairs who change it at the same time
+   * don't undo each other's changes.
+   */
+  'meeting:addChair': (payload: ChairAddPayload) => void;
+  'meeting:removeChair': (payload: ChairRemovePayload) => void;
 
   /**
    * Rename the meeting, or reset its title to the meeting's ID by sending an

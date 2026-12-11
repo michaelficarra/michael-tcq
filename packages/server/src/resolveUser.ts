@@ -122,19 +122,6 @@ async function guardedLookup(
 }
 
 /**
- * Whether a selection refers to the acting user themselves — used by the
- * chair handler's "you can't remove yourself" guard, before resolution.
- * `{provider,accountId}` matches by key; `{handle}` matches the user's handle.
- */
-export function selectionIsSelf(
-  user: { provider: string; accountId: string; handle?: string },
-  sel: UserSelection,
-): boolean {
-  if ('handle' in sel) return !!user.handle && user.handle.toLowerCase() === sel.handle.toLowerCase();
-  return user.provider === sel.provider && user.accountId === sel.accountId;
-}
-
-/**
  * Find the user in the meeting who has a handle, without regard to case. Only
  * one provider's accounts are considered: a handle identifies an account only
  * within its provider, and anyone can take a name at another provider that

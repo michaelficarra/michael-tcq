@@ -119,15 +119,12 @@ describe('denormalisePayload', () => {
     });
   });
 
-  it('replaces meeting:updateChairs selections with User objects', () => {
+  it('replaces an account in meeting:addChair with the user, and keeps a typed name as typed', () => {
     const meeting = makeMeeting();
-    // A picked account becomes the meeting's record of them; a typed name stays as typed.
-    const out = denormalisePayload(
-      'meeting:updateChairs',
-      { chairs: [{ handle: 'alice' }, { provider: 'github', accountId: '2' }] },
-      meeting,
-    ) as { chairs: unknown[] };
-    expect(out.chairs).toEqual([{ handle: 'alice' }, githubUser({ id: 2, login: 'bob' })]);
+    const picked = denormalisePayload('meeting:addChair', { user: { provider: 'github', accountId: '2' } }, meeting);
+    expect(picked).toEqual({ user: githubUser({ id: 2, login: 'bob' }) });
+    const typed = denormalisePayload('meeting:addChair', { user: { handle: 'alice' } }, meeting);
+    expect(typed).toEqual({ user: { handle: 'alice' } });
   });
 
   it('replaces queue:add currentTopicSpeakerId with the current topic', () => {

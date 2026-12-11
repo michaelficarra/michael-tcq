@@ -9,7 +9,7 @@
  */
 
 import { useState } from 'react';
-import type { UserKey, UserSelection } from '@tcq/shared';
+import type { User, UserKey } from '@tcq/shared';
 import { MAX_CHAIRS, userDisplayName, userKey } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
@@ -21,15 +21,6 @@ import { UserCombobox, toUserSelection, type SelectedUser } from './UserCombobox
 
 /** Why no more chairs can be added. */
 const CHAIRS_FULL_MESSAGE = `A meeting can have at most ${MAX_CHAIRS} chairs`;
-
-/**
- * Dedupe key for a `UserSelection` on the wire: a concrete account keys on
- * `provider:accountId`; free text keys on its lowercased handle. The
- * `user:` / `handle:` prefixes keep the two namespaces from colliding.
- */
-function selectionWireKey(sel: UserSelection): string {
-  return 'handle' in sel ? `handle:${sel.handle.toLowerCase()}` : `user:${sel.provider}:${sel.accountId}`;
-}
 
 export function ChairsSection() {
   const { meeting } = useMeetingState();
@@ -101,37 +92,13 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
     return isAdmin || !user || userKey(user) !== chairId;
   }
 
-  /**
-   * The chair list as identity selections. Every chair resolves to a known
-   * user (it's already in `meeting.users`), so each becomes a
-   * `{ provider, accountId }` selection. Keys with no resolved user are
-   * dropped — the server keys chairs by `userKey`, so an unresolvable id
-   * can't be a real chair.
-   */
-  function chairSelectionsFrom(chairIds: UserKey[]): UserSelection[] {
-    return chairIds.flatMap((id) => {
-      const u = meeting!.users[id];
-      return u ? [{ provider: u.provider, accountId: u.accountId }] : [];
-    });
-  }
-
-  function remove(chairId: UserKey) {
-    socket?.emit('meeting:updateChairs', {
-      chairs: chairSelectionsFrom(meeting!.chairIds.filter((id) => id !== chairId)),
-    });
+  function remove({ provider, accountId }: User) {
+    socket?.emit('meeting:removeChair', { provider, accountId });
     setConfirming(null);
   }
 
-  /**
-   * Add a chair. Re-adding an existing chair, even in a different display
-   * form, is a no-op, by deduplicating on `UserSelection` identity.
-   */
   function add(selection: SelectedUser) {
-    const chairs = chairSelectionsFrom(meeting!.chairIds);
-    const added = toUserSelection(selection);
-    const addedKey = selectionWireKey(added);
-    if (!chairs.some((c) => selectionWireKey(c) === addedKey)) chairs.push(added);
-    socket?.emit('meeting:updateChairs', { chairs });
+    socket?.emit('meeting:addChair', { user: toUserSelection(selection) });
   }
 
   return (
@@ -162,7 +129,7 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
                       </span>
                       <button
                         type="button"
-                        onClick={() => remove(chairId)}
+                        onClick={() => remove(chair)}
                         className="bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded font-medium cursor-pointer"
                       >
                         Remove

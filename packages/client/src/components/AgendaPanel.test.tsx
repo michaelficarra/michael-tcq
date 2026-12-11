@@ -1054,7 +1054,7 @@ describe('AgendaPanel', () => {
       expect(emit).not.toHaveBeenCalled();
     });
 
-    it('emits meeting:updateChairs without the removed chair', () => {
+    it('removes a chair once confirmed, naming only them', () => {
       const emit = vi.fn();
       const mockSocket = answeringSocket(emit);
       mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };
@@ -1068,14 +1068,10 @@ describe('AgendaPanel', () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Remove chair bob' }));
       fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
 
-      // The remaining chair is re-emitted as its concrete account identity
-      // (provider + accountId), not a handle.
-      expect(emit).toHaveBeenCalledWith('meeting:updateChairs', {
-        chairs: [{ provider: 'github', accountId: 'alice' }],
-      });
+      expect(emit).toHaveBeenCalledExactlyOnceWith('meeting:removeChair', { provider: 'github', accountId: 'bob' });
     });
 
-    it('emits meeting:updateChairs with new chair added', () => {
+    it('adds a chair, naming only them', () => {
       const emit = vi.fn();
       const mockSocket = answeringSocket(emit);
       mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };
@@ -1087,49 +1083,8 @@ describe('AgendaPanel', () => {
       fireEvent.change(input, { target: { value: 'newperson' } });
       fireEvent.keyDown(input, { key: 'Enter' });
 
-      // Existing chair re-emitted as identity; the typed-but-unpicked new
-      // chair commits as a bare handle (the server resolves it).
-      expect(emit).toHaveBeenCalledWith('meeting:updateChairs', {
-        chairs: [{ provider: 'github', accountId: 'alice' }, { handle: 'newperson' }],
-      });
-    });
-
-    it('does not add a duplicate chair when re-picking an existing identity from suggestions', async () => {
-      const emit = vi.fn();
-      const mockSocket = answeringSocket(emit);
-      mockAuthState = { ...mockAuthState, user: chairUser, isAdmin: false };
-      const meeting = makeMeeting({ users: { 'github:alice': chairUser }, chairIds: ['github:alice'] });
-
-      // Stub autocomplete to return alice's account, so picking her commits
-      // a `{user}` whose identity matches the existing chair and dedupes.
-      const originalFetch = globalThis.fetch;
-      globalThis.fetch = vi.fn(
-        async () =>
-          new Response(JSON.stringify({ suggestions: [{ user: chairUser }] }), {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-          }),
-      ) as unknown as typeof fetch;
-
-      try {
-        renderAgenda(meeting, chairUser, mockSocket);
-
-        openManageChairs();
-        const input = screen.getByLabelText(/new chair username/i);
-        fireEvent.change(input, { target: { value: 'alice' } });
-
-        // Wait for the suggestion to appear, then pick it.
-        const option = await screen.findByRole('option', { name: /alice/i });
-        fireEvent.mouseDown(option, { button: 0 });
-
-        // The picked identity already exists in the chair list, so the
-        // emitted list is unchanged (just alice's identity).
-        expect(emit).toHaveBeenCalledWith('meeting:updateChairs', {
-          chairs: [{ provider: 'github', accountId: 'alice' }],
-        });
-      } finally {
-        globalThis.fetch = originalFetch;
-      }
+      // Typed rather than picked, so it is left to the server to resolve.
+      expect(emit).toHaveBeenCalledExactlyOnceWith('meeting:addChair', { user: { handle: 'newperson' } });
     });
 
     // Users may type or paste handles in GitHub-style `@name` form; the
@@ -1147,9 +1102,7 @@ describe('AgendaPanel', () => {
       fireEvent.change(input, { target: { value: ' @newperson ' } });
       fireEvent.keyDown(input, { key: 'Enter' });
 
-      expect(emit).toHaveBeenCalledWith('meeting:updateChairs', {
-        chairs: [{ provider: 'github', accountId: 'alice' }, { handle: 'newperson' }],
-      });
+      expect(emit).toHaveBeenCalledWith('meeting:addChair', { user: { handle: 'newperson' } });
     });
   });
 

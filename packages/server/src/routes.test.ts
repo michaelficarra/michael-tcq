@@ -622,7 +622,7 @@ describe('Meeting REST routes', () => {
       const meeting = manager.create([TEST_USER, ...extraUsers]);
       // `create` makes every input a chair; trim back to just testuser so
       // chair membership is tested explicitly.
-      manager.updateChairs(meeting.id, [TEST_USER]);
+      for (const extra of extraUsers) manager.removeChair(meeting.id, userKey(extra));
       return meeting.id;
     }
 
@@ -1060,7 +1060,7 @@ describe('Meeting REST routes', () => {
   describe('POST /api/meetings/:id/import-agenda-file', () => {
     function createMeetingWith(extraUsers: User[] = []): string {
       const meeting = manager.create([TEST_USER, ...extraUsers]);
-      manager.updateChairs(meeting.id, [TEST_USER]);
+      for (const extra of extraUsers) manager.removeChair(meeting.id, userKey(extra));
       return meeting.id;
     }
 

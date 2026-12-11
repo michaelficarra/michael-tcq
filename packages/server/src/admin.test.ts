@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import express from 'express';
 import session from 'express-session';
 import type { User } from '@tcq/shared';
-import { userKey } from '@tcq/shared';
 import { MeetingManager } from './meetings.js';
 import { githubUser } from './auth/githubUser.js';
 import { createMeetingRoutes } from './routes.js';
@@ -262,29 +261,6 @@ describe('Admin endpoints', () => {
       });
       expect(res.status).toBe(403);
       expect(manager.isDeleted(meeting.id)).toBe(true);
-    });
-  });
-
-  describe('Admin chair editing privileges', () => {
-    it('admin can edit chairs for a meeting they do not chair', async () => {
-      // Create a meeting where testuser is NOT a chair
-      const meeting = manager.create([githubUser({ id: 3, login: 'chairperson', name: 'Chair', organisation: '' })]);
-
-      // Create via REST: switch user to testuser (admin), then update chairs
-      // We test via the socket tests (socket.test.ts), but verify the manager accepts it
-      const result = manager.updateChairs(meeting.id, [
-        githubUser({ id: 4, login: 'newchair', name: 'New Chair', organisation: '' }),
-      ]);
-      expect(result).toBe(true);
-      expect(manager.get(meeting.id)!.chairIds[0]).toBe(userKey(githubUser({ id: 4, login: 'newchair' })));
-    });
-
-    it('admin can set an empty chair list', async () => {
-      const meeting = manager.create([githubUser({ id: 1, login: 'testuser', name: 'Test', organisation: '' })]);
-
-      const result = manager.updateChairs(meeting.id, []);
-      expect(result).toBe(true);
-      expect(manager.get(meeting.id)!.chairIds).toHaveLength(0);
     });
   });
 

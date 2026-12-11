@@ -2147,10 +2147,16 @@ describe('MeetingManager limits', () => {
     });
   });
 
-  describe('updateChairs', () => {
-    it('de-duplicates repeated chairs', () => {
-      manager.updateChairs(meetingId, [testUser, otherUser, testUser, otherUser]);
-      expect(manager.get(meetingId)!.chairIds).toEqual([userKey(testUser), userKey(otherUser)]);
+  describe('addChair and removeChair', () => {
+    it('change nothing for somebody who already is, or already isn’t, a chair', () => {
+      const { id } = manager.create([testUser]);
+      const chairs = () => manager.get(id)!.chairIds;
+      expect(manager.removeChair(id, userKey(otherUser))).toBe(false);
+      expect(manager.addChair(id, otherUser)).toBe(true);
+      expect(manager.addChair(id, otherUser)).toBe(false);
+      expect(chairs()).toEqual([userKey(testUser), userKey(otherUser)]);
+      expect(manager.removeChair(id, userKey(otherUser))).toBe(true);
+      expect(chairs()).toEqual([userKey(testUser)]);
     });
   });
 

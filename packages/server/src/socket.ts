@@ -26,7 +26,8 @@ import {
   SessionAddPayloadSchema,
   SessionDeletePayloadSchema,
   SessionEditPayloadSchema,
-  ChairsUpdatePayloadSchema,
+  ChairAddPayloadSchema,
+  ChairRemovePayloadSchema,
   MeetingSetTitlePayloadSchema,
   NextAgendaItemPayloadSchema,
   NextSpeakerPayloadSchema,
@@ -51,7 +52,7 @@ import {
 } from '@tcq/shared';
 import type { MeetingManager } from './meetings.js';
 import { ensureUser, MEETING_FULL_MESSAGE } from './meetings.js';
-import { resolveSelections, resolveUserRef, selectionIsSelf } from './resolveUser.js';
+import { resolveOneSelection, resolveSelections, resolveUserRef } from './resolveUser.js';
 import type { AppSettingsManager } from './appSettingsManager.js';
 import { info, warning, error as logError, serialiseError, formatLatency } from './logger.js';
 import { denormalisePayload, attributionFields, truncateForLog } from './socketLogger.js';
@@ -817,82 +818,78 @@ export function registerSocketHandlers(
       socket.emit('state', decorateMeetingForClient(meeting, appSettings, user));
     });
 
-    // --- meeting:updateChairs ---
-    // Chairs or admins can update the list of chairs. For regular chairs:
-    // at least one chair must remain, and they cannot remove themselves.
-    // Admins bypass both restrictions — they can set any list, including
-    // an empty one or one that excludes themselves.
-    socket.on('meeting:updateChairs', async (payload) => {
+    /**
+     * Whether this user may change who chairs the meeting, telling them if
+     * not. Chairs may, and so may admins.
+     */
+    const mayChangeChairs = (meetingId: string): boolean => {
+      if (user.isAdmin || meetingManager.isChair(meetingId, user)) return true;
+      sendError('Only chairs or admins can change the chairs');
+      return false;
+    };
+
+    /**
+     * Tell everyone who the chairs are now that `changed` has become or
+     * stopped being one. That gives them a different set of pending poll
+     * requests (all of them as a chair, only their own otherwise), so they
+     * are also sent a fresh, correctly filtered snapshot.
+     */
+    const broadcastChairs = (meeting: MeetingState, changed: User) => {
+      emitDelta(io, meetingManager, meeting.id, 'chairs:updated', {
+        chairIds: meeting.chairIds,
+        users: usersRecordFor([changed], appSettings),
+      });
+      for (const s of roomSockets(io, meeting.id)) {
+        const viewer = getSocketUser(s);
+        if (viewer && userKey(viewer) === userKey(changed)) {
+          s.emit('state', decorateMeetingForClient(meeting, appSettings, viewer));
+        }
+      }
+    };
+
+    // --- meeting:addChair ---
+    // Adding somebody who is a chair already changes nothing, as another
+    // chair may just have added them too.
+    socket.on('meeting:addChair', async (payload) => {
       if (!joinedMeetingId) return;
       const meetingId = joinedMeetingId;
-
-      const userIsAdmin = user.isAdmin;
-      const userIsChair = meetingManager.isChair(meetingId, user);
-
-      if (!userIsChair && !userIsAdmin) {
-        socket.emit('error', 'Only chairs or admins can update the chair list');
-        return;
-      }
-
-      const parsed = parsePayload(ChairsUpdatePayloadSchema, payload, sendError);
+      if (!mayChangeChairs(meetingId)) return;
+      const parsed = parsePayload(ChairAddPayloadSchema, payload, sendError);
       if (!parsed) return;
-      const selections = parsed.chairs;
 
-      // Non-admin chairs: at least one chair required, cannot remove self
-      if (!userIsAdmin) {
-        if (selections.length === 0) {
-          socket.emit('error', 'At least one chair is required');
-          return;
-        }
-
-        const selfIncluded = selections.some((sel) => selectionIsSelf(user, sel));
-        if (!selfIncluded) {
-          socket.emit('error', 'You cannot remove yourself from the chair list');
-          return;
-        }
+      const added = await resolveOneSelection(user, meetingManager.get(meetingId), parsed.user);
+      if (!added) {
+        sendError('No such user was found');
+        return;
       }
-
-      // Resolve each selection to a User (provider-neutral).
+      // The sender may have stopped being a chair during the lookup.
       const meeting = meetingManager.get(meetingId);
-      const resolvedChairs = resolveSelections(user, meeting, selections);
-      const chairs = resolvedChairs instanceof Promise ? await resolvedChairs : resolvedChairs;
-      if (!userIsAdmin && !meetingManager.isChair(meetingId, user)) {
-        socket.emit('error', 'Only chairs or admins can update the chair list');
+      if (!meeting || !mayChangeChairs(meetingId)) return;
+      if (meeting.chairIds.includes(userKey(added))) return;
+      const full = meetingManager.capacityError(meetingId, { chairs: 1, users: [added] });
+      if (full) {
+        sendError(full);
         return;
       }
-      // Non-admins must end up with at least one chair (the self-inclusion
-      // guard above already required it among the selections); admins may
-      // deliberately set an empty list.
-      if (!userIsAdmin && chairs.length === 0) {
-        socket.emit('error', 'At least one valid chair is required');
-        return;
-      }
-      const tooManyPeople = meetingManager.capacityError(meetingId, { users: chairs });
-      if (tooManyPeople) {
-        socket.emit('error', tooManyPeople);
-        return;
-      }
+      meetingManager.addChair(meetingId, added);
+      broadcastChairs(meeting, added);
+    });
 
-      const chairsBefore = new Set(meeting?.chairIds ?? []);
-      meetingManager.updateChairs(meetingId, chairs);
-      const updated = meetingManager.get(meetingId);
-      if (!updated) return;
-      emitDelta(io, meetingManager, meetingId, 'chairs:updated', {
-        chairIds: updated.chairIds,
-        users: usersRecordFor(chairs, appSettings),
-      });
-      // Anyone whose chair status just changed now sees a different set of
-      // pending poll requests (all of them as a chair, only their own
-      // otherwise), so re-send them a fresh, correctly filtered snapshot.
-      const chairsAfter = new Set(updated.chairIds);
-      for (const s of roomSockets(io, meetingId)) {
-        const viewer = getSocketUser(s);
-        if (!viewer) continue;
-        const key = userKey(viewer);
-        if (chairsBefore.has(key) !== chairsAfter.has(key)) {
-          s.emit('state', decorateMeetingForClient(updated, appSettings, viewer));
-        }
+    // --- meeting:removeChair ---
+    // A chair can't remove themselves, which also keeps the meeting from
+    // losing its last one. An admin can do both.
+    socket.on('meeting:removeChair', (payload) => {
+      if (!joinedMeetingId || !mayChangeChairs(joinedMeetingId)) return;
+      const parsed = parsePayload(ChairRemovePayloadSchema, payload, sendError);
+      if (!parsed) return;
+      const key = userKey(parsed);
+      if (!user.isAdmin && key === userKey(user)) {
+        sendError('You cannot remove yourself as a chair');
+        return;
       }
+      const meeting = meetingManager.get(joinedMeetingId);
+      if (!meeting || !meetingManager.removeChair(joinedMeetingId, key)) return;
+      broadcastChairs(meeting, meeting.users[key]);
     });
 
     // --- meeting:setTitle ---

@@ -5,7 +5,6 @@ import {
   AgendaEditPayloadSchema,
   AgendaSetEpiloguePayloadSchema,
   AgendaSetProloguePayloadSchema,
-  ChairsUpdatePayloadSchema,
   CreateMeetingBodySchema,
   ImportAgendaBodySchema,
   ImportAgendaFileBodySchema,
@@ -249,7 +248,6 @@ describe('array count limits', () => {
   });
 
   it('caps chairs on update and meeting creation', () => {
-    expectArrayLimit(ChairsUpdatePayloadSchema, (chairs) => ({ chairs }), handle, MAX_CHAIRS);
     expectArrayLimit(CreateMeetingBodySchema, (chairs) => ({ chairs }), handle, MAX_CHAIRS);
   });
 

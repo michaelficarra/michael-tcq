@@ -18,6 +18,7 @@ import {
   MS_PER_MINUTE,
   QUEUE_ENTRY_PRIORITY,
   MAX_AGENDA_ENTRIES,
+  MAX_CHAIRS,
   MAX_QUEUE_ENTRIES,
   MAX_QUEUE_ENTRIES_PER_USER,
   MAX_EOM_SUPPORTERS,
@@ -202,6 +203,8 @@ export interface CapacityChange {
   users?: User[];
   /** +1s about to be given to EOM entries (see `countSupporters`). */
   supporters?: number;
+  /** Chairs about to be added. */
+  chairs?: number;
 }
 
 /**
@@ -663,7 +666,10 @@ export class MeetingManager {
     const meeting = this.meetings.get(meetingId);
     if (!meeting) return null;
 
-    const { agendaEntries = 0, queueEntries = 0 } = change;
+    const { agendaEntries = 0, queueEntries = 0, chairs = 0 } = change;
+    if (chairs > 0 && meeting.chairIds.length + chairs > MAX_CHAIRS) {
+      return `A meeting can have at most ${MAX_CHAIRS} chairs`;
+    }
     if (agendaEntries > 0 && meeting.agenda.length + agendaEntries > MAX_AGENDA_ENTRIES) {
       return `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries`;
     }
@@ -728,16 +734,25 @@ export class MeetingManager {
 
   // -- Chair management --
 
-  /**
-   * Update the list of chairs for a meeting.
-   * Returns false if the meeting doesn't exist.
-   * An empty chair list is allowed (admins can clear all chairs).
-   */
-  updateChairs(meetingId: string, chairs: User[]): boolean {
+  /** Make a user a chair. Returns false if they are one already, or the meeting doesn't exist. */
+  addChair(meetingId: string, user: User): boolean {
     const meeting = this.meetings.get(meetingId);
-    if (!meeting) return false;
+    if (!meeting || meeting.chairIds.includes(userKey(user))) return false;
 
-    meeting.chairIds = dedupeKeys(chairs.map((c) => ensureUser(meeting, c)));
+    meeting.chairIds.push(ensureUser(meeting, user));
+    this.markDirty(meetingId);
+    return true;
+  }
+
+  /**
+   * Stop a user being a chair. Returns false if they aren't one, or the
+   * meeting doesn't exist. It may leave no chairs, which only an admin does.
+   */
+  removeChair(meetingId: string, key: UserKey): boolean {
+    const meeting = this.meetings.get(meetingId);
+    if (!meeting || !meeting.chairIds.includes(key)) return false;
+
+    meeting.chairIds = meeting.chairIds.filter((id) => id !== key);
     this.markDirty(meetingId);
     return true;
   }

@@ -114,10 +114,8 @@ export function denormalisePayload(event: string, payload: unknown, meeting: Mee
     if (req) p.id = req;
   }
 
-  // meeting:updateChairs — chairs is an array of UserSelections.
-  if (event === 'meeting:updateChairs' && Array.isArray(p.chairs)) {
-    p.chairs = p.chairs.map((sel) => lookupSelection(meeting, sel));
-  }
+  // meeting:addChair — user is a UserSelection.
+  if (event === 'meeting:addChair') p.user = lookupSelection(meeting, p.user);
 
   // agenda:add / agenda:edit — presenters is an array of UserSelections.
   if ((event === 'agenda:add' || event === 'agenda:edit') && Array.isArray(p.presenters)) {

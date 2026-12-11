@@ -25,6 +25,7 @@ import {
   MS_PER_MINUTE,
   userKey,
   MAX_AGENDA_ENTRIES,
+  MAX_CHAIRS,
   MAX_QUEUE_ENTRIES,
   MAX_QUEUE_ENTRIES_PER_USER,
   MAX_MARKDOWN_DEPTH,
@@ -356,7 +357,6 @@ describe('Socket.IO integration', () => {
         'chairs:updated',
       ].map((event) => waitForEvent(observer, event));
       const self = { provider: TEST_USER.provider, accountId: TEST_USER.accountId };
-      const other = { provider: otherChair.provider, accountId: otherChair.accountId };
       actor.emit('queue:support', { id: statement.id, supported: true });
       actor.emit('agenda:add', { name: 'Second', presenters: [self] });
       await new Promise<AdvanceResponse>((resolve) =>
@@ -368,7 +368,7 @@ describe('Socket.IO integration', () => {
       const speaker = tokenCtx.meetingManager.get(meeting.id)!.current.speaker;
       actor.emit('queue:next', { currentSpeakerEntryId: speaker?.id ?? null }, () => {});
       actor.emit('poll:start', { options: samplePollOptions });
-      actor.emit('meeting:updateChairs', { chairs: [self, other] });
+      actor.emit('meeting:removeChair', { provider: otherChair.provider, accountId: otherChair.accountId });
       await Promise.all(broadcasts);
 
       expect(JSON.stringify(received)).not.toContain('secret-token');
@@ -2620,7 +2620,7 @@ describe('Socket.IO integration', () => {
 
     it('lets one chair undo another’s advance', async () => {
       const meeting = startMeeting();
-      ctx.meetingManager.updateChairs(meeting.id, [TEST_USER, author]);
+      ctx.meetingManager.addChair(meeting.id, author);
       enqueue(meeting.id, 'topic');
       const before = snapshot(meeting.id);
 
@@ -2698,7 +2698,7 @@ describe('Socket.IO integration', () => {
         enqueue(meeting.id, 'topic');
         const client = await joinMeeting(meeting.id);
         await send(client, 'queue:next', meeting.id);
-        ctx.meetingManager.updateChairs(meeting.id, [author]);
+        ctx.meetingManager.removeChair(meeting.id, userKey(TEST_USER));
         await expectRefused(client, meeting.id, /only chairs/i);
       });
 
@@ -2785,10 +2785,9 @@ describe('Socket.IO integration', () => {
     /** Each change, how to make it, and how to tell that it reached `own`. */
     const changes: Array<[event: string, emit: (client: TypedClientSocket) => void, check: () => void]> = [
       [
-        'meeting:updateChairs',
-        (client) =>
-          client.emit('meeting:updateChairs', { chairs: [{ handle: 'testuser' }, { handle: 'someone-new' }] }),
-        () => expect(own.chairIds).toEqual([userKey(TEST_USER), 'github:500']),
+        'meeting:addChair',
+        (client) => client.emit('meeting:addChair', { user: { handle: 'someone-new' } }),
+        () => expect(own.chairIds).toEqual([userKey(TEST_USER), userKey(otherChair), 'github:500']),
       ],
       [
         'agenda:add',
@@ -2847,7 +2846,7 @@ describe('Socket.IO integration', () => {
       emit(client);
       await vi.waitFor(() => expect(held).not.toHaveLength(0));
 
-      ctx.meetingManager.updateChairs(own.id, [otherChair]);
+      ctx.meetingManager.removeChair(own.id, userKey(TEST_USER));
       const before = structuredClone(own);
       for (const finish of held.splice(0)) finish();
       // The lookup's result is handled before the next message from the same client.
@@ -2941,7 +2940,7 @@ describe('Socket.IO integration', () => {
     it.each(messages.filter(([event]) => event !== 'poll:request'))(
       '%s is answered when its sender may not send it',
       async (event, good) => {
-        ctx.meetingManager.updateChairs(meeting.id, [otherChair]);
+        ctx.meetingManager.removeChair(meeting.id, userKey(TEST_USER));
         const client = await joinMeeting(meeting.id);
         expect(await ask(client, event, good())).toEqual({
           answer: { ok: false, error: expect.stringMatching(/Only chairs can|your own/) },
@@ -3071,167 +3070,130 @@ describe('Socket.IO integration', () => {
 
   // -- Chair management events --
 
-  describe('meeting:updateChairs', () => {
-    it('updates the chair list and broadcasts', async () => {
-      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
-      const meeting = ctx.meetingManager.create([owner]);
+  describe('meeting:addChair and meeting:removeChair', () => {
+    const OTHER = githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' });
+    const account = ({ provider, accountId }: User) => ({ provider, accountId });
 
-      const client = await joinMeeting(meeting.id);
-
-      const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('meeting:updateChairs', { chairs: [{ handle: 'testuser' }, { handle: 'newchair' }] });
-      const state = await statePromise;
-
-      expect(state.chairIds).toHaveLength(2);
-      const chairUsernames = state.chairIds.map((id) => state.users[id].handle);
-      expect(chairUsernames).toContain('testuser');
-      expect(chairUsernames).toContain('newchair');
+    afterEach(() => {
+      vi.unstubAllEnvs();
     });
 
-    it('rejects from non-chair', async () => {
-      const meeting = ctx.meetingManager.create([
-        githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' }),
-      ]);
-
+    it('adds a chair, with the profile the meeting has for them', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER]);
+      const known = githubUser({ id: 3, login: 'knownuser', name: 'Known User', organisation: 'ACME' });
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Item', [known]);
       const client = await joinMeeting(meeting.id);
 
-      const errorPromise = waitForEvent<string>(client, 'error');
-      client.emit('meeting:updateChairs', { chairs: [{ handle: 'testuser' }] });
-      const error = await errorPromise;
-
-      expect(error).toMatch(/only chairs/i);
+      const changed = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('meeting:addChair', { user: { handle: 'knownuser' } });
+      const state = await changed;
+      expect(state.chairIds).toEqual([userKey(TEST_USER), userKey(known)]);
+      expect(state.users[userKey(known)]).toEqual(known);
     });
 
-    it('rejects empty chair list', async () => {
-      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
-      const meeting = ctx.meetingManager.create([owner]);
-
+    it('removes a chair, who stays known to the meeting', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER, OTHER]);
       const client = await joinMeeting(meeting.id);
 
-      const errorPromise = waitForEvent<string>(client, 'error');
-      client.emit('meeting:updateChairs', { chairs: [] });
-      const error = await errorPromise;
-
-      expect(error).toMatch(/at least one/i);
+      const changed = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('meeting:removeChair', account(OTHER));
+      const state = await changed;
+      expect(state.chairIds).toEqual([userKey(TEST_USER)]);
+      expect(state.users[userKey(OTHER)]).toEqual(OTHER);
     });
 
-    it('rejects when the acting chair removes themselves', async () => {
-      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
-      const meeting = ctx.meetingManager.create([owner]);
+    it('keeps both changes when 2 chairs change the list at the same time', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER, OTHER]);
+      const first = await joinMeeting(meeting.id);
+      const second = await joinMeeting(meeting.id);
 
-      const client = await joinMeeting(meeting.id);
-
-      const errorPromise = waitForEvent<string>(client, 'error');
-      client.emit('meeting:updateChairs', { chairs: [{ handle: 'someone-else' }] });
-      const error = await errorPromise;
-
-      expect(error).toMatch(/cannot remove yourself/i);
+      // Neither has heard of the other's change when it sends its own.
+      first.emit('meeting:addChair', { user: { handle: 'alice' } });
+      second.emit('meeting:removeChair', account(OTHER));
+      const handles = () => meeting.chairIds.map((id) => meeting.users[id].handle);
+      await vi.waitFor(() => expect(handles()).toEqual(['testuser', 'alice']));
     });
 
-    it('resolves known users from the meeting', async () => {
-      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
-      const meeting = ctx.meetingManager.create([owner]);
-      // Add a known user via the agenda
-      ctx.meetingManager.addAgendaItem(meeting.id, 'Item', [
-        githubUser({ id: 3, login: 'knownuser', name: 'Known User', organisation: 'ACME' }),
-      ]);
-
+    it('changes nothing, without an error, when somebody else got there first', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER, OTHER]);
       const client = await joinMeeting(meeting.id);
+      const events: string[] = [];
+      client.onAny((event: string) => events.push(event));
 
-      const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('meeting:updateChairs', { chairs: [{ handle: 'testuser' }, { handle: 'knownuser' }] });
-      const state = await statePromise;
-
-      const knownKey = state.chairIds.find((id) => state.users[id].handle === 'knownuser')!;
-      expect(state.users[knownKey]?.name).toBe('Known User');
-      expect(state.users[knownKey]?.organisation).toBe('ACME');
+      client.emit('meeting:addChair', { user: account(OTHER) });
+      client.emit('meeting:removeChair', { provider: 'github', accountId: '12345' });
+      client.emit('state:resync');
+      await waitForEvent(client, 'state');
+      expect(events).toEqual(['state']);
     });
 
     it('enriches an unknown chair via the mock-user seed in mock-auth mode', async () => {
-      // Mock-mode chair-add must use the seed-aware helper so a login
-      // matching a TC39 seed entry shows up with that member's real
-      // display name and company in the chair badge — not the bare login.
-      // We use the first seed entry that has a non-fallback name and a
-      // non-empty organisation so the test exercises both fields. If
-      // the seed hasn't been enriched yet (refresh script run without a
-      // token), the assertion still passes because the helper falls
-      // back to login-as-name with empty organisation in that case.
+      // The first seed entry with both a name and an organisation, if the
+      // seed has been filled in; the helper falls back to the login.
       const { DEV_USERS } = await import('@tcq/shared');
-      const enriched = DEV_USERS.find((u) => u.name !== u.login && (u.organisation ?? '') !== '');
-      const newChair = enriched ?? DEV_USERS[0];
-
-      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
-      const meeting = ctx.meetingManager.create([owner]);
+      const seeded = DEV_USERS.find((u) => u.name !== u.login && (u.organisation ?? '') !== '') ?? DEV_USERS[0];
+      const meeting = ctx.meetingManager.create([TEST_USER]);
       const client = await joinMeeting(meeting.id);
 
-      const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('meeting:updateChairs', { chairs: [{ handle: 'testuser' }, { handle: newChair.login }] });
-      const state = await statePromise;
-
-      const newChairKey = state.chairIds.find((id) => state.users[id].handle === newChair.login)!;
-      expect(newChairKey).toBeDefined();
-      expect(state.users[newChairKey]?.name).toBe(enriched?.name ?? newChair.login);
-      expect(state.users[newChairKey]?.organisation).toBe(enriched?.organisation ?? '');
-    });
-  });
-
-  describe('meeting:updateChairs (admin)', () => {
-    it('allows an admin to edit chairs for a meeting they do not chair', async () => {
-      // Set testuser as admin
-      vi.stubEnv('ADMIN_USERNAMES', 'testuser');
-
-      // Meeting where testuser is NOT a chair
-      const meeting = ctx.meetingManager.create([
-        githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' }),
-      ]);
-
-      const client = await joinMeeting(meeting.id);
-
-      const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('meeting:updateChairs', { chairs: [{ handle: 'newchair' }] });
-      const state = await statePromise;
-
-      expect(state.chairIds).toHaveLength(1);
-      expect(state.users[state.chairIds[0]].handle).toBe('newchair');
-
-      vi.unstubAllEnvs();
+      const changed = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('meeting:addChair', { user: { handle: seeded.login } });
+      const state = await changed;
+      const added = state.users[state.chairIds[1]];
+      expect(added.name).toBe(seeded.name);
+      expect(added.organisation).toBe(seeded.organisation ?? '');
     });
 
-    it('allows an admin to remove themselves from the chair list', async () => {
-      vi.stubEnv('ADMIN_USERNAMES', 'testuser');
-
-      const meeting = ctx.meetingManager.create([
-        githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: '' }),
-      ]);
-
+    it('refuses both from anyone but a chair or an admin', async () => {
+      const meeting = ctx.meetingManager.create([OTHER]);
       const client = await joinMeeting(meeting.id);
 
-      const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('meeting:updateChairs', { chairs: [{ handle: 'someone-else' }] });
-      const state = await statePromise;
-
-      expect(state.chairIds).toHaveLength(1);
-      expect(state.users[state.chairIds[0]].handle).toBe('someone-else');
-
-      vi.unstubAllEnvs();
+      let refused = waitForEvent<string>(client, 'error');
+      client.emit('meeting:addChair', { user: { handle: 'testuser' } });
+      expect(await refused).toMatch(/only chairs or admins/i);
+      refused = waitForEvent<string>(client, 'error');
+      client.emit('meeting:removeChair', account(OTHER));
+      expect(await refused).toMatch(/only chairs or admins/i);
+      expect(meeting.chairIds).toEqual([userKey(OTHER)]);
     });
 
-    it('allows an admin to set an empty chair list', async () => {
-      vi.stubEnv('ADMIN_USERNAMES', 'testuser');
-
-      const meeting = ctx.meetingManager.create([
-        githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: '' }),
-      ]);
-
+    it('refuses a chair removing themselves, which also keeps at least 1', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER]);
       const client = await joinMeeting(meeting.id);
 
-      const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('meeting:updateChairs', { chairs: [] });
-      const state = await statePromise;
+      const refused = waitForEvent<string>(client, 'error');
+      client.emit('meeting:removeChair', account(TEST_USER));
+      expect(await refused).toMatch(/cannot remove yourself/i);
+      expect(meeting.chairIds).toEqual([userKey(TEST_USER)]);
+    });
 
-      expect(state.chairIds).toHaveLength(0);
+    it('lets an admin change the chairs of any meeting, and remove the last, even themselves', async () => {
+      vi.stubEnv('ADMIN_USERNAMES', 'testuser');
+      const meeting = ctx.meetingManager.create([OTHER]);
+      const client = await joinMeeting(meeting.id);
 
-      vi.unstubAllEnvs();
+      for (const change of [
+        () => client.emit('meeting:addChair', { user: { handle: 'testuser' } }),
+        () => client.emit('meeting:removeChair', account(OTHER)),
+        () => client.emit('meeting:removeChair', account(TEST_USER)),
+      ]) {
+        const changed = waitForChange(client, ctx.meetingManager, meeting.id);
+        change();
+        await changed;
+      }
+      expect(meeting.chairIds).toEqual([]);
+    });
+
+    it('refuses a chair past the limit', async () => {
+      const others = Array.from({ length: MAX_CHAIRS - 1 }, (_, i) =>
+        githubUser({ id: 2000 + i, login: `chair-${i}` }),
+      );
+      const meeting = ctx.meetingManager.create([TEST_USER, ...others]);
+      const client = await joinMeeting(meeting.id);
+
+      const refused = waitForEvent<string>(client, 'error');
+      client.emit('meeting:addChair', { user: { handle: 'one-more' } });
+      expect(await refused).toBe(`A meeting can have at most ${MAX_CHAIRS} chairs`);
+      expect(meeting.chairIds).toHaveLength(MAX_CHAIRS);
     });
   });
 
@@ -3591,12 +3553,13 @@ describe('Socket.IO integration', () => {
       expect('pollRequests' in b.state).toBe(false);
 
       let promoted = waitForEvent<MeetingState>(b.socket, 'state');
-      c.socket.emit('meeting:updateChairs', { chairs: [{ handle: 'chairperson' }, { handle: 'bystander' }] });
+      c.socket.emit('meeting:addChair', { user: { handle: 'bystander' } });
       let state = await promoted;
       expect(state.pollRequests?.[0].topic).toBe('Secret topic');
 
       promoted = waitForEvent<MeetingState>(b.socket, 'state');
-      c.socket.emit('meeting:updateChairs', { chairs: [{ handle: 'chairperson' }] });
+      const { provider, accountId } = multi.mgr.get(meeting.id)!.users[state.chairIds[1]];
+      c.socket.emit('meeting:removeChair', { provider, accountId });
       state = await promoted;
       expect('pollRequests' in state).toBe(false);
     });
@@ -5421,10 +5384,9 @@ describe('Socket.IO integration', () => {
         driver.emit('session:delete', { id: sessionIds[0] });
       });
 
-      // --- chairs:updated (admin path is not exercised — non-admin
-      // chair must keep themselves; the test user is the chair). ---
+      // --- chairs:updated ---
       await runStep('chairs:updated', driver, surrogate, meeting.id, () => {
-        driver.emit('meeting:updateChairs', { chairs: [{ handle: 'testuser' }, { handle: 'other' }] });
+        driver.emit('meeting:addChair', { user: { handle: 'other' } });
       });
 
       // --- agenda:advanced (start the meeting → first item is current) ---
@@ -5865,13 +5827,11 @@ describe('Socket.IO integration', () => {
       const driver = await joinMeeting(meeting.id);
       const a = await joinWithSurrogate(meeting.id);
 
-      // Two chair updates back-to-back, with the second strictly
-      // larger so the wrong order would visibly diverge state.
+      // Two chairs added back-to-back, so that the wrong order would
+      // visibly diverge state.
       a.surrogate.reorderNext(2);
-      driver.emit('meeting:updateChairs', { chairs: [{ handle: 'testuser' }, { handle: 'second' }] });
-      driver.emit('meeting:updateChairs', {
-        chairs: [{ handle: 'testuser' }, { handle: 'second' }, { handle: 'third' }],
-      });
+      driver.emit('meeting:addChair', { user: { handle: 'second' } });
+      driver.emit('meeting:addChair', { user: { handle: 'third' } });
 
       await a.surrogate.waitForVersion(2);
       expect(normalise(a.surrogate.state)).toEqual(normalise(ctx.meetingManager.get(meeting.id)));
@@ -6580,7 +6540,7 @@ describe('Socket.IO integration', () => {
   // packet and creates whatever state it creates. For
   // precondition-guarded events (queue:next, meeting:nextAgendaItem)
   // and natural state-setters (queue:edit, queue:closedChanged,
-  // meeting:updateChairs) this is invisible — duplicate emits collapse
+  // meeting:addChair) this is invisible — duplicate emits collapse
   // via stale preconditions or overwrite-with-the-same-value. For
   // *append* events like queue:add it isn't: two emits create two
   // entries. The protection against accidental double-submits is
