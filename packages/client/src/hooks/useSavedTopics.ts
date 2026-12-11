@@ -103,11 +103,16 @@ function readFromStorage(key: string): SavedTopic[] | null {
     if (!Array.isArray(parsed)) return [];
     // Defensive filter: ignore anything that doesn't look like a SavedTopic,
     // then coerce a missing/invalid `type` to the default so a garbled or
-    // legacy storage value doesn't crash the dropdown.
+    // legacy storage value doesn't crash the dropdown. A blank one is a row
+    // whose page was closed before anything was typed in it.
     return parsed
       .filter(
         (x): x is { id: string; text: string; type?: unknown } =>
-          x != null && typeof x === 'object' && typeof x.id === 'string' && typeof x.text === 'string',
+          x != null &&
+          typeof x === 'object' &&
+          typeof x.id === 'string' &&
+          typeof x.text === 'string' &&
+          x.text.trim() !== '',
       )
       .map((x) => ({ id: x.id, text: x.text, type: coerceType(x.type) }))
       .slice(0, SAVED_TOPICS_MAX);

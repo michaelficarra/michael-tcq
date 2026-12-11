@@ -254,6 +254,61 @@ describe('PreferencesModal — saved topics', () => {
     expect(fields()[0]).toHaveValue(DEFAULT_TEXT);
     expect(storedTexts()).toEqual([DEFAULT_TEXT]);
   });
+
+  describe('a new one', () => {
+    /** Open the preferences and add a row, whose field then has the focus. */
+    function addRow() {
+      renderWithModal();
+      fireEvent.click(screen.getByText('open'));
+      fireEvent.click(screen.getByRole('button', { name: 'Add saved topic' }));
+      const field = fields()[1];
+      expect(field).toHaveFocus();
+      return field;
+    }
+
+    it('is kept once something is typed in it', () => {
+      const field = addRow();
+      fireEvent.change(field, { target: { value: 'Strongly agree' } });
+      act(() => field.blur());
+      expect(storedTexts()).toEqual([DEFAULT_TEXT, 'Strongly agree']);
+    });
+
+    it('is removed when left blank', () => {
+      const field = addRow();
+      act(() => field.blur());
+      expect(fields()).toHaveLength(1);
+      expect(storedTexts()).toEqual([DEFAULT_TEXT]);
+    });
+
+    it('is removed on Escape', () => {
+      const field = addRow();
+      fireEvent.change(field, { target: { value: 'Strongly ag' } });
+      fireEvent.keyDown(field, { key: 'Escape' });
+      expect(fields()).toHaveLength(1);
+      expect(storedTexts()).toEqual([DEFAULT_TEXT]);
+    });
+
+    it('stays while its priority is chosen before its text', () => {
+      const field = addRow();
+      const priority = screen.getAllByRole('combobox', { name: 'Saved topic priority' })[1];
+      act(() => priority.focus());
+      fireEvent.change(priority, { target: { value: 'question' } });
+      expect(fields()).toHaveLength(2);
+
+      act(() => field.focus());
+      fireEvent.change(field, { target: { value: 'What about Safari?' } });
+      act(() => field.blur());
+      expect(storedTexts()).toEqual([DEFAULT_TEXT, 'What about Safari?']);
+    });
+
+    it('is removed when its priority is chosen and then no text', () => {
+      addRow();
+      const priority = screen.getAllByRole('combobox', { name: 'Saved topic priority' })[1];
+      act(() => priority.focus());
+      act(() => priority.blur());
+      expect(fields()).toHaveLength(1);
+    });
+  });
 });
 
 describe('PreferencesModal — notifications section', () => {

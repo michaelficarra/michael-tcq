@@ -133,6 +133,28 @@ test.describe('Saved topics', () => {
     await expect(dialog).not.toBeVisible();
   });
 
+  test('a new saved topic stays while its priority is chosen, but is removed when left blank', async ({ page }) => {
+    await setupStartedMeeting(page);
+    await goToQueueTab(page);
+
+    await page.getByRole('button', { name: 'Saved topics' }).click();
+    await page.getByRole('menuitem', { name: /Edit saved topics/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Preferences' });
+    const rows = dialog.getByRole('list', { name: 'Saved topics' }).getByRole('listitem');
+    await expect(rows).toHaveCount(1);
+
+    await dialog.getByRole('button', { name: 'Add saved topic' }).click();
+    const added = rows.nth(1);
+    await expect(added.getByRole('textbox')).toBeFocused();
+    await added.getByLabel('Saved topic priority').click();
+    await expect(added.getByRole('textbox')).not.toBeFocused();
+    await expect(rows).toHaveCount(2);
+
+    await added.getByRole('textbox').click();
+    await dialog.getByRole('heading', { name: 'Saved topics' }).click();
+    await expect(rows).toHaveCount(1);
+  });
+
   test('closing the editor returns focus to the dropdown button', async ({ page }) => {
     await setupStartedMeeting(page);
     await goToQueueTab(page);

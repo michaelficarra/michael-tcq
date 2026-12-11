@@ -211,6 +211,14 @@ describe('useSavedTopics', () => {
     expect(result.current.topics).toHaveLength(SAVED_TOPICS_MAX);
   });
 
+  it('leaves out stored topics without any text, as from a page closed while adding one', async () => {
+    const stored = ['', 'Strongly agree', '  '].map((text, i) => ({ id: `id-${i}`, text }));
+    localStorage.setItem('tcq:saved-topics:github:9', JSON.stringify(stored));
+    stubMe(9);
+    const { result } = await renderUseSavedTopics();
+    expect(result.current.topics.map((t) => t.text)).toEqual(['Strongly agree']);
+  });
+
   it('ignores garbled storage rather than crashing', async () => {
     localStorage.setItem('tcq:saved-topics:github:99', '{not json');
     stubMe(99);

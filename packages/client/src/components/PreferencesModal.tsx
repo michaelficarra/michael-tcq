@@ -17,7 +17,7 @@
  * The ::backdrop tint and entry/exit animation live in index.css.
  */
 
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
 import {
   DndContext,
@@ -221,9 +221,9 @@ function SavedTopicsSection({ sectionRef }: SavedTopicsSectionProps) {
   }
 
   function handleAdd() {
-    // Seed an empty row and focus it. The row's commit handler removes
-    // the entry if the user blurs without typing anything, so an
-    // abandoned add doesn't leave junk in the list.
+    // Seed an empty row and focus it. The row removes itself if the user
+    // leaves it without typing anything, so an abandoned add doesn't leave
+    // junk in the list.
     const newId = add('');
     if (newId) setAutoFocusId(newId);
   }
@@ -319,6 +319,15 @@ function SortableSavedTopicRow({
     if (text !== '' && text !== topic.text) onCommit(text);
   }
 
+  /** Remove a new row left without any text, but not while going from one control of it to another. */
+  function handleRowBlur(e: FocusEvent<HTMLLIElement>) {
+    if (topic.text !== '' || draft.trim() !== '') return;
+    const row = e.currentTarget;
+    // The second is for switching to another window, as in `handleBlur`.
+    const stillInRow = row.contains(e.relatedTarget) || row.contains(document.activeElement);
+    if (!stillInRow) onDelete();
+  }
+
   function handleKeyDown(e: ReactKeyboardEvent<HTMLInputElement>) {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -344,6 +353,7 @@ function SortableSavedTopicRow({
     <li
       ref={setNodeRef}
       style={style}
+      onBlur={handleRowBlur}
       className="flex items-center gap-1 bg-white dark:bg-stone-900 rounded px-1 py-0.5"
     >
       <span
