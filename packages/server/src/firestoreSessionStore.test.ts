@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import type { Firestore } from '@google-cloud/firestore';
 import express from 'express';
 import session from 'express-session';
+import { createAuthRoutes } from './auth.js';
 import { createFirestoreSessionStore } from './firestoreSessionStore.js';
 import { toSessionUser } from './session.js';
 import { githubUser } from './auth/githubUser.js';
@@ -31,8 +32,12 @@ function fakeFirestore() {
 describe('sessions in Firestore', () => {
   let db: ReturnType<typeof fakeFirestore>;
   let baseUrl: string;
+  /** For a request to `/slow`: called once it has begun, and what it then waits for. */
+  let slowRequest: { begun: () => void; finish: Promise<void> };
 
   beforeEach(async () => {
+    // Logging out works differently while everyone is signed in by mock auth.
+    vi.stubEnv('GITHUB_CLIENT_ID', 'test-client-id');
     db = fakeFirestore();
     const app = express();
     app.use(
@@ -51,15 +56,24 @@ describe('sessions in Firestore', () => {
     app.get('/who', (req, res) => {
       res.send(req.session.user?.handle ?? 'nobody');
     });
+    app.get('/slow', async (_req, res) => {
+      slowRequest.begun();
+      await slowRequest.finish;
+      res.send('ok');
+    });
+    app.use('/auth', createAuthRoutes());
     const server = app.listen(0);
     await new Promise((resolve) => server.once('listening', resolve));
     baseUrl = `http://localhost:${(server.address() as AddressInfo).port}`;
-    return () => server.close();
+    return () => {
+      server.close();
+      vi.unstubAllEnvs();
+    };
   });
 
   /** Make a request with a session's cookie, giving the cookie to use from then on. */
   async function request(path: string, cookie = '') {
-    const res = await fetch(baseUrl + path, { headers: { cookie } });
+    const res = await fetch(baseUrl + path, { headers: { cookie }, redirect: 'manual' });
     return { body: await res.text(), cookie: res.headers.get('set-cookie')?.split(';')[0] ?? cookie };
   }
 
@@ -79,5 +93,31 @@ describe('sessions in Firestore', () => {
     await request('/sign-in/bob', cookie);
     expect(db.counts.writes).toBe(2);
     expect((await request('/who', cookie)).body).toBe('bob');
+  });
+
+  it('deletes the session on logging out, and has the browser forget it', async () => {
+    const { cookie } = await request('/sign-in/alice');
+    expect(db.docs.size).toBe(1);
+
+    const res = await fetch(`${baseUrl}/auth/logout`, { headers: { cookie }, redirect: 'manual' });
+    expect(res.headers.get('location')).toBe('/');
+    expect(res.headers.get('set-cookie')).toMatch(/^connect\.sid=; .*Expires=Thu, 01 Jan 1970/);
+    expect(db.docs.size).toBe(0);
+    expect((await request('/who', cookie)).body).toBe('nobody');
+  });
+
+  it('isn’t brought back by a request that was under way on logging out', async () => {
+    const { cookie } = await request('/sign-in/alice');
+    let finish!: () => void;
+    const begun = new Promise<void>((resolve) => {
+      slowRequest = { begun: resolve, finish: new Promise((r) => (finish = r)) };
+    });
+    const slow = request('/slow', cookie);
+    await begun;
+    await request('/auth/logout', cookie);
+    finish();
+    await slow;
+    expect((await request('/who', cookie)).body).toBe('nobody');
+    expect(db.docs.size).toBe(0);
   });
 });

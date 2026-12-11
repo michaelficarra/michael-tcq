@@ -6,7 +6,7 @@
  *
  * 1. GET /auth/:providerId          — redirect to the provider's auth page.
  * 2. GET /auth/:providerId/callback — exchange the code, store the user.
- * 3. GET /auth/logout               — clear the session and redirect home.
+ * 3. GET /auth/logout               — delete the session and redirect home.
  *
  * When no provider is configured the server is in mock-auth mode: any
  * `/auth/:providerId` hit simply clears the logged-out flag so the mock
@@ -174,20 +174,31 @@ export function createAuthRoutes(): Router {
   });
 
   // --- GET /auth/logout ---
-  // Clear the user and redirect home. In mock-auth mode, set a flag so the
-  // middleware doesn't auto-repopulate. Registered before `/:providerId` so
-  // "logout" isn't captured as a provider id.
+  // Delete the session and redirect home. Registered before `/:providerId`
+  // so "logout" isn't captured as a provider id.
   router.get('/logout', (req, res) => {
-    // Nobody to log out, so don't store a session: anyone can make this
-    // request, as often as they like. In mock-auth mode, the visitor is
-    // always somebody until the flag below is set.
-    if (!isMockAuthEnabled() && !req.session.user) {
+    if (isMockAuthEnabled()) {
+      // Keep the session, with a flag so the mock middleware doesn't put the
+      // user straight back.
+      delete req.session.user;
+      req.session.mockLoggedOut = true;
+      req.session.save(() => {
+        res.redirect('/');
+      });
+      return;
+    }
+
+    // Nobody to log out, so don't write to the session store: anyone can make
+    // this request, as often as they like.
+    if (!req.session.user) {
       res.redirect('/');
       return;
     }
-    delete req.session.user;
-    req.session.mockLoggedOut = true;
-    req.session.save(() => {
+
+    req.session.destroy((err) => {
+      if (err) logError('session_destroy_failed', { error: serialiseError(err) });
+      // This logs the browser out even if the session couldn't be deleted.
+      res.clearCookie('connect.sid');
       res.redirect('/');
     });
   });
