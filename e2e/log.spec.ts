@@ -60,10 +60,8 @@ test.describe('Log Tab', () => {
     await addAgendaItem(page, 'Beta Item', 'admin');
     await startMeeting(page);
 
-    // Advance to the second agenda item; wait for the scoped agenda region
-    // (not just any occurrence of the text) to confirm state has propagated
+    // Advance to the second agenda item.
     await advanceAgenda(page);
-    await expect(queueSection(page, 'Agenda Item')).toContainText('Beta Item');
 
     await goToLogTab(page);
 
@@ -102,9 +100,8 @@ test.describe('Log Tab', () => {
     await page.getByRole('button', { name: 'Next Speaker' }).click();
     await expect(queueSection(page, 'Speaking')).toContainText('Topic for one');
 
-    // Advance to second item; scope the wait to the queue's agenda region
+    // Advance to the second item.
     await advanceAgenda(page);
-    await expect(queueSection(page, 'Agenda Item')).toContainText('Group Two');
 
     await goToLogTab(page);
     const logPanel = page.getByRole('tabpanel', { name: 'Log' });
@@ -213,7 +210,6 @@ test.describe('Log Tab', () => {
     await switchUser(page, 'admin');
     await goToQueueTab(page);
     await advanceAgenda(page);
-    await expect(queueSection(page, 'Agenda Item')).toContainText('Second');
 
     await goToLogTab(page);
     const logPanel = page.getByRole('tabpanel', { name: 'Log' });
@@ -390,10 +386,7 @@ test.describe('Finding an item in the Log', () => {
   async function discuss(page: Page, items: string[]) {
     for (const item of items) await addAgendaItem(page, item, 'admin');
     await startMeeting(page);
-    for (const item of items.slice(1)) {
-      await advanceAgenda(page);
-      await expect(queueSection(page, 'Agenda Item')).toContainText(item);
-    }
+    for (let i = 1; i < items.length; i++) await advanceAgenda(page);
   }
 
   const contents = (page: Page) => page.getByRole('navigation', { name: 'Contents' });
@@ -406,7 +399,6 @@ test.describe('Finding an item in the Log', () => {
     await addSession(page, 'Afternoon', 60);
     await discuss(page, ['Bravo Item']);
     await advanceAgenda(page);
-    await expect(queueSection(page, 'Agenda Item')).toContainText('Bravo Item');
     await goToLogTab(page);
 
     const logPanel = page.getByRole('tabpanel', { name: 'Log' });

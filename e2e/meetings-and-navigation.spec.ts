@@ -314,7 +314,6 @@ test.describe('Meeting Flow', () => {
     await addAgendaItem(page, 'Second', 'admin');
     await startMeeting(page);
     await advanceAgenda(page);
-    await expect(page.getByRole('region', { name: 'Agenda Item' })).toContainText('Second');
     await advanceAgenda(page); // conclude the last item
 
     await goToQueueTab(page);

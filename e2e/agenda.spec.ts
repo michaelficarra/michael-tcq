@@ -599,11 +599,7 @@ test.describe('Agenda tab', () => {
       await startMeeting(page);
 
       // Record a conclusion for First Item, leaving Second Item current.
-      // `advanceAgenda` returns before the server's advancement reaches the
-      // page, so wait for it before rearranging the agenda.
       await advanceAgenda(page, 'Initial decision');
-      const currentItem = page.getByRole('region', { name: 'Agenda Item' });
-      await expect(currentItem).toContainText('Second Item');
 
       // Reorder First Item below Second Item, so that advancing past Second
       // Item makes First Item current again.
@@ -623,12 +619,10 @@ test.describe('Agenda tab', () => {
       // silently no-ops).
       await expect(agendaRows(page).first()).toContainText('Second Item');
 
-      // Advance past Second Item. The dialog seeds its textarea from whichever
-      // item the page shows as current when it opens, so wait for First Item
-      // to become current before opening it again.
+      // Advance past Second Item, back to First Item.
       await goToQueueTab(page);
       await advanceAgenda(page);
-      await expect(currentItem).toContainText('First Item');
+      await expect(page.getByRole('region', { name: 'Agenda Item' })).toContainText('First Item');
 
       // Open the dialog without submitting it, to inspect the textarea.
       await page.getByRole('button', { name: /^(Next Agenda Item|Conclude meeting)$/ }).click();
@@ -831,9 +825,7 @@ test.describe('Agenda tab', () => {
 
       // The completed item's realised duration is a fraction of a minute.
       // The export carries it unrounded rather than rounding it to 0 and
-      // dropping it. The export reads the client's copy of the agenda, and
-      // `advanceAgenda` returns before the server's advancement reaches it,
-      // so first wait for the item to show its realised duration.
+      // dropping it.
       await goToAgendaTab(page);
       const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
       await expect(agendaPanel.getByLabel('Duration: 0m')).toBeVisible();
@@ -874,13 +866,8 @@ test.describe('Agenda tab', () => {
       await startMeeting(page);
       // Advance through five items so item 6 is the current one — far
       // enough down the list to live below the fold once we shrink the
-      // viewport. Each advancement must reach the page before the next (see
-      // `advanceAgenda`).
-      const currentItem = page.getByRole('region', { name: 'Agenda Item' });
-      for (let i = 2; i <= 6; i++) {
-        await advanceAgenda(page);
-        await expect(currentItem).toContainText(`Item ${i}`);
-      }
+      // viewport.
+      for (let i = 2; i <= 6; i++) await advanceAgenda(page);
 
       // Now shrink the viewport so the assertion meaningfully exercises
       // the scroll behaviour rather than being a no-op.

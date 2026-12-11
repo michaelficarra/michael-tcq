@@ -54,12 +54,10 @@ async function startLongMeeting(page: Page) {
   await startMeeting(page);
 }
 
-/** Advance the agenda `times` times, waiting for each item to become the current one. */
+/** Advance the agenda from item number `from` to item number `to`. */
 async function advanceTo(page: Page, from: number, to: number) {
-  for (let n = from; n < to; n++) {
-    await advanceAgenda(page);
-    await expect(current(page)).toContainText(`Item ${n + 1}`);
-  }
+  for (let n = from; n < to; n++) await advanceAgenda(page);
+  await expect(current(page)).toContainText(`Item ${to}`);
 }
 
 const scrollTop = (locator: Locator) => locator.evaluate((el) => Math.round(el.scrollTop));
