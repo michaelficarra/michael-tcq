@@ -12,6 +12,7 @@ import {
   queueSection,
   switchUser,
   dragAndDrop,
+  drawn,
   entryAction,
   openSecondContext,
   chairDock,
@@ -1102,6 +1103,9 @@ test.describe('Queue Reordering', () => {
       const row = (topic: string) => list.getByRole('listitem').filter({ hasText: topic });
       await dragAndDrop(page, row('Q1').getByLabel(/Drag to reorder/), row('T1'), async () => {
         await expect(row('Q1')).toContainText('Becomes New Topic');
+        // The header moves only as the entry passes it, and a drop before that
+        // is drawn would leave it nothing to slide.
+        await drawn(page);
       });
       await expect(list.getByRole('listitem').last()).toContainText('New Topic: Q1');
 

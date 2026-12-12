@@ -8,6 +8,7 @@ import {
   addQueueEntry,
   advanceAgenda,
   createMeeting,
+  drawn,
   goToAgendaTab,
   goToLogTab,
   goToQueueTab,
@@ -237,9 +238,7 @@ test.describe('The agenda beside the queue', () => {
         await page.setViewportSize(size);
         // Once the page has laid itself out for the new size, which it does
         // in part after the browser's own layout.
-        await page.evaluate(
-          () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-        );
+        await drawn(page);
         // Measured, as headless browsers draw no scrollbars to look for.
         const scrolling = await page.evaluate(() =>
           [...document.querySelectorAll('*')]

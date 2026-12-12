@@ -649,6 +649,14 @@ export async function readDownloadedFile(download: Download): Promise<string> {
 }
 
 /**
+ * Wait until the page has been drawn as it now is. Any transitions that its
+ * latest changes start have then begun.
+ */
+export async function drawn(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
+/**
  * Stand between a page, or every page of a context, and the server, so that a
  * test can break the connection as a restarting server or a failing network
  * would. `rewrite`, if given, can change what the server sends.
