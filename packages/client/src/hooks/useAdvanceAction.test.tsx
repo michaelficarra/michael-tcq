@@ -17,13 +17,13 @@ const alice: User = {
 };
 
 /** Build a minimal CurrentSpeaker struct with the given turn id. */
-function speakerWith(id: string): CurrentSpeaker {
+function speakerWith(id: string, source: CurrentSpeaker['source'] = 'queue'): CurrentSpeaker {
   return {
     id,
     userId: 'github:alice',
     type: 'topic',
     topic: 't',
-    source: 'queue',
+    source,
     startTime: '2026-01-01T00:00:00.000Z',
   };
 }
@@ -31,6 +31,8 @@ function speakerWith(id: string): CurrentSpeaker {
 interface MakeMeetingOverrides {
   /** Convenience: set current.speaker to a minimal struct with this id. */
   speakerId?: string;
+  /** Where the turn named by `speakerId` came from; a queue entry by default. */
+  speakerSource?: CurrentSpeaker['source'];
   /** Convenience: set operational.lastAdvancementBy. */
   lastAdvancementBy?: string;
   /** Convenience: populate queue.orderedIds + entries with these ids (as topics by alice). */
@@ -48,7 +50,7 @@ function makeMeeting(overrides?: MakeMeetingOverrides): MeetingState {
   for (const id of ids) entries[id] = entryWith(id);
   return buildMeeting({
     current: overrides?.speakerId
-      ? { topicSpeakers: [], speaker: speakerWith(overrides.speakerId) }
+      ? { topicSpeakers: [], speaker: speakerWith(overrides.speakerId, overrides.speakerSource) }
       : { topicSpeakers: [] },
     queue: { entries, orderedIds: ids, closed: false },
     operational: overrides?.lastAdvancementBy ? { lastAdvancementBy: overrides.lastAdvancementBy } : {},
@@ -85,6 +87,29 @@ function makeMutableWrapper(stateRef: { current: WrapperState }, socket: TypedSo
       </MeetingStateContext>
     );
   };
+}
+
+/**
+ * Render the hook for `event` as Alice sees `before`, then show Alice `after`,
+ * and let any cooldown that the change starts begin.
+ */
+function renderAcross(event: Parameters<typeof useAdvanceAction>[0], before: MeetingState, after: MeetingState) {
+  const socket = makeSocket();
+  const stateRef: { current: WrapperState } = { current: { meeting: before, user: alice } };
+  const hook = renderHook(() => useAdvanceAction(event), { wrapper: makeMutableWrapper(stateRef, socket) });
+  stateRef.current = { meeting: after, user: alice };
+  hook.rerender();
+  act(() => vi.advanceTimersByTime(0));
+  return { result: hook.result, socket };
+}
+
+/** Expect the action to be held for exactly the cooldown, from now. */
+function expectCooldown(result: { current: { disabled: boolean } }) {
+  expect(result.current.disabled).toBe(true);
+  act(() => vi.advanceTimersByTime(1999));
+  expect(result.current.disabled).toBe(true);
+  act(() => vi.advanceTimersByTime(1));
+  expect(result.current.disabled).toBe(false);
 }
 
 describe('useAdvanceAction', () => {
@@ -305,80 +330,50 @@ describe('useAdvanceAction', () => {
     expect(result.current.disabled).toBe(false);
   });
 
-  it('does not enter cooldown when a new entry is inserted ahead of the next-up entry', () => {
-    // A point-of-order jumping to the front shifts the next-up entry, but
-    // the original entry is still in the queue — not a deletion — so the
-    // button stays usable.
-    const socket = makeSocket();
-    const stateRef = {
-      current: {
-        meeting: makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-a', 'entry-b'] }),
-        user: alice,
-      },
-    };
+  it('enters cooldown when a new entry is inserted ahead of the next-up entry', () => {
+    // A Clarifying Question lands ahead of the waiting topics just as the
+    // chair reaches for the button. The entries are Alice's own: whoever
+    // queued it, the chair needs a moment to see who is next now.
+    const { result } = renderAcross(
+      'queue:next',
+      makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-a', 'entry-b'] }),
+      makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-question', 'entry-a', 'entry-b'] }),
+    );
+    expectCooldown(result);
+  });
 
-    const { result, rerender } = renderHook(() => useAdvanceAction('queue:next'), {
-      wrapper: makeMutableWrapper(stateRef, socket),
-    });
-
-    stateRef.current = {
-      meeting: makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-poo', 'entry-a', 'entry-b'] }),
-      user: alice,
-    };
-    rerender();
-    act(() => vi.advanceTimersByTime(0));
-
+  it.each([
+    ['nobody is speaking', {}],
+    ['the presenter’s turn is under way', { speakerId: 'turn-presenter', speakerSource: 'agenda' }],
+  ] as const)('does not enter cooldown when the queue gains its first entry while %s', (_, turn) => {
+    // While the presenters have the floor, Next Speaker had nothing to do
+    // until the entry arrived, so the chair can't have been about to press it.
+    const { result } = renderAcross(
+      'queue:next',
+      makeMeeting({ ...turn }),
+      makeMeeting({ ...turn, queueIds: ['entry-1'] }),
+    );
     expect(result.current.disabled).toBe(false);
   });
 
-  it('does not enter cooldown when the queue gains its first entry', () => {
-    // Loading into (or watching) a meeting whose queue fills up from empty
-    // must not disable the button — there was no next-up entry to delete.
-    const socket = makeSocket();
-    const stateRef = {
-      current: {
-        meeting: makeMeeting({ speakerId: 'entry-current', queueIds: [] }),
-        user: alice,
-      },
-    };
-
-    const { result, rerender } = renderHook(() => useAdvanceAction('queue:next'), {
-      wrapper: makeMutableWrapper(stateRef, socket),
-    });
-
-    stateRef.current = {
-      meeting: makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-1'] }),
-      user: alice,
-    };
-    rerender();
-    act(() => vi.advanceTimersByTime(0));
-
-    expect(result.current.disabled).toBe(false);
+  it('enters cooldown when the queue gains its first entry during a turn called from it', () => {
+    // A chair handing the floor back to the presenters would call the
+    // newcomer instead.
+    const { result } = renderAcross(
+      'queue:next',
+      makeMeeting({ speakerId: 'entry-current' }),
+      makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-1'] }),
+    );
+    expectCooldown(result);
   });
 
-  it('does not enter cooldown when the next-up entry is reordered but stays in the queue', () => {
-    // A reorder that pushes a different entry to the front is not a
-    // deletion — the original next-up entry is still queued.
-    const socket = makeSocket();
-    const stateRef = {
-      current: {
-        meeting: makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-a', 'entry-b'] }),
-        user: alice,
-      },
-    };
-
-    const { result, rerender } = renderHook(() => useAdvanceAction('queue:next'), {
-      wrapper: makeMutableWrapper(stateRef, socket),
-    });
-
-    stateRef.current = {
-      meeting: makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-b', 'entry-a'] }),
-      user: alice,
-    };
-    rerender();
-    act(() => vi.advanceTimersByTime(0));
-
-    expect(result.current.disabled).toBe(false);
+  it('enters cooldown when a reorder brings a different entry to the front', () => {
+    const { result } = renderAcross(
+      'queue:next',
+      makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-a', 'entry-b'] }),
+      makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-b', 'entry-a'] }),
+    );
+    expectCooldown(result);
   });
 
   it('does not enter cooldown when only later queue entries change', () => {
@@ -406,34 +401,87 @@ describe('useAdvanceAction', () => {
     expect(result.current.disabled).toBe(false);
   });
 
-  it('does not enter cooldown when self-advancing through the queue (next entry shifts as expected)', () => {
-    // When the current user advances, both the speaker and the next entry
-    // change — but it's the expected outcome of their own action, so no
-    // cooldown.
-    const socket = makeSocket();
-    const stateRef = {
-      current: {
-        meeting: makeMeeting({ speakerId: 'entry-1', queueIds: ['entry-2', 'entry-3'] }),
-        user: alice,
-      },
-    };
+  it('enters cooldown when the user’s own advance leaves a different entry next', () => {
+    // Alice calls entry-2, and entry-3 comes to the front. That was expected,
+    // but a second press in quick succession must not call entry-3 before
+    // Alice has seen who is next.
+    const { result } = renderAcross(
+      'queue:next',
+      makeMeeting({ speakerId: 'entry-1', queueIds: ['entry-2', 'entry-3'] }),
+      makeMeeting({ speakerId: 'entry-2', queueIds: ['entry-3'], lastAdvancementBy: 'github:alice' }),
+    );
+    expectCooldown(result);
+  });
 
+  it('does not enter cooldown when the user’s own advance calls the last queued entry', () => {
+    const { result } = renderAcross(
+      'queue:next',
+      makeMeeting({ speakerId: 'entry-1', queueIds: ['entry-2'] }),
+      makeMeeting({ speakerId: 'entry-2', queueIds: [], lastAdvancementBy: 'github:alice' }),
+    );
+    expect(result.current.disabled).toBe(false);
+  });
+
+  it('enters cooldown when the only queued entry is deleted', () => {
+    // A press already on its way would now hand the floor back to the
+    // presenters instead of calling the person the chair meant to call.
+    const { result } = renderAcross(
+      'queue:next',
+      makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-next'] }),
+      makeMeeting({ speakerId: 'entry-current', queueIds: [] }),
+    );
+    expectCooldown(result);
+  });
+
+  it('holds the cooldown from deleting the only entry when someone joins straight afterwards', () => {
+    // The presenters have the floor, so once the entry is deleted Next
+    // Speaker has nothing to do. A press meant for the withdrawn entry must
+    // still not call whoever joins next.
+    const socket = makeSocket();
+    const stateRef: { current: WrapperState } = {
+      current: { meeting: makeMeeting({ queueIds: ['entry-withdrawn'] }), user: alice },
+    };
     const { result, rerender } = renderHook(() => useAdvanceAction('queue:next'), {
       wrapper: makeMutableWrapper(stateRef, socket),
     });
 
-    // Self-advances: entry-2 becomes the speaker, entry-3 becomes next.
-    stateRef.current = {
-      meeting: makeMeeting({ speakerId: 'entry-2', queueIds: ['entry-3'], lastAdvancementBy: 'github:alice' }),
-      user: alice,
-    };
+    stateRef.current = { meeting: makeMeeting(), user: alice };
+    rerender();
+    act(() => vi.advanceTimersByTime(500));
+
+    stateRef.current = { meeting: makeMeeting({ queueIds: ['entry-newcomer'] }), user: alice };
     rerender();
     act(() => vi.advanceTimersByTime(0));
+    expect(result.current.disabled).toBe(true);
+    act(() => result.current.fire());
+    expect(socket.emit).not.toHaveBeenCalled();
 
+    // The cooldown runs from the deletion, not from the newcomer's arrival.
+    act(() => vi.advanceTimersByTime(1499));
+    expect(result.current.disabled).toBe(true);
+    act(() => vi.advanceTimersByTime(1));
     expect(result.current.disabled).toBe(false);
   });
 
-  it('does not enter cooldown for queue changes on meeting:nextAgendaItem', () => {
+  it('enters cooldown on meeting:nextAgendaItem when a different entry comes to the front, still letting fire() through', () => {
+    // The cooldown holds the button that opens the agenda step's dialog. The
+    // dialog shows the queue as it stands, so its confirm, which fires, isn't
+    // held.
+    const { result, socket } = renderAcross(
+      'meeting:nextAgendaItem',
+      makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-a'] }),
+      makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-question', 'entry-a'] }),
+    );
+    act(() => result.current.fire());
+    expect(socket.emit).toHaveBeenCalledWith(
+      'meeting:nextAgendaItem',
+      { currentAgendaItemId: null },
+      expect.any(Function),
+    );
+    expectCooldown(result);
+  });
+
+  it('does not enter cooldown on meeting:nextAgendaItem when the queue empties', () => {
     const socket = makeSocket();
     const stateRef = {
       current: {

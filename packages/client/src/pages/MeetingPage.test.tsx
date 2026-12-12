@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
-import { MEETING_NOT_FOUND_ERROR, type MeetingState, type User } from '@tcq/shared';
+import { asUserKey, MEETING_NOT_FOUND_ERROR, type MeetingState, type User } from '@tcq/shared';
 import { MeetingPage } from './MeetingPage.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import type { TypedSocket } from '../contexts/SocketContext.js';
@@ -85,6 +85,13 @@ function meetingPageTree(hash: string) {
     </PreferencesProvider>
   );
 }
+
+/** A queue holding a topic of the chair's, so that Next Speaker has someone to call. */
+const ONE_QUEUED: MeetingState['queue'] = {
+  entries: { q1: { id: 'q1', type: 'topic', topic: 'A point', userId: asUserKey('github:alice') } },
+  orderedIds: ['q1'],
+  closed: false,
+};
 
 /** Render the MeetingPage at /meeting/test with the given hash. */
 function renderMeetingPage(hash = '') {
@@ -372,12 +379,24 @@ describe('MeetingPage shortcuts that talk to the server', () => {
   it('pressing "s" asks the server to advance to the next speaker', () => {
     const harness = createMockSocket();
     mockSocket = harness.socket;
+    mockMeetingState.meeting = makeMeeting({ queue: ONE_QUEUED });
     renderMeetingPage();
 
     act(() => {
       fireEvent.keyDown(document, { key: 's' });
     });
     expect(harness.emitted.map((e) => e.event)).toContain('queue:next');
+  });
+
+  it('pressing "s" sends nothing while there is nobody to call', () => {
+    const harness = createMockSocket();
+    mockSocket = harness.socket;
+    renderMeetingPage();
+
+    act(() => {
+      fireEvent.keyDown(document, { key: 's' });
+    });
+    expect(harness.emitted.map((e) => e.event)).not.toContain('queue:next');
   });
 
   it('pressing "u" asks the server to undo the last advance, on any tab', () => {
@@ -411,6 +430,7 @@ describe('MeetingPage queue actions on another tab', () => {
   it('pressing "s" on the Agenda tab advances without leaving the tab', () => {
     const harness = createMockSocket();
     mockSocket = harness.socket;
+    mockMeetingState.meeting = makeMeeting({ queue: ONE_QUEUED });
     renderMeetingPage('#agenda');
 
     act(() => {

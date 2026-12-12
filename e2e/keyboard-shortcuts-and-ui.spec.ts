@@ -243,9 +243,12 @@ test.describe('Keyboard Shortcuts', () => {
     await startMeeting(page);
     await expect(queueSection(page, 'Speaking')).toContainText('Introducing');
 
-    await expect(page.getByRole('button', { name: 'Next Speaker' })).toBeEnabled({ timeout: 5_000 });
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
-    await expect(page.getByText('Nobody speaking yet')).toBeVisible();
+    // With nobody queued, the floor is already the presenter's, so `s` has
+    // nothing to do. We give the action a chance to run if it were going to.
+    await expect(page.getByRole('button', { name: 'Next Speaker' })).toBeDisabled();
+    await page.locator('body').press('s');
+    await page.waitForTimeout(500);
+    await expect(queueSection(page, 'Speaking')).toContainText('Introducing');
 
     await addQueueEntry(page, 'New Topic', 'Will be next');
     await expect(page.getByRole('list', { name: 'Queued speakers' }).getByText('Will be next')).toBeVisible();
@@ -266,8 +269,9 @@ test.describe('Keyboard Shortcuts', () => {
 
     await goToAgendaTab(page);
     await page.locator('body').press('s');
-    // With the queue's only entry called, Next Speaker would end their turn.
-    await expect(nextSpeaker).toHaveAccessibleDescription('Ends the current turn', { timeout: 10_000 });
+    // With the queue's only entry called, Next Speaker would hand the floor
+    // back to the presenter.
+    await expect(nextSpeaker).toHaveAccessibleDescription('Back to Admin', { timeout: 10_000 });
     await expect(page.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
 
     await goToQueueTab(page);

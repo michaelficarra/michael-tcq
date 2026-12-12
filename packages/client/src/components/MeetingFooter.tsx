@@ -88,7 +88,12 @@ export function MeetingFooter({
   usePublishedHeight(footerRef, '--tcq-dock-height');
   const lockProps = useInteractionLock(locked);
 
-  const { fire: handleNextAgendaItem } = useAdvanceAction('meeting:nextAgendaItem');
+  // The button that opens the advance dialog is held for a moment whenever a
+  // different entry comes to the front of the queue, so that a press already
+  // on its way doesn't set about ending the item before the chair has seen
+  // who it is (see useAdvanceAction). The dialog itself isn't held: it shows
+  // the queue as it stands.
+  const { fire: handleNextAgendaItem, disabled: agendaStepDisabled } = useAdvanceAction('meeting:nextAgendaItem');
 
   // Whether the "advance agenda item" confirmation modal is open
   const [showAdvanceConfirm, setShowAdvanceConfirm] = useState(false);
@@ -154,7 +159,7 @@ export function MeetingFooter({
   }
 
   // The chair dock's agenda step for the current state, if there is one.
-  let chairAdvance: { label: string; primary: boolean; onClick: () => void } | null = null;
+  let chairAdvance: { label: string; primary: boolean; onClick: () => void; disabled?: boolean } | null = null;
   if (currentAgendaItem) {
     chairAdvance = {
       // On the last item the same dialog is reused to record the final
@@ -171,12 +176,17 @@ export function MeetingFooter({
         setAdvanceItems({ ending: currentAgendaItem, starting: nextAgendaItem });
         setShowAdvanceConfirm(true);
       },
+      disabled: agendaStepDisabled,
     };
   } else if (!meeting.current.startedAt && meeting.agenda.some((e) => isAgendaItem(e))) {
     // Starting needs at least one actual item (sessions don't count). It is
     // the one thing to do before the meeting starts, so it takes the
     // primary style.
-    chairAdvance = { label: 'Start Meeting', primary: true, onClick: () => handleNextAgendaItem() };
+    chairAdvance = {
+      label: 'Start Meeting',
+      primary: true,
+      onClick: () => handleNextAgendaItem(),
+    };
   }
 
   return (

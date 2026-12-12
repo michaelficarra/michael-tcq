@@ -19,6 +19,7 @@ import { userDisplayName, type AdvanceResponse, type MeetingState } from '@tcq/s
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useToast } from '../contexts/ToastContext.js';
+import { nextSpeakerOutcome } from '../lib/nextSpeakerOutcome.js';
 import { UNDO_NEXT_SPEAKER_SHORTCUT_KEY } from '../lib/shortcutKeys.js';
 import { DEBOUNCE_MS, useAdvanceAction } from './useAdvanceAction.js';
 
@@ -33,7 +34,7 @@ export const UNDO_TOAST_MS = 8000;
 export interface NextSpeaker {
   /** Advance to the next speaker. Does nothing for non-chairs. */
   advance: () => void;
-  /** Whether `advance` is being ignored, during its debounce and cooldown. */
+  /** Whether `advance` is being ignored: during its debounce and cooldown, and while it has nothing to do. */
   disabled: boolean;
   /** Undo the meeting's last advance to a next speaker. Does nothing for non-chairs. */
   undo: () => void;
@@ -74,10 +75,13 @@ export function useNextSpeaker(): NextSpeaker {
     });
   }, []);
 
-  const { fire, disabled } = useAdvanceAction('queue:next', handleAccepted);
+  const { fire, disabled: coolingDown } = useAdvanceAction('queue:next', handleAccepted);
+  // While the presenters have the floor and nobody is queued, there is nobody
+  // to call, and ending the presenters' turn would leave them the floor.
+  const nothingToDo = meeting !== null && nextSpeakerOutcome(meeting).kind === 'none';
   const advance = useCallback(() => {
-    if (isChair) fire();
-  }, [isChair, fire]);
+    if (isChair && !nothingToDo) fire();
+  }, [isChair, nothingToDo, fire]);
 
   const lastUndoRef = useRef(0);
   const failureToastRef = useRef<string | null>(null);
@@ -131,5 +135,5 @@ export function useNextSpeaker(): NextSpeaker {
     return () => dismissToast(id);
   }, [showing, ownAdvance, dismissToast]);
 
-  return { advance, disabled, undo };
+  return { advance, disabled: coolingDown || nothingToDo, undo };
 }

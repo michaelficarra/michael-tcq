@@ -27,19 +27,38 @@ const bob = user('bob', 'Bob');
 const ALICE = asUserKey('github:alice');
 const BOB = asUserKey('github:bob');
 
-/** A `current` in which `userId` holds the floor for the turn `id`, or nobody does. */
-function floor(id: string | null, userId = BOB, agendaItemId = 'item-1'): CurrentContext {
+/**
+ * A `current` in which `userId` holds the floor for the turn `id`, called
+ * from the queue unless `source` says otherwise, or nobody does.
+ */
+function floor(
+  id: string | null,
+  userId = BOB,
+  agendaItemId = 'item-1',
+  source: 'agenda' | 'queue' = 'queue',
+): CurrentContext {
   return {
     agendaItemId,
     topicSpeakers: [],
     ...(id === null
       ? {}
-      : { speaker: { id, userId, type: 'topic', topic: 't', source: 'queue', startTime: '2026-01-01T00:00:00.000Z' } }),
+      : { speaker: { id, userId, type: 'topic', topic: 't', source, startTime: '2026-01-01T00:00:00.000Z' } }),
   };
 }
 
-const meetingWith = (current: CurrentContext, chairIds = [ALICE]): MeetingState =>
-  makeMeeting({ current }, { users: { [ALICE]: alice, [BOB]: bob }, chairIds });
+/** A meeting with the floor as `current` has it, and topics of Bob's queued under the IDs `queued`. */
+const meetingWith = (current: CurrentContext, chairIds = [ALICE], queued: string[] = []): MeetingState =>
+  makeMeeting(
+    {
+      current,
+      queue: {
+        entries: Object.fromEntries(queued.map((id) => [id, { id, type: 'topic', topic: id, userId: BOB }])),
+        orderedIds: queued,
+        closed: false,
+      },
+    },
+    { users: { [ALICE]: alice, [BOB]: bob }, chairIds },
+  );
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -70,6 +89,7 @@ describe('useNextSpeaker', () => {
       /** Leave the meeting page, for one that can still show toasts. */
       leave: () => rerender(tree(meeting, false)),
       advance: () => act(() => hook.advance()),
+      disabled: () => hook.disabled,
       undo: () => act(() => hook.undo()),
       /** Show the state the server has broadcast. */
       receive: (state: MeetingState) => rerender(tree(state)),
@@ -117,8 +137,32 @@ describe('useNextSpeaker', () => {
     expect(toast("Bob's turn ended")).toBeInTheDocument();
   });
 
+  it.each([
+    ['nobody is speaking', floor(null)],
+    ['a presenter’s own turn is under way', floor('turn-a', ALICE, 'item-1', 'agenda')],
+  ])('does nothing, and says so, while nobody is queued and %s', (_floor, current) => {
+    const page = setUp(meetingWith(current));
+    expect(page.disabled()).toBe(true);
+    page.advance();
+    expect(page.emitted).toEqual([]);
+  });
+
+  it('calls the next speaker, or ends the turn of one called from the queue', () => {
+    const page = setUp(meetingWith(floor(null), [ALICE], ['entry-1']));
+    expect(page.disabled()).toBe(false);
+    page.advance();
+    expect(page.emitted.map((e) => e.event)).toEqual(['queue:next']);
+
+    const ending = setUp(meetingWith(floor('turn-b')));
+    expect(ending.disabled()).toBe(false);
+    ending.advance();
+    expect(ending.emitted.map((e) => e.event)).toEqual(['queue:next']);
+  });
+
   it('shows no toast when the advance changed nothing, was refused, or was made elsewhere', () => {
-    const page = setUp(meetingWith(floor(null)));
+    // The entry this advance would call is withdrawn before it reaches the
+    // server, which then has nothing to do.
+    const page = setUp(meetingWith(floor(null), [ALICE], ['entry-1']));
     page.advance();
     page.ack({ ok: true });
     act(() => vi.advanceTimersByTime(1000));
