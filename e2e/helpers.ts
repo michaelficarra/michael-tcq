@@ -658,19 +658,20 @@ export async function interceptSocket(
   rewrite: (message: string | Buffer) => string | Buffer = (message) => message,
 ) {
   const connections: WebSocketRoute[] = [];
-  let refusing = false;
-  await target.routeWebSocket(/\/socket\.io\//, (ws) => {
-    // While cut off, the page's attempts to connect again fail at once.
-    if (refusing) {
-      void ws.close();
-      return;
-    }
+  /** Settles once the page may connect, which it may unless cut off. */
+  let mayConnect = Promise.resolve();
+  let allowConnecting = () => {};
+  await target.routeWebSocket(/\/socket\.io\//, async (ws) => {
+    // While cut off, an attempt to connect again gets no answer, as when the
+    // network is down, and goes through once the page may connect. It isn't
+    // closed instead, as a browser reports a refused connection with an
+    // `error` event, which Socket.IO waits for before it tries again, and
+    // Playwright has no way to send one.
+    await mayConnect;
     connections.push(ws);
     const server = ws.connectToServer();
     server.onMessage((message) => ws.send(rewrite(message)));
   });
-  // The client falls back to long polling if WebSockets fail.
-  await target.route(/\/socket\.io\/.*transport=polling/, (route) => (refusing ? route.abort() : route.fallback()));
 
   /** Close the page's connections. */
   const close = () => Promise.all(connections.splice(0).map((ws) => ws.close()));
@@ -683,14 +684,16 @@ export async function interceptSocket(
       await close();
       await connected();
     },
-    /** Close the page's connection, and refuse it another until `reconnect`. */
+    /** Close the page's connection, and keep it from making another until `reconnect`. */
     async cut() {
-      refusing = true;
+      mayConnect = new Promise((resolve) => {
+        allowConnecting = resolve;
+      });
       await close();
     },
     /** Let the page connect again, and wait until it has. */
     async reconnect() {
-      refusing = false;
+      allowConnecting();
       await connected();
     },
   };
