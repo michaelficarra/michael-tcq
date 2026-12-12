@@ -329,7 +329,7 @@ test.describe('Queue Advancement', () => {
     await expect(nextSpeaker).toBeDisabled();
     await expect(nextSpeaker).toBeEnabled({ timeout: 5_000 });
 
-    const meetingId = decodeURIComponent(new URL(page.url()).pathname.split('/meeting/')[1]);
+    const meetingId = meetingIdOf(page);
     const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
     try {
       // Bob's Clarifying Question goes ahead of the waiting topic, the moment
@@ -364,7 +364,7 @@ test.describe('Queue Advancement', () => {
     await expect(nextSpeaker).toHaveAccessibleDescription('Back to Admin');
     await expect(nextSpeaker).toBeEnabled();
 
-    const meetingId = decodeURIComponent(new URL(page.url()).pathname.split('/meeting/')[1]);
+    const meetingId = meetingIdOf(page);
     const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
     try {
       // A chair handing the floor back to the presenter as Bob joins would
@@ -387,7 +387,7 @@ test.describe('Queue Advancement', () => {
     const step = chairDock(page).getByRole('button', { name: 'Conclude meeting' });
     await expect(step).toBeEnabled();
 
-    const meetingId = decodeURIComponent(new URL(page.url()).pathname.split('/meeting/')[1]);
+    const meetingId = meetingIdOf(page);
     const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
     try {
       // Bob's Point of Order goes ahead of the waiting topic, just as the
@@ -1635,6 +1635,7 @@ test.describe('Chair dock', () => {
 
     await nextSpeaker.click();
     await expect(queueSection(page, 'Speaking')).toContainText('First up');
-    await expect(nextSpeaker).toHaveAccessibleDescription('Back to Admin');
+    // Signing back in as admin names them by their login.
+    await expect(nextSpeaker).toHaveAccessibleDescription(/^Back to admin$/i);
   });
 });
