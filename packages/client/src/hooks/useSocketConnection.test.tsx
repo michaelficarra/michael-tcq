@@ -347,6 +347,7 @@ describe('useSocketConnection — connection lifecycle', () => {
     'queue:reordered': true,
     'queue:closedChanged': true,
     'speaker:advanced': true,
+    'speaker:edited': true,
     'poll:started': true,
     'poll:stopped': true,
     'poll:reacted': true,

@@ -6,7 +6,8 @@
  * finds the card out of view above it.
  *
  * - **Line 1**: the speaker's avatar, name, and organisation, what they
- *   queued to say, and the speaker's timer. While nobody holds the floor, it
+ *   queued to say, or typing dots until they have saved it, and the
+ *   speaker's timer. While nobody holds the floor, it
  *   says so, or where the meeting stands if no agenda item is current.
  * - **Line 2**: the current item's number and name, and the time it has used
  *   against its estimate (`AgendaProgress`).
@@ -27,6 +28,7 @@ import { speakerTimerStart } from '../lib/speakerTimer.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { CountUpTimer } from './CountUpTimer.js';
 import { AgendaProgress } from './AgendaProgress.js';
+import { TypingDots } from './TypingDots.js';
 import { UserAvatar, UserName } from './UserBadge.js';
 
 /** The strip's height, in CSS pixels: Tailwind's `h-14`. */
@@ -61,7 +63,7 @@ export function NowStrip() {
               organisationClassName="font-normal"
             />
             <span className="min-w-0 flex-1 truncate text-stone-700 dark:text-stone-200">
-              {plainDisplayText(speaker.topic)}
+              {speaker.pending ? <TypingDots /> : plainDisplayText(speaker.topic)}
             </span>
             {speakerStartTime && (
               <CountUpTimer

@@ -57,7 +57,7 @@ import {
   QUEUE_CHANGED_REASON,
 } from '@tcq/shared';
 import type { MeetingManager } from './meetings.js';
-import { ensureUser, hasUnsentUsers, MEETING_FULL_MESSAGE, takeUnsentUsers } from './meetings.js';
+import { ensureUser, findCalledEntry, hasUnsentUsers, MEETING_FULL_MESSAGE, takeUnsentUsers } from './meetings.js';
 import { resolveOneSelection, resolveSelections, resolveUserRef } from './resolveUser.js';
 import type { AppSettingsManager } from './appSettingsManager.js';
 import { info, warning, error as logError, serialiseError, formatLatency } from './logger.js';
@@ -646,11 +646,11 @@ export function registerSocketHandlers(
     };
 
     // Queue entries this socket added via the interactive (pending) path
-    // and which haven't been finalised yet. On disconnect we finalise any
-    // still-pending entries with the default-for-type topic so the row
-    // doesn't get stuck on a bouncing-dots typing indicator for every
-    // remaining participant. Entries are removed from this set when the
-    // socket finalises them or when they're noticed to be no longer
+    // and which haven't been finalised yet, including any that have been
+    // called since. On disconnect we stop waiting for their topics (see
+    // `MeetingManager.abandonEntry`), so that nobody is left looking at a
+    // bouncing-dots typing indicator. Entries are removed from this set when
+    // the socket finalises them or when they're noticed to be no longer
     // pending (edit/remove from elsewhere clears the flag).
     const pendingEntryIds = new Set<string>();
 
@@ -1197,12 +1197,13 @@ export function registerSocketHandlers(
       // Track for disconnect-finalise. Only the socket that created the
       // pending entry tracks it; if the user has another tab open with the
       // editor, that other tab is unaffected by this socket's disconnect.
-      // Entries that have since left the queue some other way (removed,
-      // cleared by an advance) are forgotten first, so the set only ever
-      // holds live pending entries however many this socket creates.
+      // Entries that have since been finished or have gone some other way
+      // (removed, cleared by an agenda advance, or called for a turn that is
+      // now over) are forgotten first, so the set only ever holds live
+      // pending entries however many this socket creates.
       if (isPendingAdd) {
         for (const id of pendingEntryIds) {
-          if (!meetingManager.getQueueEntry(joinedMeetingId, id)?.pending) pendingEntryIds.delete(id);
+          if (!meetingManager.isUnwritten(joinedMeetingId, id)) pendingEntryIds.delete(id);
         }
         pendingEntryIds.add(entry.id);
       }
@@ -1282,7 +1283,9 @@ export function registerSocketHandlers(
 
     // --- queue:edit ---
     // Edit an existing queue entry's topic or type. The entry owner
-    // can edit their own entry; chairs can edit any entry.
+    // can edit their own entry; chairs can edit any entry. An entry that has
+    // been called is edited in the same way, under the same ID, until its turn
+    // ends, so that an editor opened in the queue can still be saved.
     socket.on('queue:edit', (payload, ack?) => {
       const { accept, refuse } = answerTo(socket, ack);
       if (!joinedMeetingId) {
@@ -1294,8 +1297,12 @@ export function registerSocketHandlers(
       if (!parsed) return;
 
       // Check permissions: owner can edit their own, chairs can edit any
-      const entry = meetingManager.getQueueEntry(joinedMeetingId, parsed.id);
-      if (!entry) {
+      const meeting = meetingManager.get(joinedMeetingId);
+      const called = meeting && findCalledEntry(meeting, parsed.id);
+      const entry = called ?? meetingManager.getQueueEntry(joinedMeetingId, parsed.id);
+      // A turn keeps the type it was called as, which has already decided
+      // what it did to the discussion.
+      if (!meeting || !entry || (called && parsed.type !== undefined)) {
         refuse('Queue entry not found');
         return;
       }
@@ -1304,6 +1311,16 @@ export function registerSocketHandlers(
       const isChairUser = meetingManager.isChair(joinedMeetingId, user);
       if (!isOwner && !isChairUser) {
         refuse('You can only edit your own queue entries');
+        return;
+      }
+
+      // Any edit finalises a pending entry, so there will be nothing to clean
+      // up when this socket disconnects.
+      if (called) {
+        meetingManager.editCalledEntry(joinedMeetingId, parsed.id, parsed.topic);
+        pendingEntryIds.delete(parsed.id);
+        accept();
+        emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'speaker:edited', { current: meeting.current });
         return;
       }
 
@@ -1317,8 +1334,7 @@ export function registerSocketHandlers(
         // Retyping is the back door around the queue:add gate — a Point of
         // Order is the only entry that can exist while no agenda item is
         // current, so it must not be convertible into a discussion entry there.
-        const editMeeting = meetingManager.get(joinedMeetingId);
-        const notRunning = editMeeting && meetingNotRunningReason(editMeeting.current);
+        const notRunning = meetingNotRunningReason(meeting.current);
         if (notRunning && parsed.type !== 'point-of-order') {
           refuse(notRunning);
           return;
@@ -1326,30 +1342,24 @@ export function registerSocketHandlers(
         updates.type = parsed.type;
       }
 
-      const indexBefore = meetingManager.get(joinedMeetingId)?.queue.orderedIds.indexOf(parsed.id);
+      const indexBefore = meeting.queue.orderedIds.indexOf(parsed.id);
       const edited = meetingManager.editQueueEntry(joinedMeetingId, parsed.id, updates);
       if (!edited) {
         refuse('Queue entry not found');
         return;
       }
 
-      // `editQueueEntry` clears the `pending` flag for us when the entry
-      // was in the initial-edit state — editing the topic constitutes
-      // finalising the composition. We still need to drop the id from the
-      // per-socket disconnect-cleanup set so the eventual disconnect
-      // doesn't try to delete the now-finalised entry.
-      if (entry.pending) pendingEntryIds.delete(parsed.id);
+      pendingEntryIds.delete(parsed.id);
 
       const updatedEntry = meetingManager.getQueueEntry(joinedMeetingId, parsed.id);
-      const queueAfter = meetingManager.get(joinedMeetingId)?.queue;
-      if (!updatedEntry || !queueAfter) return;
+      if (!updatedEntry) return;
       accept();
       // A new type that doesn't fit where the entry was moves it. Then one
       // delta carries both the new order and the retyped entry, so no client
       // ever draws the entry under its new type in its old place.
-      if (queueAfter.orderedIds.indexOf(parsed.id) !== indexBefore) {
+      if (meeting.queue.orderedIds.indexOf(parsed.id) !== indexBefore) {
         emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'queue:reordered', {
-          orderedIds: [...queueAfter.orderedIds],
+          orderedIds: [...meeting.queue.orderedIds],
           updatedEntries: { [parsed.id]: updatedEntry },
         });
         return;
@@ -1824,21 +1834,21 @@ export function registerSocketHandlers(
         ...(joinedMeetingId ? { meetingId: joinedMeetingId } : {}),
       });
 
-      // Remove any queue entries this socket left in the initial-editing
+      // Stop waiting for the topics this socket left in the initial-editing
       // state. Without this, an author who closes their tab mid-compose
       // would strand a typing-indicator on every participant's screen
-      // forever. This mirrors the Escape/Cancel path (delete the entry).
-      // Race guards: skip ids whose entry is already gone or no longer
-      // pending (e.g. the author finalised via a queue:edit from this or
-      // another tab before the disconnect was processed).
-      if (joinedMeetingId && pendingEntryIds.size > 0) {
-        for (const entryId of pendingEntryIds) {
-          const current = meetingManager.getQueueEntry(joinedMeetingId, entryId);
-          if (!current || !current.pending) continue;
-          if (meetingManager.removeQueueEntry(joinedMeetingId, entryId)) {
-            emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'queue:removed', {
-              id: entryId,
-            });
+      // forever. This mirrors the Escape/Cancel path: the entry is deleted
+      // or, once called, settles for the default topic. Entries that are
+      // gone or finished (e.g. by a queue:edit from another tab) are left
+      // alone.
+      const meeting = joinedMeetingId && meetingManager.get(joinedMeetingId);
+      if (meeting) {
+        for (const id of pendingEntryIds) {
+          const outcome = meetingManager.abandonEntry(meeting.id, id);
+          if (outcome === 'removed') {
+            emitDelta(io, meetingManager, appSettings, meeting.id, 'queue:removed', { id });
+          } else if (outcome === 'called') {
+            emitDelta(io, meetingManager, appSettings, meeting.id, 'speaker:edited', { current: meeting.current });
           }
         }
         pendingEntryIds.clear();

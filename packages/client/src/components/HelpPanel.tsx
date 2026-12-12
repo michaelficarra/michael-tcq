@@ -319,7 +319,9 @@ const PARTS: GuidePart[] = [
             <p className={PARAGRAPH}>
               Your entry joins the queue as soon as you press the button, and the <strong>Queue</strong> tab opens with
               its placeholder topic selected for you to type over. Save it to show everyone what you want to say, or
-              press <strong>Cancel</strong> or <Kbd>Escape</Kbd> before saving to leave the queue again.
+              press <strong>Cancel</strong> or <Kbd>Escape</Kbd> before saving to leave the queue again. If you're
+              called while you're still typing, what you're writing moves to the top of the tab for you to finish there,
+              or you can just start speaking.
             </p>
             <p className={PARAGRAPH}>
               <strong>Saved</strong>, beside the buttons, holds topics you raise often, each with its own type, and adds

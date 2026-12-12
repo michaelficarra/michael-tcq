@@ -20,6 +20,7 @@ import { spacing } from '../lib/spacing.js';
 import { EomPill } from './EomPill.js';
 import { EomSupport } from './EomSupport.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
+import { TypingDots } from './TypingDots.js';
 import { UserBadge } from './UserBadge.js';
 
 interface QueueEntryRowProps {
@@ -95,15 +96,7 @@ export function QueueEntryRow({
               hidden from assistive technology; this reads it out instead. */}
           <span className="sr-only">{QUEUE_ENTRY_LABELS[entry.type]}: </span>
           {entry.pending ? (
-            <span
-              className="tcq-typing-dots text-stone-500 dark:text-stone-400 align-middle"
-              role="status"
-              aria-label="Composing topic"
-            >
-              <span />
-              <span />
-              <span />
-            </span>
+            <TypingDots />
           ) : (
             <>
               {entry.eom && <EomPill className="mr-1.5" />}

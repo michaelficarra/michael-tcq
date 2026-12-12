@@ -28,6 +28,7 @@ import { flushSync } from 'react-dom';
 import { meetingNotRunningReason, type LogEntry } from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { useTabDraft } from '../contexts/TabDraftsContext.js';
+import { TopicDraftsContext, type TopicDraft, type TopicDrafts } from '../contexts/TopicDraftsContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { useDragHandles } from '../hooks/useDragHandles.js';
 import { useOutOfView } from '../hooks/useOutOfView.js';
@@ -123,12 +124,16 @@ export function QueuePanel({ pollRequestGuard, agendaBeside = null, log, present
   }, []);
   useImperativeHandle(ref, () => ({ openRestore }), [openRestore]);
 
+  // The topics being written, in the queue's rows and the now card, between
+  // which an entry takes its editor. Kept here so that they outlive either.
+  const [topicDrafts] = useState<TopicDrafts>(() => new Map<string, TopicDraft>());
+
   // The tab renders this only once the meeting has loaded (see MeetingTab).
   if (!meeting) return null;
 
   // In the tab's panel, which is a positioned flex row (see MeetingBody).
   return (
-    <>
+    <TopicDraftsContext value={topicDrafts}>
       {phoneTab && nowCardAway && <NowStrip />}
       {agendaBeside?.open && <AgendaBeside entries={agendaBeside.entries} onToggle={agendaBeside.toggle} />}
 
@@ -154,7 +159,7 @@ export function QueuePanel({ pollRequestGuard, agendaBeside = null, log, present
           // `.tcq-stage` in index.css). The running poll's dialog (see
           // MeetingBody) is drawn at the same scale.
           <div className="tcq-stage flex h-full flex-col gap-3 px-6 pt-4 pb-3">
-            <NowCard log={log} />
+            <NowCard log={log} presenting />
             <PresentedQueue entries={queuedSpeakers} />
           </div>
         ) : (
@@ -202,6 +207,6 @@ export function QueuePanel({ pollRequestGuard, agendaBeside = null, log, present
           </>
         )}
       </div>
-    </>
+    </TopicDraftsContext>
   );
 }

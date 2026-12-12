@@ -475,9 +475,20 @@ Clicking one of the entry type buttons immediately adds the participant to the q
 
 Because the button and the server-side add happen over the network, the current topic may change in the gap between a participant clicking Reply and the server processing the add. The reply is rejected in either of 2 cases. If a chair has advanced to a different topic (one that is still current), the participant sees "Topic has changed — your reply was not added". If there is no current topic at all when the server processes the reply (for example, the agenda item has just been advanced and the topic has been cleared), the participant sees "No topic is currently active - you can not reply". In both cases the inline edit form does not open and no typing-indicator entry is created.
 
-If the participant clicks Save with a non-empty input, that text becomes the entry's topic and the typing indicator is replaced with the topic text on every viewer's screen. If they leave the composing state via Escape, Cancel, or Save with an empty input, the entry is removed from the queue. Cancelling an edit on an already-saved entry (opened via **Edit** in the entry's actions menu) is a separate flow that leaves the entry unchanged. While an entry is in the composing state, its actions menu doesn't offer chairs **Edit** or a change of type. They can still delete it, and move it, which changes its type if they move it into another group (see **Queue → Queue Reordering**).
+If the participant clicks Save with a non-empty input, that text becomes the entry's topic and the typing indicator is replaced with the topic text on every viewer's screen. If they leave the composing state via Escape, Cancel, or Save with an empty input, the entry is removed from the queue. An author with the Queue tab open in several windows has the editor in each, and once they have finished in one, it closes in the others, except any they have typed in. Cancelling an edit on an already-saved entry (opened via **Edit** in the entry's actions menu) is a separate flow that leaves the entry unchanged. While an entry is in the composing state, its actions menu doesn't offer chairs **Edit** or a change of type. They can still delete it, and move it, which changes its type if they move it into another group (see **Queue → Queue Reordering**).
 
 If the author's connection drops before they save (e.g. they close the tab), the server removes the entry on their behalf, so the typing indicator does not linger on remaining participants' screens.
+
+#### Being Called While Typing
+
+A chair may call an entry while its topic is still being typed. The editor then moves from the queue to the card at the top of the Queue tab (see **Current Speaker**), keeping its text, selection, and keyboard focus, so that whoever is typing can carry on mid-word. If that is the speaker, a line below the editor tells them what has happened: "You’ve been called. Finish your question here, or just start speaking." It names the type of their entry. What they can do, and what everyone else sees, depends on whether the entry has been saved before:
+
+- **A new entry** — Everyone else goes on seeing the typing indicator, in the card and in the Log tab, until the author saves. Only a chair can end a turn, so Escape, Cancel, and Save with an empty input leave the author the floor, with the default topic for the entry's type. So does losing their connection, but once they are back, their editor is still open with anything they had typed, and they can still save it.
+- **An edit to a saved entry**, by its author or a chair — Everyone else goes on seeing the saved topic, with no sign that it is being edited, until the edit is saved. Cancelling it leaves the topic as it was.
+
+A topic saved from the card takes its place everywhere, as if it had been saved before the entry was called: in the card, as the current topic if it raised one, and in the log. An entry's type can't be changed once it has been called.
+
+The editor closes when the turn ends. Undoing **Next Speaker** takes an editor in the card back to the queue, or reopens one that closed as its turn was cut short, with its text either way (see **Undoing Next Speaker**).
 
 ### EOM Entries
 
@@ -570,7 +581,8 @@ Pressing `u` does the same as **Undo**, for any chair, on any tab, and in any wi
 Undoing isn't a step back in time, but a step forward that puts the floor and the queue back as they were before the advancement:
 
 - The speaker who was cut short has the floor again, with their topic, and their timer reads as if it had never stopped. If nobody was speaking, the floor is empty again.
-- The entry that was called returns to the front of its type's group in the queue, with its topic, its author, and, for an EOM entry, its +1s, which people can still give and withdraw. An entry of a higher-priority type added in the meantime stays ahead of it.
+- The entry that was called returns to the front of its type's group in the queue, with its topic, including any change saved since it was called, its author, and, for an EOM entry, its +1s, which people can still give and withdraw. An entry of a higher-priority type added in the meantime stays ahead of it.
+- Either of them whose topic was still being typed goes back to that too, with the same text in the same editor (see **Entering the Queue → Being Called While Typing**).
 
 The log keeps its record of what happened (see **Log → Event Types**): the turn that was cut short, with how long it lasted, then the undo, then a new turn for the speaker who has the floor again. That turn is timed from the undo, so nobody's speaking time is counted twice.
 
@@ -647,7 +659,7 @@ In a window at least 72rem wide (1152px at the default text size), an abbreviate
 
 ### Current Speaker
 
-The currently speaking person is the most prominent thing on the Queue tab. The card shows their avatar, name, and organisation; a "Presenter" label on every turn taken by one of the current agenda item's presenters; a label naming the turn's queue entry type, except for a new topic, which goes unlabelled, as does the opening turn an item's first presenter is given when it starts; a large count-up timer of how long they have been speaking (see **Timers**); and the topic or question they queued with. While an agenda item is current but nobody holds the floor, the card reads "Nobody speaking yet… enter the queue to get started". Only 1 person speaks at a time.
+The currently speaking person is the most prominent thing on the Queue tab. The card shows their avatar, name, and organisation; a "Presenter" label on every turn taken by one of the current agenda item's presenters; a label naming the turn's queue entry type, except for a new topic, which goes unlabelled, as does the opening turn an item's first presenter is given when it starts; a large count-up timer of how long they have been speaking (see **Timers**); and the topic or question they queued with, or its editor or a typing indicator if it was still being typed when they were called (see **Entering the Queue → Being Called While Typing**). While an agenda item is current but nobody holds the floor, the card reads "Nobody speaking yet… enter the queue to get started". Only 1 person speaks at a time.
 
 ### Current Topic
 

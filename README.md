@@ -8,7 +8,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 
 ### Queue interaction
 
-- **Instant queue entry** ([bterlson/tcq#65](https://github.com/bterlson/tcq/issues/65)) — clicking an entry type, in a bar along the bottom of every tab, adds you to the queue at once and opens your topic for editing, with no form to fill in first.
+- **Instant queue entry** ([bterlson/tcq#65](https://github.com/bterlson/tcq/issues/65)) — clicking an entry type, in a bar along the bottom of every tab, adds you to the queue at once and opens your topic for editing, with no form to fill in first. If you're called while still typing, you can finish your sentence on the floor.
 - **Grouped queue** — entries sit under a header for each type, in priority order, with Points of Order and your own entries highlighted.
 - **Inline editing** — agenda items and queue entries are edited in place.
 - **Participant queue self-management** ([bterlson/tcq#69](https://github.com/bterlson/tcq/issues/69)) — participants can edit their own topics and move their own entries down to defer.

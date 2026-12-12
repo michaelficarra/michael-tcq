@@ -125,6 +125,28 @@ describe('Presentation mode', () => {
       expect(screen.queryByRole('button', { name: 'Next Speaker' })).toBeNull();
     });
 
+    it('shows that a speaker has yet to save a topic, with no editor, even on their own screen', () => {
+      const meeting = makeMeeting({
+        current: {
+          topicSpeakers: [],
+          speaker: {
+            id: 's1',
+            type: 'topic',
+            topic: 'New topic',
+            userId: 'github:alice',
+            pending: true,
+            source: 'queue',
+            startTime: '2026-01-01T00:00:00.000Z',
+          },
+        },
+      });
+      renderPresentingQueue(meeting, chairUser);
+      const speaking = within(screen.getByRole('region', { name: 'Speaking' }));
+      expect(speaking.getByRole('status', { name: 'Composing topic' })).toBeInTheDocument();
+      expect(speaking.queryByText('New topic')).toBeNull();
+      expect(screen.queryByRole('textbox')).toBeNull();
+    });
+
     it("leaves out the queue entries' drag handles and actions menus", () => {
       // Two entries, so that a chair could otherwise drag either.
       renderPresentingQueue(

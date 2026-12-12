@@ -87,6 +87,7 @@ export type {
   QueueReorderedDelta,
   QueueClosedChangedDelta,
   SpeakerAdvancedDelta,
+  SpeakerEditedDelta,
   AgendaAdvancedDelta,
   PollStartedDelta,
   PollStoppedDelta,

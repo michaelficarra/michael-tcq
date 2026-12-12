@@ -1284,6 +1284,344 @@ describe('QueuePanel', () => {
     expect(emit).toHaveBeenCalledWith('queue:remove', { id: 'q1' });
   });
 
+  // -- An editor whose entry is called --
+
+  describe('an editor open when its entry is called', () => {
+    /** The viewer's new entry, whose topic they have yet to save. */
+    const NEW_ENTRY: QueueEntry = {
+      id: 'mine',
+      type: 'question',
+      topic: 'Clarifying question',
+      userId: 'github:alice',
+      pending: true,
+    };
+    /** An entry of the viewer's that everyone has seen the topic of. */
+    const SAVED_ENTRY: QueueEntry = { id: 'mine', type: 'reply', topic: 'As saved', userId: 'github:alice' };
+    const HINT = /^You’ve been called\./;
+
+    /** A meeting chaired by Bob, with `entry` in the queue, or on the floor once `called`. */
+    const meetingWith = (entry: QueueEntry, { called = false } = {}) => {
+      const { id, type, topic, userId, pending } = entry;
+      const turn = { userId, type, topic, startTime: TEST_TIME };
+      return makeMeeting({
+        users: { 'github:alice': chairUser, 'github:bob': otherUser },
+        chairIds: ['github:bob'],
+        queue: called ? queueOf({}, []) : queueOf({ [id]: entry }, [id]),
+        current: called
+          ? {
+              ...RUNNING_CURRENT,
+              speaker: { ...turn, id, source: 'queue', ...(pending ? { pending } : {}) },
+              topicSpeakers: [turn],
+            }
+          : RUNNING_CURRENT,
+      });
+    };
+
+    /** Render the Queue tab as `user`, and return a function that shows it another state of the meeting. */
+    function open(meeting: MeetingState, { user = chairUser, socket = null as TypedSocket | null } = {}) {
+      const { rerender } = renderQueue(meeting, user, socket);
+      return (next: MeetingState) => rerender(queueTree(next, user, socket));
+    }
+
+    const speaking = () => within(screen.getByRole('region', { name: 'Speaking' }));
+    const queueList = () => within(screen.getByRole('list', { name: 'Queued speakers' }));
+    const field = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Topic description' });
+    const button = (name: string) => screen.getByRole('button', { name });
+
+    /** Open `entry`'s editor, if it doesn't open by itself, and type in it, leaving the caret after `caret` characters. */
+    function typeInto(entry: QueueEntry, text: string, caret = text.length) {
+      if (!entry.pending) fireEvent.click(within(openEntryMenu(entry.topic)).getByRole('menuitem', { name: 'Edit' }));
+      fireEvent.change(field(), { target: { value: text } });
+      field().setSelectionRange(caret, caret);
+    }
+
+    const KINDS: [string, QueueEntry][] = [
+      ['a new entry', NEW_ENTRY],
+      ['an edit to a saved entry', SAVED_ENTRY],
+    ];
+
+    it.each(KINDS)('moves to the now card with its text, caret, and focus, for %s', (_kind, entry) => {
+      const show = open(meetingWith(entry));
+      typeInto(entry, 'Could we settle', 5);
+      show(meetingWith(entry, { called: true }));
+
+      const moved = speaking().getByRole<HTMLInputElement>('textbox', { name: 'Topic description' });
+      expect(moved).toHaveValue('Could we settle');
+      expect(moved).toHaveFocus();
+      expect([moved.selectionStart, moved.selectionEnd]).toEqual([5, 5]);
+      expect(moved).toHaveAccessibleDescription(HINT);
+      expect(screen.getAllByRole('textbox', { name: 'Topic description' })).toHaveLength(1);
+    });
+
+    it.each(KINDS)('moves back to the queue when the call is undone, for %s', (_kind, entry) => {
+      const show = open(meetingWith(entry));
+      typeInto(entry, 'Could we');
+      show(meetingWith(entry, { called: true }));
+      fireEvent.change(field(), { target: { value: 'Could we settle' } });
+      field().setSelectionRange(2, 6);
+      show(meetingWith(entry));
+
+      const moved = queueList().getByRole<HTMLInputElement>('textbox', { name: 'Topic description' });
+      expect(moved).toHaveValue('Could we settle');
+      expect(moved).toHaveFocus();
+      expect([moved.selectionStart, moved.selectionEnd]).toEqual([2, 6]);
+      expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+    });
+
+    it.each(KINDS)('comes back when undoing the next call gives the floor back, for %s', (_kind, entry) => {
+      const show = open(meetingWith(entry));
+      typeInto(entry, 'Could we settle');
+      show(meetingWith(entry, { called: true }));
+      show(makeMeeting({ ...meetingWith(entry, { called: true }), current: RUNNING_CURRENT }));
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      show(meetingWith(entry, { called: true }));
+      expect(field()).toHaveValue('Could we settle');
+    });
+
+    it('leaves the focus where the viewer has since moved it', () => {
+      const show = open(meetingWith(NEW_ENTRY));
+      typeInto(NEW_ENTRY, 'Could we');
+      button('New Topic').focus();
+      show(meetingWith(NEW_ENTRY, { called: true }));
+      expect(field()).toHaveValue('Could we');
+      expect(button('New Topic')).toHaveFocus();
+    });
+
+    it('opens ready to type over the default topic when the entry is called before its row is drawn', () => {
+      const show = open(makeMeeting({ ...meetingWith(NEW_ENTRY), queue: queueOf({}, []) }));
+      show(meetingWith(NEW_ENTRY, { called: true }));
+      expect(field()).toHaveValue('Clarifying question');
+      expect(field()).toHaveFocus();
+      expect([field().selectionStart, field().selectionEnd]).toEqual([0, 'Clarifying question'.length]);
+    });
+
+    it.each([
+      ['point-of-order', 'Finish your point of order here'],
+      ['question', 'Finish your question here'],
+      ['reply', 'Finish your reply here'],
+      ['topic', 'Finish your topic here'],
+    ] as const)('tells the author of a %s what to do', (type, hint) => {
+      open(meetingWith({ ...NEW_ENTRY, type }, { called: true }));
+      expect(speaking().getByText(`You’ve been called. ${hint}, or just start speaking.`)).toBeInTheDocument();
+    });
+
+    it('moves for a chair who is editing someone else’s, without telling them they’ve been called', () => {
+      const show = open(meetingWith(SAVED_ENTRY), { user: otherUser });
+      typeInto(SAVED_ENTRY, 'Typo fixed');
+      show(meetingWith(SAVED_ENTRY, { called: true }));
+      expect(speaking().getByRole('textbox')).toHaveValue('Typo fixed');
+      expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+    });
+
+    // Nothing that anyone types is shown to others before it is saved.
+    it('is typing dots to everyone else for a new entry, as in the queue', () => {
+      open(meetingWith(NEW_ENTRY, { called: true }), { user: otherUser });
+      expect(speaking().getByRole('status', { name: 'Composing topic' })).toBeInTheDocument();
+      expect(speaking().queryByText(NEW_ENTRY.topic)).not.toBeInTheDocument();
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    });
+
+    it('is the topic as it was saved to everyone else for an edit, as in the queue', () => {
+      open(meetingWith(SAVED_ENTRY, { called: true }), { user: otherUser });
+      expect(speaking().getByText('As saved')).toBeInTheDocument();
+      expect(screen.queryByRole('status', { name: 'Composing topic' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    });
+
+    it('doesn’t open for a saved entry that nobody was editing', () => {
+      open(meetingWith(SAVED_ENTRY, { called: true }));
+      expect(speaking().getByText('As saved')).toBeInTheDocument();
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    });
+
+    it.each(KINDS)('saves from the now card, then shows the topic there, for %s', (_kind, entry) => {
+      const emit = vi.fn();
+      const show = open(meetingWith(entry), { socket: answeringSocket(emit) });
+      typeInto(entry, 'Could we settle');
+      show(meetingWith(entry, { called: true }));
+      fireEvent.change(field(), { target: { value: 'Could we settle that first' } });
+      fireEvent.click(button('Save'));
+      expect(emit.mock.calls).toEqual([['queue:edit', { id: 'mine', topic: 'Could we settle that first' }]]);
+
+      const { pending: _pending, ...finished } = { ...entry, topic: 'Could we settle that first' };
+      show(meetingWith(finished, { called: true }));
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      expect(speaking().getByText('Could we settle that first')).toBeInTheDocument();
+    });
+
+    it.each<[string, () => void]>([
+      ['Cancel', () => fireEvent.click(button('Cancel'))],
+      ['Escape', () => fireEvent.keyDown(field(), { key: 'Escape' })],
+      [
+        'saving nothing',
+        () => {
+          fireEvent.change(field(), { target: { value: ' ' } });
+          fireEvent.submit(field().closest('form')!);
+        },
+      ],
+    ])('settles for the default topic of a new entry on %s, keeping the turn', (_how, giveUp) => {
+      const emit = vi.fn();
+      const show = open(meetingWith(NEW_ENTRY), { socket: answeringSocket(emit) });
+      typeInto(NEW_ENTRY, 'Could we');
+      show(meetingWith(NEW_ENTRY, { called: true }));
+      giveUp();
+      expect(emit.mock.calls).toEqual([['queue:edit', { id: 'mine' }]]);
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    });
+
+    it.each<[string, () => void]>([
+      ['Cancel', () => fireEvent.click(button('Cancel'))],
+      ['Escape', () => fireEvent.keyDown(field(), { key: 'Escape' })],
+    ])('leaves a saved entry’s topic as it was on %s', (_how, giveUp) => {
+      const emit = vi.fn();
+      const show = open(meetingWith(SAVED_ENTRY), { socket: answeringSocket(emit) });
+      typeInto(SAVED_ENTRY, 'Reworded');
+      show(meetingWith(SAVED_ENTRY, { called: true }));
+      giveUp();
+      expect(emit).not.toHaveBeenCalled();
+      expect(speaking().getByText('As saved')).toBeInTheDocument();
+
+      // Given up on for good: undoing the call doesn't open it again.
+      show(meetingWith(SAVED_ENTRY));
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    });
+
+    it('doesn’t save nothing over a saved entry’s topic', () => {
+      const emit = vi.fn();
+      const show = open(meetingWith(SAVED_ENTRY), { socket: answeringSocket(emit) });
+      typeInto(SAVED_ENTRY, '');
+      show(meetingWith(SAVED_ENTRY, { called: true }));
+      expect(field()).toBeRequired();
+      fireEvent.submit(field().closest('form')!);
+      expect(emit).not.toHaveBeenCalled();
+      expect(field()).toBeInTheDocument();
+    });
+
+    it('stays open when the server stops waiting for it, as after losing the connection', () => {
+      const show = open(meetingWith(NEW_ENTRY));
+      typeInto(NEW_ENTRY, 'Could we settle');
+      show(meetingWith(NEW_ENTRY, { called: true }));
+      const { pending: _pending, ...finished } = NEW_ENTRY;
+      show(meetingWith(finished, { called: true }));
+      expect(field()).toHaveValue('Could we settle');
+    });
+
+    // Each of the author's windows opens an editor, though they type in only 1.
+    describe('in another of the author’s windows', () => {
+      const SAVED_ELSEWHERE: QueueEntry = { ...SAVED_ENTRY, type: NEW_ENTRY.type, topic: 'Saved elsewhere' };
+
+      it.each([
+        ['in the queue', { called: false }],
+        ['in the now card', { called: true }],
+      ])('closes once the topic is saved, %s', (_where, place) => {
+        const show = open(meetingWith(NEW_ENTRY, place));
+        expect(field()).toBeInTheDocument();
+        show(meetingWith(SAVED_ELSEWHERE, place));
+        expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+        expect(screen.getByText('Saved elsewhere')).toBeInTheDocument();
+
+        // Closed for good, rather than until the entry next moves.
+        show(meetingWith(SAVED_ELSEWHERE, { called: !place.called }));
+        expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      });
+
+      // As when the window was disconnected for both.
+      it('doesn’t move to the now card if the topic was saved by the time the entry is called', () => {
+        const show = open(meetingWith(NEW_ENTRY));
+        show(meetingWith(SAVED_ELSEWHERE, { called: true }));
+        expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+        expect(speaking().getByText('Saved elsewhere')).toBeInTheDocument();
+      });
+
+      it('keeps anything that was typed in it', () => {
+        const show = open(meetingWith(NEW_ENTRY));
+        typeInto(NEW_ENTRY, 'Typed here');
+        show(meetingWith(SAVED_ELSEWHERE));
+        expect(field()).toHaveValue('Typed here');
+        show(meetingWith(SAVED_ELSEWHERE, { called: true }));
+        expect(field()).toHaveValue('Typed here');
+      });
+    });
+
+    it('moves for an edit to a saved entry even before anything is typed', () => {
+      const show = open(meetingWith(SAVED_ENTRY));
+      fireEvent.click(within(openEntryMenu(SAVED_ENTRY.topic)).getByRole('menuitem', { name: 'Edit' }));
+      show(meetingWith(SAVED_ENTRY, { called: true }));
+      expect(field()).toHaveValue('As saved');
+      expect(field()).toHaveFocus();
+    });
+
+    // The server accepts a save just before it sends the change, so React may
+    // well draw both at once.
+    describe('when a save is accepted along with what follows it', () => {
+      /** Save a topic for `entry`, then have the page hear, all at once, that it was accepted and that `next` is so. */
+      function saveThenHear(entry: QueueEntry, next: (saved: QueueEntry) => MeetingState, place = { called: false }) {
+        const emit = vi.fn();
+        const answers: Answer[] = [];
+        const socket = answeringSocket(emit, (answer) => answers.push(answer));
+        const show = open(meetingWith(entry, place), { socket });
+        typeInto(place.called ? { ...entry, pending: true } : entry, 'Could we settle');
+        fireEvent.click(button('Save'));
+        const { pending: _pending, ...saved } = { ...entry, topic: 'Could we settle' };
+        act(() => {
+          answers.forEach((answer) => answer(null, { ok: true }));
+          show(next(saved));
+        });
+        return { emit, show, saved };
+      }
+
+      it.each(KINDS)('closes in the queue, for %s', (_kind, entry) => {
+        const { show, saved } = saveThenHear(entry, (saved) => meetingWith(saved));
+        expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+        expect(queueList().getByText('Could we settle')).toBeInTheDocument();
+        show(meetingWith(saved, { called: true }));
+        expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      });
+
+      it('closes in the now card', () => {
+        saveThenHear(NEW_ENTRY, (saved) => meetingWith(saved, { called: true }), { called: true });
+        expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+        expect(speaking().getByText('Could we settle')).toBeInTheDocument();
+      });
+
+      it.each(KINDS)('doesn’t move to the now card, for %s', (_kind, entry) => {
+        const { emit } = saveThenHear(entry, (saved) => meetingWith(saved, { called: true }));
+        expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+        expect(speaking().getByText('Could we settle')).toBeInTheDocument();
+        expect(emit).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    // The server may have had the save before or after it called the entry.
+    describe('with a save the server has yet to answer', () => {
+      function saveThenCall(entry: QueueEntry) {
+        const emit = vi.fn();
+        const answers: Answer[] = [];
+        const show = open(meetingWith(entry), { socket: answeringSocket(emit, (answer) => answers.push(answer)) });
+        typeInto(entry, 'Could we settle');
+        fireEvent.click(button('Save'));
+        show(meetingWith(entry, { called: true }));
+        return { emit, answers };
+      }
+
+      it.each(KINDS)('closes once the server has accepted it, for %s', (_kind, entry) => {
+        const { emit, answers } = saveThenCall(entry);
+        expect(field()).toHaveValue('Could we settle');
+        act(() => answers.forEach((answer) => answer(null, { ok: true })));
+        expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+        for (const call of emit.mock.calls)
+          expect(call).toEqual(['queue:edit', { id: 'mine', topic: 'Could we settle' }]);
+      });
+
+      it.each(KINDS)('keeps the text if the server refuses it, for %s', (_kind, entry) => {
+        const { answers } = saveThenCall(entry);
+        act(() => answers.forEach((answer) => answer(null, { ok: false, error: 'Refused for a reason' })));
+        expect(field()).toHaveValue('Could we settle');
+        expect(screen.getAllByRole('alert')[0]).toHaveTextContent('Refused for a reason');
+      });
+    });
+  });
+
   // -- Drag-and-drop reorder handles --
 
   it('shows drag handles for chairs', () => {

@@ -46,10 +46,10 @@ export const QUEUE_ENTRY_PRIORITY: Record<QueueEntryType, number> = {
  * the initial topic on an interactive (pending) add — the entry needs a
  * well-formed topic string even though the value isn't shown while the
  * `pending` flag is true (clients render a typing-indicator instead).
- * The author's Save replaces this; Escape/Cancel removes the entry
- * entirely, so the default is never user-visible in the normal flow. It
- * remains as a defensive fallback in case a pending row leaks past the
- * usual paths.
+ * The author's Save replaces this, and Escape/Cancel removes the entry
+ * entirely. It is shown only for an entry that leaves the queue without a
+ * topic: to everyone, once an author called before they saved gives up or
+ * leaves, and in the log, if their turn or the agenda item ends first.
  */
 export const QUEUE_ENTRY_DEFAULT_TOPICS: Record<QueueEntryType, string> = {
   'point-of-order': 'Point of order',

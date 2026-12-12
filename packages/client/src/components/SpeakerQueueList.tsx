@@ -13,7 +13,6 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
-  type FormEvent,
   type ReactNode,
 } from 'react';
 import {
@@ -41,8 +40,6 @@ import {
   queueMoveError,
   userKey,
   MAX_EOM_SUPPORTERS,
-  MAX_QUEUE_TOPIC_LENGTH,
-  withEomMarker,
   type QueueEntry,
   type QueueEntryType,
   type User,
@@ -50,18 +47,17 @@ import {
 } from '@tcq/shared';
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
+import { useTopicEditing } from '../contexts/TopicDraftsContext.js';
 import { useQueueMoveHold } from '../hooks/useAdvanceAction.js';
 import { useDragSensors } from '../hooks/useDragSensors.js';
-import { useSubmission } from '../hooks/useSubmission.js';
 import { DeleteQueueEntryDialog } from './DeleteQueueEntryDialog.js';
 import { DragHandle } from './DragHandle.js';
-import { EditActions } from './EditActions.js';
 import { CHIP_CLASSES, ENTRY_TYPE_STYLES, EntryTypeIcon, QueueGroupLabel } from './entryTypes.js';
 import { MoveEntryDialog } from './MoveEntryDialog.js';
 import { moveMenuEntries } from './moveMenuEntries.js';
 import { QueueEntryMenu } from './QueueEntryMenu.js';
 import { QueueEntryRow } from './QueueEntryRow.js';
-import { inputValidation, textField } from '../lib/inputStyles.js';
+import { TopicEditor } from './TopicEditor.js';
 import type { GroupEnd, GroupEnds } from '../lib/moves.js';
 import { queueAnnouncements } from '../lib/queueAnnouncements.js';
 import {
@@ -552,21 +548,13 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   // a typing-indicator (bouncing dots) instead of the topic; the owner
   // additionally sees the inline editor. Save finalises the entry with a
   // `queue:edit`; Cancel and Escape remove it, as does the author's
-  // disconnect.
+  // disconnect. If the entry is called first, all of this carries on in the
+  // now card.
   const isPending = entry.pending === true;
 
-  // Open the editor automatically on the author's freshly-added entry, and
-  // when the row is already on screen as it turns out to be the author's own
-  // pending entry. Once cleared (Save/Cancel), `editing` goes false; the
-  // pending flag also clears via the server delta, so we won't reopen.
-  // Adjusted while rendering.
-  const ownPending = isPending && isOwnEntry;
-  const [editing, setEditing] = useState(ownPending);
-  const [wasOwnPending, setWasOwnPending] = useState(ownPending);
-  if (ownPending !== wasOwnPending) {
-    setWasOwnPending(ownPending);
-    if (ownPending) setEditing(true);
-  }
+  // Once closed (Save/Cancel), the editor doesn't open by itself again, as
+  // the pending flag also clears via the server delta.
+  const [editing, setEditing] = useTopicEditing(entry.id, isPending && isOwnEntry);
 
   // `canMoveUp`, `canMoveDown`, and `canMove` are computed once for the list
   // (see `derivationsByEntryId` in SpeakerQueueList) and arrive here as
@@ -704,7 +692,11 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
         viewerKey={viewerKey}
         leading={dragHandle}
       >
-        <QueueEntryEditor entry={entry} onClose={() => setEditing(false)} />
+        <TopicEditor
+          entry={entry}
+          onAbandon={() => socket?.emit('queue:remove', { id: entry.id })}
+          onClose={() => setEditing(false)}
+        />
       </QueueEntryRow>,
     );
   }
@@ -848,89 +840,3 @@ const QueueGroupHeader = memo(function QueueGroupHeader({ run, runIndex }: Queue
     </li>
   );
 });
-
-interface QueueEntryEditorProps {
-  entry: QueueEntry;
-  /** Close the editor: once the server has accepted the edit, or on Cancel. */
-  onClose: () => void;
-}
-
-/**
- * The form for editing `entry`'s topic, in its row: for its author's
- * finishing a pending entry, or a pencil-edit of a saved one.
- */
-function QueueEntryEditor({ entry, onClose }: QueueEntryEditorProps) {
-  const socket = useSocket();
-  const { submit } = useSubmission();
-  const isPending = entry.pending === true;
-  // Both pending entries (server stamps the default-for-type as the
-  // topic) and pencil-edits on already-saved entries pre-fill with the
-  // current topic. The input is pre-selected on mount so the author can
-  // either type over the default or submit it as-is. An EOM entry's topic
-  // is shown with its "(EOM)" marker as ordinary text: the server derives
-  // the flag from the submitted text, so deleting the marker clears it.
-  const [topic, setTopic] = useState(() => withEomMarker(entry.topic, entry.eom));
-
-  // Ref callback for the input — focuses and selects text only on initial
-  // mount, not on re-renders.
-  const inputRef = useCallback((el: HTMLInputElement | null) => {
-    if (el) {
-      el.focus();
-      el.select();
-    }
-  }, []);
-
-  /**
-   * Submit the edit, closing the form once the server accepts it.
-   *
-   * - Non-empty input on a pending entry: emit `queue:edit` with the
-   *   typed topic. The server clears `pending` as part of handling the
-   *   edit (any edit on a pending entry counts as the finalisation).
-   * - Empty input on a pending entry: treat as cancel — remove the entry.
-   *   The input is pre-filled with the default-for-type, so reaching
-   *   empty requires the author to have deliberately cleared it.
-   * - Non-pending pencil-edit: emit `queue:edit` with the topic; reject
-   *   empty input (existing entries can't be edited to nothing).
-   */
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    const trimmed = topic.trim();
-    if (trimmed) submit('queue:edit', { id: entry.id, topic: trimmed }, onClose);
-    else if (isPending) handleCancel();
-  }
-
-  /**
-   * Cancel editing. For pending entries, remove the entry from the queue
-   * (the entry only exists because the author was composing; cancelling
-   * means they changed their mind). For non-pending entries, just close
-   * the editor — the saved state is unchanged.
-   */
-  function handleCancel() {
-    if (isPending) socket?.emit('queue:remove', { id: entry.id });
-    onClose();
-  }
-
-  return (
-    <form onSubmit={handleSubmit} className="flex-1 flex items-center gap-2">
-      <input
-        type="text"
-        value={topic}
-        onChange={(e) => setTopic(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') handleCancel();
-        }}
-        // Submitting a pending entry empty cancels it. Pencil-edits on
-        // already-saved entries still require non-empty.
-        required={!isPending}
-        maxLength={MAX_QUEUE_TOPIC_LENGTH}
-        aria-label="Topic description"
-        // Focus and select all text on mount so the user can
-        // immediately start typing over it.
-        ref={inputRef}
-        // 16px on phones: iOS zooms the page into a smaller field it focuses.
-        className={`${textField} px-2 py-0.5 max-sm:text-base flex-1 min-w-[100px] ${inputValidation}`}
-      />
-      <EditActions onCancel={handleCancel} />
-    </form>
-  );
-}

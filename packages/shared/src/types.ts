@@ -150,7 +150,11 @@ export interface QueueEntry {
    * just added the entry and have not yet saved or cancelled. While true,
    * clients render a typing-indicator (bouncing dots) in place of `topic`.
    * Cleared by any `queue:edit` of the entry; the entry itself is removed by
-   * `queue:remove` or when its author's socket disconnects.
+   * `queue:remove` or when its author's socket disconnects. If the entry is
+   * called first, the flag goes with it (see `CurrentSpeaker.pending`).
+   *
+   * Says nothing of edits to an entry that has been saved: while its author
+   * or a chair is making one, everyone else still sees the topic as it was.
    *
    * Optional so meetings persisted before this field was introduced
    * rehydrate as non-pending without migration.
@@ -366,7 +370,11 @@ export interface PollRequest {
  * the struct is the sole representation of the speaker turn.
  */
 export interface CurrentSpeaker {
-  /** Unique ID for this speaker turn. Used for advancement preconditions. */
+  /**
+   * Unique ID for this speaker turn. Used for advancement preconditions. A
+   * turn that began as a queue entry has that entry's ID, so a `queue:edit`
+   * of the entry still finds it here.
+   */
   id: string;
   /** User key of the speaker. */
   userId: UserKey;
@@ -374,12 +382,20 @@ export interface CurrentSpeaker {
   type: QueueEntryType;
   /** The topic / message for this speaker turn. */
   topic: string;
+  /**
+   * Copied from the queue entry's `pending`: the speaker was called before
+   * they had saved a topic for a new entry, and may still be writing it, so
+   * clients go on showing a typing-indicator in place of `topic`. Cleared by
+   * any `queue:edit` of the entry, and when its author's socket disconnects,
+   * which both leave them the floor. Set only when true.
+   */
+  pending?: boolean;
   /** Copied from the queue entry's `eom`; set only when true. Never set on agenda-sourced turns. */
   eom?: boolean;
   /**
    * Copied from the queue entry's `supporters` when it was advanced; set
-   * only when non-empty. Frozen from then on: +1s are only given in the
-   * queue.
+   * only when non-empty. +1s are only given in the queue, so from then on
+   * the list can only be dropped, when the topic is reworded.
    */
   supporters?: UserKey[];
   /** Origin of this speaker turn. */
