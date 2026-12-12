@@ -14,11 +14,11 @@
  *     raw-HTML fragment (bad tag, bad attribute on an allowed tag, or
  *     disallowed URL scheme on `<a href>`) with a text node containing
  *     the original source — so the offending markup *appears as written*
- *     rather than being silently dropped. Markdown links with disallowed
- *     URL schemes are likewise escaped to their literal source. Markdown
- *     constructs that aren't HTML at all (images, block-level constructs
- *     in inline context) are left untouched here; the validator
- *     surfaces them as feedback to the author.
+ *     rather than being silently dropped. Markdown images, and links with
+ *     disallowed URL schemes, are likewise escaped to their literal source.
+ *     Block-level constructs in inline context are left untouched here, for
+ *     the validator to surface as feedback to the author, except on a single
+ *     line, where the character that marks one is escaped instead.
  *   - **Strict validation (write boundary).** `validateInlineMarkdown`
  *     parses the input and rejects anything outside the allowlist that
  *     sanitisation didn't already neutralise — i.e. markdown-level
@@ -790,15 +790,52 @@ function linkSourceLiteral(node: {
  * disallowed URL scheme on `<a href>`, comment / doctype / cdata content
  * — with a text node containing the original source. Markdown images and
  * links with disallowed URL schemes are likewise escaped to their literal
- * source. Everything else is kept exactly as typed, except in the rare
- * document that `spliceLiterals` can't rewrite in place, which is
- * re-serialised whole. Other markdown constructs are left untouched so the
- * strict validator can flag them with a specific reason at the write
- * boundary. So is the whole of a document with such constructs at its top
- * level, or one that would cost too much to process.
+ * source. A single line that markdown would read as a block construct has
+ * the character that marks it escaped (see `asInlineText`). Everything else
+ * is kept exactly as typed, except in the rare document that
+ * `spliceLiterals` can't rewrite in place, which is re-serialised whole.
+ * Other markdown constructs are left untouched so the strict validator can
+ * flag them with a specific reason at the write boundary. So is the whole of
+ * a document with such constructs at its top level, or one that would cost
+ * too much to process.
  */
 export function sanitiseInlineMarkdown(input: string): string {
-  return sanitise(input, /* block */ false);
+  return sanitise(asInlineText(input), /* block */ false);
+}
+
+/**
+ * `input`, with the character that marks it escaped if it is a single line
+ * that markdown would read as a block construct. An inline field can't show
+ * one, so such a line is the text its author typed: "# of attendees" rather
+ * than a heading, and "2026. A year in review" rather than a list. If escaping
+ * still leaves a block construct, the line is kept as it was, for the
+ * validator to refuse with a specific reason. Over several lines, the same
+ * characters can make a structure, such as a list of 2 items, which is refused.
+ */
+function asInlineText(input: string): string {
+  // Most lines start with neither punctuation nor a number, so are kept
+  // without being parsed.
+  const escaped = /[\r\n]/.test(input) ? input : escapeLeadingMarker(input);
+  if (escaped === input) return input;
+  return unlessTooCostly(
+    () => (checkInlineStructure(parse(input)).ok || !checkInlineStructure(parse(escaped)).ok ? input : escaped),
+    () => input,
+  );
+}
+
+/**
+ * `line` with the character that would mark it as a block construct escaped,
+ * as a backslash makes any ASCII punctuation character read as itself. That is
+ * the first character if it is ASCII punctuation, as for a heading's `#`, a
+ * quote's `>`, a list item's `-`, or a code fence's first backtick. An ordered
+ * list item starts with its number, so the `.` or `)` after that is escaped
+ * instead.
+ */
+function escapeLeadingMarker(line: string): string {
+  const number = /^\d{1,9}(?=[.)])/.exec(line)?.[0];
+  if (number !== undefined) return `${number}\\${line.slice(number.length)}`;
+  // The 4 ranges of ASCII punctuation.
+  return /^[!-/:-@[-`{-~]/.test(line) ? `\\${line}` : line;
 }
 
 /**

@@ -319,7 +319,7 @@ describe('Zod schema integration', () => {
 
   it('AgendaAddPayloadSchema rejects a heading in `name` with the validator reason', () => {
     const r = AgendaAddPayloadSchema.safeParse({
-      name: '# heading',
+      name: 'A heading\n=========',
       presenters: [{ handle: 'alice' }],
     });
     expect(r.success).toBe(false);
@@ -362,8 +362,14 @@ describe('Zod schema integration', () => {
   });
 
   it('AgendaEditPayloadSchema (optional name) rejects a heading when provided', () => {
-    const r = AgendaEditPayloadSchema.safeParse({ id: 'x', name: '# heading' });
+    const r = AgendaEditPayloadSchema.safeParse({ id: 'x', name: 'A heading\n=========' });
     expect(r.success).toBe(false);
+  });
+
+  it('QueueAddPayloadSchema accepts a topic that starts like a heading, as text', () => {
+    const r = QueueAddPayloadSchema.safeParse({ type: 'topic', topic: '# of attendees' });
+    expect(r.success).toBe(true);
+    if (r.success) expect(extractPlainText(r.data.topic!)).toBe('# of attendees');
   });
 
   it('AgendaEditPayloadSchema (optional name) accepts an omitted name', () => {
@@ -395,6 +401,54 @@ describe('Zod schema integration', () => {
       expect(r.data.conclusion).toContain('<script>');
       expect(r.data.conclusion).toContain('</script>');
     }
+  });
+});
+
+describe('sanitiseInlineMarkdown — a single line that markdown would read as a block', () => {
+  // An inline field can't show a heading, list, or quote, so a line that starts
+  // like one is the text its author typed: "# of attendees" counts attendees,
+  // and "2026. A year in review" is no list.
+  it.each([
+    '# of attendees',
+    '## agenda',
+    '- 1 is lonely',
+    '* an action item',
+    '+ item',
+    '1. introductions',
+    '2) second',
+    '2026. A year in review',
+    '> redirect stderr',
+    '>>>a',
+    '---',
+    '* * *',
+    '___',
+    '```js',
+    '~~~',
+    '#',
+    '-',
+    '1.',
+    '- [ ] task',
+    '[ref]: https://example.com',
+    '[^1]: see note',
+  ])('keeps %j as the text it is', (typed) => {
+    const stored = sanitiseInlineMarkdown(typed);
+    expect(validateInlineMarkdown(stored)).toEqual({ ok: true });
+    expect(treeToString(parseInlineToHast(stripUnsupportedMarkdown(stored)))).toBe(typed);
+  });
+
+  it('escapes only the marker, keeping the formatting after it', () => {
+    expect(sanitiseInlineMarkdown('# of **attendees**')).toBe('\\# of **attendees**');
+    expect(sanitiseInlineMarkdown('1. introductions')).toBe('1\\. introductions');
+  });
+
+  // Over several lines, the same markers make a structure the field can't show.
+  it.each([
+    ['a list', '- one\n- two', 'Lists are not supported'],
+    ['a setext heading', 'A heading\n=========', 'Headings are not supported'],
+    ['a quote of 2 paragraphs', '> one\n>\n> two', 'Blockquotes are not supported'],
+    ['a table', '| a | b |\n|---|---|', 'Tables are not supported'],
+  ])('still refuses %s', (_label, typed, reason) => {
+    expect(validateInlineMarkdown(sanitiseInlineMarkdown(typed))).toEqual({ ok: false, reason });
   });
 });
 

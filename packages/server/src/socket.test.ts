@@ -3181,31 +3181,39 @@ describe('Socket.IO integration', () => {
 
     /** Each such message, with a payload to accept and one to refuse for what was typed. */
     const messages: Array<[event: keyof ClientToServerEvents, good: () => object, bad: () => object]> = [
-      ['agenda:add', () => ({ name: 'Added', presenters: [] }), () => ({ name: '# A heading', presenters: [] })],
-      ['agenda:edit', () => ({ id: item.id, name: 'Renamed' }), () => ({ id: item.id, name: '# A heading' })],
+      [
+        'agenda:add',
+        () => ({ name: 'Added', presenters: [] }),
+        () => ({ name: 'A heading\n=========', presenters: [] }),
+      ],
+      ['agenda:edit', () => ({ id: item.id, name: 'Renamed' }), () => ({ id: item.id, name: 'A heading\n=========' })],
       ['agenda:setPrologue', () => ({ prologue: 'Hello' }), () => ({ prologue: '>'.repeat(200) + 'a' })],
       ['agenda:setEpilogue', () => ({ epilogue: 'Bye' }), () => ({ epilogue: '>'.repeat(200) + 'a' })],
-      ['session:add', () => ({ name: 'Added', capacity: 60 }), () => ({ name: '# A heading', capacity: 60 })],
-      ['session:edit', () => ({ id: session.id, name: 'Renamed' }), () => ({ id: session.id, name: '# A heading' })],
-      ['queue:edit', () => ({ id: entryId, topic: 'Reworded' }), () => ({ id: entryId, topic: '- a list' })],
-      ['queue:add', () => ({ type: 'topic', topic: 'Added' }), () => ({ type: 'topic', topic: '- a list' })],
+      ['session:add', () => ({ name: 'Added', capacity: 60 }), () => ({ name: 'A heading\n=========', capacity: 60 })],
+      [
+        'session:edit',
+        () => ({ id: session.id, name: 'Renamed' }),
+        () => ({ id: session.id, name: 'A heading\n=========' }),
+      ],
+      ['queue:edit', () => ({ id: entryId, topic: 'Reworded' }), () => ({ id: entryId, topic: '- a\n- list' })],
+      ['queue:add', () => ({ type: 'topic', topic: 'Added' }), () => ({ type: 'topic', topic: '- a\n- list' })],
       [
         'queue:restore',
         () => ({ entries: [{ type: 'topic', topic: 'Restored' }] }),
-        () => ({ entries: [{ type: 'topic', topic: '- a list' }] }),
+        () => ({ entries: [{ type: 'topic', topic: '- a\n- list' }] }),
       ],
       ['meeting:setTitle', () => ({ title: 'Renamed' }), () => ({ title: 'a'.repeat(1000) })],
       [
         'poll:start',
         () => ({ options: samplePollOptions, topic: 'Ship it?' }),
-        () => ({ options: samplePollOptions, topic: '1. a list' }),
+        () => ({ options: samplePollOptions, topic: '1. a\n2. list' }),
       ],
       [
         'poll:request',
         () => ({ options: samplePollOptions, topic: 'Ship it?' }),
-        () => ({ options: samplePollOptions, topic: '1. a list' }),
+        () => ({ options: samplePollOptions, topic: '1. a\n2. list' }),
       ],
-      ['poll:approveRequest', () => ({ id: requestId }), () => ({ id: requestId, topic: '1. a list' })],
+      ['poll:approveRequest', () => ({ id: requestId }), () => ({ id: requestId, topic: '1. a\n2. list' })],
       [
         'meeting:nextAgendaItem',
         () => ({ currentAgendaItemId: meeting.current.agendaItemId, conclusion: 'Approved' }),

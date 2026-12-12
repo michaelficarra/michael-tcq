@@ -356,11 +356,13 @@ test.describe('Error Handling', () => {
     await page.getByRole('button', { name: 'Add item', exact: true }).click();
     const name = page.getByLabel('Agenda Item Name');
 
-    // A name is one line of text, so the server refuses one that makes a heading.
-    await name.fill('# Temporal update');
+    // A pasted link is one word, and the server refuses a word with more than
+    // 500 punctuation marks.
+    const link = `https://example.com/slides?${'utm_x=a.b&'.repeat(170)}`;
+    await name.fill(link);
     await name.press('Enter');
-    await expect(page.getByRole('alert')).toContainText('not supported');
-    await expect(name).toHaveValue('# Temporal update');
+    await expect(page.getByRole('alert')).toContainText('punctuation marks');
+    await expect(name).toHaveValue(link);
     await expect(name).toBeFocused();
 
     await name.fill('Temporal update');
