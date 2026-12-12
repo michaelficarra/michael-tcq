@@ -22,13 +22,6 @@ interface EditableMarkdownSectionProps {
   isChair: boolean;
   /** Accessible label for the section and its textarea. */
   ariaLabel: string;
-  /**
-   * Whether the editor is open. The section's "+ Prologue" / "+ Epilogue"
-   * button opens it while the section is unset, and its own Edit action
-   * while it is set.
-   */
-  editing: boolean;
-  onEditingChange: (editing: boolean) => void;
 }
 
 /** Title-cased section name used in dialogue copy ("Prologue" / "Epilogue"). */
@@ -48,7 +41,9 @@ function saveSection(
 /**
  * Chair-editable, sanitised-block-markdown section. Two resting states:
  *
- *   - **empty**: renders nothing; chairs add one with its `AddSectionButton`.
+ *   - **empty**: for chairs, a dashed box the width of the agenda, marking
+ *     where the section would go, which opens its editor; nothing for
+ *     anyone else, or while presenting.
  *   - **populated**: rendered `<BlockMarkdown>` with a chair-only ⋯ menu
  *     (Edit, Delete…) in the top-right.
  *
@@ -58,17 +53,16 @@ function saveSection(
  * Choosing Delete… opens a "Delete Prologue" confirmation dialog
  * (`ConfirmDialog`); the delete only fires after confirmation.
  */
-export function EditableMarkdownSection({
-  kind,
-  value,
-  isChair,
-  ariaLabel,
-  editing,
-  onEditingChange,
-}: EditableMarkdownSectionProps) {
+export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: EditableMarkdownSectionProps) {
   // Deleting sends no text, so holds no form open.
   const { submit } = useSubmission({ open: false });
+  const [editing, setEditing] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
+  // Someone who stops being a chair loses the editor; without this it would
+  // reappear were they made a chair again.
+  if (editing && !isChair) {
+    setEditing(false);
+  }
   // A deletion confirmation outlives neither the content it would delete,
   // which another chair may clear first, nor its chair's role. Without this
   // it would open again when the section next has content, or for a chair.
@@ -79,12 +73,24 @@ export function EditableMarkdownSection({
   const kindTitle = SECTION_TITLES[kind];
 
   if (editing) {
-    return (
-      <MarkdownSectionEditor kind={kind} value={value} ariaLabel={ariaLabel} onClose={() => onEditingChange(false)} />
-    );
+    return <MarkdownSectionEditor kind={kind} value={value} ariaLabel={ariaLabel} onClose={() => setEditing(false)} />;
   }
 
-  if (value === undefined || value.length === 0) return null;
+  // --- Empty ---
+  if (value === undefined || value.length === 0) {
+    if (!isChair) return null;
+    return (
+      <button
+        type="button"
+        onClick={() => setEditing(true)}
+        className="mb-4 w-full border-2 border-dashed border-stone-300 dark:border-stone-600 rounded p-4 text-center
+                   text-sm text-stone-600 dark:text-stone-300
+                   hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer presentation-hidden"
+      >
+        Add an agenda {kind}
+      </button>
+    );
+  }
 
   // --- Populated display ---
   return (
@@ -97,7 +103,7 @@ export function EditableMarkdownSection({
           <DropdownMenu
             label={`${kindTitle} actions`}
             items={[
-              { label: 'Edit', onSelect: () => onEditingChange(true) },
+              { label: 'Edit', onSelect: () => setEditing(true) },
               'separator',
               { label: 'Delete…', variant: 'danger', onSelect: () => setDeleteConfirm(true) },
             ]}

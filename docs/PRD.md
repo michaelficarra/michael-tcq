@@ -279,9 +279,9 @@ For regular chairs: they cannot remove themselves from the list (no Remove butto
 
 ### Agenda Management (Chair Only)
 
-Chairs' controls for adding sit where what they add appears. Below the agenda, an **Add item** button opens the form for a new item at the end of the agenda, which takes the button's place until it closes; the ▾ menu attached to the button offers **Add session**, **Import from URL…**, and **Import from file…**. A **+ Prologue** button above the agenda and a **+ Epilogue** button beside **Add item** appear while that section is unset (see **Agenda Prologue and Epilogue**). An **Export** button at the end of the chairs' row exports the agenda while it is non-empty (see **Agenda Import & Export**).
+Chairs' controls for adding sit where what they add appears. Below the agenda, an **Add item** button opens the form for a new item at the end of the agenda, which takes the button's place until it closes; the ▾ menu attached to the button offers **Add session**, **Import from URL…**, and **Import from file…**. While the prologue or epilogue is unset, a button to add it takes its place, above the agenda or below **Add item** (see **Agenda Prologue and Epilogue**). An **Export** button at the end of the chairs' row exports the agenda while it is non-empty (see **Agenda Import & Export**).
 
-An empty agenda, as a new meeting has, offers chairs **Start the agenda** in place of **Add item** and its menu, so that a chair with an agenda already written finds the imports straight away. It sets 3 ways to begin side by side, each saying what it takes: **Add an item** opens the form for a first item, **Import a TC39 agenda** opens the URL import form, and **Import a JSON file** opens the file picker. A **+ Session** button beside **+ Epilogue** adds a session instead. The options give way to the form for a first entry while it is open, and to the usual controls once the agenda has an entry. Everyone else, and chairs in presentation mode, see "No agenda items yet." instead.
+An empty agenda, as a new meeting has, offers chairs **Start the agenda** in place of **Add item** and its menu, so that a chair with an agenda already written finds the imports straight away. It sets 3 ways to begin side by side, each saying what it takes: **Add an item** opens the form for a first item, **Import a TC39 agenda** opens the URL import form, and **Import a JSON file** opens the file picker. A **+ Session** button below them adds a session instead. The options give way to the form for a first entry while it is open, and to the usual controls once the agenda has an entry. Everyone else, and chairs in presentation mode, see "No agenda items yet." instead.
 
 Each agenda item and session header has a ⋯ menu offering **Edit**, **Add item below**, **Add session below**, **Move to…**, and **Delete**.
 
@@ -410,11 +410,11 @@ Both fields accept the block-markdown subset described under **Markdown & Links*
 
 #### Display
 
-A populated section is rendered for every participant. An unset section renders nothing in its slot, for chairs and participants alike; chairs instead see its **+ Prologue** or **+ Epilogue** button, above or below the agenda, while the section is unset and not being edited.
+A populated section is rendered for every participant. While a section is unset, chairs see an **Add an agenda prologue** or **Add an agenda epilogue** button in its slot, except in presentation mode, and participants see nothing there.
 
 #### Editing (Chair Only)
 
-A populated section has a ⋯ menu for chairs, offering **Edit** and **Delete…**. The **+ Prologue** / **+ Epilogue** button, or **Edit**, opens the editor in the section's slot: a focused multi-line text field holding the current value, and Save / Cancel buttons. Pressing Ctrl/Cmd+Enter in the field is equivalent to clicking Save.
+A populated section has a ⋯ menu for chairs, offering **Edit** and **Delete…**. **Edit**, or the button in an unset section's slot, opens the editor in that slot: a focused multi-line text field holding the current value, and Save / Cancel buttons. Pressing Ctrl/Cmd+Enter in the field is equivalent to clicking Save.
 
 A confirmation dialog gates 2 destructive or overwriting actions:
 

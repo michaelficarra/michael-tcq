@@ -133,7 +133,7 @@ const forms: Form[] = [
   {
     name: 'the prologue',
     tab: 'agenda',
-    open: () => clickButton('Add prologue'),
+    open: () => clickButton('Add an agenda prologue'),
     field: 'Agenda prologue',
     submit: 'Save',
     sends: ['agenda:setPrologue', { prologue: TYPED }],
@@ -141,7 +141,7 @@ const forms: Form[] = [
   {
     name: 'the epilogue',
     tab: 'agenda',
-    open: () => clickButton('Add epilogue'),
+    open: () => clickButton('Add an agenda epilogue'),
     field: 'Agenda epilogue',
     submit: 'Save',
     sends: ['agenda:setEpilogue', { epilogue: TYPED }],

@@ -271,7 +271,7 @@ describe('Presentation mode', () => {
       });
       renderInPresentationMode(wrapWithProviders(<AgendaPanel />, meeting));
 
-      for (const name of ['Add item', 'Add prologue', 'Add epilogue', 'Export']) {
+      for (const name of ['Add item', 'Add an agenda prologue', 'Add an agenda epilogue', 'Export']) {
         expect(screen.getByRole('button', { name }).closest('.presentation-hidden')).not.toBeNull();
       }
     });

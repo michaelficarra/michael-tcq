@@ -484,8 +484,8 @@ const PARTS: GuidePart[] = [
               ).
             </p>
             <p className={PARAGRAPH}>
-              <strong>+ Prologue</strong> and <strong>+ Epilogue</strong> add notes above and below the agenda, such as
-              links to the meeting's documents, with headings, lists, and other markdown.
+              <strong>Add an agenda prologue</strong> and <strong>Add an agenda epilogue</strong> add notes above and
+              below the agenda, such as links to the meeting's documents, with headings, lists, and other markdown.
             </p>
           </>
         ),

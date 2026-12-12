@@ -124,9 +124,10 @@ describe('AgendaPanel', () => {
     renderAgenda(meeting, chairUser);
 
     const list = screen.getByRole('list', { name: 'Agenda items' });
-    expect(precedes(screen.getByRole('button', { name: 'Add prologue' }), list)).toBe(true);
-    expect(precedes(list, screen.getByRole('button', { name: 'Add item' }))).toBe(true);
-    expect(precedes(list, screen.getByRole('button', { name: 'Add epilogue' }))).toBe(true);
+    expect(precedes(screen.getByRole('button', { name: 'Add an agenda prologue' }), list)).toBe(true);
+    const addItem = screen.getByRole('button', { name: 'Add item' });
+    expect(precedes(list, addItem)).toBe(true);
+    expect(precedes(addItem, screen.getByRole('button', { name: 'Add an agenda epilogue' }))).toBe(true);
     expect(menuActions('More ways to add')).toEqual(['Add session', 'Import from URL…', 'Import from file…']);
   });
 
@@ -310,7 +311,7 @@ describe('AgendaPanel', () => {
         'Load an agenda exported from another TCQ meeting.',
       );
       expect(screen.queryByRole('button', { name: 'More ways to add' })).not.toBeInTheDocument();
-      expect(precedes(options, screen.getByRole('button', { name: 'Add epilogue' }))).toBe(true);
+      expect(precedes(options, screen.getByRole('button', { name: 'Add an agenda epilogue' }))).toBe(true);
     });
 
     it('opens the form for a first item in place of the options, which return when it is cancelled', () => {
@@ -1977,34 +1978,34 @@ describe('AgendaPanel', () => {
         avatarUrl: 'https://github.com/other.png?size=80',
       });
 
-      expect(screen.queryByRole('button', { name: 'Add prologue' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Add epilogue' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Add an agenda prologue' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Add an agenda epilogue' })).not.toBeInTheDocument();
     });
 
     it('offers chairs buttons to add each section while it is unset', () => {
       const meeting = makeChairMeeting({ epilogue: 'set' });
       renderAgenda(meeting, chairUser);
 
-      expect(screen.getByRole('button', { name: 'Add prologue' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Add epilogue' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Add an agenda prologue' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Add an agenda epilogue' })).not.toBeInTheDocument();
     });
 
-    it('opens an auto-focused textarea from the Add prologue button, which hides while it is open', () => {
+    it('opens an auto-focused textarea from the prologue button, which hides while it is open', () => {
       const meeting = makeChairMeeting();
       renderAgenda(meeting, chairUser);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Add prologue' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add an agenda prologue' }));
       const textarea = screen.getByRole('textbox', { name: /agenda prologue/i });
       expect(textarea).toBeInTheDocument();
       expect(textarea).toHaveFocus();
-      expect(screen.queryByRole('button', { name: 'Add prologue' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Add an agenda prologue' })).not.toBeInTheDocument();
     });
 
     it('places the epilogue editor after the agenda', () => {
       const meeting = makeChairMeeting({ agenda: [{ kind: 'item', id: 'a', name: 'Only item', presenterIds: [] }] });
       renderAgenda(meeting, chairUser);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Add epilogue' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add an agenda epilogue' }));
       expect(precedes(screen.getByText('Only item'), screen.getByRole('textbox', { name: /agenda epilogue/i }))).toBe(
         true,
       );
@@ -2016,7 +2017,7 @@ describe('AgendaPanel', () => {
       const meeting = makeChairMeeting();
       renderAgenda(meeting, chairUser, mockSocket);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Add prologue' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add an agenda prologue' }));
       const textarea = screen.getByRole('textbox', { name: /agenda prologue/i });
       fireEvent.change(textarea, { target: { value: 'welcome **everyone**' } });
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -2030,7 +2031,7 @@ describe('AgendaPanel', () => {
       const meeting = makeChairMeeting();
       renderAgenda(meeting, chairUser, mockSocket);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Add prologue' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add an agenda prologue' }));
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
       expect(emit).toHaveBeenCalledWith('agenda:setPrologue', { prologue: '' });
@@ -2042,7 +2043,7 @@ describe('AgendaPanel', () => {
       const meeting = makeChairMeeting();
       renderAgenda(meeting, chairUser, mockSocket);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Add prologue' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add an agenda prologue' }));
       const textarea = screen.getByRole('textbox', { name: /agenda prologue/i });
       fireEvent.change(textarea, { target: { value: 'hi' } });
       fireEvent.keyDown(textarea, { key: 'Enter', ctrlKey: true });
@@ -2050,19 +2051,19 @@ describe('AgendaPanel', () => {
       expect(emit).toHaveBeenCalledWith('agenda:setPrologue', { prologue: 'hi' });
     });
 
-    it('Cancel discards the draft and offers the Add prologue button again', () => {
+    it('Cancel discards the draft and offers the prologue button again', () => {
       const emit = vi.fn();
       const mockSocket = answeringSocket(emit);
       const meeting = makeChairMeeting();
       renderAgenda(meeting, chairUser, mockSocket);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Add prologue' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add an agenda prologue' }));
       const textarea = screen.getByRole('textbox', { name: /agenda prologue/i });
       fireEvent.change(textarea, { target: { value: 'never sent' } });
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
       expect(emit).not.toHaveBeenCalled();
-      expect(screen.getByRole('button', { name: 'Add prologue' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Add an agenda prologue' })).toBeInTheDocument();
     });
 
     it('renders populated content via BlockMarkdown with a chair-only menu of actions', () => {
@@ -2195,6 +2196,24 @@ describe('AgendaPanel', () => {
 
       rerender(panel(makeChairMeeting({ prologue: 'theirs' })));
       expect(screen.getByText(/another chair has updated/i)).toBeInTheDocument();
+    });
+
+    it('closes the editor for good once its chair stops being one', () => {
+      const panel = (meeting: MeetingState) => (
+        <TestMeetingProvider meeting={meeting} user={chairUser}>
+          <AgendaPanel />
+        </TestMeetingProvider>
+      );
+      const { rerender } = render(panel(makeChairMeeting()));
+      fireEvent.click(screen.getByRole('button', { name: 'Add an agenda prologue' }));
+      expect(screen.getByRole('textbox', { name: 'Agenda prologue' })).toBeInTheDocument();
+
+      rerender(panel(makeChairMeeting({ chairIds: [] })));
+      expect(screen.queryByRole('textbox', { name: 'Agenda prologue' })).not.toBeInTheDocument();
+
+      rerender(panel(makeChairMeeting()));
+      expect(screen.queryByRole('textbox', { name: 'Agenda prologue' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Add an agenda prologue' })).toBeInTheDocument();
     });
 
     describe('a deletion confirmation left open', () => {
@@ -2453,7 +2472,7 @@ describe('AgendaPanel limits', () => {
 
   it('caps the prologue', () => {
     renderAgenda(chairMeeting(), chairUser, socket());
-    fireEvent.click(screen.getByRole('button', { name: 'Add prologue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add an agenda prologue' }));
     expect(screen.getByRole('textbox', { name: /agenda prologue/i })).toHaveAttribute(
       'maxLength',
       String(MAX_PROLOGUE_EPILOGUE_LENGTH),
