@@ -1509,9 +1509,7 @@ describe('AgendaPanel', () => {
     });
 
     it('renders a session name as markdown, with date-times in local time', () => {
-      // The write boundary escapes `[` and `_`, so this is how a session
-      // named "**Day 1** 2026-12-08T10:00[America/New_York]" is stored.
-      const name = '**Day 1** 2026-12-08T10:00\\[America/New\\_York]';
+      const name = '**Day 1** 2026-12-08T10:00[America/New_York]';
       const local = formatLocalDateTime(Date.UTC(2026, 11, 8, 15), { hasSeconds: false });
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser },

@@ -220,10 +220,8 @@ describe('PollReactions', () => {
   });
 
   it('renders the poll topic as markdown, with date-times in local time', () => {
-    // The write boundary escapes `[` and `_`, so this is how a topic naming
-    // a time zone is stored.
     const meeting = makeMeeting({
-      poll: makePoll({ topic: '**Break** until 2026-12-08T10:00\\[America/New\\_York]?' }),
+      poll: makePoll({ topic: '**Break** until 2026-12-08T10:00[America/New_York]?' }),
     });
     const { container } = renderPoll(meeting);
     expect(screen.getByText('Break').tagName).toBe('STRONG');

@@ -790,10 +790,12 @@ function linkSourceLiteral(node: {
  * disallowed URL scheme on `<a href>`, comment / doctype / cdata content
  * — with a text node containing the original source. Markdown images and
  * links with disallowed URL schemes are likewise escaped to their literal
- * source. Other markdown constructs are left untouched so the strict
- * validator can flag them with a specific reason at the write boundary.
- * So is the whole of a document with such constructs at its top level, or
- * one that would cost too much to process.
+ * source. Everything else is kept exactly as typed, except in the rare
+ * document that `spliceLiterals` can't rewrite in place, which is
+ * re-serialised whole. Other markdown constructs are left untouched so the
+ * strict validator can flag them with a specific reason at the write
+ * boundary. So is the whole of a document with such constructs at its top
+ * level, or one that would cost too much to process.
  */
 export function sanitiseInlineMarkdown(input: string): string {
   return sanitise(input, /* block */ false);
@@ -816,11 +818,56 @@ function sanitise(input: string, block: boolean): string {
       // The validator refuses this whatever its HTML, and rewriting it could
       // make it many times longer, as it does a table with rows short of cells.
       if (!block && !checkInlineStructure(tree).ok) return input;
-      tree.children = escapeNodes(tree.children, block) as RootContent[];
-      return stringifier.stringify(tree).trim();
+      const escaped: SourceSpan[] = [];
+      tree.children = escapeNodes(tree.children, block, escaped) as RootContent[];
+      // A block field is always re-serialised, as that also normalises a
+      // construct whose rewritten form is far larger than its source — a table
+      // with rows short of cells gains them all — so that the size and
+      // formatting caps measure, and can refuse, what will be stored and
+      // rendered to everyone. An inline field holds no such construct, and
+      // re-serialising it would backslash-escape markdown-significant
+      // characters throughout and renormalise emphasis delimiters, which its
+      // edit form and copied text would then show.
+      if (block) return stringifier.stringify(tree).trim();
+      if (escaped.length === 0) return input;
+      return spliceLiterals(input, escaped) ?? stringifier.stringify(tree).trim();
     },
     () => input,
   );
+}
+
+/** Where a node's source lies in the input it was parsed from, by UTF-16 offset. */
+interface SourceSpan {
+  start: number | undefined;
+  end: number | undefined;
+}
+
+/** The span of `node`'s source, from the position the parser gave it. */
+function sourceSpan(node: RootContent | BlockContent | PhrasingContent): SourceSpan {
+  return { start: node.position?.start.offset, end: node.position?.end.offset };
+}
+
+/**
+ * `input` with the source of each node that `escapeNodes` escaped replaced by
+ * markdown showing it as written, and every other character as the author
+ * typed it. Null when that can't be relied on, for the caller to re-serialise
+ * the whole tree instead: when a node has no position, or when the result
+ * still holds something to escape. The validator checks the result either
+ * way, so falling back only spares the author a refusal for something that
+ * re-serialising would have neutralised.
+ */
+function spliceLiterals(input: string, spans: readonly SourceSpan[]): string | null {
+  let out = '';
+  let last = 0;
+  for (const { start, end } of [...spans].sort((a, b) => (a.start ?? 0) - (b.start ?? 0))) {
+    if (start === undefined || end === undefined || start < last) return null;
+    out += input.slice(last, start) + literalMarkdown(input.slice(start, end));
+    last = end;
+  }
+  out += input.slice(last);
+  const remaining: SourceSpan[] = [];
+  escapeNodes(parse(out).children, false, remaining);
+  return remaining.length === 0 ? out : null;
 }
 
 // -- Public: lenient strip-and-reserialise -------------------------------
@@ -953,6 +1000,9 @@ function flattenToInline(nodes: ReadonlyArray<RootContent | PhrasingContent>): P
 function escapeNodes(
   nodes: ReadonlyArray<RootContent | BlockContent | PhrasingContent>,
   block = false,
+  // Gains the source span of every node replaced with literal text, at any
+  // depth, so the caller can tell whether anything was escaped and where.
+  escaped: SourceSpan[] = [],
 ): Array<RootContent | BlockContent | PhrasingContent> {
   const out: Array<RootContent | BlockContent | PhrasingContent> = [];
   // Stack of tag names whose opening tag we kept as an `html` node and
@@ -973,6 +1023,7 @@ function escapeNodes(
   for (const node of nodes) {
     if (node.type === 'image') {
       // Markdown image at any level — escape to literal source text.
+      escaped.push(sourceSpan(node));
       out.push({ type: 'text', value: imageSourceLiteral(node.alt, node.url, node.title) });
       continue;
     }
@@ -991,12 +1042,14 @@ function escapeNodes(
           openStack.length = matchIdx;
           out.push(node);
         } else {
+          escaped.push(sourceSpan(node));
           out.push({ type: 'text', value: node.value });
         }
         continue;
       }
       const check = block ? checkBlockHtml(node.value) : checkInlineHtml(node.value);
       if (!check.ok) {
+        escaped.push(sourceSpan(node));
         out.push({ type: 'text', value: node.value });
         continue;
       }
@@ -1008,12 +1061,13 @@ function escapeNodes(
       continue;
     }
     if (node.type === 'link' && !isAllowedUrl(node.url)) {
+      escaped.push(sourceSpan(node));
       out.push({ type: 'text', value: linkSourceLiteral(node) });
       continue;
     }
     if ('children' in node) {
       // Recurse to clean nested content while preserving the wrapper.
-      const cleaned = escapeNodes(node.children as Array<RootContent | BlockContent | PhrasingContent>, block);
+      const cleaned = escapeNodes(node.children as Array<RootContent | BlockContent | PhrasingContent>, block, escaped);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (node as any).children = cleaned;
       out.push(node);

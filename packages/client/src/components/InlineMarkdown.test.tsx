@@ -160,10 +160,12 @@ describe('InlineMarkdown', () => {
       expect(container.textContent).toBe(`Day 1 ${local} start`);
     });
 
-    it('recognises a named time zone in its stored, escaped form', () => {
-      // The write boundary escapes `[` and `_`, so this is how
-      // `2026-12-08T10:00[America/New_York]` is stored.
-      const { container } = render(<InlineMarkdown>{'2026-12-08T10:00\\[America/New\\_York]'}</InlineMarkdown>);
+    // Text stored by earlier versions has the `[` and `_` of a named time zone escaped.
+    it.each([
+      ['as typed', '2026-12-08T10:00[America/New_York]'],
+      ['with the escapes of earlier versions', '2026-12-08T10:00\\[America/New\\_York]'],
+    ])('recognises a named time zone %s', (_label, stored) => {
+      const { container } = render(<InlineMarkdown>{stored}</InlineMarkdown>);
       const time = container.querySelector('time');
       expect(time?.getAttribute('title')).toBe('2026-12-08T10:00[America/New_York]');
       expect(time?.textContent).toBe(local);
