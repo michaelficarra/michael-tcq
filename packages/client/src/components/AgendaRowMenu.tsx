@@ -1,12 +1,14 @@
 /**
  * The ⋯ menu of an agenda row, for item and session rows alike: the actions
  * chairs can take on the row, among them adding an item or session just
- * below it.
+ * below it, and moving it.
  */
 
 import { AGENDA_FULL_MESSAGE } from './AgendaAddBar.js';
 import { DropdownMenu, type DropdownMenuEntry } from './DropdownMenu.js';
 import { EllipsisHorizontalIcon } from './icons.js';
+import { moveMenuEntries } from './moveMenuEntries.js';
+import type { GroupEnd, GroupEnds } from '../lib/moves.js';
 
 /** What a form for a new entry adds. */
 export type NewEntryKind = 'item' | 'session';
@@ -27,18 +29,20 @@ interface RowMenuProps {
   onEdit: () => void;
   onInsert: InsertHandler;
   onMove: (id: string) => void;
+  /** The ends of an item's group, and what moves it to one. Omitted for a session (see `agendaGroups`). */
+  toEnd?: { ends: GroupEnds; onMove: (end: GroupEnd) => void };
   /** Omitted where the entry can't be deleted. */
   onDelete?: () => void;
 }
 
 /** The ⋯ menu of an agenda row: the actions chairs can take on it. */
-export function RowMenu({ label, entryId, agendaFull, onEdit, onInsert, onMove, onDelete }: RowMenuProps) {
+export function RowMenu({ label, entryId, agendaFull, onEdit, onInsert, onMove, toEnd, onDelete }: RowMenuProps) {
   const addTitle = agendaFull ? AGENDA_FULL_MESSAGE : undefined;
   const items: DropdownMenuEntry[] = [
     { label: 'Edit', onSelect: onEdit },
     { label: 'Add item below', onSelect: () => onInsert('item', entryId), disabled: agendaFull, title: addTitle },
     { label: 'Add session below', onSelect: () => onInsert('session', entryId), disabled: agendaFull, title: addTitle },
-    { label: 'Move to…', onSelect: () => onMove(entryId) },
+    ...moveMenuEntries({ onMoveTo: () => onMove(entryId), toEnd }),
   ];
   if (onDelete) items.push('separator', { label: 'Delete', variant: 'danger', onSelect: onDelete });
   return (

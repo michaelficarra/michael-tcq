@@ -1375,6 +1375,80 @@ test.describe('Queue Reordering', () => {
     await page.reload();
     await expect(rows).toContainText(['A1', 'A2', 'B1']);
   });
+
+  test('an entry’s menu moves it to either end of its group, keeping its type and focus on its button', async ({
+    page,
+  }) => {
+    await createStartedMeeting(page);
+    await addQueueEntry(page, 'Clarifying Question', 'Q1');
+    await addQueueEntry(page, 'New Topic', 'T1');
+    await addQueueEntry(page, 'New Topic', 'T2');
+    await addQueueEntry(page, 'New Topic', 'T3');
+
+    const rows = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+    const t2 = rows.filter({ hasText: 'T2' });
+    const actions = t2.getByRole('button', { name: 'Actions for: T2', exact: true });
+
+    await entryAction(t2, 'To the top of New Topics');
+    await expect(rows).toContainText(['Clarifying Question: Q1', 'New Topic: T2', 'New Topic: T1', 'New Topic: T3']);
+    await expect(actions).toBeFocused();
+
+    await entryAction(t2, 'To the bottom of New Topics');
+    await expect(rows).toContainText(['Clarifying Question: Q1', 'New Topic: T1', 'New Topic: T3', 'New Topic: T2']);
+    await expect(actions).toBeFocused();
+
+    // Now that it's there, it can't go there again.
+    await actions.click();
+    await expect(t2.getByRole('menuitem', { name: 'To the bottom of New Topics' })).toBeDisabled();
+  });
+
+  test('Move to… moves an entry into another group, saying first what type it will become', async ({ page }) => {
+    await createStartedMeeting(page);
+    await addQueueEntry(page, 'Clarifying Question', 'Q1');
+    await addQueueEntry(page, 'New Topic', 'T1');
+    await addQueueEntry(page, 'New Topic', 'T2');
+
+    const rows = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+    await entryAction(rows.filter({ hasText: 'T2' }), 'Move to…');
+    const dialog = page.getByRole('dialog', { name: 'Move T2' });
+    const position = dialog.getByLabel('Position');
+    // The entry's current position is chosen to begin with.
+    await expect(position.locator('option:checked')).toHaveText('After 2. T1');
+    await position.selectOption({ label: 'After 1. Q1' });
+    await expect(dialog).toContainText('Becomes a Clarifying Question in this position');
+    await dialog.getByRole('button', { name: 'Move' }).click();
+
+    await expect(dialog).not.toBeVisible();
+    await expect(rows).toContainText(['Clarifying Question: Q1', 'Clarifying Question: T2', 'New Topic: T1']);
+    await expect(page.getByRole('button', { name: 'Actions for: T2', exact: true })).toBeFocused();
+
+    // The server took the move.
+    await page.reload();
+    await expect(rows).toContainText(['Clarifying Question: Q1', 'Clarifying Question: T2', 'New Topic: T1']);
+  });
+
+  test('the Move dialog holds its button for a moment when the queue advances', async ({ browser, page }) => {
+    const meetingId = await createStartedMeeting(page);
+    await addQueueEntry(page, 'New Topic', 'T1');
+    await addQueueEntry(page, 'New Topic', 'T2');
+    await addQueueEntry(page, 'New Topic', 'T3');
+
+    // The same chair, in a second window, opens the dialog.
+    const other = await openSecondContext(browser, meetingId, { asUser: 'admin' });
+    try {
+      await goToQueueTab(other.page);
+      const theirs = other.page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+      await entryAction(theirs.filter({ hasText: 'T3' }), 'Move to…');
+      const move = other.page.getByRole('dialog', { name: 'Move T3' }).getByRole('button', { name: 'Move' });
+      await expect(move).toHaveAttribute('aria-disabled', 'false');
+
+      await page.getByRole('button', { name: 'Next Speaker' }).click();
+      await expect(move).toHaveAttribute('aria-disabled', 'true');
+      await expect(move).toHaveAttribute('aria-disabled', 'false');
+    } finally {
+      await other.context.close();
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------

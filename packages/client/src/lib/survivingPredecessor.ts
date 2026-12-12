@@ -1,14 +1,12 @@
-import type { AgendaEntry } from '@tcq/shared';
-
 /**
  * The id of the nearest entry before `id` in `previous` that is still in
- * `current`, or null when there is none. Once another chair deletes `id`,
- * this is the entry that marks the same place in the agenda, for a form or
- * dialog that was to put something after `id`.
+ * `current`, or null when there is none. Once someone else removes `id`, this
+ * is the entry that marks the same place in the list, for a form that was to
+ * put something after `id`, or a dialog in which it was chosen.
  */
 export function survivingPredecessor(
-  previous: readonly AgendaEntry[],
-  current: readonly AgendaEntry[],
+  previous: readonly { id: string }[],
+  current: readonly { id: string }[],
   id: string,
 ): string | null {
   const currentIds = new Set(current.map((e) => e.id));

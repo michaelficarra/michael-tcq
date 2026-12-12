@@ -22,12 +22,14 @@ import {
   MAX_SENT_MESSAGE_BYTES,
 } from '@tcq/shared';
 import { MeetingBody } from './MeetingBody.js';
+import { TOUCH_ONLY_MEDIA_QUERY } from '../hooks/useDragHandles.js';
 import { useNextSpeaker } from '../hooks/useNextSpeaker.js';
 import { formatLocalDateTime } from '../lib/timeFormat.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import { makeMeeting as buildMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
+import { matchMediaQuery } from '../test/matchMediaQuery.js';
 import { matchPhone } from '../test/matchPhone.js';
 import { answeringSocket, type Answer } from '../test/mockSocket.js';
 
@@ -2845,6 +2847,276 @@ describe('QueuePanel on a phone', () => {
       render(scene(running(), otherUser, { presenting: true }));
       expect(callbacks).toHaveLength(0);
       expect(strip()).toBeNull();
+    });
+  });
+});
+
+describe('QueuePanel moving entries', () => {
+  const restores: (() => void)[] = [];
+  afterEach(() => {
+    while (restores.length > 0) restores.pop()!();
+  });
+
+  const entryOf = (id: string, type: QueueEntryType, user: User, extra: Partial<QueueEntry> = {}): QueueEntry => ({
+    id,
+    type,
+    topic: `Topic ${id}`,
+    userId: `github:${user.accountId}` as UserKey,
+    ...extra,
+  });
+
+  const R1 = entryOf('r1', 'reply', otherUser);
+  const R2 = entryOf('r2', 'reply', otherUser);
+  const T1 = entryOf('t1', 'topic', otherUser);
+  const T2 = entryOf('t2', 'topic', otherUser);
+  const T3 = entryOf('t3', 'topic', otherUser);
+
+  /** A meeting under way, chaired by Alice, with `entries` queued. */
+  const meetingOf = (entries: QueueEntry[], current: Partial<CurrentContext> = {}): MeetingState =>
+    makeMeeting({
+      users: { 'github:alice': chairUser, 'github:bob': otherUser },
+      chairIds: ['github:alice'],
+      current: { ...RUNNING_CURRENT, ...current },
+      queue: queueOf(
+        Object.fromEntries(entries.map((entry) => [entry.id, entry])),
+        entries.map((entry) => entry.id),
+      ),
+    });
+
+  const actions = (menu: HTMLElement) =>
+    within(menu)
+      .getAllByRole('menuitem')
+      .map((item) => item.textContent);
+
+  /** Choose `action` from the menu of the entry with `id`. */
+  const choose = (id: string, action: string) =>
+    fireEvent.click(within(openEntryMenu(`Topic ${id}`)).getByRole('menuitem', { name: action }));
+
+  /** Open the Move dialog for the entry with `id`. */
+  function openMove(id: string) {
+    choose(id, 'Move to…');
+    const dialog = screen.getByRole('dialog', { name: `Move Topic ${id}` });
+    return {
+      dialog,
+      position: within(dialog).getByLabelText('Position'),
+      move: within(dialog).getByRole('button', { name: 'Move' }),
+    };
+  }
+
+  describe('the menu', () => {
+    it('offers chairs Move to… and both ends of the group, on anyone’s entry', () => {
+      renderQueue(meetingOf([R1, T1, T2, T3]), chairUser);
+      const menu = openEntryMenu('Topic t2');
+      expect(actions(menu)).toEqual([
+        'Edit',
+        'Move to…',
+        'To the top of New Topics',
+        'To the bottom of New Topics',
+        'Delete',
+      ]);
+      expect(within(menu).getByRole('menuitem', { name: 'To the top of New Topics' })).toBeEnabled();
+      expect(within(menu).getByRole('menuitem', { name: 'To the bottom of New Topics' })).toBeEnabled();
+    });
+
+    it('disables the end that the entry is already at, saying so', () => {
+      renderQueue(meetingOf([R1, T1, T2]), chairUser);
+      const top = within(openEntryMenu('Topic t1')).getByRole('menuitem', { name: 'To the top of New Topics' });
+      expect(top).toBeDisabled();
+      expect(top).toHaveAttribute('title', 'The entry is already at the top of New Topics');
+    });
+
+    it('lets a participant defer their own entry, but not pass anyone else', () => {
+      const own = entryOf('own', 'topic', otherUser);
+      renderQueue(meetingOf([entryOf('a1', 'topic', chairUser), own, entryOf('a2', 'topic', chairUser)]), otherUser);
+      const menu = openEntryMenu('Topic own');
+      expect(actions(menu)).toEqual([
+        'Edit',
+        'Move to…',
+        'To the top of New Topics',
+        'To the bottom of New Topics',
+        'Delete',
+      ]);
+      const top = within(menu).getByRole('menuitem', { name: 'To the top of New Topics' });
+      expect(top).toBeDisabled();
+      expect(top).toHaveAttribute('title', 'You can only move your entry above your own entries');
+      expect(within(menu).getByRole('menuitem', { name: 'To the bottom of New Topics' })).toBeEnabled();
+    });
+
+    it('leaves the moves out when the entry has nowhere to go', () => {
+      renderQueue(meetingOf([T1]), chairUser);
+      expect(actions(openEntryMenu('Topic t1'))).toEqual(['Edit', 'Delete']);
+    });
+
+    it('leaves the moves out of a participant’s entry that is last, below someone else’s', () => {
+      renderQueue(meetingOf([entryOf('a1', 'topic', chairUser), T1]), otherUser);
+      expect(actions(openEntryMenu('Topic t1'))).toEqual(['Edit', 'Delete']);
+    });
+
+    it('lets a chair move an entry still being composed, as well as delete it', () => {
+      renderQueue(meetingOf([T1, entryOf('p', 'topic', otherUser, { pending: true })]), chairUser);
+      expect(actions(openEntryMenu('Topic p'))).toEqual([
+        'Move to…',
+        'To the top of New Topics',
+        'To the bottom of New Topics',
+        'Delete',
+      ]);
+    });
+
+    it.each([
+      ['To the top of New Topics', 'r1'],
+      ['To the bottom of New Topics', 't3'],
+    ])('%s moves the entry within its group, keeping its type', (action, afterId) => {
+      const emit = vi.fn();
+      renderQueue(meetingOf([R1, T1, T2, T3]), chairUser, answeringSocket(emit));
+      choose('t2', action);
+      expect(emit).toHaveBeenCalledExactlyOnceWith('queue:reorder', { id: 't2', afterId, type: 'topic' });
+    });
+
+    it('moves an entry to the start of the queue when its group is first', () => {
+      const emit = vi.fn();
+      renderQueue(meetingOf([T1, T2]), chairUser, answeringSocket(emit));
+      choose('t2', 'To the top of New Topics');
+      expect(emit).toHaveBeenCalledExactlyOnceWith('queue:reorder', { id: 't2', afterId: null, type: 'topic' });
+    });
+  });
+
+  describe('the Move dialog', () => {
+    it('lists every place under its group, starting where the entry is', () => {
+      renderQueue(meetingOf([R1, R2, T1, T2]), chairUser);
+      const { position } = openMove('t2');
+      const groups = within(position).getAllByRole('group');
+      expect(groups.map((group) => group.getAttribute('label'))).toEqual(['Replies', 'New Topics']);
+      expect(
+        groups.map((group) =>
+          within(group)
+            .getAllByRole('option')
+            .map((option) => option.textContent),
+        ),
+      ).toEqual([
+        ['At the top of Replies', 'After 1. Topic r1', 'After 2. Topic r2'],
+        ['At the top of New Topics', 'After 3. Topic t1'],
+      ]);
+      expect(position).toHaveDisplayValue('After 3. Topic t1');
+    });
+
+    it('says when the place would change the entry’s type, then moves it there as that type', () => {
+      const emit = vi.fn();
+      renderQueue(meetingOf([R1, R2, T1, T2]), chairUser, answeringSocket(emit));
+      const { dialog, position, move } = openMove('t2');
+      expect(within(dialog).queryByText(/^Becomes/)).not.toBeInTheDocument();
+
+      fireEvent.change(position, { target: { value: 'r2' } });
+      expect(within(dialog).getByText('Becomes a Reply in this position')).toBeInTheDocument();
+      expect(position).toHaveAccessibleDescription('Becomes a Reply in this position');
+
+      fireEvent.click(move);
+      expect(emit).toHaveBeenCalledExactlyOnceWith('queue:reorder', { id: 't2', afterId: 'r2', type: 'reply' });
+    });
+
+    it('tells the 2 sides of a group header apart', () => {
+      const emit = vi.fn();
+      renderQueue(meetingOf([R1, T1, T2]), chairUser, answeringSocket(emit));
+      const { position, move } = openMove('t2');
+      const top = within(position).getByRole('option', { name: 'At the top of New Topics' });
+      fireEvent.change(position, { target: { value: (top as HTMLOptionElement).value } });
+      fireEvent.click(move);
+      // The same place in the order as after the Reply, but still a New Topic.
+      expect(emit).toHaveBeenCalledExactlyOnceWith('queue:reorder', { id: 't2', afterId: 'r1', type: 'topic' });
+    });
+
+    it('sends nothing when the entry is left where it is', () => {
+      const emit = vi.fn();
+      renderQueue(meetingOf([T1, T2]), chairUser, answeringSocket(emit));
+      fireEvent.click(openMove('t2').move);
+      expect(emit).not.toHaveBeenCalled();
+    });
+
+    it('chooses the nearest place before the one chosen when that goes', () => {
+      const { rerender } = renderQueue(meetingOf([R1, R2, T1, T2]), chairUser);
+      const { position } = openMove('t2');
+      fireEvent.change(position, { target: { value: 'r2' } });
+      rerender(queueTree(meetingOf([R1, T1, T2]), chairUser));
+      expect(position).toHaveDisplayValue('After 1. Topic r1');
+    });
+
+    it('chooses the first place when none before the one chosen remains', () => {
+      const { rerender } = renderQueue(meetingOf([R1, T1, T2]), chairUser);
+      const { position } = openMove('t2');
+      fireEvent.change(position, { target: { value: 'r1' } });
+      rerender(queueTree(meetingOf([T1, T2]), chairUser));
+      expect(position).toHaveDisplayValue('At the top of New Topics');
+    });
+
+    it.each([
+      ['leaves the queue', () => meetingOf([R1, T1])],
+      ['has nowhere left to go', () => meetingOf([T2])],
+    ])('closes when its entry %s', (_when, after) => {
+      vi.useFakeTimers();
+      const { rerender } = renderQueue(meetingOf([R1, T1, T2]), chairUser);
+      openMove('t2');
+      rerender(queueTree(after(), chairUser));
+      act(() => void vi.advanceTimersByTime(300));
+      expect(screen.queryByLabelText('Position')).not.toBeInTheDocument();
+    });
+
+    it('never opens for an entry with nowhere to go, even once the queue gives it somewhere', () => {
+      // Out of priority order, as a meeting saved before the server kept the
+      // order might be.
+      const theirs = entryOf('a1', 'topic', chairUser);
+      const own = entryOf('b1', 'topic', otherUser);
+      const reply = entryOf('a2', 'reply', chairUser);
+      const { rerender } = renderQueue(meetingOf([theirs, own, reply]), otherUser);
+      choose('b1', 'Move to…');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      rerender(queueTree(meetingOf([reply, own, theirs]), otherUser));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('holds Move for a beat after the queue advances, saying why', () => {
+      vi.useFakeTimers();
+      const emit = vi.fn();
+      const socket = answeringSocket(emit);
+      const { rerender } = renderQueue(meetingOf([R1, T1, T2, T3]), chairUser, socket);
+      const { position, move } = openMove('t3');
+      fireEvent.change(position, { target: { value: 't1' } });
+      expect(move).toHaveAttribute('aria-disabled', 'false');
+
+      rerender(queueTree(meetingOf([T1, T2, T3], { speaker: speakerOf(R1) }), chairUser, socket));
+      expect(move).toHaveAttribute('aria-disabled', 'true');
+      expect(move).toHaveAttribute('title', 'The queue just advanced');
+      fireEvent.click(move);
+      expect(emit).not.toHaveBeenCalled();
+      // The place can still be changed while the button is held.
+      expect(position).toBeEnabled();
+
+      act(() => void vi.advanceTimersByTime(2000));
+      expect(move).toHaveAttribute('aria-disabled', 'false');
+      expect(move).not.toHaveAttribute('title');
+      fireEvent.click(move);
+      expect(emit).toHaveBeenCalledExactlyOnceWith('queue:reorder', { id: 't3', afterId: 't1', type: 'topic' });
+    });
+  });
+
+  describe('the drag handles', () => {
+    const handles = () => screen.queryAllByLabelText(/^Drag to reorder: /);
+
+    it('are kept in a wide window', () => {
+      renderQueue(meetingOf([T1, T2]), chairUser);
+      expect(handles()).toHaveLength(2);
+    });
+
+    it.each([
+      ['on a phone', () => matchPhone(true)],
+      ['on a touch-only device', () => matchMediaQuery(TOUCH_ONLY_MEDIA_QUERY, true)],
+    ])('are left out %s, where the menu still moves entries', (_where, match) => {
+      restores.push(match());
+      const emit = vi.fn();
+      renderQueue(meetingOf([T1, T2]), chairUser, answeringSocket(emit));
+      expect(handles()).toHaveLength(0);
+      const { position, move } = openMove('t1');
+      fireEvent.change(position, { target: { value: 't2' } });
+      fireEvent.click(move);
+      expect(emit).toHaveBeenCalledExactlyOnceWith('queue:reorder', { id: 't1', afterId: 't2', type: 'topic' });
     });
   });
 });

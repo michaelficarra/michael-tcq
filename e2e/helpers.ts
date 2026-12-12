@@ -457,11 +457,16 @@ export async function chooseFromQueueMenu(
 
 /**
  * Choose `action` from the ⋯ menu of the queue entry `item` (a row of the
- * "Queued speakers" list): "Edit", "Delete", or, for a chair, the name of
- * the type to change the entry to.
+ * "Queued speakers" list): "Edit", one that moves it, such as "Move to…",
+ * "Delete", or, for a chair, the name of the type to change the entry to.
  */
 export async function entryAction(item: Locator, action: string) {
-  await item.getByRole('button', { name: /^Actions for: / }).click();
+  const button = item.getByRole('button', { name: /^Actions for: / });
+  // Scrolling the queue closes an open menu, so an entry out of view is
+  // scrolled to before its menu is opened, not as part of the click.
+  await button.scrollIntoViewIfNeeded();
+  await drawn(item.page());
+  await button.click();
   const menu = item.getByRole('menu');
   await menu
     .getByRole('menuitem', { name: action, exact: true })

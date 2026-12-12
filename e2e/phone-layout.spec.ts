@@ -5,7 +5,8 @@
  * stands in for the now card once it scrolls away (7B); and agenda rows that
  * fit the width (7C); and a tab bar that slides away while a tab scrolls
  * down (8B). See the PRD's Navigation, Entering the Queue, Chair Dock, and
- * Agenda sections.
+ * Agenda sections. Also what a tablet, whose layout is the wide one, has in
+ * common with a phone: no drag handles.
  */
 
 import { test, expect, type Locator, type Page } from './fixtures.js';
@@ -17,6 +18,7 @@ import {
   chairDock,
   chooseMenuAction,
   createMeeting,
+  entryAction,
   goToAgendaTab,
   goToLogTab,
   goToQueueTab,
@@ -427,6 +429,23 @@ test.describe('Phone layout', () => {
     });
   });
 
+  test('queue entries have no drag handles, and move from their menus', async ({ page }) => {
+    await createStartedMeeting(page);
+    await fillQueue(page, 3);
+    await expect(page.getByLabel(/^Drag to reorder/)).toHaveCount(0);
+
+    const rows = queueSection(page, 'Speaker Queue').getByRole('listitem');
+    const third = rows.filter({ hasText: 'Point number 3' });
+    await entryAction(third, 'To the top of New Topics');
+    await expect(rows).toContainText(['Point number 3', 'Point number 1', 'Point number 2']);
+
+    await entryAction(third, 'Move to…');
+    const dialog = page.getByRole('dialog', { name: 'Move Point number 3' });
+    await dialog.getByLabel('Position').selectOption({ label: 'After 2. Point number 1' });
+    await dialog.getByRole('button', { name: 'Move' }).click();
+    await expect(rows).toContainText(['Point number 1', 'Point number 3', 'Point number 2']);
+  });
+
   test.describe('8B: a tab bar that steps aside', () => {
     /**
      * Scroll the Queue tab by `dy` pixels with the wheel, from the middle of
@@ -519,5 +538,35 @@ test.describe('Phone layout at 360px', () => {
     await page.setViewportSize({ width: 480, height: 780 });
     await expect(entryButtons(page).getByRole('button', { name: 'Reply' })).toHaveText('Reply');
     await expectOneRow(entryButtons(page));
+  });
+});
+
+// Wide enough for the computer's layout, but touch is its only pointer.
+test.describe('Tablet', () => {
+  test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true });
+
+  test('neither the agenda nor the queue has drag handles, and both move entries from their menus', async ({
+    page,
+  }) => {
+    await createStartedMeeting(page);
+    await goToQueueTab(page);
+    await addQueueEntry(page, 'New Topic', 'T1');
+    await addQueueEntry(page, 'New Topic', 'T2');
+    // Its width isn't why there are none, as it isn't laid out for a phone.
+    await expect(tabBar(page)).toHaveCount(0);
+    await expect(page.getByLabel(/^Drag to reorder/)).toHaveCount(0);
+    const rows = queueSection(page, 'Speaker Queue').getByRole('listitem');
+    await entryAction(rows.filter({ hasText: 'T2' }), 'To the top of New Topics');
+    await expect(rows).toContainText(['T2', 'T1']);
+
+    await goToAgendaTab(page);
+    await addSession(page, 'Morning', 60);
+    await addAgendaItem(page, 'Alpha');
+    await expect(page.getByLabel(/^Drag to reorder/)).toHaveCount(0);
+    await chooseMenuAction(page, 'Actions for Alpha', 'Move to…');
+    const dialog = page.getByRole('dialog', { name: 'Move Alpha' });
+    await dialog.getByLabel('Position').selectOption({ label: 'At the start' });
+    await dialog.getByRole('button', { name: 'Move' }).click();
+    await expect(agendaRows(page).first()).toContainText('Alpha');
   });
 });

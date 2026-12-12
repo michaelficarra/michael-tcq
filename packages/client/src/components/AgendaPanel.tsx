@@ -16,7 +16,7 @@
  *   begin instead of "No agenda items yet.";
  * - a ⋯ menu on each row to edit, move, or delete it, or to add an item or
  *   session just below it, whose form opens in place;
- * - drag-and-drop reordering.
+ * - drag-and-drop reordering, where dragging works (see `useDragHandles`).
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -28,13 +28,15 @@ import { isAgendaItem, isSession, userKey, MAX_AGENDA_ENTRIES } from '@tcq/share
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useTabHidden } from '../contexts/TabDraftsContext.js';
+import { useDragHandles } from '../hooks/useDragHandles.js';
 import { useDragSensors } from '../hooks/useDragSensors.js';
-import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { serializeAgenda } from '../lib/agendaExport.js';
+import { AT_START, agendaGroups, agendaMoves } from '../lib/agendaMoves.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { listAnnouncements } from '../lib/listAnnouncements.js';
 import { computeContainment, computePastSessions } from '../lib/containment.js';
 import { downloadFile } from '../lib/download.js';
+import type { GroupEnd } from '../lib/moves.js';
 import { survivingPredecessor } from '../lib/survivingPredecessor.js';
 import { AgendaForm } from './AgendaForm.js';
 import { AgendaAddBar } from './AgendaAddBar.js';
@@ -80,9 +82,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   const dispatch = useMeetingDispatch();
   const isChair = useIsChair();
   const socket = useSocket();
-  // A phone has no room for drag handles, and a drag there would fight the
-  // page's scrolling, so rows are moved with Move to… instead.
-  const reorderable = !usePhoneLayout();
+  const reorderable = useDragHandles();
   const [insertion, setInsertion] = useState<Insertion | null>(null);
   // The entry the Move dialog is open for.
   const [movingId, setMovingId] = useState<string | null>(null);
@@ -122,6 +122,37 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
 
   // Each item's display number. Memoised for the same reason as `containment`.
   const itemNumbers = useMemo(() => agendaItemNumbers(agenda ?? []), [agenda]);
+
+  // The group that each item's menu can send it to an end of.
+  const groups = useMemo(() => agendaGroups(agenda ?? [], containment.runItems), [agenda, containment]);
+
+  /** How the entry with `id` can be moved, for the Move dialog, or null once it has gone. */
+  const movesOf = useCallback((id: string) => agendaMoves(agenda ?? [], itemNumbers, id), [agenda, itemNumbers]);
+
+  /** Move the entry with `id` to just after the entry with `afterId`, or first when it is null. */
+  const moveEntry = useCallback(
+    (id: string, afterId: string | null) => {
+      const items = agenda ?? [];
+      const oldIndex = items.findIndex((e) => e.id === id);
+      const afterIndex = afterId === null ? -1 : items.findIndex((e) => e.id === afterId);
+      if (oldIndex === -1 || (afterId !== null && afterIndex === -1)) return;
+      // Taking the entry out first shifts every later entry up by one.
+      const newIndex = afterIndex < oldIndex ? afterIndex + 1 : afterIndex;
+      if (newIndex === oldIndex) return;
+      dispatch({ type: 'optimisticAgendaReorder', oldIndex, newIndex });
+      socket?.emit('agenda:reorder', { id, afterId });
+    },
+    [agenda, dispatch, socket],
+  );
+
+  /** Move the item with `id` to an end of its group, from its menu. */
+  const moveToEnd = useCallback(
+    (id: string, end: GroupEnd) => {
+      const group = groups.get(id);
+      if (group) moveEntry(id, end === 'top' ? group.afterId : group.lastId);
+    },
+    [groups, moveEntry],
+  );
 
   // What the rows are sorted by. A new array would draw every row again, as
   // each reads it through `useSortable`.
@@ -232,19 +263,6 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
     socket?.emit('agenda:reorder', { id: active.id as string, afterId });
   }
 
-  /** Move the entry with `id` to just after the entry with `afterId`, or first when it is null. */
-  function moveEntry(id: string, afterId: string | null) {
-    const items = meeting!.agenda;
-    const oldIndex = items.findIndex((e) => e.id === id);
-    const afterIndex = afterId === null ? -1 : items.findIndex((e) => e.id === afterId);
-    if (oldIndex === -1 || (afterId !== null && afterIndex === -1)) return;
-    // Taking the entry out first shifts every later entry up by one.
-    const newIndex = afterIndex < oldIndex ? afterIndex + 1 : afterIndex;
-    if (newIndex === oldIndex) return;
-    dispatch({ type: 'optimisticAgendaReorder', oldIndex, newIndex });
-    socket?.emit('agenda:reorder', { id, afterId });
-  }
-
   // The list's children, flat and keyed, so that the inline form keeps its
   // state as the rows around it change: each entry, preceded by the
   // overflow divider where a session's overflow begins, with the form
@@ -334,10 +352,12 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
           linksToLog={index !== currentIndex && loggedItemIds.has(entry.id)}
           currentItemStartedAt={index === currentIndex ? meeting.current.agendaItemStartTime : undefined}
           agendaFull={agendaFull}
+          group={groups.get(entry.id)}
           meetingId={meeting.id}
           users={meeting.users}
           onInsert={openInsertion}
           onMove={openMove}
+          onMoveToEnd={moveToEnd}
           onDelete={handleDelete}
         />,
       );
@@ -413,10 +433,9 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
       {isChair && (
         <MoveEntryDialog
           entryId={movingId}
-          agenda={meeting.agenda}
-          itemNumbers={itemNumbers}
-          onMove={(afterId) => {
-            if (movingId !== null) moveEntry(movingId, afterId);
+          movesOf={movesOf}
+          onMove={(placeId) => {
+            if (movingId !== null) moveEntry(movingId, placeId === AT_START ? null : placeId);
           }}
           onClose={closeMove}
         />

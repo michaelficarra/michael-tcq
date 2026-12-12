@@ -89,6 +89,38 @@ export function FlagIcon({ className = 'w-5 h-5' }: IconProps) {
   );
 }
 
+/**
+ * An arrow up to a bar, for moving an entry to the top of its group. It and
+ * `ArrowDownToBarIcon` were drawn for TCQ to look like the characters ⤒ and
+ * ⤓, which not every device has a font for. Make them as high as the font size
+ * of the text beside them, and they match its weight.
+ */
+export function ArrowUpToBarIcon({ className = 'h-5 w-3' }: IconProps) {
+  return <BarArrowIcon path="M4.95 2.75h10.1M10 17.25V4.35M4.95 9.4 10 4.35l5.05 5.05" className={className} />;
+}
+
+/** An arrow down to a bar, for moving an entry to the bottom of its group (see `ArrowUpToBarIcon`). */
+export function ArrowDownToBarIcon({ className = 'h-5 w-3' }: IconProps) {
+  return <BarArrowIcon path="M4.95 17.25h10.1M10 2.75v12.9M4.95 10.6 10 15.65l5.05-5.05" className={className} />;
+}
+
+function BarArrowIcon({ path, className }: { path: string; className: string }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="4 0 12 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d={path} />
+    </svg>
+  );
+}
+
 /** A closed padlock, beside the reason the queue can't be joined (`SpeakerControls`). */
 export function LockClosedIcon({ className = 'w-5 h-5' }: IconProps) {
   return (

@@ -10,6 +10,7 @@ import {
   chooseMenuAction,
   createMeeting,
   dragAndDrop,
+  entryAction,
   goToAgendaTab,
   goToQueueTab,
   startMeeting,
@@ -202,6 +203,32 @@ for (const theme of ['light', 'dark'] as const) {
 
       await expectReadable(dialog.getByRole('definition').first());
       await expectReadable(dialog.getByRole('term').first().locator('kbd'));
+    });
+
+    test('the Move dialog’s warning of a change of type', async ({ page }) => {
+      await createStartedMeeting(page);
+      // A current topic, so that Replies can be queued, and a group of each type.
+      await addQueueEntry(page, 'New Topic', 'The topic');
+      await page.getByRole('button', { name: 'Next Speaker' }).click();
+      await addQueueEntry(page, 'Point of Order', 'Order');
+      await addQueueEntry(page, 'Clarifying Question', 'Question');
+      await addQueueEntry(page, 'Reply', 'Reply');
+      await addQueueEntry(page, 'New Topic', 'Topic');
+
+      const entries = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+      const dialog = page.getByRole('dialog', { name: /^Move / });
+      for (const [entry, place, becomes] of [
+        ['Topic', 'At the top of Points of Order', 'Point of Order'],
+        ['Topic', 'At the top of Clarifying Questions', 'Clarifying Question'],
+        ['Topic', 'At the top of Replies', 'Reply'],
+        ['Question', 'At the top of New Topics', 'New Topic'],
+      ]) {
+        await entryAction(entries.filter({ hasText: `: ${entry}` }), 'Move to…');
+        await dialog.getByLabel('Position').selectOption({ label: place });
+        await expectReadable(dialog.getByText(`Becomes a ${becomes} in this position`));
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
+        await expect(dialog).not.toBeVisible();
+      }
     });
 
     test('the home page', async ({ page, context }) => {

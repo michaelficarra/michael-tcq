@@ -1,13 +1,15 @@
 /**
- * A row of the agenda for one of its items, which chairs can drag to
- * reorder, and edit in place.
+ * A row of the agenda for one of its items, which chairs can move, by
+ * dragging it or from its ⋯ menu, and edit in place.
  */
 
 import { memo, useMemo, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { AgendaItem, User, UserKey } from '@tcq/shared';
+import { agendaGroupEnds, type AgendaGroup } from '../lib/agendaMoves.js';
 import { itemSectionId } from '../lib/logSections.js';
+import type { GroupEnd } from '../lib/moves.js';
 import { liftedRow, slidesAside } from '../lib/rowStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { displayLocale } from '../lib/timeFormat.js';
@@ -54,8 +56,8 @@ interface SortableAgendaItemProps {
    */
   isIndented: boolean;
   /**
-   * Whether a chair can drag the row to reorder it: not on a phone, where
-   * Move to… in its ⋯ menu does instead.
+   * Whether a chair has a handle to drag the row by (see `useDragHandles`).
+   * Its ⋯ menu moves it either way.
    */
   reorderable: boolean;
   /**
@@ -74,6 +76,8 @@ interface SortableAgendaItemProps {
   currentItemStartedAt: string | undefined;
   /** Whether the agenda is full, which disables adding below. */
   agendaFull: boolean;
+  /** The group that the ⋯ menu can send the item to an end of. The same object until the agenda changes. */
+  group: AgendaGroup | undefined;
   /**
    * The meeting's ID and users, to name the presenters and suggest others.
    * Passed in rather than read from the meeting, which would draw every row
@@ -83,6 +87,7 @@ interface SortableAgendaItemProps {
   users: Readonly<Record<UserKey, User>>;
   onInsert: InsertHandler;
   onMove: (id: string) => void;
+  onMoveToEnd: (id: string, end: GroupEnd) => void;
   onDelete: (id: string) => void;
 }
 
@@ -100,10 +105,12 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
   linksToLog,
   currentItemStartedAt,
   agendaFull,
+  group,
   meetingId,
   users,
   onInsert,
   onMove,
+  onMoveToEnd,
   onDelete,
 }: SortableAgendaItemProps) {
   const [editing, setEditing] = useState(false);
@@ -287,6 +294,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
           onEdit={startEditing}
           onInsert={onInsert}
           onMove={onMove}
+          toEnd={group && { ends: agendaGroupEnds(group, item.id), onMove: (end) => onMoveToEnd(item.id, end) }}
           onDelete={isCurrent ? undefined : () => onDelete(item.id)}
         />
       )}

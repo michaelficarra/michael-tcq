@@ -3,7 +3,7 @@ import { renderHook, act } from '@testing-library/react';
 import { createRoot } from 'react-dom/client';
 import type { ReactNode } from 'react';
 import type { CurrentSpeaker, MeetingState, QueueEntry, User, UserKey } from '@tcq/shared';
-import { useAdvanceAction, useAgendaStepHold } from './useAdvanceAction.js';
+import { useAdvanceAction, useAgendaStepHold, useQueueMoveHold } from './useAdvanceAction.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
 import { renderBeforeEffects } from '../test/renderBeforeEffects.js';
@@ -499,6 +499,47 @@ describe('useAdvanceAction', () => {
       makeMeeting({ speakerId: 'entry-current', queueIds: [] }),
     );
     expect(result.current.disabled).toBe(false);
+  });
+
+  it.each([
+    ['another chair', 'github:bob'],
+    ['this chair', 'github:alice'],
+  ] as const)('holds a move in the queue when %s calls the next speaker', (_who, lastAdvancementBy) => {
+    const { result } = renderAcross(
+      () => ({ disabled: useQueueMoveHold() }),
+      makeMeeting({ speakerId: 'entry-1', queueIds: ['entry-2', 'entry-3'] }),
+      makeMeeting({ speakerId: 'entry-2', queueIds: ['entry-3'], lastAdvancementBy }),
+    );
+    expectCooldown(result);
+  });
+
+  it('holds a move in the queue when an advance is undone', () => {
+    const { result } = renderAcross(
+      () => ({ disabled: useQueueMoveHold() }),
+      makeMeeting({ speakerId: 'entry-2', queueIds: ['entry-3'] }),
+      makeMeeting({ speakerId: 'entry-1', queueIds: ['entry-2', 'entry-3'] }),
+    );
+    expectCooldown(result);
+  });
+
+  it('does not hold a move in the queue as entries join, leave, or move', () => {
+    const before = makeMeeting({ speakerId: 'entry-current', queueIds: ['entry-a', 'entry-b'] });
+    for (const queueIds of [['entry-new', 'entry-a', 'entry-b'], ['entry-b'], ['entry-b', 'entry-a']]) {
+      const after = makeMeeting({ speakerId: 'entry-current', queueIds });
+      const { result } = renderAcross(() => ({ disabled: useQueueMoveHold() }), before, after);
+      expect(result.current.disabled).toBe(false);
+    }
+  });
+
+  it('does not hold a move in the queue as the meeting loads', () => {
+    const stateRef: { current: WrapperState } = { current: { meeting: null, user: alice } };
+    const { result, rerender } = renderHook(() => useQueueMoveHold(), {
+      wrapper: makeMutableWrapper(stateRef, makeSocket()),
+    });
+    stateRef.current = { meeting: makeMeeting({ speakerId: 'entry-1', queueIds: ['entry-2'] }), user: alice };
+    rerender();
+    act(() => vi.advanceTimersByTime(0));
+    expect(result.current).toBe(false);
   });
 
   it('enters cooldown when speaker changes with no attribution', () => {

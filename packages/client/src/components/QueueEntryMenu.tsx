@@ -1,6 +1,6 @@
 /**
- * A queue entry's actions, behind a ⋯ button at the end of its row: Edit,
- * the types a chair may change it to (its own type among them, checked but
+ * A queue entry's actions, behind a ⋯ button at the end of its row: Edit, the
+ * ways to move it, the types a chair may change it to (its own type among them, checked but
  * disabled, so the list reads the same for every entry), and Delete. One
  * menu instead of a row of text buttons keeps a long queue quiet, and lists
  * the type change as an explicit choice of named types rather than a click
@@ -10,6 +10,7 @@
  */
 
 import { QUEUE_ENTRY_LABELS, type QueueEntryType } from '@tcq/shared';
+import { DropdownMenuItems, type DropdownMenuEntry } from './DropdownMenu.js';
 import { EntryTypeIcon } from './entryTypes.js';
 import { EllipsisHorizontalIcon } from './icons.js';
 import { MenuItem, MenuPanel, MenuSeparator } from './Menu.js';
@@ -25,6 +26,12 @@ interface QueueEntryMenuProps {
   /** Show Delete. */
   canDelete: boolean;
   /**
+   * Gives the items that move the entry (see `moveMenuEntries`), or omitted
+   * when it has nowhere to go. Called only while the menu is open, as working
+   * out where an entry may go walks the queue.
+   */
+  moveEntries?: () => DropdownMenuEntry[];
+  /**
    * The types the viewer may give the entry, highest priority first. Offered
    * only when there is a choice, that is, more than one.
    */
@@ -39,6 +46,7 @@ export function QueueEntryMenu({
   type,
   canEdit,
   canDelete,
+  moveEntries,
   types,
   onEdit,
   onDelete,
@@ -72,9 +80,10 @@ export function QueueEntryMenu({
               Edit
             </MenuItem>
           )}
+          {moveEntries && <DropdownMenuItems items={moveEntries()} close={close} />}
           {canChangeType && (
             <div role="group" aria-label="Change type">
-              {canEdit && <MenuSeparator />}
+              {(canEdit || moveEntries) && <MenuSeparator />}
               <p
                 aria-hidden="true"
                 className="px-3 pt-1 pb-0.5 text-xs font-medium uppercase tracking-wide text-stone-500 dark:text-stone-400"
@@ -106,7 +115,7 @@ export function QueueEntryMenu({
           )}
           {canDelete && (
             <>
-              {(canEdit || canChangeType) && <MenuSeparator />}
+              {(canEdit || moveEntries || canChangeType) && <MenuSeparator />}
               <MenuItem
                 tone="danger"
                 onClick={() => {

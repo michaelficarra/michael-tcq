@@ -1,6 +1,7 @@
 /**
  * The speaker queue's entries, grouped by type under headers, which chairs,
- * and participants their own entries, can drag to reorder, and edit in place.
+ * and participants their own entries, can reorder, by dragging them or from
+ * their ⋯ menus, and edit in place.
  */
 
 import {
@@ -49,14 +50,18 @@ import {
 } from '@tcq/shared';
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
+import { useQueueMoveHold } from '../hooks/useAdvanceAction.js';
 import { useDragSensors } from '../hooks/useDragSensors.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { DragHandle } from './DragHandle.js';
 import { EditActions } from './EditActions.js';
 import { CHIP_CLASSES, ENTRY_TYPE_STYLES, EntryTypeIcon, QueueGroupLabel } from './entryTypes.js';
+import { MoveEntryDialog } from './MoveEntryDialog.js';
+import { moveMenuEntries } from './moveMenuEntries.js';
 import { QueueEntryMenu } from './QueueEntryMenu.js';
 import { QueueEntryRow } from './QueueEntryRow.js';
 import { inputValidation, textField } from '../lib/inputStyles.js';
+import type { GroupEnd, GroupEnds } from '../lib/moves.js';
 import { queueAnnouncements } from '../lib/queueAnnouncements.js';
 import {
   activeQueueDrag,
@@ -70,11 +75,13 @@ import {
   queueSlotKeyboardCoordinates,
   runHeaderId,
   slotTargetY,
+  type DropSlot,
   type QueueDrag,
   type QueueItem,
   type QueueLayoutProjection,
   type QueueRun,
 } from '../lib/queueLayout.js';
+import { queueEndSlot, queueGroupEnds, queueMoves } from '../lib/queueMoves.js';
 import { prefersReducedMotion } from '../lib/reducedMotion.js';
 import { slidesAside } from '../lib/rowStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
@@ -123,10 +130,12 @@ interface QueueRowRelease {
 interface SpeakerQueueListProps {
   /** The queue's entries, in order, the same array for as long as the queue is unchanged. */
   entries: QueueEntry[];
+  /** Whether entries have handles to drag them by (see `useDragHandles`). Their ⋯ menus move them either way. */
+  reorderable: boolean;
 }
 
 /** The queue's entries as a sortable list, in the Queue tab's Speaker Queue section. */
-export function SpeakerQueueList({ entries: queuedSpeakers }: SpeakerQueueListProps) {
+export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: SpeakerQueueListProps) {
   const { meeting, user } = useMeetingState();
   const dispatch = useMeetingDispatch();
   const isChair = useIsChair();
@@ -134,13 +143,21 @@ export function SpeakerQueueList({ entries: queuedSpeakers }: SpeakerQueueListPr
   // Set while no agenda item is current, when only a Point of Order may be queued.
   const notRunningReason = meeting && meetingNotRunningReason(meeting.current);
   const queue = meeting?.queue;
+  // The entry the Move dialog is open for.
+  const [movingId, setMovingId] = useState<string | null>(null);
+  const closeMove = useCallback(() => setMovingId(null), []);
+  const moveHeld = useQueueMoveHold();
 
-  // The queue's ids and types, its runs of one type (each drawn under a
-  // header), the list as drawn, whose items — headers included — are the
-  // drag's sortable items, and the sorting strategy that previews a drag
+  // The queue's ids, types, and owners, its runs of one type (each drawn
+  // under a header), the list as drawn, whose items — headers included — are
+  // the drag's sortable items, and the sorting strategy that previews a drag
   // across them (see lib/queueLayout.ts).
   const order = useMemo(
-    () => ({ ids: queuedSpeakers.map((e) => e.id), types: queuedSpeakers.map((e) => e.type) }),
+    () => ({
+      ids: queuedSpeakers.map((e) => e.id),
+      types: queuedSpeakers.map((e) => e.type),
+      owners: queuedSpeakers.map((e) => e.userId),
+    }),
     [queuedSpeakers],
   );
   const runs = useMemo(() => groupRuns(order.types), [order]);
@@ -148,7 +165,7 @@ export function SpeakerQueueList({ entries: queuedSpeakers }: SpeakerQueueListPr
   const itemIds = useMemo(() => items.map((item) => item.id), [items]);
   const sortingStrategy = useMemo(() => groupedSortingStrategy(order.types, items), [order, items]);
 
-  // Per-entry drag/edit eligibility, computed once for the list rather than
+  // Per-entry move/edit eligibility, computed once for the list rather than
   // per-entry. The original per-entry form walked the whole queue (O(N²)
   // total) and forced `SortableQueueEntry` to take the queue array as a
   // prop — which broke its `memo` on every queue mutation. Lifting these
@@ -163,11 +180,11 @@ export function SpeakerQueueList({ entries: queuedSpeakers }: SpeakerQueueListPr
       const isOwnEntry = ownerKey !== null && entry.userId === ownerKey;
       // Chairs may move any entry past anyone; non-chair owners may only
       // move up across their own contiguous block above (see
-      // `queueMoveError`, which the drag and the server both apply).
+      // `queueMoveError`, which the drag, the menu, and the server all apply).
       const canMoveUp = isChair ? i > 0 : isOwnEntry && i > 0 && queuedSpeakers[i - 1].userId === entry.userId;
       const canMoveDown = (isChair || isOwnEntry) && i < n - 1;
-      const canDrag = (isChair || isOwnEntry) && (canMoveUp || canMoveDown);
-      map.set(entry.id, { isOwnEntry, canMoveUp, canMoveDown, canDrag });
+      const canMove = canMoveUp || canMoveDown;
+      map.set(entry.id, { isOwnEntry, canMoveUp, canMoveDown, canMove });
     }
     return map;
   }, [queuedSpeakers, isChair, ownerKey]);
@@ -187,24 +204,84 @@ export function SpeakerQueueList({ entries: queuedSpeakers }: SpeakerQueueListPr
   );
 
   /**
+   * Why the viewer may not move the entry at index `from` to `to` as an entry
+   * of `type`, or null if they may: the rule the server checks, so that the
+   * drag and the menu offer only what the server will accept.
+   */
+  const moveError = useCallback(
+    (from: number, to: number, type: QueueEntryType) =>
+      queueMoveError(order, from, to, type, { isChair, key: ownerKey }),
+    [order, isChair, ownerKey],
+  );
+
+  /**
    * The drag of the entry at `activeIndex`: the list as drawn, and the drop
-   * slots the viewer may use, those whose move `queueMoveError` allows — the
-   * rule the server checks — so a participant can only drop where the
-   * server will accept it. Each row carries this in its dnd-kit data (see
-   * `queueDragData`), so the drag is worked out afresh if the queue changes
-   * during it.
+   * slots the viewer may use (see `moveError`). Each row carries this in its
+   * dnd-kit data (see `queueDragData`), so the drag is worked out afresh if
+   * the queue changes during it.
    */
   const dragOf = useCallback(
     (activeIndex: number): QueueDrag => {
-      const queue = { types: order.types, owners: queuedSpeakers.map((e) => e.userId) };
-      const mover = { isChair, key: ownerKey };
       const slots = dropSlots(items, order.types, activeIndex).filter(
-        (slot) => queueMoveError(queue, activeIndex, slot.index, slot.type, mover) === null,
+        (slot) => moveError(activeIndex, slot.index, slot.type) === null,
       );
       return { items, activeIndex, slots };
     },
-    [order, items, queuedSpeakers, isChair, ownerKey],
+    [order, items, moveError],
   );
+
+  /** Whether the entry at `index` can go to either end of its group, for its menu. */
+  const groupEndsOf = useCallback(
+    (index: number) => queueGroupEnds(runs, index, (to, type) => moveError(index, to, type)),
+    [runs, moveError],
+  );
+
+  /** How the entry with `id` can be moved, for the Move dialog, or null if it can't be, as once it has left the queue. */
+  const movesOf = useCallback(
+    (id: string) => {
+      const index = order.ids.indexOf(id);
+      return index === -1 ? null : queueMoves(queuedSpeakers, dragOf(index));
+    },
+    [order, queuedSpeakers, dragOf],
+  );
+
+  /**
+   * Move the entry at `from` to the index and type of `to`, however the
+   * viewer chose it. The move names the entry it lands after, rather than an
+   * index, so the server receives race-condition-safe reorder commands, and
+   * the type, which says which side of a group header it lands on.
+   */
+  const moveEntry = useCallback(
+    (from: number, to: Pick<DropSlot, 'index' | 'type'>) => {
+      const entry = queuedSpeakers[from];
+      if (to.index === from && to.type === entry.type) return;
+      const others = order.ids.filter((id) => id !== entry.id);
+      const afterId = to.index === 0 ? null : others[to.index - 1];
+      dispatch({ type: 'optimisticQueueReorder', oldIndex: from, newIndex: to.index, entryType: to.type });
+      socket?.emit('queue:reorder', { id: entry.id, afterId, type: to.type });
+    },
+    [order, queuedSpeakers, dispatch, socket],
+  );
+
+  /** Move the entry at `index` to an end of its group, from its menu. */
+  const moveToEnd = useCallback(
+    (index: number, end: GroupEnd) => moveEntry(index, queueEndSlot(runs, index, end)),
+    [runs, moveEntry],
+  );
+
+  /** Move the entry that the Move dialog is open for to the place chosen there. */
+  function moveToPlace(placeId: string) {
+    if (movingId === null) return;
+    const from = order.ids.indexOf(movingId);
+    const slot = dragOf(from).slots.find((s) => s.afterId === placeId);
+    if (slot) moveEntry(from, slot);
+  }
+
+  // The Move dialog closes once its entry leaves the queue, as when it is
+  // deleted or called, or has nowhere left that the viewer may move it.
+  // Forgetting the entry, rather than only hiding the dialog, keeps it from
+  // opening by itself if the queue later gives the entry somewhere to go.
+  if (movingId !== null && !(derivationsByEntryId.get(movingId)?.canMove && movesOf(movingId))) setMovingId(null);
 
   // Drag-and-drop sensors with keyboard support for accessibility.
   // The arrow keys step the dragged entry from one drop slot to the next.
@@ -302,48 +379,35 @@ export function SpeakerQueueList({ entries: queuedSpeakers }: SpeakerQueueListPr
   // The tab renders this only once the meeting has loaded (see MeetingTab).
   if (!meeting) return null;
 
-  /**
-   * Handle the end of a drag-and-drop reorder on the queue: move the entry
-   * into the slot it was dropped in. The move names the entry it lands
-   * after, rather than an index, so the server receives race-condition-safe
-   * reorder commands, and the slot's type, which says which side of a group
-   * header it was dropped on.
-   */
+  /** Handle the end of a drag: move the entry into the slot it was dropped in. */
   function handleDragEnd(event: DragEndEvent) {
     noteRelease(event);
     const { active, over } = event;
     const drag = activeQueueDrag(active);
     const slot = over ? drag?.slots.find((s) => s.afterId === over.id) : undefined;
-    if (!drag || !slot || !meeting) return;
-    const oldIndex = drag.activeIndex;
-    const entry = queuedSpeakers[oldIndex];
-    if (slot.index === oldIndex && slot.type === entry.type) return;
-
-    const others = order.ids.filter((id) => id !== entry.id);
-    const afterId = slot.index === 0 ? null : others[slot.index - 1];
-    dispatch({ type: 'optimisticQueueReorder', oldIndex, newIndex: slot.index, entryType: slot.type });
-    socket?.emit('queue:reorder', { id: entry.id, afterId, type: slot.type });
+    if (drag && slot) moveEntry(drag.activeIndex, slot);
   }
 
   return (
-    <DndContext
-      sensors={sensors}
-      // Picks the drop slot under the dragged row, and reports the
-      // item it follows as `over` (see lib/queueLayout.ts).
-      collisionDetection={queueSlotCollision}
-      // Order matters: built-ins run first to lock the X axis and keep
-      // the ghost inside the queue list (the parent <ol>), then our
-      // custom modifier clamps Y to the legal range computed at drag
-      // start.
-      modifiers={[restrictToVerticalAxis, restrictToParentElement, restrictDragBounds]}
-      accessibility={{ announcements }}
-      onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
-      onDragCancel={noteRelease}
-    >
-      <SortableContext items={itemIds} strategy={sortingStrategy}>
-        <QueueDragPreviewProvider items={items} types={order.types}>
-          {/* Each run of entries of one type sits under a header naming
+    <>
+      <DndContext
+        sensors={sensors}
+        // Picks the drop slot under the dragged row, and reports the
+        // item it follows as `over` (see lib/queueLayout.ts).
+        collisionDetection={queueSlotCollision}
+        // Order matters: built-ins run first to lock the X axis and keep
+        // the ghost inside the queue list (the parent <ol>), then our
+        // custom modifier clamps Y to the legal range computed at drag
+        // start.
+        modifiers={[restrictToVerticalAxis, restrictToParentElement, restrictDragBounds]}
+        accessibility={{ announcements }}
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
+        onDragCancel={noteRelease}
+      >
+        <SortableContext items={itemIds} strategy={sortingStrategy}>
+          <QueueDragPreviewProvider items={items} types={order.types}>
+            {/* Each run of entries of one type sits under a header naming
                     the type. A drag previews its result by moving rows and
                     headers to where the drop will put them, which
                     `projectQueueLayout` works out on the understanding that
@@ -351,41 +415,53 @@ export function SpeakerQueueList({ entries: queuedSpeakers }: SpeakerQueueListPr
                     list runs from its top to its first row's. So no row or
                     header <li> has an outer margin (each is a `flow-root`,
                     which keeps its contents' margins inside it). */}
-          <ol ref={listRef} aria-label="Queued speakers">
-            {/* One flat list of headers and rows (not one per run), so
+            <ol ref={listRef} aria-label="Queued speakers">
+              {/* One flat list of headers and rows (not one per run), so
                       a row that changes run keeps its element. */}
-            {runs.flatMap((run, runIndex) => [
-              // Keyed so that a header survives a drop that moves its run.
-              <QueueGroupHeader key={`${run.type}-${run.ordinal}`} run={run} runIndex={runIndex} />,
-              ...queuedSpeakers.slice(run.start, run.start + run.count).map((entry, offset) => {
-                const index = run.start + offset;
-                const d = derivationsByEntryId.get(entry.id);
-                if (!d) return null;
-                return (
-                  <SortableQueueEntry
-                    key={entry.id}
-                    entry={entry}
-                    index={index}
-                    isChair={isChair}
-                    isOwnEntry={d.isOwnEntry}
-                    canMoveUp={d.canMoveUp}
-                    canMoveDown={d.canMoveDown}
-                    canDrag={d.canDrag}
-                    retypeTypes={retypeTypes}
-                    dragOf={dragOf}
-                    takeRelease={takeRelease}
-                    viewerKey={ownerKey}
-                    atSupportLimit={atSupportLimit}
-                    users={meeting.users}
-                    onDelete={handleRemoveEntry}
-                  />
-                );
-              }),
-            ])}
-          </ol>
-        </QueueDragPreviewProvider>
-      </SortableContext>
-    </DndContext>
+              {runs.flatMap((run, runIndex) => [
+                // Keyed so that a header survives a drop that moves its run.
+                <QueueGroupHeader key={`${run.type}-${run.ordinal}`} run={run} runIndex={runIndex} />,
+                ...queuedSpeakers.slice(run.start, run.start + run.count).map((entry, offset) => {
+                  const index = run.start + offset;
+                  const d = derivationsByEntryId.get(entry.id);
+                  if (!d) return null;
+                  return (
+                    <SortableQueueEntry
+                      key={entry.id}
+                      entry={entry}
+                      index={index}
+                      isChair={isChair}
+                      isOwnEntry={d.isOwnEntry}
+                      canMoveUp={d.canMoveUp}
+                      canMoveDown={d.canMoveDown}
+                      canMove={d.canMove}
+                      reorderable={reorderable}
+                      retypeTypes={retypeTypes}
+                      dragOf={dragOf}
+                      takeRelease={takeRelease}
+                      groupEndsOf={groupEndsOf}
+                      onMove={setMovingId}
+                      onMoveToEnd={moveToEnd}
+                      viewerKey={ownerKey}
+                      atSupportLimit={atSupportLimit}
+                      users={meeting.users}
+                      onDelete={handleRemoveEntry}
+                    />
+                  );
+                }),
+              ])}
+            </ol>
+          </QueueDragPreviewProvider>
+        </SortableContext>
+      </DndContext>
+      <MoveEntryDialog
+        entryId={movingId}
+        movesOf={movesOf}
+        holdReason={moveHeld ? 'The queue just advanced' : undefined}
+        onMove={moveToPlace}
+        onClose={closeMove}
+      />
+    </>
   );
 }
 
@@ -400,13 +476,16 @@ interface QueueEntryDerivations {
   isOwnEntry: boolean;
   canMoveUp: boolean;
   canMoveDown: boolean;
-  canDrag: boolean;
+  /** Whether the viewer can move the entry anywhere at all, by its handle or from its menu. */
+  canMove: boolean;
 }
 
 interface SortableQueueEntryProps extends QueueEntryDerivations {
   entry: QueueEntry;
   index: number;
   isChair: boolean;
+  /** Whether the row has a handle to drag it by, if it can move (see `useDragHandles`). */
+  reorderable: boolean;
   /** The types a chair may give the entry from its menu (see `retypeTypes` in SpeakerQueueList). */
   retypeTypes: readonly QueueEntryType[];
   /** Works out the drag of the entry at an index (see `dragOf` in SpeakerQueueList). */
@@ -416,6 +495,12 @@ interface SortableQueueEntryProps extends QueueEntryDerivations {
    * was, which it eases from once dropped (see `takeRelease` in SpeakerQueueList).
    */
   takeRelease: (id: string) => number | null;
+  /** Whether the entry at an index can go to either end of its group (see `groupEndsOf` in SpeakerQueueList). */
+  groupEndsOf: (index: number) => GroupEnds;
+  /** Open the Move dialog for an entry. */
+  onMove: (id: string) => void;
+  /** Move the entry at an index to an end of its group. */
+  onMoveToEnd: (index: number, end: GroupEnd) => void;
   /** The viewer, who may +1 others' EOM entries; null when no one is signed in. */
   viewerKey: UserKey | null;
   /** Whether the meeting holds as many +1s as it can (see `EomSupport`). */
@@ -435,10 +520,14 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   isOwnEntry,
   canMoveUp,
   canMoveDown,
-  canDrag,
+  canMove,
+  reorderable,
   retypeTypes,
   dragOf,
   takeRelease,
+  groupEndsOf,
+  onMove,
+  onMoveToEnd,
   viewerKey,
   atSupportLimit,
   users,
@@ -467,12 +556,13 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
     if (ownPending) setEditing(true);
   }
 
-  // `canMoveUp`, `canMoveDown`, and `canDrag` are computed once for the list
+  // `canMoveUp`, `canMoveDown`, and `canMove` are computed once for the list
   // (see `derivationsByEntryId` in SpeakerQueueList) and arrive here as
-  // stable props. The drag handle is only rendered when at least one
-  // direction is possible — this naturally hides it for non-owners and for
-  // the no-valid-moves case (e.g. a single-entry queue, or an own entry
-  // pinned at the bottom under a non-owner entry).
+  // stable props. The drag handle and the menu's move items are only rendered
+  // when at least one direction is possible — this naturally hides them for
+  // non-owners and for the no-valid-moves case (e.g. a single-entry queue, or
+  // an own entry pinned at the bottom under a non-owner entry).
+  const draggable = canMove && reorderable;
 
   /** Give the entry another type (chairs, from the entry's menu). */
   function handleChangeType(type: QueueEntryType) {
@@ -491,9 +581,9 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
     animateLayoutChanges,
     // Stays draggable while editing — owner/chair can reorder mid-edit and
     // the in-progress form state survives because the component is keyed by
-    // entry.id in the parent list. The position/ownership rules in canDrag
+    // entry.id in the parent list. The position/ownership rules in canMove
     // still apply unchanged.
-    disabled: !canDrag,
+    disabled: !draggable,
   });
   const preview = useContext(QueueDragPreviewContext);
   const projection = isDragging ? preview.projection : null;
@@ -553,7 +643,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   // Shared drag handle used in both display and editing modes. Cursor
   // direction reflects the legal moves for this entry's current position;
   // when no move is legal, the handle is omitted.
-  const dragHandle = canDrag ? (
+  const dragHandle = draggable ? (
     <DragHandle
       label={`Drag to reorder: ${plainTopic}`}
       directions={canMoveUp && canMoveDown ? 'both' : canMoveUp ? 'up' : 'down'}
@@ -642,6 +732,15 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
               type={entry.type}
               canEdit={canEdit}
               canDelete={canDelete}
+              moveEntries={
+                canMove
+                  ? () =>
+                      moveMenuEntries({
+                        onMoveTo: () => onMove(entry.id),
+                        toEnd: { ends: groupEndsOf(index), onMove: (end) => onMoveToEnd(index, end) },
+                      })
+                  : undefined
+              }
               types={changeableTypes}
               onEdit={startEditing}
               onDelete={() => onDelete(entry.id)}
