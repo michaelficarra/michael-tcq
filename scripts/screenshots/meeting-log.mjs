@@ -11,9 +11,9 @@
 // first, so the log has a heading for each.
 //
 // Width 1100 is enough for the contents list beside the minutes. Height
-// ~1080 fits all 3 sections, down to the line saying when the meeting
-// started, above the footer of entry buttons and chair dock that runs below
-// every tab.
+// ~1124 fits all 3 sections, down to the line saying when the meeting
+// started, below the line saying who is speaking, and above the footer of
+// entry buttons and chair dock that runs below every tab.
 
 import { DEFAULT_POLL_OPTIONS } from '@tcq/shared';
 import { getUrls, runScreenshot } from './lib.mjs';
@@ -72,7 +72,7 @@ const { meetingId, chair } = await populate(serverUrl, {
 });
 
 try {
-  await runScreenshot('meeting-log', { viewport: { width: 1100, height: 1080 } }, async ({ page, switchUser }) => {
+  await runScreenshot('meeting-log', { viewport: { width: 1100, height: 1124 } }, async ({ page, switchUser }) => {
     await page.goto(`${clientUrl}/`);
     await switchUser('bakkot');
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#log`);

@@ -20,6 +20,7 @@ import {
   meetingIdOf,
   createStartedMeeting,
   queueSection,
+  chairDock,
 } from './helpers.js';
 
 test.describe('Creating a Meeting', () => {
@@ -385,6 +386,40 @@ test.describe('Navigation', () => {
     await expect(form).toBeInViewport();
   });
 
+  test('every tab but Queue says who is speaking, however far it is scrolled', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 480 });
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    const items = ['Alpha Item', 'Bravo Item', 'Charlie Item', 'Delta Item', 'Echo Item'];
+    for (const item of items) await addAgendaItem(page, item, 'admin');
+    const strip = page.locator('[data-speaker-strip]');
+    await expect(strip).toHaveCount(0);
+
+    await startMeeting(page);
+    for (let i = 1; i < items.length; i++) await advanceAgenda(page);
+    await addQueueEntry(page, 'New Topic', 'A point to discuss');
+    await expect(strip).toHaveCount(0);
+
+    // The last item's presenter is introducing it.
+    for (const goToTab of [goToAgendaTab, goToHelpTab, goToLogTab]) {
+      await goToTab(page);
+      await expect(strip).toContainText('Introducing: Echo Item');
+      const before = await strip.boundingBox();
+      const main = page.getByRole('main');
+      await main.evaluate((scroller) => scroller.scrollTo(0, scroller.scrollHeight));
+      expect(await main.evaluate((scroller) => scroller.scrollTop)).toBeGreaterThan(0);
+      expect(await strip.boundingBox()).toEqual(before);
+    }
+
+    // Whom Next Speaker calls from the Log is named there too.
+    await chairDock(page).getByRole('button', { name: 'Next Speaker' }).click();
+    await expect(queueSection(page, 'Speaking')).toContainText('A point to discuss');
+    await expect(page.getByRole('tab', { name: 'Log' })).toHaveAttribute('aria-selected', 'true');
+
+    await goToQueueTab(page);
+    await expect(strip).toHaveCount(0);
+  });
+
   test('top navigation bar shows the TCQ logo linking to home, tabs, and user menu', async ({ page }) => {
     await createMeeting(page);
 
@@ -582,7 +617,8 @@ test.describe('Navigation', () => {
 
   test("the guide's contents fit above the footer in a short window", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 600 });
-    const meetingId = await createMeeting(page);
+    // Once the meeting starts, the line saying who is speaking takes room above the guide too.
+    const meetingId = await createStartedMeeting(page);
     // Scrolled into the guide, so that the contents list is stuck in place.
     await page.goto(`/meeting/${encodeURIComponent(meetingId)}#help/running`);
     const contents = page.getByRole('navigation', { name: 'Contents' });

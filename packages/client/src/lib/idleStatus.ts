@@ -10,7 +10,7 @@ import { isAgendaItem, meetingConcluded } from '@tcq/shared';
  */
 export type IdleStatus = 'no-agenda' | 'not-started' | 'concluded';
 
-/** What the now card, and on a phone the now strip, says of each status. */
+/** What the now card, and on a phone's Queue tab the now strip, says of each status. */
 export const IDLE_STATUS_HEADINGS: Record<IdleStatus, string> = {
   'no-agenda': 'No agenda yet',
   'not-started': 'This meeting hasn’t started',

@@ -465,14 +465,15 @@ describe('NowCard', () => {
 // -- The strip that stands in for the card on a phone --
 
 describe('NowStrip', () => {
-  /** Render the strip while Bob has the floor, for a question that he has saved or is still writing. */
-  function renderStrip(pending: boolean) {
+  /** Render the strip as `viewer` sees it while Bob has the floor, for a question saved or still being written. */
+  function renderStrip(pending: boolean, viewer: User = alice) {
     const speaker = speakerOf({ id: 'turn', type: 'question', topic: 'Clarifying question', userId: 'github:bob' });
     const { container } = render(
       <TestMeetingProvider
         meeting={runningMeeting({
           current: { ...RUNNING_CURRENT, speaker: { ...speaker, ...(pending ? { pending } : {}) } },
         })}
+        user={viewer}
       >
         <NowStrip />
       </TestMeetingProvider>,
@@ -490,5 +491,10 @@ describe('NowStrip', () => {
     const strip = renderStrip(true);
     expect(strip).not.toHaveTextContent('Clarifying question');
     expect(strip.querySelector('.tcq-typing-dots')).toBeInTheDocument();
+  });
+
+  it('marks the viewer’s own turn, as the card does, and nobody else’s', () => {
+    expect(renderStrip(false, bob).querySelector('[data-own-turn]')).toBeInTheDocument();
+    expect(renderStrip(false, carol).querySelector('[data-own-turn]')).toBeNull();
   });
 });

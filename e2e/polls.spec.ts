@@ -4,6 +4,7 @@ import {
   goToAgendaTab,
   goToQueueTab,
   goToLogTab,
+  goToHelpTab,
   openSecondContext,
   addQueueEntry,
   chairDock,
@@ -361,6 +362,16 @@ test.describe('The running poll’s layout', () => {
       expect(await top(poll.getByRole('button', { name }))).toBeGreaterThan(await bottom(options));
     }
     expect(await pollScrollbar(page)).toBe('none');
+  });
+
+  test('a poll as tall as it can be leaves the speaker in view above every other tab', async ({ page }) => {
+    await startLongPoll(page, 'Which weeks?');
+    for (const goToTab of [goToAgendaTab, goToLogTab, goToHelpTab]) {
+      await goToTab(page);
+      const strip = (await page.locator('[data-speaker-strip]').boundingBox())!;
+      const poll = (await activePoll(page).boundingBox())!;
+      expect(poll.y).toBeGreaterThanOrEqual(strip.y + strip.height);
+    }
   });
 
   for (const [screen, viewport] of [

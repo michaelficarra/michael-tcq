@@ -281,6 +281,9 @@ const PARTS: GuidePart[] = [
               On a phone the card is more compact, and once it scrolls out of view, a strip along the top of the tab
               keeps the speaker and the agenda item in sight.
             </p>
+            <p className={PARAGRAPH}>
+              Every other tab says who is speaking in a line along the top, which turns teal when you're called.
+            </p>
           </>
         ),
       },
