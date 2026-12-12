@@ -258,20 +258,26 @@ test.describe('Log Tab', () => {
     await createMeeting(page);
     await goToAgendaTab(page);
     // With no presenter, nobody speaks as the item starts.
-    await addAgendaItem(page, 'Export item');
+    await addAgendaItem(page, 'Export item', []);
     await startMeeting(page);
+
+    // Admin, who joined first, speaks briefly, and then Bob for longer, so
+    // that the order of the table is neither that of joining, nor of speaking,
+    // nor of names. Bob joins the queue only once Admin has finished, as
+    // Next Speaker waits when someone new comes to the front of the queue,
+    // which would lengthen Admin's turn.
+    const speaking = queueSection(page, 'Speaking');
     await addQueueEntry(page, 'New Topic', 'Admin speaks');
+    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await expect(speaking).toContainText('Admin speaks');
+    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await expect(speaking).not.toContainText('Admin speaks');
+
     await switchUser(page, 'bob');
     await goToQueueTab(page);
     await addQueueEntry(page, 'New Topic', 'Bob speaks');
-
-    // Admin, who joined first, speaks briefly, and then Bob for longer, so
-    // that the order of the table is neither that of joining nor of names.
     await switchUser(page, 'admin');
     await goToQueueTab(page);
-    const speaking = queueSection(page, 'Speaking');
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
-    await expect(speaking).toContainText('Admin speaks');
     await page.getByRole('button', { name: 'Next Speaker' }).click();
     await expect(speaking).toContainText('Bob speaks');
     await expect(speaking).toContainText(/0:0[2-9]/, { timeout: 10_000 });
