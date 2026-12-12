@@ -162,11 +162,9 @@ describe('useMeetingNotifications', () => {
 
   it('shows date-times in the body in local time', () => {
     seedPreferences({ enabled: true });
-    // The write boundary escapes `[` and `_`, so this is how an item named
-    // "Break until 2026-12-08T10:00[America/New_York]" is stored.
     const agenda: AgendaItem[] = [
       { kind: 'item', id: 'a', name: 'Opening', presenterIds: ['github:alice'] },
-      { kind: 'item', id: 'b', name: 'Break until 2026-12-08T10:00\\[America/New\\_York]', presenterIds: [] },
+      { kind: 'item', id: 'b', name: 'Break until 2026-12-08T10:00[America/New_York]', presenterIds: [] },
     ];
     const prev = makeMeeting({ agenda, current: { topicSpeakers: [], agendaItemId: 'a' } });
     const { rerender } = render(<Scene meeting={prev} />);

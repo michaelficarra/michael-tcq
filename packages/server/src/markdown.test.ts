@@ -22,6 +22,7 @@ import {
   AgendaSetProloguePayloadSchema,
   AgendaSetEpiloguePayloadSchema,
   QueueAddPayloadSchema,
+  SessionAddPayloadSchema,
   NextAgendaItemPayloadSchema,
   MAX_MARKDOWN_DEPTH,
   MAX_MARKDOWN_FORMATTING,
@@ -275,6 +276,38 @@ describe('sanitiseBlockMarkdown — HTML closing-tag pairing', () => {
   });
 });
 
+describe('sanitiseInlineMarkdown — keeps the author’s text as typed', () => {
+  // Re-serialising the parsed tree would backslash-escape markdown-significant
+  // characters in plain text and renormalise emphasis delimiters, which an
+  // edit form, Copy Queue, and the log export would all show as `\` escapes
+  // the author never typed. (Block fields are re-serialised regardless; see
+  // the sparse-table cost tests below.)
+  const untouchedInline: Array<[string, string]> = [
+    ['an underscore between words', 'array.prototype.flat_map'],
+    ['square brackets that are not a link', 'see a[0] and a[1]'],
+    ['a tilde', 'cost ~50% more'],
+    ['underscore emphasis, not rewritten to asterisks', '_italic_'],
+    ['a bracketed IANA time zone', 'Day 1 2026-12-08T10:00[America/New_York]'],
+    ['allowed formatting beside bare punctuation', '**bold** then a_b and [x](https://example.com)'],
+  ];
+  it.each(untouchedInline)('keeps %s', (_label, input) => {
+    expect(sanitiseInlineMarkdown(input)).toBe(input);
+  });
+
+  // Only what must be neutralised is rewritten, so the same text is stored
+  // the same way whatever else the value holds.
+  it.each([
+    ['a disallowed tag pair', 'a_b <script>x</script>', 'a_b \\<script>x\\</script>'],
+    ['a tag with a disallowed attribute', 'x_y <u onclick="x">a</u> <b>b</b>', 'x_y \\<u onclick="x">a\\</u> <b>b</b>'],
+    ['a link with a disallowed scheme', 'a[0]: [go](javascript:alert(1))', 'a[0]: \\[go]\\(javascript:alert(1))'],
+    ['an autolink with a disallowed scheme', 'a_b <javascript:alert(1)>', 'a_b \\<javascript:alert(1)>'],
+    ['an image', 'a_b ![alt](x.png)', 'a_b !\\[alt]\\(x.png)'],
+  ])('escapes only %s, keeping the text around it as typed', (_label, input, stored) => {
+    expect(sanitiseInlineMarkdown(input)).toBe(stored);
+    expect(validateInlineMarkdown(stored)).toEqual({ ok: true });
+  });
+});
+
 describe('Zod schema integration', () => {
   it('AgendaAddPayloadSchema accepts inline markdown in `name`', () => {
     const r = AgendaAddPayloadSchema.safeParse({
@@ -310,6 +343,22 @@ describe('Zod schema integration', () => {
       expect(r.data.name).toContain('javascript:alert(1)');
       expect(r.data.name).toContain('click');
     }
+  });
+
+  it('SessionAddPayloadSchema stores a name with bare punctuation verbatim', () => {
+    // Regression for a session named with a bracketed time zone: the stored
+    // value must not gain `\[` / `\_` escapes that then surface in the Edit form.
+    const name = 'Day 1 2026-12-08T10:00[America/New_York]';
+    const r = SessionAddPayloadSchema.safeParse({ name, capacity: 60 });
+    expect(r.success).toBe(true);
+    if (r.success) expect(r.data.name).toBe(name);
+  });
+
+  it('QueueAddPayloadSchema stores a topic with bare punctuation verbatim', () => {
+    const topic = 'approved for stage_2; see a[1] and _notes_';
+    const r = QueueAddPayloadSchema.safeParse({ type: 'topic', topic });
+    expect(r.success).toBe(true);
+    if (r.success) expect(r.data.topic).toBe(topic);
   });
 
   it('AgendaEditPayloadSchema (optional name) rejects a heading when provided', () => {

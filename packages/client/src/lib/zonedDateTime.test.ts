@@ -94,14 +94,16 @@ describe('localiseDateTimes', () => {
 });
 
 describe('plainDisplayText', () => {
-  it('strips markdown, including the escapes added when the text was stored', () => {
-    // `[` and `_` are escaped at the write boundary, so this is how a
-    // session name containing a named time zone is stored.
-    const stored = '**Day 1** 2026-12-08T10:00\\[America/New\\_York]';
+  it('localises a date-time and strips markdown, however the value was stored', () => {
     // Plain text collapses whitespace, including the narrow no-break space
     // some locales put before AM or PM.
     const local = formatLocalDateTime(Date.UTC(2026, 11, 8, 15), { hasSeconds: false }).replace(/\s+/g, ' ');
-    expect(plainDisplayText(stored)).toBe(`Day 1 ${local}`);
+    // A session name is stored exactly as typed, so a bracketed time zone
+    // keeps its literal `[` and `_`.
+    expect(plainDisplayText('**Day 1** 2026-12-08T10:00[America/New_York]')).toBe(`Day 1 ${local}`);
+    // Names stored by earlier versions carry `\[` and `\_` escapes, which
+    // unescape and localise to the same text.
+    expect(plainDisplayText('**Day 1** 2026-12-08T10:00\\[America/New\\_York]')).toBe(`Day 1 ${local}`);
   });
 
   it('leaves code and link text as typed, as the page does', () => {
