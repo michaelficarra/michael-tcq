@@ -9,10 +9,11 @@
  *
  * Chairs also get:
  * - an Export button beside the chairs;
- * - controls for adding, each where what it adds appears: "+ Prologue"
- *   above the agenda, and below it "Add item", with its menu of other
- *   ways to add, and "+ Epilogue" (`AgendaAddBar`). An empty agenda offers
- *   them its ways to begin instead of "No agenda items yet.";
+ * - controls for adding, each where what it adds appears: below the list,
+ *   "Add item", with its menu of other ways to add (`AgendaAddBar`), and in
+ *   place of an unset prologue or epilogue, a box that opens its editor
+ *   (`EditableMarkdownSection`). An empty agenda offers them its ways to
+ *   begin instead of "No agenda items yet.";
  * - a ⋯ menu on each row to edit, move, or delete it, or to add an item or
  *   session just below it, whose form opens in place;
  * - drag-and-drop reordering.
@@ -36,7 +37,6 @@ import { computeContainment, computePastSessions } from '../lib/containment.js';
 import { downloadFile } from '../lib/download.js';
 import { survivingPredecessor } from '../lib/survivingPredecessor.js';
 import { AgendaForm } from './AgendaForm.js';
-import { AddSectionButton } from './AddSectionButton.js';
 import { AgendaAddBar } from './AgendaAddBar.js';
 import { ChairsSection } from './ChairsSection.js';
 import { ExportButton } from './ExportButton.js';
@@ -86,8 +86,6 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   const [insertion, setInsertion] = useState<Insertion | null>(null);
   // The entry the Move dialog is open for.
   const [movingId, setMovingId] = useState<string | null>(null);
-  const [editingPrologue, setEditingPrologue] = useState(false);
-  const [editingEpilogue, setEditingEpilogue] = useState(false);
 
   // Drag-and-drop sensors with keyboard support for accessibility.
   const sensors = useDragSensors();
@@ -147,14 +145,12 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
     }
   }
 
-  // Someone who stops being a chair loses the forms and dialogs that only
+  // Someone who stops being a chair loses the form and dialog that only
   // chairs can use; without this they would reappear were they made a
   // chair again.
-  if (!isChair && (insertion || movingId !== null || editingPrologue || editingEpilogue)) {
+  if (!isChair && (insertion || movingId !== null)) {
     setInsertion(null);
     setMovingId(null);
-    setEditingPrologue(false);
-    setEditingEpilogue(false);
   }
 
   // Scroll the current agenda item, or a form that was left open, into view
@@ -369,21 +365,8 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
         )}
       </div>
 
-      {isChair && !meeting.prologue && !editingPrologue && (
-        <div className="mb-4 presentation-hidden">
-          <AddSectionButton kind="prologue" onClick={() => setEditingPrologue(true)} />
-        </div>
-      )}
-
       {/* Optional chair-authored prologue rendered above the agenda list. */}
-      <EditableMarkdownSection
-        kind="prologue"
-        value={meeting.prologue}
-        isChair={isChair}
-        ariaLabel="Agenda prologue"
-        editing={editingPrologue}
-        onEditingChange={setEditingPrologue}
-      />
+      <EditableMarkdownSection kind="prologue" value={meeting.prologue} isChair={isChair} ariaLabel="Agenda prologue" />
 
       {rows.length === 0 ? (
         // Chairs see AgendaAddBar's ways to begin instead, except while
@@ -419,19 +402,13 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
         <AgendaAddBar
           onAdd={(kind) => openInsertion(kind, undefined)}
           appendFormOpen={insertion !== null && insertion.afterId === undefined}
-          onAddEpilogue={!meeting.epilogue && !editingEpilogue ? () => setEditingEpilogue(true) : undefined}
         />
       )}
 
-      {/* Optional chair-authored epilogue rendered below the agenda list. */}
-      <EditableMarkdownSection
-        kind="epilogue"
-        value={meeting.epilogue}
-        isChair={isChair}
-        ariaLabel="Agenda epilogue"
-        editing={editingEpilogue}
-        onEditingChange={setEditingEpilogue}
-      />
+      {/* Optional chair-authored epilogue rendered below the agenda list,
+          and below the controls that add to the list, so that they stay
+          next to it. */}
+      <EditableMarkdownSection kind="epilogue" value={meeting.epilogue} isChair={isChair} ariaLabel="Agenda epilogue" />
 
       {isChair && (
         <MoveEntryDialog

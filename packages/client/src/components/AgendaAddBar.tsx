@@ -1,13 +1,9 @@
 /**
- * The chairs' controls at the foot of the agenda, below the list, where the
- * things they add appear: a new entry's form opens at the end of the list
- * just above, and the epilogue just below.
- *
- *   - "Add item" opens the form for a new item at the end of the agenda,
- *     and hides while it is open, as the form takes its place. Its attached
- *     ▾ menu adds a session there instead, or imports an agenda from a URL
- *     or a file.
- *   - "Epilogue" opens the editor for the epilogue while it is unset.
+ * The chairs' controls for adding to the end of the agenda, below the list,
+ * where a new entry's form opens. "Add item" opens the form for a new item,
+ * and hides while it is open, as the form takes its place. Its attached ▾
+ * menu adds a session there instead, or imports an agenda from a URL or a
+ * file.
  *
  * Adding at a particular row is offered by that row's ⋯ menu instead (see
  * `AgendaPanel`). The URL import form and any import error appear just
@@ -18,9 +14,9 @@
  * and importing a JSON file, side by side, each saying what it takes, so that
  * a chair with an agenda already written finds the imports at once. They
  * hide while the form for a first entry is open, as the split button does,
- * and the import form and any error follow them. A "+ Session" beside
- * "+ Epilogue" stands in for the ▾ menu's Add session. Once the agenda has an
- * entry, the split button returns.
+ * and the import form and any error follow them. A "+ Session" below stands
+ * in for the ▾ menu's Add session. Once the agenda has an entry, the split
+ * button returns.
  */
 
 import { useId, useRef, useState, type ReactNode } from 'react';
@@ -28,7 +24,6 @@ import { isSession, MAX_AGENDA_ENTRIES, MAX_AGENDA_FILE_BYTES, MAX_IMPORT_URL_LE
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useTabDraft } from '../contexts/TabDraftsContext.js';
 import { inputValidation, textField } from '../lib/inputStyles.js';
-import { ADD_LINK_CLASSES, AddSectionButton } from './AddSectionButton.js';
 import { DropdownMenu } from './DropdownMenu.js';
 import { ChevronDownIcon, DocumentTextIcon, LinkIcon, PlusIcon } from './icons.js';
 import { primaryButton, textButton } from '../lib/buttonStyles.js';
@@ -41,11 +36,9 @@ interface AgendaAddBarProps {
   onAdd: (kind: 'item' | 'session') => void;
   /** Whether that form is open. */
   appendFormOpen: boolean;
-  /** Opens the epilogue editor; omitted while the epilogue is set or being edited. */
-  onAddEpilogue?: () => void;
 }
 
-export function AgendaAddBar({ onAdd, appendFormOpen, onAddEpilogue }: AgendaAddBarProps) {
+export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
   const { meeting } = useMeetingState();
   const [showImport, setShowImport] = useState(false);
   const [importUrl, setImportUrl] = useState('');
@@ -148,7 +141,13 @@ export function AgendaAddBar({ onAdd, appendFormOpen, onAddEpilogue }: AgendaAdd
       className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${showStartOptions ? 'mt-4' : ''}`}
     >
       {appendFormOpen ? null : empty ? (
-        <button type="button" onClick={() => onAdd('session')} aria-label="Add session" className={ADD_LINK_CLASSES}>
+        <button
+          type="button"
+          onClick={() => onAdd('session')}
+          aria-label="Add session"
+          className="inline-flex items-center gap-1 text-sm font-medium text-teal-700 dark:text-teal-400
+                     hover:text-teal-800 dark:hover:text-teal-300 hover:underline cursor-pointer"
+        >
           <PlusIcon className="w-4 h-4" />
           Session
         </button>
@@ -190,8 +189,6 @@ export function AgendaAddBar({ onAdd, appendFormOpen, onAddEpilogue }: AgendaAdd
           </DropdownMenu>
         </div>
       )}
-
-      {onAddEpilogue && <AddSectionButton kind="epilogue" onClick={onAddEpilogue} />}
 
       <span aria-live="polite" className="text-sm text-stone-600 dark:text-stone-300">
         {importing ? 'Importing…' : ''}

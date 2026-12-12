@@ -342,7 +342,7 @@ test.describe('editing the prologue at once', () => {
     await goToAgendaTab(page);
 
     // First populate the section so the test can edit (not add-new).
-    await page.getByRole('button', { name: 'Add prologue' }).click();
+    await page.getByRole('button', { name: 'Add an agenda prologue' }).click();
     await page.getByRole('textbox', { name: 'Agenda prologue' }).fill('Original');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Original')).toBeVisible();

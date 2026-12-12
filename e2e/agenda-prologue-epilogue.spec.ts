@@ -14,8 +14,8 @@ test.describe('Agenda prologue and epilogue', () => {
 
     const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
 
-    // Chair sees the Add prologue button.
-    const addPrologue = agendaPanel.getByRole('button', { name: 'Add prologue' });
+    // Chair sees the prologue button.
+    const addPrologue = agendaPanel.getByRole('button', { name: 'Add an agenda prologue' });
     await expect(addPrologue).toBeVisible();
 
     // Clicking opens an auto-focused textarea with Save/Cancel, and hides the button.
@@ -34,12 +34,12 @@ test.describe('Agenda prologue and epilogue', () => {
     await expect(agendaPanel.getByText('bullet two')).toBeVisible();
 
     // Delete… in the section's menu opens a confirmation dialogue;
-    // confirming clears it, offering the Add prologue button again.
+    // confirming clears it, offering the prologue button again.
     await chooseMenuAction(page, 'Prologue actions', 'Delete…');
     const deleteDialog = page.getByRole('dialog', { name: /delete prologue/i });
     await expect(deleteDialog).toBeVisible();
     await deleteDialog.getByRole('button', { name: 'Delete' }).click();
-    await expect(agendaPanel.getByRole('button', { name: 'Add prologue' })).toBeVisible();
+    await expect(agendaPanel.getByRole('button', { name: 'Add an agenda prologue' })).toBeVisible();
     await expect(agendaPanel.getByText('bullet one')).toHaveCount(0);
   });
 
@@ -49,7 +49,7 @@ test.describe('Agenda prologue and epilogue', () => {
 
     const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
 
-    await agendaPanel.getByRole('button', { name: 'Add prologue' }).click();
+    await agendaPanel.getByRole('button', { name: 'Add an agenda prologue' }).click();
     await agendaPanel.getByRole('textbox', { name: /agenda prologue/i }).fill('keep me around');
     await agendaPanel.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(agendaPanel.getByText('keep me around')).toBeVisible();
@@ -77,7 +77,7 @@ test.describe('Agenda prologue and epilogue', () => {
 
     const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
 
-    await agendaPanel.getByRole('button', { name: 'Add epilogue' }).click();
+    await agendaPanel.getByRole('button', { name: 'Add an agenda epilogue' }).click();
     const textarea = agendaPanel.getByRole('textbox', { name: /agenda epilogue/i });
     await textarea.fill('thanks **everyone**');
 
