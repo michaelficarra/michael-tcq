@@ -260,7 +260,6 @@ test.describe('Notifications — events', () => {
         .toBeTruthy();
       // Admin (the chair who started it) does not: the first that Admin hears
       // of is something that happens later.
-      await bobPage.getByRole('dialog', { name: 'Active poll' }).getByRole('button', { name: 'Hide' }).click();
       await addQueueEntry(bobPage, 'Point of Order', 'What are we voting on?');
       await expect.poll(async () => (await getNotifications(page)).map((n) => n.title)).toEqual(['Point of order']);
     } finally {

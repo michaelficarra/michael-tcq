@@ -88,9 +88,9 @@ try {
     await page.goto(`${clientUrl}/`);
     await switchUser('domenic');
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#queue`);
-    const pollDialog = page.getByRole('dialog', { name: 'Active poll' });
-    await pollDialog.getByRole('button', { name: 'Hide' }).click();
-    await pollDialog.waitFor({ state: 'hidden' });
+    const pollCard = page.getByRole('region', { name: 'Active poll' });
+    await pollCard.getByRole('button', { name: 'Hide' }).click();
+    await pollCard.waitFor({ state: 'hidden' });
     await page.getByRole('complementary', { name: 'Agenda' }).waitFor();
     await page.getByText('Does flatMap close the inner iterator early?').waitFor();
     // Hide's click leaves the pointer over the queue, which would shade an entry.

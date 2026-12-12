@@ -425,11 +425,20 @@ export async function chooseChairAction(page: Page, name: 'Next Agenda Item' | '
   }
 }
 
+/**
+ * The running poll while it is open: a card beside the page's content, or, on
+ * a phone and in presentation mode, a dialog.
+ */
+export function activePoll(page: Page): Locator {
+  const name = 'Active poll';
+  return page.getByRole('region', { name }).or(page.getByRole('dialog', { name }));
+}
+
 /** Start a poll with the setup form's defaults, and wait for it to open. */
 export async function startDefaultPoll(page: Page) {
   await chooseChairAction(page, 'Create Poll');
   await page.getByRole('dialog', { name: 'Create poll' }).getByRole('button', { name: 'Start Poll' }).click();
-  await expect(page.getByRole('dialog', { name: 'Active poll' })).toBeVisible();
+  await expect(activePoll(page)).toBeVisible();
 }
 
 /**

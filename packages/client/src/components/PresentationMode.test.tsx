@@ -260,7 +260,7 @@ describe('Presentation mode', () => {
       unmount();
 
       renderPresentingQueue(meeting, chairUser, false);
-      expect(screen.getByLabelText('Active poll', { selector: 'dialog' })).not.toHaveClass('tcq-stage');
+      expect(screen.getByRole('region', { name: 'Active poll' }).closest('.tcq-stage')).toBeNull();
     });
   });
 

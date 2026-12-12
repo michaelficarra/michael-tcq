@@ -3,10 +3,11 @@
  * for as long as the calling component is mounted, so that UI fixed to the
  * bottom of the viewport can sit above it rather than on it. The toasts
  * (`.tcq-toast` in index.css) read `--tcq-dock-height`, from the meeting's
- * footer (`MeetingFooter`), and `--tcq-tab-bar-height`, from the phone
- * layout's bottom tab bar (`BottomTabBar`). The contents list beside the
- * user guide or the log (`ContentsList`) reads the former too, to fit above
- * the footer.
+ * footer (`MeetingFooter`), `--tcq-tab-bar-height`, from the phone layout's
+ * bottom tab bar (`BottomTabBar`), and `--tcq-poll-card-height`, from the
+ * running poll's card (`PollCard`). The card and the contents list beside the
+ * user guide or the log (`ContentsList`) read the first too, to fit above the
+ * footer, and the tabs read the last, to scroll clear of the card.
  *
  * The height is measured, with a `ResizeObserver`, rather than fixed, as the
  * rows it stands for come and go: a poll's bar shows only while a poll runs,

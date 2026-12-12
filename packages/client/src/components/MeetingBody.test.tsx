@@ -352,31 +352,84 @@ describe('MeetingBody running poll', () => {
     restorePhone = undefined;
   });
 
-  const pollDialog = (container: HTMLElement) =>
-    container.querySelector<HTMLDialogElement>('dialog[aria-label="Active poll"]')!;
+  const card = () => screen.queryByRole('region', { name: 'Active poll' });
+  const bar = () => screen.queryByRole('region', { name: 'Poll' });
+  const pollDialog = () => screen.queryByRole<HTMLDialogElement>('dialog', { name: 'Active poll' });
 
-  it.each(TABS)('opens over the %s tab as it starts', (tab) => {
-    const { container } = render(scene(makeMeeting({ poll }), { tab, user: otherUser }));
-    expect(pollDialog(container).open).toBe(true);
+  it.each(TABS)('opens as a card over the %s tab as it starts, leaving the page in use', (tab) => {
+    const body = { tab, user: otherUser };
+    const { container, rerender } = render(scene(makeMeeting(), body));
+    expect(card()).not.toBeInTheDocument();
+    const topicButton = within(entryButtons()).getByRole('button', { name: 'New Topic' });
+    topicButton.focus();
+
+    rerender(scene(makeMeeting({ poll }), body));
+    expect(within(card()!).getByRole('button', { name: 'Yes: 0' })).toBeVisible();
+    // An open dialog would block the page, and the keyboard shortcuts with it.
+    expect(container.querySelector('dialog[open]')).toBeNull();
+    expect(topicButton).toHaveFocus();
     expect(openTab()).toHaveAccessibleName(TAB_LABELS[tab]);
+    expect(follows(openTab(), card()!)).toBe(true);
+    expect(follows(card()!, entryButtons())).toBe(true);
+  });
+
+  it('is announced as it starts, by its question if it has one', () => {
+    const announcement = () => screen.getByRole('status');
+    const { rerender } = render(scene(makeMeeting(), { tab: 'log' }));
+    expect(announcement()).toBeEmptyDOMElement();
+    rerender(scene(makeMeeting({ poll: { ...poll, topic: 'Advance to **Stage 4**?' } }), { tab: 'log' }));
+    expect(announcement()).toHaveTextContent('Poll started: Advance to Stage 4?');
+    rerender(scene(makeMeeting({ poll }), { tab: 'log' }));
+    expect(announcement()).toHaveTextContent(/^Poll started$/);
+  });
+
+  it('gives way to its bar once hidden, and Vote brings it back in the bar’s place', () => {
+    render(scene(makeMeeting({ poll }), { tab: 'log', user: otherUser }));
+    expect(bar()).not.toBeInTheDocument();
+
+    // From the keyboard, each button that goes hands its focus to what replaces it.
+    const hide = within(card()!).getByRole('button', { name: 'Hide' });
+    hide.focus();
+    fireEvent.click(hide);
+    expect(card()).not.toBeInTheDocument();
+    expect(follows(openTab(), bar()!)).toBe(true);
+    const vote = within(bar()!).getByRole('button', { name: 'Vote' });
+    expect(vote).toHaveFocus();
+
+    fireEvent.click(vote);
+    expect(bar()).not.toBeInTheDocument();
+    expect(within(card()!).getByRole('heading', { name: 'Poll' })).toHaveFocus();
+    expect(openTab()).toHaveAccessibleName('Log');
   });
 
   it.each([
-    ['a phone', true],
-    ['a wider screen', false],
-  ])('on %s, comes back from the bar below another tab once hidden', (_screen, phone) => {
+    ['on a phone', true, false],
+    ['in presentation mode', false, true],
+  ])('%s, is a dialog over its bar, which brings it back once hidden', (_layout, phone, presenting) => {
     restorePhone = matchPhone(phone);
-    const { container } = render(scene(makeMeeting({ poll }), { tab: 'log', user: otherUser }));
-    const dialog = pollDialog(container);
+    render(scene(makeMeeting({ poll }), { tab: 'log', user: otherUser, presenting }));
+    expect(card()).not.toBeInTheDocument();
+    const dialog = pollDialog()!;
+    expect(dialog.open).toBe(true);
+    expect(within(dialog).getByRole('heading', { name: 'Poll' })).toHaveFocus();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Hide' }));
     expect(dialog.open).toBe(false);
-    const bar = screen.getByRole('region', { name: 'Poll' });
-    expect(follows(openTab(), bar)).toBe(true);
+    expect(follows(openTab(), bar()!)).toBe(true);
 
-    fireEvent.click(within(bar).getByRole('button', { name: 'Vote' }));
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Vote' }));
     expect(dialog.open).toBe(true);
     expect(openTab()).toHaveAccessibleName('Log');
+  });
+
+  it('turns from a card into a dialog, and back, as presentation mode starts and ends', () => {
+    const { rerender } = render(scene(makeMeeting({ poll }), { tab: 'queue' }));
+    rerender(scene(makeMeeting({ poll }), { tab: 'queue', presenting: true }));
+    expect(pollDialog()!.open).toBe(true);
+    expect(card()).not.toBeInTheDocument();
+    rerender(scene(makeMeeting({ poll }), { tab: 'queue' }));
+    expect(card()).toBeInTheDocument();
+    expect(pollDialog()).not.toBeInTheDocument();
   });
 });
 

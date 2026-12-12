@@ -373,14 +373,16 @@ const PARTS: GuidePart[] = [
         body: (
           <>
             <p className={PARAGRAPH}>
-              When a chair starts a poll, it opens for everyone, over whichever tab they're on. Click an option to
-              choose it, and click it again to take your choice back. Depending on the poll, you may choose several
-              options or just 1. Each option shows how many people chose it, and hovering over it shows who.
+              When a chair starts a poll, it opens for everyone in the corner of the page, whichever tab they're on.
+              Click an option to choose it, and click it again to take your choice back. Depending on the poll, you may
+              choose several options or just 1. Each option shows how many people chose it, and hovering over it shows
+              who.
             </p>
             <p className={PARAGRAPH}>
-              To follow the speaker and the queue while the poll runs, click <strong>Hide</strong>; the bar that stays
-              above the entry buttons, on every tab, brings the poll back. On a phone, the poll rises from the bottom of
-              the screen, and you can swipe it down to hide it and swipe the bar up to bring it back.
+              You can carry on with the rest of the meeting while the poll is open: follow the speaker, join the queue,
+              or change tabs. If it's in your way, click <strong>Hide</strong>; a bar above the entry buttons, on every
+              tab, then brings it back. On a phone, the poll rises from the bottom of the screen and covers the page,
+              and you can swipe it down to hide it and swipe the bar up to bring it back.
             </p>
             <p className={PARAGRAPH}>
               To suggest a poll yourself, click <strong>Request Poll</strong>, beside the entry buttons, set up the
@@ -602,7 +604,8 @@ const PARTS: GuidePart[] = [
               people may pick several options or just 1, then click <strong>Start Poll</strong>.
             </p>
             <p className={PARAGRAPH}>
-              You can hide a running poll to carry on calling speakers, as anyone can (see <SectionRef to="polls" />
+              You can carry on calling speakers while a poll runs, and hide it, as anyone can (see{' '}
+              <SectionRef to="polls" />
               ). <strong>Copy Results</strong> copies the counts, and <strong>Stop Poll</strong> ends the poll and
               records its results in the log.
             </p>

@@ -1,7 +1,8 @@
 /**
- * The running poll, the content of the active-poll dialog: a dialog centred
- * over whichever tab is open on wider screens, and a sheet risen from the
- * bottom edge on phones (see `.tcq-sheet` in index.css).
+ * The running poll, wherever it is drawn: `compact` in the card beside the
+ * page's content on wider screens (see `PollCard`), and otherwise in the
+ * active-poll dialog, which is a sheet risen from the bottom edge on phones
+ * (see `.tcq-sheet` in index.css) and centred in presentation mode.
  *
  * The poll's topic heads it ("Poll" if it has none), beside **Hide**, which
  * puts the poll away for this viewer until they bring it back with the Vote
@@ -30,6 +31,7 @@
  * ring alone. Hovering a row shows the names of the users who chose it.
  */
 
+import type { RefObject } from 'react';
 import { userKey, type UserKey } from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
@@ -53,9 +55,13 @@ const UNSELECTED_ROW =
 interface PollReactionsProps {
   /** Hide the poll from this viewer. */
   onHide: () => void;
+  /** Draw it for the card, which is narrower than the dialog and, unlike it, takes no focus as it opens. */
+  compact?: boolean;
+  /** Set to the heading when `compact`, for the card's owner to focus. */
+  titleRef?: RefObject<HTMLHeadingElement | null>;
 }
 
-export function PollReactions({ onHide }: PollReactionsProps) {
+export function PollReactions({ onHide, compact = false, titleRef }: PollReactionsProps) {
   const { meeting, user } = useMeetingState();
   const isChair = useIsChair();
   const socket = useSocket();
@@ -68,6 +74,8 @@ export function PollReactions({ onHide }: PollReactionsProps) {
   }
   const poll = meeting.poll;
   const viewerKey = user ? userKey(user) : undefined;
+  // The same for the header, the options, and the footer, whose edges line up.
+  const paddingX = compact ? 'px-4' : 'px-4 sm:px-6';
 
   // Who chose each option, by option ID.
   const reactorsByOption = new Map<string, UserKey[]>(poll.options.map((option) => [option.id, []]));
@@ -98,7 +106,10 @@ export function PollReactions({ onHide }: PollReactionsProps) {
   return (
     <div className="flex min-h-0 flex-col">
       {/* The sheet's top, which a swipe down lowers on phones. */}
-      <div {...swipe} className="shrink-0 px-4 pt-2 max-sm:touch-none max-sm:select-none sm:px-6 sm:pt-6">
+      <div
+        {...swipe}
+        className={`shrink-0 max-sm:touch-none max-sm:select-none ${paddingX} ${compact ? 'pt-4' : 'pt-2 sm:pt-6'}`}
+      >
         <SheetHandle className="mb-3 sm:hidden" />
         <div className="flex items-start">
           <ScrollPane className="max-h-[25dvh] min-w-0 flex-1" contentClassName="pr-4">
@@ -107,9 +118,9 @@ export function PollReactions({ onHide }: PollReactionsProps) {
                 heading, because a scroller turns touch scrolling back on for
                 what is inside it, whatever the elements around it say. */}
             <h2
-              {...dialogTitleFocus}
-              className="text-lg font-semibold text-stone-800 outline-none max-sm:touch-none
-                         max-sm:in-data-overflows:touch-auto dark:text-stone-200"
+              {...(compact ? { ref: titleRef, tabIndex: -1 } : dialogTitleFocus)}
+              className={`font-semibold text-stone-800 outline-none max-sm:touch-none max-sm:in-data-overflows:touch-auto
+                          dark:text-stone-200 ${compact ? 'text-base' : 'text-lg'}`}
             >
               {poll.topic ? <InlineMarkdown>{poll.topic}</InlineMarkdown> : 'Poll'}
             </h2>
@@ -128,7 +139,7 @@ export function PollReactions({ onHide }: PollReactionsProps) {
         </div>
       </div>
 
-      <p className="mt-1 mb-2 shrink-0 px-4 text-sm text-stone-600 sm:px-6 dark:text-stone-300">
+      <p className={`mt-1 mb-2 shrink-0 text-sm text-stone-600 dark:text-stone-300 ${paddingX}`}>
         {/* An empty className drops the timer's own size and colour, so it
             matches the voter count beside it. */}
         <CountUpTimer since={poll.startTime} className="" /> · <span>{countVoters(poll)} voted</span>
@@ -136,10 +147,11 @@ export function PollReactions({ onHide }: PollReactionsProps) {
 
       {/* While the options scroll, a rule like the footer's marks the edge
           they scroll under. In a window too short for the rest of the poll
-          and 2 options, they stop shrinking, and the whole dialog scrolls. */}
+          and 2 options, they stop shrinking, and the whole dialog or card
+          scrolls. */}
       <ScrollPane
         className="min-h-24 border-stone-200 data-overflows:border-t dark:border-stone-700"
-        contentClassName={`px-4 pt-2 pb-4 sm:px-6 ${isChair ? '' : 'sm:pb-6'}`}
+        contentClassName={`pt-2 pb-4 ${paddingX} ${isChair || compact ? '' : 'sm:pb-6'}`}
       >
         {/* Each row is a subgrid of this grid, so the bars all start where the
             longest label ends, which is at most 60% of the way across. */}
@@ -164,8 +176,9 @@ export function PollReactions({ onHide }: PollReactionsProps) {
                 aria-label={`${label}: ${count}`}
                 aria-pressed={isSelected}
                 // At least 44px tall on phones, to suit a thumb.
-                className={`col-span-full grid grid-cols-subgrid items-center rounded-lg border px-3 py-2 text-left text-sm
-                            transition-colors cursor-pointer max-sm:min-h-11 ${isSelected ? SELECTED_ROW : UNSELECTED_ROW}`}
+                className={`col-span-full grid grid-cols-subgrid items-center rounded-lg border px-3 text-left text-sm
+                            transition-colors cursor-pointer max-sm:min-h-11 ${compact ? 'py-1.5' : 'py-2'}
+                            ${isSelected ? SELECTED_ROW : UNSELECTED_ROW}`}
               >
                 <span className="flex gap-2 text-stone-800 dark:text-stone-100">
                   <span className="shrink-0">{option.emoji}</span>
@@ -200,7 +213,9 @@ export function PollReactions({ onHide }: PollReactionsProps) {
       </ScrollPane>
 
       {isChair && (
-        <div className="flex shrink-0 justify-end gap-2 border-t border-stone-200 px-4 py-3 sm:px-6 dark:border-stone-700">
+        <div
+          className={`flex shrink-0 justify-end gap-2 border-t border-stone-200 py-3 dark:border-stone-700 ${paddingX}`}
+        >
           <CopyButton
             getText={resultsAsText}
             className="border border-stone-300 dark:border-stone-600 rounded px-3 py-1 text-sm

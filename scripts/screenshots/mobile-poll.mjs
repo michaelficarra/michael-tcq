@@ -6,7 +6,7 @@
 //
 // The viewport is a 390×844 phone with touch, so the page lays itself out
 // as it does on a phone: keycaps hidden, and the poll as a sheet rather
-// than a dialog. Viewed as `domenic`, a participant, who has already voted,
+// than a card. Viewed as `domenic`, a participant, who has already voted,
 // so their choice shows filled in.
 //
 // Most scripts seed their meetings as `bakkot`; this one seeds it as

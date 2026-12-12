@@ -3,7 +3,8 @@
  * entering the queue and running the meeting never need a trip to the Queue
  * tab. From the top:
  *
- * - the running poll's bar (`PollBar`);
+ * - the running poll's bar (`PollBar`), except while the poll is open as a
+ *   card just above the footer (`PollCard`);
  * - the entry type buttons (`SpeakerControls`), `compact` on a phone;
  * - for chairs, the chair dock (`ChairDock`), likewise `compact` on a phone.
  *
@@ -36,7 +37,7 @@
  * Restore Queue open what MeetingBody and the Queue tab own.
  */
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import type { AgendaItem, QueueEntryType } from '@tcq/shared';
 import { currentAgendaItem, nextAgendaItem } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
@@ -64,8 +65,12 @@ interface MeetingFooterProps {
   onAddEntry: (type: QueueEntryType) => void;
   /** Add one of the user's saved topics, finished (see SpeakerControls). */
   onSavedTopic: (text: string, type: QueueEntryType) => void;
+  /** Whether the running poll is open as a card, which stands in for its bar. */
+  pollCardOpen: boolean;
   /** Bring back the running poll, which this viewer has hidden. */
   onShowPoll: () => void;
+  /** Set to the Vote button on the poll's bar, while the bar shows. */
+  voteRef: RefObject<HTMLButtonElement | null>;
   /** Open the poll setup form, for a chair to start a poll or a participant to request one. */
   onSetUpPoll: () => void;
   /** Open the Queue tab's restore panel, with its textarea focused. */
@@ -78,7 +83,9 @@ export function MeetingFooter({
   nextSpeaker,
   onAddEntry,
   onSavedTopic,
+  pollCardOpen,
   onShowPoll,
+  voteRef,
   onSetUpPoll,
   onOpenRestore,
 }: MeetingFooterProps) {
@@ -179,7 +186,7 @@ export function MeetingFooter({
   return (
     <>
       <div ref={footerRef} className="shrink-0 shadow-[0_-4px_6px_-2px_rgb(0_0_0/0.06)]" {...lockProps}>
-        <PollBar onShow={onShowPoll} presenting={presenting} />
+        {!pollCardOpen && <PollBar onShow={onShowPoll} presenting={presenting} voteRef={voteRef} />}
         {!presenting && (
           <SpeakerControls
             onAddEntry={onAddEntry}
