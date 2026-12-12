@@ -142,12 +142,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
   // Used in both display and editing modes.
   const dragHandle =
     isChair && reorderable ? (
-      <DragHandle
-        label={`Drag to reorder item ${displayNumber}`}
-        className="presentation-hidden"
-        attributes={attributes}
-        listeners={listeners}
-      />
+      <DragHandle label={`Drag to reorder item ${displayNumber}`} attributes={attributes} listeners={listeners} />
     ) : null;
 
   // Background for the row: the current item's highlight, in the now card's
@@ -285,7 +280,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
         <a
           href={`#${itemSectionId(item.id)}`}
           aria-label={`Log of ${plainName}`}
-          className="presentation-hidden mt-0.5 shrink-0 self-start text-sm/6 font-medium text-teal-700 transition-colors
+          className="mt-0.5 shrink-0 self-start text-sm/6 font-medium text-teal-700 transition-colors
                      hover:text-teal-800 dark:text-teal-400 dark:hover:text-teal-300"
         >
           Log →

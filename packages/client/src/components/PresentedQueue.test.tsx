@@ -46,7 +46,7 @@ function meetingWith(entries: QueueEntry[]): MeetingState {
 function renderQueue(entries: QueueEntry[], { connected = true, current = RUNNING_CURRENT } = {}) {
   return render(
     <TestMeetingProvider meeting={{ ...meetingWith(entries), current }} connected={connected}>
-      <PresentedQueue entries={entries} />
+      <PresentedQueue />
     </TestMeetingProvider>,
   );
 }
@@ -114,7 +114,7 @@ describe('PresentedQueue', () => {
       <TestMeetingProvider
         meeting={{ ...meetingWith(entries), users: { ...USERS, 'github:alice': { ...alice, isPremium: true } } }}
       >
-        <PresentedQueue entries={entries} />
+        <PresentedQueue />
       </TestMeetingProvider>,
     );
     const [premium, regular] = within(list()).getAllByRole('listitem');
@@ -129,7 +129,7 @@ describe('PresentedQueue', () => {
     ];
     render(
       <TestMeetingProvider meeting={meetingWith(entries)} user={bob}>
-        <PresentedQueue entries={entries} />
+        <PresentedQueue />
       </TestMeetingProvider>,
     );
     expect(within(list()).queryAllByRole('button')).toEqual([]);

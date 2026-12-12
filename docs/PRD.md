@@ -199,11 +199,11 @@ A tab opens at its top, wherever the last one was scrolled to, unless there is s
 - **Queue** — the form of one of the participant's own entries, which can be at the end of a long queue: that of an entry just added from another tab, with its button or its keyboard shortcut (see **Queue → Entering the Queue**), or one left open.
 - **Log** and **Help** — the section that the URL names.
 
-Switching tabs keeps what was typed in a form left open on the tab: a new or edited agenda item or session, the prologue or epilogue, an agenda's URL to import, a queue entry, or a queue to restore.
+Switching tabs keeps what was typed in a form left open on the tab: a new or edited agenda item or session, the prologue or epilogue, an agenda's URL to import, a queue entry, or a queue to restore. So does presenting the meeting (see **Presentation Mode**).
 
 Below whichever tab is open, along the bottom of the page, sit the entry type buttons for entering the queue (see **Queue → Entering the Queue**) and, for chairs, while it has something for them to do, the chair dock below them (see **Queue → Chair Dock**), so that queueing and running the meeting never need a visit to the Queue tab. While a running poll is hidden, the poll's bar sits above them (see **Polls → Hiding the Poll**). Each tab scrolls above these bars, which never cover any of its content.
 
-A top navigation bar shows the TCQ logo, the meeting's title (see **Meetings → Meeting Title**), the tabs (with the active one marked), the connection status (see **Real-Time Updates**), and the user menu (user badge and a hamburger menu button in OAuth mode, or a clickable user badge with user-switcher form alongside the hamburger menu in mock auth mode). The hamburger menu opens a dropdown with Share (inside a meeting, once it has loaded; see **Meetings → Sharing a Meeting**), Preferences, Report an issue, and Log out entries; the Report an issue entry opens the project's GitHub repository in a new tab.
+A top navigation bar shows the TCQ logo, the meeting's title (see **Meetings → Meeting Title**), the tabs (with the active one marked), the connection status (see **Real-Time Updates**), and the user menu (user badge and a hamburger menu button in OAuth mode, or a clickable user badge with user-switcher form alongside the hamburger menu in mock auth mode). The hamburger menu opens a dropdown with Share and Present (inside a meeting, once it has loaded; see **Meetings → Sharing a Meeting** and **Presentation Mode**), Preferences, Report an issue, and Log out entries; the Report an issue entry opens the project's GitHub repository in a new tab.
 
 On the meeting page, the title tells one meeting from another, so when the bar runs short of room, everything else gives way before the title is cut short. The bar shortens one part at a time, only as far as it must for its contents to fit: first the user badge shows only the avatar, leaving the name to screen readers; then the connection status shortens from "Live (12)" to "12" (see **Real-Time Updates**); then the gaps between the parts tighten. So the width at which each happens depends on the title, the user's name and organisation, and the number of connections, and each part returns to its full form as soon as there is room. While the user badge shows only the avatar, hovering it says who is signed in (see **Disambiguation Tooltip**), except in mock auth mode, where it says that clicking switches user.
 
@@ -375,7 +375,7 @@ In the presenters input, each committed user is a chip showing their avatar and 
 
 The Agenda tab shows the meeting's chairs at the top (see **Chair Management**), followed by a numbered list of agenda items. Each item shows its name on a line of its own. Beneath the name come its duration, if set, labelled as an "Estimate" for future items and as a "Duration" for past items (see the **Duration** field above), and then a badge per presenter (each with avatar, display name, and organisation). The order is the same at every width, on phones included: the duration comes first so that the durations of successive items line up and can be compared at a glance. Items the current user presents are marked as theirs.
 
-In its duration's place, the current item has the time since it started, measured against its estimate with the same text and bar as on the Queue tab (see **Queue → Timers**). It doesn't say when the item is expected to end. Once the item has run over its estimate, it says by how much, as a warning, rounded to the nearest minute and from 1 minute up: for example, "52:23 of 30m" is followed by "22m over". When the chair advances past the item, all of this gives way to the item's duration.
+In its duration's place, the current item has the time since it started, measured against its estimate with the same text and bar as on the Queue tab (see **Queue → Timers**). In place of when the item is expected to end, it says how much of the estimate is left, rounded to the nearest minute: for example, "12:41 of 30m" is followed by "17m remaining". Once the item has run over its estimate by enough to round to at least 1 minute, it says by how much instead, as a warning: for example, "52:23 of 30m" is followed by "22m over". When the chair advances past the item, all of this gives way to the item's duration.
 
 The current agenda item — the one actively being discussed — is labelled **Now** and highlighted, so that it stands out from the rest of the list. Items that have already been covered (those above the current item) are dimmed, except while being edited or dragged, so that they can be read. Before the meeting starts, no item is labelled, highlighted, or dimmed. Dimmed past items remain fully interactable: chairs can still edit them, delete them, or drag them to reorder. Past items that have a saved conclusion show it at the bottom of the item, below the duration and presenters.
 
@@ -422,7 +422,7 @@ Both fields accept the block-markdown subset described under **Markdown & Links*
 
 #### Display
 
-A populated section is rendered for every participant. While a section is unset, chairs see an **Add an agenda prologue** or **Add an agenda epilogue** button in its slot, except in presentation mode, and participants see nothing there.
+A populated section is rendered for every participant. While a section is unset, chairs see an **Add an agenda prologue** or **Add an agenda epilogue** button in its slot, and participants see nothing there.
 
 #### Editing (Chair Only)
 
@@ -870,7 +870,7 @@ Premium-tier users are designated via the **Premium Users** section of the Admin
 
 ## Keyboard Shortcuts
 
-Pressing `?` opens a dialog listing the keyboard shortcuts in groups, each under a heading (on the meeting page: Queue, Display, Navigation, and General), with each shortcut's key beside a short label. The queue-entry and **Next Speaker** shortcuts are labelled as their buttons are. Below the list, a **Keyboard shortcuts** switch enables or disables shortcuts; it states in words whether they are on, and notes that they are ignored while typing in a text field. The list is dimmed while shortcuts are off. This preference is persisted to `localStorage` and defaults to enabled; the same switch is in the Preferences modal (see **Preferences**). Shortcuts are always disabled when the user is typing in a text field, and holding a key down acts only once. The `Escape` key works even when shortcuts are globally disabled, so that any open dialog can always be dismissed. Available shortcuts:
+Pressing `?` opens a dialog listing the keyboard shortcuts in groups, each under a heading (on the meeting page: Queue, Display, Navigation, and General), with each shortcut's key beside a short label. The queue-entry and **Next Speaker** shortcuts are labelled as their buttons are. Below the list, a **Keyboard shortcuts** switch enables or disables shortcuts; it states in words whether they are on, and notes that they are ignored while typing in a text field. The list is dimmed while shortcuts are off. This preference is persisted to `localStorage` and defaults to enabled; the same switch is in the Preferences modal (see **Preferences**). Shortcuts are always disabled when the user is typing in a text field, and holding a key down acts only once. The `Escape` key works even when shortcuts are globally disabled, so that any open dialog can always be dismissed, and presentation mode can always be left. Available shortcuts:
 
 | Key     | Action                         | Where              |
 | ------- | ------------------------------ | ------------------ |
@@ -890,7 +890,7 @@ A numeric key selects the _n_th tab of whichever page the user is on, counting t
 
 The 2 General shortcuts — `?` and `,` — work on every signed-in surface, so they are available on the home page as well as inside a meeting. Neither works on the login page, which has no preferences modal or shortcuts dialog to open. The meeting-page shortcuts are registered as soon as the page is opened, including while the meeting data is still loading.
 
-While shortcuts are enabled, the entry type buttons, the **Next Speaker** button, and its toast's **Undo** button each show their key as a keycap beside the label, and tell assistive technology about it. The keycaps are not shown in 4 cases: while shortcuts are disabled; on devices whose primary pointer is coarse, such as phones and tablets, which seldom have a keyboard; in the phone layout (see **Navigation**), whose single-row bars have no room for them, even in a narrow window on a computer; and, on the entry type buttons, in a wider window where they would push the row past one line (see **Queue → Entering the Queue**).
+While shortcuts are enabled, the entry type buttons, the **Next Speaker** button, its toast's **Undo** button, and the hamburger menu's **Present** entry each show their key as a keycap beside the label, and tell assistive technology about it. The keycaps are not shown in 4 cases: while shortcuts are disabled; on devices whose primary pointer is coarse, such as phones and tablets, which seldom have a keyboard; in the phone layout (see **Navigation**), even in a narrow window on a computer, as its single-row bars have no room for them; and, on the entry type buttons, in a wider window where they would push the row past one line (see **Queue → Entering the Queue**).
 
 The queue-entry shortcuts are subject to the same gates as the buttons they mirror: `n`, `r`, and `c` are no-ops whenever the corresponding entry type is not currently addable (while no agenda item is current, while the queue is closed to a non-chair, or — for `r` — when there is no active topic). `p` always works.
 
@@ -898,7 +898,7 @@ The queue-entry shortcuts are subject to the same gates as the buttons they mirr
 
 The queue-entry and **Next Speaker** shortcuts work on every tab of the meeting page, as their buttons do: a queue-entry shortcut opens the Queue tab, where the new entry's editor opens, and `s` advances, and `u` undoes it (see **Queue → Undoing Next Speaker**), without leaving the tab the chair is on.
 
-Context-specific editing shortcuts are documented with their features: Ctrl/Cmd+Enter submits a dialog or editor (the agenda-advance confirmation, the prologue/epilogue editor), Backspace removes the most recent chip in a presenters input, and Esc dismisses an open dialog, or cancels an edit of a queue entry, agenda item, or session. Esc doesn't cancel an edit of the prologue or epilogue, as these can be long.
+Context-specific editing shortcuts are documented with their features: Ctrl/Cmd+Enter submits a dialog or editor (the agenda-advance confirmation, the prologue/epilogue editor), Backspace removes the most recent chip in a presenters input, and Esc dismisses an open dialog, cancels an edit of a queue entry, agenda item, or session, or leaves presentation mode. Esc doesn't cancel an edit of the prologue or epilogue, as these can be long.
 
 ## Preferences
 
@@ -937,18 +937,38 @@ This is distinct from the browser-native **Notifications** described above (whic
 
 ## Presentation Mode
 
-Pressing `f` toggles presentation mode, for showing the meeting on a projector. In presentation mode:
+Presentation mode is for showing the meeting on a projector, or on any other screen that a room shares. Anyone in a meeting can start it, on whichever tab is open, with **Present** in the hamburger menu (on phones, under **More**) or by pressing `f`. In presentation mode:
 
-- The browser enters fullscreen.
+- The browser enters fullscreen. Where it can't, or refuses to, the meeting is presented in the browser's window.
 - The navigation bar is hidden (as, on phones, is the bottom tab bar), and the connection status it carries (see **Real-Time Updates**) moves to the bottom of the screen, below the tab's content rather than over it.
 - All interactive controls are hidden: forms, entry type buttons, drag handles, the queue entries' actions buttons and 👍 buttons, the chair dock, the agenda's controls for adding and exporting, the agenda rows' ⋯ menus and **Log →** links, the agenda's list of sessions, the Log's **Export** button and contents list, and the **Manage** chairs button.
-- The agenda items, the chairs' avatars, the running poll and its bar, and +1s on EOM entries remain visible, and the Queue tab shows what is happening now and the head of the queue, as below.
+- The chairs' avatars, the running poll and its bar, and +1s on EOM entries remain visible.
+- The Agenda and Queue tabs are laid out for a room to read from a distance, as below. They are sized to the screen, as a slide is, so that they fill a projector at any resolution, with everything on them, and any running poll, in type large enough to read from the back of the room.
 
-Pressing `f` again (or exiting fullscreen via the browser) returns to normal mode.
+A form left open on a tab is out of sight while the meeting is presented, and is there again afterwards, with what was typed in it.
+
+### Leaving Presentation Mode
+
+Pressing Esc, pressing `f` again, or exiting fullscreen via the browser returns to normal mode. Esc works even without fullscreen, and while shortcuts are disabled. In fullscreen, the browser takes the key for itself, so it always leaves; otherwise, it first closes any open dialog, as it does elsewhere.
+
+As presentation mode starts, a message at the bottom of the screen says how to leave, then goes after about 5 seconds. It names Esc and, while shortcuts are enabled, `f`. On a device that has touch as its only pointer, which may have no keyboard, it is a **Stop presenting** button instead. Touching the screen brings the button back for as long again, whatever the device, so that nobody is left without a way out.
+
+### The Agenda Tab in Presentation Mode
+
+The Agenda tab shows the chairs, the prologue, the whole agenda, and the epilogue, in the same order as outside presentation mode, with nothing to act on but the links in them.
+
+- **A session** has its name, and the time that its items leave of its capacity or run over it by, or, once it is over, the time that they took (see **Agenda → Sessions**).
+- **A finished item** has its number, its name, and the time it took, on a single line, on which a longer name is cut short.
+- **The current item** stands out from the rest. It has its number, name, and presenters, and its elapsed time against its estimate, with how much of that is left or how far over it the item has run, as outside presentation mode (see **Agenda → Agenda Display**).
+- **An item still to come** has its number, name, and presenters, and its estimate, which is marked when the item is beyond its session's capacity.
+
+The list follows the meeting, so that the current item, the one before it, and the one after it are all on the screen. Whenever the agenda moves on, the list scrolls to start from the earliest of these places from which the next item still fits on the screen: the top of the agenda, the current session's header, the previous item, and the current item. So the previous item is left out only where the names are too long for all 3 items to fit. Before the meeting starts, the list shows the top of the agenda. Once the meeting has concluded, it shows the last item as if that were still current.
+
+The list can also be scrolled by hand, to look ahead or back. It then stays where it was put, even as the agenda is edited, until the agenda next moves on.
+
+A line along the bottom names the next session and says how many items it has ("Next: Day 2 — Afternoon, 6 items"), with the connection status at its other end. During the last session, or in an agenda without sessions, the line has the status alone. While no agenda item is current, it says where the meeting stands, as the Queue tab's card does (see **Queue → Current Agenda Item**).
 
 ### The Queue Tab in Presentation Mode
-
-The Queue tab is laid out for a room to read from a distance. It is sized to the screen, as a slide is, so that it fills a projector at any resolution, with what is happening now, the queue's entries, and any running poll in type large enough to read from the back of the room.
 
 - **What is happening now** is the card at the top of the Queue tab (see **Queue → Current Agenda Item**), as it is there but larger. The agenda is never open beside it. As the whole room reads it, it says "Speaking" even while the person signed in on that screen has the floor, and isn't marked as theirs. Once the meeting has concluded, the card says only that.
 - **The head of the queue** is shown below: up to its first 5 entries, each drawn as on the Queue tab (its position number, then its topic over its author and any +1s), but with nothing to act on: no drag handle, actions button, or 👍 button. They sit under the same group headers as on the Queue tab, each counting all the entries of its group, including any not shown.

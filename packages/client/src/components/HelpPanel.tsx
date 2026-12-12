@@ -226,10 +226,10 @@ const PARTS: GuidePart[] = [
             <p className={PARAGRAPH}>
               The <strong>Agenda</strong> tab lists the meeting's items in order, each with its presenters and how long
               it's expected to take. The item under discussion is highlighted and labelled <strong>Now</strong>, with a
-              bar measuring its time against its estimate. Once the estimate runs out, the bar turns red, and the row
-              says how far over the item is. Items already covered are dimmed, with the time they actually took in place
-              of their estimate, and the conclusion the chairs recorded below them. Their <strong>Log →</strong> links
-              lead to what was said (see <SectionRef to="log" />
+              bar measuring its time against its estimate, and how much time it has left. Once the estimate runs out,
+              the bar turns red, and the row says how far over the item is. Items already covered are dimmed, with the
+              time they actually took in place of their estimate, and the conclusion the chairs recorded below them.
+              Their <strong>Log →</strong> links lead to what was said (see <SectionRef to="log" />
               ). Items you present are marked as yours.
             </p>
             <p className={PARAGRAPH}>
@@ -415,11 +415,19 @@ const PARTS: GuidePart[] = [
         id: 'presentation',
         title: 'Presentation Mode',
         body: (
-          <p className={PARAGRAPH}>
-            To show the meeting on a projector, press <Kbd>f</Kbd>. TCQ goes fullscreen and hides its controls, and the
-            Queue tab shows what's happening now, the front of the queue, and any running poll, in type large enough to
-            read from the back of the room. Press <Kbd>f</Kbd> again, or <Kbd>Escape</Kbd>, to leave.
-          </p>
+          <>
+            <p className={PARAGRAPH}>
+              To show the meeting on a projector, choose <strong>Present</strong> from the menu (☰, or{' '}
+              <strong>More</strong> on a phone), or press <Kbd>f</Kbd>. TCQ goes fullscreen, hides its controls, and
+              draws the open tab in type large enough to read from the back of the room. The Queue tab shows what's
+              happening now, the front of the queue, and any running poll. The Agenda tab shows the whole agenda, and
+              follows the meeting from item to item.
+            </p>
+            <p className={PARAGRAPH}>
+              To leave, press <Kbd>Escape</Kbd>, or <Kbd>f</Kbd> again. On a touchscreen, touch anywhere, then choose{' '}
+              <strong>Stop presenting</strong>.
+            </p>
+          </>
         ),
       },
       {

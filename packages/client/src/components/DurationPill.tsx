@@ -12,16 +12,19 @@ interface DurationPillProps {
   isCurrent?: boolean;
   /** Whether the item is beyond its session's capacity, which draws the pill in red. */
   pastCapacity: boolean;
+  /** Draw it larger, to suit the rows of the presented agenda. */
+  large?: boolean;
   /** Additional CSS classes. */
   className?: string;
 }
 
-/** An agenda item's estimate, or the time it took, on the Agenda tab and beside the queue. */
+/** An agenda item's estimate, or the time it took, on the Agenda tab, presented or not, and beside the queue. */
 export function DurationPill({
   durationMs,
   isPast,
   isCurrent = false,
   pastCapacity,
+  large = false,
   className = '',
 }: DurationPillProps) {
   const kind = isPast ? 'Duration' : 'Estimate';
@@ -34,7 +37,9 @@ export function DurationPill({
       : 'bg-stone-200 text-stone-700 dark:bg-stone-700 dark:text-stone-200';
   return (
     <span
-      className={`inline-block rounded-full px-2 text-xs leading-5 font-medium tabular-nums cursor-default select-none ${colours} ${className}`}
+      className={`inline-block rounded-full font-medium tabular-nums cursor-default select-none ${
+        large ? 'px-3 text-base leading-7' : 'px-2 text-xs leading-5'
+      } ${colours} ${className}`}
       title={`${kind}${suffix}`}
       aria-label={`${kind}: ${duration}${suffix}`}
     >

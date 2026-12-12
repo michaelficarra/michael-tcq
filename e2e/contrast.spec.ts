@@ -19,6 +19,7 @@ import {
   waitForHomePage,
   createStartedMeeting,
 } from './helpers.js';
+import { installFullscreenMock } from './mocks.js';
 
 /*
  * The WCAG 2 AA contrast ratios of controls whose colours are easily got
@@ -83,6 +84,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expectReadable(row('Bravo').getByText('Bravo', { exact: true }));
       await expectReadable(row('Bravo').getByText(/^\d+:\d\d$/));
       await expectReadable(row('Bravo').getByText('of 30m'));
+      await expectReadable(row('Bravo').getByText('30m remaining'));
       await expectReadable(row('Bravo').getByText('Admin', { exact: true }));
       await expectVisible(row('Bravo').getByLabel(/^Drag to reorder/), 'text');
       await expectVisible(row('Bravo'), 'left border');
@@ -106,6 +108,7 @@ for (const theme of ['light', 'dark'] as const) {
     });
 
     test('an agenda item that has run over its estimate', async ({ page }) => {
+      await installFullscreenMock(page);
       await page.clock.install();
       await createMeeting(page);
       await goToAgendaTab(page);
@@ -118,6 +121,13 @@ for (const theme of ['light', 'dark'] as const) {
       const row = agendaRows(page).filter({ hasText: 'Alpha' });
       await expectReadable(row.getByText('5m over'));
       await expectReadable(row.getByText(/^15:\d\d$/));
+
+      // And on the agenda as it is presented, which replaces this one.
+      await page.locator('body').press('f');
+      await expect(page.getByRole('group', { name: 'Agenda' })).toBeVisible();
+      await expectReadable(row.getByText('5m over'));
+      await expectReadable(row.getByText(/^15:\d\d$/));
+      await expectReadable(row.getByText('of 10m'));
     });
 
     test('queue entries and the buttons around them', async ({ page }) => {

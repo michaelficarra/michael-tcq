@@ -91,9 +91,10 @@ describe('AgendaProgress', () => {
     const row = (elapsedMs: number, estimateMs?: number) =>
       render(<AgendaProgress layout="row" since={ago(elapsedMs)} estimateMs={estimateMs} />).container;
 
-    it('measures the time against the estimate, without saying when the item should end', () => {
+    it('says how much of the estimate is left, in place of when the item should end', () => {
       const container = row(15 * MS_PER_MINUTE, 30 * MS_PER_MINUTE);
-      expect(container.textContent).toBe('15:00 of 30m');
+      expect(container.textContent).toBe('15:00 of 30m15m remaining');
+      expect(screen.getByText('15m remaining').className).not.toContain('text-red');
       expect(fill(container)?.style.width).toBe('50%');
     });
 
@@ -104,10 +105,15 @@ describe('AgendaProgress', () => {
       expect(fill(container)?.className).toContain('bg-red');
     });
 
-    it('leaves out an overrun that would read as 0m, though the time is already red', () => {
-      const container = row(30 * MS_PER_MINUTE + 29_000, 30 * MS_PER_MINUTE);
-      expect(container.textContent).toBe('30:29 of 30m');
-      expect(screen.getByText('30:29').className).toContain('text-red');
+    it.each([
+      ['29:30', 29.5, '1m remaining'],
+      ['29:45', 29.75, '0m remaining'],
+      // The time is already red, though it would be 0m over.
+      ['30:29', 30 + 29 / 60, '0m remaining'],
+      ['30:30', 30.5, '1m over'],
+    ])('at %s of 30m, rounds to the nearest minute', (time, minutes, text) => {
+      const container = row(minutes * MS_PER_MINUTE, 30 * MS_PER_MINUTE);
+      expect(container.textContent).toBe(`${time} of 30m${text}`);
     });
 
     it('shows only the time elapsed when there is no estimate', () => {

@@ -15,7 +15,8 @@
 // The 3rd is running: it is highlighted in teal and labelled Now, its
 // piece of the session's bar is a deeper teal than the rest, and the time
 // it has run so far, from a browser clock set 8 minutes into it, is
-// measured against its estimate before its presenter.
+// measured against its estimate, with the time it has left, before its
+// presenter.
 //
 // Captured from a participant's perspective: the viewer, `domenic`, is
 // NOT a chair on this meeting, so the chair-only per-row ⋯ menus and

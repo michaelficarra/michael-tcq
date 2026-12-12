@@ -42,13 +42,14 @@ describe('BottomTabBar', () => {
   });
 
   it('holds Help and the top bar’s menu under More', () => {
-    renderBar(<BottomTabBar activeTab="queue" onTabChange={() => {}} onShare={() => {}} />);
+    renderBar(<BottomTabBar activeTab="queue" onTabChange={() => {}} onShare={() => {}} onPresent={() => {}} />);
     const menu = openMore();
     expect(
       within(menu)
         .getAllByRole('menuitem')
-        .map((item) => item.textContent),
-    ).toEqual(['Help', 'Share', 'Preferences', 'Report an issue', 'Log out']);
+        // Without its key, which CSS leaves out on a phone.
+        .map((item) => item.textContent.replace(/F$/, '')),
+    ).toEqual(['Help', 'Share', 'Present', 'Preferences', 'Report an issue', 'Log out']);
     expect(within(menu).getByRole('menuitem', { name: 'Log out' })).toHaveAttribute('href', '/auth/logout');
   });
 

@@ -7,11 +7,11 @@ import { useTabDraft, useTabHidden } from '../contexts/TabDraftsContext.js';
 import { makeMeeting } from '../test/makeMeeting.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 
-/** The Agenda tab, `hidden` or shown, holding `contents`, in `meeting` once it has loaded. */
-function tab(hidden: boolean, contents: ReactNode, meeting: MeetingState | null = makeMeeting()) {
+/** The Agenda tab, `hidden` or shown, holding `contents`, in `meeting` once it has loaded, and presented as `stage` if given. */
+function tab(hidden: boolean, contents: ReactNode, meeting: MeetingState | null = makeMeeting(), stage?: ReactNode) {
   return (
     <TestMeetingProvider meeting={meeting}>
-      <MeetingTab tab="agenda" hidden={hidden} className="p-4">
+      <MeetingTab tab="agenda" hidden={hidden} stage={stage} className="p-4">
         {contents}
       </MeetingTab>
     </TestMeetingProvider>
@@ -75,6 +75,32 @@ describe('MeetingTab', () => {
     rerender(tab(true, <Watcher />));
     rerender(tab(false, <Watcher />));
     expect(seen).toEqual([false, true, false]);
+  });
+
+  describe('while the meeting is presented', () => {
+    const presented = (hidden: boolean, contents: ReactNode) =>
+      tab(hidden, contents, makeMeeting(), <p>For the room</p>);
+
+    it('shows its stage in place of its contents, only while it is the tab on show', () => {
+      const { rerender } = render(presented(false, <Contents />));
+      expect(panel()).toHaveTextContent(/^For the room$/);
+
+      rerender(presented(true, <Contents />));
+      expect(panel()).toBeEmptyDOMElement();
+    });
+
+    it('keeps its contents, out of sight, for as long as they hold a draft', () => {
+      let mounts = 0;
+      const onMount = () => void mounts++;
+      const { rerender } = render(tab(false, <Contents draft onMount={onMount} />));
+      rerender(presented(false, <Contents draft onMount={onMount} />));
+      expect(screen.getByText('For the room')).toBeVisible();
+      expect(screen.getByText('Contents')).not.toBeVisible();
+
+      rerender(tab(false, <Contents draft onMount={onMount} />));
+      expect(screen.getByText('Contents')).toBeVisible();
+      expect(mounts).toBe(1);
+    });
   });
 
   describe('with contents that fail to render', () => {

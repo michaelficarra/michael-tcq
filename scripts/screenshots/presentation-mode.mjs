@@ -80,6 +80,8 @@ try {
       await page.locator('body').press('f');
       await page.getByRole('navigation', { name: 'Main navigation' }).waitFor({ state: 'detached' });
       await page.getByText(/^\+ \d+ more$/).waitFor();
+      // The message on how to leave shows for the first few seconds.
+      await page.getByText('Press F or Esc to stop presenting').waitFor({ state: 'detached' });
     },
   );
 } finally {

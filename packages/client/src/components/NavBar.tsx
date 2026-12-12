@@ -42,6 +42,8 @@ interface NavBarProps {
   onTabChange: (tab: Tab) => void;
   /** Opens the meeting's Share dialog, offered in the menu. Omitted until the meeting loads. */
   onShare?: () => void;
+  /** Starts presentation mode, offered in the menu. Omitted until the meeting loads. */
+  onPresent?: () => void;
   /** Lay the bar out for a phone, leaving the tabs and the ≡ menu to the bottom tab bar. */
   compact?: boolean;
 }
@@ -85,7 +87,7 @@ function NavTabs({
   );
 }
 
-export function NavBar({ activeTab, onTabChange, onShare, compact = false }: NavBarProps) {
+export function NavBar({ activeTab, onTabChange, onShare, onPresent, compact = false }: NavBarProps) {
   const { meeting, connected, activeConnections } = useMeetingState();
   const { user } = useAuth();
   // What changes the width the bar needs: its layout, the title, the user's
@@ -161,7 +163,12 @@ export function NavBar({ activeTab, onTabChange, onShare, compact = false }: Nav
 
         {/* User menu: Log out in real OAuth, user-switcher in dev mode. */}
         <div className="shrink-0 flex items-stretch">
-          <UserMenu onShare={onShare} compact={compact} avatarOnly={compact || isShort('user-name')} />
+          <UserMenu
+            onShare={onShare}
+            onPresent={onPresent}
+            compact={compact}
+            avatarOnly={compact || isShort('user-name')}
+          />
         </div>
       </div>
     </nav>

@@ -269,7 +269,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
   // The import form and any error follow whatever opened the import: an
   // empty agenda's options, or the controls below the list.
   return (
-    <div className="mb-4 presentation-hidden">
+    <div className="mb-4">
       {showStartOptions ? (
         <>
           <StartOptions

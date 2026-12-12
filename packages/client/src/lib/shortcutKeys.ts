@@ -23,3 +23,6 @@ export const UNDO_NEXT_SPEAKER_SHORTCUT_KEY = 'u';
 
 /** The key that opens and closes the agenda beside the queue. */
 export const AGENDA_SHORTCUT_KEY = 'a';
+
+/** The key that starts and stops presentation mode. */
+export const PRESENT_SHORTCUT_KEY = 'f';

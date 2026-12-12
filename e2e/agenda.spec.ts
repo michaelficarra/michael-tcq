@@ -418,6 +418,7 @@ test.describe('Agenda tab', () => {
       const current = agendaRows(page).filter({ hasText: 'Long discussion' });
       await expect(session).toContainText('20m remaining of 1h');
       await expect(current).toContainText('of 10m');
+      await expect(current).toContainText('10m remaining');
       await expect(current).not.toContainText('over');
       await expect(page.getByLabel('Overflow')).toHaveCount(0);
 

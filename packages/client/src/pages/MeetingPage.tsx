@@ -9,7 +9,7 @@
  * Registers keyboard shortcuts for common actions, which work on every tab.
  */
 
-import { useState, useEffect, useMemo, useCallback, type ReactNode } from 'react';
+import { useState, useMemo, useCallback, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import { canonicalMeetingId, userKey, MEETING_NOT_FOUND_ERROR, QUEUE_ENTRY_LABELS } from '@tcq/shared';
 import { MeetingProvider, useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
@@ -23,11 +23,13 @@ import { useAgendaBeside } from '../hooks/useAgendaBeside.js';
 import { useFragmentTab } from '../hooks/useFragmentTab.js';
 import { useNextSpeaker } from '../hooks/useNextSpeaker.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
+import { usePresentationMode } from '../hooks/usePresentationMode.js';
 import { entryTypeBlockReason } from '../lib/entryTypeBlock.js';
 import { TABS } from '../lib/meetingTabs.js';
 import {
   AGENDA_SHORTCUT_KEY,
   NEXT_SPEAKER_SHORTCUT_KEY,
+  PRESENT_SHORTCUT_KEY,
   QUEUE_ENTRY_SHORTCUT_KEYS,
   UNDO_NEXT_SPEAKER_SHORTCUT_KEY,
 } from '../lib/shortcutKeys.js';
@@ -38,6 +40,7 @@ import { MeetingBody } from '../components/MeetingBody.js';
 import { MeetingNotFound } from '../components/MeetingNotFound.js';
 import { ConnectionStatus } from '../components/ConnectionStatus.js';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts.js';
+import { PresentingHint } from '../components/PresentingHint.js';
 import { StaleVersionBanner } from '../components/StaleVersionBanner.js';
 
 /**
@@ -66,40 +69,10 @@ function MeetingPageInner() {
     onUnknown: 'fallback',
   });
 
-  const [presentationMode, setPresentationMode] = useState(false);
   const { meeting, connected, activeConnections, error, outdated } = useMeetingState();
   const { showToast } = useToast();
   const { user } = useAuth();
   const socket = useSocket();
-
-  // --- Presentation mode ---
-  // Hides the nav bar and controls, and enters browser fullscreen.
-
-  /** Toggle presentation mode on/off, entering/exiting fullscreen. */
-  const togglePresentationMode = useCallback(() => {
-    setPresentationMode((prev) => {
-      const next = !prev;
-      if (next) {
-        document.documentElement.requestFullscreen?.().catch(() => {});
-      } else {
-        document.exitFullscreen?.().catch(() => {});
-      }
-      return next;
-    });
-  }, []);
-
-  // Exit presentation mode when the user exits fullscreen via Escape or
-  // browser UI (e.g. pressing Escape in fullscreen exits fullscreen but
-  // doesn't trigger our keyboard shortcut handler).
-  useEffect(() => {
-    function handleFullscreenChange() {
-      if (!document.fullscreenElement) {
-        setPresentationMode(false);
-      }
-    }
-    document.addEventListener('fullscreenchange', handleFullscreenChange);
-    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
-  }, []);
 
   // --- Adding to the queue (from keyboard shortcuts and SpeakerControls) ---
 
@@ -172,8 +145,8 @@ function MeetingPageInner() {
   const nextSpeaker = useNextSpeaker();
   const { advance: advanceNextSpeaker, undo: undoNextSpeaker } = nextSpeaker;
 
-  // Presentation mode applies only once there is a meeting to present.
-  const presenting = presentationMode && meeting !== null;
+  // Hides the nav bar and the controls, and lays some tabs out for a room.
+  const { presenting, toggle: togglePresenting, stop: stopPresenting } = usePresentationMode(meeting !== null);
   const agendaBeside = useAgendaBeside(meeting, presenting);
   const toggleAgenda = agendaBeside?.toggle;
 
@@ -228,7 +201,12 @@ function MeetingPageInner() {
         },
         category: 'Display',
       },
-      { key: 'f', description: 'Presentation mode', action: togglePresentationMode, category: 'Display' },
+      {
+        key: PRESENT_SHORTCUT_KEY,
+        description: 'Presentation mode',
+        action: togglePresenting,
+        category: 'Display',
+      },
       { key: '1', description: 'Agenda tab', action: () => setActiveTab('agenda'), category: 'Navigation' },
       { key: '2', description: 'Queue tab', action: () => setActiveTab('queue'), category: 'Navigation' },
       { key: '3', description: 'Log tab', action: () => setActiveTab('log'), category: 'Navigation' },
@@ -236,7 +214,7 @@ function MeetingPageInner() {
       // The General group (`?` and `,`) is appended by <KeyboardShortcuts>,
       // which also registers this list and renders the help dialogue.
     ],
-    [addQueueEntry, advanceNextSpeaker, undoNextSpeaker, activeTab, setActiveTab, toggleAgenda, togglePresentationMode],
+    [addQueueEntry, advanceNextSpeaker, undoNextSpeaker, activeTab, setActiveTab, toggleAgenda, togglePresenting],
   );
 
   useMeetingNotifications();
@@ -306,28 +284,40 @@ function MeetingPageInner() {
     );
   }
 
-  // Share is offered, in the top bar's ≡ or the bottom bar's More, once there
-  // is a meeting to share.
+  // Share and Present are offered, in the top bar's ≡ or the bottom bar's
+  // More, once there is a meeting to share or present.
   const share = meeting ? () => setSharing(true) : undefined;
+  const present = meeting ? togglePresenting : undefined;
 
   return (
     <>
       <div className={`h-dvh flex flex-col bg-stone-50 dark:bg-stone-900 ${presenting ? 'presentation-mode' : ''}`}>
         {/* Navigation and controls are hidden in presentation mode. On a
             phone, the tabs and the ≡ menu move to a bar along the bottom. */}
-        {!presenting && <NavBar activeTab={activeTab} onTabChange={setActiveTab} onShare={share} compact={phone} />}
+        {!presenting && (
+          <NavBar
+            activeTab={activeTab}
+            onTabChange={setActiveTab}
+            onShare={share}
+            onPresent={present}
+            compact={phone}
+          />
+        )}
         {content}
-        {!presenting && phone && <BottomTabBar activeTab={activeTab} onTabChange={setActiveTab} onShare={share} />}
+        {!presenting && phone && (
+          <BottomTabBar activeTab={activeTab} onTabChange={setActiveTab} onShare={share} onPresent={present} />
+        )}
         {/* The nav carries the connection status; while it's hidden, the
             status moves to the bottom-right corner so a stale projector is
-            noticeable: on the Queue tab, to the end of the presented queue
-            (see PresentedQueue), and elsewhere, to a strip below the tab,
-            so that it never covers the tab's content. */}
-        {presenting && activeTab !== 'queue' && (
+            noticeable: on the tabs with a stage of their own, to its bottom
+            line (see PresentedBottomLine), and elsewhere, to a strip below
+            the tab, so that it never covers the tab's content. */}
+        {presenting && (activeTab === 'log' || activeTab === 'help') && (
           <div className="flex shrink-0 justify-end px-4 py-2">
             <ConnectionStatus connected={connected} activeConnections={activeConnections} />
           </div>
         )}
+        {presenting && <PresentingHint onStop={stopPresenting} />}
       </div>
       {/* Registers the meeting shortcuts plus the app-wide General group, and
           renders the help dialogue. */}

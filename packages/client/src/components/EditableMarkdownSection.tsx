@@ -43,7 +43,7 @@ function saveSection(
  *
  *   - **empty**: for chairs, a dashed box the width of the agenda, marking
  *     where the section would go, which opens its editor; nothing for
- *     anyone else, or while presenting.
+ *     anyone else.
  *   - **populated**: rendered `<BlockMarkdown>` with a chair-only ⋯ menu
  *     (Edit, Delete…) in the top-right.
  *
@@ -85,7 +85,7 @@ export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: Edi
         onClick={() => setEditing(true)}
         className="mb-4 w-full border-2 border-dashed border-stone-300 dark:border-stone-600 rounded p-4 text-center
                    text-sm text-stone-600 dark:text-stone-300
-                   hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer presentation-hidden"
+                   hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
       >
         Add an agenda {kind}
       </button>
@@ -241,7 +241,7 @@ function MarkdownSectionEditor({ kind, value, ariaLabel, onClose }: MarkdownSect
   }
 
   return (
-    <section aria-label={ariaLabel} className="mb-4 presentation-hidden">
+    <section aria-label={ariaLabel} className="mb-4">
       <form onSubmit={handleSaveClick} className="flex flex-col gap-2">
         <textarea
           value={draft}

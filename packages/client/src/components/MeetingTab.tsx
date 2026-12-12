@@ -12,6 +12,10 @@
  * loaded. A hidden tab keeps its contents while they hold a draft (see
  * `TabDraftsContext`), and they can tell when it is shown again with
  * `useTabHidden`.
+ *
+ * While the meeting is presented, a tab with a layout for a room shows that
+ * instead (`stage`). Its contents then count as hidden, and so are there only
+ * while they hold a draft, which presenting doesn't lose.
  */
 
 import type { HTMLAttributes, ReactNode } from 'react';
@@ -24,25 +28,37 @@ interface MeetingTabProps extends Omit<HTMLAttributes<HTMLDivElement>, 'id' | 'r
   tab: Tab;
   /** Whether another tab is shown. */
   hidden: boolean;
+  /** The tab as a room sees it, while it is being presented (see PresentedStage). */
+  stage?: ReactNode;
   children: ReactNode;
 }
 
 /** The panel of `tab`, with any other attributes for it, and its contents. */
-export function MeetingTab({ tab, hidden, children, ...panel }: MeetingTabProps) {
+export function MeetingTab({ tab, hidden, stage, children, ...panel }: MeetingTabProps) {
+  const staged = stage !== undefined;
   return (
     <div id={`panel-${tab}`} role="tabpanel" aria-label={TAB_LABELS[tab]} hidden={hidden} {...panel}>
-      <TabDraftsProvider hidden={hidden}>
-        <TabContents>{children}</TabContents>
+      {/* Before the contents, with which it can share element IDs (the now
+          card's headings): a label refers to the first element with its ID. */}
+      {staged && !hidden && <TabBoundary>{stage}</TabBoundary>}
+      <TabDraftsProvider hidden={hidden || staged}>
+        <TabContents staged={staged}>{children}</TabContents>
       </TabDraftsProvider>
     </div>
   );
 }
 
-/** A tab's contents, while they should be there. */
-function TabContents({ children }: { children: ReactNode }) {
+/** A tab's contents, while they should be there, out of sight while its stage is shown in their place. */
+function TabContents({ staged, children }: { staged: boolean; children: ReactNode }) {
   const { meeting } = useMeetingState();
   const hidden = useTabHidden();
   const hasDrafts = useHasTabDrafts();
   if (!meeting || (hidden && !hasDrafts)) return null;
-  return <TabBoundary>{children}</TabBoundary>;
+  // Always in this element, as moving in or out of it would lose the draft.
+  // With `contents`, the panel lays them out as if it weren't there.
+  return (
+    <div hidden={staged} className="contents">
+      <TabBoundary>{children}</TabBoundary>
+    </div>
+  );
 }

@@ -54,7 +54,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Meeting titles** — chairs can give a meeting a title, shown in the navigation bar.
 - **Sharing** — **Share** gives a meeting's link, a QR code, and its ID in large type.
 - **Joining and rejoining** — a link names its meeting before you sign in, and a mistyped one can be corrected on the spot. The home page takes a pasted link or an ID, and lists the meetings you're live in or have recently been part of.
-- **Presentation mode** ([bterlson/tcq#22](https://github.com/bterlson/tcq/issues/22)) — press `f` to project the meeting, with the Queue tab laid out as a full-screen slide.
+- **Presentation mode** ([bterlson/tcq#22](https://github.com/bterlson/tcq/issues/22)) — choose **Present** from the menu, or press `f`, to project the meeting, with the Queue and Agenda tabs laid out as full-screen slides. The agenda follows the meeting as it moves on.
 - **Keyboard shortcuts** — press `?` for the list, covering entering the queue, advancing the speaker and undoing it, and switching tabs.
 - **In-app user guide** — a Help tab guides participants and chairs through the tool, in numbered sections with a contents list that follows the reader and links to every section.
 - **Preferences** — keyboard shortcuts, notifications, theme, and saved topics, in one modal.

@@ -13,7 +13,7 @@
  * every tab scrolls above it and nothing ever scrolls behind it. The poll's
  * bar comes first, so the rows below it stay put as a poll is hidden and
  * shown. Presentation mode leaves out the entry buttons and the dock, and
- * draws the poll's bar at the scale of the Queue tab's stage.
+ * draws the poll's bar at the scale of the presented tabs.
  *
  * The footer casts one shadow up over the content, rather than each row its
  * own onto the row above. With no rows showing, it has no height, and the
