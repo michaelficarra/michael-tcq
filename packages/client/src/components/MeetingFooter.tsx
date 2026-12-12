@@ -53,6 +53,23 @@ import { ChairDock } from './ChairDock.js';
 import { PollBar } from './PollSummary.js';
 import { SpeakerControls } from './SpeakerControls.js';
 
+/** The conclusion a chair is writing for the current agenda item. */
+interface ConclusionDraft {
+  /**
+   * The item it is for, and when that item became current. An item can be
+   * current more than once, and a draft is only for the one time.
+   */
+  occurrence: string;
+  text: string;
+  /** When the chair last changed the text, or null if they haven't. */
+  editedAt: string | null;
+  /**
+   * The `editedAt` it had as the dialog opened, for the dialog to show, or
+   * null if it opened on the item's saved conclusion, or on nothing.
+   */
+  keptFrom: string | null;
+}
+
 interface MeetingFooterProps {
   /** Lay the page out for a projector, which leaves out the entry buttons and the chair dock. */
   presenting: boolean;
@@ -106,11 +123,11 @@ export function MeetingFooter({
     null,
   );
 
-  // Draft of the conclusion text the chair is authoring in the dialog.
-  // Seeded from the outgoing item's existing conclusion at the moment the
-  // dialog is opened (see `chairAdvance`), so revisits show what was
-  // previously saved.
-  const [conclusionDraft, setConclusionDraft] = useState('');
+  // The conclusion the chair is writing in the dialog. It outlives the dialog,
+  // which a stray click outside closes, so that opening it again carries on
+  // from the same text until the item ends (see `chairAdvance`). It isn't
+  // cleared then, as the dialog still shows it while it animates closed.
+  const [conclusionDraft, setConclusionDraft] = useState<ConclusionDraft | null>(null);
 
   if (!meeting) return null;
 
@@ -161,9 +178,14 @@ export function MeetingFooter({
       onClick: () => {
         // Always show the dialog so the chair can record (or edit) a
         // conclusion for the outgoing item, regardless of whether the queue
-        // has entries that need clearing. Seed the draft from the outgoing
-        // item's saved conclusion so revisits show what was last entered.
-        setConclusionDraft(currentItem.conclusion ?? '');
+        // has entries that need clearing. Carry on from the draft if it was
+        // written since the item became current. Otherwise start from the
+        // item's saved conclusion, which it has if it was current before.
+        const occurrence = `${currentItem.id}:${meeting.current.agendaItemStartTime ?? ''}`;
+        const saved = currentItem.conclusion ?? '';
+        const draft =
+          conclusionDraft?.occurrence === occurrence ? conclusionDraft : { occurrence, text: saved, editedAt: null };
+        setConclusionDraft({ ...draft, keptFrom: draft.text === saved ? null : draft.editedAt });
         setAdvanceItems({ ending: currentItem, starting: nextItem });
         setShowAdvanceConfirm(true);
       },
@@ -211,13 +233,16 @@ export function MeetingFooter({
         label="Confirm agenda advancement"
         size="md"
       >
-        {advanceItems && (
+        {advanceItems && conclusionDraft && (
           <AdvanceAgendaConfirm
             ending={advanceItems.ending}
             starting={advanceItems.starting}
-            conclusion={conclusionDraft}
-            onConclusionChange={setConclusionDraft}
-            onConfirm={() => advanceAgenda(conclusionDraft)}
+            conclusion={conclusionDraft.text}
+            onConclusionChange={(text) =>
+              setConclusionDraft({ ...conclusionDraft, text, editedAt: new Date().toISOString() })
+            }
+            draftKeptFrom={conclusionDraft.keptFrom}
+            onConfirm={() => advanceAgenda(conclusionDraft.text)}
             error={advanceError}
             onCancel={() => setShowAdvanceConfirm(false)}
             queueCount={meeting.queue.orderedIds.filter((id) => meeting.queue.entries[id]).length}

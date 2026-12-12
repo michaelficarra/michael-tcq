@@ -45,6 +45,18 @@ export function dialogAutoFocus(el: HTMLElement | null): void {
   if (el.closest('dialog')?.open) el.focus();
 }
 
+/** Marks a field whose caret `useNativeDialog` puts at its end (see `dialogAutoFocusAtEnd`). */
+const CARET_AT_END_ATTRIBUTE = 'data-caret-at-end';
+
+/**
+ * Like `dialogAutoFocus`, for a field that can open with text to carry on
+ * from: the caret starts after the text, each time the dialog opens.
+ */
+export function dialogAutoFocusAtEnd(field: HTMLTextAreaElement | null): void {
+  field?.setAttribute(CARET_AT_END_ATTRIBUTE, '');
+  dialogAutoFocus(field);
+}
+
 /**
  * Props, to spread onto a modal dialog's title, that make it where focus
  * starts as the dialog opens: for a dialog without a text field to start in,
@@ -101,8 +113,15 @@ export function useNativeDialog(open: boolean, onClose: () => void): UseNativeDi
   // layer; close() runs the exit animation via the CSS transition.
   useEffect(() => {
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    else if (!open && dialog.open) dialog.close();
+    if (open && !dialog.open) {
+      dialog.showModal();
+      // Safari puts the caret at the start of the field that `showModal()`
+      // focuses, after the field's focus event, so it can only be moved now.
+      const field = dialog.querySelector<HTMLTextAreaElement>(`[${CARET_AT_END_ATTRIBUTE}]`);
+      field?.setSelectionRange(field.value.length, field.value.length);
+    } else if (!open && dialog.open) {
+      dialog.close();
+    }
   }, [open, dialog]);
 
   // Once the exit transition finishes, drop the contents from the DOM. The

@@ -434,6 +434,46 @@ test.describe('Agenda tab', () => {
       await expect(queuePanel.getByRole('region', { name: 'Agenda Item' })).toContainText('First Item');
     });
 
+    test('a conclusion survives closing the dialog, and is recorded once the chair advances', async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addAgendaItem(page, 'First Item', 'admin');
+      await addAgendaItem(page, 'Second Item', 'admin');
+      await startMeeting(page);
+
+      const open = () => page.getByRole('button', { name: 'Next Agenda Item' }).click();
+      const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
+      const conclusion = dialog.getByLabel('Conclusion (optional)');
+      await open();
+      await page.keyboard.type('Stage 3');
+      await expect(dialog.getByText(/Draft kept/)).toHaveCount(0);
+
+      // A stray click on the page behind the dialog closes it.
+      await page.mouse.click(5, 5);
+      await expect(dialog).not.toBeVisible();
+
+      // It comes back as it was left, ready to carry on from its end.
+      await open();
+      await expect(conclusion).toHaveValue('Stage 3');
+      await expect(conclusion).toHaveAccessibleDescription(/^Draft kept from \d/);
+      await page.keyboard.type(', with 2 reviewers');
+      await page.keyboard.press('Escape');
+      await expect(dialog).not.toBeVisible();
+
+      await open();
+      await expect(conclusion).toHaveValue('Stage 3, with 2 reviewers');
+      await dialog.getByRole('button', { name: 'Advance' }).click();
+      await expect(dialog).not.toBeVisible();
+      await goToLogTab(page);
+      const logPanel = page.getByRole('tabpanel', { name: 'Log' });
+      await expect(logPanel.getByRole('region', { name: /First Item/ })).toContainText('Stage 3, with 2 reviewers');
+
+      // The next item starts with none.
+      await page.getByRole('button', { name: 'Conclude meeting' }).click();
+      await expect(conclusion).toHaveValue('');
+      await expect(dialog.getByText(/Draft kept/)).toHaveCount(0);
+    });
+
     test('the dialog names both items, and offers to copy the queue it will clear', async ({ page }) => {
       await installClipboardMock(page);
       await createMeeting(page);

@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 
 import type {
@@ -24,7 +24,7 @@ import {
 import { MeetingBody } from './MeetingBody.js';
 import { TOUCH_ONLY_MEDIA_QUERY } from '../hooks/useDragHandles.js';
 import { useNextSpeaker } from '../hooks/useNextSpeaker.js';
-import { formatLocalDateTime } from '../lib/timeFormat.js';
+import { formatClockTime, formatLocalDateTime } from '../lib/timeFormat.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import { makeMeeting as buildMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
@@ -652,6 +652,140 @@ describe('QueuePanel', () => {
       rerender(queueTree(meetingOn('2'), chairUser, answeringSocket(vi.fn())));
       expect(dialog).not.toHaveAttribute('open');
       expect(namedItems(dialog)).toEqual(['First', 'Second']);
+    });
+  });
+
+  describe('closed with a conclusion typed in it', () => {
+    const FIRST_START = '2026-01-01T10:00:00.000Z';
+    const TYPED_AT = '2026-01-01T10:12:00.000Z';
+    /** A meeting on `agendaItemId` since `startTime`, whose first item has the conclusion `saved`, if any. */
+    const meetingOn = (agendaItemId: string, startTime: string, saved?: string) =>
+      makeMeeting({
+        users: { 'github:alice': chairUser },
+        chairIds: ['github:alice'],
+        agenda: [
+          { kind: 'item', id: '1', name: 'First', presenterIds: [], conclusion: saved },
+          { kind: 'item', id: '2', name: 'Second', presenterIds: [] },
+          { kind: 'item', id: '3', name: 'Third', presenterIds: [] },
+        ],
+        current: currentOf({ agendaItemId, agendaItemStartTime: startTime }),
+      });
+    const field = (dialog: HTMLElement) => within(dialog).getByRole<HTMLTextAreaElement>('textbox');
+    const type = (dialog: HTMLElement, value: string) => fireEvent.change(field(dialog), { target: { value } });
+    const cancel = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    const keptNote = `Draft kept from ${formatClockTime(TYPED_AT)}`;
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(TYPED_AT);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each([
+      ['Cancel', cancel],
+      // As the browser closes it for Esc, the back gesture, or a click outside.
+      ['the browser', (dialog: HTMLElement) => act(() => (dialog as HTMLDialogElement).close())],
+    ])('keeps it when closed by %s, and says since when', (_route, close) => {
+      renderQueue(meetingOn('1', FIRST_START), chairUser);
+      const dialog = openAdvanceDialog();
+      type(dialog, 'Stage 3, with');
+      close(dialog);
+      expect(dialog).not.toHaveAttribute('open');
+
+      // Its contents unmount once it has animated closed.
+      act(() => vi.advanceTimersByTime(5 * MS_PER_MINUTE));
+      expect(within(dialog).queryByRole('textbox', { hidden: true })).not.toBeInTheDocument();
+
+      openAdvanceDialog();
+      expect(field(dialog)).toHaveValue('Stage 3, with');
+      expect(field(dialog)).toHaveAccessibleDescription(keptNote);
+      expect(within(dialog).getByText(formatClockTime(TYPED_AT))).toHaveAttribute('datetime', TYPED_AT);
+    });
+
+    it('puts the caret at the end of it, to carry on from there', () => {
+      renderQueue(meetingOn('1', FIRST_START), chairUser);
+      const dialog = openAdvanceDialog();
+      type(dialog, 'Stage 3, with');
+      cancel(dialog);
+      act(() => vi.advanceTimersByTime(1000));
+
+      openAdvanceDialog();
+      expect(field(dialog)).toHaveFocus();
+      expect(field(dialog).selectionStart).toBe('Stage 3, with'.length);
+      expect(field(dialog).selectionEnd).toBe('Stage 3, with'.length);
+    });
+
+    it('records it when the chair advances', () => {
+      const emit = vi.fn();
+      renderQueue(meetingOn('1', FIRST_START), chairUser, answeringSocket(emit));
+      const dialog = openAdvanceDialog();
+      type(dialog, 'Stage 3');
+      cancel(dialog);
+      expect(emit).not.toHaveBeenCalled();
+
+      openAdvanceDialog();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Advance' }));
+      expect(emit).toHaveBeenCalledWith('meeting:nextAgendaItem', { currentAgendaItemId: '1', conclusion: 'Stage 3' });
+    });
+
+    it('keeps an emptied field in place of the saved conclusion', () => {
+      renderQueue(meetingOn('1', FIRST_START, 'Stage 2'), chairUser);
+      const dialog = openAdvanceDialog();
+      type(dialog, '');
+      cancel(dialog);
+
+      openAdvanceDialog();
+      expect(field(dialog)).toHaveValue('');
+      expect(field(dialog)).toHaveAccessibleDescription(keptNote);
+    });
+
+    it.each([
+      ['nothing was typed', undefined, []],
+      ['the conclusion is as it was saved', 'Stage 2', []],
+      ['what was typed was taken out again', 'Stage 2', ['Stage 2.7', 'Stage 2']],
+    ])('mentions no draft when %s', (_case, saved, typed) => {
+      renderQueue(meetingOn('1', FIRST_START, saved), chairUser);
+      const dialog = openAdvanceDialog();
+      for (const text of typed) type(dialog, text);
+      expect(within(dialog).queryByText(/Draft kept/)).not.toBeInTheDocument();
+      cancel(dialog);
+
+      openAdvanceDialog();
+      expect(field(dialog)).toHaveValue(saved ?? '');
+      expect(within(dialog).queryByText(/Draft kept/)).not.toBeInTheDocument();
+      expect(field(dialog)).not.toHaveAccessibleDescription();
+    });
+
+    // Another chair advances, recording a conclusion of their own.
+    it.each([
+      ['for the next item', ['2'], ''],
+      ['for the same item, once it is current again', ['2', '1'], 'Stage 2.7'],
+    ])('drops it when the item ends, and starts afresh %s', (_case, nextItems, expected) => {
+      const { rerender } = renderQueue(meetingOn('1', FIRST_START), chairUser);
+      const dialog = openAdvanceDialog();
+      type(dialog, 'Stage 3');
+      cancel(dialog);
+
+      for (const [i, id] of nextItems.entries()) {
+        rerender(queueTree(meetingOn(id, `2026-01-01T1${i + 1}:00:00.000Z`, 'Stage 2.7'), chairUser));
+      }
+      openAdvanceDialog();
+      expect(field(dialog)).toHaveValue(expected);
+      expect(within(dialog).queryByText(/Draft kept/)).not.toBeInTheDocument();
+    });
+
+    it('still shows what was recorded while it animates closed', () => {
+      const socket = answeringSocket(vi.fn());
+      const { rerender } = renderQueue(meetingOn('1', FIRST_START), chairUser, socket);
+      const dialog = openAdvanceDialog();
+      type(dialog, 'Stage 3');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Advance' }));
+
+      rerender(queueTree(meetingOn('2', '2026-01-01T10:20:00.000Z', 'Stage 3'), chairUser, socket));
+      expect(dialog).not.toHaveAttribute('open');
+      expect(within(dialog).getByRole('textbox', { hidden: true })).toHaveValue('Stage 3');
     });
   });
 

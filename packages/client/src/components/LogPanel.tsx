@@ -46,8 +46,9 @@ import {
   withCurrentItem,
 } from '../lib/logSections.js';
 import { useCoarseNow } from '../lib/clock.js';
-import { formatClockTime, formatDuration, formatFullTimestamp, formatLongDate } from '../lib/timeFormat.js';
+import { formatDuration, formatLongDate } from '../lib/timeFormat.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
+import { ClockTime } from './ClockTime.js';
 import { ContentsGroup, ContentsLink, ContentsList } from './ContentsList.js';
 import { CountUpTimer } from './CountUpTimer.js';
 import { EomPill } from './EomPill.js';
@@ -90,15 +91,6 @@ const GAP_HEADINGS = {
   before: 'Before the first agenda item',
   between: 'Between agenda items',
 } as const;
-
-/** An instant's wall-clock time, with the full date and time on hover. */
-function ClockTime({ iso }: { iso: string }) {
-  return (
-    <time dateTime={iso} title={formatFullTimestamp(iso)}>
-      {formatClockTime(iso)}
-    </time>
-  );
-}
 
 // -- Session headings --
 

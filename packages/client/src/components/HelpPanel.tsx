@@ -539,8 +539,9 @@ const PARTS: GuidePart[] = [
               </li>
               <li>
                 When the discussion of an item is over, <strong>Next Agenda Item</strong> names the item ending and the
-                one starting, and asks for the ending item's conclusion, which the log and the agenda record. Like Next
-                Speaker, it waits a moment whenever someone different comes to the front of the queue. Click{' '}
+                one starting, and asks for the ending item's conclusion, which the log and the agenda record. You can
+                close the dialog to check the queue: what you've written is there when you open it again. Like Next
+                Speaker, the button waits a moment whenever someone different comes to the front of the queue. Click{' '}
                 <strong>Advance</strong>, or press <Kbd>Ctrl</Kbd>+<Kbd>Enter</Kbd> (<Kbd>Cmd</Kbd>+<Kbd>Enter</Kbd> on
                 a Mac) to move on without leaving the keyboard. Anyone left in the queue is cleared: the dialog says how
                 many, with a <strong>Copy Queue</strong> button, and the log keeps a copy, which{' '}
