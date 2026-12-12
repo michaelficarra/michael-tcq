@@ -954,7 +954,7 @@ describe('QueuePanel', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((i) => i.textContent),
-    ).toEqual(['Edit', 'Delete']);
+    ).toEqual(['Edit', 'Delete…']);
     expect(within(menu).queryByRole('menuitemradio')).not.toBeInTheDocument();
   });
 
@@ -971,7 +971,7 @@ describe('QueuePanel', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((i) => i.textContent),
-    ).toEqual(['Edit', 'Delete']);
+    ).toEqual(['Edit', 'Delete…']);
     // Listed in priority order, as the queue's groups are, with the entry's
     // own type checked, and disabled, as there's no changing to it.
     const types = within(menu).getAllByRole('menuitemradio');
@@ -991,7 +991,7 @@ describe('QueuePanel', () => {
     openEntryMenu('My entry');
     expect(screen.getByRole('menuitem', { name: 'Edit' })).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
-    expect(screen.getByRole('menuitem', { name: 'Delete' })).toHaveFocus();
+    expect(screen.getByRole('menuitem', { name: 'Delete…' })).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
     expect(screen.getByRole('menuitemradio', { name: 'Reply' })).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
@@ -1069,7 +1069,7 @@ describe('QueuePanel', () => {
     expect(screen.queryByRole('button', { name: /^Actions for/ })).not.toBeInTheDocument();
   });
 
-  it('offers a chair only Delete on an entry still being composed', () => {
+  it('offers a chair only Delete… on an entry still being composed', () => {
     // Any edit, a type change included, would finalise the entry with its
     // placeholder topic while its author is still typing.
     const meeting = makeMeeting({
@@ -1085,24 +1085,8 @@ describe('QueuePanel', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((i) => i.textContent),
-    ).toEqual(['Delete']);
+    ).toEqual(['Delete…']);
     expect(within(menu).queryByRole('menuitemradio')).not.toBeInTheDocument();
-  });
-
-  it('emits queue:remove when Delete is chosen', () => {
-    const emit = vi.fn();
-    const mockSocket = answeringSocket(emit);
-
-    const meeting = makeMeeting({
-      users: { 'github:alice': chairUser },
-      queue: queueOf({ 'entry-42': { id: 'entry-42', type: 'topic', topic: 'Remove me', userId: 'github:alice' } }, [
-        'entry-42',
-      ]),
-    });
-    renderQueue(meeting, chairUser, mockSocket);
-
-    fireEvent.click(within(openEntryMenu('Remove me')).getByRole('menuitem', { name: 'Delete' }));
-    expect(emit).toHaveBeenCalledWith('queue:remove', { id: 'entry-42' });
   });
 
   // -- Cancel/Escape on new entry --
@@ -1874,7 +1858,8 @@ describe('QueuePanel', () => {
           vi.advanceTimersByTime(2000);
         });
         expect(panel).not.toHaveAttribute('data-interaction-locked');
-        fireEvent.click(within(openEntryMenu('Mine')).getByRole('menuitem', { name: 'Delete' }));
+        fireEvent.click(within(openEntryMenu('Mine')).getByRole('menuitem', { name: 'Delete…' }));
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
         expect(emit).toHaveBeenCalledWith('queue:remove', { id: 'q1' });
         const [nextSpeaker, conclude, createPoll, queueMenu] = dockControls;
         fireEvent.click(nextSpeaker);
@@ -2851,18 +2836,31 @@ describe('QueuePanel on a phone', () => {
   });
 });
 
+/** A queue entry of `user`'s, whose topic is "Topic" and its id. */
+const entryOf = (id: string, type: QueueEntryType, user: User, extra: Partial<QueueEntry> = {}): QueueEntry => ({
+  id,
+  type,
+  topic: `Topic ${id}`,
+  userId: `github:${user.accountId}` as UserKey,
+  ...extra,
+});
+
+/** A meeting under way, chaired by Alice, with `entries` queued. */
+const meetingOf = (entries: QueueEntry[], current: Partial<CurrentContext> = {}): MeetingState =>
+  makeMeeting({
+    users: { 'github:alice': chairUser, 'github:bob': otherUser },
+    chairIds: ['github:alice'],
+    current: { ...RUNNING_CURRENT, ...current },
+    queue: queueOf(
+      Object.fromEntries(entries.map((entry) => [entry.id, entry])),
+      entries.map((entry) => entry.id),
+    ),
+  });
+
 describe('QueuePanel moving entries', () => {
   const restores: (() => void)[] = [];
   afterEach(() => {
     while (restores.length > 0) restores.pop()!();
-  });
-
-  const entryOf = (id: string, type: QueueEntryType, user: User, extra: Partial<QueueEntry> = {}): QueueEntry => ({
-    id,
-    type,
-    topic: `Topic ${id}`,
-    userId: `github:${user.accountId}` as UserKey,
-    ...extra,
   });
 
   const R1 = entryOf('r1', 'reply', otherUser);
@@ -2870,18 +2868,6 @@ describe('QueuePanel moving entries', () => {
   const T1 = entryOf('t1', 'topic', otherUser);
   const T2 = entryOf('t2', 'topic', otherUser);
   const T3 = entryOf('t3', 'topic', otherUser);
-
-  /** A meeting under way, chaired by Alice, with `entries` queued. */
-  const meetingOf = (entries: QueueEntry[], current: Partial<CurrentContext> = {}): MeetingState =>
-    makeMeeting({
-      users: { 'github:alice': chairUser, 'github:bob': otherUser },
-      chairIds: ['github:alice'],
-      current: { ...RUNNING_CURRENT, ...current },
-      queue: queueOf(
-        Object.fromEntries(entries.map((entry) => [entry.id, entry])),
-        entries.map((entry) => entry.id),
-      ),
-    });
 
   const actions = (menu: HTMLElement) =>
     within(menu)
@@ -2912,7 +2898,7 @@ describe('QueuePanel moving entries', () => {
         'Move to…',
         'To the top of New Topics',
         'To the bottom of New Topics',
-        'Delete',
+        'Delete…',
       ]);
       expect(within(menu).getByRole('menuitem', { name: 'To the top of New Topics' })).toBeEnabled();
       expect(within(menu).getByRole('menuitem', { name: 'To the bottom of New Topics' })).toBeEnabled();
@@ -2934,7 +2920,7 @@ describe('QueuePanel moving entries', () => {
         'Move to…',
         'To the top of New Topics',
         'To the bottom of New Topics',
-        'Delete',
+        'Delete…',
       ]);
       const top = within(menu).getByRole('menuitem', { name: 'To the top of New Topics' });
       expect(top).toBeDisabled();
@@ -2944,12 +2930,12 @@ describe('QueuePanel moving entries', () => {
 
     it('leaves the moves out when the entry has nowhere to go', () => {
       renderQueue(meetingOf([T1]), chairUser);
-      expect(actions(openEntryMenu('Topic t1'))).toEqual(['Edit', 'Delete']);
+      expect(actions(openEntryMenu('Topic t1'))).toEqual(['Edit', 'Delete…']);
     });
 
     it('leaves the moves out of a participant’s entry that is last, below someone else’s', () => {
       renderQueue(meetingOf([entryOf('a1', 'topic', chairUser), T1]), otherUser);
-      expect(actions(openEntryMenu('Topic t1'))).toEqual(['Edit', 'Delete']);
+      expect(actions(openEntryMenu('Topic t1'))).toEqual(['Edit', 'Delete…']);
     });
 
     it('lets a chair move an entry still being composed, as well as delete it', () => {
@@ -2958,7 +2944,7 @@ describe('QueuePanel moving entries', () => {
         'Move to…',
         'To the top of New Topics',
         'To the bottom of New Topics',
-        'Delete',
+        'Delete…',
       ]);
     });
 
@@ -3118,5 +3104,94 @@ describe('QueuePanel moving entries', () => {
       fireEvent.click(move);
       expect(emit).toHaveBeenCalledExactlyOnceWith('queue:reorder', { id: 't1', afterId: 't2', type: 'topic' });
     });
+  });
+});
+
+describe('QueuePanel deleting entries', () => {
+  const THEIRS = entryOf('b1', 'topic', otherUser);
+  const OWN = entryOf('a1', 'topic', chairUser);
+
+  /** Choose Delete… from the menu of the entry with the given plain topic, returning the dialog it opens. */
+  function openDelete(topic: string): HTMLElement {
+    fireEvent.click(within(openEntryMenu(topic)).getByRole('menuitem', { name: 'Delete…' }));
+    return screen.getByRole('dialog', { name: 'Delete Queue Entry' });
+  }
+
+  const press = (dialog: HTMLElement, name: string) => fireEvent.click(within(dialog).getByRole('button', { name }));
+
+  it('asks first, and deletes the entry only once that is confirmed', () => {
+    const emit = vi.fn();
+    renderQueue(meetingOf([THEIRS, OWN]), chairUser, answeringSocket(emit));
+    const dialog = openDelete('Topic b1');
+    // Where a stray Enter or Space does nothing.
+    expect(within(dialog).getByRole('heading', { name: 'Delete Queue Entry' })).toHaveFocus();
+    expect(emit).not.toHaveBeenCalled();
+
+    press(dialog, 'Delete');
+    expect(emit).toHaveBeenCalledExactlyOnceWith('queue:remove', { id: 'b1' });
+    expect(dialog).not.toHaveAttribute('open');
+  });
+
+  it('keeps the entry on Cancel', () => {
+    const emit = vi.fn();
+    renderQueue(meetingOf([THEIRS]), chairUser, answeringSocket(emit));
+    const dialog = openDelete('Topic b1');
+    press(dialog, 'Cancel');
+    expect(dialog).not.toHaveAttribute('open');
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['somebody else’s entry, by its author', THEIRS, 'Delete Bob’s entry, “Topic b1”?'],
+    ['the viewer’s own entry', OWN, 'Delete your entry, “Topic a1”?'],
+    [
+      'an entry still being composed, without its placeholder topic',
+      { ...THEIRS, pending: true },
+      'Delete the entry that Bob is still writing?',
+    ],
+    ['a topic without its markdown', { ...THEIRS, topic: 'See [`flat`](https://example.com)' }, 'entry, “See flat”?'],
+  ])('names %s', (_what, entry, question) => {
+    renderQueue(meetingOf([entry]), chairUser);
+    fireEvent.click(screen.getByRole('button', { name: /^Actions for: / }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete…' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete Queue Entry' });
+    expect(dialog).toHaveTextContent(question);
+    expect(dialog).toHaveTextContent('This removes it from the queue for everyone, and can’t be undone.');
+    // A link would be where the first Tab goes, in place of Cancel.
+    expect(within(dialog).queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('follows the entry as it changes, so that it always names what it would delete', () => {
+    const { rerender } = renderQueue(meetingOf([{ ...THEIRS, pending: true }]), chairUser);
+    const dialog = openDelete('Topic b1');
+    rerender(queueTree(meetingOf([{ ...THEIRS, topic: 'Finished' }]), chairUser));
+    expect(dialog).toHaveTextContent('Delete Bob’s entry, “Finished”?');
+  });
+
+  it('closes when its entry leaves the queue, still naming it as it fades, and stays closed if it returns', () => {
+    const { rerender } = renderQueue(meetingOf([THEIRS, OWN]), chairUser);
+    const dialog = openDelete('Topic b1');
+
+    // Called to speak, as another chair presses Next Speaker.
+    rerender(queueTree(meetingOf([OWN], { speaker: speakerOf(THEIRS) }), chairUser));
+    expect(dialog).not.toHaveAttribute('open');
+    expect(dialog).toHaveTextContent('Delete Bob’s entry, “Topic b1”?');
+
+    // Returned to the queue, as that chair undoes it.
+    rerender(queueTree(meetingOf([THEIRS, OWN]), chairUser));
+    expect(dialog).not.toHaveAttribute('open');
+  });
+
+  it('closes when the viewer stops being a chair, unless the entry is their own', () => {
+    const demoted = { ...meetingOf([THEIRS, OWN]), chairIds: ['github:bob' as UserKey] };
+    const { rerender } = renderQueue(meetingOf([THEIRS, OWN]), chairUser);
+    const dialog = openDelete('Topic b1');
+    rerender(queueTree(demoted, chairUser));
+    expect(dialog).not.toHaveAttribute('open');
+
+    rerender(queueTree(meetingOf([THEIRS, OWN]), chairUser));
+    expect(openDelete('Topic a1')).toHaveAttribute('open');
+    rerender(queueTree(demoted, chairUser));
+    expect(dialog).toHaveAttribute('open');
   });
 });

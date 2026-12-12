@@ -37,7 +37,7 @@ export function ConfirmDialog({
       <h3 {...dialogTitleFocus} className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-2 outline-none">
         {title}
       </h3>
-      <p className="text-sm text-stone-600 dark:text-stone-400 mb-4">{body}</p>
+      <p className="text-sm text-stone-600 dark:text-stone-400 mb-4 wrap-anywhere">{body}</p>
       <div className="flex gap-3 justify-end">
         <button type="button" onClick={onCancel} className={textButton}>
           Cancel

@@ -211,9 +211,9 @@ The active tab is reflected in the URL as a hash fragment (`#queue`, `#agenda`, 
 
 ## Dialogs
 
-The application's dialogs (preferences, the keyboard-shortcuts reference, rename meeting, invite people, the agenda-advance confirmation, poll setup, reviewing a poll request, the running poll, moving an agenda entry, managing chairs, the prologue and epilogue confirmations, and admin delete-confirmation) are modal: while one is open keyboard focus is trapped inside it, and it can be dismissed by pressing Esc, clicking outside it, the platform back gesture, or its own close/cancel control, with focus returning to whatever opened it, or, if a menu item opened it, to the button that opened the menu.
+The application's dialogs (preferences, the keyboard-shortcuts reference, rename meeting, invite people, the agenda-advance confirmation, poll setup, reviewing a poll request, the running poll, moving an agenda entry, deleting a queue entry, managing chairs, the prologue and epilogue confirmations, and admin delete-confirmation) are modal: while one is open keyboard focus is trapped inside it, and it can be dismissed by pressing Esc, clicking outside it, the platform back gesture, or its own close/cancel control, with focus returning to whatever opened it, or, if a menu item opened it, to the button that opened the menu.
 
-Dialogs built around a field (rename meeting, invite people, the agenda-advance confirmation, and moving an agenda entry) open with focus in that field. Dialogs whose first control would otherwise be a choice or an action (preferences, the keyboard-shortcuts reference, poll setup, reviewing a poll request, the running poll, managing chairs, admin delete-confirmation, and the prologue and epilogue confirmations described under **Agenda Prologue and Epilogue**) open with focus on their title instead, so that a screen reader announces the dialog, no control appears selected before the user has chosen it, and a stray Space or Enter changes nothing; the first Tab reaches the dialog's first control.
+Dialogs built around a field (rename meeting, invite people, the agenda-advance confirmation, and moving an agenda entry) open with focus in that field. Dialogs whose first control would otherwise be a choice or an action (preferences, the keyboard-shortcuts reference, poll setup, reviewing a poll request, the running poll, managing chairs, admin delete-confirmation, the queue entry confirmation described under **Queue → Deleting an Entry**, and the prologue and epilogue confirmations described under **Agenda Prologue and Epilogue**) open with focus on their title instead, so that a screen reader announces the dialog, no control appears selected before the user has chosen it, and a stray Space or Enter changes nothing; the first Tab reaches the dialog's first control.
 
 ## Menus
 
@@ -531,7 +531,7 @@ Each queue entry shows:
 - For EOM entries, a 👍 button and the avatars of those who have +1'd the entry (see **+1s on EOM Entries**)
 - An actions button (⋯), when the viewer can act on the entry
 
-The user's own queue entries are marked as theirs. Chairs see a drag handle on each entry for reordering, and participants on their own entries, wherever the agenda has them (see **Agenda Management**). The actions button opens a menu of **Edit** (see **Queue Editing**), the ways to move the entry (see **Queue Reordering**), the types it can be changed to (chairs only, see **Changing an Entry's Type**), and **Delete**. Chairs can act on all entries, participants on their own entries only.
+The user's own queue entries are marked as theirs. Chairs see a drag handle on each entry for reordering, and participants on their own entries, wherever the agenda has them (see **Agenda Management**). The actions button opens a menu of **Edit** (see **Queue Editing**), the ways to move the entry (see **Queue Reordering**), the types it can be changed to (chairs only, see **Changing an Entry's Type**), and **Delete…** (see **Deleting an Entry**). Chairs can act on all entries, participants on their own entries only.
 
 ### Chair Dock
 
@@ -600,6 +600,12 @@ Chairs can change any queue entry to any type from its actions menu, which lists
 ### Queue Editing
 
 Chairs can edit any queue entry's topic inline, by choosing **Edit** from its actions menu. Participants can edit their own entries. The drag handle remains active while an entry is in edit mode (subject to the same per-entry move rules described under "Queue Reordering"), so a reorder mid-edit preserves the in-progress changes.
+
+### Deleting an Entry
+
+Chairs can delete any queue entry, and participants their own, by choosing **Delete…** from its actions menu. As a deleted entry can't be brought back, a "Delete Queue Entry" dialog asks first, naming the entry's author and its topic (for example, "Delete Alice’s entry, “Memory overhead”?"), or calling it "your entry" if the user wrote it. For somebody else's entry that is still in the composing state, it says that they are still writing it, in place of the topic. The entry is deleted only once the user confirms. The dialog closes if the entry leaves the queue in the meantime, as when it is called or someone else deletes it, or if the user is no longer allowed to delete it.
+
+Leaving the composing state without saving removes the entry without asking, since the author is discarding their own draft (see **Entering the Queue**).
 
 ### Copy and Restore Queue (Chair Only)
 

@@ -53,6 +53,7 @@ import { useSocket } from '../contexts/SocketContext.js';
 import { useQueueMoveHold } from '../hooks/useAdvanceAction.js';
 import { useDragSensors } from '../hooks/useDragSensors.js';
 import { useSubmission } from '../hooks/useSubmission.js';
+import { DeleteQueueEntryDialog } from './DeleteQueueEntryDialog.js';
 import { DragHandle } from './DragHandle.js';
 import { EditActions } from './EditActions.js';
 import { CHIP_CLASSES, ENTRY_TYPE_STYLES, EntryTypeIcon, QueueGroupLabel } from './entryTypes.js';
@@ -147,6 +148,8 @@ export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: Speak
   const [movingId, setMovingId] = useState<string | null>(null);
   const closeMove = useCallback(() => setMovingId(null), []);
   const moveHeld = useQueueMoveHold();
+  // The entry that the delete confirmation is open for.
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // The queue's ids, types, and owners, its runs of one type (each drawn
   // under a header), the list as drawn, whose items — headers included — are
@@ -283,6 +286,12 @@ export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: Speak
   // opening by itself if the queue later gives the entry somewhere to go.
   if (movingId !== null && !(derivationsByEntryId.get(movingId)?.canMove && movesOf(movingId))) setMovingId(null);
 
+  // Likewise, the delete confirmation closes once its entry leaves the queue,
+  // or the viewer, no longer a chair, may not delete it.
+  const deleting = deletingId === null ? undefined : queuedSpeakers.find((entry) => entry.id === deletingId);
+  const canDelete = deleting !== undefined && (isChair || deleting.userId === ownerKey);
+  if (deletingId !== null && !canDelete) setDeletingId(null);
+
   // Drag-and-drop sensors with keyboard support for accessibility.
   // The arrow keys step the dragged entry from one drop slot to the next.
   const sensors = useDragSensors(queueSlotKeyboardCoordinates);
@@ -365,16 +374,11 @@ export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: Speak
     [queuedSpeakers],
   );
 
-  /**
-   * Remove a queue entry (own entry, or any entry if chair). Stable across
-   * renders so memo'd SortableQueueEntry children don't invalidate.
-   */
-  const handleRemoveEntry = useCallback(
-    (entryId: string) => {
-      socket?.emit('queue:remove', { id: entryId });
-    },
-    [socket],
-  );
+  /** Delete the entry that the delete confirmation is open for. */
+  function confirmDelete() {
+    if (deletingId !== null) socket?.emit('queue:remove', { id: deletingId });
+    setDeletingId(null);
+  }
 
   // The tab renders this only once the meeting has loaded (see MeetingTab).
   if (!meeting) return null;
@@ -445,7 +449,7 @@ export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: Speak
                       viewerKey={ownerKey}
                       atSupportLimit={atSupportLimit}
                       users={meeting.users}
-                      onDelete={handleRemoveEntry}
+                      onDelete={setDeletingId}
                     />
                   );
                 }),
@@ -460,6 +464,13 @@ export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: Speak
         holdReason={moveHeld ? 'The queue just advanced' : undefined}
         onMove={moveToPlace}
         onClose={closeMove}
+      />
+      <DeleteQueueEntryDialog
+        entry={canDelete ? deleting : null}
+        viewerKey={ownerKey}
+        users={meeting.users}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeletingId(null)}
       />
     </>
   );
@@ -510,6 +521,7 @@ interface SortableQueueEntryProps extends QueueEntryDerivations {
    * read from the meeting, which would draw every row again at every change.
    */
   users: Readonly<Record<UserKey, User>>;
+  /** Open the delete confirmation for an entry. */
   onDelete: (id: string) => void;
 }
 

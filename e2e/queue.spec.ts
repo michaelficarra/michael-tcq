@@ -13,6 +13,7 @@ import {
   switchUser,
   dragAndDrop,
   drawn,
+  deleteEntry,
   entryAction,
   openSecondContext,
   chairDock,
@@ -253,15 +254,37 @@ test.describe('Queue Display', () => {
     expect(await leftEdge('From admin')).not.toBe(marked);
   });
 
-  test("chairs find Edit and Delete in an entry's actions menu", async ({ page }) => {
+  test("chairs find Edit and Delete… in an entry's actions menu", async ({ page }) => {
     await addQueueEntry(page, 'New Topic', 'Editable entry');
 
     const item = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').first();
     await item.getByRole('button', { name: 'Actions for: Editable entry' }).click();
     const menu = item.getByRole('menu', { name: 'Actions for: Editable entry' });
-    await expect(menu.getByRole('menuitem')).toHaveText(['Edit', 'Delete']);
+    await expect(menu.getByRole('menuitem')).toHaveText(['Edit', 'Delete…']);
+  });
 
-    await menu.getByRole('menuitem', { name: 'Delete' }).click();
+  test('Delete… asks first, and deletes the entry only once that is confirmed', async ({ page }) => {
+    await addQueueEntry(page, 'New Topic', 'Worth keeping');
+
+    const entries = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+    const actions = page.getByRole('button', { name: 'Actions for: Worth keeping' });
+    const dialog = page.getByRole('dialog', { name: 'Delete Queue Entry' });
+
+    await entryAction(entries.first(), 'Delete…');
+    await expect(dialog).toContainText('Delete your entry, “Worth keeping”?');
+    await expect(dialog.getByRole('heading', { name: 'Delete Queue Entry' })).toBeFocused();
+    // Focus starts on the title, so this deletes nothing.
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    // The menu item that opened the dialog closed with the menu.
+    await expect(actions).toBeFocused();
+
+    // As the server has it, which a delete sent by mistake would have changed.
+    await page.reload();
+    await expect(entries).toHaveText([/Worth keeping/]);
+
+    await deleteEntry(entries.first());
     await expect(page.getByText('The queue is empty.')).toBeVisible();
   });
 
@@ -440,7 +463,7 @@ test.describe("A Participant's Own Entries", () => {
       await bob.page.getByRole('button', { name: 'Save', exact: true }).click();
       for (const at of [bob.page, page]) await expect(entriesOn(at).last()).toContainText('Second thoughts');
 
-      await entryAction(entriesOn(bob.page).filter({ hasText: 'Second thoughts' }), 'Delete');
+      await deleteEntry(entriesOn(bob.page).filter({ hasText: 'Second thoughts' }));
       for (const at of [bob.page, page]) {
         await expect(entriesOn(at)).toHaveCount(1);
         await expect(entriesOn(at)).toContainText("The chair's topic");
@@ -465,7 +488,7 @@ test.describe("A Participant's Own Entries", () => {
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       for (const at of [page, bob.page]) await expect(entriesOn(at)).toHaveText([/The chair's wording/]);
 
-      await entryAction(entriesOn(page).first(), 'Delete');
+      await deleteEntry(entriesOn(page).first());
       for (const at of [page, bob.page]) await expect(entriesOn(at)).toHaveCount(0);
     } finally {
       await bob.context.close();

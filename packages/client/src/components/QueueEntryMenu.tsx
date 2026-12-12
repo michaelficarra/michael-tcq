@@ -23,7 +23,7 @@ interface QueueEntryMenuProps {
   type: QueueEntryType;
   /** Show Edit. */
   canEdit: boolean;
-  /** Show Delete. */
+  /** Show Delete…. */
   canDelete: boolean;
   /**
    * Gives the items that move the entry (see `moveMenuEntries`), or omitted
@@ -37,6 +37,7 @@ interface QueueEntryMenuProps {
    */
   types: readonly QueueEntryType[];
   onEdit: () => void;
+  /** Ask whether to delete the entry. */
   onDelete: () => void;
   onChangeType: (type: QueueEntryType) => void;
 }
@@ -119,11 +120,11 @@ export function QueueEntryMenu({
               <MenuItem
                 tone="danger"
                 onClick={() => {
-                  close({ returnFocus: false });
+                  close();
                   onDelete();
                 }}
               >
-                Delete
+                Delete…
               </MenuItem>
             </>
           )}
