@@ -14,11 +14,13 @@ import {
 } from '@tcq/shared';
 import { AgendaPanel } from './AgendaPanel.js';
 import { MeetingTab } from './MeetingTab.js';
+import { TOUCH_ONLY_MEDIA_QUERY } from '../hooks/useDragHandles.js';
 import { formatLocalDateTime } from '../lib/timeFormat.js';
 import { answeringSocket } from '../test/mockSocket.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
+import { matchMediaQuery } from '../test/matchMediaQuery.js';
 import { matchPhone } from '../test/matchPhone.js';
 
 // Mock useAuth so we can control isAdmin flag
@@ -196,9 +198,23 @@ describe('AgendaPanel', () => {
     });
     renderAgenda(meeting, chairUser);
 
-    const actions = ['Edit', 'Add item below', 'Add session below', 'Move to…', 'Delete'];
-    expect(menuActions('Actions for Deletable item')).toEqual(actions);
-    expect(menuActions('Actions for session Morning')).toEqual(actions);
+    expect(menuActions('Actions for Deletable item')).toEqual([
+      'Edit',
+      'Add item below',
+      'Add session below',
+      'Move to…',
+      'To the top of the session',
+      'To the bottom of the session',
+      'Delete',
+    ]);
+    // A session's header moves without its items, so it isn't offered the ends.
+    expect(menuActions('Actions for session Morning')).toEqual([
+      'Edit',
+      'Add item below',
+      'Add session below',
+      'Move to…',
+      'Delete',
+    ]);
   });
 
   it('hides row menus from non-chairs', () => {
@@ -242,6 +258,8 @@ describe('AgendaPanel', () => {
       'Add item below',
       'Add session below',
       'Move to…',
+      'To the top of the agenda',
+      'To the bottom of the agenda',
     ]);
     // Other items (not current) still offer Delete.
     expect(menuActions('Actions for Next up')).toContain('Delete');
@@ -521,6 +539,57 @@ describe('AgendaPanel', () => {
       fireEvent.change(within(dialog).getByLabelText('Position'), { target: { value: '' } });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
       expect(emit).toHaveBeenCalledWith('agenda:reorder', { id: 's1', afterId: null });
+    });
+
+    describe('to an end of the group', () => {
+      const item = (id: string): MeetingState['agenda'][number] => ({ kind: 'item', id, name: id, presenterIds: [] });
+      const session = (id: string): MeetingState['agenda'][number] => ({ kind: 'session', id, name: id, capacity: 60 });
+
+      /** Choose `action` for the item `name` of `agenda`, returning what was sent. */
+      function moveWith(agenda: MeetingState['agenda'], name: string, action: string) {
+        const emit = vi.fn();
+        const meeting = makeMeeting({ users: { 'github:alice': chairUser }, chairIds: ['github:alice'], agenda });
+        renderAgenda(meeting, chairUser, answeringSocket(emit));
+        chooseRowAction(name, action);
+        return emit;
+      }
+
+      const SESSIONS = [item('x'), session('s'), item('a'), item('b'), item('c'), session('t'), item('d')];
+
+      it.each([
+        ['top', 's'],
+        ['bottom', 'c'],
+      ])('moves an item to the %s of its session', (end, afterId) => {
+        const emit = moveWith(SESSIONS, 'b', `To the ${end} of the session`);
+        expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:reorder', { id: 'b', afterId });
+      });
+
+      it('moves an item above every session within the whole agenda', () => {
+        const emit = moveWith(SESSIONS, 'x', 'To the bottom of the agenda');
+        expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:reorder', { id: 'x', afterId: 'd' });
+      });
+
+      it.each([
+        ['top', null],
+        ['bottom', 'c'],
+      ])('moves an item to the %s of an agenda without sessions', (end, afterId) => {
+        const emit = moveWith([item('a'), item('b'), item('c')], 'b', `To the ${end} of the agenda`);
+        expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:reorder', { id: 'b', afterId });
+      });
+
+      it('disables the end that the item is already at, saying so', () => {
+        const meeting = makeMeeting({
+          users: { 'github:alice': chairUser },
+          chairIds: ['github:alice'],
+          agenda: SESSIONS,
+        });
+        renderAgenda(meeting, chairUser);
+        fireEvent.click(screen.getByRole('button', { name: 'Actions for a' }));
+        const top = screen.getByRole('menuitem', { name: 'To the top of the session' });
+        expect(top).toBeDisabled();
+        expect(top).toHaveAttribute('title', 'The item is already at the top of the session');
+        expect(screen.getByRole('menuitem', { name: 'To the bottom of the session' })).toBeEnabled();
+      });
     });
 
     describe('when another chair deletes the row chosen to move after', () => {
@@ -2556,6 +2625,14 @@ describe('AgendaPanel on a phone', () => {
     fireEvent.change(within(dialog).getByLabelText('Position'), { target: { value: '' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
     expect(emit).toHaveBeenCalledWith('agenda:reorder', { id: 'a', afterId: null });
+  });
+
+  it('leaves the drag handles out of a wider screen on a touch-only device, as the queue does', () => {
+    restorePhone();
+    restorePhone = matchMediaQuery(TOUCH_ONLY_MEDIA_QUERY, true);
+    renderAgenda(meeting(), chairUser);
+    expect(screen.queryByLabelText(/^Drag to reorder/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Drag to reorder session/ })).not.toBeInTheDocument();
   });
 
   it('keeps the drag handles on a wider screen', () => {

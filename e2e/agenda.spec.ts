@@ -259,6 +259,26 @@ test.describe('Agenda tab', () => {
       await expect(dialog).not.toBeVisible();
       await expect(agendaRows(page).first()).toContainText('Charlie');
     });
+
+    test('an item’s menu moves it to either end of its session', async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addSession(page, 'Morning', 60);
+      await addAgendaItem(page, 'Alpha');
+      await addAgendaItem(page, 'Bravo');
+      await addAgendaItem(page, 'Charlie');
+      await addSession(page, 'Afternoon', 60);
+      await addAgendaItem(page, 'Delta');
+
+      await chooseMenuAction(page, 'Actions for Bravo', 'To the bottom of the session');
+      await expect(agendaRows(page)).toContainText(['Morning', 'Alpha', 'Charlie', 'Bravo', 'Afternoon', 'Delta']);
+      await chooseMenuAction(page, 'Actions for Bravo', 'To the top of the session');
+      await expect(agendaRows(page)).toContainText(['Morning', 'Bravo', 'Alpha', 'Charlie', 'Afternoon', 'Delta']);
+
+      // The server took both moves.
+      await page.reload();
+      await expect(agendaRows(page)).toContainText(['Morning', 'Bravo', 'Alpha', 'Charlie', 'Afternoon', 'Delta']);
+    });
   });
 
   test.describe('Markdown in Item Names', () => {

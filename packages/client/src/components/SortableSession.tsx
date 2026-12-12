@@ -19,8 +19,8 @@ interface SortableSessionProps {
   session: Session;
   isChair: boolean;
   /**
-   * Whether a chair can drag the header to reorder it: not on a phone, where
-   * Move to… in its ⋯ menu does instead.
+   * Whether a chair can drag the header to reorder it (see `useDragHandles`).
+   * Move to… in its ⋯ menu moves it either way.
    */
   reorderable: boolean;
   /**

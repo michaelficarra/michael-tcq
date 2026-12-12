@@ -1,8 +1,8 @@
 /**
  * Queue tab panel — displays the now card (the current agenda item, speaker,
  * topic, and who is up next; see NowCard), any pending poll requests, and
- * the speaker queue, grouped by type under headers, with drag-and-drop
- * reordering for chairs and for participants' own entries. While no agenda
+ * the speaker queue, grouped by type under headers, which chairs can reorder,
+ * and participants their own entries. While no agenda
  * item is current, the card says where the meeting stands, and the queue is
  * left out until a Point of Order is in it.
  *
@@ -29,6 +29,7 @@ import { meetingNotRunningReason, type LogEntry } from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { useTabDraft } from '../contexts/TabDraftsContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
+import { useDragHandles } from '../hooks/useDragHandles.js';
 import { useOutOfView } from '../hooks/useOutOfView.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import type { PollRequestGuard } from '../hooks/usePollRequestGuard.js';
@@ -72,6 +73,7 @@ export function QueuePanel({ pollRequestGuard, agendaBeside = null, log, present
   // The tab laid out for a phone, which presentation mode replaces with its
   // stage, as it does the wider layout.
   const phoneTab = usePhoneLayout() && !presenting;
+  const reorderable = useDragHandles();
 
   // The scrolling content, in which a phone watches for the now card to
   // scroll away, to show the now strip in its place.
@@ -193,7 +195,7 @@ export function QueuePanel({ pollRequestGuard, agendaBeside = null, log, present
                 {queuedSpeakers.length === 0 && !restoreOpen ? (
                   <p className="text-stone-600 dark:text-stone-300 italic text-sm">The queue is empty.</p>
                 ) : (
-                  <SpeakerQueueList entries={queuedSpeakers} />
+                  <SpeakerQueueList entries={queuedSpeakers} reorderable={reorderable} />
                 )}
               </section>
             )}

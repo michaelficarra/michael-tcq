@@ -347,8 +347,9 @@ const PARTS: GuidePart[] = [
               with a teal border on their left. A Point of Order stands out in red.
             </p>
             <p className={PARAGRAPH}>
-              Open the <strong>⋯</strong> button at the end of one of your entries to edit or delete it. You can also
-              drag your entries further down the queue to let others go first, but not ahead of anyone else's.
+              Open the <strong>⋯</strong> button at the end of one of your entries to edit, move, or delete it. You can
+              move your entries further down the queue to let others go first, but not ahead of anyone else's. With a
+              mouse or trackpad, you can also drag them by their handles.
             </p>
             <p className={PARAGRAPH}>
               If you want something on the record but don't need to speak, end your topic with <strong>EOM</strong> (end
@@ -473,8 +474,8 @@ const PARTS: GuidePart[] = [
               presenters, and, if you like, an estimate in minutes; its name can use the same markdown as a topic (see{' '}
               <SectionRef to="your-entries" />
               ). Each row's <strong>⋯</strong> menu edits the row, adds an item or session just below it, moves it with{' '}
-              <strong>Move to…</strong>, or deletes it. You can also drag rows by their handles, except on a phone,
-              where <strong>Move to…</strong> moves them.
+              <strong>Move to…</strong>, or deletes it. An item's menu can also move it straight to the top or bottom of
+              its session. With a mouse or trackpad, you can drag rows instead, items by their handles.
             </p>
             <p className={PARAGRAPH}>
               The <strong>▾</strong> beside <strong>Add item</strong> offers the same imports, either from the address
@@ -561,10 +562,11 @@ const PARTS: GuidePart[] = [
         body: (
           <>
             <p className={PARAGRAPH}>
-              You can drag any entry to a new place in the queue, and it takes the type of the group you drop it into:
-              dropped just above a group's header, it joins the group above. Besides editing or deleting it, an entry's{' '}
-              <strong>⋯</strong> menu can change its type, which moves it only as far as it must to keep the queue in
-              order.
+              An entry's <strong>⋯</strong> menu edits or deletes it, and moves it, with <strong>Move to…</strong> or
+              straight to the top or bottom of its group. With a mouse or trackpad, you can drag it by its handle
+              instead. An entry takes the type of the group you move it into: dropped just above a group's header, it
+              joins the group above. The menu can also change an entry's type, which moves it only as far as it must to
+              keep the queue in order.
             </p>
             <p className={PARAGRAPH}>
               The dock's <strong>Queue</strong> menu (<strong>⋯</strong> on a phone or in a narrow window) holds the

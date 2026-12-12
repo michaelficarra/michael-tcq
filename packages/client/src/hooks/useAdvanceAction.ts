@@ -1,13 +1,15 @@
 /**
- * Hooks for the chair's advancing controls. `useAdvanceAction` provides the
- * Next Speaker action. If another chair advanced first, the server turns it
- * down, and the page, which has already been sent that advance, shows the
- * chair what happened, so they can click again. If it refuses it for another
- * reason, the reason is shown in a toast. `useAgendaStepHold` says when to
- * hold the button that opens the agenda step's dialog.
+ * Hooks for the chair's advancing controls, and for what else an advance
+ * interrupts. `useAdvanceAction` provides the Next Speaker action. If another
+ * chair advanced first, the server turns it down, and the page, which has
+ * already been sent that advance, shows the chair what happened, so they can
+ * click again. If it refuses it for another reason, the reason is shown in a
+ * toast. `useAgendaStepHold` says when to hold the button that opens the
+ * agenda step's dialog, and `useQueueMoveHold` when to hold the Move button
+ * of the queue's Move dialog, which participants use too.
  *
  * Each control is held for a moment (see `useActionPause`) after the floor
- * changes in a way the chair may not have seen yet, so that a press already on
+ * changes in a way its user may not have seen yet, so that a press already on
  * its way can't act on it. See `useFloorChanges` for which changes count for
  * which control. For the agenda step, the cooldown holds the button that opens
  * its confirmation dialog, not the dialog's own confirmation. Next Speaker is
@@ -22,8 +24,8 @@ import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { useActionPause } from './useActionPause.js';
 
-/** A chair control that a cooldown holds, each after its own changes to the floor. */
-type HeldControl = 'next-speaker' | 'agenda-step';
+/** A control that a cooldown holds, each after its own changes to the floor. */
+type HeldControl = 'next-speaker' | 'agenda-step' | 'queue-move';
 
 /**
  * Call `onChange` whenever the floor changes in a way that should hold
@@ -49,14 +51,14 @@ function useFloorChanges(control: HeldControl, onChange: () => void): void {
 
   // Detect, from incoming server state, the changes that should hold the
   // control, each of which a press already on its way would otherwise act on:
-  //  1. A different entry is now at the head of the queue, however it got
-  //     there: inserted ahead, reordered, retyped, the old head deleted, or
-  //     the old head called by any chair, this one included. Next Speaker
-  //     would call someone the chair may not have seen was next, and the
-  //     agenda step would set about ending the item before the chair had seen
-  //     who had come to the front. An empty queue gaining its first
-  //     entry isn't a change of head, since there was nobody else to call;
-  //     case 3 says when it matters to Next Speaker.
+  //  1. Next Speaker and the agenda step: a different entry is now at the
+  //     head of the queue, however it got there: inserted ahead, reordered,
+  //     retyped, the old head deleted, or the old head called by any chair,
+  //     this one included. Next Speaker would call someone the chair may not
+  //     have seen was next, and the agenda step would set about ending the
+  //     item before the chair had seen who had come to the front. An empty
+  //     queue gaining its first entry isn't a change of head, since there was
+  //     nobody else to call; case 3 says when it matters to Next Speaker.
   //  2. Next Speaker only: the current speaker changed by someone else's hand
   //     (another chair advanced, or a reconnect resync), which the chair needs
   //     a moment to see.
@@ -68,6 +70,9 @@ function useFloorChanges(control: HeldControl, onChange: () => void): void {
   //     nothing to do, but the cooldown still holds the action if someone
   //     joins straight afterwards, so a press meant for the withdrawn entry
   //     can't call them. Changes that come with a new speaker are case 2's.
+  //  4. A move in the queue only: the current speaker changed, by anyone's
+  //     hand, as the queue advanced or an advance was undone. Every place in
+  //     the queue is renumbered, and the one chosen may have gone.
   useLayoutEffect(() => {
     // Until the meeting loads there is no speaker to compare with. Recording
     // "nobody" would make whoever is speaking when it does look newly called.
@@ -83,9 +88,9 @@ function useFloorChanges(control: HeldControl, onChange: () => void): void {
     if (prevSpeaker === undefined || prevHead === undefined) return;
 
     const headReplaced = prevHead !== null && queueHeadId !== null && queueHeadId !== prevHead;
-    let shouldCooldown = headReplaced;
+    const speakerChanged = currentSpeakerId !== prevSpeaker;
+    let shouldCooldown = control === 'queue-move' ? speakerChanged : headReplaced;
     if (control === 'next-speaker') {
-      const speakerChanged = currentSpeakerId !== prevSpeaker;
       // The chair's own advances are left to the debounce, unless they
       // replace the head (case 1).
       const selfInitiated = user != null && lastAdvancementBy === userKey(user);
@@ -108,6 +113,18 @@ function useFloorChanges(control: HeldControl, onChange: () => void): void {
 export function useAgendaStepHold(): boolean {
   const { coolingDown, coolDown } = useActionPause();
   useFloorChanges('agenda-step', coolDown);
+  return coolingDown;
+}
+
+/**
+ * Whether to hold the Move button of the queue's Move dialog: for a moment
+ * whenever the queue advances, or an advance is undone, so that a press
+ * already on its way doesn't send the entry somewhere other than where its
+ * user last saw.
+ */
+export function useQueueMoveHold(): boolean {
+  const { coolingDown, coolDown } = useActionPause();
+  useFloorChanges('queue-move', coolDown);
   return coolingDown;
 }
 
