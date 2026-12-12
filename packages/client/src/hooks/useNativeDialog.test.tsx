@@ -1,6 +1,6 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
-import { dialogTitleFocus, useNativeDialog } from './useNativeDialog.js';
+import { dialogAutoFocusAtEnd, dialogTitleFocus, useNativeDialog } from './useNativeDialog.js';
 
 /**
  * Renders an always-mounted <dialog> driven by the hook, mirroring how real
@@ -94,5 +94,46 @@ describe('dialogTitleFocus', () => {
 
     act(() => rerender(<LateTitle open loaded />));
     expect(screen.getByRole('heading', { name: 'Title' })).toHaveFocus();
+  });
+});
+
+describe('dialogAutoFocusAtEnd', () => {
+  const TEXT = 'Half a tho';
+
+  /** A dialog that opens on text to carry on from. */
+  function Draft({ open }: { open: boolean }) {
+    const { dialogRef, renderContents } = useNativeDialog(open, () => {});
+    return (
+      <dialog ref={dialogRef} aria-label="Test">
+        {renderContents && <textarea ref={dialogAutoFocusAtEnd} defaultValue={TEXT} />}
+      </dialog>
+    );
+  }
+
+  /** Open dialogs as Safari does, which puts the caret at the start once it has focused the field. */
+  function openAsSafari() {
+    const showModal = HTMLDialogElement.prototype.showModal;
+    vi.spyOn(HTMLDialogElement.prototype, 'showModal').mockImplementation(function (this: HTMLDialogElement) {
+      showModal.call(this);
+      this.querySelector('textarea')!.setSelectionRange(0, 0);
+    });
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('starts in the field, with the caret after its text, each time the dialog opens', () => {
+    openAsSafari();
+    const { rerender } = render(<Draft open />);
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox');
+    expect(field).toHaveFocus();
+    expect([field.selectionStart, field.selectionEnd]).toEqual([TEXT.length, TEXT.length]);
+
+    // Reopened while it still animates closed, it keeps the same field.
+    act(() => rerender(<Draft open={false} />));
+    act(() => rerender(<Draft open />));
+    expect(screen.getByRole('textbox')).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([TEXT.length, TEXT.length]);
   });
 });

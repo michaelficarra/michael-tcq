@@ -9,7 +9,9 @@
  *   starts, so only the ending item is named, and the dialog and its button
  *   read "Conclude meeting" instead.
  * - **Conclusion**: a field, focused on open, for what the ending item
- *   decided. Ctrl/Cmd+Enter in it confirms, as the button does.
+ *   decided. Ctrl/Cmd+Enter in it confirms, as the button does. However the
+ *   dialog closes, the text is kept until the item ends, and opening the
+ *   dialog again says when it was last changed.
  * - **The queue it clears**: while entries are queued, an amber warning
  *   says how many will go, with a Copy Queue button beside it, so that a
  *   chair who wants to keep them can copy them in the dock's Copy Queue
@@ -28,9 +30,10 @@ import { useId } from 'react';
 import type { AgendaItem, User, UserKey } from '@tcq/shared';
 import { MAX_CONCLUSION_LENGTH } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
-import { dialogAutoFocus } from '../hooks/useNativeDialog.js';
+import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
 import { textField } from '../lib/inputStyles.js';
 import { nameIn } from '../lib/userNames.js';
+import { ClockTime } from './ClockTime.js';
 import { CopyButton } from './CopyButton.js';
 import { DialogError } from './DialogError.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
@@ -44,6 +47,8 @@ interface AdvanceAgendaConfirmProps {
   /** The conclusion being written for the ending item. */
   conclusion: string;
   onConclusionChange: (conclusion: string) => void;
+  /** When the conclusion was last changed, if the dialog opened on one kept from earlier; otherwise null. */
+  draftKeptFrom: string | null;
   /** Record the conclusion and take the step. */
   onConfirm: () => void;
   /** Why the server refused the step, if it did. */
@@ -60,6 +65,7 @@ export function AdvanceAgendaConfirm({
   starting,
   conclusion,
   onConclusionChange,
+  draftKeptFrom,
   onConfirm,
   error,
   onCancel,
@@ -67,6 +73,7 @@ export function AdvanceAgendaConfirm({
   getQueueText,
 }: AdvanceAgendaConfirmProps) {
   const { meeting } = useMeetingState();
+  const draftNoteId = useId();
   const warningId = useId();
   const users = meeting?.users ?? {};
   const action = starting ? 'Next Agenda Item' : 'Conclude meeting';
@@ -85,14 +92,23 @@ export function AdvanceAgendaConfirm({
         {starting && <ItemSummary label="Starting" item={starting} users={users} />}
       </dl>
 
-      <label htmlFor="agenda-conclusion" className="block text-xs font-medium text-stone-600 dark:text-stone-400 mb-1">
-        Conclusion (optional)
-      </label>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 mb-1 text-xs font-medium">
+        <label htmlFor="agenda-conclusion" className="text-stone-600 dark:text-stone-400">
+          Conclusion (optional)
+        </label>
+        {draftKeptFrom !== null && (
+          <span id={draftNoteId} className="text-teal-700 dark:text-teal-400">
+            Draft kept from <ClockTime iso={draftKeptFrom} />
+          </span>
+        )}
+      </div>
       <textarea
         id="agenda-conclusion"
-        // Focus on open so the chair can start typing immediately
-        // without having to click into the field.
-        ref={dialogAutoFocus}
+        // Focus on open so the chair can start typing immediately, or carry
+        // on from a draft, without having to click into the field.
+        ref={dialogAutoFocusAtEnd}
+        // A screen reader hears that the text is a draft with the field.
+        aria-describedby={draftKeptFrom === null ? undefined : draftNoteId}
         value={conclusion}
         onChange={(e) => onConclusionChange(e.target.value)}
         maxLength={MAX_CONCLUSION_LENGTH}
