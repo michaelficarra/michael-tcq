@@ -1,7 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import type { Request, Response } from 'express';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import type { Request, RequestHandler, Response } from 'express';
+import { Server } from 'socket.io';
+import { io as ioClient } from 'socket.io-client';
 import { githubUser } from './auth/githubUser.js';
-import { refreshSessionUser, toSessionUser, type SessionUser } from './session.js';
+import { onHandshake, refreshSessionUser, toSessionUser, type SessionUser } from './session.js';
 
 describe('refreshSessionUser', () => {
   beforeEach(() => {
@@ -61,5 +66,36 @@ describe('refreshSessionUser', () => {
 
   it('does nothing when nobody is signed in', () => {
     expect(refresh(undefined)).toBeUndefined();
+  });
+});
+
+describe('onHandshake', () => {
+  it.each(['websocket', 'polling'])('runs once for a connection over %s, however much is sent', async (transport) => {
+    const httpServer = createServer();
+    const io = new Server(httpServer);
+    const middleware = vi.fn<RequestHandler>((_req, _res, next) => next());
+    io.engine.use(onHandshake(middleware));
+    io.on('connection', (socket) =>
+      socket.on('echo', (value: number, answer: (value: number) => void) => answer(value)),
+    );
+    httpServer.listen(0);
+    await once(httpServer, 'listening');
+
+    const connect = () =>
+      ioClient(`http://localhost:${(httpServer.address() as AddressInfo).port}`, {
+        transports: [transport],
+        forceNew: true,
+      });
+    const first = connect();
+    const second = connect();
+    try {
+      for (const value of [1, 2, 3]) expect(await first.emitWithAck('echo', value)).toBe(value);
+      expect(await second.emitWithAck('echo', 4)).toBe(4);
+      expect(middleware).toHaveBeenCalledTimes(2);
+    } finally {
+      first.disconnect();
+      second.disconnect();
+      await io.close();
+    }
   });
 });

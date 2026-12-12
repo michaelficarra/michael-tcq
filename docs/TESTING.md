@@ -43,7 +43,7 @@ Three things are worth calling out because they aren't visible from the file lay
 
 Playwright builds TCQ, starts the compiled server (port 3001) against a temporary data directory, and drives Chromium, Firefox, and WebKit at the client that it serves, much as in production. Each spec aligns with a claim from `PRD.md`; the project convention (see `CLAUDE.md`) is that any PRD-affecting change comes with an e2e spec.
 
-This is the only suite that exercises real cross-client propagation. `multi-context.spec.ts` opens a second `BrowserContext` and verifies broadcast convergence (one context mutates, the other observes), the connection count, mock-user identity propagation, the disconnected indicator, and a page catching up on what it missed while its connection was cut. Playwright's `setOffline` doesn't reliably close an open WebSocket in every browser, so a test that cuts a connection does it with `interceptSocket` (`helpers.ts`), which stands between the page and the server.
+This is the only suite that exercises real cross-client propagation. `multi-context.spec.ts` opens a second `BrowserContext` and verifies broadcast convergence (one context mutates, the other observes), the connection count, mock-user identity propagation, the disconnected indicator, taking part from a network that blocks WebSockets, and a page catching up on what it missed while its connection was cut. Playwright's `setOffline` doesn't reliably close an open WebSocket in every browser, so a test that cuts a connection does it with `interceptSocket` (`helpers.ts`), which stands between the page and the server.
 
 One distributed scenario is intentionally **not** tested here, and is documented inline in the spec:
 

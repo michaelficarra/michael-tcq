@@ -146,12 +146,17 @@ export const MAX_EOM_SUPPORTERS = 1_000;
  */
 export const MAX_ID_LENGTH = 100;
 
-/**
- * The largest Socket.IO message the server accepts, in bytes. Every
- * payload the limits above allow fits within it, except a large Restore
- * Queue, which the client checks against this before sending.
- */
+/** The largest Socket.IO message the server accepts, in bytes, as it arrives. */
 export const MAX_SOCKET_MESSAGE_BYTES = 64 * 1024;
+
+/**
+ * The largest message a client may send, in bytes, so that the server accepts
+ * it however it arrives. Where WebSockets are blocked, messages are sent over
+ * HTTP as base64, which takes 4 bytes for every 3, after 1 that marks it.
+ * Every payload the limits above allow fits within this, except a large
+ * Restore Queue, which the client checks before sending.
+ */
+export const MAX_SENT_MESSAGE_BYTES = Math.floor((MAX_SOCKET_MESSAGE_BYTES - 1) / 4) * 3;
 
 /**
  * Length of `value` in UTF-8 bytes, computed without `TextEncoder` so this

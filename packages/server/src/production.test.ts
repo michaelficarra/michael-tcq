@@ -51,23 +51,26 @@ describe('the server in production', () => {
     },
   );
 
-  it('closes the connection of a visitor who has not signed in', async () => {
-    const client = ioClient(server.url, {
-      transports: ['websocket'],
-      parser: msgpackParser,
-      auth: { meetingId: 'no-such-meeting' },
-      extraHeaders: { 'X-Forwarded-Proto': 'https' },
-      reconnection: false,
-    });
-    const heard: string[] = [];
-    client.onAny((event: string) => heard.push(event));
-    try {
-      await new Promise((resolve) => client.once('disconnect', resolve));
-      expect(heard).toEqual([]);
-    } finally {
-      client.disconnect();
-    }
-  });
+  it.each(['websocket', 'polling'])(
+    'closes the connection of a visitor who has not signed in (%s)',
+    async (transport) => {
+      const client = ioClient(server.url, {
+        transports: [transport],
+        parser: msgpackParser,
+        auth: { meetingId: 'no-such-meeting' },
+        extraHeaders: { 'X-Forwarded-Proto': 'https' },
+        reconnection: false,
+      });
+      const heard: string[] = [];
+      client.onAny((event: string) => heard.push(event));
+      try {
+        await new Promise((resolve) => client.once('disconnect', resolve));
+        expect(heard).toEqual([]);
+      } finally {
+        client.disconnect();
+      }
+    },
+  );
 
   it('takes connections only from the same machine', async () => {
     const socket = connect({ host: '::1', port: server.port });

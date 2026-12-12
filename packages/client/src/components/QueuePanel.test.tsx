@@ -19,7 +19,7 @@ import {
   MAX_CONCLUSION_LENGTH,
   MAX_QUEUE_ENTRIES,
   MAX_QUEUE_TOPIC_LENGTH,
-  MAX_SOCKET_MESSAGE_BYTES,
+  MAX_SENT_MESSAGE_BYTES,
 } from '@tcq/shared';
 import { MeetingBody } from './MeetingBody.js';
 import { useNextSpeaker } from '../hooks/useNextSpeaker.js';
@@ -2061,7 +2061,7 @@ describe('QueuePanel limits', () => {
     renderQueue(chairMeeting(), chairUser, answeringSocket(emit));
 
     const line = `New Topic: ${'x'.repeat(MAX_QUEUE_TOPIC_LENGTH - 10)}`;
-    restore(Array.from({ length: Math.ceil(MAX_SOCKET_MESSAGE_BYTES / line.length) + 1 }, () => line).join('\n'));
+    restore(Array.from({ length: Math.ceil(MAX_SENT_MESSAGE_BYTES / line.length) }, () => line).join('\n'));
 
     expect(emit).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent('There is too much to restore at once');

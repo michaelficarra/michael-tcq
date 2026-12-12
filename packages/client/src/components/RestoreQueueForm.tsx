@@ -5,7 +5,7 @@
  */
 
 import type { Ref } from 'react';
-import { utf8ByteLength, MAX_QUEUE_ENTRIES, MAX_SOCKET_MESSAGE_BYTES, type QueueRestorePayload } from '@tcq/shared';
+import { utf8ByteLength, MAX_QUEUE_ENTRIES, MAX_SENT_MESSAGE_BYTES, type QueueRestorePayload } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useToast } from '../contexts/ToastContext.js';
@@ -57,7 +57,7 @@ export function RestoreQueueForm({ text: restoreText, onTextChange, textareaRef,
     const payload: QueueRestorePayload = { entries: parsed.slice(0, room) };
     // JSON overstates the size of the MessagePack the socket sends, so
     // anything that passes this fits in one message.
-    if (utf8ByteLength(JSON.stringify(payload)) > MAX_SOCKET_MESSAGE_BYTES) {
+    if (utf8ByteLength(JSON.stringify(payload)) > MAX_SENT_MESSAGE_BYTES) {
       showToast({ message: 'There is too much to restore at once. Restore the queue in smaller parts.' });
       return;
     }

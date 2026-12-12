@@ -45,6 +45,7 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
     // emits and sends them ahead of the `connect` event, and the server drops
     // events from a socket that is in no meeting.
     const socket: TypedSocket = io({
+      // Only the first of these is tried (see `connect_error` below).
       transports: ['websocket', 'polling'],
       parser: msgpackParser,
       auth: { meetingId },
@@ -57,6 +58,14 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
 
     socket.on('connect', () => {
       dispatch({ type: 'setConnected', connected: true });
+    });
+
+    // Some networks block WebSockets, by turning them away or by never
+    // answering. So once an attempt has failed, connect by long-polling, from
+    // which Socket.IO moves up to a WebSocket if one works after all, as it
+    // does when the server was only restarting.
+    socket.on('connect_error', () => {
+      socket.io.opts.transports = ['polling', 'websocket'];
     });
 
     // How many times in a row the server has closed the connection.

@@ -1,4 +1,9 @@
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { describe, it, expect } from 'vitest';
+import { Server } from 'socket.io';
+import { io as ioClient } from 'socket.io-client';
 import type { ZodType } from 'zod';
 import {
   AgendaAddPayloadSchema,
@@ -52,6 +57,7 @@ import {
   MAX_QUEUE_ENTRIES,
   MAX_QUEUE_TOPIC_LENGTH,
   MAX_SESSION_NAME_LENGTH,
+  MAX_SENT_MESSAGE_BYTES,
   MAX_SOCKET_MESSAGE_BYTES,
   MAX_USER_HANDLE_LENGTH,
   MAX_USER_REF_LENGTH,
@@ -389,16 +395,48 @@ describe('message sizes', () => {
     ['poll:approveRequest', PollApproveRequestPayloadSchema, { ...poll, id }],
   ];
 
-  it.each(largest)('the largest %s fits in one message', (event, schema, payload) => {
-    expect(schema.parse(payload)).toEqual(payload);
-    // As the client sends it: an event with an acknowledgement, in 1 part
-    // (the type definitions claim otherwise).
+  /**
+   * The size of a message as the client sends it: an event with an
+   * acknowledgement, in 1 part (the type definitions claim otherwise).
+   */
+  function messageBytes(event: string, payload: unknown, id: number): number {
     const [packet] = new msgpackParser.Encoder().encode({
       type: 2,
       nsp: '/',
       data: [event, payload],
-      id: 1_000_000,
+      options: { compress: true },
+      id,
     }) as unknown as [Uint8Array];
-    expect(packet.byteLength).toBeLessThanOrEqual(MAX_SOCKET_MESSAGE_BYTES);
+    return packet.byteLength;
+  }
+
+  it.each(largest)('the largest %s fits in one message', (event, schema, payload) => {
+    expect(schema.parse(payload)).toEqual(payload);
+    expect(messageBytes(event, payload, 1_000_000)).toBeLessThanOrEqual(MAX_SENT_MESSAGE_BYTES);
+  });
+
+  it.each(['websocket', 'polling'])('the server accepts the largest message over %s', async (transport) => {
+    const httpServer = createServer();
+    const io = new Server(httpServer, { parser: msgpackParser, maxHttpBufferSize: MAX_SOCKET_MESSAGE_BYTES });
+    io.on('connection', (socket) =>
+      socket.on('measure', (text: string, answer: (length: number) => void) => answer(text.length)),
+    );
+    httpServer.listen(0);
+    await once(httpServer, 'listening');
+    const client = ioClient(`http://localhost:${(httpServer.address() as AddressInfo).port}`, {
+      transports: [transport],
+      parser: msgpackParser,
+      reconnection: false,
+    });
+    try {
+      // Fill the message up to the limit, less what surrounds the text in it.
+      const sample = 'a'.repeat(MAX_SENT_MESSAGE_BYTES / 2);
+      const text = 'a'.repeat(MAX_SENT_MESSAGE_BYTES - (messageBytes('measure', sample, 0) - sample.length));
+      expect(messageBytes('measure', text, 0)).toBe(MAX_SENT_MESSAGE_BYTES);
+      expect(await client.timeout(5_000).emitWithAck('measure', text)).toBe(text.length);
+    } finally {
+      client.disconnect();
+      await io.close();
+    }
   });
 });

@@ -269,6 +269,38 @@ test.describe('network disruption', () => {
     }
   });
 
+  test('someone whose network blocks WebSockets can still take part', async ({ browser, page }) => {
+    const meetingId = await createStartedMeeting(page);
+    const second = await openSecondContext(browser, meetingId, {
+      asUser: 'bob',
+      init: async (context) => {
+        // The server turns away a WebSocket that names no transport it knows,
+        // so the browser itself reports that each one failed, as it does when
+        // a proxy turns them away.
+        await context.addInitScript(() => {
+          window.WebSocket = class extends WebSocket {
+            constructor(url: string | URL, protocols?: string | string[]) {
+              super(new URL('/socket.io/?transport=blocked', url), protocols);
+            }
+          };
+        });
+      },
+    });
+    try {
+      const status = second.page.getByRole('navigation', { name: 'Main navigation' }).getByRole('status');
+      await expect(status).toHaveText(/^Live/);
+
+      // What others do reaches them, and what they do reaches others.
+      await goToQueueTab(second.page);
+      await addQueueEntry(page, 'New Topic', 'From the chair');
+      await expect(second.page.getByRole('list', { name: 'Queued speakers' })).toContainText('From the chair');
+      await addQueueEntry(second.page, 'New Topic', 'From behind a proxy');
+      await expect(page.getByRole('list', { name: 'Queued speakers' })).toContainText('From behind a proxy');
+    } finally {
+      await second.context.close();
+    }
+  });
+
   test('a page that lost its connection catches up once it is back', async ({ browser, page }) => {
     const meetingId = await createStartedMeeting(page);
     let socket!: Awaited<ReturnType<typeof interceptSocket>>;

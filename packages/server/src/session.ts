@@ -82,6 +82,23 @@ export const refreshSessionUser: RequestHandler = (req, _res, next) => {
 };
 
 /**
+ * Run `middleware` only for the request that opens a Socket.IO connection,
+ * which is the one the connection keeps, along with its session. A client that
+ * can't use WebSockets makes a further request for each message it sends or
+ * receives, and looking up the session for all of them would cost a read from
+ * Firestore each time.
+ */
+export function onHandshake(middleware: RequestHandler): RequestHandler {
+  return (req, res, next) => {
+    // The engine answers the handshake with an ID for the connection, which
+    // names it in every later request.
+    const { _query: query } = req as unknown as { _query: { sid?: string } };
+    if (query.sid) next();
+    else middleware(req, res, next);
+  };
+}
+
+/**
  * Reduce a SessionUser to what its own client may see: the user's profile
  * and the two flags below. Use at every API boundary that returns the
  * current user.

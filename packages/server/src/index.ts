@@ -21,7 +21,7 @@ import { createAuthRoutes } from './auth.js';
 import { enabledProviders } from './auth/registry.js';
 import { requireAuth } from './requireAuth.js';
 import { mockAuth, isMockAuthEnabled } from './mockAuth.js';
-import { refreshSessionUser } from './session.js';
+import { onHandshake, refreshSessionUser } from './session.js';
 import { securityHeaders } from './securityHeaders.js';
 import { registerSocketHandlers } from './socket.js';
 import { publicRoutes } from './publicRoutes.js';
@@ -195,16 +195,16 @@ app.use(errorHandler);
 
 // Share the Express session with Socket.IO so that WebSocket connections
 // are authenticated using the same session cookie.
-io.engine.use(sessionMiddleware);
+io.engine.use(onHandshake(sessionMiddleware));
 
 // Bring the session's user up to date on the socket handshake too, before
 // mock auth — otherwise a returning user's WebSocket could count them as an
 // admin after they had stopped being one.
-io.engine.use(refreshSessionUser);
+io.engine.use(onHandshake(refreshSessionUser));
 
 // Apply mock auth to socket handshake requests (only effective when no
 // provider is configured — otherwise it's a no-op).
-io.engine.use(mockAuth);
+io.engine.use(onHandshake(mockAuth));
 
 // Register all Socket.IO event handlers (join, disconnect, etc.)
 registerSocketHandlers(io, meetingManager, appSettingsManager);
