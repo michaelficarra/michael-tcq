@@ -458,7 +458,8 @@ export async function chooseFromQueueMenu(
 /**
  * Choose `action` from the ⋯ menu of the queue entry `item` (a row of the
  * "Queued speakers" list): "Edit", one that moves it, such as "Move to…",
- * "Delete", or, for a chair, the name of the type to change the entry to.
+ * "Delete…" (see `deleteEntry`), or, for a chair, the name of the type to
+ * change the entry to.
  */
 export async function entryAction(item: Locator, action: string) {
   const button = item.getByRole('button', { name: /^Actions for: / });
@@ -472,6 +473,14 @@ export async function entryAction(item: Locator, action: string) {
     .getByRole('menuitem', { name: action, exact: true })
     .or(menu.getByRole('menuitemradio', { name: action, exact: true }))
     .click();
+}
+
+/** Delete the queue entry `item` from its ⋯ menu, confirming when asked. */
+export async function deleteEntry(item: Locator) {
+  await entryAction(item, 'Delete…');
+  const dialog = item.page().getByRole('dialog', { name: 'Delete Queue Entry' });
+  await dialog.getByRole('button', { name: 'Delete' }).click();
+  await expect(dialog).toBeHidden();
 }
 
 /**
