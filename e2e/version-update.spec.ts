@@ -90,6 +90,21 @@ test.describe('New version', () => {
     expect(removed).toBe(1);
   });
 
+  test('following a link while part of the page is still loading goes where it leads', async ({ page }) => {
+    // Firefox gives up on the part as the page is left, which mustn't be taken
+    // for a redeploy: reloading the page would cancel the navigation.
+    const part = /\/HomePage\b/;
+    await page.route(part, () => {}, { times: 1 });
+    const requested = page.waitForRequest(part);
+    await page.goto('/', { waitUntil: 'commit' });
+    await requested;
+
+    await page.evaluate(() => {
+      window.location.href = '/meeting/no-such-meeting';
+    });
+    await expect(page.getByRole('heading', { name: 'There’s no meeting called “no-such-meeting”' })).toBeVisible();
+  });
+
   test('reconnecting to the same server announces nothing', async ({ page }) => {
     const server = await interceptServer(page);
     await createMeeting(page);

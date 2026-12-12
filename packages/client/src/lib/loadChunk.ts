@@ -15,6 +15,12 @@ const RELOADED_AT_KEY = 'tcq:chunk-reload';
  */
 const RELOAD_INTERVAL_MS = 60_000;
 
+/**
+ * How long a page that is being left has to go before it's taken to be
+ * staying, as when the user stops the navigation.
+ */
+const LEAVING_MS = 10_000;
+
 /** Whether the tab may reload now, noting that it does. */
 function mayReload(): boolean {
   try {
@@ -42,13 +48,27 @@ async function pageAvailable(): Promise<boolean> {
  * so whatever is shown while loading stays until then. The load fails only if
  * a reload wouldn't help: the server can't be reached, or the tab has just
  * reloaded for this already.
+ *
+ * Firefox gives up on whatever a page is loading as soon as the user leaves
+ * it. The part isn't missing then, and a reload would cancel the navigation,
+ * so a page that is being left is given time to go first.
  */
 export async function loadChunk<T>(load: () => Promise<T>, reload = () => window.location.reload()): Promise<T> {
+  let leaving = false;
+  const noteLeaving = () => {
+    leaving = true;
+  };
+  // Listened for only while loading, as some browsers don't keep a page that
+  // listens for this event ready for the Back button.
+  window.addEventListener('beforeunload', noteLeaving);
   try {
     return await load();
   } catch (error) {
+    if (leaving) await new Promise((resolve) => setTimeout(resolve, LEAVING_MS));
     if (!(await pageAvailable()) || !mayReload()) throw error;
     reload();
     return new Promise<never>(() => {});
+  } finally {
+    window.removeEventListener('beforeunload', noteLeaving);
   }
 }

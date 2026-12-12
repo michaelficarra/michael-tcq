@@ -52,4 +52,30 @@ describe('loadChunk', () => {
     expect(await fails()).toBe(true);
     expect(reload).not.toHaveBeenCalled();
   });
+
+  describe('when the page is being left', () => {
+    /** Start loading a part, then leave the page, at which Firefox gives up on the part. */
+    function leaveWhileLoading() {
+      const part = Promise.withResolvers<never>();
+      const settled = vi.fn();
+      loadChunk(() => part.promise, reload).then(settled, settled);
+      window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+      part.reject(new TypeError('error loading dynamically imported module'));
+      return settled;
+    }
+
+    it('neither reloads, which would keep the user on the page, nor fails', async () => {
+      const settled = leaveWhileLoading();
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(reload).not.toHaveBeenCalled();
+      expect(settled).not.toHaveBeenCalled();
+    });
+
+    it('reloads if the page is still there after a while, as when the user stopped it', async () => {
+      const settled = leaveWhileLoading();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(settled).not.toHaveBeenCalled();
+    });
+  });
 });
