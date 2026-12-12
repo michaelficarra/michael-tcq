@@ -266,12 +266,13 @@ const requiredTrimmed = (field: string, max: number, tooLong = tooLongMessage(fi
  * value is rendered back through `InlineMarkdown` on the client.
  *
  * The pipeline is: trim → require non-empty → sanitise (escape any
- * disallowed HTML / image / bad-URL link to its literal source) →
+ * disallowed HTML / image / bad-URL link to its literal source, and the
+ * character that marks a single line as a block construct) →
  * validate residual markdown-level issues. Sanitisation runs first so
  * the validator never sees HTML-shaped problems — those become visible
  * text, not save failures. The validator still surfaces a specific
- * reason — e.g. *"Headings are not supported"* — for the issues it
- * does catch (block constructs in inline context).
+ * reason — e.g. *"Lists are not supported"* — for the issues it does
+ * catch (block constructs over several lines in inline context).
  */
 const markdownString = (field: string, max: number, requiredMsg = `${field} is required`) =>
   z

@@ -211,7 +211,8 @@ describe('text length limits', () => {
     const refusal = (schema: ZodType, value: unknown) => schema.safeParse(value).error?.issues[0]?.message;
     for (const [schema, build] of inlineFields) {
       // At the limit, inline fields still refuse blockquotes for what they are.
-      expect(refusal(schema, build(quoted(MAX_MARKDOWN_DEPTH)))).toContain('Blockquotes');
+      // A second line keeps it a quote, as a single line of `>` is kept as text.
+      expect(refusal(schema, build(`${quoted(MAX_MARKDOWN_DEPTH)}\na`))).toContain('Blockquotes');
       expect(refusal(schema, build(quoted(MAX_MARKDOWN_DEPTH + 1)))).toContain(`${MAX_MARKDOWN_DEPTH} levels`);
     }
     for (const [schema, build] of blockFields) {
