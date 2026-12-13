@@ -758,12 +758,13 @@ abbr {
  * takes up, so that its last rows can be scrolled clear of the card.
  *
  * The space goes in the tabs' contents, not in `<main>`, as the Queue tab
- * fills `<main>` and scrolls within it.
+ * fills `<main>` and scrolls within it. A tab that is scrolled into the space as
+ * the card goes keeps it for a while (see `usePollCardRoom`).
  */
 .tcq-poll-card-room::after {
   content: '';
   display: block;
-  height: var(--tcq-poll-card-height, 0px);
+  height: max(var(--tcq-poll-card-height, 0px), var(--tcq-poll-card-room-kept, 0px));
 }
 
 /*

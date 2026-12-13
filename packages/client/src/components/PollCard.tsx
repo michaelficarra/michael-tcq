@@ -20,11 +20,13 @@
  * While open, the card publishes the height it takes up, with a gap above
  * and below it, as `--tcq-poll-card-height` (see `usePublishedHeight`). In
  * index.css, the toasts read it to stack above the card, and the tabs to let
- * their last rows scroll clear of it.
+ * their last rows scroll clear of it. When it goes, a tab that was scrolled that
+ * far stays where it is (see `usePollCardRoom`).
  */
 
 import { useRef, type ComponentProps, type RefObject } from 'react';
 import { useMeetingState } from '../contexts/MeetingContext.js';
+import { POLL_CARD_HEIGHT, usePollCardRoom } from '../hooks/usePollCardRoom.js';
 import { usePublishedHeight } from '../hooks/usePublishedHeight.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { PollReactions } from './PollReactions.js';
@@ -62,7 +64,8 @@ export function PollCard({ open, ...props }: PollCardProps) {
 function OpenPollCard({ cameFromRef, ...contents }: OpenPollCardProps) {
   const closed = !useMeetingState().meeting?.poll;
   const placeRef = useRef<HTMLDivElement>(null);
-  usePublishedHeight(placeRef, '--tcq-poll-card-height');
+  usePollCardRoom();
+  usePublishedHeight(placeRef, POLL_CARD_HEIGHT);
 
   return (
     // The card's place, whose padding is the gaps, and lets clicks through to

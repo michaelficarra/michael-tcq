@@ -15,6 +15,7 @@ import {
   closedPoll,
   meetingIdOf,
   createStartedMeeting,
+  drawn,
   importAgenda,
   importedItems,
   startDefaultPoll,
@@ -643,6 +644,19 @@ test.describe('Carrying on while a poll is open', () => {
     await expect(editor(page)).toBeFocused();
     await expect(queued(page)).toHaveCount(16);
     await expect.poll(async () => (await bottomOf(editor(page))) - (await pollTop())).toBeLessThanOrEqual(0);
+
+    // The page stays put as the poll goes, with the space that it needed still
+    // below the editor, until that has been scrolled out of sight.
+    const before = await topOf(editor(page));
+    await activePoll(page).getByRole('button', { name: 'Stop Poll' }).click();
+    await closedPoll(page).getByRole('button', { name: 'Close' }).click();
+    await expect(closedPoll(page)).toHaveCount(0);
+    await drawn(page);
+    expect(await topOf(editor(page))).toBeCloseTo(before, 0);
+    await page.mouse.wheel(0, -10_000);
+    await expect(queued(page).first()).toBeInViewport();
+    await page.mouse.wheel(0, 10_000);
+    await expect.poll(() => topOf(editor(page))).toBeGreaterThan(before + 100);
   });
 });
 
