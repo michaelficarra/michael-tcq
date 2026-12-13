@@ -625,10 +625,15 @@ emoji-picker.light {
 }
 
 /*
- * The running poll on phones (MeetingBody's active-poll dialog, a
- * `.tcq-dialog`): a sheet along the bottom edge, no taller than about two
- * thirds of the screen, so the speaker stays in view above it. It slides up
- * as it opens and down as it closes, in place of the centred dialog's scale.
+ * On phones, the running poll (MeetingBody's active-poll dialog, a
+ * `.tcq-dialog`), and the writing of a queue entry's topic (`TopicSheet`): a
+ * sheet along the bottom edge, no taller than about two thirds of the screen,
+ * so the speaker stays in view above it. It slides up as it opens and down as
+ * it closes, in place of the centred dialog's scale.
+ *
+ * While an on-screen keyboard covers the bottom of the page, the sheet sits on
+ * top of that (see `useKeyboardInset`), and must fit above it.
+ *
  * The breakpoint is Tailwind's `sm`, which `PHONE_MEDIA_QUERY` in
  * usePhoneLayout.ts repeats. Unlayered and after `.tcq-dialog`, so it beats
  * both that and the box's Tailwind utilities.
@@ -640,10 +645,10 @@ emoji-picker.light {
  */
 @media (width < 40rem) {
   .tcq-sheet {
-    margin: auto 0 0;
+    margin: auto 0 var(--tcq-keyboard-inset, 0px);
     width: 100%;
     max-width: none;
-    max-height: 65dvh;
+    max-height: min(65dvh, 100dvh - var(--tcq-keyboard-inset, 0px) - 1rem);
     border-bottom-width: 0;
     border-radius: 1rem 1rem 0 0;
     transform: translateY(100%);

@@ -1,9 +1,10 @@
 /**
- * Swipes on the running poll's phone layout, where the poll is a sheet risen
- * from the bottom edge (see `.tcq-sheet` in index.css) and, while hidden, a
- * bar at the foot of the page (see `PollBar`). Each shows a grab handle,
- * and the handle works: a swipe down on the top of the sheet lowers it to the
- * bar, and a swipe up on the bar raises the sheet.
+ * Swipes on the phone layout's sheets, which rise from the bottom edge (see
+ * `.tcq-sheet` in index.css), and on the bar at the foot of the page that a
+ * hidden poll leaves (see `PollBar`). Each shows a grab handle, and the handle
+ * works: a swipe down on the top of a sheet puts it away, which lowers the
+ * running poll to its bar, and cancels a queue topic that is being written (see
+ * `TopicSheet`), and a swipe up on the bar raises the poll.
  *
  * Put the returned `onPointerDown` on the element to swipe, and give it
  * `touch-action: none` on phones, so that the browser leaves the gesture to
@@ -23,7 +24,7 @@
  * button inside the element (Hide, or Vote) would no longer click it.
  *
  * Swipes act only while {@link PHONE_MEDIA_QUERY} matches. On wider screens
- * the poll has no handle to drag.
+ * there are no sheets, and the poll has no handle to drag.
  */
 
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';

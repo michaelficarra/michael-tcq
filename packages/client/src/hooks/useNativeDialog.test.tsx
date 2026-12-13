@@ -1,14 +1,14 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
-import { dialogAutoFocusAtEnd, dialogTitleFocus, useNativeDialog } from './useNativeDialog.js';
+import { fireEvent, render, screen, act } from '@testing-library/react';
+import { dialogAutoFocus, dialogAutoFocusAtEnd, dialogTitleFocus, useNativeDialog } from './useNativeDialog.js';
 
 /**
  * Renders an always-mounted <dialog> driven by the hook, mirroring how real
  * modals use it. Relies on the jsdom showModal/close stub in src/test/setup.ts
  * (jsdom implements neither natively).
  */
-function Harness({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { dialogRef, renderContents } = useNativeDialog(open, onClose);
+function Harness({ open, onClose, lightDismiss }: { open: boolean; onClose: () => void; lightDismiss?: boolean }) {
+  const { dialogRef, renderContents } = useNativeDialog(open, onClose, { lightDismiss });
   return (
     <dialog ref={dialogRef} aria-label="Test">
       {renderContents && <p>contents</p>}
@@ -68,6 +68,21 @@ describe('useNativeDialog', () => {
     render(<Harness open onClose={vi.fn()} />);
     expect(screen.getByRole('dialog', { name: 'Test' })).toHaveAttribute('closedby', 'any');
   });
+
+  it('leaves presses outside alone while `lightDismiss` is off', () => {
+    const onClose = vi.fn();
+    const { rerender } = render(<Harness open onClose={onClose} lightDismiss={false} />);
+    const dialog = screen.getByRole('dialog', { name: 'Test' });
+    expect(dialog).toHaveAttribute('closedby', 'closerequest');
+    // jsdom's dialog has no size, so every click is outside it.
+    fireEvent.click(dialog, { clientX: 10, clientY: 10 });
+    expect(onClose).not.toHaveBeenCalled();
+
+    rerender(<Harness open onClose={onClose} />);
+    expect(dialog).toHaveAttribute('closedby', 'any');
+    fireEvent.click(dialog, { clientX: 10, clientY: 10 });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
 });
 
 describe('dialogTitleFocus', () => {
@@ -97,15 +112,15 @@ describe('dialogTitleFocus', () => {
   });
 });
 
-describe('dialogAutoFocusAtEnd', () => {
+describe('a dialog that opens in a field', () => {
   const TEXT = 'Half a tho';
 
   /** A dialog that opens on text to carry on from. */
-  function Draft({ open }: { open: boolean }) {
+  function Draft({ open, fieldRef }: { open: boolean; fieldRef: (field: HTMLTextAreaElement | null) => void }) {
     const { dialogRef, renderContents } = useNativeDialog(open, () => {});
     return (
       <dialog ref={dialogRef} aria-label="Test">
-        {renderContents && <textarea ref={dialogAutoFocusAtEnd} defaultValue={TEXT} />}
+        {renderContents && <textarea ref={fieldRef} defaultValue={TEXT} />}
       </dialog>
     );
   }
@@ -123,16 +138,28 @@ describe('dialogAutoFocusAtEnd', () => {
     vi.restoreAllMocks();
   });
 
-  it('starts in the field, with the caret after its text, each time the dialog opens', () => {
+  it('keeps what was selected in the field', () => {
     openAsSafari();
-    const { rerender } = render(<Draft open />);
+    const selectWord = (field: HTMLTextAreaElement | null) => {
+      dialogAutoFocus(field);
+      field?.setSelectionRange(5, 6, 'backward');
+    };
+    render(<Draft open fieldRef={selectWord} />);
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox');
+    expect(field).toHaveFocus();
+    expect([field.selectionStart, field.selectionEnd, field.selectionDirection]).toEqual([5, 6, 'backward']);
+  });
+
+  it('starts with the caret after the text, with dialogAutoFocusAtEnd, each time the dialog opens', () => {
+    openAsSafari();
+    const { rerender } = render(<Draft open fieldRef={dialogAutoFocusAtEnd} />);
     const field = screen.getByRole<HTMLTextAreaElement>('textbox');
     expect(field).toHaveFocus();
     expect([field.selectionStart, field.selectionEnd]).toEqual([TEXT.length, TEXT.length]);
 
     // Reopened while it still animates closed, it keeps the same field.
-    act(() => rerender(<Draft open={false} />));
-    act(() => rerender(<Draft open />));
+    act(() => rerender(<Draft open={false} fieldRef={dialogAutoFocusAtEnd} />));
+    act(() => rerender(<Draft open fieldRef={dialogAutoFocusAtEnd} />));
     expect(screen.getByRole('textbox')).toBe(field);
     expect([field.selectionStart, field.selectionEnd]).toEqual([TEXT.length, TEXT.length]);
   });

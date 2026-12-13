@@ -20,7 +20,7 @@
  * (`DEFAULT_POLL_OPTIONS`).
  */
 
-import { useState, useCallback, useLayoutEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
+import { useState, useCallback, useRef, type FormEvent } from 'react';
 import {
   DEFAULT_POLL_OPTIONS,
   MAX_POLL_OPTIONS,
@@ -31,6 +31,7 @@ import type { PollRequest, User } from '@tcq/shared';
 import { usePopover } from '../hooks/usePopover.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { ActionButton } from './ActionButton.js';
+import { AutoGrowTextarea } from './AutoGrowTextarea.js';
 import { DialogError } from './DialogError.js';
 import { DialogHeader } from './DialogHeader.js';
 import { EMOJI_PICKER_HEIGHT, EmojiPicker } from './EmojiPicker.js';
@@ -74,56 +75,6 @@ function createDefaults(): DraftOption[] {
     emoji: opt.emoji,
     label: opt.label,
   }));
-}
-
-/**
- * Single-line-looking text field that wraps and grows with its content
- * instead of scrolling horizontally, so a long poll topic or option label
- * is readable in full — which matters most when a chair is reviewing a
- * participant's request before approving it. Newlines aren't part of a
- * topic/label: Enter submits the surrounding form (like an <input>), and
- * pasted line breaks are collapsed to spaces.
- */
-function AutoGrowTextarea({
-  value,
-  onChange,
-  className = '',
-  ...rest
-}: Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange' | 'rows'> & {
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    // jsdom reports 0 — leave the browser default height in that case.
-    // scrollHeight excludes the borders, but the height is set on a
-    // border-box element, so add them back.
-    if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
-  }, [value]);
-
-  function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      // Through its button, as in a single-line field, so that the button says
-      // why if it can't be.
-      e.currentTarget.form?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
-    }
-  }
-
-  return (
-    <textarea
-      ref={ref}
-      rows={1}
-      value={value}
-      onChange={(e) => onChange(e.target.value.replace(/[\r\n]+/g, ' '))}
-      onKeyDown={handleKeyDown}
-      className={`resize-none overflow-hidden ${className}`}
-      {...rest}
-    />
-  );
 }
 
 interface PollSetupProps {

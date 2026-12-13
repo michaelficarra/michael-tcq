@@ -48,6 +48,7 @@ import {
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useTopicEditing } from '../contexts/TopicDraftsContext.js';
+import { useTopicSheet } from '../contexts/TopicSheetContext.js';
 import { useQueueMoveHold } from '../hooks/useAdvanceAction.js';
 import { useDragSensors } from '../hooks/useDragSensors.js';
 import { DeleteQueueEntryDialog } from './DeleteQueueEntryDialog.js';
@@ -58,6 +59,7 @@ import { moveMenuEntries } from './moveMenuEntries.js';
 import { QueueEntryMenu } from './QueueEntryMenu.js';
 import { QueueEntryRow } from './QueueEntryRow.js';
 import { TopicEditor } from './TopicEditor.js';
+import { SheetedTopicEditor } from './TopicSheet.js';
 import type { GroupEnd, GroupEnds } from '../lib/moves.js';
 import { queueAnnouncements } from '../lib/queueAnnouncements.js';
 import {
@@ -547,7 +549,8 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   // The entry is "pending" when the server has it in the initial-editing
   // state — the author just added it and hasn't finalised. All viewers see
   // a typing-indicator (bouncing dots) instead of the topic; the owner
-  // additionally sees the inline editor. Save finalises the entry with a
+  // additionally sees the inline editor, or, on a phone, has it in a sheet
+  // over a row like everyone else's. Save finalises the entry with a
   // `queue:edit`; Cancel and Escape remove it, as does the author's
   // disconnect. If the entry is called first, all of this carries on in the
   // now card.
@@ -556,6 +559,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   // Once closed (Save/Cancel), the editor doesn't open by itself again, as
   // the pending flag also clears via the server delta.
   const [editing, setEditing] = useTopicEditing(entry.id, isPending && isOwnEntry);
+  const editsInSheet = useTopicSheet() !== null;
 
   // `canMoveUp`, `canMoveDown`, and `canMove` are computed once for the list
   // (see `derivationsByEntryId` in SpeakerQueueList) and arrive here as
@@ -662,12 +666,22 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   const canDelete = isOwnEntry || isChair;
   const changeableTypes = isChair && !isPending ? retypeTypes : NO_TYPES;
 
+  const startEditing = () => setEditing(true);
+  const finishEditing = () => setEditing(false);
+
+  /** Close the editor without saving: a new entry leaves the queue, and a saved one keeps the topic it has. */
+  function cancelEditing() {
+    if (isPending) socket?.emit('queue:remove', { id: entry.id });
+    finishEditing();
+  }
+
   /**
    * The row's <li>: the node dnd-kit measures and moves. It has no margin of
    * its own and is a `flow-root`, which keeps its contents' margins (the
    * premium wrapper's, a Point of Order's) inside it, as the queue's drag
    * preview needs (see the layout note where the list renders). While
-   * dragged it rises above the rows and headers it passes.
+   * dragged it rises above the rows and headers it passes. On a phone, it also
+   * holds what hands the entry's editor to the sheet.
    */
   const rowItem = (row: ReactNode) => (
     <li
@@ -677,13 +691,20 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
       className={`flow-root ${slidesAside} ${isDragging ? 'relative z-10' : ''}`}
     >
       {row}
+      {editing && editsInSheet && (
+        <SheetedTopicEditor
+          placeRef={rowRef}
+          entry={entry}
+          called={false}
+          onSaved={finishEditing}
+          onCancel={cancelEditing}
+        />
+      )}
     </li>
   );
 
-  const startEditing = () => setEditing(true);
-
   // --- Editing mode: inline form ---
-  if (editing) {
+  if (editing && !editsInSheet) {
     return rowItem(
       <QueueEntryRow
         entry={entry}
@@ -693,11 +714,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
         viewerKey={viewerKey}
         leading={dragHandle}
       >
-        <TopicEditor
-          entry={entry}
-          onAbandon={() => socket?.emit('queue:remove', { id: entry.id })}
-          onClose={() => setEditing(false)}
-        />
+        <TopicEditor entry={entry} place="row" onSaved={finishEditing} onCancel={cancelEditing} />
       </QueueEntryRow>,
     );
   }

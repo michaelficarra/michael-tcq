@@ -16,8 +16,8 @@
  *
  * Only page-level components (MeetingPage, MeetingBody, MeetingFooter,
  * QueuePanel, and, through `useDragHandles`, AgendaPanel) call the hook; the
- * components they render take a prop instead, which keeps those testable
- * without a stubbed `matchMedia`.
+ * components they render take a prop, or a context (`TopicSheetContext`),
+ * instead, which keeps those testable without a stubbed `matchMedia`.
  */
 
 import { useMediaQuery } from './useMediaQuery.js';

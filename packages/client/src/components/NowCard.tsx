@@ -16,10 +16,10 @@
  *   topic, a large timer, and what they queued to say, set larger than
  *   anything else on the tab. If they were called while still writing it, or
  *   the viewer was editing it, the editor is here instead, having moved from
- *   the entry's row (see `SpeakerTopic`). During the viewer's own turn the
- *   heading reads "You’re speaking", and this part and the topic line have a
- *   teal tint, and the teal edge that marks the viewer's own entries in the
- *   queue.
+ *   the entry's row, except on phones (see `SpeakerTopic`). During the viewer's
+ *   own turn the heading reads "You’re speaking", and this part and the topic
+ *   line have a teal tint, and the teal edge that marks the viewer's own
+ *   entries in the queue.
  *
  *   The author of an EOM entry has asked not to speak, so once it is called
  *   this part is headed "Message from", or "Your message" to its author, and
@@ -55,14 +55,16 @@
  * to watch.
  */
 
-import { useId } from 'react';
-import type { CurrentSpeaker, LogEntry, QueueEntryType } from '@tcq/shared';
+import { useId, useRef } from 'react';
+import type { CurrentSpeaker, LogEntry } from '@tcq/shared';
 import { currentAgendaItem, userKey, userLabel } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useTopicEditing } from '../contexts/TopicDraftsContext.js';
+import { useTopicSheet } from '../contexts/TopicSheetContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
+import { calledHint } from '../lib/calledHint.js';
 import { idleStatus } from '../lib/idleStatus.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { ownTurn } from '../lib/rowStyles.js';
@@ -80,6 +82,7 @@ import { CHIP_CLASSES, EntryTypeChip } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { MeetingStatus } from './MeetingStatus.js';
 import { TopicEditor } from './TopicEditor.js';
+import { SheetedTopicEditor } from './TopicSheet.js';
 import { TypingDots } from './TypingDots.js';
 import { UserAvatar, UserBadge, UserName } from './UserBadge.js';
 
@@ -342,14 +345,6 @@ function SavedTopic({ speaker }: { speaker: CurrentSpeaker }) {
   );
 }
 
-/** What someone called while writing is asked to finish, by the type of their entry. */
-const UNFINISHED: Record<QueueEntryType, string> = {
-  'point-of-order': 'point of order',
-  question: 'question',
-  reply: 'reply',
-  topic: 'topic',
-};
-
 interface SpeakerTopicProps {
   speaker: CurrentSpeaker;
   isOwnTurn: boolean;
@@ -364,27 +359,43 @@ interface SpeakerTopicProps {
  * Only a chair can end the turn, so a speaker who gives up on a new entry
  * keeps the floor, with the default topic for its type.
  *
+ * On a phone the editor is in a sheet instead (see `TopicSheet`), over a card
+ * that shows the topic as everyone else has it.
+ *
  * Keyed by the turn, so that whether one is being edited says nothing of the
  * next.
  */
 function SpeakerTopic({ speaker, isOwnTurn }: SpeakerTopicProps) {
   const socket = useSocket();
   const [editing, setEditing] = useTopicEditing(speaker.id, isOwnTurn && speaker.pending === true);
+  const editsInSheet = useTopicSheet() !== null;
+  const placeRef = useRef<HTMLDivElement>(null);
   const hintId = useId();
 
   if (!editing) return <SavedTopic speaker={speaker} />;
+
+  const editor = {
+    entry: speaker,
+    onSaved: () => setEditing(false),
+    onCancel: () => {
+      if (speaker.pending) socket?.emit('queue:edit', { id: speaker.id });
+      setEditing(false);
+    },
+  };
+  if (editsInSheet) {
+    return (
+      <div ref={placeRef}>
+        <SavedTopic speaker={speaker} />
+        <SheetedTopicEditor {...editor} placeRef={placeRef} called />
+      </div>
+    );
+  }
   return (
     <>
-      <TopicEditor
-        entry={speaker}
-        inCard
-        describedBy={isOwnTurn ? hintId : undefined}
-        onAbandon={() => socket?.emit('queue:edit', { id: speaker.id })}
-        onClose={() => setEditing(false)}
-      />
+      <TopicEditor {...editor} place="card" describedBy={isOwnTurn ? hintId : undefined} />
       {isOwnTurn && (
         <p id={hintId} className="mt-2 text-sm text-stone-600 dark:text-stone-300">
-          You’ve been called. Finish your {UNFINISHED[speaker.type]} here, or just start speaking.
+          {calledHint(speaker.type)}
         </p>
       )}
     </>

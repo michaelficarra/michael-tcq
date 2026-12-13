@@ -403,6 +403,13 @@ export async function addQueueEntry(
   type: 'New Topic' | 'Reply' | 'Clarifying Question' | 'Point of Order',
   topic?: string,
 ) {
+  // Any typing indicators on screen before there is an entry belong to other
+  // people. While its topic is being written, the author's own has one too on a
+  // phone, where the editor is in a sheet over the queue.
+  const composing = page
+    .getByRole('list', { name: 'Queued speakers' })
+    .getByRole('status', { name: 'Composing topic' });
+  const othersComposing = await composing.count();
   const controls = page.getByRole('group', { name: 'Queue entry types' });
   await controls.getByRole('button', { name: type, exact: true }).click();
 
@@ -410,12 +417,6 @@ export async function addQueueEntry(
     // The entry opens in edit mode — type the topic and save
     const input = page.getByLabel('Topic description');
     await input.fill(topic);
-    // The author's own entry shows its editor rather than a typing
-    // indicator, so any indicators on screen now belong to other people.
-    const composing = page
-      .getByRole('list', { name: 'Queued speakers' })
-      .getByRole('status', { name: 'Composing topic' });
-    const othersComposing = await composing.count();
     await page.getByRole('button', { name: 'Save', exact: true }).click();
 
     // Save closes the editor at once, but until the server's `queue:edited`
@@ -663,6 +664,17 @@ export async function dragAndDrop(
   } finally {
     await page.mouse.up();
   }
+}
+
+/** Drag with the mouse from the centre of `locator`, `dy` pixels down (or up, if negative). */
+export async function swipe(page: Page, locator: Locator, dy: number) {
+  const box = (await locator.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + dy, { steps: 8 });
+  await page.mouse.up();
 }
 
 /**
