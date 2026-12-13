@@ -13,3 +13,9 @@ export function focusOnce(container: HTMLElement) {
   }
   container.focus({ preventScroll: true });
 }
+
+/** Whether the focus is nowhere, or only on a container, rather than on a control that the user is at. */
+export function isFocusFree(): boolean {
+  const focused = document.activeElement;
+  return !focused || focused === document.body || focused.matches('[role="tabpanel"], [data-focus-home]');
+}

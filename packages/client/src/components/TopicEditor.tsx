@@ -28,6 +28,7 @@ import { useTopicDrafts, type TopicDraft, type TopicSelection } from '../context
 import { useKeepInView } from '../hooks/useKeepInView.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import type { AddableType } from '../lib/addable.js';
+import { isFocusFree } from '../lib/focusOnce.js';
 import { cancelOnEscape } from '../lib/inlineForm.js';
 import { inputValidation, phoneField, textField } from '../lib/inputStyles.js';
 import { AutoGrowTextarea } from './AutoGrowTextarea.js';
@@ -94,8 +95,9 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
 
   /**
    * Put the focus and the caret where they belong as the field appears. If
-   * the user had left the field that this one takes over from, the focus is
-   * left alone.
+   * this one takes over from another, which the user had left, or has since
+   * gone on to something else from, as when an undone call brings the editor
+   * back, the focus is left alone.
    *
    * In a sheet that has yet to open, the field can't take the focus, so it is
    * marked for the sheet to focus as it opens, which keeps its selection (see
@@ -108,14 +110,15 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
     (field: HTMLTextAreaElement | null) => {
       // Only for the types: with a cleanup, React never passes null.
       if (!field) return;
-      if (!drafts.get(id)) drafts.set(id, start);
+      const takesOver = drafts.get(id) !== undefined;
+      if (!takesOver) drafts.set(id, start);
       const { text, selection } = drafts.get(id) ?? start;
       const dialog = field.closest('dialog');
       if (dialog && !dialog.open) {
         const atEnd: TopicSelection = [text.length, text.length, 'none'];
         field.setAttribute('autofocus', '');
         field.setSelectionRange(...(selection ?? atEnd));
-      } else if (selection) {
+      } else if (selection && (!takesOver || isFocusFree())) {
         field.focus();
         field.setSelectionRange(...selection);
       }

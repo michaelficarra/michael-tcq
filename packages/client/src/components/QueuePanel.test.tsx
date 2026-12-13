@@ -1501,6 +1501,22 @@ describe('QueuePanel', () => {
       expect(button('New Topic')).toHaveFocus();
     });
 
+    it('comes back without taking the focus from another entry that the viewer has begun since', () => {
+      const other: QueueEntry = { ...NEW_ENTRY, id: 'other', topic: 'New topic', type: 'topic' };
+      const withOther = (called: boolean) => {
+        const meeting = meetingWith(NEW_ENTRY, { called });
+        return { ...meeting, queue: queueOf({ other }, ['other']), ...(called ? {} : { current: RUNNING_CURRENT }) };
+      };
+      const show = open(meetingWith(NEW_ENTRY));
+      typeInto(NEW_ENTRY, 'Could we');
+      show(meetingWith(NEW_ENTRY, { called: true }));
+      show(withOther(false));
+      fireEvent.change(field(), { target: { value: 'Another' } });
+      show(withOther(true));
+      expect(speaking().getByRole('textbox', { name: 'Topic description' })).toHaveValue('Could we');
+      expect(queueList().getByRole('textbox', { name: 'Topic description' })).toHaveFocus();
+    });
+
     it('opens ready to type over the default topic when the entry is called before its row is drawn', () => {
       const show = open(makeMeeting({ ...meetingWith(NEW_ENTRY), queue: queueOf({}, []) }));
       show(meetingWith(NEW_ENTRY, { called: true }));

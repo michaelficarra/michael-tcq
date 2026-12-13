@@ -677,7 +677,7 @@ Undoing isn't a step back in time, but a step forward that puts the floor and th
 
 - The speaker who was cut short has the floor again, with their topic, and their timer reads as if it had never stopped. If nobody was speaking, the floor is empty again.
 - The entry that was called returns to the front of its type's group in the queue, with its topic, including any change saved since it was called, its author, and, for an EOM entry, its +1s, which people can still give and withdraw. An entry of a higher-priority type added in the meantime stays ahead of it.
-- Either of them whose topic was still being typed goes back to that too, with the same text in the same editor (see **Entering the Queue → Being Called While Typing**).
+- Either of them whose topic was still being typed goes back to that too, with the same text in the same editor (see **Entering the Queue → Being Called While Typing**). Focus goes back with it, unless its author has moved on to another control by then, such as the editor of another entry.
 
 The log keeps its record of what happened (see **Log → Event Types**): the turn that was cut short, with how long it lasted, then the undo, then a new turn for the speaker who has the floor again. That turn is timed from the undo, so nobody's speaking time is counted twice.
 
