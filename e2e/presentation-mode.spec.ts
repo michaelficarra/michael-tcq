@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from './fixtures.js';
 import {
   activePoll,
   createMeeting,
+  drawn,
   goToAgendaTab,
   goToLogTab,
   addAgendaItem,
@@ -391,6 +392,14 @@ test.describe('Presentation Mode', () => {
           .map(Number);
       });
 
+    /** How far above the top of the list the row there begins, in pixels: 0 unless it is cut. */
+    const cut = () =>
+      list.evaluate((el) => {
+        const { top } = el.getBoundingClientRect();
+        const row = [...el.querySelectorAll('li')].find((row) => row.getBoundingClientRect().bottom > top + 1)!;
+        return Math.max(0, top - row.getBoundingClientRect().top);
+      });
+
     await startMeeting(page);
     for (let current = 1; current <= items.length; current++) {
       if (current > 1) await advanceAgenda(page);
@@ -405,6 +414,14 @@ test.describe('Presentation Mode', () => {
       await expect(list.locator('[aria-current]')).toContainText(`Point ${current}`);
       const neighbours = [current - 1, current, current + 1].filter((n) => n >= 1 && n <= items.length);
       await expect.poll(onScreen).toEqual(expect.arrayContaining(neighbours));
+      await expect.poll(cut).toBeLessThan(1);
+    }
+
+    // As when entering fullscreen, or turning the screen off and on again.
+    for (const height of [600, 720]) {
+      await room.setViewportSize({ width: 1280, height });
+      await expect.poll(onScreen).toEqual(expect.arrayContaining([6, 7]));
+      await expect.poll(cut).toBeLessThan(1);
     }
 
     // A finished item keeps to 1 line, however long its name, which shortens
@@ -417,7 +434,8 @@ test.describe('Presentation Mode', () => {
 
     // Scrolled by hand, it stays there until the agenda moves on.
     await list.evaluate((el) => void (el.scrollTop = 0));
-    await expect.poll(onScreen).not.toContain(7);
+    await drawn(room);
+    expect(await onScreen()).not.toContain(7);
     await advanceAgenda(page);
     await expect(room.getByText('This meeting has concluded')).toBeVisible();
     await expect.poll(onScreen).toEqual(expect.arrayContaining([6, 7]));
