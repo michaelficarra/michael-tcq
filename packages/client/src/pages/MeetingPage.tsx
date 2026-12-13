@@ -95,9 +95,9 @@ function MeetingPageInner() {
   /**
    * Add a queue entry in the "pending initial-edit" state. The server stamps
    * the entry with the default-for-type topic and `pending: true`; until the
-   * author finalises (Save / Cancel / Escape), every participant's row
-   * renders a typing-indicator in place of the topic text, except the
-   * author's own, whose editor opens as it arrives (see QueuePanel). Used by
+   * author finalises (Save / Cancel / Escape), its row renders a
+   * typing-indicator in place of the topic text in every window but this one,
+   * where its editor opens as it arrives (see `useTopicEditing`). Used by
    * both keyboard shortcuts and the SpeakerControls buttons.
    *
    * For replies, sends the current topic's speakerId as a precondition so
