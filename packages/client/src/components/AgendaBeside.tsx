@@ -166,7 +166,6 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
                       session={entry}
                       runTotal={containment.runTotal.get(entry.id) ?? 0}
                       runItems={runItems}
-                      containedCount={runItems.filter((item) => containment.containedBy.has(item.id)).length}
                       pastCount={Math.min(runItems.length, Math.max(0, currentIndex - index - 1))}
                       currentItemId={hasCurrent ? currentItemId : undefined}
                       currentEstimateMs={hasCurrent ? currentItem?.durationMs : undefined}
@@ -210,8 +209,6 @@ interface SessionRowProps {
   runTotal: number;
   /** The items of the session's run, in agenda order, as they stand now (see `useAgendaAsOfNow`). */
   runItems: readonly AgendaItem[];
-  /** How many of the run's leading items fit within the capacity. */
-  containedCount: number;
   /** How many of the run's leading items are past. */
   pastCount: number;
   /** The current agenda item's id, when it's one of the run's items. */
@@ -225,7 +222,6 @@ const SessionRow = memo(function SessionRow({
   session,
   runTotal,
   runItems,
-  containedCount,
   pastCount,
   currentItemId,
   currentEstimateMs,
@@ -245,7 +241,6 @@ const SessionRow = memo(function SessionRow({
       <SessionCapacityBar
         runItems={runItems}
         capacity={session.capacity}
-        containedCount={containedCount}
         pastCount={pastCount}
         currentItemId={currentItemId}
         currentEstimateMs={currentEstimateMs}

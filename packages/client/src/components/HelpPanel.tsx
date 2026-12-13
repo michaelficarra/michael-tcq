@@ -522,8 +522,9 @@ const PARTS: GuidePart[] = [
               <strong>Add session</strong> from the <strong>▾</strong> beside <strong>Add item</strong>, or from a row's{' '}
               <strong>⋯</strong> menu (on an empty agenda, click <strong>+ Session</strong>), and give it a name and a
               capacity in minutes. The session holds the items after it, up to the next session. Its header says how
-              much of the capacity they leave, over a bar with a piece for each item, and, when they don't fit, says by
-              how much they run over and marks the items that don't fit.
+              much of the capacity they leave, over a bar with a piece for each item. When they don't fit, the header
+              says by how much they run over, the bar marks where the capacity ends, with the time past it in red, and
+              the items that don't fit are marked too.
             </p>
             <p className={PARAGRAPH}>
               Deleting or moving a session's header leaves its items where they are: they belong to whichever session

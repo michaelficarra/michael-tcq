@@ -471,6 +471,52 @@ test.describe('Agenda tab', () => {
       await expect(page.getByLabel("Estimate: 30m, past the session's capacity")).toBeVisible();
     });
 
+    test('draws the whole run of a session that is over, marking where its capacity ends', async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addSession(page, 'Morning', 150);
+      await addAgendaItem(page, 'Iterator helpers', 'admin', 120);
+      const session = agendaRows(page).first();
+      const mark = session.getByTitle('Capacity · 2h 30m');
+      await expect(session).toContainText('30m remaining of 2h 30m');
+      await expect(mark).toHaveCount(0);
+
+      /** Where the parts of the bar are, with the mark's label found beneath the mark. */
+      const measure = () =>
+        mark.evaluate((el) => {
+          const bar = el.parentElement!;
+          // Between 2 empty spacers.
+          const label = bar.nextElementSibling!.children[1];
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          const [barBox, markBox, labelBox] = [bar, el, range].map((part) => part.getBoundingClientRect());
+          return {
+            label: label.textContent,
+            bar: { left: barBox.left, right: barBox.right, width: barBox.width },
+            mark: { right: markBox.right, middle: markBox.left + markBox.width / 2 },
+            text: { left: labelBox.left, right: labelBox.right, middle: labelBox.left + labelBox.width / 2 },
+          };
+        });
+
+      // 4 hours against 2h 30m: the label is centred beneath the mark.
+      await addAgendaItem(page, 'Pattern matching', 'admin', 120);
+      await expect(session).toContainText('1h 30m over 2h 30m');
+      const over = await measure();
+      expect(over.label).toBe('2h 30m');
+      expect((over.mark.right - over.bar.left) / over.bar.width).toBeCloseTo(150 / 240, 2);
+      expect(Math.abs(over.text.middle - over.mark.middle)).toBeLessThanOrEqual(1);
+
+      // 1 minute over, the mark is almost at the end of the bar, and the label
+      // stays within it.
+      await chooseMenuAction(page, 'Actions for Pattern matching', 'Edit');
+      await page.getByLabel('Estimate in minutes').fill('31');
+      await page.getByRole('button', { name: 'Save' }).click();
+      await expect(session).toContainText('1m over 2h 30m');
+      const justOver = await measure();
+      expect(justOver.text.right).toBeLessThanOrEqual(justOver.bar.right + 0.5);
+      expect(justOver.text.right).toBeGreaterThan(justOver.bar.right - 2);
+    });
+
     // Note on coverage: hiding the in-list overflow indicators for *past*
     // sessions (issue #59) is verified with component tests in
     // `AgendaPanel.test.tsx`, not here. A past session's items carry their

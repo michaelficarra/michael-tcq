@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { AgendaItem } from '@tcq/shared';
 import { formatShortDuration, roundToMinutes } from '@tcq/shared';
-import { capacityBarPieces, type CapacityBarPiece } from '../lib/capacityBar.js';
+import { capacityBarLayout, type CapacityBarPiece } from '../lib/capacityBar.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 
 interface SessionCapacityBarProps {
@@ -9,8 +9,6 @@ interface SessionCapacityBarProps {
   runItems: readonly AgendaItem[];
   /** The session's capacity, in whole minutes. */
   capacity: number;
-  /** How many of the run's leading items fit within the capacity. */
-  containedCount: number;
   /** How many of the run's leading items are past; they're drawn lighter. */
   pastCount: number;
   /** The current agenda item's id, when it's one of the run's items. */
@@ -27,6 +25,9 @@ interface SessionCapacityBarProps {
  */
 const CURRENT_ITEM_FILL = 'bg-teal-800 dark:bg-teal-300';
 
+/** The fade of what is past: each past item's piece, and a past session's mark. */
+const PAST_FADE = 'opacity-40';
+
 /**
  * The fill of a piece: red and striped past the capacity or the current
  * item's estimate, so either shows without telling colours apart, else the
@@ -37,14 +38,24 @@ function pieceFill({ overflow, overrun }: CapacityBarPiece, current: boolean): s
   return current ? CURRENT_ITEM_FILL : 'bg-teal-600 dark:bg-teal-500';
 }
 
+/** A React key for a piece, as 1 item can take several (see `capacityBarLayout`). */
+const pieceKey = ({ item, overrun, overflow }: CapacityBarPiece) =>
+  `${item.id}${overrun ? '-overrun' : ''}${overflow ? '-overflow' : ''}`;
+
 /**
- * A session's capacity as a bar under its header, as wide as the capacity:
- * a piece for each item that fits, past items lighter and the current one
- * in a teal of its own, then, when the run overflows, a red, striped piece
- * for the start of the first item that doesn't (see `capacityBarPieces`).
- * Once the current item has run over its estimate, the time over it is a red,
- * striped piece too, just after the item's own. Each piece names its item on
- * hover, with its duration or how far over its estimate it is.
+ * A session's capacity as a bar under its header: a piece for each item of
+ * its run, past items lighter and the current one in a teal of its own.
+ *
+ * The bar is as wide as the capacity until the run overflows, and from then
+ * on as wide as the run. A mark then shows where the capacity ends, with the
+ * capacity beneath it, and everything after the mark is red and striped, so
+ * that the red is as long as the session is over. Once the current item has
+ * run over its estimate, the time over it is red and striped too, just after
+ * the item's own, on either side of the mark. A past session's mark is faded,
+ * and has no label, as its capacity no longer matters (see `SessionTime`).
+ *
+ * Each piece names its item on hover, with its duration or how far over its
+ * estimate it is, and the mark says what it marks.
  *
  * Hidden from assistive technology: the header's text says in words what
  * matters of it, which for a past session is only the time its run took.
@@ -52,42 +63,74 @@ function pieceFill({ overflow, overrun }: CapacityBarPiece, current: boolean): s
 export function SessionCapacityBar({
   runItems,
   capacity,
-  containedCount,
   pastCount,
   currentItemId,
   currentEstimateMs,
 }: SessionCapacityBarProps) {
-  const pieces = useMemo(
+  const { pieces, capacityPct } = useMemo(
     () =>
-      capacityBarPieces(
+      capacityBarLayout(
         runItems,
         capacity,
-        containedCount,
         currentItemId === undefined ? undefined : { id: currentItemId, estimateMs: currentEstimateMs },
       ),
-    [runItems, capacity, containedCount, currentItemId, currentEstimateMs],
+    [runItems, capacity, currentItemId, currentEstimateMs],
   );
   const pastIds = useMemo(() => new Set(runItems.slice(0, pastCount).map((item) => item.id)), [runItems, pastCount]);
+  const isPast = pastCount === runItems.length;
 
   return (
     <div aria-hidden="true" className="pt-1.5">
-      <div className="relative h-2 rounded-full overflow-hidden bg-stone-200 dark:bg-stone-700">
-        {pieces.map((piece) => (
+      <div className="relative">
+        <div className="relative h-2 rounded-full overflow-hidden bg-stone-200 dark:bg-stone-700">
+          {pieces.map((piece) => (
+            <div
+              key={pieceKey(piece)}
+              title={`${plainDisplayText(piece.item.name)} · ${formatShortDuration(roundToMinutes(piece.durationMs))}${
+                piece.overrun ? ' over' : ''
+              }`}
+              className={`absolute inset-y-0 ${pieceFill(piece, piece.item.id === currentItemId)} ${
+                pastIds.has(piece.item.id) ? PAST_FADE : ''
+              } ${
+                // The header's background shows through as a gap between pieces.
+                piece.gapAfter ? 'border-r-2 border-stone-100 dark:border-stone-800' : ''
+              }`}
+              style={{ left: `${piece.startPct}%`, width: `${piece.widthPct}%` }}
+            />
+          ))}
+        </div>
+        {capacityPct !== undefined && (
+          // Taller than the bar, so outside the element that clips the pieces
+          // to its rounded ends. It ends where the overflow starts, and so
+          // never covers any of it, however short.
           <div
-            key={piece.overrun ? `${piece.item.id}-overrun` : piece.item.id}
-            title={`${plainDisplayText(piece.item.name)} · ${formatShortDuration(roundToMinutes(piece.durationMs))}${
-              piece.overrun ? ' over' : ''
+            title={`Capacity · ${formatShortDuration(capacity)}`}
+            className={`absolute -inset-y-1 w-0.5 -translate-x-full bg-stone-900 dark:bg-stone-100 ${
+              isPast ? PAST_FADE : ''
             }`}
-            className={`absolute inset-y-0 ${pieceFill(piece, piece.item.id === currentItemId)} ${
-              pastIds.has(piece.item.id) ? 'opacity-40' : ''
-            } ${
-              // The header's background shows through as a gap between pieces.
-              piece.gapAfter ? 'border-r-2 border-stone-100 dark:border-stone-800' : ''
-            }`}
-            style={{ left: `${piece.startPct}%`, width: `${piece.widthPct}%` }}
+            style={{ left: `${capacityPct}%` }}
           />
-        ))}
+        )}
       </div>
+      {capacityPct !== undefined && !isPast && (
+        // Centred beneath the mark, as far as the ends of the bar allow. The
+        // spacers start as wide as the bar is on either side of the mark, which
+        // leaves no room for the label. An item shrinks in proportion to its
+        // factor times its width, which is the same for both, so each gives up
+        // half of the label's width. One that runs out leaves the label at that
+        // end of the bar, and the other gives up the rest.
+        <div className="mt-1 flex">
+          <div style={{ flex: `0 ${100 / capacityPct} ${capacityPct}%` }} />
+          {/* 1px to the left, as the mark is 2px wide and ends at the capacity. */}
+          <div
+            className="mr-px -ml-px flex-none text-[0.7rem] leading-none font-semibold tabular-nums whitespace-nowrap
+                       text-stone-700 dark:text-stone-300"
+          >
+            {formatShortDuration(capacity)}
+          </div>
+          <div style={{ flex: `0 ${100 / (100 - capacityPct)} ${100 - capacityPct}%` }} />
+        </div>
+      )}
     </div>
   );
 }

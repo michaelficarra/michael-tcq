@@ -3,8 +3,8 @@
 // items, partway through the meeting. Each session header says how much
 // of its capacity remains, over a capacity bar; the 2nd session is
 // deliberately overfilled to exercise the overflow indicators (red header
-// text, the striped red end of its bar, the divider, and red duration
-// pills).
+// text, the mark on its bar where the capacity ends and the striped red
+// after it, the divider, and red duration pills).
 //
 // Beside the agenda, the list of its sessions marks the one being read and
 // says where the meeting is. Width 1100 is enough for the list to show.
@@ -28,7 +28,7 @@
 // Sessions are added (server appends to end) and then reordered into
 // position via agenda:reorder. `afterIndex` is an index into the
 // `agenda` array above; -1 places the session at position 0.
-// Height ~859 fits the chairs, 2 sessions, and their items (including the
+// Height ~874 fits the chairs, 2 sessions, and their items (including the
 // conclusions and the overflow tail) snugly, below the line saying who is
 // speaking, and above the entry buttons that run below every tab. Any
 // shorter, and the tab, which centres the running item as it opens, would
@@ -76,7 +76,7 @@ const itemStart = Date.parse(chair.getState().current.agendaItemStartTime);
 
 try {
   const options = {
-    viewport: { width: 1100, height: 859 },
+    viewport: { width: 1100, height: 874 },
     locale: 'en-GB',
     timezoneId: 'Europe/London',
     fixedTime: itemStart + (8 * 60 + 20) * 1000,
@@ -90,6 +90,8 @@ try {
     // reorder steps have all been applied and the panel has rendered.
     const agenda = page.getByRole('list', { name: 'Agenda items' });
     await agenda.getByText('Day 1 — Afternoon, from').waitFor();
+    // The avatars come from elsewhere, so they can be slower.
+    await page.waitForFunction(() => [...document.images].every((img) => img.complete));
   });
 } finally {
   chair.close();

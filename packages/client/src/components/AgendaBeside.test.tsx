@@ -103,6 +103,8 @@ describe('AgendaBeside', () => {
     render(panelOf(runningMeeting()));
     // 20m, 30m, and 45m in an hour.
     expect(row('Day 2')).toHaveTextContent('35m over 1h');
+    // Its bar covers all 95 minutes, and marks where the hour ends.
+    expect(parseFloat(within(row('Day 2')).getByTitle('Capacity · 1h').style.left)).toBeCloseTo((60 / 95) * 100);
     expect(row('Day 3')).toHaveTextContent('2h remaining of 2h');
     expect(within(row('Item d')).getByLabelText("Estimate: 45m, past the session's capacity")).toBeInTheDocument();
   });
@@ -116,7 +118,8 @@ describe('AgendaBeside', () => {
     render(panelOf({ ...meeting, current }));
     // Item c's 42m, in place of its estimate of 30m.
     expect(row('Day 2')).toHaveTextContent('47m over 1h');
-    expect(screen.getByTitle('Item c · 12m over')).toBeInTheDocument();
+    // The hour ends during the overrun, which takes a piece on either side.
+    expect(screen.getAllByTitle('Item c · 12m over')).toHaveLength(2);
   });
 
   it('lists the whole agenda before the meeting starts, saying that it is yet to', () => {

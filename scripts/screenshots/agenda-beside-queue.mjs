@@ -50,7 +50,7 @@ const { meetingId, chair } = await populate(serverUrl, {
 });
 
 const itemStart = Date.parse(chair.getState().current.agendaItemStartTime);
-const options = { viewport: { width: 1280, height: 760 }, fixedTime: itemStart + (12 * 60 + 41) * 1000 };
+const options = { viewport: { width: 1280, height: 776 }, fixedTime: itemStart + (12 * 60 + 41) * 1000 };
 
 try {
   for (const [username, type, topic] of [
