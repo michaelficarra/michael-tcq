@@ -418,6 +418,27 @@ test.describe('Presentation Mode', () => {
     await expect(pointsOfOrder(page)).toHaveCount(0);
   });
 
+  test('the keys that scroll a page scroll the agenda at once, without a ring around it', async ({ page }) => {
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    await importSessions(page, 10);
+    await page.locator('body').press('f');
+    const list = page.getByRole('group', { name: 'Agenda' });
+    const scrolled = () => list.evaluate((el) => el.scrollTop);
+    await expect(list).toBeVisible();
+    expect(await scrolled()).toBe(0);
+    await page.keyboard.press('PageDown');
+    await expect.poll(scrolled).toBeGreaterThan(100);
+    const ring = () => list.evaluate((el) => getComputedStyle(el.parentElement!).outlineStyle);
+    expect(await ring()).toBe('none');
+    // Whoever goes back to it by key needs to see where they are.
+    await page.keyboard.press('Shift+Tab');
+    await expect(list).not.toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(list).toBeFocused();
+    expect(await ring()).toBe('solid');
+  });
+
   test('pressing "f" again exits presentation mode', async ({ page }) => {
     await createStartedMeeting(page);
 

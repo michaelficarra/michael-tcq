@@ -16,7 +16,7 @@
  * says where the meeting stands while no item is current.
  */
 
-import { useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import type { AgendaItem, MeetingState, Session } from '@tcq/shared';
 import { computePastSessions, isAgendaItem, isSession, nextAgendaItem, passedEntries } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
@@ -24,6 +24,7 @@ import { useAgendaAsOfNow } from '../hooks/useAgendaAsOfNow.js';
 import { useFollowAgenda, type AgendaRowPlace } from '../hooks/useFollowAgenda.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { computeContainment } from '../lib/containment.js';
+import { isFocusFree } from '../lib/focusOnce.js';
 import { comingSession, placeInAgenda } from '../lib/followAgenda.js';
 import { IDLE_STATUS_HEADINGS, idleStatus } from '../lib/idleStatus.js';
 import { currentRow } from '../lib/rowStyles.js';
@@ -51,6 +52,24 @@ export function PresentedAgenda() {
   );
 }
 
+/**
+ * Give the list the focus, for the keys that scroll to work from the start, but
+ * without the ring that would show the room. The ring is for whoever comes to
+ * the list by Tab. Leaves the focus on any control that someone is using.
+ */
+function focusQuietly(list: HTMLElement) {
+  if (!isFocusFree()) return;
+  list.dataset.quiet = '';
+  list.addEventListener('blur', function onBlur() {
+    // The window may have lost the focus, as it can on entering fullscreen. The
+    // list then has it back as soon as the window does.
+    if (!document.hasFocus()) return;
+    delete list.dataset.quiet;
+    list.removeEventListener('blur', onBlur);
+  });
+  list.focus({ preventScroll: true });
+}
+
 /** What the list scrolls: the agenda, and what sits above and below it. */
 function PresentedList({ meeting }: { meeting: MeetingState }) {
   const { agenda, current, users, prologue, epilogue } = meeting;
@@ -58,6 +77,7 @@ function PresentedList({ meeting }: { meeting: MeetingState }) {
   const contentRef = useRef<HTMLDivElement>(null);
   const spaceRef = useRef<HTMLDivElement>(null);
   useFollowAgenda({ listRef, contentRef, spaceRef }, meeting);
+  useLayoutEffect(() => focusQuietly(listRef.current!), []);
 
   const itemNumbers = useMemo(() => agendaItemNumbers(agenda), [agenda]);
   // Counting any time that the current item has run over its estimate, as the
@@ -93,7 +113,7 @@ function PresentedList({ meeting }: { meeting: MeetingState }) {
 
   return (
     // Draws the list's focus ring, which the fade would cut short.
-    <div className="flex min-h-0 flex-1 has-[>:focus-visible]:focus-ring">
+    <div className="flex min-h-0 flex-1 has-[>:focus-visible:not([data-quiet])]:focus-ring">
       <div
         ref={listRef}
         // With no scroll bar, the arrow keys need somewhere to land.

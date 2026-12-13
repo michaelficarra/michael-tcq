@@ -1109,7 +1109,7 @@ The Agenda tab shows the chairs, the prologue, the whole agenda, and the epilogu
 
 The list follows the meeting, so that the current item, the one before it, and the one after it are all on the screen. Whenever the agenda moves on, the list scrolls to start from the earliest of these places from which the next item still fits on the screen: the top of the agenda, the current session's header, the previous item, and the current item. So the previous item is left out only where the names are too long for all 3 items to fit. Before the meeting starts, the list shows the top of the agenda. While it is paused, the list shows the item that it will resume with as if that were current. Once the meeting has concluded, it shows the last item as if that were still current.
 
-The list can also be scrolled by hand, to look ahead or back. It then stays where it was put, even as the agenda is edited, until the agenda next moves on.
+The list can also be scrolled by hand, to look ahead or back, with the arrow keys, Page Up, Page Down, and Space as well as with a pointer. It then stays where it was put, even as the agenda is edited, until the agenda next moves on.
 
 A line along the bottom names the next session and says how many items it has ("Next: Day 2 — Afternoon, 6 items"), with the connection status at its other end. During the last session, or in an agenda without sessions, the line has the status alone. While no agenda item is current, it says where the meeting stands, as the Queue tab's card does (see **Queue → Current Agenda Item**).
 
