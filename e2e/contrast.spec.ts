@@ -200,6 +200,7 @@ for (const theme of ['light', 'dark'] as const) {
       const speakerStrip = queueSection(page, 'You’re speaking');
       await expectVisible(speakerStrip.locator('[data-own-turn]'), 'left border');
       await expectReadable(speakerStrip.getByText('Point 1'));
+      await expectReadable(speakerStrip.getByRole('link', { name: 'Queue' }));
 
       // A phone's, once the card has scrolled away.
       await page.setViewportSize({ width: 390, height: 600 });
@@ -209,6 +210,25 @@ for (const theme of ['light', 'dark'] as const) {
       await expectVisible(nowStrip.locator('[data-own-turn]'), 'left border');
       await expectReadable(nowStrip.getByText('Point 1'));
       await expectReadable(nowStrip.getByText('1', { exact: true }));
+    });
+
+    test('the line that says who is speaking, as a link to the Queue tab', async ({ page }) => {
+      await createMeeting(page);
+      await addAgendaItem(page, 'Iterator helpers', 'bob');
+      await startMeeting(page);
+      await goToAgendaTab(page);
+      const strip = queueSection(page, 'Speaking');
+      const link = strip.getByRole('link', { name: 'Queue' });
+      await expectReadable(link);
+      await strip.hover();
+      await expectReadable(link);
+      await expectReadable(strip.getByText('Introducing: Iterator helpers'));
+
+      // Safari's Tab key passes over links, so focus moves here from a button,
+      // which hands on its being focused from the keyboard.
+      await focusFromKeyboard(page.getByRole('button', { name: 'New Topic', exact: true }));
+      await link.focus();
+      await expectVisible(strip, 'focus ring');
     });
 
     test('the toast that offers to undo Next Speaker', async ({ page }) => {

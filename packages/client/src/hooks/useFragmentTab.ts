@@ -40,9 +40,9 @@ export interface FragmentTabOptions<T extends string> {
  * name a tab that the viewer may not see, which is replaced by the tab shown.
  *
  * A fragment may name a place within a tab, as `#help/now` does (see
- * `tabOfFragment`). If someone's focus was in the tab's panel as the fragment
- * takes them to another tab, it moves into that tab's panel (see
- * `focusPanel`).
+ * `tabOfFragment`). If the fragment takes someone to another tab while their
+ * focus is in the tab's panel, or on something else that goes with the tab, as
+ * the speaker strip does, it moves into the new tab's panel (see `focusPanel`).
  */
 export function useFragmentTab<T extends string>({
   tabs,
@@ -77,9 +77,10 @@ export function useFragmentTab<T extends string>({
         window.history.replaceState(null, '', `#${next}`);
       }
       if (next === shown) return;
-      const focusInPanel = document.activeElement?.closest('[role="tabpanel"]') != null;
+      const focused = document.activeElement;
+      const focusInPanel = focused?.closest('[role="tabpanel"]') != null;
       flushSync(() => setChosen(next));
-      if (focusInPanel) focusPanel(next);
+      if (focusInPanel || focused?.isConnected === false) focusPanel(next);
     }
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);

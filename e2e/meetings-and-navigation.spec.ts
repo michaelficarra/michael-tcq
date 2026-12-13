@@ -420,6 +420,26 @@ test.describe('Navigation', () => {
     await expect(strip).toHaveCount(0);
   });
 
+  test('pressing the line that says who is speaking opens the Queue tab', async ({ page }) => {
+    await createStartedMeeting(page);
+    await goToLogTab(page);
+    const strip = page.locator('[data-speaker-strip]');
+    const openTab = (name: string) => page.getByRole('tabpanel', { name });
+
+    // Anywhere on it, such as on the topic.
+    await strip.getByText(/^Introducing: /).click();
+    await expect(openTab('Queue')).toBeVisible();
+    await expect(page).toHaveURL(/#queue$/);
+    await expect(strip).toHaveCount(0);
+    await page.goBack();
+    await expect(openTab('Log')).toBeVisible();
+
+    // From the keyboard, focus moves into the tab, as the line has gone.
+    await strip.getByRole('link', { name: 'Queue' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(openTab('Queue')).toBeFocused();
+  });
+
   test('top navigation bar shows the TCQ logo linking to home, tabs, and user menu', async ({ page }) => {
     await createMeeting(page);
 

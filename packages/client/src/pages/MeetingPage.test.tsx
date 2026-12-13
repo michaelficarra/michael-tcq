@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act, within } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import {
   asUserKey,
@@ -219,6 +219,35 @@ describe('MeetingPage tab–hash sync', () => {
       fireEvent.click(screen.getByRole('tab', { name: 'Queue' }));
 
       expect(window.location.hash).toBe('#queue');
+    });
+
+    it('moves focus into the new tab from a link that goes with the old one, as the speaker strip’s does', async () => {
+      mockMeetingState.meeting = makeMeeting({
+        agenda: [{ kind: 'item', id: 'item-1', name: 'First', presenterIds: [asUserKey('github:alice')] }],
+        current: RUNNING_CURRENT,
+      });
+      renderMeetingPage('#log');
+      const strip = screen.getByRole('region', { name: 'Speaking' });
+      const link = within(strip).getByRole('link', { name: 'Queue' });
+      link.focus();
+      fireEvent.click(link);
+
+      await waitFor(() => expect(screen.getByRole('tabpanel', { name: 'Queue' })).toHaveFocus());
+      expect(strip).not.toBeInTheDocument();
+    });
+
+    it('leaves focus where it is on something outside the tabs', () => {
+      renderMeetingPage('#log');
+      const logTab = screen.getByRole('tab', { name: 'Log' });
+      logTab.focus();
+
+      act(() => {
+        window.location.hash = '#agenda';
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      });
+
+      expect(screen.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
+      expect(logTab).toHaveFocus();
     });
   });
 

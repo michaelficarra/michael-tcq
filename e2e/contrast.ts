@@ -19,7 +19,8 @@ type Part = 'text' | 'placeholder' | 'background' | 'border' | 'left border' | '
  * Measures the colours that a change of state, such as a hover, leads to,
  * once the transitions it starts have finished. Throws if the part isn't
  * drawn at all: a border with no width, or a focus ring on an element that
- * wasn't focused from the keyboard (see `focusFromKeyboard`).
+ * neither was focused from the keyboard (see `focusFromKeyboard`) nor holds
+ * the control that was.
  */
 export function contrast(element: Locator, part: Part = 'text'): Promise<number> {
   return element.evaluate(async (el, part) => {
@@ -58,7 +59,10 @@ export function contrast(element: Locator, part: Part = 'text'): Promise<number>
       'left border': style.borderLeftStyle !== 'none' && parseFloat(style.borderLeftWidth) > 0,
       'focus ring': style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0,
     };
-    if (part === 'focus ring' && !el.matches(':focus-visible')) throw new Error('Not focused from the keyboard');
+    // An element can draw the ring of a control inside it.
+    if (part === 'focus ring' && !el.matches(':focus-visible, :has(:focus-visible)')) {
+      throw new Error('Not focused from the keyboard');
+    }
     if (part in drawn && !drawn[part as keyof typeof drawn]) throw new Error(`No ${part} is drawn`);
     let front = parse(
       {

@@ -244,10 +244,11 @@ It hangs from an element of no height between the tabs' scroller and the footer,
 
 ### The speaker strip
 
-The footer's controls act on whoever is speaking, but only the Queue tab has the now card to say who that is. So above every other tab, at every width, `SpeakerStrip` (in `components/NowStrip`) does. It shares its line about the speaker with the now strip, which stands in for the card on a phone's Queue tab (see **Phone layout**), but differs from it in 2 ways:
+The footer's controls act on whoever is speaking, but only the Queue tab has the now card to say who that is. So above every other tab, at every width, `SpeakerStrip` (in `components/NowStrip`) does. It shares its line about the speaker with the now strip, which stands in for the card on a phone's Queue tab (see **Phone layout**), but differs from it in 3 ways:
 
 - **It is a row, not an overlay.** It doesn't come and go as the tab scrolls, so, like the footer, it is an ordinary row of the page's flex column, between the top bar and the scroller. The scroller is shorter by its height, so centring the current item, or following a link to a section of the log or the guide, needs no scroll padding to allow for it.
 - **Assistive technology reads it.** The now strip repeats a card on the same tab, so it is `aria-hidden`. The Agenda and Help tabs have nothing else that says who is speaking, and the Log only its newest section, so the speaker strip is a region with the name that the now card's has, such as "Speaking". Both take it from `lib/speakerHeading`, as it depends on whose turn it is, and on whether they have asked not to speak.
+- **It opens the Queue tab.** It ends in a link to `#queue`, which `useFragmentTab` follows, as it does every link between tabs. Pressing the strip anywhere else presses that link (`lib/pressAnywhere`). Neither of the simpler ways to make all of it a link would do: a pseudo-element stretched over it from the link would cover the tooltip that says which account a name belongs to, and a link around its contents would take its name from them, timer included, and so change its name every second. Opening the tab takes the strip away, and the link with it, so `useFragmentTab` moves focus into the tab's panel if the link had it.
 
 The contents lists beside those tabs (see **The contents lists**) and the running poll's card work out their maximum heights from the viewport's, so the strip publishes its own height, as the footer does, for them to subtract: `--tcq-speaker-strip-height`.
 
