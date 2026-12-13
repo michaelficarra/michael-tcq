@@ -18,7 +18,6 @@ import {
   type QueueItem,
 } from './queueLayout.js';
 
-const P: QueueEntryType = 'point-of-order';
 const Q: QueueEntryType = 'question';
 const R: QueueEntryType = 'reply';
 const T: QueueEntryType = 'topic';
@@ -49,9 +48,9 @@ const slot = (afterId: string, index: number, type: QueueEntryType): DropSlot =>
 
 describe('groupRuns', () => {
   it('groups consecutive entries of one type', () => {
-    expect(groupRuns([P, Q, Q, T, T, T])).toEqual([
-      { type: P, ordinal: 0, start: 0, count: 1 },
-      { type: Q, ordinal: 0, start: 1, count: 2 },
+    expect(groupRuns([Q, R, R, T, T, T])).toEqual([
+      { type: Q, ordinal: 0, start: 0, count: 1 },
+      { type: R, ordinal: 0, start: 1, count: 2 },
       { type: T, ordinal: 0, start: 3, count: 3 },
     ]);
   });

@@ -23,16 +23,9 @@
  * step, Create Poll, and the Queue menu's items. While the queue is closed,
  * the ⋯ button, on any screen, says "Closed".
  *
- * While no agenda item is current, the dock holds only what can be used:
- *
- * - Before the meeting starts, **Start Meeting** leads, where Next Speaker
- *   will be, beside the item it will start on.
- * - Someone who has raised a Point of Order can still be called, so while
- *   Next Speaker has something to do, it is here too. It goes on the far side
- *   from Start Meeting rather than taking its place, where a press meant for
- *   one could land on the other.
- * - With neither, as before the agenda has an item and after the meeting has
- *   concluded, there is no dock.
+ * Before the meeting starts, the dock holds only **Start Meeting**, where Next
+ * Speaker will be, beside the item it will start on. There is no dock before
+ * the agenda has an item to start on, or after the meeting has concluded.
  *
  * The dock is the last row of the meeting's footer (`MeetingFooter`), below
  * whichever tab is open, and the footer carries out its actions. Its menu
@@ -152,13 +145,13 @@ export function ChairDock({
 
   if (!meeting) return null;
 
-  const outcome = nextSpeakerOutcome(meeting);
-  const nothingToAdvance = outcome.kind === 'none';
-
   // Start Meeting, until the meeting starts. It is the only agenda step there
   // is while no item is current.
   const start = running ? null : advance;
-  if (!running && !start && nothingToAdvance) return null;
+  if (!running && !start) return null;
+
+  const outcome = nextSpeakerOutcome(meeting);
+  const nothingToAdvance = outcome.kind === 'none';
 
   const nextSpeakerProps = {
     onClick: onNextSpeaker,
@@ -166,9 +159,8 @@ export function ChairDock({
     ...nextSpeakerShortcutProps,
   };
 
-  // Whom ending a turn hands the floor back to: the current item's
-  // presenters. There are none when the item has none, or when no item is
-  // current, as when a Point of Order is called before the meeting starts.
+  // Whom ending a turn hands the floor back to: the current item's presenters,
+  // if it has any.
   const presenterIds = currentAgendaItem(meeting)?.presenterIds ?? [];
 
   // What the leading button will do, read out as its description. For Next
@@ -199,27 +191,13 @@ export function ChairDock({
 
   // The leading button is one element, whichever action it has, so that it
   // keeps the keyboard focus as Start Meeting gives way to Next Speaker.
-  // Pressing it again then only says that the queue is empty, as starting the
-  // meeting empties it and gives the presenters the floor.
+  // Pressing it again then only says that the queue is empty, as it is when the
+  // meeting starts, with the presenters given the floor.
   const leadLabel = start ? start.label : 'Next Speaker';
   const leadProps = {
     'aria-describedby': previewId,
     ...(start ? { onClick: start.onClick, unavailable: start.unavailable } : nextSpeakerProps),
   } as const;
-
-  // Next Speaker, while Start Meeting has the lead.
-  const nextSpeakerAside = start && !nothingToAdvance && (
-    <ActionButton
-      {...nextSpeakerProps}
-      // The preview is of the leading button, so this one's tooltip says whom
-      // it will call.
-      title={outcome.kind === 'call' ? `Up next: ${nameIn(meeting.users, outcome.entry.userId)}` : QUEUE_EMPTY}
-      className={`${SECONDARY_BUTTON} ${SECONDARY_NEUTRAL} ${compact ? COMPACT_HEIGHT : ''} shrink-0`}
-    >
-      Next Speaker
-      <KeyHint shortcut={NEXT_SPEAKER_SHORTCUT_KEY} />
-    </ActionButton>
-  );
 
   const createPoll: DockMenuAction | null = onCreatePoll && {
     label: 'Create Poll',
@@ -258,7 +236,6 @@ export function ChairDock({
             {preview}
           </span>
         </ActionButton>
-        {nextSpeakerAside}
         {running && (
           <DockMenu
             variant="chair"
@@ -295,7 +272,6 @@ export function ChairDock({
             {preview}
           </span>
         </div>
-        {nextSpeakerAside}
         {running && (
           <div className={`ml-auto flex items-center gap-2 ${folded ? 'flex-wrap' : 'shrink-0'}`}>
             {advance && (

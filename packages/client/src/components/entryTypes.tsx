@@ -10,7 +10,7 @@
 import type { ComponentType } from 'react';
 import type { QueueEntryType } from '@tcq/shared';
 import { QUEUE_ENTRY_LABELS } from '@tcq/shared';
-import { ArrowUturnLeftIcon, FlagIcon, PlusIcon, QuestionMarkCircleIcon } from './icons.js';
+import { ArrowUturnLeftIcon, PlusIcon, QuestionMarkCircleIcon } from './icons.js';
 
 interface EntryTypeStyle {
   Icon: ComponentType<{ className?: string }>;
@@ -24,12 +24,6 @@ interface EntryTypeStyle {
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const ENTRY_TYPE_STYLES: Record<QueueEntryType, EntryTypeStyle> = {
-  'point-of-order': {
-    Icon: FlagIcon,
-    text: 'text-red-700 dark:text-red-400',
-    tile: 'bg-red-50 dark:bg-red-950',
-    plural: 'Points of Order',
-  },
   question: {
     Icon: QuestionMarkCircleIcon,
     text: 'text-green-700 dark:text-green-400',

@@ -27,6 +27,16 @@ export function supportQueueEntryAs(chair, username, entryId) {
   return actAs(chair, username, 'queue:support', { id: entryId, supported: true }, 'queue:supported');
 }
 
+/** Raise a point of order as `username`, already written. Each person can have only 1 up. */
+export function raisePointOfOrderAs(chair, username, reason) {
+  return actAs(chair, username, 'pointOfOrder:raise', { reason }, 'pointOfOrder:raised');
+}
+
+/** +1 the point of order `id` as `username`. */
+export function supportPointOfOrderAs(chair, username, id) {
+  return actAs(chair, username, 'pointOfOrder:support', { id, supported: true }, 'pointOfOrder:supported');
+}
+
 /** Call the next speaker. */
 export function advanceSpeaker(chair) {
   const currentSpeakerEntryId = chair.getState().current.speaker?.id ?? null;
@@ -65,6 +75,8 @@ export function advanceAgenda(chair, conclusion = '') {
  *     // replies (the default) or clarifying questions to the topic on the
  *     // floor once the speakers above have been advanced; each is called
  *     // to the floor in turn
+ *     pointsOfOrder?: Array<{ as: string, reason: string, supporters?: string[] }>,
+ *     // supporters: logins that +1 it, in order
  *     pollRequests?: Array<{ as: string, topic?: string, multiSelect?: boolean, options: Array<{ emoji, label }> }>,
  *     // polls proposed by participants, left pending for a chair
  *     runPoll?: {
@@ -129,6 +141,11 @@ export async function populate(serverUrl, spec) {
     const currentTopicSpeakerId = chair.getState().current.topic?.speakerId ?? null;
     await addQueueEntryAs(chair, as, { type, topic, currentTopicSpeakerId });
     await advanceSpeaker(chair);
+  }
+
+  for (const { as, reason, supporters = [] } of spec.pointsOfOrder ?? []) {
+    const { pointOfOrder } = await raisePointOfOrderAs(chair, as, reason);
+    for (const supporter of supporters) await supportPointOfOrderAs(chair, supporter, pointOfOrder.id);
   }
 
   // A request stays pending once whoever made it has left. Chairs are sent it.

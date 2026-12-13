@@ -132,9 +132,7 @@ function speakersSince(log: readonly LogEntry[], startTime: string): UserKey[] {
   const seen = new Set<UserKey>();
   for (const entry of log) {
     if (entry.type !== 'topic-discussed' || entry.timestamp < startTime) continue;
-    for (const speaker of entry.speakers) {
-      if (speaker.type !== 'point-of-order') seen.add(speaker.userId);
-    }
+    for (const speaker of entry.speakers) seen.add(speaker.userId);
   }
   return [...seen];
 }

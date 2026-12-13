@@ -16,9 +16,9 @@ import { DndContext, closestCenter, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
-import type { QueueEntryType } from '@tcq/shared';
-import { QUEUE_ENTRY_TYPES, QUEUE_ENTRY_LABELS, QUEUE_ENTRY_EMOJI, MAX_QUEUE_TOPIC_LENGTH } from '@tcq/shared';
+import { MAX_QUEUE_TOPIC_LENGTH } from '@tcq/shared';
 import { usePreferences, type NotificationPrefs } from '../contexts/PreferencesContext.js';
+import { ADDABLE_EMOJI, ADDABLE_LABELS, ADDABLE_TYPES, type AddableType } from '../lib/addable.js';
 import { THEMES, type Theme } from '../lib/theme.js';
 import { notificationsSupported } from '../lib/notifications.js';
 import { useReasonHint } from '../hooks/useReasonHint.js';
@@ -246,7 +246,7 @@ interface SortableSavedTopicRowProps {
   onAutoFocusConsumed: () => void;
   /** Called with new text to save, which is never blank. */
   onCommit: (text: string) => void;
-  onTypeChange: (type: QueueEntryType) => void;
+  onTypeChange: (type: AddableType) => void;
   onDelete: () => void;
 }
 
@@ -346,17 +346,16 @@ function SortableSavedTopicRow({
           the human label rides along as each option's accessible name/title. */}
       <select
         value={topic.type}
-        onChange={(e) => onTypeChange(e.target.value as QueueEntryType)}
+        onChange={(e) => onTypeChange(e.target.value as AddableType)}
         aria-label="Saved topic priority"
-        title={QUEUE_ENTRY_LABELS[topic.type]}
+        title={ADDABLE_LABELS[topic.type]}
         className="shrink-0 border border-field rounded px-1 py-0.5 text-sm
                    bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200
                    cursor-pointer"
       >
-        {/* Reversed so the dropdown reads New Topic → … → Point of Order. */}
-        {[...QUEUE_ENTRY_TYPES].reverse().map((type) => (
-          <option key={type} value={type} aria-label={QUEUE_ENTRY_LABELS[type]} title={QUEUE_ENTRY_LABELS[type]}>
-            {QUEUE_ENTRY_EMOJI[type]}
+        {ADDABLE_TYPES.map((type) => (
+          <option key={type} value={type} aria-label={ADDABLE_LABELS[type]} title={ADDABLE_LABELS[type]}>
+            {ADDABLE_EMOJI[type]}
           </option>
         ))}
       </select>

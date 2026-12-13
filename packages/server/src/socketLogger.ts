@@ -2,10 +2,10 @@
  * Socket.IO event logging helpers.
  *
  * `denormalisePayload` swaps entity IDs (agenda entry ids, queue entry ids,
- * poll option ids, accounts) for the entities they reference in the
- * current meeting state. Each entry in the log is then self-contained —
- * an operator reading `agenda:reorder` sees the full item being moved
- * without having to cross-reference a separate state dump.
+ * point of order ids, poll option ids, accounts) for the entities they
+ * reference in the current meeting state. Each entry in the log is then
+ * self-contained — an operator reading `agenda:reorder` sees the full item
+ * being moved without having to cross-reference a separate state dump.
  *
  * `truncateForLog` bounds what a single logged payload can contribute to
  * the log, however large the client made it.
@@ -76,6 +76,11 @@ export function denormalisePayload(event: string, payload: unknown, meeting: Mee
     const called = mayBeCalled && typeof p.id === 'string' ? findCalledEntry(meeting, p.id) : undefined;
     if (typeof p.id === 'string') p.id = findQueueEntry(meeting, p.id) ?? called ?? p.id;
     if (typeof p.afterId === 'string') p.afterId = findQueueEntry(meeting, p.afterId) ?? p.afterId;
+  }
+
+  // A point of order's reason, +1s, and end — id references one that is up.
+  if (['pointOfOrder:edit', 'pointOfOrder:support', 'pointOfOrder:remove', 'pointOfOrder:abandon'].includes(event)) {
+    p.id = meeting.pointsOfOrder?.find((point) => point.id === p.id) ?? p.id;
   }
 
   // queue:add — currentTopicSpeakerId references the CurrentTopic the

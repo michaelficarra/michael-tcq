@@ -7,7 +7,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import type { MeetingState, QueueEntry, User } from '@tcq/shared';
+import type { MeetingState, PointOfOrder, QueueEntry, User } from '@tcq/shared';
 import { MAX_QUEUE_TOPIC_LENGTH } from '@tcq/shared';
 import { MeetingBody } from './MeetingBody.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
@@ -86,6 +86,7 @@ function open(
             presenting={false}
             nextSpeaker={{ advance: () => {}, unavailable: undefined, undo: () => {} }}
             onAddEntry={() => {}}
+            onRaisePointOfOrder={() => {}}
             onSavedTopic={() => {}}
           />
         </SocketContext>
@@ -410,6 +411,45 @@ describe('the topic sheet, on phones', () => {
     expect(field()).toHaveValue('Could we');
     expect(field()).toHaveFocus();
     expect(emit).not.toHaveBeenCalled();
+  });
+
+  describe('with a point of order to write too', () => {
+    const POINT: PointOfOrder = {
+      id: 'p1',
+      userId: 'github:alice',
+      reason: 'Point of order',
+      raisedAt: '2026-01-01T00:00:00.000Z',
+      pending: true,
+    };
+    const reason = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reason for your point of order' });
+    const both = { ...meetingWith([NEW_ENTRY]), pointsOfOrder: [POINT] };
+
+    it('turns to it while the entry’s tab is hidden, then goes back to the entry as it was', () => {
+      const { emit, show } = open(meetingWith([NEW_ENTRY]));
+      type('Half a que');
+      show(meetingWith([NEW_ENTRY]), 'agenda');
+      expectClosed();
+
+      show(both, 'agenda');
+      expect(sheet()).toHaveAccessibleName('Point of Order');
+      fireEvent.change(reason(), { target: { value: 'No sound' } });
+      fireEvent.submit(reason().form!);
+      expect(emit).toHaveBeenCalledExactlyOnceWith('pointOfOrder:edit', { id: 'p1', reason: 'No sound' });
+      expectClosed();
+
+      show({ ...both, pointsOfOrder: [{ ...POINT, reason: 'No sound', pending: undefined }] }, 'queue');
+      expect(sheet()).toHaveAccessibleName('Clarifying Question');
+      expect(field()).toHaveValue('Half a que');
+    });
+
+    it('keeps to it as its raiser changes tab, though an entry is waiting on the one they come to', () => {
+      const { show } = open(both);
+      type('Half a que');
+      show(both, 'agenda');
+      fireEvent.change(reason(), { target: { value: 'No so' } });
+      show(both, 'queue');
+      expect(reason()).toHaveValue('No so');
+    });
   });
 
   it('gives way to the editor in the row, and back, as the window is resized', () => {

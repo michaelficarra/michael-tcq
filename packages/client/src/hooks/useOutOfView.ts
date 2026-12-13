@@ -1,7 +1,8 @@
 /**
  * Whether an element has scrolled up out of view within a scroll container,
- * found in it by `selector`. QueuePanel uses it on a phone to show the now
- * strip (`NowStrip`) once the now card has scrolled away.
+ * found in it by `selector`. QueuePanel uses it to show the points of order
+ * (`PointOfOrderOverlay`) and, on a phone, the now strip (`NowStrip`) once the
+ * card that each stands in for has scrolled away.
  *
  * `topInset` is how far, in CSS pixels, something overlaying the top of the
  * container reaches down it, as the strip does; an element hidden under it

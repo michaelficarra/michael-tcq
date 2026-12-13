@@ -91,7 +91,7 @@ export function RestoreQueueForm({ text: restoreText, onTextChange, textareaRef,
         value={restoreText}
         onChange={(e) => onTextChange(e.target.value)}
         placeholder={
-          'New Topic: My discussion point\nClarifying Question: How does this work?\nReply: I agree with the previous speaker\nPoint of Order: We should timebox this'
+          'New Topic: My discussion point\nClarifying Question: How does this work?\nReply: I agree with the previous speaker'
         }
         rows={5}
         // 16px on phones: iOS zooms the page into a smaller field it focuses.

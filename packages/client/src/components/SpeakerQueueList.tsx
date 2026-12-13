@@ -36,10 +36,9 @@ import {
   QUEUE_ENTRY_TYPES,
   QUEUE_ENTRY_LABELS,
   countSupporters,
-  meetingNotRunningReason,
   queueMoveError,
   userKey,
-  MAX_EOM_SUPPORTERS,
+  MAX_SUPPORTERS,
   type QueueEntry,
   type QueueEntryType,
   type User,
@@ -109,9 +108,6 @@ const QueueDragPreviewContext = createContext<QueueDragPreview>({ dragging: fals
 /** The types offered for an entry whose type the viewer can't change. */
 const NO_TYPES: readonly QueueEntryType[] = [];
 
-/** The types a chair may give an entry while only a Point of Order may be queued. */
-const ONLY_POINT_OF_ORDER: readonly QueueEntryType[] = ['point-of-order'];
-
 /**
  * dnd-kit's animation of the queue rows' layout changes while a drag is in
  * progress, and none once it has ended. By the drop, the drag preview has
@@ -145,8 +141,6 @@ export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: Speak
   const socket = useSocket();
   const { showToast } = useToast();
   const disconnected = useDisconnectedReason();
-  // Set while no agenda item is current, when only a Point of Order may be queued.
-  const notRunningReason = meeting && meetingNotRunningReason(meeting.current);
   const queue = meeting?.queue;
   // The entry the Move dialog is open for.
   const [movingId, setMovingId] = useState<string | null>(null);
@@ -196,18 +190,16 @@ export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: Speak
     return map;
   }, [queuedSpeakers, isChair, ownerKey]);
 
-  // The types a chair may give an entry from its menu: any, since the entry
-  // then moves as far as its new type needs (see `indexAfterTypeChange`),
-  // except that only a Point of Order may be queued while no agenda item is
-  // current.
-  const retypeTypes = notRunningReason ? ONLY_POINT_OF_ORDER : QUEUE_ENTRY_TYPES;
-
   // Whether the meeting holds as many +1s as the server allows, which
   // disables giving another. Computed here once rather than in every row.
   const current = meeting?.current;
+  const pointsOfOrder = meeting?.pointsOfOrder;
   const atSupportLimit = useMemo(
-    () => queue !== undefined && current !== undefined && countSupporters({ queue, current }) >= MAX_EOM_SUPPORTERS,
-    [queue, current],
+    () =>
+      queue !== undefined &&
+      current !== undefined &&
+      countSupporters({ queue, current, pointsOfOrder }) >= MAX_SUPPORTERS,
+    [queue, current, pointsOfOrder],
   );
 
   /**
@@ -452,7 +444,6 @@ export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: Speak
                       canMoveDown={d.canMoveDown}
                       canMove={d.canMove}
                       reorderable={reorderable}
-                      retypeTypes={retypeTypes}
                       dragOf={dragOf}
                       takeRelease={takeRelease}
                       groupEndsOf={groupEndsOf}
@@ -511,8 +502,6 @@ interface SortableQueueEntryProps extends QueueEntryDerivations {
   addedHere: boolean;
   /** Whether the row has a handle to drag it by, if it can move (see `useDragHandles`). */
   reorderable: boolean;
-  /** The types a chair may give the entry from its menu (see `retypeTypes` in SpeakerQueueList). */
-  retypeTypes: readonly QueueEntryType[];
   /** Works out the drag of the entry at an index (see `dragOf` in SpeakerQueueList). */
   dragOf: (index: number) => QueueDrag;
   /**
@@ -549,7 +538,6 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   canMoveDown,
   canMove,
   reorderable,
-  retypeTypes,
   dragOf,
   takeRelease,
   groupEndsOf,
@@ -685,7 +673,9 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   // left for good.
   const canEdit = isOwnEntry || (isChair && !isPending);
   const canDelete = isOwnEntry || isChair;
-  const changeableTypes = isChair && !isPending ? retypeTypes : NO_TYPES;
+  // Any type, since the entry then moves as far as its new one needs (see
+  // `indexAfterTypeChange`).
+  const changeableTypes = isChair && !isPending ? QUEUE_ENTRY_TYPES : NO_TYPES;
 
   const startEditing = () => setEditing(true);
   const finishEditing = () => setEditing(false);
@@ -703,10 +693,10 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   /**
    * The row's <li>: the node dnd-kit measures and moves. It has no margin of
    * its own and is a `flow-root`, which keeps its contents' margins (the
-   * premium wrapper's, a Point of Order's) inside it, as the queue's drag
-   * preview needs (see the layout note where the list renders). While
-   * dragged it rises above the rows and headers it passes. On a phone, it also
-   * holds what hands the entry's editor to the sheet.
+   * premium wrapper's) inside it, as the queue's drag preview needs (see the
+   * layout note where the list renders). While dragged it rises above the rows
+   * and headers it passes. On a phone, it also holds what hands the entry's
+   * editor to the sheet.
    */
   const rowItem = (row: ReactNode) => (
     <li

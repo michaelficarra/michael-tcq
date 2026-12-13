@@ -1,6 +1,7 @@
 /**
- * Keeps a queue entry's topic editor open as the entry moves between the
- * queue and the now card.
+ * Keeps the editor of a queue entry's topic open as the entry moves between the
+ * queue and the now card, and that of the reason for a point of order as its
+ * raiser changes tab.
  *
  * Calling an entry takes its row out of the queue, and the editor in it, with
  * whatever its user was typing, possibly mid-word. The now card then opens an
@@ -9,7 +10,9 @@
  * the reverse. Both editors change places in one React commit, so every key
  * that is pressed lands in one or the other, and none reaches the page, where
  * it would run as a shortcut. On phones, both are drawn in the same sheet (see
- * `TopicSheet`), and the draft passes between them in the same way.
+ * `TopicSheet`), and the draft passes between them in the same way. So it does
+ * between the card and the line that a point of order is written in, as one
+ * tab gives way to another (see `PointsOfOrderContext`).
  *
  * An entry has a draft from when its editor opens until its user saves or
  * gives up, whether or not anywhere is showing the editor. So one whose turn
@@ -33,8 +36,9 @@ export interface TopicDraft {
 }
 
 /**
- * The drafts, by entry ID. Nothing is drawn from them except an editor as it
- * opens, so changing one, as every key press does, causes no renders.
+ * The drafts, by the ID of the entry or the point of order. Nothing is drawn
+ * from them except an editor as it opens, so changing one, as every key press
+ * does, causes no renders.
  */
 export interface TopicDrafts {
   get: (entryId: string) => TopicDraft | undefined;
@@ -42,7 +46,7 @@ export interface TopicDrafts {
   delete: (entryId: string) => void;
 }
 
-/** Provided by the Queue tab, around both places an editor can be. Without it, an editor that moves starts afresh. */
+/** Provided by MeetingBody, around everywhere an editor can be. Without it, an editor that moves starts afresh. */
 export const TopicDraftsContext = createContext<TopicDrafts>({ get: () => undefined, set: () => {}, delete: () => {} });
 
 export function useTopicDrafts(): TopicDrafts {
@@ -52,7 +56,9 @@ export function useTopicDrafts(): TopicDrafts {
 /**
  * Whether the viewer has the topic of the entry `entryId` open for editing,
  * and a function to change that, for whichever of the queue and the now card
- * is showing the entry.
+ * is showing the entry. Or the same of the reason for a point of order, whose
+ * ID can be null, while the viewer has none up, and can change: each starts
+ * afresh.
  *
  * An editor opens by itself on a new entry that was added in this window
  * (`composing`), even when the row or card is already on screen as it turns
@@ -63,22 +69,23 @@ export function useTopicDrafts(): TopicDrafts {
  * If they finish it there, the editor here closes, unless it has been typed
  * in, as they may have more to say than they saved.
  */
-export function useTopicEditing(entryId: string, composing: boolean): [boolean, (editing: boolean) => void] {
+export function useTopicEditing(entryId: string | null, composing: boolean): [boolean, (editing: boolean) => void] {
   const drafts = useTopicDrafts();
   /** Whether there is a draft to carry on from that has more in it than a new entry's placeholder. */
-  const hasDraft = () => drafts.get(entryId)?.placeholder === false;
+  const hasDraft = () => entryId !== null && drafts.get(entryId)?.placeholder === false;
   const [editing, setEditing] = useState(() => composing || hasDraft());
   // Adjusted while rendering.
-  const [wasComposing, setWasComposing] = useState(composing);
-  if (composing !== wasComposing) {
-    setWasComposing(composing);
-    if (composing) setEditing(true);
+  const [last, setLast] = useState({ entryId, composing });
+  if (entryId !== last.entryId || composing !== last.composing) {
+    setLast({ entryId, composing });
+    if (entryId !== last.entryId) setEditing(composing || hasDraft());
+    else if (composing) setEditing(true);
     else if (!hasDraft()) setEditing(false);
   }
 
   // Drop the draft of an editor that closed by itself, just above.
   useEffect(() => {
-    if (!editing) drafts.delete(entryId);
+    if (!editing && entryId !== null) drafts.delete(entryId);
   }, [drafts, entryId, editing]);
 
   /**
@@ -89,7 +96,7 @@ export function useTopicEditing(entryId: string, composing: boolean): [boolean, 
    * then carry on from the draft.
    */
   function changeEditing(editing: boolean) {
-    if (!editing) drafts.delete(entryId);
+    if (!editing && entryId !== null) drafts.delete(entryId);
     setEditing(editing);
   }
 

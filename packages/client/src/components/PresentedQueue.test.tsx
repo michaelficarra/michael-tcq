@@ -164,15 +164,10 @@ describe('PresentedQueue', () => {
   });
 
   it('leaves an empty queue unsaid while no agenda item is current, but keeps the connection status', () => {
-    const { unmount } = renderQueue([], { current: { topicSpeakers: [] } });
+    renderQueue([], { current: { topicSpeakers: [] } });
     expect(screen.queryByText('The queue is empty.')).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Speaker Queue' })).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent('Live');
-    unmount();
-
-    // A Point of Order can still be raised then.
-    renderQueue(entriesOf('point-of-order'), { current: { topicSpeakers: [] } });
-    expect(within(list()).getByText('Topic 1')).toBeInTheDocument();
   });
 
   it('carries the connection status, as the nav that otherwise does is hidden', () => {

@@ -87,6 +87,14 @@ const notStarted: MeetingState = {
 };
 const emptyAgenda: MeetingState = { ...notStarted, agenda: [] };
 const emptyQueue: MeetingState = { ...meeting, queue: { entries: {}, orderedIds: [], closed: false } };
+/** A point of order of each person's is up. */
+const outOfOrder: MeetingState = {
+  ...oneChair,
+  pointsOfOrder: [
+    { id: 'p1', userId: asUserKey('github:alice'), reason: 'No notes', raisedAt: '2026-01-01T00:00:00.000Z' },
+    { id: 'p2', userId: asUserKey('github:bob'), reason: 'No sound', raisedAt: '2026-01-01T00:01:00.000Z' },
+  ],
+};
 const polling: MeetingState = {
   ...meeting,
   poll: makePoll({
@@ -118,6 +126,7 @@ function Page({ tab = 'queue' }: { tab?: Tab }) {
         presenting={false}
         nextSpeaker={useNextSpeaker()}
         onAddEntry={() => {}}
+        onRaisePointOfOrder={() => {}}
         onSavedTopic={() => {}}
       />
     </>
@@ -198,6 +207,25 @@ const controls: [scene: string, Scene, Control[]][] = [
     [
       ['an option', () => button('Yes: 0'), VOTE],
       ['Stop Poll', () => button('Stop Poll')],
+    ],
+  ],
+  [
+    'points of order, to a chair',
+    { meeting: outOfOrder },
+    [
+      ['Edit on their own', () => button('Edit your point of order')],
+      ['Done on their own', () => button('Done with your point of order')],
+      ['Done on another', () => button('Done with Bob’s point of order')],
+      ['+1 on another', () => button('+1 point of order: No sound')],
+    ],
+  ],
+  [
+    'points of order above another tab, to a participant',
+    { tab: 'log', meeting: outOfOrder, user: participant },
+    [
+      ['Edit on their own', () => button('Edit your point of order')],
+      ['Withdraw on their own', () => button('Withdraw your point of order')],
+      ['+1 on another', () => button('+1 point of order: No notes')],
     ],
   ],
   [

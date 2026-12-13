@@ -10,11 +10,10 @@
  *   have no card, at every width. It is a link to the Queue tab.
  */
 
-import { useRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { MeetingState } from '@tcq/shared';
 import { currentAgendaItem, userKey } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
-import { usePublishedHeight } from '../hooks/usePublishedHeight.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { IDLE_STATUS_HEADINGS, idleStatus } from '../lib/idleStatus.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
@@ -108,8 +107,8 @@ export const NOW_STRIP_HEIGHT_PX = 56;
  * A two-line summary of the now card, pinned to the top of the Queue tab on a
  * phone once the card has scrolled away, so that a participant scrolling down
  * the queue still sees who is speaking. QueuePanel shows it, over the top of
- * its scrolling content, while `useOutOfView` finds the card out of view above
- * it.
+ * its scrolling content and below any points of order there, while
+ * `useOutOfView` finds the card out of view above it.
  *
  * Under the speaker's line, it gives the current item's number and name, and
  * the time it has used against its estimate (`AgendaProgress`).
@@ -132,8 +131,8 @@ export function NowStrip() {
     <div
       aria-hidden="true"
       data-now-strip
-      className="absolute inset-x-0 top-0 z-10 flex h-14 flex-col border-b border-stone-200 bg-white/95 text-sm
-                 shadow-sm backdrop-blur-sm dark:border-stone-700 dark:bg-stone-900/95"
+      className="flex h-14 flex-col border-b border-stone-200 bg-white/95 text-sm backdrop-blur-sm
+                 dark:border-stone-700 dark:bg-stone-900/95"
     >
       <StripContent>
         <SpeakerLine meeting={meeting} />
@@ -167,13 +166,12 @@ export function NowStrip() {
  *
  * It stays while an item is current, whether or not anybody holds the floor,
  * so that the tab doesn't shift between speakers. Before the meeting starts
- * and after it concludes there is no speaker to expect, so it is there only
- * while somebody has the floor, as a Point of Order can give it to them.
+ * and after it concludes there is no speaker to expect, so it isn't there.
  *
- * MeetingBody puts it in a row of its own above the page's scroller, so
- * unlike the now strip it covers nothing. Nor does it repeat a card on the same
- * tab, so assistive technology reads it, as a region with the name that the
- * now card's has (see `speakerHeading`).
+ * MeetingBody puts it in a row above the page's scroller, below any points of
+ * order, so unlike the now strip it covers nothing. Nor does it repeat a card
+ * on the same tab, so assistive technology reads it, as a region with the name
+ * that the now card's has (see `speakerHeading`).
  *
  * Pressing it anywhere opens the Queue tab, whose card says more (see
  * `pressAnywhere`). It ends in the link that does so, which MeetingPage follows
@@ -183,24 +181,16 @@ export function NowStrip() {
  */
 export function SpeakerStrip() {
   const { meeting } = useMeetingState();
-  if (!meeting || (idleStatus(meeting) && !meeting.current.speaker)) return null;
-  return <ShownSpeakerStrip meeting={meeting} />;
-}
-
-/** The speaker strip while it is there, mounted only then so that its height is published only then. */
-function ShownSpeakerStrip({ meeting }: { meeting: MeetingState }) {
   const isOwnTurn = useIsOwnTurn();
-  const ref = useRef<HTMLElement>(null);
-  usePublishedHeight(ref, '--tcq-speaker-strip-height');
+  if (!meeting || idleStatus(meeting)) return null;
   return (
     <section
-      ref={ref}
       aria-label={speakerHeading(meeting.current.speaker, isOwnTurn)}
       data-speaker-strip
       onClick={pressAnywhere}
-      className="group/strip z-10 flex h-11 shrink-0 cursor-pointer flex-col border-b border-stone-200 bg-white text-sm
-                 shadow-sm select-none has-focus-visible:focus-ring has-focus-visible:-outline-offset-2
-                 dark:border-stone-700 dark:bg-stone-900"
+      className="group/strip flex h-11 cursor-pointer flex-col border-b border-stone-200 bg-white text-sm select-none
+                 has-focus-visible:focus-ring has-focus-visible:-outline-offset-2 dark:border-stone-700
+                 dark:bg-stone-900"
     >
       <StripContent className="transition-colors group-hover/strip:bg-teal-50 dark:group-hover/strip:bg-teal-950/40">
         <div className="flex items-center gap-4">

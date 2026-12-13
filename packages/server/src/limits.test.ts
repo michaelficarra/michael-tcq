@@ -20,6 +20,11 @@ import {
   MeetingSetTitlePayloadSchema,
   NextAgendaItemPayloadSchema,
   NextSpeakerPayloadSchema,
+  PointOfOrderAbandonPayloadSchema,
+  PointOfOrderEditPayloadSchema,
+  PointOfOrderRaisePayloadSchema,
+  PointOfOrderRemovePayloadSchema,
+  PointOfOrderSupportPayloadSchema,
   PollApproveRequestPayloadSchema,
   PollReactPayloadSchema,
   PollRequestIdPayloadSchema,
@@ -120,6 +125,11 @@ describe('text length limits', () => {
     );
   });
 
+  it('caps the reason for a point of order at a queue topic’s length, so that any saved topic fits', () => {
+    expectStringLimit(PointOfOrderRaisePayloadSchema, (reason) => ({ reason }), MAX_QUEUE_TOPIC_LENGTH);
+    expectStringLimit(PointOfOrderEditPayloadSchema, (reason) => ({ id: 'p', reason }), MAX_QUEUE_TOPIC_LENGTH);
+  });
+
   it('caps every ID that names something in a meeting', () => {
     const item = { name: 'a', presenters: [] };
     const session = { name: 'a', capacity: 60 };
@@ -143,6 +153,10 @@ describe('text length limits', () => {
       [QueueReorderPayloadSchema, (id) => ({ id, afterId: null, type: 'topic' })],
       [QueueReorderPayloadSchema, (afterId) => ({ id: 'q', afterId, type: 'topic' })],
       [NextSpeakerPayloadSchema, (currentSpeakerEntryId) => ({ currentSpeakerEntryId })],
+      [PointOfOrderEditPayloadSchema, (id) => ({ id, reason: 'a' })],
+      [PointOfOrderSupportPayloadSchema, (id) => ({ id, supported: true })],
+      [PointOfOrderRemovePayloadSchema, (id) => ({ id })],
+      [PointOfOrderAbandonPayloadSchema, (id) => ({ id })],
       [PollReactPayloadSchema, (optionId) => ({ optionId, reacted: true })],
       [PollApproveRequestPayloadSchema, (id) => ({ id })],
       [PollRequestIdPayloadSchema, (id) => ({ id })],
@@ -203,6 +217,8 @@ describe('text length limits', () => {
       [QueueAddPayloadSchema, (topic) => ({ type: 'topic', topic })],
       [QueueEditPayloadSchema, (topic) => ({ id: 'q', topic })],
       [QueueRestorePayloadSchema, (topic) => ({ entries: [{ type: 'topic', topic }] })],
+      [PointOfOrderRaisePayloadSchema, (reason) => ({ reason })],
+      [PointOfOrderEditPayloadSchema, (reason) => ({ id: 'p', reason })],
       [PollStartPayloadSchema, (topic) => ({ ...poll, topic })],
       [PollRequestPayloadSchema, (topic) => ({ ...poll, topic })],
       [PollApproveRequestPayloadSchema, (topic) => ({ id: 'p', topic })],
@@ -399,12 +415,10 @@ describe('message sizes', () => {
       ConclusionEditPayloadSchema,
       { finishedId: id, latestId: id, conclusion: widest(MAX_CONCLUSION_LENGTH) },
     ],
-    [
-      'queue:add',
-      QueueAddPayloadSchema,
-      { type: 'point-of-order', topic: widest(MAX_QUEUE_TOPIC_LENGTH), pending: true },
-    ],
-    ['queue:edit', QueueEditPayloadSchema, { id, topic: widest(MAX_QUEUE_TOPIC_LENGTH), type: 'point-of-order' }],
+    ['queue:add', QueueAddPayloadSchema, { type: 'question', topic: widest(MAX_QUEUE_TOPIC_LENGTH), pending: true }],
+    ['queue:edit', QueueEditPayloadSchema, { id, topic: widest(MAX_QUEUE_TOPIC_LENGTH), type: 'question' }],
+    ['pointOfOrder:raise', PointOfOrderRaisePayloadSchema, { reason: widest(MAX_QUEUE_TOPIC_LENGTH) }],
+    ['pointOfOrder:edit', PointOfOrderEditPayloadSchema, { id, reason: widest(MAX_QUEUE_TOPIC_LENGTH) }],
     ['poll:start', PollStartPayloadSchema, poll],
     ['poll:request', PollRequestPayloadSchema, poll],
     ['poll:approveRequest', PollApproveRequestPayloadSchema, { ...poll, id }],

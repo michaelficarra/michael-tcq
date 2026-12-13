@@ -69,6 +69,7 @@ describe('Presentation mode', () => {
             presenting={presenting}
             nextSpeaker={{ advance: () => {}, unavailable: undefined, undo: () => {} }}
             onAddEntry={() => {}}
+            onRaisePointOfOrder={() => {}}
             onSavedTopic={() => {}}
           />,
           meeting,
@@ -107,7 +108,7 @@ describe('Presentation mode', () => {
         makeMeeting({
           users: { 'github:alice': chairUser, 'github:bob': otherUser },
           current: {
-            topicSpeakers: [],
+            ...RUNNING_CURRENT,
             speaker: {
               id: 's1',
               type: 'topic',
@@ -126,7 +127,7 @@ describe('Presentation mode', () => {
     it('shows that a speaker has yet to save a topic, with no editor, even on their own screen', () => {
       const meeting = makeMeeting({
         current: {
-          topicSpeakers: [],
+          ...RUNNING_CURRENT,
           speaker: {
             id: 's1',
             type: 'topic',
@@ -149,7 +150,7 @@ describe('Presentation mode', () => {
     it('names the speaker as it does for anyone, even on their own screen', () => {
       const meeting = makeMeeting({
         current: {
-          topicSpeakers: [],
+          ...RUNNING_CURRENT,
           speaker: {
             id: 's1',
             type: 'topic',
@@ -174,7 +175,7 @@ describe('Presentation mode', () => {
         startTime: '2026-01-01T00:00:00.000Z',
       };
       const meeting = makeMeeting({
-        current: { topicSpeakers: [turn], speaker: { ...turn, id: 's1', source: 'queue' } },
+        current: { ...RUNNING_CURRENT, topicSpeakers: [turn], speaker: { ...turn, id: 's1', source: 'queue' } },
       });
       renderPresentingQueue(meeting, chairUser);
       expect(screen.getByRole('region', { name: 'Message from' })).toHaveTextContent(
@@ -224,7 +225,7 @@ describe('Presentation mode', () => {
         makeMeeting({
           users: { 'github:alice': chairUser, 'github:bob': otherUser },
           current: {
-            topicSpeakers: [],
+            ...RUNNING_CURRENT,
             speaker: {
               id: 's1',
               type: 'topic',
@@ -331,6 +332,7 @@ describe('Presentation mode', () => {
             presenting={presenting}
             nextSpeaker={{ advance: () => {}, unavailable: undefined, undo: () => {} }}
             onAddEntry={() => {}}
+            onRaisePointOfOrder={() => {}}
             onSavedTopic={() => {}}
           />,
           meeting,

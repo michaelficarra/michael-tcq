@@ -6,6 +6,7 @@ import {
   addAgendaItem,
   startMeeting,
   addQueueEntry,
+  raisePointOfOrder,
   advanceAgenda,
   openSecondContext,
   createStartedMeeting,
@@ -224,7 +225,7 @@ test.describe('Notifications — events', () => {
     const meetingId = await createStartedMeeting(page);
 
     // Admin enables notifications too — to verify they're NOT notified of the
-    // poll, though they are of the Point of Order that follows it.
+    // poll, though they are of the point of order that follows it.
     await page.locator('body').press(',');
     const prefs = page.getByRole('dialog', { name: 'Preferences' });
     await prefs.getByLabel('Notifications', { exact: true }).check();
@@ -260,7 +261,7 @@ test.describe('Notifications — events', () => {
         .toBeTruthy();
       // Admin (the chair who started it) does not: the first that Admin hears
       // of is something that happens later.
-      await addQueueEntry(bobPage, 'Point of Order', 'What are we voting on?');
+      await raisePointOfOrder(bobPage, 'What are we voting on?');
       await expect.poll(async () => (await getNotifications(page)).map((n) => n.title)).toEqual(['Point of order']);
     } finally {
       await bobContext.close();
@@ -284,20 +285,19 @@ test.describe('Notifications — events', () => {
     await installNotificationMock(page, 'granted');
     const meetingId = await createStartedMeeting(page);
 
-    // Admin enables notifications and turns on the POO sub-toggle.
+    // Admin enables notifications, and turns on those of points of order.
     await page.locator('body').press(',');
     const prefs = page.getByRole('dialog', { name: 'Preferences' });
     await prefs.getByLabel('Notifications', { exact: true }).check();
     await prefs.getByLabel('When a point of order is raised').check();
     await page.locator('body').press('Escape');
 
-    // Bob (second context) raises a Point of Order. We don't need the
+    // Bob (second context) raises a point of order. We don't need the
     // notification mock in bob's context since we're only asserting admin's
     // notifications, so openSecondContext is fine here.
     const { context: bobContext, page: bobPage } = await openSecondContext(browser, meetingId, { asUser: 'bob' });
     try {
-      await goToQueueTab(bobPage);
-      await addQueueEntry(bobPage, 'Point of Order', 'Off topic');
+      await raisePointOfOrder(bobPage, 'Off topic');
 
       await expect
         .poll(async () => (await getNotifications(page)).some((n) => n.title === 'Point of order'))

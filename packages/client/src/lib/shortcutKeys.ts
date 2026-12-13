@@ -12,8 +12,10 @@ export const QUEUE_ENTRY_SHORTCUT_KEYS: Record<QueueEntryType, string> = {
   topic: 'n',
   reply: 'r',
   question: 'c',
-  'point-of-order': 'p',
 };
+
+/** The key that raises a point of order. */
+export const POINT_OF_ORDER_SHORTCUT_KEY = 'p';
 
 /** The key that advances to the next speaker (chairs only). */
 export const NEXT_SPEAKER_SHORTCUT_KEY = 's';

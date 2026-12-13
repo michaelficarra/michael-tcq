@@ -1,8 +1,8 @@
 /**
  * The meeting page below its top bar, once the meeting has loaded: the four
- * tab panels in the page's scroller, who is speaking above every tab but Queue
- * (see SpeakerStrip), the footer below whichever tab is open (see
- * MeetingFooter), and the dialogs the panels and the footer share.
+ * tab panels in the page's scroller, any points of order and who is speaking
+ * above every tab but Queue (see TopStrips), the footer below whichever tab is
+ * open (see MeetingFooter), and the dialogs the panels and the footer share.
  *
  * The footer — the running poll's bar, the entry type buttons, and the chair
  * dock — is on every tab, so a participant can queue and a chair can run the
@@ -29,15 +29,33 @@
  *   has concluded. It is fetched here so that it is fetched once.
  * - Restore Queue: the dock's menu item opens the Queue tab, then its
  *   restore panel (see `QueuePanelHandle`).
+ * - The points of order, which the Queue tab has in a card and the others have
+ *   above them, and the raiser's field for the reason, which moves between
+ *   those as they change tab (see `PointsOfOrderContext`). When somebody else's
+ *   comes or goes, every tab moves, so a cooldown holds whichever is open, but
+ *   not the footer, which stays where it is.
+ * - The drafts of the queue topics and reasons being written, and the sheet
+ *   that phones write them in (see `TopicDraftsContext` and `TopicSheet`).
  *
  * In presentation mode, the Agenda and Queue tabs show stages drawn for a
  * projector in place of their usual contents (see PresentedStage).
  */
 
-import { Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import {
+  Suspense,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { queueBlockReason, type QueueEntryType } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
+import { PointsOfOrderProvider, usePointsOfOrder } from '../contexts/PointsOfOrderContext.js';
+import { TopicDraftsContext, type TopicDraft, type TopicDrafts } from '../contexts/TopicDraftsContext.js';
 import { useActionPause } from '../hooks/useActionPause.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { useInteractionLock } from '../hooks/useInteractionLock.js';
@@ -45,6 +63,8 @@ import { useMeetingLog } from '../hooks/useMeetingLog.js';
 import type { NextSpeaker } from '../hooks/useNextSpeaker.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { POLL_REQUEST_COOLDOWN_REASON, usePollRequestGuard } from '../hooks/usePollRequestGuard.js';
+import { usePublishedHeight } from '../hooks/usePublishedHeight.js';
+import type { AddableType } from '../lib/addable.js';
 import { finishedItemIds } from '../lib/logSections.js';
 import { focusPanel, type Tab } from '../lib/meetingTabs.js';
 import { STOP_RUNNING_POLL_REASON } from '../lib/poll.js';
@@ -57,12 +77,14 @@ import { MeetingFooter } from './MeetingFooter.js';
 import { MeetingTab } from './MeetingTab.js';
 import { NowCard } from './NowCard.js';
 import { SpeakerStrip } from './NowStrip.js';
+import { PointOfOrderLines, PointOfOrderStatus, PointsOfOrderCard } from './PointsOfOrder.js';
 import { PollCard } from './PollCard.js';
 import { PollReactions } from './PollReactions.js';
 import { PresentedAgenda } from './PresentedAgenda.js';
 import { PresentedQueue } from './PresentedQueue.js';
 import { PresentedStage } from './PresentedStage.js';
 import { QueuePanel, type QueuePanelHandle } from './QueuePanel.js';
+import { TopicSheetProvider } from './TopicSheet.js';
 
 interface MeetingBodyProps {
   /** The tab on show. */
@@ -77,19 +99,52 @@ interface MeetingBodyProps {
   nextSpeaker: NextSpeaker;
   /** Add a queue entry with placeholder text and trigger auto-edit (see MeetingPage). */
   onAddEntry: (type: QueueEntryType) => void;
+  /** Raise a point of order, and let the user write its reason (see MeetingPage). */
+  onRaisePointOfOrder: () => void;
   /** Add one of the user's saved topics, finished, at its priority (see MeetingPage). */
-  onSavedTopic: (text: string, type: QueueEntryType) => void;
+  onSavedTopic: (text: string, type: AddableType) => void;
 }
 
-export function MeetingBody({
+export function MeetingBody(props: MeetingBodyProps) {
+  const phone = usePhoneLayout();
+  const [topicDrafts] = useState<TopicDrafts>(() => new Map<string, TopicDraft>());
+  return (
+    <TopicDraftsContext value={topicDrafts}>
+      <TopicSheetProvider enabled={phone}>
+        <PointsOfOrderProvider presenting={props.presenting}>
+          <MeetingBodyContents {...props} phone={phone} />
+        </PointsOfOrderProvider>
+      </TopicSheetProvider>
+    </TopicDraftsContext>
+  );
+}
+
+/**
+ * What is above every tab but Queue, in a row of the page of its own: any points
+ * of order, then who is speaking. While there is neither, it has no height, and
+ * its shadow nothing to show.
+ */
+function TopStrips({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  usePublishedHeight(ref, '--tcq-top-strips-height');
+  return (
+    <div ref={ref} className="relative z-10 shrink-0 bg-white shadow-sm dark:bg-stone-900">
+      {children}
+    </div>
+  );
+}
+
+function MeetingBodyContents({
+  phone,
   activeTab,
   onTabChange,
   presenting,
   agendaBeside = null,
   nextSpeaker,
   onAddEntry,
+  onRaisePointOfOrder,
   onSavedTopic,
-}: MeetingBodyProps) {
+}: MeetingBodyProps & { phone: boolean }) {
   const { meeting, closedPoll } = useMeetingState();
   const isChair = useIsChair();
   const pollRequestGuard = usePollRequestGuard();
@@ -100,6 +155,8 @@ export function MeetingBody({
   // activation on the panel for the cooldown (see `useInteractionLock`).
   const lockReason = pollRequestGuard.coolingDown ? POLL_REQUEST_COOLDOWN_REASON : undefined;
   const { lockProps: queueLock, hint: queueLockHint } = useInteractionLock(lockReason);
+  // The same for all of the tabs, which a point of order moves.
+  const { lockProps: tabsLock, hint: tabsLockHint } = useInteractionLock(usePointsOfOrder().cooldownReason);
   const queuePanelRef = useRef<QueuePanelHandle>(null);
   // The log is fetched separately from the realtime state to keep broadcasts
   // small, and refetched whenever the server says it has grown.
@@ -147,7 +204,6 @@ export function MeetingBody({
     if (runningPollStart !== undefined) holdVotes();
   }, [runningPollStart, holdVotes]);
 
-  const phone = usePhoneLayout();
   const pollAsCard = !phone && !presenting;
   const pollTitleRef = useRef<HTMLHeadingElement>(null);
   const voteRef = useRef<HTMLButtonElement>(null);
@@ -189,14 +245,20 @@ export function MeetingBody({
 
   return (
     <>
-      {/* The Queue tab has the now card. */}
-      {activeTab !== 'queue' && !presenting && <SpeakerStrip />}
+      <PointOfOrderStatus />
+      {/* The Queue tab has cards that say more, and so, while presenting, does the Agenda tab. */}
+      {activeTab !== 'queue' && !(presenting && activeTab === 'agenda') && (
+        <TopStrips>
+          <PointOfOrderLines phone={phone} presenting={presenting} />
+          {!presenting && <SpeakerStrip />}
+        </TopStrips>
+      )}
 
       {/*
         Every tab but Queue, which scrolls within its panel, scrolls here.
         Scrolling either down stows the phone's tab bar (see useStowOnScroll).
       */}
-      <main ref={mainRef} data-tab-scroller="" className="flex-1 overflow-y-auto min-h-0">
+      <main ref={mainRef} data-tab-scroller="" className="flex-1 overflow-y-auto min-h-0" {...tabsLock}>
         <MeetingTab
           tab="agenda"
           hidden={activeTab !== 'agenda'}
@@ -214,6 +276,7 @@ export function MeetingBody({
           stage={
             presenting ? (
               <PresentedStage>
+                <PointsOfOrderCard presenting />
                 <NowCard log={log} presenting />
                 <PresentedQueue />
               </PresentedStage>
@@ -245,6 +308,7 @@ export function MeetingBody({
           <HelpPanel showChairHelp={isChair} />
         </MeetingTab>
       </main>
+      {tabsLockHint}
 
       {pollAsCard && (
         <PollCard
@@ -262,6 +326,7 @@ export function MeetingBody({
         lockReason={activeTab === 'queue' ? lockReason : undefined}
         nextSpeaker={nextSpeaker}
         onAddEntry={onAddEntry}
+        onRaisePointOfOrder={onRaisePointOfOrder}
         onSavedTopic={onSavedTopic}
         pollCardOpen={pollAsCard && pollShown}
         onShowPoll={pollAsCard ? () => swapCardAndBar(showPoll, pollTitleRef) : showPoll}

@@ -46,9 +46,9 @@ export function makeMeeting(overrides?: MakeMeetingOverrides, defaults: MakeMeet
 
 /**
  * A `current` context for a meeting that is under way — an agenda item is
- * active. The `makeMeeting` default is the pre-start state, in which Point of
- * Order is the only addable queue entry type, so tests exercising the ordinary
- * queue controls need to opt into this instead.
+ * active. The `makeMeeting` default is the pre-start state, in which nothing can
+ * be queued, so tests exercising the queue controls need to opt into this
+ * instead.
  *
  * Spread it when adding fields (e.g. a current topic) so `agendaItemId`
  * survives: `current: { ...RUNNING_CURRENT, topic: … }`.

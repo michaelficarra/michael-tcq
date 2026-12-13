@@ -7,22 +7,22 @@
  * - `--tcq-tab-bar-height`, from the phone layout's bottom tab bar
  *   (`BottomTabBar`);
  * - `--tcq-poll-card-height`, from the running poll's card (`PollCard`);
- * - `--tcq-speaker-strip-height`, from the strip above every tab but Queue
- *   (`SpeakerStrip`).
+ * - `--tcq-top-strips-height`, from the points of order and the speaker strip
+ *   above every tab but Queue (`TopStrips` in `MeetingBody`).
  *
  * The toasts (`.tcq-toast` in index.css), which are fixed to the bottom of the
  * viewport, read the first 3, to sit above them all. The poll's card and the
  * contents lists beside the user guide, the log, and the agenda
- * (`ContentsList`) read the first and the last, to fit between the strip and
+ * (`ContentsList`) read the first and the last, to fit between the strips and
  * the footer. The tabs read the card's, to scroll clear of it.
  *
  * The height is measured, with a `ResizeObserver`, rather than fixed, as the
  * rows it stands for come and go: a poll's bar shows only while a poll runs,
  * presentation mode hides the entry buttons and the chair dock, the phone's
- * tab bar stows away while a tab scrolls down, and the speaker strip is there
- * only while the meeting runs. It is read when the component mounts, so a
- * component that remounts measures afresh. Without `ResizeObserver`, as in
- * jsdom, nothing is published.
+ * tab bar stows away while a tab scrolls down, points of order go up and come
+ * down, and the speaker strip is there only while the meeting runs. It is read
+ * when the component mounts, so a component that remounts measures afresh.
+ * Without `ResizeObserver`, as in jsdom, nothing is published.
  */
 
 import { useEffect, type RefObject } from 'react';

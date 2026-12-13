@@ -34,7 +34,7 @@ import {
   MAX_QUEUE_ENTRIES_PER_USER,
   MAX_MARKDOWN_DEPTH,
   MAX_QUEUE_TOPIC_LENGTH,
-  MAX_EOM_SUPPORTERS,
+  MAX_SUPPORTERS,
 } from '@tcq/shared';
 import { MeetingManager, ensureUser, MAX_MEETING_USERS, MEETING_SIZE_BUDGET_BYTES } from './meetings.js';
 import { RATE_LIMITS } from './rateLimit.js';
@@ -490,9 +490,9 @@ describe('Socket.IO integration', () => {
 
   /**
    * Helper: create a meeting that is already under way — a first agenda item
-   * exists and is current. That's the precondition for adding anything but a
-   * Point of Order to the queue, so queue tests that are exercising queue
-   * behaviour (rather than the meeting lifecycle) start from here.
+   * exists and is current. That's the precondition for adding anything to the
+   * queue, so queue tests that are exercising queue behaviour (rather than the
+   * meeting lifecycle) start from here.
    *
    * The item deliberately has no presenters, so `current.speaker` stays unset
    * and the resulting state differs from a freshly-created meeting only in
@@ -1305,16 +1305,16 @@ describe('Socket.IO integration', () => {
 
       const client = await joinMeeting(meeting.id);
 
-      // Add a topic first, then a point-of-order
+      // Add a topic first, then a question
       let statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
       client.emit('queue:add', { type: 'topic', topic: 'Low priority' });
       await statePromise;
 
       statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:add', { type: 'point-of-order', topic: 'Urgent' });
+      client.emit('queue:add', { type: 'question', topic: 'High priority' });
       const state = await statePromise;
 
-      expect(state.queue.entries[state.queue.orderedIds[0]].type).toBe('point-of-order');
+      expect(state.queue.entries[state.queue.orderedIds[0]].type).toBe('question');
       expect(state.queue.entries[state.queue.orderedIds[1]].type).toBe('topic');
     });
   });
@@ -1836,19 +1836,6 @@ describe('Socket.IO integration', () => {
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toEqual([q.id, t.id]);
     });
 
-    it('only lets a reorder change a type to Point of Order while no agenda item is current', async () => {
-      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
-      const meeting = ctx.meetingManager.create([owner]);
-      const poo = ctx.meetingManager.addQueueEntry(meeting.id, 'point-of-order', 'P', owner)!;
-
-      const client = await joinMeeting(meeting.id);
-      const errorPromise = waitForEvent<string>(client, 'error');
-      client.emit('queue:reorder', { id: poo.id, afterId: null, type: 'topic' });
-
-      expect(await errorPromise).toMatch(/not started/i);
-      expect(ctx.meetingManager.get(meeting.id)!.queue.entries[poo.id].type).toBe('point-of-order');
-    });
-
     it("lets a participant raise their entry's type to that of their own entry it moves above", async () => {
       const chair = githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' });
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
@@ -2244,9 +2231,8 @@ describe('Socket.IO integration', () => {
   // and whoever has its topic open in an editor can still save it.
   describe('queue:edit on an entry that has been called', () => {
     const author = githubUser({ id: 2, login: 'author', name: 'Author', organisation: '' });
-    const TYPES: QueueEntryType[] = ['point-of-order', 'question', 'reply', 'topic'];
+    const TYPES: QueueEntryType[] = ['question', 'reply', 'topic'];
     const DEFAULT_TOPICS = {
-      'point-of-order': 'Point of order',
       question: 'Clarifying question',
       reply: 'Reply',
       topic: 'New topic',
@@ -2313,18 +2299,15 @@ describe('Socket.IO integration', () => {
         const { speaker, topic, topicSpeakers } = seen.state!.current;
         expect(speaker).toMatchObject({ id, type, topic: 'Finished on the floor' });
         expect(speaker).not.toHaveProperty('pending');
-        // Only a New Topic changes what is under discussion, and a Point of
-        // Order isn't part of the discussion.
+        // Only a New Topic changes what is under discussion.
         expect(topic?.topic).toBe(type === 'topic' ? 'Finished on the floor' : 'Topic under discussion');
-        expect(topicSpeakers.at(-1)!.topic).toBe(
-          type === 'point-of-order' ? 'Topic under discussion' : 'Finished on the floor',
-        );
+        expect(topicSpeakers.at(-1)!.topic).toBe('Finished on the floor');
 
         // What the turn ends up as is what the log records.
         await send(chair, 'queue:next', turnOf(meeting.id));
         ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
         expect(turnTopics(meeting.id)).not.toContain(DEFAULT_TOPICS[type]);
-        expect(turnTopics(meeting.id).includes('Finished on the floor')).toBe(type !== 'point-of-order');
+        expect(turnTopics(meeting.id)).toContain('Finished on the floor');
       });
 
       it(`falls back to the default topic when the author of a new ${type} gives up on it`, async () => {
@@ -2914,7 +2897,7 @@ describe('Socket.IO integration', () => {
     const supporters = [4, 5, 6].map((id) =>
       githubUser({ id, login: `supporter${id}`, name: `Supporter ${id}`, organisation: '' }),
     );
-    const TYPES: QueueEntryType[] = ['point-of-order', 'question', 'reply', 'topic'];
+    const TYPES: QueueEntryType[] = ['question', 'reply', 'topic'];
     const KINDS = ['plain', 'EOM', 'EOM with +1s'] as const;
 
     /** A meeting chaired by the test user whose current item `presenters` introduce. */
@@ -2966,13 +2949,10 @@ describe('Socket.IO integration', () => {
       expect(undo).toMatchObject({ type: 'next-speaker-undone', chairId: userKey(chair) });
 
       // Whoever has the floor again carries on in a new turn, which the log
-      // can time without counting what it has already logged. A Point of
-      // Order isn't part of the discussion.
+      // can time without counting what it has already logged.
       const { speaker } = after.current;
       const { source: _source, id: _id, startTime: _startTime, ...turn } = speaker ?? {};
-      expect(after.current.topicSpeakers).toEqual(
-        speaker && speaker.type !== 'point-of-order' ? [{ ...turn, startTime: undo.timestamp }] : [],
-      );
+      expect(after.current.topicSpeakers).toEqual(speaker ? [{ ...turn, startTime: undo.timestamp }] : []);
     }
 
     /** The turns the log has recorded, with those of the discussion under way, as [topic, whether it has ended]. */
@@ -3010,9 +2990,9 @@ describe('Socket.IO integration', () => {
             expect(await send(client, 'queue:undoNext', meeting.id)).toEqual({ ok: true });
 
             expectUndone(meeting.id, before);
-            // The turn cut short is part of the history, unless it was a Point of Order.
+            // The turn cut short is part of the history.
             const cutShort = turns(meeting.id).filter(([topic]) => topic === called.topic);
-            expect(cutShort).toEqual(type === 'point-of-order' ? [] : [[called.topic, true]]);
+            expect(cutShort).toEqual([[called.topic, true]]);
           });
         }
       }
@@ -3134,18 +3114,18 @@ describe('Socket.IO integration', () => {
 
     it('keeps whatever else happened since, and the queue in priority order', async () => {
       const meeting = startMeeting();
-      const called = enqueue(meeting.id, 'question');
+      const called = enqueue(meeting.id, 'reply');
       const removed = enqueue(meeting.id, 'topic', 'plain', 'Withdrawn since');
       const client = await joinMeeting(meeting.id);
       await send(client, 'queue:next', meeting.id);
 
-      const question = enqueue(meeting.id, 'question', 'plain', 'A later question');
-      const pointOfOrder = enqueue(meeting.id, 'point-of-order');
+      const reply = enqueue(meeting.id, 'reply', 'plain', 'A later reply');
+      const question = enqueue(meeting.id, 'question');
       ctx.meetingManager.removeQueueEntry(meeting.id, removed.id);
       await send(client, 'queue:undoNext', meeting.id);
 
-      // Ahead of its own type, but behind the Point of Order raised since.
-      expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toEqual([pointOfOrder.id, called.id, question.id]);
+      // Ahead of its own type, but behind the Clarifying Question asked since.
+      expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toEqual([question.id, called.id, reply.id]);
     });
 
     it('can still undo an advance after another press that changes nothing', async () => {
@@ -3282,7 +3262,7 @@ describe('Socket.IO integration', () => {
         // The ended topic's 3 +1s have gone to the log, making room for these.
         const full = enqueue(meeting.id, 'topic', 'EOM', 'Popular');
         ctx.meetingManager.get(meeting.id)!.queue.entries[full.id].supporters = Array.from(
-          { length: MAX_EOM_SUPPORTERS },
+          { length: MAX_SUPPORTERS },
           (_, i) => userKey(githubUser({ id: 7000 + i, login: `s${i}` })),
         );
         await expectRefused(client, meeting.id, /\+1s at a time/i);
@@ -3293,7 +3273,7 @@ describe('Socket.IO integration', () => {
       const meeting = startMeeting();
       const entry = enqueue(meeting.id, 'reply', 'EOM');
       ctx.meetingManager.get(meeting.id)!.queue.entries[entry.id].supporters = Array.from(
-        { length: MAX_EOM_SUPPORTERS },
+        { length: MAX_SUPPORTERS },
         (_, i) => userKey(githubUser({ id: 7000 + i, login: `s${i}` })),
       );
       const client = await joinMeeting(meeting.id);
@@ -3391,6 +3371,8 @@ describe('Socket.IO integration', () => {
     const pollOf = (topic: string) => ({ topic, options: samplePollOptions });
     const requestPoll = (manager: MeetingManager, by: User) =>
       manager.requestPoll(meeting.id, samplePollOptions, by, 'A poll', true)!;
+    const raisePointOfOrder = (manager: MeetingManager, by: User) =>
+      manager.raisePointOfOrder(meeting.id, by, 'No sound')!;
     const account = ({ provider, accountId }: User) => ({ provider, accountId });
 
     /** Every message but the one that asks only to be sent the meeting. */
@@ -3490,6 +3472,19 @@ describe('Socket.IO integration', () => {
           return { currentSpeakerEntryId: manager.nextSpeaker(meeting.id, CHAIR).speaker!.id };
         },
       },
+      'pointOfOrder:raise': { adds: true, payload: () => ({ reason: 'No sound' }) },
+      'pointOfOrder:edit': {
+        adds: true,
+        payload: (manager) => ({ id: raisePointOfOrder(manager, PARTICIPANT).id, reason: 'No sound at all' }),
+      },
+      'pointOfOrder:support': {
+        adds: true,
+        payload: (manager) => ({ id: raisePointOfOrder(manager, OTHER).id, supported: true }),
+      },
+      'pointOfOrder:remove': { payload: (manager) => ({ id: raisePointOfOrder(manager, PARTICIPANT).id }) },
+      'pointOfOrder:abandon': {
+        payload: (manager) => ({ id: manager.raisePointOfOrder(meeting.id, PARTICIPANT)!.id }),
+      },
       'poll:start': { chairsOnly: 'start a poll', adds: true, payload: () => pollOf('Ship it?') },
       'poll:stop': {
         chairsOnly: 'stop a poll',
@@ -3582,6 +3577,7 @@ describe('Socket.IO integration', () => {
     let entryId: string;
     let requestId: string;
     let finishedId: string;
+    let pointOfOrderId: string;
 
     beforeEach(() => {
       meeting = createRunningMeeting([TEST_USER, otherChair]);
@@ -3591,6 +3587,7 @@ describe('Socket.IO integration', () => {
       session = ctx.meetingManager.addSession(meeting.id, 'Morning', 60)!;
       entryId = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'A topic', otherChair)!.id;
       requestId = ctx.meetingManager.requestPoll(meeting.id, samplePollOptions, otherChair, 'A poll', true)!.id;
+      pointOfOrderId = ctx.meetingManager.raisePointOfOrder(meeting.id, TEST_USER, 'No sound')!.id;
     });
 
     /** Each such message, with a payload to accept and one to refuse for what was typed. */
@@ -3615,6 +3612,20 @@ describe('Socket.IO integration', () => {
         'queue:restore',
         () => ({ entries: [{ type: 'topic', topic: 'Restored' }] }),
         () => ({ entries: [{ type: 'topic', topic: '- a\n- list' }] }),
+      ],
+      [
+        'pointOfOrder:raise',
+        () => {
+          // Nobody can have 2 up.
+          ctx.meetingManager.removePointOfOrder(meeting.id, pointOfOrderId);
+          return { reason: 'No sound' };
+        },
+        () => ({ reason: '- a\n- list' }),
+      ],
+      [
+        'pointOfOrder:edit',
+        () => ({ id: pointOfOrderId, reason: 'Reworded' }),
+        () => ({ id: pointOfOrderId, reason: '- a\n- list' }),
       ],
       ['meeting:setTitle', () => ({ title: 'Renamed' }), () => ({ title: 'a'.repeat(1000) })],
       [
@@ -3702,8 +3713,9 @@ describe('Socket.IO integration', () => {
       });
     });
 
-    // Anyone may request a poll or add to the queue.
-    it.each(messages.filter(([event]) => event !== 'poll:request' && event !== 'queue:add'))(
+    // Anyone may request a poll, add to the queue, raise a point of order, or edit their own.
+    const FOR_ANYONE = new Set(['poll:request', 'queue:add', 'pointOfOrder:raise', 'pointOfOrder:edit']);
+    it.each(messages.filter(([event]) => !FOR_ANYONE.has(event)))(
       '%s is answered when its sender may not send it',
       async (event, good) => {
         ctx.meetingManager.removeChair(meeting.id, userKey(TEST_USER));
@@ -4496,6 +4508,286 @@ describe('Socket.IO integration', () => {
     });
   });
 
+  describe('points of order', () => {
+    const raiser = githubUser({ id: 42, login: 'raiser', name: 'Raiser', organisation: '' });
+    const bystander = githubUser({ id: 43, login: 'bystander', name: 'Bystander', organisation: '' });
+
+    /** A meeting under way, chaired by the test user, which the raiser and a bystander also have open. */
+    async function openMeeting() {
+      const meeting = createRunningMeeting([TEST_USER]);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Second item', []);
+      const chair = await joinMeeting(meeting.id);
+      const writer = await joinMeeting(meeting.id, raiser);
+      const { socket: watcher, surrogate: seen } = await joinWithSurrogate(meeting.id, bystander);
+      /** What everyone else now sees of the points of order. */
+      const shown = async () => {
+        await seen.waitForVersion(meeting.operational.version);
+        return seen.state!.pointsOfOrder;
+      };
+      return { meeting, chair, writer, watcher, shown };
+    }
+
+    const raise = (client: TypedClientSocket, reason?: string): Promise<AdvanceResponse> =>
+      client.emitWithAck('pointOfOrder:raise', reason === undefined ? {} : { reason });
+
+    /** Send a message that has no ack, and give the reason the server refused it, or null if it didn't. */
+    async function send(
+      client: TypedClientSocket,
+      event: 'pointOfOrder:support' | 'pointOfOrder:remove' | 'pointOfOrder:abandon',
+      payload: object,
+    ): Promise<string | null> {
+      let refusal: string | null = null;
+      const onError = (message: string) => void (refusal = message);
+      client.on('error', onError);
+      (client.emit as (...args: unknown[]) => void)(event, payload);
+      const resynced = waitForEvent(client, 'state');
+      client.emit('state:resync');
+      await resynced;
+      client.off('error', onError);
+      return refusal;
+    }
+
+    it('is shown to everyone as it is raised, and again once its reason is written', async () => {
+      const { meeting, writer, shown } = await openMeeting();
+      const { ok, pointOfOrderId: id } = await raise(writer);
+      expect(ok).toBe(true);
+      expect(await shown()).toEqual([
+        {
+          id,
+          userId: userKey(raiser),
+          reason: 'Point of order',
+          raisedAt: expect.any(String),
+          pending: true,
+        },
+      ]);
+
+      expect(await writer.emitWithAck('pointOfOrder:edit', { id: id!, reason: 'No sound' })).toEqual({ ok: true });
+      expect(await shown()).toEqual([
+        { id, userId: userKey(raiser), reason: 'No sound', raisedAt: expect.any(String) },
+      ]);
+      expect(meeting.queue.orderedIds).toEqual([]);
+    });
+
+    it('is raised complete if it comes with a reason', async () => {
+      const { writer, shown } = await openMeeting();
+      await raise(writer, 'No sound (EOM)');
+      const [point] = (await shown())!;
+      expect(point.reason).toBe('No sound');
+      expect(point).not.toHaveProperty('pending');
+    });
+
+    it('refuses a second from anyone who has one up, a chair included, until it is taken down', async () => {
+      const { chair, writer, shown } = await openMeeting();
+      for (const client of [chair, writer]) {
+        const { pointOfOrderId: id } = await raise(client, 'No sound');
+        expect(await raise(client)).toEqual({
+          ok: false,
+          error: 'You already have a point of order up. Edit that one instead.',
+        });
+        expect(await send(client, 'pointOfOrder:remove', { id })).toBeNull();
+        expect((await raise(client, 'No sound again')).ok).toBe(true);
+      }
+      expect((await shown())!.map((p) => p.reason)).toEqual(['No sound again', 'No sound again']);
+    });
+
+    it('lets only its raiser edit it, chairs not excepted', async () => {
+      const { meeting, chair, writer, shown } = await openMeeting();
+      const { pointOfOrderId: id } = await raise(writer, 'No sound');
+      expect(await chair.emitWithAck('pointOfOrder:edit', { id: id!, reason: 'Hacked' })).toEqual({
+        ok: false,
+        error: 'You can only edit your own point of order',
+      });
+      expect((await shown())![0].reason).toBe('No sound');
+
+      // As when a chair deals with it while its raiser is editing it.
+      ctx.meetingManager.removePointOfOrder(meeting.id, id!);
+      expect(await writer.emitWithAck('pointOfOrder:edit', { id: id!, reason: 'Too late' })).toEqual({
+        ok: false,
+        error: 'That point of order is no longer up',
+      });
+    });
+
+    it('can be +1’d, and un-+1’d, by anyone but its raiser once it has a reason', async () => {
+      const { chair, writer, watcher, shown } = await openMeeting();
+      const { pointOfOrderId: id } = await raise(writer);
+      expect(await send(watcher, 'pointOfOrder:support', { id, supported: true })).toMatch(/still being written/);
+
+      await writer.emitWithAck('pointOfOrder:edit', { id: id!, reason: 'No sound' });
+      expect(await send(writer, 'pointOfOrder:support', { id, supported: true })).toMatch(/can't \+1 your own/);
+      expect(await send(watcher, 'pointOfOrder:support', { id, supported: true })).toBeNull();
+      expect(await send(chair, 'pointOfOrder:support', { id, supported: true })).toBeNull();
+      expect((await shown())![0].supporters).toEqual([userKey(bystander), CHAIR]);
+
+      expect(await send(watcher, 'pointOfOrder:support', { id, supported: false })).toBeNull();
+      expect((await shown())![0].supporters).toEqual([CHAIR]);
+
+      await writer.emitWithAck('pointOfOrder:edit', { id: id!, reason: 'No sound at all' });
+      expect((await shown())![0]).not.toHaveProperty('supporters');
+      expect(await send(chair, 'pointOfOrder:support', { id: 'nope', supported: true })).toMatch(/no longer up/);
+    });
+
+    it('is taken down by its raiser or a chair, and by nobody else', async () => {
+      const { meeting, chair, writer, watcher, shown } = await openMeeting();
+      const { pointOfOrderId: first } = await raise(writer, 'No sound');
+      expect(await send(watcher, 'pointOfOrder:remove', { id: first })).toMatch(/Only chairs can/);
+      expect(await shown()).toHaveLength(1);
+      expect(await send(writer, 'pointOfOrder:remove', { id: first })).toBeNull();
+      expect(await shown()).toBeUndefined();
+
+      // A chair needn't wait for the reason, as they may have heard it.
+      const { pointOfOrderId: second } = await raise(writer);
+      expect(await send(chair, 'pointOfOrder:remove', { id: second })).toBeNull();
+      expect(await shown()).toBeUndefined();
+
+      // Another chair who deals with it at the same moment has nothing to be told.
+      const { version } = meeting.operational;
+      expect(await send(chair, 'pointOfOrder:remove', { id: second })).toBeNull();
+      expect(meeting.operational.version).toBe(version);
+    });
+
+    it('never waits for a meeting that has yet to start, or has concluded, or whose queue is closed', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER]);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Only item', []);
+      const writer = await joinMeeting(meeting.id, raiser);
+      const raiseAndWithdraw = async () => {
+        const { ok, pointOfOrderId: id } = await raise(writer, 'No sound');
+        expect(ok).toBe(true);
+        await send(writer, 'pointOfOrder:remove', { id });
+      };
+
+      await raiseAndWithdraw();
+      ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
+      ctx.meetingManager.setQueueClosed(meeting.id, true);
+      await raiseAndWithdraw();
+      for (let i = 0; i < MAX_QUEUE_ENTRIES; i++) {
+        ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'T', i < MAX_QUEUE_ENTRIES_PER_USER ? raiser : TEST_USER);
+      }
+      await raiseAndWithdraw();
+      expect(ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR).kind).toBe('concluded');
+      await raiseAndWithdraw();
+    });
+
+    it('outlasts every change of speaker and agenda item, and leaves the floor and the log alone', async () => {
+      const meeting = ctx.meetingManager.create([TEST_USER]);
+      for (const name of ['First', 'Second']) ctx.meetingManager.addAgendaItem(meeting.id, name, [TEST_USER]);
+      const chair = await joinMeeting(meeting.id);
+      const writer = await joinMeeting(meeting.id, raiser);
+      const { surrogate: seen } = await joinWithSurrogate(meeting.id, bystander);
+      const advance = async () => {
+        const { agendaItemId } = meeting.current;
+        await chair.emitWithAck('meeting:nextAgendaItem', { currentAgendaItemId: agendaItemId ?? null });
+      };
+      const nextSpeaker = () =>
+        chair.emitWithAck('queue:next', { currentSpeakerEntryId: meeting.current.speaker?.id ?? null });
+      const stillUp = async () => {
+        await seen.waitForVersion(meeting.operational.version);
+        expect(normalise(seen.state)).toEqual(normalise(meeting));
+        expect(meeting.pointsOfOrder?.map((p) => p.reason)).toEqual(['No sound']);
+      };
+
+      await raise(writer, 'No sound');
+      await advance(); // starts the meeting
+      await stillUp();
+
+      const before = structuredClone(meeting.current);
+      const { pointOfOrderId: id } = await raise(chair, 'No video');
+      await send(chair, 'pointOfOrder:remove', { id });
+      expect(meeting.current).toEqual(before);
+
+      ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'A topic', TEST_USER);
+      await nextSpeaker();
+      await stillUp();
+      await nextSpeaker();
+      await stillUp();
+      await advance();
+      await stillUp();
+      await advance(); // concludes it
+      await stillUp();
+      await chair.emitWithAck('agenda:add', { name: 'One more thing', presenters: [] });
+      await stillUp();
+
+      const log = JSON.stringify(ctx.meetingManager.getLog(meeting.id));
+      expect(log).not.toContain('No sound');
+      expect(log).not.toContain(userKey(raiser));
+    });
+
+    describe('when its raiser gives up on writing it', () => {
+      it('is taken down', async () => {
+        const { writer, shown } = await openMeeting();
+        const { pointOfOrderId: id } = await raise(writer);
+        expect(await send(writer, 'pointOfOrder:abandon', { id })).toBeNull();
+        expect(await shown()).toBeUndefined();
+        // Being told twice is harmless.
+        expect(await send(writer, 'pointOfOrder:abandon', { id })).toBeNull();
+      });
+
+      it('stays up if the server took the reason first', async () => {
+        const { writer, shown } = await openMeeting();
+        const { pointOfOrderId: id } = await raise(writer);
+        // They cancel before the answer to the save has reached them.
+        writer.emit('pointOfOrder:edit', { id: id!, reason: 'No sound' });
+        expect(await send(writer, 'pointOfOrder:abandon', { id })).toBeNull();
+        expect(await shown()).toMatchObject([{ id, reason: 'No sound' }]);
+      });
+
+      it('is up to nobody else, chairs included', async () => {
+        const { chair, writer, shown } = await openMeeting();
+        const { pointOfOrderId: id } = await raise(writer);
+        expect(await send(chair, 'pointOfOrder:abandon', { id })).toBe(
+          'You can only give up on your own point of order',
+        );
+        expect(await shown()).toMatchObject([{ id, pending: true }]);
+      });
+    });
+
+    describe('when its raiser’s connection goes', () => {
+      it('waits for its reason, marked for everyone else until they are back', async () => {
+        const { meeting, writer, shown } = await openMeeting();
+        const { pointOfOrderId: id } = await raise(writer);
+        expect((await shown())![0]).not.toHaveProperty('disconnected');
+        writer.disconnect();
+        await vi.waitFor(async () =>
+          expect(await shown()).toMatchObject([{ id, userId: userKey(raiser), pending: true, disconnected: true }]),
+        );
+
+        const back = await joinMeeting(meeting.id, raiser);
+        expect(await shown()).toMatchObject([{ id, pending: true }]);
+        expect((await shown())![0]).not.toHaveProperty('disconnected');
+        expect(await back.emitWithAck('pointOfOrder:edit', { id: id!, reason: 'No sound' })).toEqual({ ok: true });
+        expect((await shown())![0]).toEqual({
+          id,
+          userId: userKey(raiser),
+          reason: 'No sound',
+          raisedAt: expect.any(String),
+        });
+      });
+
+      it('is left as it is if its reason was written', async () => {
+        const { meeting, writer } = await openMeeting();
+        const { pointOfOrderId: id } = await raise(writer);
+        await writer.emitWithAck('pointOfOrder:edit', { id: id!, reason: 'No sound' });
+        const { version } = meeting.operational;
+        writer.disconnect();
+        await vi.waitFor(() => expect(getActiveConnectionCount(meeting.id)).toBe(2));
+        expect(meeting.operational.version).toBe(version);
+        expect(meeting.pointsOfOrder![0].reason).toBe('No sound');
+      });
+
+      it('isn’t marked while they have another', async () => {
+        const { meeting, writer } = await openMeeting();
+        const otherPage = await joinMeeting(meeting.id, raiser);
+        await raise(writer);
+        writer.disconnect();
+        await vi.waitFor(() => expect(getActiveConnectionCount(meeting.id)).toBe(3));
+        expect(meeting.pointsOfOrder![0].pending).toBe(true);
+        expect(meeting.pointsOfOrder![0]).not.toHaveProperty('disconnected');
+
+        otherPage.disconnect();
+        await vi.waitFor(() => expect(meeting.pointsOfOrder![0].disconnected).toBe(true));
+      });
+    });
+  });
+
   describe('poll requests are cleared when the agenda advances', () => {
     it('drops pending requests on meeting:nextAgendaItem', async () => {
       const requester = githubUser({ id: 42, login: 'asker', name: 'Asker', organisation: '' });
@@ -4975,31 +5267,6 @@ describe('Socket.IO integration', () => {
       expect(state.current.topicSpeakers[1].topic).toBe('My reply');
     });
 
-    it('excludes point-of-order speakers from topic groups', async () => {
-      const meeting = ctx.meetingManager.create([owner]);
-      ctx.meetingManager.addAgendaItem(meeting.id, 'Item', [owner]);
-
-      const client = await joinMeeting(meeting.id);
-
-      // Start meeting
-      let statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('meeting:nextAgendaItem', { currentAgendaItemId: meeting.current.agendaItemId ?? null }, () => {});
-      await statePromise;
-
-      // Add a point-of-order and advance to it
-      statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:add', { type: 'point-of-order', topic: 'POO' });
-      let state = await statePromise;
-
-      statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:next', { currentSpeakerEntryId: state.current.speaker?.id ?? null }, () => {});
-      state = await statePromise;
-
-      // Point-of-order should NOT be in the current topic speakers
-      expect(state.current.topicSpeakers).toHaveLength(1);
-      expect(state.current.topicSpeakers[0].topic).toContain('Introducing');
-    });
-
     it('logs poll-ran entry when a poll is stopped', async () => {
       const meeting = ctx.meetingManager.create([owner]);
 
@@ -5415,26 +5682,7 @@ describe('Socket.IO integration', () => {
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(0);
     });
 
-    it('non-chair can add a Point of Order when queue is closed', async () => {
-      const chair = githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' });
-      const meeting = ctx.meetingManager.create([chair]);
-      startMeeting(meeting.id, chair);
-      // Close the queue — the joining user (testuser, ghid: 1) is not a chair
-      ctx.meetingManager.setQueueClosed(meeting.id, true);
-
-      const client = await joinMeeting(meeting.id);
-
-      const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:add', { type: 'point-of-order', topic: 'Point of order' });
-      const state = await statePromise;
-
-      expect(state.queue.orderedIds).toHaveLength(1);
-      const entry = state.queue.entries[state.queue.orderedIds[0]];
-      expect(entry.type).toBe('point-of-order');
-      expect(entry.topic).toBe('Point of order');
-    });
-
-    it('non-chair queue:add still rejected for non-POO types when queue is closed', async () => {
+    it('non-chair queue:add rejected for every type when queue is closed', async () => {
       const chair = githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' });
       const meeting = ctx.meetingManager.create([chair]);
       startMeeting(meeting.id, chair);
@@ -5505,7 +5753,7 @@ describe('Socket.IO integration', () => {
     });
   });
 
-  // -- Point of Order only while no agenda item is current ----------------
+  // -- Nothing in the queue while no agenda item is current ---------------
   // New Topic / Clarifying Question / Reply presuppose something to discuss,
   // so they're rejected both before the meeting starts and after it has
   // concluded. Unlike the closed-queue rule this binds chairs too, and
@@ -5563,65 +5811,18 @@ describe('Socket.IO integration', () => {
       });
     }
 
-    it('allows a Point of Order before the meeting starts', async () => {
-      const meeting = ctx.meetingManager.create([OTHER_CHAIR]);
-
-      const client = await joinMeeting(meeting.id);
-
-      const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:add', { type: 'point-of-order', topic: 'Nobody can hear the chair' });
-      const state = await statePromise;
-
-      expect(state.queue.orderedIds).toHaveLength(1);
-      expect(state.queue.entries[state.queue.orderedIds[0]].type).toBe('point-of-order');
-    });
-
-    it('allows a Point of Order once the meeting has concluded', async () => {
-      const meeting = concludedMeeting([OTHER_CHAIR]);
-
-      const client = await joinMeeting(meeting.id);
-
-      const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:add', { type: 'point-of-order', topic: 'We skipped an item' });
-      const state = await statePromise;
-
-      expect(state.queue.orderedIds).toHaveLength(1);
-      expect(state.queue.entries[state.queue.orderedIds[0]].type).toBe('point-of-order');
-    });
-
-    it('rejects Restore Queue entirely, Points of Order included', async () => {
+    it('rejects Restore Queue', async () => {
       // testuser (the joining user) is the chair here, so the only thing
       // standing between the restore and the queue is the no-agenda-item
-      // rule. Restore is disabled wholesale in this state, so unlike a
-      // first-person add, even a Point of Order is refused.
+      // rule.
       const meeting = ctx.meetingManager.create([OWNER]);
 
       const client = await joinMeeting(meeting.id);
 
-      for (const type of ['topic', 'point-of-order'] as const) {
-        const ack = await restoreQueue(client, [{ type, topic: 'Restored entry', asUsername: 'someoneelse' }]);
-        expect(ack.ok).toBe(false);
-        expect(ack.error).toMatch(/meeting has not started/i);
-      }
+      const ack = await restoreQueue(client, [{ type: 'topic', topic: 'Restored entry', asUsername: 'someoneelse' }]);
+      expect(ack.ok).toBe(false);
+      expect(ack.error).toMatch(/meeting has not started/i);
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(0);
-    });
-
-    it('rejects retyping a Point of Order into a discussion entry', async () => {
-      // The retype path is chair-only, and a chair could otherwise use it to
-      // launder a Point of Order into a New Topic while nothing is current.
-      const meeting = ctx.meetingManager.create([OWNER]);
-
-      const client = await joinMeeting(meeting.id);
-
-      const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:add', { type: 'point-of-order', topic: 'Procedural' });
-      const added = await statePromise;
-      const entryId = added.queue.orderedIds[0];
-
-      const errorPromise = waitForEvent<string>(client, 'error');
-      client.emit('queue:edit', { id: entryId, type: 'topic' });
-      expect(await errorPromise).toMatch(/meeting has not started/i);
-      expect(ctx.meetingManager.getQueueEntry(meeting.id, entryId)!.type).toBe('point-of-order');
     });
   });
 
@@ -5787,7 +5988,7 @@ describe('Socket.IO integration', () => {
       const full = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Support (EOM)', OTHER_CHAIR)!;
       const another = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Also support (EOM)', OTHER_CHAIR)!;
       ctx.meetingManager.setQueueEntrySupport(meeting.id, full.id, TEST_USER, true);
-      for (let i = 1; i < MAX_EOM_SUPPORTERS; i++) {
+      for (let i = 1; i < MAX_SUPPORTERS; i++) {
         ctx.meetingManager.setQueueEntrySupport(
           meeting.id,
           full.id,
@@ -5800,13 +6001,13 @@ describe('Socket.IO integration', () => {
       const errorPromise = waitForEvent<string>(client, 'error');
       client.emit('queue:support', { id: another.id, supported: true });
       expect(await errorPromise).toBe(
-        `A meeting can hold at most ${MAX_EOM_SUPPORTERS.toLocaleString('en-US')} +1s at a time`,
+        `A meeting can hold at most ${MAX_SUPPORTERS.toLocaleString('en-US')} +1s at a time`,
       );
 
       const statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
       client.emit('queue:support', { id: full.id, supported: false });
       const state = await statePromise;
-      expect(state.queue.entries[full.id].supporters).toHaveLength(MAX_EOM_SUPPORTERS - 1);
+      expect(state.queue.entries[full.id].supporters).toHaveLength(MAX_SUPPORTERS - 1);
     });
 
     it('refuses a conclusion once over budget, but lets the chair advance without one', async () => {
@@ -6123,6 +6324,48 @@ describe('Socket.IO integration', () => {
       });
       expect(surrogate.state!.current.speaker).toBeUndefined();
       expect(surrogate.state!.queue.entries[entry.id].supporters).toEqual([userKey(owner)]);
+    });
+
+    it('surrogate state matches server state through the life of points of order', async () => {
+      const other = githubUser({ id: 2, login: 'other', name: 'Other', organisation: '' });
+      const meeting = openedBefore(createRunningMeeting([owner]));
+      const driver = await joinMeeting(meeting.id);
+      const supporter = await joinMeeting(meeting.id, other);
+      const observerSocket = makeClient({ meetingId: meeting.id });
+      const surrogate = createClientSurrogate(observerSocket);
+      await surrogate.waitForVersion(ctx.meetingManager.get(meeting.id)!.operational.version);
+      const step = (label: string, emit: () => void) => runStep(label, driver, surrogate, meeting.id, emit);
+      const points = () => ctx.meetingManager.get(meeting.id)!.pointsOfOrder!;
+
+      await step('pointOfOrder:raised (pending)', () => driver.emit('pointOfOrder:raise', {}));
+      const own = points()[0].id;
+      await step('pointOfOrder:edited (written)', () =>
+        driver.emit('pointOfOrder:edit', { id: own, reason: 'No sound' }),
+      );
+      await step('pointOfOrder:raised (a second, complete)', () =>
+        supporter.emit('pointOfOrder:raise', { reason: 'No video' }),
+      );
+      for (const [label, supported] of [
+        ['give', true],
+        ['withdraw', false],
+        ['give again', true],
+      ] as const) {
+        await step(`pointOfOrder:supported (${label})`, () =>
+          supporter.emit('pointOfOrder:support', { id: own, supported }),
+        );
+      }
+      await step('pointOfOrder:edited (same text keeps +1s)', () =>
+        driver.emit('pointOfOrder:edit', { id: own, reason: 'No sound' }),
+      );
+      expect(surrogate.state!.pointsOfOrder![0].supporters).toEqual([userKey(other)]);
+      await step('pointOfOrder:edited (new text drops +1s)', () =>
+        driver.emit('pointOfOrder:edit', { id: own, reason: 'No sound at all' }),
+      );
+      const others = points()[1].id;
+      await step('pointOfOrder:removed', () => driver.emit('pointOfOrder:remove', { id: own }));
+      expect(surrogate.state!.pointsOfOrder!.map((p) => p.id)).toEqual([others]);
+      await step('pointOfOrder:removed (the last)', () => driver.emit('pointOfOrder:remove', { id: others }));
+      expect(surrogate.state).not.toHaveProperty('pointsOfOrder');
     });
 
     // The people in a meeting are offered as presenters and chairs, and named

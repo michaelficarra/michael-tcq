@@ -49,6 +49,7 @@ import { useInteractionLock } from '../hooks/useInteractionLock.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { usePublishedHeight } from '../hooks/usePublishedHeight.js';
 import { useSubmission } from '../hooks/useSubmission.js';
+import type { AddableType } from '../lib/addable.js';
 import { queueAsText } from '../lib/queueText.js';
 import { QUEUE_JUST_CHANGED } from '../lib/unavailable.js';
 import { Dialog } from './Dialog.js';
@@ -83,8 +84,10 @@ interface MeetingFooterProps {
   nextSpeaker: NextSpeaker;
   /** Add a queue entry, in the pending initial-edit state (see SpeakerControls). */
   onAddEntry: (type: QueueEntryType) => void;
+  /** Raise a point of order, whose reason the user has yet to write (see SpeakerControls). */
+  onRaisePointOfOrder: () => void;
   /** Add one of the user's saved topics, finished (see SpeakerControls). */
-  onSavedTopic: (text: string, type: QueueEntryType) => void;
+  onSavedTopic: (text: string, type: AddableType) => void;
   /** Whether the running poll is open as a card, which stands in for its bar. */
   pollCardOpen: boolean;
   /** Bring back the running poll, which this viewer has hidden. */
@@ -102,6 +105,7 @@ export function MeetingFooter({
   lockReason,
   nextSpeaker,
   onAddEntry,
+  onRaisePointOfOrder,
   onSavedTopic,
   pollCardOpen,
   onShowPoll,
@@ -220,6 +224,7 @@ export function MeetingFooter({
         {!presenting && (
           <SpeakerControls
             onAddEntry={onAddEntry}
+            onRaisePointOfOrder={onRaisePointOfOrder}
             onSavedTopic={onSavedTopic}
             onRequestPoll={onSetUpPoll}
             compact={phone}

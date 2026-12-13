@@ -44,8 +44,8 @@
  *
  * While no agenda item is current, before the meeting starts and after it
  * concludes, the card says where the meeting stands instead (see
- * `MeetingStatus`). The queue then takes nothing but a Point of Order, so
- * Speaking and Up Next are left out unless they have someone to name.
+ * `MeetingStatus`). Nobody can then speak or be queued, so Speaking and Up Next
+ * are left out.
  *
  * On a phone the card condenses, so that the queue starts higher up: the
  * item's name truncates to one line, its presenters and expected end are
@@ -184,12 +184,8 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
         </section>
       )}
 
-      {(speaker || !status) && (
-        <div
-          className={`space-y-3 p-4 ${status ? 'border-t border-stone-200 dark:border-stone-700' : ''} ${
-            isOwnTurn ? `${ownTurn} pl-3.25` : ''
-          }`}
-        >
+      {!status && (
+        <div className={`space-y-3 p-4 ${isOwnTurn ? `${ownTurn} pl-3.25` : ''}`}>
           {/* --- Speaker hero --- */}
           <section aria-labelledby="speaking-heading">
             {speaker ? (
@@ -306,7 +302,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
       )}
 
       {/* --- Up next --- */}
-      {!presenting && (head || !status) && (
+      {!presenting && !status && (
         <section
           aria-labelledby="up-next-heading"
           className={`flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-stone-200 px-4 py-2 text-sm

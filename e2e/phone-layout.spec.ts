@@ -322,9 +322,7 @@ test.describe('Phone layout', () => {
       await expect(page.getByRole('dialog', { name: /confirm agenda advancement/i })).toBeVisible();
     });
 
-    test('Start Meeting has the dock to itself before the meeting starts, until there is someone to call', async ({
-      page,
-    }) => {
+    test('Start Meeting has the dock to itself before the meeting starts', async ({ page }) => {
       await createMeeting(page);
       await addAgendaItem(page, 'Iterator helpers: a name too long to fit beside another button');
       await goToQueueTab(page);
@@ -332,9 +330,6 @@ test.describe('Phone layout', () => {
       await expect(chairDock(page).getByRole('button')).toHaveCount(1);
       await expect(start).toContainText('1 · Iterator helpers');
 
-      await addQueueEntry(page, 'Point of Order', 'Nobody can hear the chair');
-      await expect(chairDock(page).getByRole('button', { name: 'Next Speaker' })).toBeVisible();
-      await expectOneRow(chairDock(page));
       await expectNoSidewaysOverflow(page);
 
       await start.click();
@@ -403,7 +398,8 @@ test.describe('Phone layout', () => {
       await fillQueue(page, 12);
       // The longest name of any mock user, and one with an organisation.
       await switchUser(page, 'necccc');
-      await addQueueEntry(page, 'Point of Order', 'A point that is too long to fit on the line beside the name');
+      // Ahead of the rest.
+      await addQueueEntry(page, 'Clarifying Question', 'A question too long to fit on the line beside the name');
       await switchUser(page, 'admin');
       await chairDock(page)
         .getByRole('button', { name: /^Next Speaker/ })
@@ -449,9 +445,9 @@ test.describe('Phone layout', () => {
       await rows.last().scrollIntoViewIfNeeded();
       await expect(page.locator('[data-now-strip]')).toBeVisible();
 
-      // A Point of Order goes to the head of the queue, far above.
-      await addQueueEntry(page, 'Point of Order', 'Nobody can hear the chair');
-      const row = rows.filter({ hasText: 'Nobody can hear the chair' });
+      // A Clarifying Question goes to the head of the queue, far above.
+      await addQueueEntry(page, 'Clarifying Question', 'What does “chained” mean here?');
+      const row = rows.filter({ hasText: 'What does “chained” mean here?' });
       await expect(row).toBeInViewport({ ratio: 1 });
       // Measured in 1 go, as the strip may go at any moment, once the entry has
       // scrolled into view.

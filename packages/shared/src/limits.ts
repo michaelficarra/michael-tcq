@@ -25,7 +25,7 @@ export const MAX_MEETING_TITLE_LENGTH = 200;
 /** Session header names. */
 export const MAX_SESSION_NAME_LENGTH = 300;
 
-/** Queue entry topics. */
+/** Queue entry topics, and the reasons for points of order, so that any saved topic can be either. */
 export const MAX_QUEUE_TOPIC_LENGTH = 1_500;
 
 /** Poll topics. */
@@ -134,11 +134,18 @@ export const MAX_QUEUE_ENTRIES = 400;
 export const MAX_QUEUE_ENTRIES_PER_USER = 30;
 
 /**
- * +1s on EOM entries, across a meeting's queue and the speakers of its
- * current topic group (see `countSupporters`). A busy plenary holds about
- * 100 at once.
+ * Points of order in one meeting at once. Nobody can have more than 1 up, so
+ * this is how many people can have one. A real meeting has 1 or 2, or perhaps
+ * 5 as the sound fails.
  */
-export const MAX_EOM_SUPPORTERS = 1_000;
+export const MAX_POINTS_OF_ORDER = 50;
+
+/**
+ * +1s in one meeting: on EOM entries, across its queue and the speakers of its
+ * current topic group, and on points of order (see `countSupporters`). A busy
+ * plenary holds about 100 at once.
+ */
+export const MAX_SUPPORTERS = 1_000;
 
 /**
  * IDs a client sends back to name something the server created, such as

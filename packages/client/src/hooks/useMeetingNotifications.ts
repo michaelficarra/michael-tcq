@@ -53,22 +53,18 @@ function notify(meetingId: string, event: string, title: string, body: string): 
   });
 }
 
-/** IDs of queue entries with type 'point-of-order'. */
-function pointOfOrderIds(state: MeetingState): Set<string> {
-  const ids = new Set<string>();
-  for (const id of state.queue.orderedIds) {
-    if (state.queue.entries[id]?.type === 'point-of-order') ids.add(id);
-  }
-  return ids;
-}
-
 /**
- * Who added a queue entry, and what about. While its author is still typing, it
- * has only a stand-in for a topic, which is left out.
+ * Who added a queue entry, or raised a point of order, and what they wrote.
+ * While they are still typing, there is only a stand-in for that, which is left
+ * out.
  */
-function entrySummary(meeting: MeetingState, entry: QueueEntry): string {
-  const author = nameIn(meeting.users, entry.userId);
-  return entry.pending ? author : `${author} · ${entry.topic}`;
+function summaryOf(
+  meeting: MeetingState,
+  { userId, pending }: Pick<QueueEntry, 'userId' | 'pending'>,
+  written: string,
+): string {
+  const author = nameIn(meeting.users, userId);
+  return pending ? author : `${author} · ${written}`;
 }
 
 export function useMeetingNotifications(): void {
@@ -104,8 +100,8 @@ export function useMeetingNotifications(): void {
       const nextHead = meeting.queue.orderedIds[0];
       if (prevHead !== nextHead && nextHead) {
         const entry = meeting.queue.entries[nextHead];
-        // An entry can reach the head more than once, e.g. when a point of
-        // order jumps ahead of it and then takes the floor, so the current
+        // An entry can reach the head more than once, e.g. when a clarifying
+        // question jumps ahead of it and then takes the floor, so the current
         // speaker turn tells occurrences apart. That turn seldom changes while
         // the entry stays at the head: the server changes it by advancing the
         // head of the queue (this entry) or the agenda (which clears the
@@ -197,18 +193,17 @@ export function useMeetingNotifications(): void {
         if (prevIds.has(id) || id === returnedId) continue;
         const entry = meeting.queue.entries[id];
         if (!entry || entry.type !== 'question' || entry.userId === me) continue;
-        notify(meeting.id, `clarifying-question:${id}`, 'Clarifying question', entrySummary(meeting, entry));
+        notify(meeting.id, `clarifying-question:${id}`, 'Clarifying question', summaryOf(meeting, entry, entry.topic));
       }
     }
 
     // 4. A point of order has been raised by someone other than you.
     if (notificationPrefs.onPointOfOrder) {
-      const prevIds = pointOfOrderIds(prev);
-      for (const id of pointOfOrderIds(meeting)) {
-        if (prevIds.has(id) || id === returnedId) continue;
-        const entry = meeting.queue.entries[id];
-        if (!entry || entry.userId === me) continue;
-        notify(meeting.id, `point-of-order:${id}`, 'Point of order', entrySummary(meeting, entry));
+      const prevIds = new Set(prev.pointsOfOrder?.map(({ id }) => id));
+      for (const point of meeting.pointsOfOrder ?? []) {
+        if (prevIds.has(point.id) || point.userId === me) continue;
+        const body = summaryOf(meeting, point, point.reason);
+        notify(meeting.id, `point-of-order:${point.id}`, 'Point of order', body);
       }
     }
   }, [meeting, user, notificationsEnabled, setNotificationsEnabled, notificationPrefs]);

@@ -9,7 +9,6 @@ export const QUEUE_ENTRY_TYPES = QueueEntryTypeSchema.options;
 
 /** Human-readable labels for each queue entry type. */
 export const QUEUE_ENTRY_LABELS: Record<QueueEntryType, string> = {
-  'point-of-order': 'Point of Order',
   question: 'Clarifying Question',
   reply: 'Reply',
   topic: 'New Topic',
@@ -27,7 +26,6 @@ export const QUEUE_ENTRY_LABELS: Record<QueueEntryType, string> = {
  * vanishes on a light background.
  */
 export const QUEUE_ENTRY_EMOJI: Record<QueueEntryType, string> = {
-  'point-of-order': '🚨',
   question: '❓',
   reply: '↩️',
   topic: '💬',
@@ -35,10 +33,9 @@ export const QUEUE_ENTRY_EMOJI: Record<QueueEntryType, string> = {
 
 /** Maps each queue entry type to its numeric priority (lower number = higher priority). */
 export const QUEUE_ENTRY_PRIORITY: Record<QueueEntryType, number> = {
-  'point-of-order': 0,
-  question: 1,
-  reply: 2,
-  topic: 3,
+  question: 0,
+  reply: 1,
+  topic: 2,
 };
 
 /**
@@ -52,11 +49,19 @@ export const QUEUE_ENTRY_PRIORITY: Record<QueueEntryType, number> = {
  * in the log, if their turn or the agenda item ends first.
  */
 export const QUEUE_ENTRY_DEFAULT_TOPICS: Record<QueueEntryType, string> = {
-  'point-of-order': 'Point of order',
   question: 'Clarifying question',
   reply: 'Reply',
   topic: 'New topic',
 };
+
+/** What a point of order is called wherever one is raised or shown. */
+export const POINT_OF_ORDER_LABEL = 'Point of Order';
+
+/**
+ * A point of order's reason until its raiser writes one. They can settle for
+ * it, as what is wrong may be plain to everyone, or quicker said aloud.
+ */
+export const DEFAULT_POINT_OF_ORDER_REASON = 'Point of order';
 
 /**
  * Options the poll setup form is pre-filled with. Whoever fills in the

@@ -10,7 +10,6 @@ import {
 } from '@tcq/shared';
 
 // Shorthands, highest priority first.
-const P: QueueEntryType = 'point-of-order';
 const Q: QueueEntryType = 'question';
 const R: QueueEntryType = 'reply';
 const T: QueueEntryType = 'topic';
@@ -28,7 +27,7 @@ describe('queueTypeFits', () => {
   });
 
   it('only constrains the side that has a neighbour at either end of the queue', () => {
-    expect(queueTypeFits([R, T], 0, P)).toBe(true);
+    expect(queueTypeFits([R, T], 0, Q)).toBe(true);
     expect(queueTypeFits([R, T], 0, T)).toBe(false);
     expect(queueTypeFits([R, T], 2, T)).toBe(true);
     expect(queueTypeFits([R, T], 2, R)).toBe(false);
@@ -40,7 +39,7 @@ describe('indexAfterTypeChange', () => {
   it('leaves an entry where it is when its new type already fits there', () => {
     // The last Reply becoming the first New Topic needs no move.
     expect(indexAfterTypeChange([R, R, T], 1, T)).toBe(1);
-    expect(indexAfterTypeChange([T], 0, P)).toBe(0);
+    expect(indexAfterTypeChange([T], 0, Q)).toBe(0);
   });
 
   it('moves a promoted entry up to the end of its new group', () => {
@@ -56,9 +55,9 @@ describe('indexAfterTypeChange', () => {
   });
 
   it('moves to where the new group would be when it has no entries yet', () => {
-    expect(indexAfterTypeChange([P, Q, T, T], 3, R)).toBe(2);
+    expect(indexAfterTypeChange([Q, Q, T, T], 3, R)).toBe(2);
     expect(indexAfterTypeChange([Q, T, T], 0, R)).toBe(0);
-    expect(indexAfterTypeChange([Q, T, T], 0, P)).toBe(0);
+    expect(indexAfterTypeChange([R, T, T], 0, Q)).toBe(0);
   });
 });
 
@@ -112,6 +111,6 @@ describe('queueMoveError', () => {
     // nobody. And a raise past an own entry to a type higher than it.
     expect(queueMoveError(queue([R, T], [bob, alice]), 1, 1, R, asAlice)).toMatch(/type/i);
     expect(queueMoveError(queue([R, T], [alice, alice]), 1, 1, R, asAlice)).toMatch(/type/i);
-    expect(queueMoveError(queue([P, R, T], [bob, alice, alice]), 2, 1, P, asAlice)).not.toBeNull();
+    expect(queueMoveError(queue([Q, R, T], [bob, alice, alice]), 2, 1, Q, asAlice)).not.toBeNull();
   });
 });

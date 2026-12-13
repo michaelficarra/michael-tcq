@@ -1,7 +1,7 @@
 /**
  * The Agenda tab as presentation mode shows it: the whole agenda, with the
  * chairs, prologue, and epilogue around it, in type that a room can read, and
- * nothing to act on.
+ * nothing to act on. Any points of order are above it.
  *
  * Each row says only what a room needs of it. A finished item keeps to 1
  * line, cutting a longer name short, as what is still to come matters more.
@@ -31,6 +31,7 @@ import { ChairsSection } from './ChairsSection.js';
 import { DurationPill } from './DurationPill.js';
 import { EditableMarkdownSection } from './EditableMarkdownSection.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
+import { PointsOfOrderCard } from './PointsOfOrder.js';
 import { PresentedBottomLine, PresentedStage } from './PresentedStage.js';
 import { SessionTime } from './SessionTime.js';
 
@@ -39,6 +40,7 @@ export function PresentedAgenda() {
   if (!meeting) return null;
   return (
     <PresentedStage>
+      <PointsOfOrderCard presenting />
       <PresentedList meeting={meeting} />
       <PresentedBottomLine>
         <WhatComesNext meeting={meeting} />

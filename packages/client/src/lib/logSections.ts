@@ -286,18 +286,15 @@ export function withCurrentItem(
   const speakers = current.topicSpeakers;
   const isLogged = events.some(({ kind, startTime }) => kind === 'topic' && startTime === speakers[0]?.startTime);
   if (speakers.length > 0 && !isLogged) {
-    // The group's last turn is the current speaker's, unless theirs is a Point
-    // of Order, which isn't part of the discussion.
-    const { speaker } = current;
-    const composing = speaker?.pending === true && speaker.type !== 'point-of-order';
     events.push({
       kind: 'topic',
       key: 'ongoing',
       startTime: speakers[0].startTime,
       speakers,
       ongoing: true,
-      composing,
-      disconnected: composing && speaker.disconnected === true,
+      // The group's last turn is the current speaker's.
+      composing: current.speaker?.pending === true,
+      disconnected: current.speaker?.disconnected === true,
     });
   }
   return [...sections.slice(0, -1), { ...last, events: sortEvents(events), live: true }];

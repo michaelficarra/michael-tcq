@@ -7,7 +7,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { LogEntry, MeetingState, PollRequest, User } from '@tcq/shared';
+import type { LogEntry, MeetingState, PointOfOrder, PollRequest, User } from '@tcq/shared';
 import { asUserKey, userKey } from '@tcq/shared';
 import { MeetingBody } from './MeetingBody.js';
 import { MeetingTitle } from './MeetingTitle.js';
@@ -117,8 +117,35 @@ const DO_LATER = 'You’re disconnected. You can do this once the connection is 
 /** What is typed in each form. */
 const TYPED = 'What I typed';
 
-/** The forms for a queue entry's topic, which are in a sheet on phones. */
+/** The chair's point of order. */
+const pointOfOrder: PointOfOrder = {
+  id: 'p1',
+  userId: userKey(chair),
+  reason: 'Point of order',
+  raisedAt: '2026-01-01T00:00:00.000Z',
+};
+
+/** The forms for a queue entry's topic, and the reason for a point of order, which are in a sheet on phones. */
 const topicForms: Form[] = [
+  {
+    name: 'the reason for a new point of order',
+    tab: 'queue',
+    // Its editor opens by itself, as the server shows it to everyone before it's written.
+    meeting: { ...meeting, pointsOfOrder: [{ ...pointOfOrder, pending: true }] },
+    open: () => {},
+    field: 'Reason for your point of order',
+    submit: 'Save',
+    sends: ['pointOfOrder:edit', { id: 'p1', reason: TYPED }],
+  },
+  {
+    name: 'the reason for a point of order being edited, above another tab',
+    tab: 'agenda',
+    meeting: { ...meeting, pointsOfOrder: [pointOfOrder] },
+    open: () => clickButton('Edit your point of order'),
+    field: 'Reason for your point of order',
+    submit: 'Save',
+    sends: ['pointOfOrder:edit', { id: 'p1', reason: TYPED }],
+  },
   {
     name: 'a queue entry being edited',
     tab: 'queue',
@@ -311,6 +338,7 @@ describe('a form that sends what its user typed', () => {
               presenting={false}
               nextSpeaker={{ advance: () => {}, unavailable: undefined, undo: () => {} }}
               onAddEntry={() => {}}
+              onRaisePointOfOrder={() => {}}
               onSavedTopic={() => {}}
             />
           </SocketContext>

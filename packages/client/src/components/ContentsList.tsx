@@ -51,7 +51,7 @@ export function ContentsList({ current, className = '', children }: ContentsList
     <nav
       ref={ref}
       aria-label="Contents"
-      className={`md:sticky md:top-6 md:max-h-[calc(100dvh-8rem-var(--tcq-speaker-strip-height,0px)-var(--tcq-dock-height,0px))]
+      className={`md:sticky md:top-6 md:max-h-[calc(100dvh-8rem-var(--tcq-top-strips-height,0px)-var(--tcq-dock-height,0px))]
                   md:self-start md:overflow-y-auto ${className}`}
     >
       {children}

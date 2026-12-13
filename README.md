@@ -9,7 +9,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 ### Queue interaction
 
 - **Instant queue entry** ([bterlson/tcq#65](https://github.com/bterlson/tcq/issues/65)) — clicking an entry type, in a bar along the bottom of every tab, adds you to the queue at once and opens your topic for editing, with no form to fill in first. If you're called while still typing, you can finish your sentence on the floor.
-- **Grouped queue** — entries sit under a header for each type, in priority order, with Points of Order and your own entries highlighted.
+- **Grouped queue** — entries sit under a header for each type, in priority order, with your own entries highlighted.
 - **Inline editing** — agenda items and queue entries are edited in place.
 - **Participant queue self-management** ([bterlson/tcq#69](https://github.com/bterlson/tcq/issues/69)) — participants can edit their own topics and move their own entries down to defer.
 - **Changing types** — chairs can change an entry's type from its ⋯ menu, and an entry moved into another group takes that group's type.
@@ -21,7 +21,8 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Chair dock** — every chair action sits in one bar along the bottom of every tab, led by a **Next Speaker** that names who it will call.
 - **Undo Next Speaker** — a toast after each advance, or `u` at any time before the next one, gives the floor back to a speaker cut short by mistake.
 - **Queue copy and restore** — chairs can copy the queue as text and paste it back later, keeping each entry's author.
-- **Queue close/open** — chairs can close the queue to new entries, though anyone can still raise a Point of Order.
+- **Queue close/open** — chairs can close the queue to new entries.
+- **Points of order** — anyone can say, at any time, that something is wrong with the meeting itself. It goes up at once at the top of everyone's screen, on every tab, and stays until a chair has dealt with it, without touching the queue or the speaker's time. Others with the same problem can +1 it.
 
 ### Agenda and meeting structure
 
@@ -89,7 +90,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 </figure>
 
 <figure>
-<figcaption>The speaker queue with chair controls, and a participant's poll request waiting for a chair to approve it.</figcaption>
+<figcaption>The speaker queue with chair controls, below a point of order for a chair to deal with and a participant's poll request waiting for a chair to approve it.</figcaption>
 <img src="docs/screenshots/queue-chair.png" alt="Queue tab with chair controls">
 </figure>
 

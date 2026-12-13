@@ -7,7 +7,8 @@ import {
   MAX_AGENDA_ENTRIES,
   MAX_QUEUE_ENTRIES,
   MAX_QUEUE_ENTRIES_PER_USER,
-  MAX_EOM_SUPPORTERS,
+  MAX_POINTS_OF_ORDER,
+  MAX_SUPPORTERS,
 } from '@tcq/shared';
 import {
   MeetingManager,
@@ -426,7 +427,7 @@ describe('MeetingManager', () => {
   // -- Unfinished entries --
 
   // Nobody is connected to a server that has only just started.
-  it('restore marks the authors of unfinished entries as disconnected, until they are back', async () => {
+  it('restore marks the authors of unfinished entries and points of order as disconnected, until they are back', async () => {
     const store = new InMemoryStore();
     const meeting = manager.create([testUser]);
     manager.addAgendaItem(meeting.id, 'Item', []);
@@ -435,20 +436,24 @@ describe('MeetingManager', () => {
     manager.nextSpeaker(meeting.id, userKey(testUser));
     const unfinished = manager.addQueueEntry(meeting.id, 'topic', 'New topic', testUser, true)!;
     const saved = manager.addQueueEntry(meeting.id, 'topic', 'Saved', testUser)!;
+    const point = manager.raisePointOfOrder(meeting.id, testUser)!;
     await store.save(meeting);
 
     const mgr = new MeetingManager(store);
     await mgr.restore();
-    const { queue, current } = mgr.get(meeting.id)!;
+    const { queue, current, pointsOfOrder } = mgr.get(meeting.id)!;
     expect(current.speaker).toMatchObject({ id: called.id, pending: true, disconnected: true });
+    expect(pointsOfOrder).toEqual([{ ...point, disconnected: true }]);
     expect(queue.entries[unfinished.id]).toMatchObject({ pending: true, disconnected: true });
     expect(queue.entries[saved.id]).not.toHaveProperty('disconnected');
 
     expect(mgr.setAuthorConnected(meeting.id, userKey(testUser), true)).toEqual({
       queued: [unfinished],
       called: true,
+      pointOfOrder: point,
     });
     expect(current.speaker).not.toHaveProperty('disconnected');
+    expect(pointsOfOrder).toEqual([point]);
   });
 
   // -- Activity and expiry --
@@ -1272,13 +1277,13 @@ describe('MeetingManager', () => {
       expect(meeting.queue.orderedIds).toHaveLength(1);
     });
 
-    it('inserts entries in priority order (point-of-order first)', () => {
+    it('inserts entries in priority order (question first)', () => {
       const meeting = manager.create([testUser]);
 
       manager.addQueueEntry(meeting.id, 'topic', 'Low priority', otherUser);
-      manager.addQueueEntry(meeting.id, 'point-of-order', 'Urgent', testUser);
+      manager.addQueueEntry(meeting.id, 'question', 'High priority', testUser);
 
-      expect(meeting.queue.entries[meeting.queue.orderedIds[0]].type).toBe('point-of-order');
+      expect(meeting.queue.entries[meeting.queue.orderedIds[0]].type).toBe('question');
       expect(meeting.queue.entries[meeting.queue.orderedIds[1]].type).toBe('topic');
     });
 
@@ -1296,25 +1301,24 @@ describe('MeetingManager', () => {
       const meeting = manager.create([testUser]);
 
       // Add in reverse priority order
-      manager.addQueueEntry(meeting.id, 'topic', 'D', testUser);
-      manager.addQueueEntry(meeting.id, 'reply', 'C', testUser);
-      manager.addQueueEntry(meeting.id, 'question', 'B', testUser);
-      manager.addQueueEntry(meeting.id, 'point-of-order', 'A', testUser);
+      manager.addQueueEntry(meeting.id, 'topic', 'C', testUser);
+      manager.addQueueEntry(meeting.id, 'reply', 'B', testUser);
+      manager.addQueueEntry(meeting.id, 'question', 'A', testUser);
 
       const types = meeting.queue.orderedIds.map((id) => meeting.queue.entries[id].type);
-      expect(types).toEqual(['point-of-order', 'question', 'reply', 'topic']);
+      expect(types).toEqual(['question', 'reply', 'topic']);
     });
 
     it('inserts between existing types correctly', () => {
       const meeting = manager.create([testUser]);
 
-      manager.addQueueEntry(meeting.id, 'point-of-order', 'First', testUser);
+      manager.addQueueEntry(meeting.id, 'question', 'First', testUser);
       manager.addQueueEntry(meeting.id, 'topic', 'Last', testUser);
-      // Question should go between point-of-order and topic
-      manager.addQueueEntry(meeting.id, 'question', 'Middle', otherUser);
+      // A reply goes between a question and a topic
+      manager.addQueueEntry(meeting.id, 'reply', 'Middle', otherUser);
 
       const types = meeting.queue.orderedIds.map((id) => meeting.queue.entries[id].type);
-      expect(types).toEqual(['point-of-order', 'question', 'topic']);
+      expect(types).toEqual(['question', 'reply', 'topic']);
     });
 
     it('returns null for non-existent meeting', () => {
@@ -1974,6 +1978,185 @@ describe('MeetingManager', () => {
     });
   });
 
+  describe('points of order', () => {
+    const raiser = githubUser({ id: 77, login: 'raiser', name: 'Raiser', organisation: '' });
+    const other = githubUser({ id: 78, login: 'other', name: 'Other', organisation: '' });
+
+    it('puts each after those already up, and records its raiser', () => {
+      const meeting = manager.create([testUser]);
+      const first = manager.raisePointOfOrder(meeting.id, raiser, 'No sound')!;
+      const second = manager.raisePointOfOrder(meeting.id, testUser, 'No video')!;
+
+      expect(meeting.pointsOfOrder).toEqual([first, second]);
+      expect(first).toEqual({
+        id: expect.any(String),
+        userId: userKey(raiser),
+        reason: 'No sound',
+        raisedAt: expect.stringMatching(/^\d{4}-/),
+      });
+      expect(meeting.users[userKey(raiser)].handle).toBe('raiser');
+      // Never anything to do with the queue.
+      expect(meeting.queue.orderedIds).toEqual([]);
+    });
+
+    it('is pending, under the default reason, until it is given one', () => {
+      const meeting = manager.create([testUser]);
+      const { id } = manager.raisePointOfOrder(meeting.id, raiser)!;
+      expect(manager.getPointOfOrder(meeting.id, id)).toMatchObject({ reason: 'Point of order', pending: true });
+
+      manager.editPointOfOrder(meeting.id, id, 'No sound');
+      expect(manager.getPointOfOrder(meeting.id, id)).toMatchObject({ reason: 'No sound' });
+      expect(manager.getPointOfOrder(meeting.id, id)).not.toHaveProperty('pending');
+    });
+
+    it('drops an EOM marker, which means nothing on one', () => {
+      const meeting = manager.create([testUser]);
+      const { id, reason } = manager.raisePointOfOrder(meeting.id, raiser, 'No sound (EOM)')!;
+      expect(reason).toBe('No sound');
+      manager.editPointOfOrder(meeting.id, id, 'Still no sound <EOM>');
+      expect(manager.getPointOfOrder(meeting.id, id)!.reason).toBe('Still no sound');
+      expect(manager.getPointOfOrder(meeting.id, id)).not.toHaveProperty('eom');
+    });
+
+    it('keeps its +1s when saved as it was, and drops them once it is reworded', () => {
+      const meeting = manager.create([testUser]);
+      const { id } = manager.raisePointOfOrder(meeting.id, raiser, 'No sound')!;
+      expect(manager.setPointOfOrderSupport(meeting.id, id, other, true)).toEqual([userKey(other)]);
+      expect(manager.setPointOfOrderSupport(meeting.id, id, testUser, true)).toEqual([
+        userKey(other),
+        userKey(testUser),
+      ]);
+      expect(meeting.users[userKey(other)].handle).toBe('other');
+      // Already as asked.
+      expect(manager.setPointOfOrderSupport(meeting.id, id, testUser, true)).toBeNull();
+
+      manager.editPointOfOrder(meeting.id, id, 'No sound');
+      expect(manager.getPointOfOrder(meeting.id, id)!.supporters).toHaveLength(2);
+      manager.editPointOfOrder(meeting.id, id, 'No sound at all');
+      expect(manager.getPointOfOrder(meeting.id, id)).not.toHaveProperty('supporters');
+    });
+
+    it('holds no empty list of +1s once the last is withdrawn', () => {
+      const meeting = manager.create([testUser]);
+      const { id } = manager.raisePointOfOrder(meeting.id, raiser, 'No sound')!;
+      manager.setPointOfOrderSupport(meeting.id, id, other, true);
+      expect(manager.setPointOfOrderSupport(meeting.id, id, other, false)).toEqual([]);
+      expect(manager.getPointOfOrder(meeting.id, id)).not.toHaveProperty('supporters');
+      expect(manager.setPointOfOrderSupport(meeting.id, id, other, false)).toBeNull();
+    });
+
+    it('drops the key with the last of them', () => {
+      const meeting = manager.create([testUser]);
+      const first = manager.raisePointOfOrder(meeting.id, raiser, 'No sound')!;
+      const second = manager.raisePointOfOrder(meeting.id, other, 'No video')!;
+
+      expect(manager.removePointOfOrder(meeting.id, first.id)).toBe(true);
+      expect(meeting.pointsOfOrder).toEqual([second]);
+      expect(manager.removePointOfOrder(meeting.id, first.id)).toBe(false);
+      expect(manager.removePointOfOrder(meeting.id, second.id)).toBe(true);
+      expect(meeting).not.toHaveProperty('pointsOfOrder');
+    });
+
+    it('does nothing for a meeting or a point of order that isn’t there', () => {
+      const meeting = manager.create([testUser]);
+      expect(manager.raisePointOfOrder('no-such-meeting', raiser)).toBeNull();
+      expect(manager.getPointOfOrder(meeting.id, 'nope')).toBeUndefined();
+      expect(manager.editPointOfOrder(meeting.id, 'nope', 'No sound')).toBeNull();
+      expect(manager.setPointOfOrderSupport(meeting.id, 'nope', other, true)).toBeNull();
+      expect(manager.removePointOfOrder(meeting.id, 'nope')).toBe(false);
+    });
+  });
+
+  // A Point of Order used to be a type of queue entry.
+  describe('restoring a meeting saved while points of order were queued', () => {
+    const raiser = githubUser({ id: 77, login: 'raiser', name: 'Raiser', organisation: '' });
+    const other = githubUser({ id: 78, login: 'other', name: 'Other', organisation: '' });
+    const RAISER = userKey(raiser);
+    const OTHER = userKey(other);
+    const calledAt = new Date(Date.now() - 60_000).toISOString();
+
+    /** A meeting under way, as it would have been saved with `entries` queued and `speaker` on the floor. */
+    async function restoreWith(entries: object[], speaker?: object) {
+      const store = new InMemoryStore();
+      const before = manager.create([testUser, raiser, other]);
+      manager.addAgendaItem(before.id, 'Item', []);
+      manager.nextAgendaItem(before.id, CHAIR);
+      const ids = entries.map((_, index) => `e${index}`);
+      await store.save({
+        ...before,
+        queue: {
+          entries: Object.fromEntries(entries.map((entry, index) => [ids[index], { id: ids[index], ...entry }])),
+          orderedIds: ids,
+          closed: false,
+        },
+        current: { ...before.current, ...(speaker && { speaker }) },
+      } as unknown as MeetingState);
+      const mgr = new MeetingManager(store);
+      await mgr.restore();
+      return { meeting: mgr.get(before.id)!, store, mgr };
+    }
+
+    it('takes them out of the queue, keeping their +1s, and leaves the rest of it as it was', async () => {
+      const { meeting, mgr, store } = await restoreWith([
+        { type: 'point-of-order', topic: 'No sound', userId: RAISER, eom: true, supporters: [OTHER] },
+        { type: 'point-of-order', topic: 'Point of order', userId: OTHER, pending: true },
+        { type: 'topic', topic: 'A topic', userId: OTHER },
+      ]);
+
+      expect(meeting.pointsOfOrder).toEqual([
+        { id: 'e0', userId: RAISER, reason: 'No sound', raisedAt: expect.any(String), supporters: [OTHER] },
+        // Still being written, by somebody who has yet to connect again.
+        {
+          ...{ id: 'e1', userId: OTHER, reason: 'Point of order', raisedAt: expect.any(String) },
+          ...{ pending: true, disconnected: true },
+        },
+      ]);
+      expect(meeting.queue.orderedIds).toEqual(['e2']);
+      expect(Object.keys(meeting.queue.entries)).toEqual(['e2']);
+
+      // Saved as it now is.
+      await mgr.flush();
+      const [saved] = await store.loadAll();
+      expect(saved.pointsOfOrder).toEqual(meeting.pointsOfOrder);
+      expect(saved.queue.orderedIds).toEqual(['e2']);
+    });
+
+    it('keeps one that had been called first in line, and leaves nobody with the floor', async () => {
+      const { meeting } = await restoreWith([{ type: 'point-of-order', topic: 'No video', userId: OTHER }], {
+        id: 'called',
+        type: 'point-of-order',
+        topic: 'No sound',
+        userId: RAISER,
+        source: 'queue',
+        startTime: calledAt,
+      });
+      expect(meeting.pointsOfOrder).toEqual([
+        { id: 'called', userId: RAISER, reason: 'No sound', raisedAt: calledAt },
+        { id: 'e0', userId: OTHER, reason: 'No video', raisedAt: expect.any(String) },
+      ]);
+      expect(meeting.current).not.toHaveProperty('speaker');
+      expect(meeting.current.agendaItemId).toBeDefined();
+    });
+
+    it('keeps only the first of each person’s, as nobody may have more', async () => {
+      const { meeting } = await restoreWith([
+        { type: 'point-of-order', topic: 'No sound', userId: RAISER },
+        { type: 'point-of-order', topic: 'Still no sound', userId: RAISER },
+      ]);
+      expect(meeting.pointsOfOrder?.map((p) => p.reason)).toEqual(['No sound']);
+      expect(meeting.queue.orderedIds).toEqual([]);
+    });
+
+    it('changes nothing in a meeting without any', async () => {
+      const { meeting } = await restoreWith([{ type: 'topic', topic: 'A topic', userId: OTHER }], {
+        ...{ id: 'called', type: 'topic', topic: 'Called', userId: RAISER, source: 'queue', startTime: calledAt },
+      });
+      expect(meeting).not.toHaveProperty('pointsOfOrder');
+      expect(meeting.queue.orderedIds).toEqual(['e0']);
+      expect(meeting.current.speaker?.id).toBe('called');
+    });
+  });
+
   describe('setReaction', () => {
     it('adds a reaction when the user has not reacted to this option', () => {
       const meeting = manager.create([testUser]);
@@ -2319,16 +2502,16 @@ describe('MeetingManager limits', () => {
       const second = manager.addQueueEntry(meetingId, 'topic', 'Also support (EOM)', testUser)!;
       // Split the +1s across two entries, so the cap is shown to count the
       // whole queue rather than one entry.
-      for (let i = 0; i < MAX_EOM_SUPPORTERS - 1; i++) {
+      for (let i = 0; i < MAX_SUPPORTERS - 1; i++) {
         const entry = i % 2 === 0 ? first : second;
         manager.setQueueEntrySupport(meetingId, entry.id, githubUser({ id: 7000 + i, login: `s${i}` }), true);
       }
-      expect(Object.keys(meeting.users).length).toBeGreaterThan(MAX_EOM_SUPPORTERS - 1);
+      expect(Object.keys(meeting.users).length).toBeGreaterThan(MAX_SUPPORTERS - 1);
       expect(manager.capacityError(meetingId, { supporters: 1 })).toBeNull();
 
       manager.setQueueEntrySupport(meetingId, first.id, githubUser({ id: 6999, login: 'last' }), true);
       expect(manager.capacityError(meetingId, { supporters: 1 })).toBe(
-        `A meeting can hold at most ${MAX_EOM_SUPPORTERS.toLocaleString('en-US')} +1s at a time`,
+        `A meeting can hold at most ${MAX_SUPPORTERS.toLocaleString('en-US')} +1s at a time`,
       );
     });
 
@@ -2339,12 +2522,38 @@ describe('MeetingManager limits', () => {
         type: 'reply',
         topic: 'Support',
         eom: true,
-        supporters: Array.from({ length: MAX_EOM_SUPPORTERS }, (_, i) =>
+        supporters: Array.from({ length: MAX_SUPPORTERS }, (_, i) =>
           userKey(githubUser({ id: 7000 + i, login: `s${i}` })),
         ),
         startTime: new Date().toISOString(),
       });
       expect(manager.capacityError(meetingId, { supporters: 1 })).toMatch(/at most/);
+    });
+
+    it('counts the +1s on points of order', () => {
+      const point = manager.raisePointOfOrder(meetingId, testUser, 'No sound')!;
+      for (let i = 0; i < MAX_SUPPORTERS; i++) {
+        manager.setPointOfOrderSupport(meetingId, point.id, githubUser({ id: 7000 + i, login: `s${i}` }), true);
+      }
+      expect(manager.capacityError(meetingId, { supporters: 1 })).toMatch(/at most/);
+    });
+
+    it('caps points of order, and allows each person, chairs included, only 1', () => {
+      expect(manager.capacityError(meetingId, { pointOfOrderBy: userKey(testUser) })).toBeNull();
+      const own = manager.raisePointOfOrder(meetingId, testUser, 'No sound')!;
+      expect(manager.capacityError(meetingId, { pointOfOrderBy: userKey(testUser) })).toBe(
+        'You already have a point of order up. Edit that one instead.',
+      );
+      expect(manager.capacityError(meetingId, { pointOfOrderBy: userKey(otherUser) })).toBeNull();
+
+      for (let i = 1; i < MAX_POINTS_OF_ORDER; i++) {
+        manager.raisePointOfOrder(meetingId, githubUser({ id: 7000 + i, login: `r${i}` }), 'No sound');
+      }
+      expect(manager.capacityError(meetingId, { pointOfOrderBy: userKey(otherUser) })).toBe(
+        `A meeting can have at most ${MAX_POINTS_OF_ORDER} points of order at a time`,
+      );
+      manager.removePointOfOrder(meetingId, own.id);
+      expect(manager.capacityError(meetingId, { pointOfOrderBy: userKey(otherUser) })).toBeNull();
     });
 
     it('counts only people new to the meeting against the users limit', () => {

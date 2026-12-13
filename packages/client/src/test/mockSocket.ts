@@ -116,6 +116,13 @@ export function createMockSocket(): MockSocketHarness {
       emitted.push({ event, args });
       return fakeSocket;
     },
+    // The time never runs out, so the ack is logged as one that, like any
+    // other, is given only the answer.
+    timeout: () => ({
+      emit(event: string, payload: unknown, ack: (error: null, answer: unknown) => void) {
+        return fakeSocket.emit(event, payload, (answer: unknown) => ack(null, answer));
+      },
+    }),
     connect() {
       connectCalls++;
       return fakeSocket;
