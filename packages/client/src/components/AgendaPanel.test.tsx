@@ -1807,7 +1807,7 @@ describe('AgendaPanel', () => {
       expect(screen.queryByText(/over/i)).not.toBeInTheDocument();
       expect(container.querySelector('[aria-label="Overflow"]')).toBeNull();
       for (const name of ['First', 'Second', 'Third']) {
-        expect(screen.getByTitle(`${name} · 10m`)).not.toHaveClass('bg-red-600');
+        expect(screen.getByTitle(`${name} · 10m`)).not.toHaveAttribute('data-fill', 'over');
       }
       const header = screen.getByText('Block').closest('li');
       expect(header).toHaveTextContent('0m remaining of 31m');
@@ -1904,11 +1904,11 @@ describe('AgendaPanel', () => {
       const second = screen.getByTitle('Second · 30m');
       expect(parseFloat(first.style.width)).toBeCloseTo((15 / 90) * 100);
       expect(parseFloat(second.style.left)).toBeCloseTo((15 / 90) * 100);
-      expect(first.className).toMatch(/opacity/);
-      expect(second.className).not.toMatch(/opacity/);
+      expect(first).toHaveAttribute('data-past');
+      expect(second).not.toHaveAttribute('data-past');
     });
 
-    it("draws the current item's piece of the capacity bar in a deeper teal than the items around it", () => {
+    it("draws the current item's piece of the capacity bar apart from the items around it", () => {
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser },
         agenda: [
@@ -1921,20 +1921,16 @@ describe('AgendaPanel', () => {
         ],
         current: { agendaItemId: 'b', topicSpeakers: [] },
       });
-      const { container } = renderAgenda(meeting);
+      renderAgenda(meeting);
 
-      const currentRow = container.querySelector<HTMLElement>('.tcq-agenda-current-item')!;
-      expect(within(currentRow).getByText('30m')).toHaveClass('bg-teal-200');
-      expect(screen.getByTitle('Second · 30m')).toHaveClass('bg-teal-800');
-      expect(screen.getByTitle('Second · 30m')).not.toHaveClass('bg-teal-600');
-      // The items around it, including the first of a session yet to come,
-      // stay teal.
+      expect(screen.getByTitle('Second · 30m')).toHaveAttribute('data-fill', 'current');
+      // The items around it, including the first of a session yet to come.
       for (const title of ['First · 15m', 'Third · 10m', 'Fourth · 20m']) {
-        expect(screen.getByTitle(title)).toHaveClass('bg-teal-600');
+        expect(screen.getByTitle(title)).toHaveAttribute('data-fill', 'other');
       }
     });
 
-    it("draws the current item's piece in its own teal up to the capacity, and in red past it", () => {
+    it("draws the current item's piece as its own up to the capacity, and as time over past it", () => {
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser },
         agenda: [
@@ -1947,10 +1943,8 @@ describe('AgendaPanel', () => {
       renderAgenda(meeting);
 
       const [within, past] = screen.getAllByTitle('Second · 20m');
-      expect(within).toHaveClass('bg-teal-800');
-      expect(within).not.toHaveClass('bg-red-600');
-      expect(past).toHaveClass('bg-red-600');
-      expect(past).not.toHaveClass('bg-teal-800');
+      expect(within).toHaveAttribute('data-fill', 'current');
+      expect(past).toHaveAttribute('data-fill', 'over');
     });
 
     it('renders a session name as markdown, with date-times in local time', () => {
@@ -1993,11 +1987,11 @@ describe('AgendaPanel', () => {
       expect(screen.getByLabelText("Estimate: 10m, past the session's capacity")).toBeInTheDocument();
       expect(screen.getAllByLabelText('Estimate: 15m')).toHaveLength(2);
       // As in the bar, where all of the third is past the capacity.
-      expect(screen.getByTitle('Second · 15m')).not.toHaveClass('bg-red-600');
-      expect(screen.getByTitle('Third · 10m')).toHaveClass('bg-red-600');
+      expect(screen.getByTitle('Second · 15m')).not.toHaveAttribute('data-fill', 'over');
+      expect(screen.getByTitle('Third · 10m')).toHaveAttribute('data-fill', 'over');
     });
 
-    it('covers the whole of an overflowing run, in striped red past a mark labelled with the capacity', () => {
+    it('covers the whole of an overflowing run, showing what is past a mark labelled with the capacity as over it', () => {
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser },
         agenda: [
@@ -2014,11 +2008,9 @@ describe('AgendaPanel', () => {
       const [second, secondPast] = screen.getAllByTitle('Second · 20m');
       const third = screen.getByTitle('Third · 15m');
       for (const piece of [screen.getByTitle('First · 15m'), second]) {
-        expect(piece).not.toHaveClass('bg-red-600');
-        expect(piece).not.toHaveClass('tcq-hatch');
+        expect(piece).not.toHaveAttribute('data-fill', 'over');
       }
-      // Striped as well as red, so it doesn't depend on telling colours apart.
-      for (const piece of [secondPast, third]) expect(piece).toHaveClass('bg-red-600', 'tcq-hatch');
+      for (const piece of [secondPast, third]) expect(piece).toHaveAttribute('data-fill', 'over');
       expect(parseFloat(secondPast.style.left)).toBeCloseTo(60);
       expect(parseFloat(secondPast.style.width)).toBeCloseTo(10);
       expect(parseFloat(third.style.width)).toBeCloseTo(30);
@@ -2201,8 +2193,8 @@ describe('AgendaPanel', () => {
         expect(header()).toHaveTextContent('1h 11m over 2h');
         const estimate = screen.getByTitle('Second · 30m');
         const overrun = screen.getByTitle('Second · 22m over');
-        expect(estimate).toHaveClass('bg-teal-800');
-        expect(overrun).toHaveClass('bg-red-600', 'tcq-hatch');
+        expect(estimate).toHaveAttribute('data-fill', 'current');
+        expect(overrun).toHaveAttribute('data-fill', 'over');
         // Along the whole run: 19 + 52 + 45 + 75 minutes.
         expect(parseFloat(estimate.style.width)).toBeCloseTo((30 / 191) * 100);
         expect(parseFloat(overrun.style.left)).toBeCloseTo((49 / 191) * 100);
@@ -2258,7 +2250,7 @@ describe('AgendaPanel', () => {
         renderAgenda(meetingAt('b'));
         // 19 + 12 + 45 + 75 minutes.
         expect(header()).toHaveTextContent('31m over 2h');
-        expect(screen.getByTitle('Second · 12m')).toHaveClass('bg-teal-800');
+        expect(screen.getByTitle('Second · 12m')).toHaveAttribute('data-fill', 'current');
       });
     });
 

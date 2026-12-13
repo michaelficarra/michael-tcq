@@ -1,5 +1,12 @@
 import { test, expect, type BrowserContext, type Page } from './fixtures.js';
-import { expectAllReadable, expectOpaque, expectReadable, expectVisible, focusFromKeyboard } from './contrast.js';
+import {
+  contrast,
+  expectAllReadable,
+  expectOpaque,
+  expectReadable,
+  expectVisible,
+  focusFromKeyboard,
+} from './contrast.js';
 import {
   activePoll,
   addAgendaItem,
@@ -361,6 +368,28 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       const copied = page.getByRole('status').filter({ hasText: 'Copied' });
       await expectReadable(copied);
       await expectOpaque(copied);
+    });
+
+    test('the pieces of a session’s capacity bar, each kind of which looks different', async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addSession(page, 'Block', 60);
+      for (const name of ['Alpha', 'Bravo', 'Charlie', 'Delta']) await addAgendaItem(page, name, undefined, 25);
+      await startMeeting(page);
+      await advanceAgenda(page);
+      await goToAgendaTab(page);
+
+      // Once Alpha's time is what it took, which is next to none, Delta is over.
+      const piece = (name: string) => page.getByTitle(new RegExp(`^${name} · `));
+      const over = piece('Delta').last();
+      const past = await contrast(piece('Alpha'), 'background');
+      const current = await contrast(piece('Bravo'), 'background');
+      const toCome = await contrast(piece('Charlie'), 'background');
+      expect(past).toBeLessThan(toCome / 1.4);
+      expect(current).toBeGreaterThan(toCome * 1.4);
+      // What is over is striped too, for those who can't tell its colour apart.
+      await expect(over).not.toHaveCSS('background-image', 'none');
+      await expect(piece('Charlie')).toHaveCSS('background-image', 'none');
     });
 
     test('the list of sessions beside the agenda', async ({ page }) => {

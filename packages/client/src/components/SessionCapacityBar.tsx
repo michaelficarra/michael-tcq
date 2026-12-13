@@ -18,14 +18,25 @@ interface SessionCapacityBarProps {
   currentEstimateMs?: number;
 }
 
-/**
- * The current item's piece: the teal that stands out most against the track
- * in each theme, darker than the other pieces in light mode and lighter in
- * dark mode. That sets it apart from the teal of the items to come as well
- * as from the past items, whose teal is faded towards the track. In the high
- * contrast themes it has no teal at all, as the rest is as strong as teal gets.
- */
-const CURRENT_ITEM_FILL = 'bg-teal-800 dark:bg-teal-300 contrast-more:bg-black contrast-more:dark:bg-white';
+/** How each piece is filled, by what it shows, which is also its `data-fill`, for tests to go by. */
+const FILLS = {
+  /**
+   * Time past the capacity or the current item's estimate: red, and striped so
+   * that it shows without telling colours apart.
+   */
+  over: 'bg-red-600 dark:bg-red-500 tcq-hatch',
+  /**
+   * The current item: the teal that stands out most against the track in each
+   * theme, darker than the other pieces in light mode and lighter in dark
+   * mode. That sets it apart from the teal of the items to come as well as
+   * from the past items, whose teal is faded towards the track. In the high
+   * contrast themes it has no teal at all, as the rest is as strong as teal
+   * gets.
+   */
+  current: 'bg-teal-800 dark:bg-teal-300 contrast-more:bg-black contrast-more:dark:bg-white',
+  /** Any other item. */
+  other: 'bg-teal-600 dark:bg-teal-500',
+};
 
 /**
  * The fade of what is past: each past item's piece, and a past session's mark.
@@ -33,14 +44,9 @@ const CURRENT_ITEM_FILL = 'bg-teal-800 dark:bg-teal-300 contrast-more:bg-black c
  */
 const PAST_FADE = 'opacity-40 contrast-more:opacity-70 contrast-more:dark:opacity-50';
 
-/**
- * The fill of a piece: red and striped past the capacity or the current
- * item's estimate, so either shows without telling colours apart, else the
- * current item's teal or the teal of the rest.
- */
-function pieceFill({ overflow, overrun }: CapacityBarPiece, current: boolean): string {
-  if (overflow || overrun) return 'bg-red-600 dark:bg-red-500 tcq-hatch';
-  return current ? CURRENT_ITEM_FILL : 'bg-teal-600 dark:bg-teal-500';
+function pieceFill({ item, overflow, overrun }: CapacityBarPiece, currentItemId?: string): keyof typeof FILLS {
+  if (overflow || overrun) return 'over';
+  return item.id === currentItemId ? 'current' : 'other';
 }
 
 /** A React key for a piece, as 1 item can take several (see `capacityBarLayout`). */
@@ -88,24 +94,28 @@ export function SessionCapacityBar({
     <div aria-hidden="true" className="pt-1.5">
       <div className="relative">
         <div className={`relative h-2 ${meterTrack}`}>
-          {pieces.map((piece) => (
-            <div
-              key={pieceKey(piece)}
-              title={`${plainDisplayText(piece.item.name)} · ${formatShortDuration(roundToMinutes(piece.durationMs))}${
-                piece.overrun ? ' over' : ''
-              }`}
-              className={`absolute inset-y-0 ${pieceFill(piece, piece.item.id === currentItemId)} ${
-                pastIds.has(piece.item.id) ? PAST_FADE : ''
-              } ${
-                // The header's background shows through as a gap between pieces,
-                // or the track's, where that has an outline.
-                piece.gapAfter
-                  ? 'border-r-2 border-stone-100 dark:border-stone-800 contrast-more:border-white contrast-more:dark:border-black'
-                  : ''
-              }`}
-              style={{ left: `${piece.startPct}%`, width: `${piece.widthPct}%` }}
-            />
-          ))}
+          {pieces.map((piece) => {
+            const fill = pieceFill(piece, currentItemId);
+            const past = pastIds.has(piece.item.id);
+            return (
+              <div
+                key={pieceKey(piece)}
+                data-fill={fill}
+                data-past={past || undefined}
+                title={`${plainDisplayText(piece.item.name)} · ${formatShortDuration(roundToMinutes(piece.durationMs))}${
+                  piece.overrun ? ' over' : ''
+                }`}
+                className={`absolute inset-y-0 ${FILLS[fill]} ${past ? PAST_FADE : ''} ${
+                  // The header's background shows through as a gap between pieces,
+                  // or the track's, where that has an outline.
+                  piece.gapAfter
+                    ? 'border-r-2 border-stone-100 dark:border-stone-800 contrast-more:border-white contrast-more:dark:border-black'
+                    : ''
+                }`}
+                style={{ left: `${piece.startPct}%`, width: `${piece.widthPct}%` }}
+              />
+            );
+          })}
         </div>
         {capacityPct !== undefined && (
           // Taller than the bar, so outside the element that clips the pieces
