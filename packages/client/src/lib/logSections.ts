@@ -24,7 +24,7 @@ import type {
   TopicSpeaker,
   UserKey,
 } from '@tcq/shared';
-import { isSession } from '@tcq/shared';
+import { QUEUE_ENTRY_DEFAULT_TOPICS, isSession } from '@tcq/shared';
 
 /** A topic group, a poll, or an undone Next Speaker, as a section lists them. */
 export type SectionEvent =
@@ -298,6 +298,14 @@ export function withCurrentItem(
     });
   }
   return [...sections.slice(0, -1), { ...last, events: sortEvents(events), live: true }];
+}
+
+/**
+ * Whether a turn's topic was never written, because its speaker was called
+ * first. It is then still the default one, which only restates the type.
+ */
+export function isUnwritten({ type, topic }: Pick<TopicSpeaker, 'type' | 'topic'>): boolean {
+  return topic === QUEUE_ENTRY_DEFAULT_TOPICS[type];
 }
 
 /** ISO timestamp when a section's stretch of the meeting started. */

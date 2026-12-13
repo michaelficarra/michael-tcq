@@ -45,8 +45,8 @@ export const QUEUE_ENTRY_PRIORITY: Record<QueueEntryType, number> = {
  * `pending` flag is true (clients render a typing-indicator instead).
  * The author's Save replaces this, and Escape/Cancel removes the entry
  * entirely. It is shown only for an entry that leaves the queue without a
- * topic: to everyone, once an author called before they saved gives up, and
- * in the log, if their turn or the agenda item ends first.
+ * topic, once its author, called before they saved, gives up. The log says
+ * instead that the topic wasn't written down.
  */
 export const QUEUE_ENTRY_DEFAULT_TOPICS: Record<QueueEntryType, string> = {
   question: 'Clarifying question',

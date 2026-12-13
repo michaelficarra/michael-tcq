@@ -922,6 +922,8 @@ Speaker changes are not logged as individual top-level events, except for one th
 
 The opening turn an item's first presenter is given when the item starts is shown as the item's **Introduction**, with no type, since its topic only restates the item's name.
 
+A speaker called before writing a topic may never write one (see **Being Called While Typing**). Their entry's default topic only restates its type, so the turn says "not written down" in its place, for example "Reply not written down".
+
 Points of order aren't logged. They are about how the meeting is run, and aren't part of the discussion record.
 
 The current (ongoing) topic group appears in the current item's section as soon as its first speaker takes the floor; its last speaker has no duration yet, and shows a live timer instead.
@@ -981,7 +983,7 @@ Each agenda item's section can be linked to, as the contents list and the Agenda
 
 ### Export
 
-The **Export** button downloads a Markdown file (named `{meeting-id}-{epoch-seconds}.md`) containing the full meeting log in chronological order (oldest events first). Agenda items are rendered as headings, speaker topics as nested lists with entry types in bold (an EOM speaker's topic ending with "(EOM)", and any +1s listed after the speaker's name), and poll results as lists. Each item's conclusion is given as it now stands, followed, if it has been changed, by who changed it last and when, and a list of its earlier versions, each with who wrote it and when. All timestamps are UTC. The file ends with a **Participants** summary table listing every user who has joined the meeting via a socket connection, sorted by total speaking time (descending); attendees who joined but never spoke are included with a duration of `0 sec`. The button is hidden when the log is empty and in presentation mode.
+The **Export** button downloads a Markdown file (named `{meeting-id}-{epoch-seconds}.md`) containing the full meeting log in chronological order (oldest events first). Agenda items are rendered as headings, speaker topics as nested lists with entry types in bold (an EOM speaker's topic ending with "(EOM)", a topic never written given as "not written down", and any +1s listed after the speaker's name), and poll results as lists. Each item's conclusion is given as it now stands, followed, if it has been changed, by who changed it last and when, and a list of its earlier versions, each with who wrote it and when. All timestamps are UTC. The file ends with a **Participants** summary table listing every user who has joined the meeting via a socket connection, sorted by total speaking time (descending); attendees who joined but never spoke are included with a duration of `0 sec`. The button is hidden when the log is empty and in presentation mode.
 
 Once the meeting has concluded, the Queue tab offers the same export (see **Meetings → Meeting Flow**). Its button is disabled until the log has loaded.
 

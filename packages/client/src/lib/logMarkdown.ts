@@ -6,7 +6,7 @@
 import type { LogEntry, MeetingState, TopicSpeaker, User, UserKey } from '@tcq/shared';
 import { QUEUE_ENTRY_LABELS, withEomMarker } from '@tcq/shared';
 import { downloadFile } from './download.js';
-import { CONCLUSION_CHANGE_LABELS, conclusionHistory, conclusionVersions } from './logSections.js';
+import { CONCLUSION_CHANGE_LABELS, conclusionHistory, conclusionVersions, isUnwritten } from './logSections.js';
 import type { ConclusionVersion } from './logSections.js';
 import { formatDuration } from './timeFormat.js';
 import { nameIn } from './userNames.js';
@@ -37,17 +37,22 @@ function supportersSuffix(speaker: TopicSpeaker, users: Record<UserKey, User>): 
   return ` (+1: ${speaker.supporters.map((key) => userName(users, key)).join(', ')})`;
 }
 
+/** What a speaker queued to say, or that they never wrote it down. */
+function topicText(speaker: TopicSpeaker): string {
+  return isUnwritten(speaker) ? '_not written down_' : withEomMarker(speaker.topic, speaker.eom);
+}
+
 function serialiseSpeakers(speakers: TopicSpeaker[], users: Record<UserKey, User>): string {
   const lines: string[] = [];
   const first = speakers[0];
   const durationStr = first.duration !== undefined ? ` (${formatDuration(first.duration, 'short')})` : ' (ongoing)';
   lines.push(
-    `- **${QUEUE_ENTRY_LABELS[first.type]}:** ${withEomMarker(first.topic, first.eom)}${durationStr} — ${userName(users, first.userId)}${supportersSuffix(first, users)}`,
+    `- **${QUEUE_ENTRY_LABELS[first.type]}:** ${topicText(first)}${durationStr} — ${userName(users, first.userId)}${supportersSuffix(first, users)}`,
   );
   for (const s of speakers.slice(1)) {
     const dur = s.duration !== undefined ? ` (${formatDuration(s.duration, 'short')})` : ' (ongoing)';
     lines.push(
-      `  - **${QUEUE_ENTRY_LABELS[s.type]}:** ${withEomMarker(s.topic, s.eom)}${dur} — ${userName(users, s.userId)}${supportersSuffix(s, users)}`,
+      `  - **${QUEUE_ENTRY_LABELS[s.type]}:** ${topicText(s)}${dur} — ${userName(users, s.userId)}${supportersSuffix(s, users)}`,
     );
   }
   return lines.join('\n');

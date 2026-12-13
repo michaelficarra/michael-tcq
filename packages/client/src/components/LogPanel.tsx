@@ -52,6 +52,7 @@ import {
   LOG_SECTION_ID_PREFIX,
   buildLogSections,
   groupSectionsBySession,
+  isUnwritten,
   logSectionIds,
   sectionStartTime,
   withCurrentItem,
@@ -224,6 +225,8 @@ function TurnRow({ speaker, users, introduction, live, composing, disconnected }
               {speaker.eom && <EomPill className="mr-1.5" />}
               {composing ? (
                 <TypingDots disconnected={disconnected} />
+              ) : isUnwritten(speaker) ? (
+                <span className={MUTED}>not written down</span>
               ) : (
                 <InlineMarkdown>{speaker.topic}</InlineMarkdown>
               )}

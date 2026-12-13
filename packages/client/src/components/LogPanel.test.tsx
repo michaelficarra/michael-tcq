@@ -859,6 +859,47 @@ describe('LogPanel EOM speakers', () => {
   });
 });
 
+describe('LogPanel topics that were never written', () => {
+  const turn = (type: TopicSpeaker['type'], topic: string): TopicSpeaker => ({
+    userId: 'github:bob',
+    type,
+    topic,
+    startTime: at(1),
+    duration: 60_000,
+  });
+  const log: LogFixture[] = [
+    started(at(0), 'One', 'item-a'),
+    discussed([turn('topic', 'New topic'), turn('reply', 'Reply'), turn('question', 'Clarifying question')]),
+    // The author's own words, though another type's default.
+    discussed([turn('topic', 'Clarifying question')]),
+  ];
+
+  it('says so, rather than repeating the type', () => {
+    renderLog(makeMeeting(), log);
+    const texts = within(itemSection(/One/))
+      .getAllByText(/^(Topic|Reply|Clarifying Question):?$/)
+      .map((label) => label.closest('p')!.textContent);
+    expect(texts).toEqual([
+      'Topic: not written down',
+      'Reply: not written down',
+      'Clarifying Question: not written down',
+      'Topic: Clarifying question',
+    ]);
+  });
+
+  it('says so in the Markdown export', () => {
+    renderLog(makeMeeting(), log);
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    const markdown = vi.mocked(downloadFile).mock.calls.at(-1)![0] as string;
+    expect(markdown.split('\n').filter((line) => line.includes('@bob') && line.includes('**'))).toEqual([
+      '- **New Topic:** _not written down_ (1 min) — @bob',
+      '  - **Reply:** _not written down_ (1 min) — @bob',
+      '  - **Clarifying Question:** _not written down_ (1 min) — @bob',
+      '- **New Topic:** Clarifying question (1 min) — @bob',
+    ]);
+  });
+});
+
 describe('LogPanel undone advancements', () => {
   const turn = (minutes: number, topic: string, durationMs?: number): TopicSpeaker => ({
     userId: 'github:bob',
