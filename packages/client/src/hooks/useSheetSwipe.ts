@@ -23,7 +23,7 @@
  * button inside the element (Hide, or Vote) would no longer click it.
  *
  * Swipes act only while {@link PHONE_MEDIA_QUERY} matches. On wider screens
- * the poll is a centred dialog with no handle to drag.
+ * the poll has no handle to drag.
  */
 
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';

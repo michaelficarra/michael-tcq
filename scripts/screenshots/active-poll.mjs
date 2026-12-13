@@ -3,9 +3,10 @@
 // default options. Several TC39 members join to react, so that the
 // counts are non-zero.
 //
-// Captures the full viewport (no clip), so the dialog appears
-// centred over the dimmed queue. Height ~700 fits the dialog's
-// single column of 7 option rows with the queue showing around it.
+// Captures the full viewport (no clip), so the poll's card appears in
+// the corner of the meeting, whose queue and controls stay in use
+// beside it. Height ~840 fits the speaker above the card, which is as
+// tall as its 7 options and the chair's buttons, and the queue beside it.
 
 import { DEFAULT_POLL_OPTIONS } from '@tcq/shared';
 import { getUrls, runScreenshot } from './lib.mjs';
@@ -18,6 +19,15 @@ const { meetingId, chair } = await populate(serverUrl, {
   chairs: ['bakkot'],
   agenda: [{ name: 'Iterator helpers for Stage 4', presenters: ['michaelficarra'], duration: 30 }],
   start: true,
+  // The first takes the floor, and the rest wait. Short, to fit beside the card.
+  queue: [
+    { as: 'ljharb', topic: 'Closing the inner iterator' },
+    { as: 'syg', topic: 'Memory overhead of wrappers' },
+    { as: 'nicolo-ribaudo', topic: 'Babel’s polyfill is ready' },
+    { as: 'ptomato', topic: 'test262 coverage' },
+    { as: 'domenic', topic: 'Web platform iterators' },
+  ],
+  advancePastSpeakers: 1,
   runPoll: {
     topic: 'Should iterator helpers advance to Stage 4?',
     multiSelect: false,
@@ -42,13 +52,13 @@ const { meetingId, chair } = await populate(serverUrl, {
 });
 
 try {
-  await runScreenshot('active-poll', { viewport: { width: 800, height: 700 } }, async ({ page, switchUser }) => {
+  await runScreenshot('active-poll', { viewport: { width: 800, height: 840 } }, async ({ page, switchUser }) => {
     await page.goto(`${clientUrl}/`);
     await switchUser('bakkot');
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#queue`);
     // Bumped from Playwright's default 30s: under spawn-mode load the
     // active-poll state can take a moment longer to land than usual.
-    await page.getByRole('dialog', { name: 'Active poll' }).waitFor({ timeout: 60_000 });
+    await page.getByRole('region', { name: 'Active poll' }).waitFor({ timeout: 60_000 });
   });
 } finally {
   chair.close();

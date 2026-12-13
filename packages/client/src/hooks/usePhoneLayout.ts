@@ -14,10 +14,10 @@
  * - **How a thing looks** on a phone uses Tailwind's `max-sm:` and `sm:`
  *   variants, which test the same condition.
  *
- * Only page-level components (MeetingPage, MeetingFooter, QueuePanel, and,
- * through `useDragHandles`, AgendaPanel) call the hook; the components they
- * render take a prop instead, which keeps those testable without a stubbed
- * `matchMedia`.
+ * Only page-level components (MeetingPage, MeetingBody, MeetingFooter,
+ * QueuePanel, and, through `useDragHandles`, AgendaPanel) call the hook; the
+ * components they render take a prop instead, which keeps those testable
+ * without a stubbed `matchMedia`.
  */
 
 import { useMediaQuery } from './useMediaQuery.js';

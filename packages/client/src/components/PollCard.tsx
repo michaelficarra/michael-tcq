@@ -1,0 +1,74 @@
+/**
+ * The running poll on wider screens: a card in the bottom-right corner, above
+ * the meeting's footer, on whichever tab is open. It holds the same contents
+ * as the poll's dialog on phones and in presentation mode (`PollReactions`),
+ * but the page around it stays in use, so that a participant can follow and
+ * join the queue, and a chair can run the meeting, with the poll in view.
+ *
+ * So it is a landmark rather than a `<dialog>`: an open dialog, modal or not,
+ * suspends the page's keyboard shortcuts (see `useKeyboardShortcuts`). Like a
+ * toast, it is announced to screen readers as it appears, and doesn't take
+ * focus.
+ *
+ * MeetingBody renders it between the tabs' scroller and the footer, where it
+ * takes up no height itself and the card rises from the footer's top edge.
+ * The card lies over the tab's content, below the nav bar. Menus, toasts, and
+ * dialogs are in the top layer, and so above it.
+ *
+ * While open, the card publishes the height it takes up, with a gap above
+ * and below it, as `--tcq-poll-card-height` (see `usePublishedHeight`). In
+ * index.css, the toasts read it to stack above the card, and the tabs to let
+ * their last rows scroll clear of it.
+ */
+
+import { useRef, type RefObject } from 'react';
+import { useMeetingState } from '../contexts/MeetingContext.js';
+import { usePublishedHeight } from '../hooks/usePublishedHeight.js';
+import { plainDisplayText } from '../lib/zonedDateTime.js';
+import { PollReactions } from './PollReactions.js';
+
+interface PollCardProps {
+  /** Show the card: whether a poll is running that this viewer hasn't hidden. */
+  open: boolean;
+  /** Hide the poll from this viewer. */
+  onHide: () => void;
+  /** Set to the card's title, for focus to go to when the viewer brings the poll back. */
+  titleRef: RefObject<HTMLHeadingElement | null>;
+}
+
+/** The card, and its announcement. Always render it, as a live region announces only what changes in it. */
+export function PollCard({ open, onHide, titleRef }: PollCardProps) {
+  const poll = useMeetingState().meeting?.poll;
+  const announcement = poll && (poll.topic ? `Poll started: ${plainDisplayText(poll.topic)}` : 'Poll started');
+
+  return (
+    <div className="relative z-20">
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
+      {open && <OpenPollCard onHide={onHide} titleRef={titleRef} />}
+    </div>
+  );
+}
+
+function OpenPollCard({ onHide, titleRef }: Omit<PollCardProps, 'open'>) {
+  const placeRef = useRef<HTMLDivElement>(null);
+  usePublishedHeight(placeRef, '--tcq-poll-card-height');
+
+  return (
+    // The card's place, whose padding is the gaps, and lets clicks through to
+    // the tab. The 6rem is for the nav bar and the gaps, in which a toast fits
+    // above the tallest card.
+    <div ref={placeRef} className="pointer-events-none absolute right-6 bottom-0 w-88 py-4">
+      <section
+        aria-label="Active poll"
+        className="pointer-events-auto flex max-h-[calc(100dvh-6rem-var(--tcq-dock-height,0px))] flex-col
+                   overflow-y-auto rounded-lg border border-stone-200 bg-white shadow-xl transition-[opacity,translate]
+                   duration-200 ease-out motion-reduce:transition-none dark:border-stone-700 dark:bg-stone-900
+                   dark:shadow-stone-950/50 starting:translate-y-2 starting:opacity-0"
+      >
+        <PollReactions compact onHide={onHide} titleRef={titleRef} />
+      </section>
+    </div>
+  );
+}

@@ -13,6 +13,7 @@
 
 import { expect, test } from './fixtures.js';
 import {
+  activePoll,
   addAgendaItem,
   addChair,
   addQueueEntry,
@@ -111,15 +112,14 @@ test.describe('broadcast convergence', () => {
     const second = await openSecondContext(browser, meetingId);
     try {
       // Both contexts are looking at the same current agenda item, so both
-      // will see the poll dialog.
+      // will see the poll.
       await goToQueueTab(second.page);
 
       await startDefaultPoll(page);
 
-      // Both contexts now see an active poll dialog. The chair sees
-      // the chair view; another chair (same identity) sees the same
-      // dialog.
-      await expect(second.page.getByRole('dialog', { name: 'Active poll' })).toBeVisible();
+      // Both contexts now see the poll. The chair sees the chair view;
+      // another chair (same identity) sees the same.
+      await expect(activePoll(second.page)).toBeVisible();
     } finally {
       await second.context.close();
     }

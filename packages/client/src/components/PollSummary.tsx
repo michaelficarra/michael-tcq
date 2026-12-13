@@ -10,17 +10,19 @@
  * poll is a sheet there. In presentation mode it is drawn at the scale of the
  * Queue tab's stage, as the poll is, so that the room can read it.
  *
- * It renders for as long as a poll runs, open or hidden. While the poll is
- * open it covers the bar, but the bar stays mounted: the open poll's dialog
- * gives focus back to the Vote that opened it as it closes, and the page
- * doesn't shift as the poll is hidden and shown. The bar can be clicked
+ * On wider screens the open poll is a card that leaves the page in view (see
+ * `PollCard`), so the footer leaves the bar out until the card is hidden,
+ * rather than show the poll twice. On phones and in presentation mode, where
+ * the open poll is a dialog that covers the bar, the bar stays mounted: the
+ * dialog gives focus back to the Vote that opened it as it closes, and the
+ * page doesn't shift as the poll is hidden and shown. The bar can be clicked
  * anywhere (see `pressAnywhere`), while assistive technology finds one button
  * named Vote, described as the poll's. The description leaves out the time and
  * the count, which change by themselves: some screen readers read a focused
  * control's description again each time it changes.
  */
 
-import { useId } from 'react';
+import { useId, type RefObject } from 'react';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
 import { countVoters } from '../lib/poll.js';
@@ -41,9 +43,11 @@ interface PollBarProps {
   onShow: () => void;
   /** Draw the bar at the scale of presentation mode's stage. */
   presenting: boolean;
+  /** Set to the Vote button, for focus to go to as the bar takes the card's place. */
+  voteRef?: RefObject<HTMLButtonElement | null>;
 }
 
-export function PollBar({ onShow, presenting }: PollBarProps) {
+export function PollBar({ onShow, presenting, voteRef }: PollBarProps) {
   const { meeting } = useMeetingState();
   const labelId = useId();
   const questionId = useId();
@@ -90,6 +94,7 @@ export function PollBar({ onShow, presenting }: PollBarProps) {
           </span>
         </p>
         <button
+          ref={voteRef}
           type="button"
           onClick={onShow}
           aria-describedby={question ? `${labelId} ${questionId}` : labelId}

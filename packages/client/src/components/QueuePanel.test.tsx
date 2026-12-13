@@ -1978,42 +1978,20 @@ describe('QueuePanel', () => {
       </TestMeetingProvider>
     );
 
-    const pollDialog = (container: HTMLElement) =>
-      container.querySelector<HTMLDialogElement>('dialog[aria-label="Active poll"]')!;
-
-    it('opens for everyone as it starts', () => {
-      const { container } = render(panel(pollStartedAt(TEST_TIME)));
-      expect(pollDialog(container).open).toBe(true);
-    });
-
-    it('opens with its title focused, rather than Hide or an option', () => {
-      const { container } = render(panel(pollStartedAt(TEST_TIME)));
-      expect(within(pollDialog(container)).getByRole('heading', { name: 'Poll' })).toHaveFocus();
-    });
-
-    it('can be hidden, and reopened from its bar', () => {
-      const { container } = render(panel(pollStartedAt(TEST_TIME)));
-      const dialog = pollDialog(container);
-
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Hide' }));
-      expect(dialog.open).toBe(false);
-
-      fireEvent.click(within(screen.getByRole('region', { name: 'Poll' })).getByRole('button', { name: 'Vote' }));
-      expect(dialog.open).toBe(true);
-    });
+    /** The open poll, which MeetingBody's tests hide and bring back. */
+    const pollCard = () => screen.queryByRole('region', { name: 'Active poll' });
 
     it('stays hidden as the poll changes, and opens again for the next poll', () => {
-      const { container, rerender } = render(panel(pollStartedAt(TEST_TIME)));
-      const dialog = pollDialog(container);
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Hide' }));
+      const { rerender } = render(panel(pollStartedAt(TEST_TIME)));
+      fireEvent.click(within(pollCard()!).getByRole('button', { name: 'Hide' }));
 
       const voted = pollStartedAt(TEST_TIME);
       voted.poll!.reactions = [{ optionId: 'yes', userId: 'github:alice' }];
       rerender(panel(voted));
-      expect(dialog.open).toBe(false);
+      expect(pollCard()).not.toBeInTheDocument();
 
       rerender(panel(pollStartedAt('2026-01-01T00:05:00.000Z')));
-      expect(dialog.open).toBe(true);
+      expect(pollCard()).toBeInTheDocument();
     });
 
     it('shows no bar while no poll runs', () => {

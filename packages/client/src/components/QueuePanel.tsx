@@ -149,7 +149,7 @@ export function QueuePanel({ pollRequestGuard, agendaBeside = null, log, present
         className={
           presenting
             ? 'relative flex-1 min-w-0 overflow-hidden'
-            : 'relative flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 space-y-6 max-sm:scroll-pt-16'
+            : 'tcq-poll-card-room relative flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 space-y-6 max-sm:scroll-pt-16'
         }
       >
         {presenting ? (

@@ -1,5 +1,6 @@
 import { test, expect, type Locator } from './fixtures.js';
 import {
+  activePoll,
   createMeeting,
   goToAgendaTab,
   goToLogTab,
@@ -167,23 +168,27 @@ test.describe('Presentation Mode', () => {
   test('draws a running poll as large as the rest of the tab', async ({ page }) => {
     await createStartedMeeting(page);
     await startDefaultPoll(page);
-    const poll = page.getByRole('dialog', { name: 'Active poll' });
-    // Layout widths, which the dialog's scaling entrance doesn't affect.
-    const width = () => poll.evaluate((dialog: HTMLElement) => dialog.offsetWidth);
-    const usualWidth = await width();
-
-    // Shortcuts wait while a dialog is open, so the poll is hidden to start
-    // presenting, then brought back from its bar, which is drawn larger too.
-    await poll.getByRole('button', { name: 'Hide' }).click();
-    await expect(poll).toBeHidden();
+    const poll = activePoll(page);
     const bar = page.getByRole('region', { name: 'Poll', exact: true });
-    const usualHeight = (await bar.boundingBox())!.height;
+    const textSize = () =>
+      poll.getByText('Strongly support').evaluate((label) => parseFloat(getComputedStyle(label).fontSize));
+    const usualTextSize = await textSize();
+    await poll.getByRole('button', { name: 'Hide' }).click();
+    const usualBarHeight = (await bar.boundingBox())!.height;
+    await bar.getByRole('button', { name: 'Vote' }).click();
+
+    // The card beside the page's content becomes a dialog over the stage.
     await page.locator('body').press('f');
     await expect(page.getByLabel('Open menu')).not.toBeVisible();
-    await expect.poll(async () => (await bar.boundingBox())!.height).toBeGreaterThan(usualHeight);
+    await expect(page.getByRole('dialog', { name: 'Active poll' })).toBeVisible();
+    expect(await textSize()).toBeGreaterThan(usualTextSize);
+
+    // Its bar is drawn larger too.
+    await poll.getByRole('button', { name: 'Hide' }).click();
+    await expect(poll).toBeHidden();
+    await expect.poll(async () => (await bar.boundingBox())!.height).toBeGreaterThan(usualBarHeight);
     await bar.getByRole('button', { name: 'Vote' }).click();
     await expect(poll).toBeVisible();
-    expect(await width()).toBeGreaterThan(usualWidth);
   });
 
   test('the connection status sits below the content rather than on it', async ({ page }) => {
