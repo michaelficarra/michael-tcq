@@ -366,9 +366,8 @@ const LogSectionView = memo(function LogSectionView({ section, id, itemNumber, u
       tabIndex={-1}
       aria-labelledby={headingId}
       // Sections stand apart by margins, with a rule midway, so that the one
-      // before is out of view once a link has scrolled to this one, and
-      // isn't marked in the contents list in its place. The first of a group
-      // leaves its session's heading in view.
+      // before is out of view once a link has scrolled to this one. The first
+      // of a group leaves its session's heading in view.
       className="scroll-mt-1 border-stone-200 outline-none not-first:mt-5 not-first:border-t not-first:pt-5
                  first:scroll-mt-14 dark:border-stone-700"
     >
@@ -622,7 +621,6 @@ function Minutes({
         ))}
 
         {meetingStarted && <MeetingStart iso={meetingStarted.timestamp} />}
-        <div data-contents-end aria-hidden="true" />
       </div>
     </div>
   );

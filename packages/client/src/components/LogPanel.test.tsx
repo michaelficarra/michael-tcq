@@ -5,7 +5,7 @@ import type { AgendaEntry, MeetingState, User, LogEntry, TopicSpeaker } from '@t
 import { CONTENTS_MEDIA_QUERY } from './ContentsList.js';
 import { LogPanel } from './LogPanel.js';
 import { formatClockTime, formatFullTimestamp, formatLocalDateTime, formatLongDate } from '../lib/timeFormat.js';
-import { fakeReading } from '../test/fakeReading.js';
+import { TabScroller, fakeReading } from '../test/fakeReading.js';
 import { matchMediaQuery } from '../test/matchMediaQuery.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
@@ -67,7 +67,7 @@ function logPanel(meeting: MeetingState, log: LogFixture[] = [], presenting = fa
 }
 
 function renderLog(meeting: MeetingState, log: LogFixture[] = [], presenting = false) {
-  return render(logPanel(meeting, log, presenting));
+  return render(logPanel(meeting, log, presenting), { wrapper: TabScroller });
 }
 
 /** An ISO timestamp `minutes` after 10:00 UTC on 1 January 2026. */
@@ -587,7 +587,7 @@ describe('LogPanel contents list', () => {
   it('marks the section being read', () => {
     const reading = fakeReading();
     renderLog(meeting, log);
-    reading.top([itemSection(/Proposal A/), true]);
+    reading.scrollTo([[itemSection(/Proposal A/), 0, 500]]);
 
     const marked = within(contents())
       .getAllByRole('link')

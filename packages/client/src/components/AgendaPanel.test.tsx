@@ -17,7 +17,7 @@ import { CONTENTS_MEDIA_QUERY } from './ContentsList.js';
 import { MeetingTab } from './MeetingTab.js';
 import { TOUCH_ONLY_MEDIA_QUERY } from '../hooks/useDragHandles.js';
 import { formatLocalDateTime } from '../lib/timeFormat.js';
-import { fakeReading } from '../test/fakeReading.js';
+import { TabScroller, fakeReading } from '../test/fakeReading.js';
 import { answeringSocket } from '../test/mockSocket.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
@@ -64,6 +64,8 @@ function renderAgenda(
         <AgendaPanel loggedItemIds={loggedItemIds} />
       </SocketContext>
     </TestMeetingProvider>,
+    // As in the page, and for any render that replaces this one too.
+    { wrapper: TabScroller },
   );
 }
 
@@ -2860,16 +2862,30 @@ describe('AgendaPanel sessions list', () => {
     expect(contents()).not.toHaveTextContent('Now');
   });
 
-  it('marks the session being read, by its header or any of its items', () => {
+  it('marks the session being read, rather than the one before, whose last items are still on the screen', () => {
     const reading = fakeReading();
     renderAgenda(meeting());
     expect(marked()).toEqual([]);
 
-    reading.top([row('Afternoon'), true]);
+    reading.scrollTo([
+      [row('Proposal B'), 0, 100],
+      [row('Afternoon'), 100, 200],
+      [row('Proposal C'), 200, 300],
+    ]);
     expect(marked()).toEqual([links()[1]]);
-    reading.top([row('Proposal B'), true]);
+
+    // The end of the first session fills the screen, its header scrolled away.
+    reading.scrollTo([
+      [row('Proposal A'), -100, 400],
+      [row('Proposal B'), 400, 900],
+    ]);
     expect(marked()).toEqual([links()[0]]);
-    reading.top([row('Welcome'), true]);
+  });
+
+  it('marks no session while the reader is above the first', () => {
+    const reading = fakeReading();
+    renderAgenda(meeting());
+    reading.scrollTo([[row('session'), 900, 1000]]);
     expect(marked()).toEqual([]);
   });
 
@@ -2880,11 +2896,11 @@ describe('AgendaPanel sessions list', () => {
         <AgendaPanel />
       </TestMeetingProvider>
     );
-    const { rerender } = render(panel(agenda));
+    const { rerender } = render(panel(agenda), { wrapper: TabScroller });
     const [welcome, am, a, b, pm, c, eve] = agenda;
     rerender(panel([welcome, am, a, pm, b, c, eve]));
     expect(links()[1]).toHaveTextContent('Items 3–4');
-    reading.top([row('Proposal B'), true]);
+    reading.scrollTo([[row('Proposal B'), 0, 1000]]);
     expect(marked()).toEqual([links()[1]]);
   });
 
@@ -2894,12 +2910,12 @@ describe('AgendaPanel sessions list', () => {
     const header = row('Afternoon');
     chooseMenuAction('Actions for session Afternoon', 'Edit');
     expect(document.getElementById('agenda/pm')).toBe(header);
-    reading.top([header, true]);
+    reading.scrollTo([[header, 0, 1000]]);
     expect(marked()).toEqual([links()[1]]);
 
     const edited = row('Proposal A');
     chooseRowAction('Proposal A', 'Edit');
-    reading.top([edited, true]);
+    reading.scrollTo([[edited, 0, 1000]]);
     expect(marked()).toEqual([links()[0]]);
   });
 

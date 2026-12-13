@@ -101,9 +101,8 @@ export const SortableSession = memo(function SortableSession({
   const sectionId = sessionSectionId(session.id);
   const sectionProps = { id: sectionId, 'data-contents-section': sectionId, tabIndex: -1 };
 
-  // A link scrolls the header to just below the top of the agenda, by less
-  // than the gap between rows, so that the session before is out of view and
-  // isn't marked in its place.
+  // A link scrolls the header to just below the top of the tab, by less than
+  // the gap between rows, so that none of the row before is left in view.
   const baseClasses = `scroll-mt-0.5 outline-none border-y border-stone-300 dark:border-stone-600 px-2 py-1.5 bg-stone-100 dark:bg-stone-800 ${slidesAside}`;
 
   if (editing) {
