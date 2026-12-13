@@ -732,6 +732,18 @@ test.describe('Admin soft-delete and restore', () => {
     }
   });
 
+  test('Join brings in someone who was told there was no meeting, once it has been restored', async ({ page }) => {
+    const id = await createMeeting(page);
+    expect((await page.request.delete(`/api/admin/meetings/${id}`)).ok()).toBe(true);
+    const missing = page.getByRole('heading', { name: `There’s no meeting called “${id}”` });
+    await expect(missing).toBeVisible();
+
+    expect((await page.request.post(`/api/admin/meetings/${id}/restore`)).ok()).toBe(true);
+    await page.getByRole('button', { name: 'Join' }).click();
+    await expect(missing).toBeHidden();
+    await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toBeVisible();
+  });
+
   test("soft-deleted meeting disappears from the home page's meeting lists", async ({ page }) => {
     // Left untitled, the meeting's link is named by its unique ID.
     const id = await createMeeting(page, { title: '' });

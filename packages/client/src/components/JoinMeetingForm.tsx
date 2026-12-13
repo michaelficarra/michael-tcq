@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { MEETING_NOT_FOUND_ERROR } from '@tcq/shared';
 import { useToast } from '../contexts/ToastContext.js';
 import { inputValidation, textField } from '../lib/inputStyles.js';
@@ -26,6 +26,7 @@ async function lookupError(res: Response | null): Promise<string> {
 /** The field and button that join the meeting named by a pasted meeting link or a typed meeting ID. */
 export function JoinMeetingForm({ initialInput = '' }: JoinMeetingFormProps) {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { showToast } = useToast();
   const [input, setInput] = useState(initialInput);
 
@@ -45,7 +46,12 @@ export function JoinMeetingForm({ initialInput = '' }: JoinMeetingFormProps) {
       return;
     }
 
-    navigate(`/meeting/${encodeURIComponent(meetingId)}`);
+    // Navigating to the address that the page is already at would do nothing.
+    // There, the meeting was missing as the page opened, and has come back, so
+    // the page has to be loaded again.
+    const address = `/meeting/${encodeURIComponent(meetingId)}`;
+    if (address === pathname) navigate(0);
+    else navigate(address);
   }
 
   // In the form's flex row, Join stretches to the field's height.
