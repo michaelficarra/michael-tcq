@@ -23,6 +23,8 @@ import { stopClock } from './mocks.js';
  */
 
 const speaking = (page: Page) => queueSection(page, 'Speaking');
+/** In place of `speaking`, for the author of an EOM entry that has been called. */
+const ownMessage = (page: Page) => queueSection(page, 'Your message');
 const entries = (page: Page) => page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
 /** The toast that follows an advance, which is a polite status, unlike a failure's alert. */
 const undoToast = (page: Page) => page.getByRole('status').filter({ hasText: /^Queue advanced to/ });
@@ -34,7 +36,7 @@ async function callNext(page: Page, topic: string) {
   // It's disabled for a moment after each use, and after others' changes.
   await expect(button).toBeEnabled({ timeout: 5_000 });
   await button.click();
-  await expect(speaking(page)).toContainText(topic);
+  await expect(speaking(page).or(ownMessage(page))).toContainText(topic);
 }
 
 /** Set up a meeting in which "Current topic" has the floor. Returns the meeting's ID. */
@@ -207,7 +209,7 @@ test.describe('Undoing Next Speaker', () => {
       await expect(supporters(entries(page))).toHaveCount(1);
 
       await callNext(page, 'Support');
-      await expect(supporters(speaking(page))).toHaveCount(1);
+      await expect(supporters(ownMessage(page))).toHaveCount(1);
       await undoToast(page).getByRole('button', { name: 'Undo' }).click();
 
       await expect(entries(page).getByText('EOM', { exact: true })).toBeVisible();

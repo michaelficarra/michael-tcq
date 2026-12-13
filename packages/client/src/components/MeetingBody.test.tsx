@@ -317,6 +317,25 @@ describe('MeetingBody speaker strip', () => {
       expect(strip()!.querySelector(OWN_TURN)).toBeNull();
     });
 
+    it('shows a called EOM entry as a message, with its label in place of a clock', () => {
+      const current = bobSpeaking();
+      const eomTurn = {
+        ...current,
+        speaker: { ...current.speaker!, eom: true },
+        topicSpeakers: current.topicSpeakers.map((turn) => ({ ...turn, eom: true })),
+      };
+      const { unmount } = render(scene(makeMeeting({ current: eomTurn }), { tab }));
+      expect(screen.getByRole('region', { name: 'Message from' })).toHaveTextContent(
+        /^Bob \(Corp\)\s*EOM\s*Bob’s point$/,
+      );
+      expect(strip()).toBeNull();
+      unmount();
+
+      render(scene(makeMeeting({ current: eomTurn }), { tab, user: otherUser }));
+      const ownStrip = screen.getByRole('region', { name: 'Your message' });
+      expect(ownStrip.querySelector(OWN_TURN)).toBeInTheDocument();
+    });
+
     it('stays between speakers, saying that nobody is', () => {
       render(scene(makeMeeting(), { tab }));
       expect(strip()).toHaveTextContent(/^Nobody speaking$/);

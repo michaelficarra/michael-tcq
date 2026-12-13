@@ -165,6 +165,24 @@ describe('Presentation mode', () => {
       expect(screen.queryByText('You’re speaking')).toBeNull();
     });
 
+    it('shows a called EOM entry as a message, even on its author’s own screen', () => {
+      const turn = {
+        type: 'topic' as const,
+        topic: 'I support this.',
+        userId: 'github:alice' as const,
+        eom: true,
+        startTime: '2026-01-01T00:00:00.000Z',
+      };
+      const meeting = makeMeeting({
+        current: { topicSpeakers: [turn], speaker: { ...turn, id: 's1', source: 'queue' } },
+      });
+      renderPresentingQueue(meeting, chairUser);
+      expect(screen.getByRole('region', { name: 'Message from' })).toHaveTextContent(
+        /^Message fromAliceEOMI support this\.$/,
+      );
+      expect(screen.queryByText('Your message')).toBeNull();
+    });
+
     it("leaves out the queue entries' drag handles and actions menus", () => {
       // Two entries, so that a chair could otherwise drag either.
       renderPresentingQueue(

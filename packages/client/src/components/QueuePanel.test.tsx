@@ -2591,7 +2591,7 @@ describe('QueuePanel EOM entries', () => {
   it('shows the EOM pill for an EOM current speaker', () => {
     renderQueue(chairMeeting([], { speaker: { ...speakerOf(eomEntry), eom: true } }), chairUser);
 
-    expect(screen.getByRole('region', { name: 'Speaking' })).toContainElement(screen.getByTitle(/end of message/i));
+    expect(screen.getByRole('region', { name: 'Message from' })).toContainElement(screen.getByTitle(/end of message/i));
   });
 
   it('shows the EOM pill for an EOM current topic while someone else is speaking', () => {
@@ -2789,9 +2789,9 @@ describe('QueuePanel +1s on EOM entries', () => {
       chairUser,
     );
 
-    const speaking = screen.getByRole('region', { name: 'Speaking' });
-    expect(stackTitles(speaking)).toEqual(['Carol (@carol · github)']);
-    expect(within(speaking).queryByRole('button', { name: /^\+1 entry/ })).toBeNull();
+    const message = screen.getByRole('region', { name: 'Message from' });
+    expect(stackTitles(message)).toEqual(['Carol (@carol · github)']);
+    expect(within(message).queryByRole('button', { name: /^\+1 entry/ })).toBeNull();
   });
 
   it("shows the current topic's +1s while someone else is speaking", () => {

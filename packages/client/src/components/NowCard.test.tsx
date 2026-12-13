@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 
-import type { CurrentSpeaker, LogEntry, MeetingState, QueueEntry, User } from '@tcq/shared';
+import type { CurrentContext, CurrentSpeaker, LogEntry, MeetingState, QueueEntry, User } from '@tcq/shared';
 import { NowCard } from './NowCard.js';
 import { NowStrip } from './NowStrip.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
@@ -188,6 +188,49 @@ describe('NowCard', () => {
     };
     renderCard(runningMeeting({ current: { ...RUNNING_CURRENT, speaker } }), alice);
     expect(within(region('You’re speaking')).getByText('Presenter')).toBeInTheDocument();
+  });
+
+  // -- A called EOM entry, whose author has asked not to speak --
+
+  describe('while an EOM entry has the floor', () => {
+    /** A meeting 95 seconds into Bob's turn, which is an EOM entry's unless `overrides` says otherwise. */
+    const bobsTurn = (overrides: Partial<CurrentSpeaker> = {}, current: Partial<CurrentContext> = {}) => {
+      const startTime = new Date(Date.now() - 95_000).toISOString();
+      const entry: QueueEntry = { id: 'e-1', type: 'topic', topic: 'I support this.', userId: 'github:bob' };
+      const speaker: CurrentSpeaker = { ...speakerOf(entry), eom: true, startTime, ...overrides };
+      const { type, topic, userId, eom } = speaker;
+      const topicSpeakers = [{ type, topic, userId, eom, startTime }];
+      return runningMeeting({ current: { ...RUNNING_CURRENT, speaker, topicSpeakers, ...current } });
+    };
+
+    it('is headed as a message from its author, with no clock', () => {
+      renderCard(bobsTurn(), carol);
+      const message = region('Message from');
+      expect(message).toHaveTextContent(/^Message fromBobEOMI support this\.$/);
+      expect(screen.queryByRole('region', { name: 'Speaking' })).toBeNull();
+    });
+
+    it('is headed as the viewer’s own message for its author', () => {
+      renderCard(bobsTurn(), bob);
+      expect(region('Your message')).toHaveTextContent(/^Your messageBobEOMI support this\.$/);
+      expect(screen.queryByText('You’re speaking')).toBeNull();
+    });
+
+    it('keeps the clock of the topic it replies to', () => {
+      const startTime = new Date(Date.now() - 200_000).toISOString();
+      const raised = { userId: 'github:carol' as const, topic: 'Memory overhead', startTime };
+      const meeting = bobsTurn({ type: 'reply' }, { topic: { speakerId: 't-1', ...raised } });
+      meeting.current.topicSpeakers.unshift({ type: 'topic', ...raised, duration: 105_000 });
+      renderCard(meeting, alice);
+      expect(region('Message from')).not.toHaveTextContent(/\d:\d\d/);
+      // The page's clock ticks once a second, so it may be a second behind.
+      expect(region('Topic')).toHaveTextContent(/3:(19|20)$/);
+    });
+
+    it('is an ordinary turn, with its clock, once the marker is edited away', () => {
+      renderCard(bobsTurn({ eom: undefined }), alice);
+      expect(region('Speaking')).toHaveTextContent(/1:3\d/);
+    });
   });
 
   // -- Topic line --
@@ -465,13 +508,27 @@ describe('NowCard', () => {
 // -- The strip that stands in for the card on a phone --
 
 describe('NowStrip', () => {
-  /** Render the strip as `viewer` sees it while Bob has the floor, for a question saved or still being written. */
-  function renderStrip(pending: boolean, viewer: User = alice) {
-    const speaker = speakerOf({ id: 'turn', type: 'question', topic: 'Clarifying question', userId: 'github:bob' });
+  /**
+   * Render the strip as `viewer` sees it while Bob has the floor, for a
+   * question saved, still being written (`pending`), or marked EOM.
+   */
+  function renderStrip(state: 'saved' | 'pending' | 'eom', viewer: User = alice) {
+    const question: QueueEntry = {
+      id: 'turn',
+      type: 'question',
+      topic: 'Clarifying question',
+      userId: 'github:bob',
+      ...(state === 'saved' ? {} : { [state]: true }),
+    };
+    const { pending, eom } = question;
     const { container } = render(
       <TestMeetingProvider
         meeting={runningMeeting({
-          current: { ...RUNNING_CURRENT, speaker: { ...speaker, ...(pending ? { pending } : {}) } },
+          current: {
+            ...RUNNING_CURRENT,
+            speaker: { ...speakerOf(question), pending, eom },
+            topicSpeakers: [{ ...question, startTime: TEST_TIME }],
+          },
         })}
         user={viewer}
       >
@@ -481,20 +538,27 @@ describe('NowStrip', () => {
     return container;
   }
 
-  it('gives the speaker’s topic', () => {
-    const strip = renderStrip(false);
-    expect(strip).toHaveTextContent('Clarifying question');
+  it('gives the speaker’s topic, and how long they have been speaking', () => {
+    const strip = renderStrip('saved');
+    expect(strip).toHaveTextContent(/Clarifying question\s*\d+:\d\d/);
+    expect(within(strip).queryByText('EOM')).toBeNull();
     expect(strip.querySelector('.tcq-typing-dots')).not.toBeInTheDocument();
   });
 
   it('has typing dots in its place until they have saved one', () => {
-    const strip = renderStrip(true);
+    const strip = renderStrip('pending');
     expect(strip).not.toHaveTextContent('Clarifying question');
     expect(strip.querySelector('.tcq-typing-dots')).toBeInTheDocument();
   });
 
   it('marks the viewer’s own turn, as the card does, and nobody else’s', () => {
-    expect(renderStrip(false, bob).querySelector('[data-own-turn]')).toBeInTheDocument();
-    expect(renderStrip(false, carol).querySelector('[data-own-turn]')).toBeNull();
+    expect(renderStrip('saved', bob).querySelector('[data-own-turn]')).toBeInTheDocument();
+    expect(renderStrip('saved', carol).querySelector('[data-own-turn]')).toBeNull();
+  });
+
+  it('labels an EOM entry, and has no clock for it', () => {
+    const strip = renderStrip('eom');
+    expect(strip).toHaveTextContent(/EOM\s*Clarifying question/);
+    expect(strip).not.toHaveTextContent(/\d:\d\d/);
   });
 });
