@@ -1,6 +1,6 @@
 import { KeyboardSensor, PointerSensor, useSensor, useSensors, type KeyboardCoordinateGetter } from '@dnd-kit/core';
-import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { useMemo } from 'react';
+import { nextPlaceCoordinates } from '../lib/keyboardPlaces.js';
 
 /**
  * The pointer must move this far before a press becomes a drag, so that one
@@ -15,9 +15,10 @@ const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
  * drops it).
  *
  * @param coordinateGetter - Where an arrow key moves the item being dragged: by
- *   default, to the place of the next item. Must be a stable reference.
+ *   default, 1 place along, for a list that uses `closestPlace`. Must be a
+ *   stable reference.
  */
-export function useDragSensors(coordinateGetter: KeyboardCoordinateGetter = sortableKeyboardCoordinates) {
+export function useDragSensors(coordinateGetter: KeyboardCoordinateGetter = nextPlaceCoordinates) {
   const keyboardOptions = useMemo(() => ({ coordinateGetter }), [coordinateGetter]);
   return useSensors(useSensor(PointerSensor, POINTER_SENSOR_OPTIONS), useSensor(KeyboardSensor, keyboardOptions));
 }

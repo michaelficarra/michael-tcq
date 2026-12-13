@@ -12,7 +12,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
-import { DndContext, closestCenter, type DragEndEvent } from '@dnd-kit/core';
+import { DndContext, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
@@ -26,6 +26,7 @@ import { useSavedTopics, type SavedTopic } from '../hooks/useSavedTopics.js';
 import { useDragSensors } from '../hooks/useDragSensors.js';
 import { listAnnouncements } from '../lib/listAnnouncements.js';
 import { prefersReducedMotion } from '../lib/reducedMotion.js';
+import { closestPlace } from '../lib/keyboardPlaces.js';
 import { restrictToList } from '../lib/restrictToList.js';
 import { slidesAside } from '../lib/rowStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
@@ -208,7 +209,7 @@ function SavedTopicsSection({ sectionRef }: SavedTopicsSectionProps) {
       </p>
       <DndContext
         sensors={sensors}
-        collisionDetection={closestCenter}
+        collisionDetection={closestPlace}
         modifiers={[restrictToVerticalAxis, restrictToList]}
         onDragEnd={handleDragEnd}
         accessibility={{ announcements }}

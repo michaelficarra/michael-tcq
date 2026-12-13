@@ -786,6 +786,33 @@ test.describe('Agenda tab', () => {
       await expect(agendaRows(page)).toContainText(['Bravo', 'Alpha', 'Charlie']);
     });
 
+    test('each arrow key moves an item 1 place, even past one much taller than it', async ({ page }) => {
+      // So narrow that the tall item's name takes several lines.
+      await page.setViewportSize({ width: 700, height: 900 });
+      await createMeeting(page);
+      for (const name of ['Alpha', 'Bravo', `Tall ${'and taller '.repeat(90)}`, 'Delta', 'Echo']) {
+        await addAgendaItem(page, name);
+      }
+      const announcement = page.locator('[id^="DndLiveRegion"]');
+      await page.getByLabel('Drag to reorder item 5', { exact: true }).focus();
+      await pickUpByKeyboard(page);
+      for (const [key, place] of [
+        ['ArrowUp', '4 of 5'],
+        ['ArrowUp', '3 of 5'],
+        ['ArrowUp', '2 of 5'],
+        ['ArrowUp', 'first'],
+        ['ArrowDown', '2 of 5'],
+        ['ArrowDown', '3 of 5'],
+        ['ArrowDown', '4 of 5'],
+        ['ArrowUp', '3 of 5'],
+      ] as const) {
+        await page.keyboard.press(key);
+        await expect(announcement).toContainText(`${place}.`);
+      }
+      await page.keyboard.press('Space');
+      await expect(agendaRows(page)).toContainText(['Alpha', 'Bravo', 'Echo', 'Tall', 'Delta']);
+    });
+
     test('chair drags a session header to a new position; contained items are recomputed', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);

@@ -26,7 +26,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { DndContext, closestCenter, type DragEndEvent } from '@dnd-kit/core';
+import { DndContext, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import type { AgendaEntry, AgendaItem } from '@tcq/shared';
@@ -57,6 +57,7 @@ import { listAnnouncements } from '../lib/listAnnouncements.js';
 import { computeContainment } from '../lib/containment.js';
 import { downloadFile } from '../lib/download.js';
 import type { GroupEnd } from '../lib/moves.js';
+import { closestPlace } from '../lib/keyboardPlaces.js';
 import { restrictToList } from '../lib/restrictToList.js';
 import { survivingPredecessor } from '../lib/survivingPredecessor.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
@@ -528,7 +529,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
           ) : (
             <DndContext
               sensors={sensors}
-              collisionDetection={closestCenter}
+              collisionDetection={closestPlace}
               // Lock the drag ghost to vertical motion and keep it at the
               // agenda list (the parent <ol>) — the list is strictly vertical
               // and chairs are the only ones who can drag (SortableContext is
