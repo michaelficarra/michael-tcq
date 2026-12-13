@@ -98,7 +98,7 @@ test.describe('Per-meeting limits', () => {
           const ack = await new Promise<{ ok: boolean; error?: string }>((resolve) =>
             socket.emit('queue:add', { type: 'topic', topic: `Topic ${i}` }, resolve),
           );
-          expect(ack).toEqual({ ok: true });
+          expect(ack).toMatchObject({ ok: true });
         }
       } finally {
         socket.disconnect();

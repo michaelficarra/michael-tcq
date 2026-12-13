@@ -1,6 +1,6 @@
 /**
  * Three bouncing dots in place of a topic that its author has yet to save (see
- * `QueueEntry.pending`), for everyone but them. They are drawn by
+ * `QueueEntry.pending`), wherever they aren't writing it. They are drawn by
  * `.tcq-typing-dots` in index.css, at a size that follows the text around
  * them, and keep still for users who prefer reduced motion.
  */

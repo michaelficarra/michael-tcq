@@ -71,10 +71,13 @@ function meetingWith(entries: QueueEntry[], called?: QueueEntry): MeetingState {
 }
 
 /** Render the meeting's tabs, and return a function that shows it another state of the meeting, or another tab. */
-function open(meeting: MeetingState, { user = alice, emit = vi.fn() } = {}) {
+function open(
+  meeting: MeetingState,
+  { user = alice, emit = vi.fn(), addedHere = undefined as readonly string[] | undefined } = {},
+) {
   const socket: TypedSocket = answeringSocket(emit);
   const tree = (shown: MeetingState, tab: Tab) => (
-    <TestMeetingProvider meeting={shown} user={user}>
+    <TestMeetingProvider meeting={shown} user={user} addedHere={addedHere}>
       <PreferencesProvider>
         <SocketContext value={socket}>
           <MeetingBody
@@ -184,6 +187,15 @@ describe('the topic sheet, on phones', () => {
     // Checked before the meeting changes again, which would hide a crash (see `TabBoundary`).
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(sheet()).toBeInTheDocument();
+  });
+
+  // The author may have the meeting open on a computer too, and be writing there.
+  it('isn’t opened for an entry that was added in another window', () => {
+    open(meetingWith([SAVED_ENTRY, NEW_ENTRY]), { addedHere: [] });
+    expect(screen.getByRole('status', { name: 'Composing topic' })).toBeInTheDocument();
+    expectClosed();
+    edit(SAVED_ENTRY.topic);
+    expect(field()).toHaveValue(SAVED_ENTRY.topic);
   });
 
   it('isn’t used on wider screens', () => {

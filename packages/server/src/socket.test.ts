@@ -407,7 +407,7 @@ describe('Socket.IO integration', () => {
       const client = makeClient({ meetingId: meeting.id });
 
       const response = await client.timeout(2000).emitWithAck('queue:add', { type: 'topic', topic: 'Sent early' });
-      expect(response).toEqual({ ok: true });
+      expect(response.ok).toBe(true);
       const { queue } = ctx.meetingManager.get(meeting.id)!;
       expect(queue.orderedIds.map((id) => queue.entries[id].topic)).toEqual(['Sent early']);
     });
@@ -1230,6 +1230,31 @@ describe('Socket.IO integration', () => {
       expect(entry.type).toBe('topic');
       expect(entry.topic).toBe('My topic');
       expect(state.users[entry.userId].handle).toBe('testuser');
+    });
+
+    // Only the window that added the entry opens an editor for it.
+    it('tells the sender which entry is theirs, before anyone hears of it', async () => {
+      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
+      const meeting = createRunningMeeting([owner]);
+      const client = await joinMeeting(meeting.id);
+
+      const heard: string[] = [];
+      const added = new Promise<void>((resolve) =>
+        client.once('queue:added', ({ entry }) => {
+          heard.push(`added ${entry.id}`);
+          resolve();
+        }),
+      );
+      const response = await new Promise<AdvanceResponse>((resolve) =>
+        client.emit('queue:add', { type: 'topic', pending: true }, (answer) => {
+          heard.push(`accepted ${answer.entryId}`);
+          resolve(answer);
+        }),
+      );
+      await added;
+      const [id] = ctx.meetingManager.get(meeting.id)!.queue.orderedIds;
+      expect(response).toEqual({ ok: true, entryId: id });
+      expect(heard).toEqual([`accepted ${id}`, `added ${id}`]);
     });
 
     it('strips an EOM marker from the topic and flags the entry', async () => {
@@ -2255,10 +2280,10 @@ describe('Socket.IO integration', () => {
      * page, so that it can tell when the author has left without writing it.
      */
     async function compose(meetingId: string, writer: TypedClientSocket, type: QueueEntryType) {
-      const before = new Set(ctx.meetingManager.get(meetingId)!.queue.orderedIds);
       const currentTopicSpeakerId = currentOf(meetingId).topic?.speakerId ?? null;
-      expect(await send(writer, 'queue:add', { type, pending: true, currentTopicSpeakerId })).toEqual({ ok: true });
-      return ctx.meetingManager.get(meetingId)!.queue.orderedIds.find((id) => !before.has(id))!;
+      const answer = await send(writer, 'queue:add', { type, pending: true, currentTopicSpeakerId });
+      expect(answer).toEqual({ ok: true, entryId: expect.any(String) });
+      return answer.entryId!;
     }
 
     /** Put a topic by the test user on the floor, for a reply to answer. */
@@ -5481,7 +5506,7 @@ describe('Socket.IO integration', () => {
       for (let i = 0; i < EVENT_LIMIT; i++) first.emit('state:resync');
       expect((await addToQueue(first, 'From the first tab')).error).toMatch(/too quickly/);
       expect((await addToQueue(second, 'From the second')).error).toMatch(/too quickly/);
-      expect(await addToQueue(other, 'From somebody else')).toEqual({ ok: true });
+      expect((await addToQueue(other, 'From somebody else')).ok).toBe(true);
     });
 
     it('refuses a topic nested too deeply, and carries on', async () => {
@@ -5502,7 +5527,7 @@ describe('Socket.IO integration', () => {
         const meeting = createRunningMeeting([TEST_USER]);
         const client = await joinMeeting(meeting.id);
         for (let i = 0; i < EVENT_LIMIT + 5; i++) client.emit('state:resync');
-        expect(await addToQueue(client, 'Still fine')).toEqual({ ok: true });
+        expect((await addToQueue(client, 'Still fine')).ok).toBe(true);
       } finally {
         vi.unstubAllEnvs();
       }
@@ -5668,7 +5693,7 @@ describe('Socket.IO integration', () => {
       }
       const client = await joinMeeting(meeting.id);
 
-      expect(await addToQueue(client, 'One more')).toEqual({ ok: true });
+      expect((await addToQueue(client, 'One more')).ok).toBe(true);
     });
 
     it('refuses any entry once the queue is full', async () => {

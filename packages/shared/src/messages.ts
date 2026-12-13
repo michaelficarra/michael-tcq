@@ -746,6 +746,12 @@ export interface AdvanceResponse {
    * was speaking or queued.
    */
   turnId?: string | null;
+  /**
+   * Sent for a `queue:add`: the id of the entry it added. So the window that
+   * added it, and no other that its author has open, can let them write its
+   * topic.
+   */
+  entryId?: string;
 }
 
 /**
@@ -1091,7 +1097,8 @@ export interface ClientToServerEvents {
    * inserted at the correct position based on type priority. Any
    * authenticated user can do this. For `type: 'reply'`, the server uses
    * `currentTopicSpeakerId` as a precondition and rejects when the topic
-   * has moved on — callers pass an ack to detect this.
+   * has moved on — callers pass an ack to detect this, and to learn the new
+   * entry's id.
    */
   'queue:add': (payload: QueueAddPayload, ack?: Ack) => void;
 

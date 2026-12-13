@@ -244,6 +244,48 @@ test.describe('Entering the Queue', () => {
     }
   });
 
+  // As with the meeting open on a computer and a phone, where the editor is in
+  // a sheet that any tap outside would cancel.
+  test('a new entry is written only in the window that added it, whatever others its author has open', async ({
+    page,
+    browser,
+  }) => {
+    const meetingId = meetingIdOf(page);
+    const author = await openSecondContext(browser, meetingId, { asUser: 'alice' });
+    const phone = await openSecondContext(browser, meetingId, { asUser: 'alice' });
+    try {
+      await phone.page.setViewportSize({ width: 390, height: 844 });
+      for (const window of [author.page, phone.page]) await goToQueueTab(window);
+      await author.page.getByRole('button', { name: 'Clarifying Question' }).click();
+      const field = author.page.getByLabel('Topic description');
+      await expect(field).toBeFocused();
+      await author.page.keyboard.type('Could we settle that first');
+
+      const composing = (window: Page) => window.getByRole('status', { name: 'Composing topic' });
+      const expectOnlyComposing = async () => {
+        await expect(composing(phone.page)).toBeVisible();
+        await expect(phone.page.getByRole('dialog')).toHaveCount(0);
+        await expect(phone.page.getByLabel('Topic description')).toHaveCount(0);
+      };
+      await expectOnlyComposing();
+
+      // Nor does the editor open there once the entry is called.
+      await page.getByRole('button', { name: 'Next Speaker' }).click();
+      await expect(queueSection(phone.page, 'You’re speaking')).toBeVisible();
+      await expectOnlyComposing();
+      await expect(field).toHaveValue('Could we settle that first');
+
+      await field.press('Enter');
+      for (const window of [author.page, phone.page]) {
+        await expect(queueSection(window, 'You’re speaking')).toContainText('Could we settle that first');
+        await expect(composing(window)).toHaveCount(0);
+      }
+    } finally {
+      await author.context.close();
+      await phone.context.close();
+    }
+  });
+
   test('an author called while editing a saved entry finishes in the now card, and others see it as it was saved', async ({
     page,
     browser,

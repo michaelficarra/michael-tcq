@@ -113,9 +113,14 @@ function QueueTab({
 }
 
 /** The Queue tab with meeting context and optional socket, for `render` or `rerender`. */
-function queueTree(meeting: MeetingState, user: User | null = null, socket: TypedSocket | null = null) {
+function queueTree(
+  meeting: MeetingState,
+  user: User | null = null,
+  socket: TypedSocket | null = null,
+  addedHere?: readonly string[],
+) {
   return (
-    <TestMeetingProvider meeting={meeting} user={user}>
+    <TestMeetingProvider meeting={meeting} user={user} addedHere={addedHere}>
       <PreferencesProvider>
         <SocketContext value={socket}>
           <QueueTab />
@@ -1507,41 +1512,42 @@ describe('QueuePanel', () => {
       expect(field()).toHaveValue('Could we settle');
     });
 
-    // Each of the author's windows opens an editor, though they type in only 1.
-    describe('in another of the author’s windows', () => {
-      const SAVED_ELSEWHERE: QueueEntry = { ...SAVED_ENTRY, type: NEW_ENTRY.type, topic: 'Saved elsewhere' };
+    it('closes, for good, when the server stops waiting for it, if nothing has been typed', () => {
+      const show = open(meetingWith(NEW_ENTRY));
+      show(meetingWith(NEW_ENTRY, { called: true }));
+      expect(field()).toBeInTheDocument();
+      const { pending: _pending, ...finished } = NEW_ENTRY;
+      show(meetingWith(finished, { called: true }));
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      expect(speaking().getByText(NEW_ENTRY.topic)).toBeInTheDocument();
 
-      it.each([
-        ['in the queue', { called: false }],
-        ['in the now card', { called: true }],
-      ])('closes once the topic is saved, %s', (_where, place) => {
-        const show = open(meetingWith(NEW_ENTRY, place));
-        expect(field()).toBeInTheDocument();
-        show(meetingWith(SAVED_ELSEWHERE, place));
-        expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-        expect(screen.getByText('Saved elsewhere')).toBeInTheDocument();
+      // As when the call is undone.
+      show(meetingWith(finished));
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    });
 
-        // Closed for good, rather than until the entry next moves.
-        show(meetingWith(SAVED_ELSEWHERE, { called: !place.called }));
-        expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-      });
+    // As when the window was disconnected for both.
+    it('doesn’t move to the now card if the server had stopped waiting for it by then', () => {
+      const show = open(meetingWith(NEW_ENTRY));
+      const { pending: _pending, ...finished } = NEW_ENTRY;
+      show(meetingWith(finished, { called: true }));
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    });
 
-      // As when the window was disconnected for both.
-      it('doesn’t move to the now card if the topic was saved by the time the entry is called', () => {
-        const show = open(meetingWith(NEW_ENTRY));
-        show(meetingWith(SAVED_ELSEWHERE, { called: true }));
-        expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-        expect(speaking().getByText('Saved elsewhere')).toBeInTheDocument();
-      });
+    // The author's other windows see what everyone else does.
+    it.each([
+      ['in the queue', { called: false }],
+      ['in the now card', { called: true }],
+    ])('is only in the window that the entry was added in, %s', (_where, place) => {
+      const tree = (entry: QueueEntry) => queueTree(meetingWith(entry, place), chairUser, null, ['another']);
+      const { rerender } = render(tree(NEW_ENTRY));
+      expect(screen.getByRole('status', { name: 'Composing topic' })).toBeInTheDocument();
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      expect(screen.queryByText(HINT)).not.toBeInTheDocument();
 
-      it('keeps anything that was typed in it', () => {
-        const show = open(meetingWith(NEW_ENTRY));
-        typeInto(NEW_ENTRY, 'Typed here');
-        show(meetingWith(SAVED_ELSEWHERE));
-        expect(field()).toHaveValue('Typed here');
-        show(meetingWith(SAVED_ELSEWHERE, { called: true }));
-        expect(field()).toHaveValue('Typed here');
-      });
+      rerender(tree({ ...NEW_ENTRY, topic: 'Saved elsewhere', pending: undefined }));
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      expect(screen.getByText('Saved elsewhere')).toBeInTheDocument();
     });
 
     it('moves for an edit to a saved entry even before anything is typed', () => {
@@ -3604,9 +3610,14 @@ describe('QueuePanel deleting entries', () => {
       { ...THEIRS, pending: true },
       'Delete the entry that Bob is still writing?',
     ],
+    [
+      'an entry that the viewer is still composing in another window',
+      { ...OWN, pending: true },
+      'Delete the entry that you’re still writing?',
+    ],
     ['a topic without its markdown', { ...THEIRS, topic: 'See [`flat`](https://example.com)' }, 'entry, “See flat”?'],
   ])('names %s', (_what, entry, question) => {
-    renderQueue(meetingOf([entry]), chairUser);
+    render(queueTree(meetingOf([entry]), chairUser, null, []));
     fireEvent.click(screen.getByRole('button', { name: /^Actions for: / }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Delete…' }));
     const dialog = screen.getByRole('dialog', { name: 'Delete Queue Entry' });
