@@ -255,7 +255,7 @@ describe('LogPanel', () => {
     expect(screen.queryByText('Remaining queue')).toBeNull();
   });
 
-  it('labels each turn with its type, speaker, and own duration, nesting responses under their topic', () => {
+  it('gives each turn its type, topic, speaker, and own duration, nesting responses under their topic', () => {
     renderLog(makeMeeting(), [
       started(at(0), 'Proposal A'),
       discussed([
@@ -268,18 +268,14 @@ describe('LogPanel', () => {
     // The topic is named once, on its own turn.
     expect(screen.getAllByText('Main point')).toHaveLength(1);
     const topicTurn = screen.getByText('Main point').closest('li')!;
-    expect(within(topicTurn).getByText('Topic:')).toBeTruthy();
-    expect(within(topicTurn).getByText('Bob')).toBeTruthy();
+    expect(topicTurn.textContent).toMatch(/^Topic: Main point\s*Bob \(ACME\)/);
     expect(within(topicTurn).getByText('2m')).toBeTruthy();
 
     const responses = within(topicTurn).getByRole('list');
     const [reply, question] = within(responses).getAllByRole('listitem');
-    expect(within(reply).getByText('Reply:')).toBeTruthy();
-    expect(within(reply).getByText('I agree')).toBeTruthy();
-    expect(within(reply).getByText('Carol')).toBeTruthy();
+    expect(reply.textContent).toMatch(/Reply: I agree\s*Carol \(ACME\)/);
     expect(within(reply).getByText('45s')).toBeTruthy();
-    expect(within(question).getByText('Clarifying Question:')).toBeTruthy();
-    expect(within(question).getByText('What about B?')).toBeTruthy();
+    expect(question.textContent).toMatch(/Clarifying Question: What about B\?\s*Alice \(ACME\)/);
   });
 
   it("shows the presenter's opening turn as the item's introduction", () => {
@@ -291,8 +287,7 @@ describe('LogPanel', () => {
     ]);
 
     const turn = screen.getByText('Introduction').closest('li')!;
-    expect(within(turn).getByText('Bob')).toBeTruthy();
-    expect(within(turn).queryByText('Topic:')).toBeNull();
+    expect(turn.textContent).toMatch(/^Introduction\s*Bob \(ACME\)/);
     expect(screen.queryByText(/Introducing:/)).toBeNull();
   });
 
@@ -342,7 +337,7 @@ describe('LogPanel', () => {
 
     it('shows that they are writing it, rather than its stand-in', () => {
       renderUnwritten('question');
-      const turn = screen.getByText('Clarifying Question:').closest('li')!;
+      const turn = screen.getByText('Clarifying Question').closest('li')!;
       expect(within(turn).getByRole('status', { name: 'Composing topic' })).toBeTruthy();
       expect(within(turn).queryByText('Clarifying question')).toBeNull();
       expect(screen.getByText('Raised by Alice')).toBeTruthy();
@@ -726,7 +721,7 @@ describe('LogPanel EOM speakers', () => {
     expect(markdown).toMatch(/^ {2}- \*\*Reply:\*\* Agreed \(EOM\) \(1 sec\) — @carol$/m);
   });
 
-  it("shows an EOM speaker's +1s on a single-speaker entry", () => {
+  it("shows an EOM speaker's +1s after their name on a single-speaker entry", () => {
     renderLog(makeMeeting(), topicDiscussed([{ ...eomSpeaker, supporters: ['github:alice', 'github:carol'] }]));
 
     const stack = screen.getByRole('group', { name: '+1s' });
@@ -735,6 +730,7 @@ describe('LogPanel EOM speakers', () => {
         .getAllByRole('img')
         .map((img) => img.getAttribute('title')),
     ).toEqual(['Alice (@alice · github)', 'Carol (@carol · github)']);
+    expect(precedes(screen.getByText('Bob'), stack)).toBe(true);
     expect(screen.queryByRole('button', { name: /^\+1 entry/ })).toBeNull();
   });
 
@@ -743,7 +739,7 @@ describe('LogPanel EOM speakers', () => {
 
     const stack = screen.getByRole('group', { name: '+1s' });
     expect(within(stack).getByRole('img').getAttribute('title')).toBe('Bob (@bob · github)');
-    expect(precedes(screen.getByText('Agreed'), stack)).toBe(true);
+    expect(precedes(screen.getByText('Carol'), stack)).toBe(true);
   });
 
   it("lists an EOM speaker's +1s in the Markdown export", () => {

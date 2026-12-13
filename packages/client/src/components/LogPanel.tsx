@@ -159,12 +159,12 @@ function LiveSectionTimes({ start }: { start: string }) {
 
 /**
  * The +1s an EOM speaker's entry had when it was advanced, after their
- * topic. Read-only, and in the order they were given: the log is a record,
+ * name. Read-only, and in the order they were given: the log is a record,
  * so it doesn't single out the viewer.
  */
 function LoggedSupport({ speaker, users }: { speaker: TopicSpeaker; users: Record<string, User> }) {
   if (!speaker.eom) return null;
-  return <EomSupport supporters={speaker.supporters} users={users} viewerKey={null} className="ml-2" />;
+  return <EomSupport supporters={speaker.supporters} users={users} viewerKey={null} />;
 }
 
 // -- Topic groups --
@@ -184,28 +184,35 @@ interface TurnRowProps {
   composing: boolean;
 }
 
-/** One turn on the floor: who spoke, in what role, about what, and for how long. */
+/**
+ * One turn on the floor. As in the queue, what it was about comes first, and
+ * who spoke goes beneath, so that the topics start in line however long the
+ * names are. The turn's type leads its topic, as no heading groups the turns
+ * by type here, and how long it lasted is at the end of the first line.
+ */
 function TurnRow({ speaker, users, introduction, live, composing }: TurnRowProps) {
   return (
-    <div className="flex min-w-0 flex-1 items-start gap-3">
-      <div className="min-w-0 flex-1 text-sm text-stone-700 dark:text-stone-200">
-        <UserBadge
-          user={users[speaker.userId]}
-          size={20}
-          className="mr-2 font-medium text-stone-800 dark:text-stone-100"
-        />
-        {introduction ? (
-          <span>Introduction</span>
-        ) : (
-          <>
-            <span className={`mr-1 font-semibold ${ENTRY_TYPE_STYLES[speaker.type].text}`}>
-              {TURN_LABELS[speaker.type]}:
-            </span>
-            {speaker.eom && <EomPill className="mr-1.5" />}
-            {composing ? <TypingDots /> : <InlineMarkdown>{speaker.topic}</InlineMarkdown>}
-          </>
-        )}
-        <LoggedSupport speaker={speaker} users={users} />
+    <div className="flex min-w-0 flex-1 items-baseline gap-3">
+      <div className="min-w-0 flex-1">
+        <p className="text-sm text-stone-800 dark:text-stone-200">
+          {introduction ? (
+            'Introduction'
+          ) : (
+            <>
+              <span className={`font-semibold ${ENTRY_TYPE_STYLES[speaker.type].text}`}>
+                {TURN_LABELS[speaker.type]}
+                {/* For screen readers: on screen, weight and colour set the type apart. */}
+                <span className="sr-only">:</span>
+              </span>{' '}
+              {speaker.eom && <EomPill className="mr-1.5" />}
+              {composing ? <TypingDots /> : <InlineMarkdown>{speaker.topic}</InlineMarkdown>}
+            </>
+          )}
+        </p>
+        <div className={`mt-0.5 flex flex-wrap items-center gap-x-2 text-[0.8125rem]/5 ${MUTED}`}>
+          <UserBadge user={users[speaker.userId]} size={20} />
+          <LoggedSupport speaker={speaker} users={users} />
+        </div>
       </div>
       {live ? (
         <CountUpTimer since={speaker.startTime} className={`shrink-0 text-xs ${LIVE}`} />
@@ -248,7 +255,7 @@ function TopicGroup({
         {...floorOf(first)}
       />
       {responses.length > 0 && (
-        <ol className="mt-1 space-y-1">
+        <ol className="mt-2 space-y-2">
           {responses.map((speaker, i) => (
             <li key={i} className="flex gap-2 pl-1">
               <span aria-hidden="true" className="text-sm text-stone-400 dark:text-stone-500">
@@ -409,7 +416,7 @@ const LogSectionView = memo(function LogSectionView({ section, id, itemNumber, u
       )}
 
       {section.events.length > 0 && (
-        <ol className="mt-3 space-y-2">
+        <ol className="mt-3 space-y-3">
           {section.events.map((event) => {
             switch (event.kind) {
               case 'topic':
