@@ -56,6 +56,6 @@ export function DeleteQueueEntryDialog({ entry, viewerKey, users, onConfirm, onC
  * queue doesn't show either.
  */
 function question(entry: QueueEntry, isOwn: boolean, author: string): string {
-  if (entry.pending && !isOwn) return `Delete the entry that ${author} is still writing?`;
+  if (entry.pending) return `Delete the entry that ${isOwn ? 'you’re' : `${author} is`} still writing?`;
   return `Delete ${isOwn ? 'your' : `${author}’s`} entry, “${plainDisplayText(entry.topic)}”?`;
 }

@@ -44,6 +44,14 @@ export interface MeetingContextState {
    * `lib/serverRevision`), so the page should be reloaded.
    */
   outdated: boolean;
+
+  /**
+   * The ids of the queue entries added in this window, whose topics are
+   * written here, and not in any other window that the user has open. Those
+   * of entries that have gone are kept, as undoing Next Speaker can bring one
+   * back.
+   */
+  addedHere: ReadonlySet<string>;
 }
 
 /** What `meetingReducer` keeps: everything but the user, which `AuthContext` keeps. */
@@ -55,6 +63,7 @@ const initialState: MeetingReducerState = {
   activeConnections: 0,
   error: null,
   outdated: false,
+  addedHere: new Set(),
 };
 
 // -- Actions --
@@ -65,6 +74,8 @@ export type MeetingAction =
   | { type: 'setActiveConnections'; count: number }
   | { type: 'setError'; error: string }
   | { type: 'setOutdated' }
+  /** The server has accepted a queue entry added in this window. Dispatched before the entry arrives. */
+  | { type: 'entryAddedHere'; id: string }
   | { type: 'optimisticAgendaReorder'; oldIndex: number; newIndex: number }
   /**
    * A queue entry dropped at `newIndex` as an `entryType`, the type of the
@@ -93,6 +104,8 @@ export function meetingReducer(state: MeetingReducerState, action: MeetingAction
       return { ...state, error: action.error };
     case 'setOutdated':
       return { ...state, outdated: true };
+    case 'entryAddedHere':
+      return { ...state, addedHere: new Set(state.addedHere).add(action.id) };
     case 'optimisticAgendaReorder': {
       if (!state.meeting) return state;
       const agenda = [...state.meeting.agenda];

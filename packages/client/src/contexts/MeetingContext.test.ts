@@ -10,7 +10,14 @@ import {
   type UserKey,
   type PollRequest,
 } from '@tcq/shared';
-import { MeetingProvider, meetingReducer, useMeetingState, type MeetingContextState } from './MeetingContext.js';
+import {
+  MeetingProvider,
+  meetingReducer,
+  useMeetingState,
+  type MeetingAction,
+  type MeetingContextState,
+  type MeetingReducerState,
+} from './MeetingContext.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
 
 const auth = vi.hoisted(() => ({ user: null as unknown }));
@@ -29,6 +36,7 @@ function makeState(overrides?: Partial<MeetingContextState>): MeetingContextStat
     activeConnections: 0,
     error: null,
     outdated: false,
+    addedHere: new Set(),
     ...overrides,
   };
 }
@@ -57,6 +65,20 @@ describe('meetingReducer', () => {
       const meeting = makeMeeting();
       const result = meetingReducer(state, { type: 'state', meeting });
       expect(result.error).toBeNull();
+    });
+  });
+
+  // -- entryAddedHere --
+
+  describe('entryAddedHere action', () => {
+    it('keeps the ids of every entry added in this window, through new states of the meeting', () => {
+      const actions: MeetingAction[] = [
+        { type: 'entryAddedHere', id: 'q1' },
+        { type: 'entryAddedHere', id: 'q2' },
+        { type: 'state', meeting: makeMeeting() },
+      ];
+      const { addedHere } = actions.reduce<MeetingReducerState>(meetingReducer, makeState({ meeting: makeMeeting() }));
+      expect(addedHere).toEqual(new Set(['q1', 'q2']));
     });
   });
 

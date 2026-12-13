@@ -73,7 +73,7 @@ describe('stopping the server', () => {
             (client.emit as (...args: unknown[]) => void)(event, payload, resolve),
           );
         expect(await send('meeting:nextAgendaItem', { currentAgendaItemId: null })).toEqual({ ok: true });
-        expect(await send('queue:add', { type: 'topic', topic: 'Raised before the restart' })).toEqual({ ok: true });
+        expect((await send('queue:add', { type: 'topic', topic: 'Raised before the restart' })).ok).toBe(true);
       } finally {
         client.disconnect();
       }

@@ -12,7 +12,7 @@
 import { useState, useMemo, useCallback, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import { canonicalMeetingId, userKey, MEETING_NOT_FOUND_ERROR, QUEUE_ENTRY_LABELS } from '@tcq/shared';
-import { MeetingProvider, useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
+import { MeetingProvider, useIsChair, useMeetingDispatch, useMeetingState } from '../contexts/MeetingContext.js';
 import { SocketContext, useSocket } from '../contexts/SocketContext.js';
 import { useAuth } from '../contexts/AuthContext.js';
 import { useToast } from '../contexts/ToastContext.js';
@@ -70,6 +70,7 @@ function MeetingPageInner() {
   });
 
   const { meeting, connected, activeConnections, error, outdated } = useMeetingState();
+  const dispatch = useMeetingDispatch();
   const { showToast } = useToast();
   const { user } = useAuth();
   const socket = useSocket();
@@ -103,10 +104,15 @@ function MeetingPageInner() {
 
       const currentTopicSpeakerId = type === 'reply' ? (meeting.current.topic?.speakerId ?? null) : undefined;
 
-      // No topic is sent — the server fills in the default-for-type.
-      socket.emit('queue:add', { type, pending: true, currentTopicSpeakerId });
+      // No topic is sent — the server fills in the default-for-type. It
+      // answers before it sends the entry to everyone, so this window knows
+      // to open the editor as the entry arrives.
+      socket.emit('queue:add', { type, pending: true, currentTopicSpeakerId }, ({ entryId, error }) => {
+        if (entryId !== undefined) dispatch({ type: 'entryAddedHere', id: entryId });
+        if (error) showToast({ message: error });
+      });
     },
-    [socket, meeting, user, isChair, setActiveTab],
+    [socket, meeting, user, isChair, setActiveTab, dispatch, showToast],
   );
 
   /**

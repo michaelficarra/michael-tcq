@@ -136,7 +136,7 @@ interface SpeakerQueueListProps {
 
 /** The queue's entries as a sortable list, in the Queue tab's Speaker Queue section. */
 export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: SpeakerQueueListProps) {
-  const { meeting, user } = useMeetingState();
+  const { meeting, user, addedHere } = useMeetingState();
   const dispatch = useMeetingDispatch();
   const isChair = useIsChair();
   const socket = useSocket();
@@ -435,6 +435,7 @@ export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: Speak
                       index={index}
                       isChair={isChair}
                       isOwnEntry={d.isOwnEntry}
+                      addedHere={addedHere.has(entry.id)}
                       canMoveUp={d.canMoveUp}
                       canMoveDown={d.canMoveDown}
                       canMove={d.canMove}
@@ -494,6 +495,8 @@ interface SortableQueueEntryProps extends QueueEntryDerivations {
   entry: QueueEntry;
   index: number;
   isChair: boolean;
+  /** Whether the viewer added the entry in this window, where they then write its topic. */
+  addedHere: boolean;
   /** Whether the row has a handle to drag it by, if it can move (see `useDragHandles`). */
   reorderable: boolean;
   /** The types a chair may give the entry from its menu (see `retypeTypes` in SpeakerQueueList). */
@@ -529,6 +532,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   index,
   isChair,
   isOwnEntry,
+  addedHere,
   canMoveUp,
   canMoveDown,
   canMove,
@@ -548,17 +552,17 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
 
   // The entry is "pending" when the server has it in the initial-editing
   // state — the author just added it and hasn't finalised. All viewers see
-  // a typing-indicator (bouncing dots) instead of the topic; the owner
-  // additionally sees the inline editor, or, on a phone, has it in a sheet
-  // over a row like everyone else's. Save finalises the entry with a
-  // `queue:edit`; Cancel and Escape remove it, as does the author's
-  // disconnect. If the entry is called first, all of this carries on in the
-  // now card.
+  // a typing-indicator (bouncing dots) instead of the topic; in the window
+  // that it was added in, the author sees the inline editor, or, on a phone,
+  // has it in a sheet over a row like everyone else's. Save finalises the
+  // entry with a `queue:edit`; Cancel and Escape remove it, as does the
+  // author's disconnect. If the entry is called first, all of this carries on
+  // in the now card.
   const isPending = entry.pending === true;
 
   // Once closed (Save/Cancel), the editor doesn't open by itself again, as
   // the pending flag also clears via the server delta.
-  const [editing, setEditing] = useTopicEditing(entry.id, isPending && isOwnEntry);
+  const [editing, setEditing] = useTopicEditing(entry.id, isPending && addedHere);
   const editsInSheet = useTopicSheet() !== null;
 
   // `canMoveUp`, `canMoveDown`, and `canMove` are computed once for the list

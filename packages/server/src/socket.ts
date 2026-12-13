@@ -1195,8 +1195,8 @@ export function registerSocketHandlers(
       }
 
       // Track for disconnect-finalise. Only the socket that created the
-      // pending entry tracks it; if the user has another tab open with the
-      // editor, that other tab is unaffected by this socket's disconnect.
+      // pending entry tracks it, as the topic is being written in its window
+      // alone: losing any other that the user has open changes nothing.
       // Entries that have since been finished or have gone some other way
       // (removed, cleared by an agenda advance, or called for a turn that is
       // now over) are forgotten first, so the set only ever holds live
@@ -1211,7 +1211,7 @@ export function registerSocketHandlers(
       const meeting = meetingManager.get(joinedMeetingId);
       if (!meeting) return;
       const position = meeting.queue.orderedIds.indexOf(entry.id);
-      accept();
+      accept({ entryId: entry.id });
       emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'queue:added', {
         entry,
         position,
@@ -1839,8 +1839,7 @@ export function registerSocketHandlers(
       // would strand a typing-indicator on every participant's screen
       // forever. This mirrors the Escape/Cancel path: the entry is deleted
       // or, once called, settles for the default topic. Entries that are
-      // gone or finished (e.g. by a queue:edit from another tab) are left
-      // alone.
+      // gone or finished are left alone.
       const meeting = joinedMeetingId && meetingManager.get(joinedMeetingId);
       if (meeting) {
         for (const id of pendingEntryIds) {

@@ -4,7 +4,7 @@
  */
 
 import type { ReactNode } from 'react';
-import type { MeetingState, User } from '@tcq/shared';
+import { userKey, type MeetingState, type User } from '@tcq/shared';
 import { MeetingStateContext, MeetingDispatchContext, type MeetingContextState } from '../contexts/MeetingContext.js';
 import { ToastProvider } from '../contexts/ToastContext.js';
 
@@ -13,7 +13,21 @@ interface TestMeetingProviderProps {
   user?: User | null;
   connected?: boolean;
   activeConnections?: number;
+  /**
+   * The ids of the entries added in this window (see `MeetingContextState`).
+   * All of the viewer's unless given, as if they have no other window.
+   */
+  addedHere?: readonly string[];
   children: ReactNode;
+}
+
+/** The ids of `user`'s entries in the queue, and of their turn, if they have been called. */
+function entriesOf(user: User | null, meeting: MeetingState | null): string[] {
+  if (!user || !meeting) return [];
+  const { queue, current } = meeting;
+  return [...Object.values(queue.entries), ...(current.speaker ? [current.speaker] : [])]
+    .filter((entry) => entry.userId === userKey(user))
+    .map((entry) => entry.id);
 }
 
 /**
@@ -25,6 +39,7 @@ export function TestMeetingProvider({
   user = null,
   connected = true,
   activeConnections = 1,
+  addedHere = entriesOf(user, meeting),
   children,
 }: TestMeetingProviderProps) {
   const state: MeetingContextState = {
@@ -34,6 +49,7 @@ export function TestMeetingProvider({
     activeConnections,
     error: null,
     outdated: false,
+    addedHere: new Set(addedHere),
   };
 
   // ToastProvider is included so components that raise toasts (e.g. AgendaPanel's

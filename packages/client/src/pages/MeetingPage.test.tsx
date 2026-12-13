@@ -4,6 +4,8 @@ import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'rea
 import {
   asUserKey,
   MEETING_NOT_FOUND_ERROR,
+  type Ack,
+  type AdvanceResponse,
   type MeetingState,
   type QueueEntry,
   type QueueEntryType,
@@ -11,6 +13,7 @@ import {
 } from '@tcq/shared';
 import { MeetingPage } from './MeetingPage.js';
 import { QUEUE_ENTRY_SHORTCUT_KEYS } from '../lib/shortcutKeys.js';
+import type { MeetingAction } from '../contexts/MeetingContext.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import type { TypedSocket } from '../contexts/SocketContext.js';
 import { ToastProvider } from '../contexts/ToastContext.js';
@@ -68,13 +71,18 @@ const mockMeetingState = {
   connected: true,
   activeConnections: 1,
   error: null as string | null,
+  addedHere: new Set<string>(),
+};
+/** Takes note of the entries added in this window, as the real one does, and of nothing else. */
+const mockDispatch = (action: MeetingAction) => {
+  if (action.type === 'entryAddedHere') mockMeetingState.addedHere.add(action.id);
 };
 vi.mock('../contexts/MeetingContext.js', async () => {
   const actual = await vi.importActual('../contexts/MeetingContext.js');
   return {
     ...actual,
     useMeetingState: () => mockMeetingState,
-    useMeetingDispatch: () => () => {},
+    useMeetingDispatch: () => mockDispatch,
     useIsChair: () => true,
   };
 });
@@ -114,6 +122,7 @@ let savedHash: string;
 beforeEach(() => {
   savedHash = window.location.hash;
   mockMeetingState.meeting = makeMeeting();
+  mockMeetingState.addedHere = new Set();
 });
 
 afterEach(() => {
@@ -520,6 +529,11 @@ describe('MeetingPage queue actions on another tab', () => {
   });
 
   const emittedEvents = (harness: MockSocketHarness) => harness.emitted.map((e) => e.event);
+  /** Answer the last `event` that the page sent, as the server would. */
+  const answer = (harness: MockSocketHarness, event: string, response: AdvanceResponse) => {
+    const ack = harness.emitted.findLast((e) => e.event === event)?.args.at(-1);
+    act(() => (ack as Ack)(response));
+  };
 
   it('pressing "s" on the Agenda tab advances without leaving the tab', () => {
     const harness = createMockSocket();
@@ -565,8 +579,35 @@ describe('MeetingPage queue actions on another tab', () => {
     expect(screen.getByText('Their point')).toBeVisible();
     expect(screen.queryByLabelText('Topic description')).not.toBeInTheDocument();
 
-    arrive(theirs, { id: 'q2', type: 'topic', topic: 'New topic', userId: 'github:alice', pending: true });
+    // As does one that the user is writing in another of their windows.
+    const elsewhere: QueueEntry = {
+      id: 'q2',
+      type: 'topic',
+      topic: 'New topic',
+      userId: 'github:alice',
+      pending: true,
+    };
+    arrive(theirs, elsewhere);
+    expect(screen.getByRole('status', { name: 'Composing topic' })).toBeVisible();
+    expect(screen.queryByLabelText('Topic description')).not.toBeInTheDocument();
+
+    // The server accepts the new entry just before it sends it to everyone.
+    answer(harness, 'queue:add', { ok: true, entryId: 'q3' });
+    arrive(theirs, elsewhere, { ...elsewhere, id: 'q3' });
     expect(screen.getByLabelText('Topic description')).toHaveValue('New topic');
+    expect(screen.getAllByRole('status', { name: 'Composing topic' })).toHaveLength(1);
+  });
+
+  it('says why the server refused a new entry', () => {
+    const harness = createMockSocket();
+    mockSocket = harness.socket;
+    renderMeetingPage('#agenda');
+    act(() => {
+      fireEvent.keyDown(document, { key: 'n' });
+    });
+    answer(harness, 'queue:add', { ok: false, error: 'The queue is full' });
+    expect(screen.getByRole('alert')).toHaveTextContent('The queue is full');
+    expect(mockMeetingState.addedHere).toEqual(new Set());
   });
 
   it.each(Object.entries(QUEUE_ENTRY_SHORTCUT_KEYS) as [QueueEntryType, string][])(

@@ -367,7 +367,8 @@ interface SpeakerTopicProps {
  */
 function SpeakerTopic({ speaker, isOwnTurn }: SpeakerTopicProps) {
   const socket = useSocket();
-  const [editing, setEditing] = useTopicEditing(speaker.id, isOwnTurn && speaker.pending === true);
+  const { addedHere } = useMeetingState();
+  const [editing, setEditing] = useTopicEditing(speaker.id, speaker.pending === true && addedHere.has(speaker.id));
   const editsInSheet = useTopicSheet() !== null;
   const placeRef = useRef<HTMLDivElement>(null);
   const hintId = useId();
