@@ -316,6 +316,47 @@ test.describe('Entering the Queue', () => {
     }
   });
 
+  for (const elsewhere of ['on another tab', 'presenting']) {
+    test(`an author's unfinished topic returns with their turn, though it ended while they were ${elsewhere}`, async ({
+      page,
+      browser,
+    }) => {
+      const { context, page: author } = await openSecondContext(browser, meetingIdOf(page), { asUser: 'alice' });
+      try {
+        await goToQueueTab(author);
+        await author.getByRole('button', { name: 'Clarifying Question' }).click();
+        await author.getByLabel('Topic description').fill('Could we settle that');
+        const nextSpeaker = page.getByRole('button', { name: 'Next Speaker' });
+        await nextSpeaker.click();
+        await expect(queueSection(author, 'You’re speaking')).toBeVisible();
+
+        if (elsewhere === 'presenting') {
+          await queueSection(author, 'Up Next').click();
+          await author.locator('body').press('f');
+          await expect(author.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0);
+        } else {
+          await goToAgendaTab(author);
+        }
+
+        // The chair ends the turn too early, and gives it back.
+        await expect(nextSpeaker).toBeEnabled({ timeout: 5_000 });
+        await nextSpeaker.click();
+        await expect(queueSection(page, 'Speaking')).toContainText('Nobody speaking yet');
+        await drawn(author);
+        await page.getByRole('button', { name: 'Undo' }).click();
+        await expect(queueSection(page, 'Speaking')).toContainText('alice');
+
+        if (elsewhere === 'presenting') await author.locator('body').press('f');
+        else await goToQueueTab(author);
+        await expect(queueSection(author, 'You’re speaking').getByLabel('Topic description')).toHaveValue(
+          'Could we settle that',
+        );
+      } finally {
+        await context.close();
+      }
+    });
+  }
+
   // As with the meeting open on a computer and a phone, where the editor is in
   // a sheet that any tap outside would cancel.
   test('a new entry is written only in the window that added it, whatever others its author has open', async ({
