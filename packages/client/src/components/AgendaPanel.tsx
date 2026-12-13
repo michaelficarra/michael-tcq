@@ -25,7 +25,7 @@
  * Presentation mode shows PresentedAgenda instead (see MeetingBody).
  */
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DndContext, closestCenter, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
@@ -58,6 +58,7 @@ import { ChairsSection } from './ChairsSection.js';
 import { CONTENTS_MEDIA_QUERY } from './ContentsList.js';
 import { DeleteAgendaEntryDialog } from './DeleteAgendaEntryDialog.js';
 import { ExportButton } from './ExportButton.js';
+import { KeepPlace } from './KeepPlace.js';
 import { MoveEntryDialog } from './MoveEntryDialog.js';
 import { SavedQueueDialog } from './SavedQueueDialog.js';
 import { PauseLine } from './PauseLine.js';
@@ -120,6 +121,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
 
   // Drag-and-drop sensors with keyboard support for accessibility.
   const sensors = useDragSensors();
+  const listRef = useRef<HTMLOListElement>(null);
 
   const sendDelete = useCallback(
     (entry: AgendaEntry) => {
@@ -526,9 +528,11 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
               accessibility={{ announcements }}
             >
               <SortableContext items={entryIds} strategy={verticalListSortingStrategy} disabled={!isChair}>
-                <ol className="mb-4 space-y-1" aria-label="Agenda items">
-                  {rows}
-                </ol>
+                <KeepPlace listRef={listRef} order={containment}>
+                  <ol ref={listRef} className="mb-4 space-y-1" aria-label="Agenda items">
+                    {rows}
+                  </ol>
+                </KeepPlace>
               </SortableContext>
             </DndContext>
           )}
@@ -593,6 +597,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
 function OverflowHeader() {
   return (
     <li
+      data-list-divider=""
       aria-label="Overflow"
       // Inline divider: ── overflow ──. Two flex-grown rules flank the
       // label so it reads as a section break that *belongs to* the items

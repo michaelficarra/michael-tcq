@@ -5,12 +5,14 @@
  *
  * Coverage groups:
  *   - broadcast convergence: a mutation in one context appears in another
+ *   - reading along: a reader's page stays where it is as others change the lists
  *   - role changes: becoming a chair, or ceasing to be one, while in the meeting
  *   - simultaneous-action races: precondition guards under real browser-level concurrency
  *   - presence/identity: connection counts and user-switch propagation
  *   - network disruption: offline / reconnect behaviour
  */
 
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures.js';
 import {
   activePoll,
@@ -18,10 +20,15 @@ import {
   addChair,
   addQueueEntry,
   chairDock,
+  chooseFromQueueMenu,
   chooseMenuAction,
   createMeeting,
+  drawn,
+  entryAction,
   goToAgendaTab,
   goToQueueTab,
+  importAgenda,
+  importedItems,
   interceptSocket,
   openSecondContext,
   meetingIdOf,
@@ -120,6 +127,126 @@ test.describe('broadcast convergence', () => {
       // Both contexts now see the poll. The chair sees the chair view;
       // another chair (same identity) sees the same.
       await expect(activePoll(second.page)).toBeVisible();
+    } finally {
+      await second.context.close();
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Reading along — a reader's page stays where it is as others change the lists.
+// ---------------------------------------------------------------------------
+
+test.describe('reading along while others make changes', () => {
+  /** Scroll `row` to just below the top of its tab, so that the tab's first rows are out of view. */
+  async function readFrom(row: Locator) {
+    await row.evaluate((el) => {
+      const scroller = el.closest('[data-tab-scroller]')!;
+      scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 2;
+    });
+    await drawn(row.page());
+  }
+
+  /** How far `row` is from the top of the window, once the page has settled. */
+  async function placeOf(row: Locator): Promise<number> {
+    await drawn(row.page());
+    return (await row.boundingBox())!.y;
+  }
+
+  /** Expect `row` to be where it was, at `place`, or within a pixel, as browsers may scroll only by whole ones. */
+  async function expectStillAt(row: Locator, place: number) {
+    expect(Math.abs((await placeOf(row)) - place)).toBeLessThanOrEqual(1);
+  }
+
+  test('the Agenda tab stays where it is as a chair moves an item that is in view', async ({ browser, page }) => {
+    const meetingId = await createMeeting(page);
+    await importAgenda(page, importedItems(40));
+    await goToAgendaTab(page);
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await goToAgendaTab(second.page);
+      const rows = second.page.getByRole('list', { name: 'Agenda items' }).getByRole('listitem');
+      const rowOf = (name: string) => rows.filter({ has: second.page.getByText(name, { exact: true }) });
+
+      // Both an item further down the page and the one at the top of it.
+      for (const [moved, kept] of [
+        ['Item 18', 'Item 15'],
+        ['Item 15', 'Item 16'],
+      ]) {
+        await readFrom(rowOf('Item 15'));
+        const place = await placeOf(rowOf(kept));
+        await chooseMenuAction(page, `Actions for ${moved}`, 'To the top of the agenda');
+        await expect(rows.first()).toContainText(moved);
+        await expectStillAt(rowOf(kept), place);
+      }
+    } finally {
+      await second.context.close();
+    }
+  });
+
+  test('the Agenda tab stays where it is as a session fills up above', async ({ browser, page }) => {
+    const meetingId = await createMeeting(page);
+    await importAgenda(page, [{ type: 'session', name: 'Morning', capacity: 750 }, ...importedItems(45)]);
+    await goToAgendaTab(page);
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await goToAgendaTab(second.page);
+      // The heading over the items that don't fit is the first row in view, and
+      // moves up past 2 of them as the added item takes their time.
+      const overflow = second.page.getByRole('listitem', { name: 'Overflow' });
+      await readFrom(overflow);
+      const next = second.page.getByRole('listitem').filter({ hasText: 'Item 26' });
+      const place = await placeOf(next);
+      await chooseMenuAction(page, 'Actions for Item 2', 'Add item below');
+      await page.getByLabel('Agenda Item Name').fill('Added');
+      await page.getByLabel('Estimate', { exact: true }).fill('60');
+      await page.getByRole('button', { name: 'Create', exact: true }).click();
+      await expect(second.page.getByText('Added', { exact: true })).toBeAttached();
+      await expectStillAt(next, place);
+    } finally {
+      await second.context.close();
+    }
+  });
+
+  test('the Queue tab stays where it is as a chair turns an entry in view into a Clarifying Question', async ({
+    browser,
+    page,
+  }) => {
+    const meetingId = await createStartedMeeting(page);
+    const topics = Array.from({ length: 24 }, (_, i) => `New Topic: Queued ${i + 1}`);
+    await chooseFromQueueMenu(page, 'Restore Queue');
+    await page.getByLabel(/Paste queue items/).fill(topics.join('\n'));
+    await page.getByRole('button', { name: 'Add to Queue' }).click();
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await goToQueueTab(second.page);
+      const rowOf = (on: Page, topic: string) =>
+        on
+          .getByRole('list', { name: 'Queued speakers' })
+          .getByRole('listitem')
+          .filter({ has: on.getByText(topic, { exact: true }) });
+
+      await readFrom(rowOf(second.page, 'Queued 12'));
+      const place = await placeOf(rowOf(second.page, 'Queued 12'));
+      await entryAction(rowOf(page, 'Queued 14'), 'Clarifying Question');
+      await expect(second.page.locator('[data-queue-group]').first()).toHaveText('Clarifying Questions · 1');
+      await expectStillAt(rowOf(second.page, 'Queued 12'), place);
+    } finally {
+      await second.context.close();
+    }
+  });
+
+  test('a new entry at the start of the queue shows itself to whoever is there', async ({ browser, page }) => {
+    const meetingId = await createStartedMeeting(page);
+    const topics = Array.from({ length: 24 }, (_, i) => `New Topic: Queued ${i + 1}`);
+    await chooseFromQueueMenu(page, 'Restore Queue');
+    await page.getByLabel(/Paste queue items/).fill(topics.join('\n'));
+    await page.getByRole('button', { name: 'Add to Queue' }).click();
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await goToQueueTab(second.page);
+      await addQueueEntry(page, 'Clarifying Question', 'Which draft?');
+      await expect(second.page.getByText('Which draft?').first()).toBeInViewport();
     } finally {
       await second.context.close();
     }

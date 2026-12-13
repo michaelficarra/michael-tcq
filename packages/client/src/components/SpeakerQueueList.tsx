@@ -56,6 +56,7 @@ import { useDragSensors } from '../hooks/useDragSensors.js';
 import { DeleteQueueEntryDialog } from './DeleteQueueEntryDialog.js';
 import { DragHandle } from './DragHandle.js';
 import { CHIP_CLASSES, ENTRY_TYPE_STYLES, EntryTypeIcon, QueueGroupLabel } from './entryTypes.js';
+import { KeepPlace } from './KeepPlace.js';
 import { MoveEntryDialog } from './MoveEntryDialog.js';
 import { moveMenuEntries } from './moveMenuEntries.js';
 import { QueueEntryMenu } from './QueueEntryMenu.js';
@@ -424,42 +425,44 @@ export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: Speak
                     list runs from its top to its first row's. So no row or
                     header <li> has an outer margin (each is a `flow-root`,
                     which keeps its contents' margins inside it). */}
-            <ol ref={listRef} aria-label="Queued speakers">
-              {/* One flat list of headers and rows (not one per run), so
+            <KeepPlace listRef={listRef} order={items}>
+              <ol ref={listRef} aria-label="Queued speakers">
+                {/* One flat list of headers and rows (not one per run), so
                       a row that changes run keeps its element. */}
-              {runs.flatMap((run, runIndex) => [
-                // Keyed so that a header survives a drop that moves its run.
-                <QueueGroupHeader key={`${run.type}-${run.ordinal}`} run={run} runIndex={runIndex} />,
-                ...queuedSpeakers.slice(run.start, run.start + run.count).map((entry, offset) => {
-                  const index = run.start + offset;
-                  const d = derivationsByEntryId.get(entry.id);
-                  if (!d) return null;
-                  return (
-                    <SortableQueueEntry
-                      key={entry.id}
-                      entry={entry}
-                      index={index}
-                      isChair={isChair}
-                      isOwnEntry={d.isOwnEntry}
-                      addedHere={addedHere.has(entry.id)}
-                      canMoveUp={d.canMoveUp}
-                      canMoveDown={d.canMoveDown}
-                      canMove={d.canMove}
-                      reorderable={reorderable}
-                      dragOf={dragOf}
-                      takeRelease={takeRelease}
-                      groupEndsOf={groupEndsOf}
-                      onMove={setMovingId}
-                      onMoveToEnd={moveToEnd}
-                      viewerKey={ownerKey}
-                      atSupportLimit={atSupportLimit}
-                      users={meeting.users}
-                      onDelete={setDeletingId}
-                    />
-                  );
-                }),
-              ])}
-            </ol>
+                {runs.flatMap((run, runIndex) => [
+                  // Keyed so that a header survives a drop that moves its run.
+                  <QueueGroupHeader key={`${run.type}-${run.ordinal}`} run={run} runIndex={runIndex} />,
+                  ...queuedSpeakers.slice(run.start, run.start + run.count).map((entry, offset) => {
+                    const index = run.start + offset;
+                    const d = derivationsByEntryId.get(entry.id);
+                    if (!d) return null;
+                    return (
+                      <SortableQueueEntry
+                        key={entry.id}
+                        entry={entry}
+                        index={index}
+                        isChair={isChair}
+                        isOwnEntry={d.isOwnEntry}
+                        addedHere={addedHere.has(entry.id)}
+                        canMoveUp={d.canMoveUp}
+                        canMoveDown={d.canMoveDown}
+                        canMove={d.canMove}
+                        reorderable={reorderable}
+                        dragOf={dragOf}
+                        takeRelease={takeRelease}
+                        groupEndsOf={groupEndsOf}
+                        onMove={setMovingId}
+                        onMoveToEnd={moveToEnd}
+                        viewerKey={ownerKey}
+                        atSupportLimit={atSupportLimit}
+                        users={meeting.users}
+                        onDelete={setDeletingId}
+                      />
+                    );
+                  }),
+                ])}
+              </ol>
+            </KeepPlace>
           </QueueDragPreviewProvider>
         </SortableContext>
       </DndContext>
@@ -863,6 +866,7 @@ const QueueGroupHeader = memo(function QueueGroupHeader({ run, runIndex }: Queue
   return (
     <li
       ref={setNodeRef}
+      data-list-divider=""
       aria-hidden="true"
       data-queue-group={run.type}
       data-queue-item={id}
