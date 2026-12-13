@@ -85,6 +85,38 @@ describe('applyUrlImport', () => {
     ]);
   });
 
+  it('passes over a session that the current item has filled by running over its estimate', () => {
+    const manager = new MeetingManager(new InMemoryStore());
+    const meeting = manager.create([testUser]);
+    manager.addSession(meeting.id, 'Morning', 60);
+    manager.addAgendaItem(meeting.id, 'Overrunning', [testUser], 10);
+    manager.addSession(meeting.id, 'Afternoon', 60);
+    manager.nextAgendaItem(meeting.id, CHAIR);
+    const stored = manager.get(meeting.id)!;
+    stored.current.agendaItemStartTime = new Date(Date.now() - 50 * MS_PER_MINUTE).toISOString();
+
+    applyUrlImport(
+      manager,
+      meeting.id,
+      [
+        { name: 'Fits what is left', presenters: [], duration: 5 },
+        { name: 'Would have fitted the estimate', presenters: [], duration: 20 },
+      ],
+      new Map(),
+      true,
+    );
+
+    expect(stored.agenda.map((entry) => entry.name)).toEqual([
+      'Morning',
+      'Overrunning',
+      'Fits what is left',
+      'Afternoon',
+      'Would have fitted the estimate',
+    ]);
+    // The estimate itself is untouched.
+    expect(stored.agenda[1]).toMatchObject({ durationMs: 10 * MS_PER_MINUTE });
+  });
+
   it('resumes a concluded meeting with the first item placed after all the others, not one among them', () => {
     const manager = new MeetingManager(new InMemoryStore());
     const meeting = manager.create([testUser]);

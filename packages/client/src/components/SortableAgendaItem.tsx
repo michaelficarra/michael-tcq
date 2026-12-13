@@ -12,11 +12,9 @@ import { itemSectionId } from '../lib/logSections.js';
 import type { GroupEnd } from '../lib/moves.js';
 import { liftedRow, slidesAside } from '../lib/rowStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
-import { displayLocale } from '../lib/timeFormat.js';
-import { useNow } from '../lib/clock.js';
 import { DragHandle } from './DragHandle.js';
 import { AgendaItemEditor } from './AgendaForm.js';
-import { formatElapsed } from './CountUpTimer.js';
+import { AgendaProgress } from './AgendaProgress.js';
 import { DurationPill } from './DurationPill.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { NowChip } from './NowChip.js';
@@ -62,14 +60,15 @@ interface SortableAgendaItemProps {
   reorderable: boolean;
   /**
    * True when this item sits in the overflow tail of a session that isn't
-   * past; its duration is drawn in red.
+   * past; its duration is drawn in red. The current item has the measure of
+   * its time instead, whose red says that the item is over its own estimate.
    */
   pastCapacity: boolean;
   /** Whether the row links to the item's section of the Log tab. */
   linksToLog: boolean;
   /**
    * ISO timestamp at which the chair advanced onto this item, when this
-   * item is the current one. Drives the live elapsed-time display.
+   * item is the current one. Drives the live measure of its time.
    * Undefined for every non-current item so they don't subscribe to the
    * 1-second clock.
    */
@@ -226,19 +225,25 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
             {item.name}
           </InlineMarkdown>
 
-          {/* The item's duration, its presenters, and the time elapsed, on a
-              line of their own beneath the name, within which they wrap. The
-              duration leads, so that the durations of successive rows line up
-              for comparison. */}
+          {/* The item's duration and its presenters, on a line of their own
+              beneath the name, within which they wrap. The duration leads, so
+              that the durations of successive rows line up for comparison.
+              The current item has the time it has taken, measured against its
+              estimate, in its duration's place; only it subscribes to the
+              1-second clock. */}
           {(estimateMs !== undefined || item.presenterIds.length > 0 || elapsedSince !== undefined) && (
             <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
-              {estimateMs !== undefined && (
-                <DurationPill
-                  durationMs={estimateMs}
-                  isPast={isPast}
-                  isCurrent={isCurrent}
-                  pastCapacity={pastCapacity}
-                />
+              {elapsedSince !== undefined ? (
+                <AgendaProgress since={elapsedSince} estimateMs={estimateMs} layout="row" className="text-sm" />
+              ) : (
+                estimateMs !== undefined && (
+                  <DurationPill
+                    durationMs={estimateMs}
+                    isPast={isPast}
+                    isCurrent={isCurrent}
+                    pastCapacity={pastCapacity}
+                  />
+                )
               )}
 
               {/* Presenter badges — one per presenter. Stone-500 falls short
@@ -252,11 +257,6 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
                   className={`text-sm ${isCurrent ? 'text-stone-600' : 'text-stone-500'} dark:text-stone-400`}
                 />
               ))}
-
-              {/* Live elapsed readout for the current row only. Mounted
-                  conditionally so non-current rows don't subscribe to the
-                  1-second clock. */}
-              {elapsedSince !== undefined && <CurrentItemElapsed startedAt={elapsedSince} />}
             </div>
           )}
 
@@ -301,31 +301,3 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
     </li>
   );
 });
-
-// -- Live elapsed indicator for the current item --
-
-interface CurrentItemElapsedProps {
-  /** ISO timestamp when the chair advanced onto this item. */
-  startedAt: string;
-}
-
-/**
- * Mounted only on the current agenda row. Subscribes to the shared
- * 1-second clock and renders a live `(elapsed M:SS)` (or `H:MM:SS`)
- * readout at the end of the line beneath the item's name. Kept as its own
- * component so non-current rows don't subscribe to the clock and re-render
- * every second.
- */
-function CurrentItemElapsed({ startedAt }: CurrentItemElapsedProps) {
-  const now = useNow();
-  const elapsedMs = Math.max(0, now - new Date(startedAt).getTime());
-  return (
-    <span
-      className="text-sm text-stone-700 dark:text-stone-200 tabular-nums"
-      title={`Started ${new Date(startedAt).toLocaleString(displayLocale())}`}
-      aria-label={`Elapsed: ${formatElapsed(elapsedMs)}`}
-    >
-      (elapsed {formatElapsed(elapsedMs)})
-    </span>
-  );
-}

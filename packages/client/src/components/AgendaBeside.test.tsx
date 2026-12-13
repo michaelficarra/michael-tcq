@@ -107,6 +107,18 @@ describe('AgendaBeside', () => {
     expect(within(row('Item d')).getByLabelText("Estimate: 45m, past the session's capacity")).toBeInTheDocument();
   });
 
+  it('counts the time the current item has run over its estimate in its session', () => {
+    const meeting = runningMeeting();
+    const current = {
+      ...meeting.current,
+      agendaItemStartTime: new Date(Date.now() - 42 * MS_PER_MINUTE).toISOString(),
+    };
+    render(panelOf({ ...meeting, current }));
+    // Item c's 42m, in place of its estimate of 30m.
+    expect(row('Day 2')).toHaveTextContent('47m over 1h');
+    expect(screen.getByTitle('Item c · 12m over')).toBeInTheDocument();
+  });
+
   it('lists the whole agenda before the meeting starts, saying that it is yet to', () => {
     render(panelOf(runningMeeting({ current: { topicSpeakers: [] } })));
     expect(screen.getByText(/waiting for the meeting to start/i)).toBeInTheDocument();

@@ -533,3 +533,28 @@ export function roundToMinutes(ms: number): number {
 export function exceedsCapacity(totalMs: number, capacityMinutes: number): boolean {
   return roundToMinutes(totalMs) > capacityMinutes;
 }
+
+/**
+ * `agenda` as it stands at `now`, in milliseconds since the epoch, for adding
+ * up the time its sessions take. The current item's `durationMs` is raised to
+ * the time it has taken so far once that is more than its estimate, or from
+ * its start when it has none. That is the duration the item is given when the
+ * chair moves on, so a total that already counts it doesn't jump then.
+ *
+ * Returns `agenda` itself while there is nothing to raise, so that work
+ * memoised on it is kept. Like `exceedsCapacity`, it's shared by the client's
+ * display and the server's import slotting, so that both find the same room
+ * in a session.
+ */
+export function agendaAsOf(
+  agenda: AgendaEntry[],
+  { agendaItemId, agendaItemStartTime }: Pick<CurrentContext, 'agendaItemId' | 'agendaItemStartTime'>,
+  now: number,
+): AgendaEntry[] {
+  if (agendaItemId === undefined || agendaItemStartTime === undefined) return agenda;
+  const item = agenda.find((entry) => entry.id === agendaItemId);
+  if (!item || !isAgendaItem(item)) return agenda;
+  const elapsedMs = now - Date.parse(agendaItemStartTime);
+  if (elapsedMs <= (item.durationMs ?? 0)) return agenda;
+  return agenda.map((entry) => (entry === item ? { ...item, durationMs: elapsedMs } : entry));
+}

@@ -124,7 +124,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 </figure>
 
 <figure>
-<figcaption>Sessions group a contiguous run of agenda items by capacity. Each session header says how much of its capacity remains, or how far over it the run goes, above a bar with a piece per item. Items already covered are dimmed, with their conclusions and links to their minutes in the Log, and the current item is highlighted.</figcaption>
+<figcaption>Sessions group a contiguous run of agenda items by capacity. Each session header says how much of its capacity remains, or how far over it the run goes, above a bar with a piece per item. Items already covered are dimmed, with their conclusions and links to their minutes in the Log, and the current item is highlighted, with its time measured against its estimate.</figcaption>
 <img src="docs/screenshots/sessions.png" alt="Agenda with sessions">
 </figure>
 

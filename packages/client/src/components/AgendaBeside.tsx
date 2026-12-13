@@ -20,8 +20,9 @@
 
 import { memo, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import type { AgendaEntry, AgendaItem, Session } from '@tcq/shared';
-import { isAgendaItem, isSession, userKey } from '@tcq/shared';
+import { currentAgendaItem, isAgendaItem, isSession, userKey } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
+import { useAgendaAsOfNow } from '../hooks/useAgendaAsOfNow.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { computeContainment } from '../lib/containment.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
@@ -64,7 +65,10 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
 
   const agenda = meeting?.agenda;
   const itemNumbers = useMemo(() => agendaItemNumbers(agenda ?? []), [agenda]);
-  const containment = useMemo(() => computeContainment(entries), [entries]);
+  // Counting any time that the current item has run over its estimate. The
+  // rows draw the items of `entries` themselves, with their estimates.
+  const entriesAsOfNow = useAgendaAsOfNow(entries);
+  const containment = useMemo(() => computeContainment(entriesAsOfNow), [entriesAsOfNow]);
 
   const currentItemId = meeting?.current.agendaItemId;
   // Before paint, so the list is never seen in the wrong place.
@@ -80,6 +84,7 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
 
   const viewerKey = user ? userKey(user) : null;
   const currentIndex = entries.findIndex((entry) => entry.id === currentItemId);
+  const currentItem = currentAgendaItem(meeting);
 
   function backToTop() {
     const scroller = scrollerRef.current;
@@ -154,6 +159,7 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
               {entries.map((entry, index) => {
                 if (isSession(entry)) {
                   const runItems = containment.runItems.get(entry.id) ?? NO_ITEMS;
+                  const hasCurrent = runItems.some((item) => item.id === currentItemId);
                   return (
                     <SessionRow
                       key={entry.id}
@@ -162,7 +168,8 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
                       runItems={runItems}
                       containedCount={runItems.filter((item) => containment.containedBy.has(item.id)).length}
                       pastCount={Math.min(runItems.length, Math.max(0, currentIndex - index - 1))}
-                      currentItemId={runItems.some((item) => item.id === currentItemId) ? currentItemId : undefined}
+                      currentItemId={hasCurrent ? currentItemId : undefined}
+                      currentEstimateMs={hasCurrent ? currentItem?.durationMs : undefined}
                     />
                   );
                 }
@@ -201,7 +208,7 @@ interface SessionRowProps {
   session: Session;
   /** The sum of the durations of `runItems`, in milliseconds. */
   runTotal: number;
-  /** The items of the session's run, in agenda order. */
+  /** The items of the session's run, in agenda order, as they stand now (see `useAgendaAsOfNow`). */
   runItems: readonly AgendaItem[];
   /** How many of the run's leading items fit within the capacity. */
   containedCount: number;
@@ -209,6 +216,8 @@ interface SessionRowProps {
   pastCount: number;
   /** The current agenda item's id, when it's one of the run's items. */
   currentItemId: string | undefined;
+  /** That item's estimate in milliseconds, if it has one. */
+  currentEstimateMs: number | undefined;
 }
 
 /** A session's header: its name on 1 line, its time, and its capacity bar. */
@@ -219,6 +228,7 @@ const SessionRow = memo(function SessionRow({
   containedCount,
   pastCount,
   currentItemId,
+  currentEstimateMs,
 }: SessionRowProps) {
   return (
     <li className="my-1 border-y border-stone-300 bg-stone-100 px-2 pt-1 pb-1.5 dark:border-stone-600 dark:bg-stone-800">
@@ -238,6 +248,7 @@ const SessionRow = memo(function SessionRow({
         containedCount={containedCount}
         pastCount={pastCount}
         currentItemId={currentItemId}
+        currentEstimateMs={currentEstimateMs}
       />
     </li>
   );
@@ -316,7 +327,7 @@ function CurrentItemRow({
           <InlineMarkdown>{item.name}</InlineMarkdown>
         </p>
         {startTime && (
-          <AgendaProgress since={startTime} estimateMs={item.durationMs} stacked className="mt-2 text-sm" />
+          <AgendaProgress since={startTime} estimateMs={item.durationMs} layout="panel" className="mt-2 text-sm" />
         )}
       </section>
     </li>
