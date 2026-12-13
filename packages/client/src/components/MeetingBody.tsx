@@ -157,7 +157,7 @@ export function MeetingBody({
       */}
       <main ref={mainRef} data-tab-scroller="" className="flex-1 overflow-y-auto min-h-0">
         <MeetingTab tab="agenda" hidden={activeTab !== 'agenda'} className="tcq-poll-card-room p-4 sm:p-6">
-          <AgendaPanel loggedItemIds={loggedItemIds} />
+          <AgendaPanel loggedItemIds={loggedItemIds} presenting={presenting} />
         </MeetingTab>
         <MeetingTab
           tab="queue"

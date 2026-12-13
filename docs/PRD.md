@@ -182,7 +182,7 @@ While the dialog is open, the items it names follow changes to the agenda, so it
 
 The meeting view has 4 tabs:
 
-- **Agenda** — displays the chairs, the agenda's prologue and epilogue, and the ordered list of agenda items and sessions, with controls for managing them for chairs.
+- **Agenda** — displays the chairs, the agenda's prologue and epilogue, and the ordered list of agenda items and sessions, with controls for managing them for chairs, and a list of the sessions beside them in a wide window (see **Agenda → Sessions List**).
 - **Queue** — what is happening now, any pending poll requests, and the speaker queue, with the agenda beside them in a wide window (see **Queue**).
 - **Log** — the meeting's minutes: a section per agenda item, newest first, recording its conclusion, the topics discussed, and the polls run, with a contents list beside them in a wide window (see **Log**).
 - **Help** — a user guide to TCQ, meant to be read through before a first meeting, covering what most users need to know rather than every detail. It has 2 numbered parts, each of numbered sections. **For Everyone** covers how a meeting runs (the order of entry types, and the current topic), joining and inviting people, reading the agenda, what the top of the Queue tab shows (and the agenda beside it), entering the queue (including saved topics, and when only a Point of Order can be added), managing your own entries (including EOM entries and +1s, markdown, and local date-times), polls and poll requests, the meeting log and export, presentation mode, and preferences, notifications, and keyboard shortcuts. **For Chairs** covers setting up a meeting (including renaming it, managing chairs, and when **Start Meeting** appears), building the agenda (including import and export, and the prologue and epilogue), sessions, running the meeting (Start Meeting, Next Speaker, Next Agenda Item, Conclude meeting), managing the queue (reordering, changing types, closing, copying, and restoring it), running polls and reviewing poll requests, and how long a meeting is kept (see **Persistence**). The chairs' part is shown to chairs in a meeting and to everyone on the home page.
@@ -381,7 +381,7 @@ The current agenda item — the one actively being discussed — is labelled **N
 
 Each item that has been discussed has a **Log →** link to its section of the Log, which opens the Log tab there (see **Log Display**). The link isn't dimmed with its row. An item has one only if the log records it finishing, and while it isn't the current item, so an item that chairs add above the current one, and that is never discussed, has none.
 
-Whenever the Agenda tab becomes visible — switching to it from another tab, or landing on it via the URL fragment — the current agenda item is automatically scrolled into the centre of the viewport, so a participant returning to the agenda doesn't have to hunt for the actively-discussed row. The scroll is a no-op when there is no current item (e.g. before the meeting starts or after it has concluded).
+Whenever the Agenda tab becomes visible — switching to it from another tab, or landing on it via the URL fragment — the current agenda item is automatically scrolled into the centre of the viewport, so a participant returning to the agenda doesn't have to hunt for the actively-discussed row. The scroll is a no-op when there is no current item (e.g. before the meeting starts or after it has concluded). A URL fragment that names a session opens the tab at that session instead (see **Sessions List**).
 
 ### Sessions
 
@@ -402,6 +402,14 @@ A **session** is a named time block that visually groups a contiguous run of age
 - **Overflow subheader** — When a session's run exceeds its capacity, an "overflow" subheader, marked as a warning, is inserted automatically before the first overflowing item, dividing the run into a contained prefix and an overflow tail. The subheader cannot be dragged, and it disappears as soon as the run fits again (e.g. after a reorder or duration edit). As the current item runs over its estimate, the subheader moves up past items that no longer fit.
 - **Overflowing durations** — Every item in a session's overflow tail has its duration marked as a warning, which screen readers announce as past the session's capacity. The current item is the exception, as it has its time measured against its estimate in place of a duration (see **Agenda Display**).
 - **Past sessions** — Both in-list overflow indicators (the overflow subheader and the marked durations) are shown only for **current** and **upcoming** sessions. Once a session is in the past — the meeting has advanced beyond every item in its run, or the meeting has concluded — they are hidden to reduce clutter, since a past session's capacity no longer matters, and its header gives only the time its run took (see **Display**). A session is _current_ when the current agenda item sits within its run and _upcoming_ when the current item precedes its run (or the meeting hasn't started). Every session's header and capacity bar still render.
+
+### Sessions List
+
+In a window at least 1024px wide, a list of the agenda's sessions sits beside the agenda, as its table of contents, and stays in view as the agenda scrolls. It is there for everyone once the agenda has at least 2 sessions, except in presentation mode (see **Presentation Mode**). It lists only the sessions, in order, each as a link with its name as plain text and the numbers of the items in its run, such as "16–20". A long name is cut short, with the full name on hover. The session that the current item is in also says **Now**, with that item's number.
+
+The list marks the session being read: the one whose header or items are nearest the top of the screen. The last few sessions can't be scrolled that far, so they are marked as the last sections of the Log are, and a list too long for the window scrolls by itself, as the Log's does (see **Log → Contents List**). Nothing is marked while the reader is on items above the first session.
+
+The links' URL fragments are `#agenda/` followed by the session's ID. Opening such a link scrolls to the session, rather than to the current item, and moves keyboard focus there. It does so in a window of any width. If a form was left open on the tab, the tab opens at the form instead.
 
 ### Agenda Prologue and Epilogue
 
@@ -929,7 +937,7 @@ Pressing `f` toggles presentation mode, for showing the meeting on a projector. 
 
 - The browser enters fullscreen.
 - The navigation bar is hidden (as, on phones, is the bottom tab bar), and the connection status it carries (see **Real-Time Updates**) moves to the bottom of the screen, below the tab's content rather than over it.
-- All interactive controls are hidden: forms, entry type buttons, drag handles, the queue entries' actions buttons and 👍 buttons, the chair dock, the agenda's controls for adding and exporting, the agenda rows' ⋯ menus and **Log →** links, the Log's **Export** button and contents list, and the **Manage** chairs button.
+- All interactive controls are hidden: forms, entry type buttons, drag handles, the queue entries' actions buttons and 👍 buttons, the chair dock, the agenda's controls for adding and exporting, the agenda rows' ⋯ menus and **Log →** links, the agenda's list of sessions, the Log's **Export** button and contents list, and the **Manage** chairs button.
 - The agenda items, the chairs' avatars, the running poll and its bar, and +1s on EOM entries remain visible, and the Queue tab shows what is happening now and the head of the queue, as below.
 
 Pressing `f` again (or exiting fullscreen via the browser) returns to normal mode.

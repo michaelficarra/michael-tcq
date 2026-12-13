@@ -7,6 +7,7 @@ import { memo, useMemo, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { AgendaItem, Session } from '@tcq/shared';
+import { sessionSectionId } from '../lib/agendaSections.js';
 import { liftedRow, slidesAside } from '../lib/rowStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
@@ -93,11 +94,26 @@ export const SortableSession = memo(function SortableSession({
 
   const startEditing = () => setEditing(true);
 
-  const baseClasses = `border-y border-stone-300 dark:border-stone-600 px-2 py-1.5 bg-stone-100 dark:bg-stone-800 ${slidesAside}`;
+  // Makes the header the start of a section that the list of sessions links to
+  // and marks (see AgendaContents), being edited or not. It takes focus from a
+  // link, so that reading and tabbing carry on from there. It isn't a control,
+  // so it draws no focus ring.
+  const sectionId = sessionSectionId(session.id);
+  const sectionProps = { id: sectionId, 'data-contents-section': sectionId, tabIndex: -1 };
+
+  // A link scrolls the header to just below the top of the agenda, by less
+  // than the gap between rows, so that the session before is out of view and
+  // isn't marked in its place.
+  const baseClasses = `scroll-mt-0.5 outline-none border-y border-stone-300 dark:border-stone-600 px-2 py-1.5 bg-stone-100 dark:bg-stone-800 ${slidesAside}`;
 
   if (editing) {
     return (
-      <li ref={setNodeRef} style={style} className={`flex flex-wrap items-center gap-3 ${baseClasses}`}>
+      <li
+        ref={setNodeRef}
+        {...sectionProps}
+        style={style}
+        className={`flex flex-wrap items-center gap-3 ${baseClasses}`}
+      >
         <SessionEditor session={session} onClose={() => setEditing(false)} />
       </li>
     );
@@ -106,6 +122,7 @@ export const SortableSession = memo(function SortableSession({
   return (
     <li
       ref={setNodeRef}
+      {...sectionProps}
       style={style}
       className={`tcq-row ${baseClasses} ${isDragging ? `relative z-10 ${liftedRow}` : ''} ${
         draggable ? 'cursor-grab active:cursor-grabbing' : ''

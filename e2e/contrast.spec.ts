@@ -13,6 +13,7 @@ import {
   entryAction,
   goToAgendaTab,
   goToQueueTab,
+  importSessions,
   queueSection,
   startMeeting,
   waitForHomePage,
@@ -183,6 +184,20 @@ for (const theme of ['light', 'dark'] as const) {
       await undo.hover();
       await expectReadable(undo);
       await expectReadable(undo.locator('kbd'));
+    });
+
+    test('the list of sessions beside the agenda', async ({ page }) => {
+      await createMeeting(page);
+      await importSessions(page, 2);
+      await startMeeting(page);
+      await goToAgendaTab(page);
+      const link = (name: string) => page.getByRole('navigation', { name: 'Contents' }).getByRole('link', { name });
+
+      // The session being read is marked.
+      await expect(link('Session 1')).toHaveAttribute('aria-current', 'location');
+      await expectVisible(link('Session 1'), 'left border');
+      for (const text of ['Session 1', 'Now', '1–4']) await expectReadable(link('Session 1').getByText(text));
+      for (const text of ['Session 2', '5–8']) await expectReadable(link('Session 2').getByText(text));
     });
 
     test('the agenda beside the queue', async ({ page }) => {

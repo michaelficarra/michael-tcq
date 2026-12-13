@@ -740,7 +740,7 @@ export function HelpPanel({ showChairHelp }: { showChairHelp: boolean }) {
                 <section
                   key={section.id}
                   id={id}
-                  data-contents-section
+                  data-contents-section={id}
                   aria-labelledby={`${id}-heading`}
                   className="mb-8 scroll-mt-6"
                 >

@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { AgendaEntry, MeetingState, User, LogEntry, TopicSpeaker } from '@tcq/shared';
-import { LOG_CONTENTS_MEDIA_QUERY, LogPanel } from './LogPanel.js';
+import { CONTENTS_MEDIA_QUERY } from './ContentsList.js';
+import { LogPanel } from './LogPanel.js';
 import { formatClockTime, formatFullTimestamp, formatLocalDateTime, formatLongDate } from '../lib/timeFormat.js';
 import { fakeReading } from '../test/fakeReading.js';
 import { matchMediaQuery } from '../test/matchMediaQuery.js';
@@ -526,7 +527,7 @@ describe('LogPanel contents list', () => {
   let restoreMatchMedia: () => void;
 
   beforeEach(() => {
-    restoreMatchMedia = matchMediaQuery(LOG_CONTENTS_MEDIA_QUERY, true);
+    restoreMatchMedia = matchMediaQuery(CONTENTS_MEDIA_QUERY, true);
   });
 
   afterEach(() => {

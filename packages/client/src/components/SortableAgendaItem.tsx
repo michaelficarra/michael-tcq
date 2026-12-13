@@ -54,6 +54,12 @@ interface SortableAgendaItemProps {
    */
   isIndented: boolean;
   /**
+   * The element ID of the header of the session this item is in, or empty for
+   * an item above every session. Makes the row part of that session's section
+   * (see `useCurrentSection`).
+   */
+  sectionId: string;
+  /**
    * Whether a chair has a handle to drag the row by (see `useDragHandles`).
    * Its ⋯ menu moves it either way.
    */
@@ -99,6 +105,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
   isPast,
   isCurrent,
   isIndented,
+  sectionId,
   reorderable,
   pastCapacity,
   linksToLog,
@@ -177,6 +184,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
     return (
       <li
         ref={setNodeRef}
+        data-contents-section={sectionId}
         style={style}
         className={`flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded ${slidesAside} ${rowBackground} ${containedClasses} ${currentMarker} ${ownBorder}`}
       >
@@ -201,6 +209,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
   return (
     <li
       ref={setNodeRef}
+      data-contents-section={sectionId}
       style={style}
       className={`tcq-row flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded ${slidesAside} ${
         isDragging ? `relative z-10 bg-white dark:bg-stone-800 ${liftedRow}` : rowBackground

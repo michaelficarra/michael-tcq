@@ -5,7 +5,9 @@
  * Everyone sees the chairs, the prologue and epilogue, and a numbered list
  * of items with the current item highlighted, past items dimmed, and each
  * session's capacity bar. Items that have been discussed link to their
- * sections of the Log tab.
+ * sections of the Log tab. In a wide window, except in presentation mode, a
+ * list of the sessions beside the agenda links to each of them
+ * (`AgendaContents`).
  *
  * Chairs also get:
  * - an Export button beside the chairs;
@@ -31,9 +33,11 @@ import { useTabHidden } from '../contexts/TabDraftsContext.js';
 import { useAgendaAsOfNow } from '../hooks/useAgendaAsOfNow.js';
 import { useDragHandles } from '../hooks/useDragHandles.js';
 import { useDragSensors } from '../hooks/useDragSensors.js';
+import { useMediaQuery } from '../hooks/useMediaQuery.js';
 import { serializeAgenda } from '../lib/agendaExport.js';
 import { AT_START, agendaGroups, agendaMoves } from '../lib/agendaMoves.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
+import { AGENDA_SECTION_ID_PREFIX, sessionSectionId } from '../lib/agendaSections.js';
 import { listAnnouncements } from '../lib/listAnnouncements.js';
 import { computeContainment, computePastSessions } from '../lib/containment.js';
 import { downloadFile } from '../lib/download.js';
@@ -41,7 +45,9 @@ import type { GroupEnd } from '../lib/moves.js';
 import { survivingPredecessor } from '../lib/survivingPredecessor.js';
 import { AgendaForm } from './AgendaForm.js';
 import { AgendaAddBar } from './AgendaAddBar.js';
+import { AgendaContents } from './AgendaContents.js';
 import { ChairsSection } from './ChairsSection.js';
+import { CONTENTS_MEDIA_QUERY } from './ContentsList.js';
 import { ExportButton } from './ExportButton.js';
 import { MoveEntryDialog } from './MoveEntryDialog.js';
 import { SessionForm } from './SessionForm.js';
@@ -58,6 +64,9 @@ const NO_ENTRIES: AgendaEntry[] = [];
 
 /** No items, for a meeting whose log has none finished. */
 const NO_ITEMS: ReadonlySet<string> = new Set();
+
+/** How many sessions the agenda needs for a list of links to them to be of use. */
+const MIN_SESSIONS_TO_LIST = 2;
 
 /** Where the inline form for a new item or session is open. */
 interface Insertion {
@@ -79,9 +88,11 @@ interface AgendaPanelProps {
    * none, as when a chair added it there after the meeting had moved on.
    */
   loggedItemIds?: ReadonlySet<string>;
+  /** Whether the meeting is in presentation mode, which leaves out the list of sessions. */
+  presenting?: boolean;
 }
 
-export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
+export function AgendaPanel({ loggedItemIds = NO_ITEMS, presenting = false }: AgendaPanelProps) {
   const { meeting, user } = useMeetingState();
   const dispatch = useMeetingDispatch();
   const isChair = useIsChair();
@@ -129,10 +140,20 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   // Each item's display number. Memoised for the same reason as `containment`.
   const itemNumbers = useMemo(() => agendaItemNumbers(agenda ?? []), [agenda]);
 
-  // The group that each item's menu can send it to an end of. Worked out from
-  // the agenda alone rather than from `containment`, which changes as the
-  // current item runs over: new groups would draw every row again.
-  const groups = useMemo(() => agendaGroups(agenda ?? [], computeContainment(agenda ?? []).runItems), [agenda]);
+  // The items of each session by the agenda alone, for what depends only on
+  // which items those are. `containment` changes as the current item runs over,
+  // and drawing every row, or the list of sessions, again with it would be for
+  // nothing.
+  const sessionItems = useMemo(() => computeContainment(agenda ?? []).runItems, [agenda]);
+
+  // The list of sessions beside the agenda, and the element that holds the
+  // agenda, for the list to find which session is being read.
+  const roomForContents = useMediaQuery(CONTENTS_MEDIA_QUERY);
+  const showContents = roomForContents && !presenting && sessionItems.size >= MIN_SESSIONS_TO_LIST;
+  const [body, setBody] = useState<HTMLElement | null>(null);
+
+  // The group that each item's menu can send it to an end of.
+  const groups = useMemo(() => agendaGroups(agenda ?? [], sessionItems), [agenda, sessionItems]);
 
   /** How the entry with `id` can be moved, for the Move dialog, or null once it has gone. */
   const movesOf = useCallback((id: string) => agendaMoves(agenda ?? [], itemNumbers, id), [agenda, itemNumbers]);
@@ -197,6 +218,11 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   // directly on `#agenda`, and when a form kept it mounted while hidden. The
   // trigger is the tab being shown, not the current item changing.
   //
+  // A URL that names a session (`#agenda/<session id>`) opens the tab at that
+  // session instead of the current item. The browser looks for the session
+  // before it has been rendered, so can't do this itself, but it does follow
+  // the links to the sessions once the tab is open.
+  //
   // The active row is tagged with the dedicated `tcq-agenda-current-item`
   // class (see SortableAgendaItem). Keeping the marker class
   // separate from the Tailwind utility classes means visual restyling
@@ -205,6 +231,13 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   useEffect(() => {
     if (hidden) return;
     const openForm = document.querySelector('#panel-agenda form');
+    const fragment = window.location.hash.slice(1);
+    const session = fragment.startsWith(AGENDA_SECTION_ID_PREFIX) ? document.getElementById(fragment) : null;
+    if (session && !openForm) {
+      session.scrollIntoView();
+      session.focus({ preventScroll: true });
+      return;
+    }
     const el = openForm ?? document.querySelector('.tcq-agenda-current-item');
     el?.scrollIntoView({ block: 'center', behavior: 'auto' });
   }, [hidden]);
@@ -303,9 +336,13 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
     );
   };
 
+  // The section that the rows being pushed belong to: the last session's, or
+  // none above the first.
+  let sectionId = '';
   pushInsertionAt(null);
   meeting.agenda.forEach((entry, index) => {
     if (isSession(entry)) {
+      sectionId = sessionSectionId(entry.id);
       const runItems = containment.runItems.get(entry.id) ?? EMPTY_RUN;
       // Only the session holding the current item is told of it, so the
       // others' memoised headers aren't re-rendered as it moves on.
@@ -357,6 +394,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
           isPast={isPastFinal || index < currentIndex}
           isCurrent={index === currentIndex}
           isIndented={containment.containedBy.has(entry.id) || overflowSessionId !== undefined}
+          sectionId={sectionId}
           pastCapacity={pastCapacity}
           linksToLog={index !== currentIndex && loggedItemIds.has(entry.id)}
           currentItemStartedAt={index === currentIndex ? meeting.current.agendaItemStartTime : undefined}
@@ -378,66 +416,93 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   // In the tab's panel (see MeetingBody).
   return (
     <>
-      {/* Export shares the chairs' row, as the Log's shares its heading's. */}
-      <div className="mb-4 flex items-center justify-between gap-4">
-        <ChairsSection />
-        {isChair && meeting.agenda.length > 0 && (
-          <ExportButton
-            onClick={() =>
-              downloadFile(
-                JSON.stringify(serializeAgenda(meeting.agenda, meeting.users), null, 2),
-                'agenda.json',
-                'application/json',
-              )
-            }
+      {/* These elements stay as the list comes and goes, as when the window is
+          resized, so that a form open inside them keeps its draft. */}
+      <div className={showContents ? 'grid grid-cols-[clamp(13rem,18vw,16rem)_minmax(0,1fr)] gap-x-6' : ''}>
+        {showContents && (
+          <AgendaContents
+            agenda={meeting.agenda}
+            runItems={sessionItems}
+            itemNumbers={itemNumbers}
+            currentItemId={meeting.current.agendaItemId}
+            root={body}
           />
         )}
+
+        <div ref={setBody}>
+          {/* Export shares the chairs' row, as the Log's shares its heading's. */}
+          <div className="mb-4 flex items-center justify-between gap-4">
+            <ChairsSection />
+            {isChair && meeting.agenda.length > 0 && (
+              <ExportButton
+                onClick={() =>
+                  downloadFile(
+                    JSON.stringify(serializeAgenda(meeting.agenda, meeting.users), null, 2),
+                    'agenda.json',
+                    'application/json',
+                  )
+                }
+              />
+            )}
+          </div>
+
+          {/* Optional chair-authored prologue rendered above the agenda list. */}
+          <EditableMarkdownSection
+            kind="prologue"
+            value={meeting.prologue}
+            isChair={isChair}
+            ariaLabel="Agenda prologue"
+          />
+
+          {rows.length === 0 ? (
+            // Chairs see AgendaAddBar's ways to begin instead, except while
+            // presenting, which hides them.
+            <p
+              className={`text-stone-600 dark:text-stone-300 italic mb-4 ${
+                isChair ? 'hidden [.presentation-mode_&]:block' : ''
+              }`}
+            >
+              No agenda items yet.
+            </p>
+          ) : (
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              // Lock the drag ghost to vertical motion and keep it inside the
+              // agenda list (the parent <ol>) — the list is strictly vertical
+              // and chairs are the only ones who can drag (SortableContext is
+              // disabled for non-chairs below).
+              modifiers={[restrictToVerticalAxis, restrictToParentElement]}
+              onDragEnd={handleDragEnd}
+              accessibility={{ announcements }}
+            >
+              <SortableContext items={entryIds} strategy={verticalListSortingStrategy} disabled={!isChair}>
+                <ol className="mb-4 space-y-1" aria-label="Agenda items">
+                  {rows}
+                </ol>
+              </SortableContext>
+            </DndContext>
+          )}
+
+          {isChair && (
+            <AgendaAddBar
+              onAdd={(kind) => openInsertion(kind, undefined)}
+              appendFormOpen={insertion !== null && insertion.afterId === undefined}
+            />
+          )}
+
+          {/* Optional chair-authored epilogue rendered below the agenda list,
+              and below the controls that add to the list, so that they stay
+              next to it. */}
+          <EditableMarkdownSection
+            kind="epilogue"
+            value={meeting.epilogue}
+            isChair={isChair}
+            ariaLabel="Agenda epilogue"
+          />
+          <div data-contents-end aria-hidden="true" />
+        </div>
       </div>
-
-      {/* Optional chair-authored prologue rendered above the agenda list. */}
-      <EditableMarkdownSection kind="prologue" value={meeting.prologue} isChair={isChair} ariaLabel="Agenda prologue" />
-
-      {rows.length === 0 ? (
-        // Chairs see AgendaAddBar's ways to begin instead, except while
-        // presenting, which hides them.
-        <p
-          className={`text-stone-600 dark:text-stone-300 italic mb-4 ${
-            isChair ? 'hidden [.presentation-mode_&]:block' : ''
-          }`}
-        >
-          No agenda items yet.
-        </p>
-      ) : (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          // Lock the drag ghost to vertical motion and keep it inside the
-          // agenda list (the parent <ol>) — the list is strictly vertical
-          // and chairs are the only ones who can drag (SortableContext is
-          // disabled for non-chairs below).
-          modifiers={[restrictToVerticalAxis, restrictToParentElement]}
-          onDragEnd={handleDragEnd}
-          accessibility={{ announcements }}
-        >
-          <SortableContext items={entryIds} strategy={verticalListSortingStrategy} disabled={!isChair}>
-            <ol className="mb-4 space-y-1" aria-label="Agenda items">
-              {rows}
-            </ol>
-          </SortableContext>
-        </DndContext>
-      )}
-
-      {isChair && (
-        <AgendaAddBar
-          onAdd={(kind) => openInsertion(kind, undefined)}
-          appendFormOpen={insertion !== null && insertion.afterId === undefined}
-        />
-      )}
-
-      {/* Optional chair-authored epilogue rendered below the agenda list,
-          and below the controls that add to the list, so that they stay
-          next to it. */}
-      <EditableMarkdownSection kind="epilogue" value={meeting.epilogue} isChair={isChair} ariaLabel="Agenda epilogue" />
 
       {isChair && (
         <MoveEntryDialog

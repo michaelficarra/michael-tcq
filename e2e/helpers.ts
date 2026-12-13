@@ -267,6 +267,28 @@ export async function addSession(page: Page, name: string, capacity: number) {
   await expect(menuButtons).toHaveCount(before + 1);
 }
 
+/** Import `sessions` sessions of 4 items each, called "Session 1", "Item 1", and so on. */
+export async function importSessions(page: Page, sessions: number) {
+  const agenda = Array.from({ length: sessions }, (_, s) => [
+    { type: 'session', name: `Session ${s + 1}`, capacity: 120 },
+    ...importedItems(4, s * 4),
+  ]).flat();
+  await importAgenda(page, agenda);
+}
+
+/** `count` items to import, numbered from `after` + 1. */
+export const importedItems = (count: number, after = 0) =>
+  Array.from({ length: count }, (_, i) => ({ type: 'topic', name: `Item ${after + i + 1}`, duration: 30 }));
+
+/** Add `agenda`, in the format of an agenda file, to the end of the meeting's agenda. */
+export async function importAgenda(page: Page, agenda: object[]) {
+  const meetingId = meetingIdOf(page);
+  const res = await page.request.post(`/api/meetings/${meetingId}/import-agenda-file`, {
+    data: { source: JSON.stringify(agenda) },
+  });
+  expect(res.status()).toBe(200);
+}
+
 /**
  * Choose `action` from the menu that the button labelled `menuLabel` opens:
  * an agenda row's "Actions for …" menu, or the one beside Add item. A
