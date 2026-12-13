@@ -157,6 +157,39 @@ describe('NowCard', () => {
     expect(within(speaking).queryByText('New Topic')).toBeNull();
   });
 
+  // -- The viewer's own turn --
+
+  it('tells the speaker that it is their turn, and only them', () => {
+    const newTopic: QueueEntry = { id: 't-1', type: 'topic', topic: 'Memory overhead', userId: 'github:bob' };
+    const meeting = runningMeeting({ current: { ...RUNNING_CURRENT, speaker: speakerOf(newTopic) } });
+    const { unmount } = renderCard(meeting, bob);
+    const speaking = region('You’re speaking');
+    expect(within(speaking).getByText('Bob')).toBeInTheDocument();
+    expect(within(speaking).getByText('Memory overhead')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Speaking' })).toBeNull();
+    unmount();
+
+    for (const viewer of [carol, null]) {
+      const { unmount } = renderCard(meeting, viewer);
+      expect(within(region('Speaking')).getByText('Bob')).toBeInTheDocument();
+      expect(screen.queryByText('You’re speaking')).toBeNull();
+      unmount();
+    }
+  });
+
+  it('tells a presenter given the floor as their item starts that it is their turn', () => {
+    const speaker: CurrentSpeaker = {
+      id: 'agenda-turn',
+      type: 'topic',
+      topic: 'Introducing: Iterator helpers',
+      userId: 'github:alice',
+      source: 'agenda',
+      startTime: TEST_TIME,
+    };
+    renderCard(runningMeeting({ current: { ...RUNNING_CURRENT, speaker } }), alice);
+    expect(within(region('You’re speaking')).getByText('Presenter')).toBeInTheDocument();
+  });
+
   // -- Topic line --
 
   it('hides the topic while its introducer is speaking, and shows it once someone replies', () => {

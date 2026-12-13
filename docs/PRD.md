@@ -666,7 +666,11 @@ In a window at least 72rem wide (1152px at the default text size), an abbreviate
 
 ### Current Speaker
 
-The currently speaking person is the most prominent thing on the Queue tab. The card shows their avatar, name, and organisation; a "Presenter" label on every turn taken by one of the current agenda item's presenters; a label naming the turn's queue entry type, except for a new topic, which goes unlabelled, as does the opening turn an item's first presenter is given when it starts; a large count-up timer of how long they have been speaking (see **Timers**); and the topic or question they queued with, or its editor or a typing indicator if it was still being typed when they were called (see **Entering the Queue → Being Called While Typing**). While an agenda item is current but nobody holds the floor, the card reads "Nobody speaking yet… enter the queue to get started". Only 1 person speaks at a time.
+The currently speaking person is the most prominent thing on the Queue tab. The card shows their avatar, name, and organisation; a "Presenter" label on every turn taken by one of the current agenda item's presenters; a label naming the turn's queue entry type, except for a new topic, which goes unlabelled, as does the opening turn an item's first presenter is given when it starts; a large count-up timer of how long they have been speaking (see **Timers**); and the topic or question they queued with, or its editor or a typing indicator if it was still being typed when they were called (see **Entering the Queue → Being Called While Typing**).
+
+This part of the card is headed "Speaking", or, on the speaker's own screen, "You’re speaking". There it is also marked as theirs, as their entries in the queue are, so that they notice they have been called. Presentation mode does neither (see **Presentation Mode**).
+
+While an agenda item is current but nobody holds the floor, the card reads "Nobody speaking yet… enter the queue to get started". Only 1 person speaks at a time.
 
 ### Current Topic
 
@@ -934,7 +938,7 @@ Pressing `f` again (or exiting fullscreen via the browser) returns to normal mod
 
 The Queue tab is laid out for a room to read from a distance. It is sized to the screen, as a slide is, so that it fills a projector at any resolution, with what is happening now, the queue's entries, and any running poll in type large enough to read from the back of the room.
 
-- **What is happening now** is the card at the top of the Queue tab (see **Queue → Current Agenda Item**), as it is there but larger. The agenda is never open beside it. Once the meeting has concluded, the card says only that.
+- **What is happening now** is the card at the top of the Queue tab (see **Queue → Current Agenda Item**), as it is there but larger. The agenda is never open beside it. As the whole room reads it, it says "Speaking" even while the person signed in on that screen has the floor, and isn't marked as theirs. Once the meeting has concluded, the card says only that.
 - **The head of the queue** is shown below: up to its first 5 entries, each drawn as on the Queue tab (its position number, then its topic over its author and any +1s), but with nothing to act on: no drag handle, actions button, or 👍 button. They sit under the same group headers as on the Queue tab, each counting all the entries of its group, including any not shown.
 - An entry is shown whole or not at all: those that would be cut off at the bottom of the screen are left out. How many fit depends on how much room what is happening now takes, and on the shape of the screen: the layout is scaled to fill its width, so a 4:3 screen leaves more room below than a 16:9 one.
 - A line along the bottom says how many entries aren't shown ("+ 2 more"), with the connection status at its other end. While the queue is empty, the tab says so in place of the entries, or, while no agenda item is current, leaves that to the card.
