@@ -579,9 +579,10 @@ export async function openSecondContext(
  *  2. Resolves source/target bounding boxes
  *  3. Mouses down, then moves through 8 intermediate points to satisfy the
  *     activation distance and produce a smooth drag preview
- *  4. Calls `beforeDrop`, if given, with the pointer still down, so a
+ *  4. Waits for @dnd-kit to catch up with the pointer
+ *  5. Calls `beforeDrop`, if given, with the pointer still down, so a
  *     test can check the drag's preview
- *  5. Mouses up on the target
+ *  6. Mouses up on the target
  *
  * The source should be the draggable handle: the ⠿ handle for queue
  * entries and agenda items; the whole row for agenda sessions.
@@ -654,6 +655,9 @@ export async function dragAndDrop(
     const t = i / steps;
     await page.mouse.move(startX + (tx - startX) * t, startY + (ty - startY) * t, { steps: 2 });
   }
+  // The drop goes wherever @dnd-kit last found the drag to be, which on a busy
+  // machine can be a few moves behind the pointer.
+  await caughtUp(page);
   try {
     await beforeDrop?.();
   } finally {
@@ -699,6 +703,28 @@ export async function readDownloadedFile(download: Download): Promise<string> {
  */
 export async function drawn(page: Page): Promise<void> {
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
+/**
+ * Wait until React has finished with the page's latest pointer events. React
+ * updates the page in tasks, which it starts by sending itself messages, so a
+ * message sent after one of its own arrives after it, however busy the page is.
+ * Waiting for frames, as `drawn` does, promises no such thing. One task can
+ * lead to another: for a move of a drag, the first draws it, the second finds
+ * the place that it is now over, and the third draws that. Going round 4 times
+ * outlasts all 3.
+ */
+async function caughtUp(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const { port1, port2 } = new MessageChannel();
+    for (let i = 0; i < 4; i++) {
+      await new Promise((resolve) => {
+        port1.onmessage = resolve;
+        port2.postMessage(null);
+      });
+    }
+    port1.close();
+  });
 }
 
 /**
