@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import sizes from '../assets/help/sizes.json';
-import { fakeReading } from '../test/fakeReading.js';
+import { TabScroller, fakeReading } from '../test/fakeReading.js';
 import { HelpPanel } from './HelpPanel.js';
 
 /** The guide's contents list. */
@@ -108,26 +108,13 @@ describe('HelpPanel', () => {
 
   it('marks the section being read in the contents list', () => {
     const reading = fakeReading();
-    render(<HelpPanel showChairHelp={false} />);
-    expect(reading.sections()).toEqual(
-      screen.getAllByRole('heading', { level: 4 }).map((heading) => heading.closest('section')),
-    );
-
-    reading.top([section('agenda'), true]);
-    const marked = within(contents())
-      .getAllByRole('link')
-      .filter((link) => link.getAttribute('aria-current') === 'location');
-    expect(marked.map((link) => link.textContent)).toEqual(['1.3 Reading the Agenda']);
-  });
-
-  it('marks its last section once the end of the guide shows', () => {
-    const reading = fakeReading();
-    render(<HelpPanel showChairHelp />);
-    reading.top([section('running'), true]);
-    reading.end(true);
-    expect(within(contents()).getByRole('link', { name: '2.7 How Long Meetings Are Kept' })).toHaveAttribute(
-      'aria-current',
-      'location',
-    );
+    render(<HelpPanel showChairHelp={false} />, { wrapper: TabScroller });
+    const sections = screen.getAllByRole('heading', { level: 4 }).map((heading) => heading.closest('section')!);
+    const links = within(contents()).getAllByRole('link');
+    expect(links).toHaveLength(sections.length);
+    for (const [i, section] of sections.entries()) {
+      reading.scrollTo([[section, 0, 500]]);
+      expect(links.filter((link) => link.getAttribute('aria-current') === 'location')).toEqual([links[i]]);
+    }
   });
 });

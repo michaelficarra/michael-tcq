@@ -54,11 +54,11 @@ interface SortableAgendaItemProps {
    */
   isIndented: boolean;
   /**
-   * The element ID of the header of the session this item is in, or empty for
-   * an item above every session. Makes the row part of that session's section
-   * (see `useCurrentSection`).
+   * The element ID of the header of the session this item is in, if it is in
+   * one. Makes the row part of that session's section (see
+   * `useCurrentSection`).
    */
-  sectionId: string;
+  sectionId: string | undefined;
   /**
    * Whether a chair has a handle to drag the row by (see `useDragHandles`).
    * Its ⋯ menu moves it either way.

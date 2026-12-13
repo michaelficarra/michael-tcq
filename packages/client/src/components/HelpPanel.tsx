@@ -753,7 +753,6 @@ export function HelpPanel({ showChairHelp }: { showChairHelp: boolean }) {
             })}
           </section>
         ))}
-        <div data-contents-end aria-hidden="true" />
       </article>
     </div>
   );

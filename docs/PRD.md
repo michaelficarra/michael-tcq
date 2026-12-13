@@ -407,7 +407,7 @@ A **session** is a named time block that visually groups a contiguous run of age
 
 In a window at least 1024px wide, a list of the agenda's sessions sits beside the agenda, as its table of contents, and stays in view as the agenda scrolls. It is there for everyone once the agenda has at least 2 sessions, except in presentation mode (see **Presentation Mode**). It lists only the sessions, in order, each as a link with its name as plain text and the numbers of the items in its run, such as "16–20". A long name is cut short, with the full name on hover. The session that the current item is in also says **Now**, with that item's number.
 
-The list marks the session being read: the one whose header or items are nearest the top of the screen. The last few sessions can't be scrolled that far, so they are marked as the last sections of the Log are, and a list too long for the window scrolls by itself, as the Log's does (see **Log → Contents List**). Nothing is marked while the reader is on items above the first session.
+The list marks the session being read, taking a session to be its header and the items in its run, by the same rule as the Log's contents list, and scrolls by itself as that does when it is too long for the window (see **Log → Contents List**). Items above the first session are in none, so nothing is marked while they fill the screen.
 
 The links' URL fragments are `#agenda/` followed by the session's ID. Opening such a link scrolls to the session, rather than to the current item, and moves keyboard focus there. It does so in a window of any width. If a form was left open on the tab, the tab opens at the form instead.
 
@@ -828,7 +828,11 @@ The log ends with a line saying when the meeting started, with the date, and the
 
 In a window at least 1024px wide, a contents list sits beside the minutes, and stays in view as they scroll, except in presentation mode (see **Presentation Mode**). It lists every section in the same order and under the same headings, each as a link with the item's number and its name as plain text, cut short to fit on 1 line, with the full name on hover. The current item is labelled **Now**.
 
-The list marks the section being read: the one nearest the top of the screen. The last few sections can't be scrolled that far, so once the end of the log is in view, it marks the one whose link was followed, if that is on the screen, or else the last one, unless the first is still at the top. The Help tab's contents list works the same way. A list too long for the window scrolls by itself to keep the marked link in view.
+The list marks the section being read. Of the sections that start in the upper half of the tab's visible area, that is the first one wholly on the screen, or, if there is none, the last one, as long as any of it is on the screen. So a section that is scrolling away gives way to the next, and one taller than the screen stays marked all the way through. When no section qualifies, nothing is marked.
+
+Following a link marks the section it leads to. The last few sections can't be scrolled to the top, so once the log is scrolled to its end, the section whose link was followed stays marked while its start is on the screen.
+
+The Help tab's and the Agenda tab's lists mark sections in the same way (see **Agenda → Sessions List**). A list too long for the window scrolls by itself to keep the marked link in view.
 
 #### Links to an Item
 

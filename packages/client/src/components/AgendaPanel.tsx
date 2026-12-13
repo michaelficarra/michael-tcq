@@ -338,7 +338,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS, presenting = false }: Ag
 
   // The section that the rows being pushed belong to: the last session's, or
   // none above the first.
-  let sectionId = '';
+  let sectionId: string | undefined;
   pushInsertionAt(null);
   meeting.agenda.forEach((entry, index) => {
     if (isSession(entry)) {
@@ -500,7 +500,6 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS, presenting = false }: Ag
             isChair={isChair}
             ariaLabel="Agenda epilogue"
           />
-          <div data-contents-end aria-hidden="true" />
         </div>
       </div>
 

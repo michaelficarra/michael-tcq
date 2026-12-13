@@ -879,12 +879,31 @@ test.describe('Agenda tab', () => {
       await expect(page).toHaveURL(/#agenda\/[^/]+$/);
       await expect(page.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
 
-      // Scrolling back into a session marks it before its header is in view.
-      await agendaRows(page)
-        .filter({ hasText: 'Item 7' })
-        .evaluate((row) => row.scrollIntoView());
+      // Scrolling back into a session marks it before its header is in view,
+      // but not while only its last item is.
+      const scrollTo = (item: string) =>
+        agendaRows(page)
+          .filter({ hasText: item })
+          .evaluate((row) => row.scrollIntoView());
+      await scrollTo('Item 8');
+      await expect(marked).toHaveText(/Session 3/);
+      await scrollTo('Item 5');
       await expect(header(page, 'Session 2')).not.toBeInViewport();
       await expect(marked).toHaveText(/Session 2/);
+    });
+
+    test('the list marks the session on the screen, not the one before, whose end is at the top', async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 640 });
+      await createMeeting(page);
+      await importSessions(page, 5);
+      await startMeeting(page);
+      for (let i = 2; i <= 6; i++) await advanceAgenda(page);
+
+      // The tab opens with the current item, the second session's second, in the middle.
+      await goToAgendaTab(page);
+      await expect(agendaRows(page).filter({ hasText: 'Item 4' })).toBeInViewport();
+      await expect(header(page, 'Session 2')).toBeInViewport({ ratio: 1 });
+      await expect(contents(page).locator('[aria-current="location"]')).toHaveText(/Session 2/);
     });
 
     test('the list says which session the meeting is in', async ({ page }) => {
