@@ -383,7 +383,7 @@ export function applyDelta(meeting: MeetingState, { type, delta }: MeetingDeltaA
  */
 export function applyPollRequested(meeting: MeetingState, event: PollRequestedEvent): MeetingState {
   const others = (meeting.pollRequests ?? []).filter((r) => r.requesterId !== event.request.requesterId);
-  return withPollRequests({ ...meeting, users: mergeUsers(meeting.users, event.users) }, [...others, event.request]);
+  return withPollRequests(meeting, [...others, event.request]);
 }
 
 /** Apply an (unversioned) `poll:requestRemoved` event. */

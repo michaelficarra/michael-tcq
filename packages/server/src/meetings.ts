@@ -2193,7 +2193,9 @@ export class MeetingManager {
     const meeting = this.meetings.get(meetingId);
     if (!meeting) return null;
 
-    const requesterId = ensureUser(meeting, user);
+    // Joining the meeting has recorded them already. Only chairs hear of a
+    // request, so it mustn't change anything that everyone else has a copy of.
+    const requesterId = userKey(user);
     const request: PollRequest = {
       id: randomUUID(),
       requesterId,

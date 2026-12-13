@@ -1917,12 +1917,8 @@ export function registerSocketHandlers(
       const meeting = meetingManager.get(joinedMeetingId);
       if (!meeting) return;
       accept();
-      // Chairs and the requester only. Carry the requester's User record so
-      // chairs can render their badge on the request row immediately.
-      emitToPollRequestAudience(io, meeting, request, 'poll:requested', {
-        request,
-        users: usersRecordFor([meeting.users[request.requesterId]], appSettings),
-      });
+      // Chairs and the requester only.
+      emitToPollRequestAudience(io, meeting, request, 'poll:requested', { request });
     });
 
     // --- poll:approveRequest ---

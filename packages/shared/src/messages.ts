@@ -265,7 +265,6 @@ export type PollStartedDelta = DeltaEnvelope & { poll: ActivePoll; requestId?: s
  */
 export interface PollRequestedEvent {
   request: PollRequest;
-  users?: Record<UserKey, User>;
 }
 
 /**

@@ -4193,10 +4193,7 @@ describe('Socket.IO integration', () => {
       const meeting = createRunningMeeting([chairUser]);
       const client = await joinMeeting(meeting.id);
 
-      const deltaPromise = waitForEvent<{ request: { id: string; requesterId: string }; users: object }>(
-        client,
-        'poll:requested',
-      );
+      const deltaPromise = waitForEvent<{ request: { id: string; requesterId: string } }>(client, 'poll:requested');
       client.emit('poll:request', { options: samplePollOptions, topic: 'Ship it?', multiSelect: false });
       const delta = await deltaPromise;
 
@@ -4210,8 +4207,6 @@ describe('Socket.IO integration', () => {
       expect(req.multiSelect).toBe(false);
       expect(req.options.map((o) => o.label)).toEqual(['Love', 'Like']);
       expect(req.options[0].id).not.toBe(req.options[1].id);
-      // The requester's User record rides on the delta so other clients can render the badge.
-      expect(delta.users).toHaveProperty(req.requesterId);
     });
 
     it('applies the same validation as poll:start', async () => {
@@ -4292,7 +4287,9 @@ describe('Socket.IO integration', () => {
     const chair = githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' });
     const asker = githubUser({ id: 42, login: 'asker', name: 'Asker', organisation: '' });
     const bystander = githubUser({ id: 43, login: 'bystander', name: 'Bystander', organisation: '' });
-    const byName: Record<string, User> = { chair, asker, bystander };
+    /** The asker, as they were when they signed in to another browser. */
+    const formerAsker = { ...asker, name: 'Former Name' };
+    const byName: Record<string, User> = { chair, asker, bystander, formerAsker };
 
     let multi: {
       httpServer: HttpServer;
@@ -4391,6 +4388,23 @@ describe('Socket.IO integration', () => {
       // Give any stray emit a moment to arrive, then assert the bystander got nothing.
       await new Promise((r) => setTimeout(r, 100));
       expect(bystanderSaw).toEqual([]);
+    });
+
+    it('leaves the requester’s name as everyone has it, whichever of their browsers asks', async () => {
+      const meeting = multi.mgr.create([chair]);
+      multi.mgr.addAgendaItem(meeting.id, 'Item', []);
+      multi.mgr.nextAgendaItem(meeting.id, CHAIR);
+      const c = await joinAs('chair', meeting.id);
+      const former = await joinAs('formerAsker', meeting.id);
+      await joinAs('asker', meeting.id);
+
+      const chairGot = waitForEvent<PollRequestedEvent>(c.socket, 'poll:requested');
+      former.socket.emit('poll:request', { options: samplePollOptions });
+      const { request } = await chairGot;
+      // Only chairs hear of a request, so a name that changed with it would
+      // reach them alone.
+      const { users } = multi.mgr.get(meeting.id)!;
+      expect(users[request.requesterId].name).toBe('Asker');
     });
 
     it('re-sends a filtered snapshot when someone becomes or stops being a chair', async () => {
@@ -6693,16 +6707,14 @@ describe('Socket.IO integration', () => {
       expect(surrogate.state!.current.paused).toBeUndefined();
     });
 
-    // A poll that was started by approving a request, for example, is in the
-    // name of whoever asked for it.
     it('a profile that no page has been sent goes out with the next change, whatever that is', async () => {
       const someone = githubUser({ id: 3, login: 'someone', name: 'Someone', organisation: '' });
       const meeting = openedBefore(createRunningMeeting([owner]));
       const { socket, surrogate } = await joinWithSurrogate(meeting.id);
-      const request = ctx.meetingManager.requestPoll(meeting.id, samplePollOptions, someone, undefined, false)!;
+      ensureUser(meeting, someone);
 
-      await runStep('poll:started (approving a request)', socket, surrogate, meeting.id, () => {
-        socket.emit('poll:approveRequest', { id: request.id });
+      await runStep('poll:started', socket, surrogate, meeting.id, () => {
+        socket.emit('poll:start', { options: samplePollOptions });
       });
       expect(surrogate.state!.users[userKey(someone)].name).toBe('Someone');
     });

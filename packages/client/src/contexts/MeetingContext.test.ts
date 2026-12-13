@@ -317,14 +317,13 @@ describe('meetingReducer', () => {
       requestedAt: '2026-01-01T00:00:00.000Z',
     });
 
-    it('pollRequested appends a request, merges users, and leaves the version alone', () => {
+    it('pollRequested appends a request, and leaves the version alone', () => {
       const state = makeState({ meeting: makeMeeting() });
       const next = meetingReducer(state, {
         type: 'pollRequested',
-        event: { request: request('r1', 'github:bob'), users: { 'github:alice': alice } },
+        event: { request: request('r1', 'github:bob') },
       });
       expect(next.meeting?.pollRequests?.map((r) => r.id)).toEqual(['r1']);
-      expect(next.meeting?.users['github:alice']).toEqual(alice);
       // Unversioned: only chairs and the requester receive these events.
       expect(next.meeting?.operational.version).toBe(state.meeting!.operational.version);
     });

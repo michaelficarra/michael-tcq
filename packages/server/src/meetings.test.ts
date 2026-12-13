@@ -1929,14 +1929,13 @@ describe('MeetingManager', () => {
     const asker = { ...testUser, accountId: '77', handle: 'asker', name: 'Asker' };
     const other = { ...testUser, accountId: '78', handle: 'other', name: 'Other' };
 
-    it('records a request with fresh option ids and the requester in meeting.users', () => {
+    it('records a request with fresh option ids', () => {
       const meeting = manager.create([testUser]);
       const req = manager.requestPoll(meeting.id, samplePollOptions, asker, 'Ship it?', false)!;
 
       expect(req).toBeDefined();
       expect(meeting.pollRequests).toEqual([req]);
       expect(req.requesterId).toBe(userKey(asker));
-      expect(meeting.users[req.requesterId].handle).toBe('asker');
       expect(req.topic).toBe('Ship it?');
       expect(req.multiSelect).toBe(false);
       expect(req.options).toHaveLength(3);
