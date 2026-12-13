@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { User } from '@tcq/shared';
 import { HomePage } from './HomePage.js';
@@ -7,6 +7,14 @@ import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import { ToastProvider } from '../contexts/ToastContext.js';
 
 // -- Mocks --
+
+// jsdom has no layout, so every row fits in it. Tests of a top bar that
+// doesn't say here how many steps it takes to fit; the measuring is covered in
+// useStepsToFit.test.tsx, and in a real browser in e2e/auth-and-home.spec.ts.
+const fit = vi.hoisted(() => ({ steps: 0 }));
+vi.mock('../hooks/useStepsToFit.js', () => ({
+  useStepsToFit: (maxSteps: number) => [() => {}, Math.min(fit.steps, maxSteps)],
+}));
 
 const adminUser: User = {
   provider: 'github',
@@ -219,6 +227,33 @@ describe('HomePage tab–hash sync', () => {
       expect(screen.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
       expect(window.location.hash).toBe('#home');
     });
+  });
+});
+
+describe('HomePage top bar, shortened to fit', () => {
+  afterEach(() => {
+    fit.steps = 0;
+  });
+
+  /** Which parts of the bar are left to screen readers after `steps` steps. */
+  function hiddenAfter(steps: number) {
+    fit.steps = steps;
+    const { unmount } = renderHomePage();
+    const nav = within(screen.getByRole('navigation', { name: 'Main navigation' }));
+    const isHidden = (part: HTMLElement) => part.closest('.sr-only') !== null;
+    const hidden = {
+      // The user's name is the one in their badge, rather than the Admin tab's.
+      userName: isHidden(nav.getByTitle('@admin · github')),
+      wordmark: isHidden(nav.getByText('TCQ')),
+    };
+    unmount();
+    return hidden;
+  }
+
+  it('gives up the user name, and then the word beside the logo', () => {
+    expect(hiddenAfter(0)).toEqual({ userName: false, wordmark: false });
+    expect(hiddenAfter(1)).toEqual({ userName: true, wordmark: false });
+    expect(hiddenAfter(2)).toEqual({ userName: true, wordmark: true });
   });
 });
 

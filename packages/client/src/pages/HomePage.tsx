@@ -6,11 +6,15 @@
  *   user's live and recent meetings.
  * - "Admin" — active-meetings list and server diagnostics. Only rendered for admin users.
  * - "Help" — usage guide (shared HelpPanel component).
+ *
+ * A phone can be too narrow for the whole of the top bar. As on the meeting
+ * page (see `NavBar`), the bar shortens its parts one at a time, only as far
+ * as it must to fit (see `SHORTENING_STEPS`). The tabs always stay whole.
  */
 
 import { useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MAX_MEETING_TITLE_LENGTH } from '@tcq/shared';
+import { MAX_MEETING_TITLE_LENGTH, userDisplayName } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { ActionButton } from '../components/ActionButton.js';
@@ -30,6 +34,7 @@ import { useMenuPlacement } from '../hooks/useMenuPlacement.js';
 import { usePopover } from '../hooks/usePopover.js';
 import { useFragmentTab } from '../hooks/useFragmentTab.js';
 import { useSlidingTabUnderline } from '../hooks/useSlidingTabUnderline.js';
+import { useStepsToFit } from '../hooks/useStepsToFit.js';
 import { textField } from '../lib/inputStyles.js';
 import { primaryButton } from '../lib/buttonStyles.js';
 
@@ -44,8 +49,18 @@ const HOME_TAB_LABELS: Record<HomeTab, string> = {
   help: 'Help',
 };
 
+/** A part of the top bar that can take a short form. */
+type TopBarPart = 'user-name' | 'wordmark';
+
+/**
+ * What the top bar shortens for its contents to fit, in order: what is missed
+ * least goes first. The user's avatar stands for their name, and the logo's
+ * icon for the word beside it.
+ */
+const SHORTENING_STEPS: readonly TopBarPart[] = ['user-name', 'wordmark'];
+
 export function HomePage() {
-  const { isAdmin } = useAuth();
+  const { user, isAdmin } = useAuth();
   // The tabs this user actually gets, in nav order. Both the nav and the
   // number-key shortcuts render from this one list, so the `?` dialogue can't
   // drift from the tabs on screen — adding or re-gating a tab updates both.
@@ -70,6 +85,13 @@ export function HomePage() {
   // underline when it appears/disappears and shifts the other tabs.
   const { tablistRef, registerTab, indicator } = useSlidingTabUnderline(visibleTab);
 
+  // What changes the width the top bar needs: its tabs, and the user's badge.
+  const [rowRef, steps] = useStepsToFit(
+    SHORTENING_STEPS.length,
+    [availableTabs.join(), user && `${userDisplayName(user)} ${user.organisation} ${user.isPremium}`].join('|'),
+  );
+  const isShort = (part: TopBarPart) => SHORTENING_STEPS.slice(0, steps).includes(part);
+
   // Number keys select tabs by position in the nav rather than by identity, so
   // they always match what the user sees left-to-right. Since the Admin tab is
   // admin-gated, the mapping differs by role: an admin gets 1/2/3 =
@@ -88,44 +110,53 @@ export function HomePage() {
 
   return (
     <div className="h-dvh flex flex-col bg-stone-50 dark:bg-stone-900 text-stone-900 dark:text-stone-100">
+      {/* The bar has to fit: one that can scroll sideways does so as its ≡
+          takes focus, which closes the menu that ≡ has just opened. Scrolling
+          is the last resort, for what is left once every part is shortened,
+          as with much enlarged text or the dev user-switcher's form. */}
       <nav
-        className="scrollbar-hide shrink-0 z-50 flex items-stretch gap-3 sm:gap-6 border-b border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 sm:px-6 overflow-x-auto shadow-md"
+        className="scrollbar-hide shrink-0 z-50 flex border-b border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 sm:px-6 overflow-x-auto shadow-md"
         aria-label="Main navigation"
       >
-        {/* Branding */}
-        <span className="shrink-0 flex items-center py-3">
-          <Logo />
-        </span>
+        {/* The row that is measured, apart from the nav, whose padding would
+            count in the measurement. Nothing in it shrinks, so that a bar too
+            narrow for it overflows, which `useStepsToFit` looks for. */}
+        <div ref={rowRef} className="flex min-w-0 flex-1 items-stretch gap-3 sm:gap-6">
+          {/* Branding */}
+          <span className="shrink-0 flex items-center py-3">
+            <Logo hideText={isShort('wordmark')} />
+          </span>
 
-        {/* Tab toggles. Rendered as <a> so middle/modifier-click open in a new
-            tab; left-click is intercepted to drive the SPA tab state. The active
-            tab has a teal underline that slides between tabs. */}
-        <div
-          ref={tablistRef}
-          className="relative flex shrink-0 items-stretch gap-4"
-          role="tablist"
-          aria-label="Home views"
-        >
-          {availableTabs.map((tab) => (
-            <TabLink
-              key={tab}
-              tab={tab}
-              label={HOME_TAB_LABELS[tab]}
-              selected={visibleTab === tab}
-              onSelect={selectTab}
-              onLabelRef={registerTab(tab)}
-            />
-          ))}
-          {/* Decorative sliding underline tracking the active tab. */}
-          {indicator}
-        </div>
+          {/* Tab toggles. Rendered as <a> so middle/modifier-click open in a new
+              tab; left-click is intercepted to drive the SPA tab state. The active
+              tab has a teal underline that slides between tabs. */}
+          <div
+            ref={tablistRef}
+            className="relative flex shrink-0 items-stretch gap-4"
+            role="tablist"
+            aria-label="Home views"
+          >
+            {availableTabs.map((tab) => (
+              <TabLink
+                key={tab}
+                tab={tab}
+                label={HOME_TAB_LABELS[tab]}
+                selected={visibleTab === tab}
+                onSelect={selectTab}
+                onLabelRef={registerTab(tab)}
+              />
+            ))}
+            {/* Decorative sliding underline tracking the active tab. */}
+            {indicator}
+          </div>
 
-        {/* Spacer */}
-        <div className="flex-1" />
+          {/* Spacer */}
+          <div className="flex-1" />
 
-        {/* User menu */}
-        <div className="shrink-0 flex items-stretch">
-          <UserMenu />
+          {/* User menu */}
+          <div className="shrink-0 flex items-stretch">
+            <UserMenu avatarOnly={isShort('user-name')} />
+          </div>
         </div>
       </nav>
 

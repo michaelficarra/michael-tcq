@@ -106,6 +106,8 @@ Logging in, logging out, or switching mock users in a browser tab is reflected i
 
 The home page is organised into tabs: **Home**, an admin-only **Admin** tab (between **Home** and **Help**; see **Admin Tools**), and **Help**. The active tab is reflected in the URL fragment, which can also name a section of the Help tab's guide, as on the meeting page (see **Navigation**).
 
+The top bar holds the TCQ logo, the tabs, and the user menu. In a window too narrow for all of it, such as a phone's, it shortens only as far as it must for its contents to fit: first the user badge shows only the avatar, as on the meeting page (see **Navigation**); then the logo loses the word "TCQ" beside its icon. Both are still there for screen readers.
+
 The **Home** tab leads with a single row for joining or starting a meeting:
 
 - **Join** — a field that takes a pasted meeting link or a meeting ID, and a "Join" button. A link is any address with a `/meeting/{id}` path, from any host and with or without its scheme, query, or fragment; the ID is read from that path. Anything else is taken as an ID. Joining checks that the meeting exists before opening it, and shows a "Meeting not found" toast when it doesn't.
