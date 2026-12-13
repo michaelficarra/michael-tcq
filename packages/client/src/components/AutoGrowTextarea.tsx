@@ -1,10 +1,10 @@
 /**
  * A field for 1 line of text, which wraps and grows with its content instead
  * of scrolling sideways, so that a long poll topic, option label, or queue
- * topic can be read in full. That matters most when a chair is reviewing a
- * participant's poll request before approving it, or on a phone, which has
- * little width. Line breaks aren't part of the text: Enter submits the form
- * the field is in, as it does from an `<input>`, and pasted ones become spaces.
+ * topic can be read in full. That matters most before it goes to everyone, as
+ * when an author saves their topic, or a chair approves a participant's poll
+ * request. Line breaks aren't part of the text: Enter submits the form the
+ * field is in, as it does from an `<input>`, and pasted ones become spaces.
  */
 
 import {

@@ -350,6 +350,8 @@ for (const theme of ['light', 'dark'] as const) {
       // A current topic, so that Replies can be queued, and a group of each type.
       await addQueueEntry(page, 'New Topic', 'The topic');
       await page.getByRole('button', { name: 'Next Speaker' }).click();
+      // The offer to undo that would cover the menu button of the queue's last entry.
+      await page.getByRole('button', { name: 'Dismiss notification' }).click();
       await addQueueEntry(page, 'Point of Order', 'Order');
       await addQueueEntry(page, 'Clarifying Question', 'Question');
       await addQueueEntry(page, 'Reply', 'Reply');

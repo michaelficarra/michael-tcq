@@ -10,17 +10,27 @@
  * connection. Without one, whoever is typing can carry on, and save it later.
  */
 
-import { useCallback, useEffect, useEffectEvent, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { MAX_QUEUE_TOPIC_LENGTH, withEomMarker, type QueueEntry } from '@tcq/shared';
 import { useTopicDrafts, type TopicDraft, type TopicSelection } from '../contexts/TopicDraftsContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { primaryButton } from '../lib/buttonStyles.js';
+import { cancelOnEscape } from '../lib/inlineForm.js';
 import { inputValidation, textField } from '../lib/inputStyles.js';
 import { ActionButton } from './ActionButton.js';
 import { AutoGrowTextarea } from './AutoGrowTextarea.js';
 import { DialogError } from './DialogError.js';
-import { EditActions } from './EditActions.js';
+import { InlineFormActions } from './InlineFormActions.js';
 
 /** What an editor needs to know of the entry, or of the turn it became once it was called. */
 export type TopicEditorEntry = Pick<QueueEntry, 'id' | 'topic' | 'eom' | 'pending'>;
@@ -43,13 +53,12 @@ interface TopicEditorProps {
 
 export function TopicEditor({ entry, place, open = true, describedBy, onSaved, onCancel, children }: TopicEditorProps) {
   const inSheet = place === 'sheet';
-  const inCard = place === 'card';
   const { submit, sending, error } = useSubmission({ open, inDialog: inSheet });
   const drafts = useTopicDrafts();
   const { id } = entry;
   const isPending = entry.pending === true;
 
-  // For the sheet's Save, as `EditActions` has its own. Enter clicks either.
+  // For the sheet's Save, as `InlineFormActions` has its own. Enter clicks either.
   const disconnected = useDisconnectedReason('save this');
 
   // What this editor starts with: the draft of the entry's last editor, if it
@@ -89,7 +98,7 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
    * it runs this for a field that appears in the same commit.
    */
   const fieldRef = useCallback(
-    (field: HTMLInputElement | HTMLTextAreaElement | null) => {
+    (field: HTMLTextAreaElement | null) => {
       // Only for the types: with a cleanup, React never passes null.
       if (!field) return;
       if (!drafts.get(id)) drafts.set(id, start);
@@ -106,15 +115,24 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
       return () => {
         const { selectionStart, selectionEnd, selectionDirection } = field;
         updateDraft({
-          selection:
-            document.activeElement === field
-              ? [selectionStart ?? 0, selectionEnd ?? 0, selectionDirection ?? 'none']
-              : null,
+          selection: document.activeElement === field ? [selectionStart, selectionEnd, selectionDirection] : null,
         });
       };
     },
     [drafts, id, start, updateDraft],
   );
+
+  // Keep all of the editor in view while the user writes in it. The browser
+  // brings only the field and its caret into view, and not the buttons below
+  // it, which the end of a long queue would otherwise hide as the editor opens
+  // or its field grows. By now the field has the focus, if it is to have it,
+  // and is as tall as its text. The sheet has no need of this, as it always
+  // has room for its buttons.
+  const inlineFormRef = useRef<HTMLFormElement>(null);
+  useLayoutEffect(() => {
+    const form = inlineFormRef.current;
+    if (form?.contains(document.activeElement)) form.scrollIntoView({ block: 'nearest' });
+  }, [topic]);
 
   // If the entry moved before the server had answered a save, the answer finds
   // the old editor gone, and this one would stay open. So send it again: the
@@ -155,6 +173,7 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
   };
   const field = {
     value: topic,
+    onChange: change,
     // Submitting a pending entry empty cancels it. Edits to already-saved
     // entries still require non-empty.
     required: !isPending,
@@ -169,7 +188,6 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
       <form {...form} className="flex min-h-0 flex-col gap-3 px-4 pb-4">
         <AutoGrowTextarea
           {...field}
-          onChange={change}
           rows={3}
           // The sheet is only so tall, so the field gives up height to keep
           // the buttons in view.
@@ -201,17 +219,18 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
   }
 
   return (
-    <form {...form} className={`flex flex-1 items-center ${inCard ? 'gap-3' : 'gap-2'}`}>
-      <input
+    <form
+      {...form}
+      ref={inlineFormRef}
+      onKeyDown={cancelOnEscape(onCancel)}
+      // Scrolled into view with the space that its row leaves around it.
+      className="flex min-w-0 flex-1 scroll-my-2 flex-col gap-2"
+    >
+      <AutoGrowTextarea
         {...field}
-        type="text"
-        onChange={(e) => change(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') onCancel();
-        }}
-        className={`${textField} flex-1 min-w-[100px] ${inCard ? 'px-3 py-1.5 text-base' : 'px-2 py-0.5'} ${inputValidation}`}
+        className={`${textField} w-full ${place === 'card' ? 'px-3 py-1.5 text-base' : 'px-2 py-1'} ${inputValidation}`}
       />
-      <EditActions onCancel={onCancel} large={inCard} />
+      <InlineFormActions submitLabel="Save" onCancel={onCancel} />
     </form>
   );
 }

@@ -1352,7 +1352,7 @@ describe('QueuePanel', () => {
     // "You’re speaking" to the author, and "Speaking" to a chair who was editing their entry.
     const speaking = () => within(screen.getByRole('region', { name: /speaking$/i }));
     const queueList = () => within(screen.getByRole('list', { name: 'Queued speakers' }));
-    const field = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Topic description' });
+    const field = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Topic description' });
     const button = (name: string) => screen.getByRole('button', { name });
 
     /** Open `entry`'s editor, if it doesn't open by itself, and type in it, leaving the caret after `caret` characters. */
@@ -1367,12 +1367,39 @@ describe('QueuePanel', () => {
       ['an edit to a saved entry', SAVED_ENTRY],
     ];
 
+    const PLACES = [
+      ['the queue', { called: false }],
+      ['the now card', { called: true }],
+    ] as const;
+
+    it.each(PLACES)('saves on Enter, in %s', (_place, where) => {
+      const emit = vi.fn();
+      open(meetingWith(NEW_ENTRY, where), { socket: answeringSocket(emit) });
+      typeInto(NEW_ENTRY, 'Could we settle that first');
+      fireEvent.keyDown(field(), { key: 'Enter' });
+      expect(emit.mock.calls).toEqual([['queue:edit', { id: 'mine', topic: 'Could we settle that first' }]]);
+    });
+
+    it.each(PLACES)('turns pasted line breaks into spaces, as a topic is 1 line of text, in %s', (_place, where) => {
+      open(meetingWith(NEW_ENTRY, where));
+      typeInto(NEW_ENTRY, 'Could we\nsettle that\r\nfirst');
+      expect(field()).toHaveValue('Could we settle that first');
+    });
+
+    it.each(PLACES)('names the keys that save and cancel, which work from its buttons too, in %s', (_place, where) => {
+      open(meetingWith(NEW_ENTRY, where));
+      expect(screen.getByText('Enter to save · Esc to cancel')).toBeInTheDocument();
+      button('Save').focus();
+      fireEvent.keyDown(button('Save'), { key: 'Escape' });
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    });
+
     it.each(KINDS)('moves to the now card with its text, caret, and focus, for %s', (_kind, entry) => {
       const show = open(meetingWith(entry));
       typeInto(entry, 'Could we settle', 5);
       show(meetingWith(entry, { called: true }));
 
-      const moved = speaking().getByRole<HTMLInputElement>('textbox', { name: 'Topic description' });
+      const moved = speaking().getByRole<HTMLTextAreaElement>('textbox', { name: 'Topic description' });
       expect(moved).toHaveValue('Could we settle');
       expect(moved).toHaveFocus();
       expect([moved.selectionStart, moved.selectionEnd]).toEqual([5, 5]);
@@ -1388,7 +1415,7 @@ describe('QueuePanel', () => {
       field().setSelectionRange(2, 6);
       show(meetingWith(entry));
 
-      const moved = queueList().getByRole<HTMLInputElement>('textbox', { name: 'Topic description' });
+      const moved = queueList().getByRole<HTMLTextAreaElement>('textbox', { name: 'Topic description' });
       expect(moved).toHaveValue('Could we settle');
       expect(moved).toHaveFocus();
       expect([moved.selectionStart, moved.selectionEnd]).toEqual([2, 6]);
