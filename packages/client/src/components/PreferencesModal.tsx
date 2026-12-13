@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEve
 import { flushSync } from 'react-dom';
 import { DndContext, closestCenter, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
+import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
 import { MAX_QUEUE_TOPIC_LENGTH } from '@tcq/shared';
 import { usePreferences, type NotificationPrefs } from '../contexts/PreferencesContext.js';
@@ -26,6 +26,7 @@ import { useSavedTopics, type SavedTopic } from '../hooks/useSavedTopics.js';
 import { useDragSensors } from '../hooks/useDragSensors.js';
 import { listAnnouncements } from '../lib/listAnnouncements.js';
 import { prefersReducedMotion } from '../lib/reducedMotion.js';
+import { restrictToList } from '../lib/restrictToList.js';
 import { slidesAside } from '../lib/rowStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { ActionButton } from './ActionButton.js';
@@ -208,7 +209,7 @@ function SavedTopicsSection({ sectionRef }: SavedTopicsSectionProps) {
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
-        modifiers={[restrictToVerticalAxis, restrictToParentElement]}
+        modifiers={[restrictToVerticalAxis, restrictToList]}
         onDragEnd={handleDragEnd}
         accessibility={{ announcements }}
       >

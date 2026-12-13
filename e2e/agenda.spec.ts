@@ -757,6 +757,19 @@ test.describe('Agenda tab', () => {
       await expect(agendaRows(page).first()).not.toContainText('Alpha');
     });
 
+    test('an item much taller than the others can be dragged to either end of the agenda', async ({ page }) => {
+      // So narrow that the name takes several lines.
+      await page.setViewportSize({ width: 700, height: 900 });
+      await createMeeting(page);
+      for (const name of [`Tall ${'and taller '.repeat(70)}`, 'Short']) await addAgendaItem(page, name);
+      const row = (name: string) => agendaRows(page).filter({ hasText: name });
+      const handle = row('Tall').getByLabel(/^Drag to reorder item/);
+      await dragAndDrop(page, handle, row('Short'), undefined, 3);
+      await expect(agendaRows(page)).toContainText(['Short', 'Tall']);
+      await dragAndDrop(page, handle, row('Short'), undefined, -2);
+      await expect(agendaRows(page)).toContainText(['Tall', 'Short']);
+    });
+
     test('chair moves an agenda item by keyboard, hearing it named and where it would go', async ({ page }) => {
       await createMeeting(page);
       for (const name of ['Alpha', 'Bravo', 'Charlie']) await addAgendaItem(page, name);

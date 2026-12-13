@@ -1337,6 +1337,21 @@ test.describe('Queue Reordering', () => {
     await expect(q1Row).not.toContainText('Becomes');
   });
 
+  test('an entry can be dragged below a last one that is shorter, and above a first', async ({ page }) => {
+    // So narrow that the topic takes several lines.
+    await page.setViewportSize({ width: 700, height: 900 });
+    await createStartedMeeting(page);
+    const tall = `Tall ${'and taller '.repeat(40)}`;
+    for (const topic of [tall, 'Short']) await addQueueEntry(page, 'New Topic', topic);
+    const rows = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+    const handle = rows.filter({ hasText: 'Tall' }).getByLabel(/Drag to reorder/);
+
+    await dragAndDrop(page, handle, rows.filter({ hasText: 'Short' }), undefined, 3);
+    await expect(rows).toContainText(['Short', 'Tall']);
+    await dragAndDrop(page, handle, rows.filter({ hasText: 'Short' }), undefined, -2);
+    await expect(rows).toContainText(['Tall', 'Short']);
+  });
+
   // Counted with motion allowed too, to show that the count would notice any.
   for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     test(`rows and headers ${reducedMotion === 'reduce' ? 'jump' : 'slide'} out of a dragged entry's way when reduced motion is '${reducedMotion}'`, async ({

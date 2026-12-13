@@ -28,7 +28,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DndContext, closestCenter, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
+import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import type { AgendaEntry, AgendaItem } from '@tcq/shared';
 import {
   computePastSessions,
@@ -57,6 +57,7 @@ import { listAnnouncements } from '../lib/listAnnouncements.js';
 import { computeContainment } from '../lib/containment.js';
 import { downloadFile } from '../lib/download.js';
 import type { GroupEnd } from '../lib/moves.js';
+import { restrictToList } from '../lib/restrictToList.js';
 import { survivingPredecessor } from '../lib/survivingPredecessor.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { AgendaForm } from './AgendaForm.js';
@@ -528,11 +529,11 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
             <DndContext
               sensors={sensors}
               collisionDetection={closestCenter}
-              // Lock the drag ghost to vertical motion and keep it inside the
+              // Lock the drag ghost to vertical motion and keep it at the
               // agenda list (the parent <ol>) — the list is strictly vertical
               // and chairs are the only ones who can drag (SortableContext is
               // disabled for non-chairs below).
-              modifiers={[restrictToVerticalAxis, restrictToParentElement]}
+              modifiers={[restrictToVerticalAxis, restrictToList]}
               onDragEnd={handleDragEnd}
               accessibility={{ announcements }}
             >

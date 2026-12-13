@@ -30,7 +30,7 @@ import {
   useSortable,
   type AnimateLayoutChanges,
 } from '@dnd-kit/sortable';
-import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
+import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
 import {
   QUEUE_ENTRY_TYPES,
@@ -86,6 +86,7 @@ import {
 } from '../lib/queueLayout.js';
 import { queueEndSlot, queueGroupEnds, queueMoves } from '../lib/queueMoves.js';
 import { prefersReducedMotion } from '../lib/reducedMotion.js';
+import { restrictToList } from '../lib/restrictToList.js';
 import { slidesAside } from '../lib/rowStyles.js';
 import { QUEUE_JUST_CHANGED } from '../lib/unavailable.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
@@ -406,11 +407,10 @@ export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: Speak
         // Picks the drop slot under the dragged row, and reports the
         // item it follows as `over` (see lib/queueLayout.ts).
         collisionDetection={queueSlotCollision}
-        // Order matters: built-ins run first to lock the X axis and keep
-        // the ghost inside the queue list (the parent <ol>), then our
-        // custom modifier clamps Y to the legal range computed at drag
-        // start.
-        modifiers={[restrictToVerticalAxis, restrictToParentElement, restrictDragBounds]}
+        // Order matters: the first 2 lock the X axis and keep the ghost at
+        // the queue list (the parent <ol>), then the last clamps Y to the
+        // legal range computed at drag start.
+        modifiers={[restrictToVerticalAxis, restrictToList, restrictDragBounds]}
         accessibility={{ announcements }}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
