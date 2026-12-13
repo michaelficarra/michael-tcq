@@ -49,7 +49,9 @@ interface SortableSessionProps {
   agendaFull: boolean;
   onInsert: InsertHandler;
   onMove: (id: string) => void;
-  onDelete: (id: string) => void;
+  onDelete: (session: Session) => void;
+  /** Whether `onDelete` asks for confirmation first. */
+  confirmsDelete: boolean;
 }
 
 export const SortableSession = memo(function SortableSession({
@@ -67,6 +69,7 @@ export const SortableSession = memo(function SortableSession({
   onInsert,
   onMove,
   onDelete,
+  confirmsDelete,
 }: SortableSessionProps) {
   const [editing, setEditing] = useState(false);
 
@@ -155,7 +158,8 @@ export const SortableSession = memo(function SortableSession({
             onEdit={startEditing}
             onInsert={onInsert}
             onMove={onMove}
-            onDelete={() => onDelete(session.id)}
+            onDelete={() => onDelete(session)}
+            confirmsDelete={confirmsDelete}
           />
         )}
       </div>

@@ -93,7 +93,9 @@ interface SortableAgendaItemProps {
   onInsert: InsertHandler;
   onMove: (id: string) => void;
   onMoveToEnd: (id: string, end: GroupEnd) => void;
-  onDelete: (id: string) => void;
+  onDelete: (item: AgendaItem) => void;
+  /** Whether `onDelete` asks for confirmation first. */
+  confirmsDelete: boolean;
 }
 
 export const SortableAgendaItem = memo(function SortableAgendaItem({
@@ -118,6 +120,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
   onMove,
   onMoveToEnd,
   onDelete,
+  confirmsDelete,
 }: SortableAgendaItemProps) {
   const [editing, setEditing] = useState(false);
   const startEditing = () => setEditing(true);
@@ -299,7 +302,8 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
           onInsert={onInsert}
           onMove={onMove}
           toEnd={group && { ends: agendaGroupEnds(group, item.id), onMove: (end) => onMoveToEnd(item.id, end) }}
-          onDelete={isCurrent ? undefined : () => onDelete(item.id)}
+          onDelete={isCurrent ? undefined : () => onDelete(item)}
+          confirmsDelete={confirmsDelete}
         />
       )}
     </li>
