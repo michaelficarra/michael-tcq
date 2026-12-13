@@ -122,7 +122,8 @@ export function ScrollPane({ className = '', contentClassName, children }: Scrol
         <div
           aria-hidden="true"
           data-drawn-scrollbar=""
-          className="absolute inset-y-2 right-1 w-1.5 rounded-full bg-stone-200 dark:bg-stone-700"
+          className="absolute inset-y-2 right-1 w-1.5 rounded-full bg-stone-200 dark:bg-stone-700
+                     contrast-more:bg-stone-100 contrast-more:dark:bg-stone-800"
         >
           {/* The `::before` widens the area to grab. The thumb is at least
               3:1 against the page, and takes a system colour in forced-colours

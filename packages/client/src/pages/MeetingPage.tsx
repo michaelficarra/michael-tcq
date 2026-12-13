@@ -298,7 +298,7 @@ function MeetingPageInner() {
         <h1 className="text-xl font-semibold text-stone-800 dark:text-stone-200 mb-4">{error}</h1>
         <Link
           to="/"
-          className="text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 font-medium transition-colors"
+          className="text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 font-medium transition-colors contrast-more:underline contrast-more:underline-offset-3"
         >
           Back to home
         </Link>

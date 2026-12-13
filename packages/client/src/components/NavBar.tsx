@@ -16,6 +16,7 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext.js';
 import { useMeetingState } from '../contexts/MeetingContext.js';
+import { usePreferences } from '../contexts/PreferencesContext.js';
 import { ConnectionStatus } from './ConnectionStatus.js';
 import { UserMenu } from './UserMenu.js';
 import { Logo } from './Logo.js';
@@ -90,13 +91,22 @@ function NavTabs({
 export function NavBar({ activeTab, onTabChange, onShare, onPresent, compact = false }: NavBarProps) {
   const { meeting, connected, activeConnections } = useMeetingState();
   const { user } = useAuth();
+  const { highContrast } = usePreferences();
   // What changes the width the bar needs: its layout, the title, the user's
-  // badge, and the status. The status's digits are all as wide as each other,
-  // so the count matters only by its length, and people joining and leaving
-  // seldom have the bar measured afresh.
+  // badge, the weight of the tabs' labels (see TabLink), and the status. The
+  // status's digits are all as wide as each other, so the count matters only
+  // by its length, and people joining and leaving seldom have the bar measured
+  // afresh.
   const [rowRef, steps] = useStepsToFit(
     compact ? 0 : SHORTENING_STEPS.length,
-    [compact, meeting?.title, userBadgeContent(user), connected, String(activeConnections || '').length].join('|'),
+    [
+      compact,
+      meeting?.title,
+      userBadgeContent(user),
+      highContrast,
+      connected,
+      String(activeConnections || '').length,
+    ].join('|'),
   );
 
   const isShort = (part: NavPart) => SHORTENING_STEPS.slice(0, steps).includes(part);

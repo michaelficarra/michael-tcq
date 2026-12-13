@@ -673,12 +673,23 @@ test.describe('Navigation', () => {
     await createMeeting(page);
     await goToHelpTab(page);
 
-    // Only the picture for the current theme is shown; the other is hidden.
+    // Only the picture for the current theme is shown; the others are hidden.
     const picture = page.getByRole('img', { name: /^The Queue tab during a meeting/ });
-    await picture.scrollIntoViewIfNeeded();
-    await expect
-      .poll(() => picture.evaluate((img: HTMLImageElement) => (img.complete ? img.naturalWidth : 0)))
-      .toBeGreaterThan(0);
+    // The colour scheme changes each time, as Playwright's Firefox doesn't tell
+    // the page of a change to the contrast alone.
+    for (const { colorScheme, contrast, theme } of [
+      { colorScheme: 'light', contrast: 'no-preference', theme: 'light' },
+      { colorScheme: 'dark', contrast: 'no-preference', theme: 'dark' },
+      { colorScheme: 'light', contrast: 'more', theme: 'high-contrast-light' },
+      { colorScheme: 'dark', contrast: 'more', theme: 'high-contrast-dark' },
+    ] as const) {
+      await page.emulateMedia({ colorScheme, contrast });
+      await expect(picture).toHaveAttribute('src', new RegExp(`/queue-${theme}-[^/]*$`));
+      await picture.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => picture.evaluate((img: HTMLImageElement) => (img.complete ? img.naturalWidth : 0)))
+        .toBeGreaterThan(0);
+    }
   });
 
   test('browser back/forward traverses tab history before leaving the meeting page', async ({ page }) => {

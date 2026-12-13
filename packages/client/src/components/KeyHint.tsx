@@ -23,7 +23,7 @@ export function KeyHint({ shortcut }: { shortcut: string }) {
     <kbd
       aria-hidden="true"
       className="pointer-coarse:hidden max-sm:hidden ml-0.5 inline-block min-w-4 rounded border border-current/35 px-1
-                 font-mono text-[0.6875rem] leading-4 text-center"
+                 contrast-more:border-current font-mono text-[0.6875rem] leading-4 text-center"
     >
       {shortcut.toUpperCase()}
     </kbd>

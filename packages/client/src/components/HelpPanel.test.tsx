@@ -92,6 +92,8 @@ describe('HelpPanel', () => {
     expect(pictures.map((picture) => picture.getAttribute('src'))).toEqual([
       expect.stringContaining('queue-light'),
       expect.stringContaining('queue-dark'),
+      expect.stringContaining('queue-high-contrast-light'),
+      expect.stringContaining('queue-high-contrast-dark'),
     ]);
     for (const picture of pictures) {
       expect(picture).toHaveAttribute('width', String(sizes.queue.width));

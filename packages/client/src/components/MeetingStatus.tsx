@@ -166,7 +166,7 @@ function TabLink({ href, children }: { href: string; children: ReactNode }) {
     <a
       href={href}
       className="presentation-hidden inline-flex items-center gap-1.5 rounded border border-transparent bg-teal-700 px-3
-                 py-1.5 text-sm font-medium text-white transition-colors hover:bg-teal-800"
+                 py-1.5 text-sm font-medium text-on-accent transition-colors hover:bg-teal-800"
     >
       {children} <span aria-hidden="true">&rarr;</span>
     </a>

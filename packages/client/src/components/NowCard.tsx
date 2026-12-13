@@ -123,7 +123,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
   const speaker = current.speaker;
   const isOwnTurn = !presenting && speaker !== undefined && speaker.userId === viewerKey;
   // The chips' own tints are too close to the teal one to show against it.
-  const chipOutline = isOwnTurn ? 'ring-1 ring-current/25' : '';
+  const chipOutline = isOwnTurn ? 'ring-1 ring-current/25 contrast-more:ring-0' : '';
   const topic = current.topic;
   const headId = meeting.queue.orderedIds[0];
   const head = headId ? meeting.queue.entries[headId] : undefined;
@@ -213,7 +213,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                           item starts, which is nominally one. */}
                       {agendaItem?.presenterIds.includes(speaker.userId) && (
                         <span
-                          className={`${CHIP_CLASSES} bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300 ${chipOutline}`}
+                          className={`${CHIP_CLASSES} contrast-edge bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300 ${chipOutline}`}
                         >
                           Presenter
                         </span>

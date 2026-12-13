@@ -69,7 +69,9 @@ export function QueueEntryRow({
   const row = (
     <div
       className={`flex items-center gap-2 pb-2 pt-1 px-2 rounded-sm ${
-        lifted ? `bg-white dark:bg-stone-800 ${liftedRow}` : `${queueRowColours(index)} border-b`
+        lifted
+          ? `bg-white dark:bg-stone-800 ${liftedRow}`
+          : `${queueRowColours(index)} border-b contrast-more:rounded-none`
       } ${isOwnEntry ? ownQueueRow : ''}`}
     >
       {leading}

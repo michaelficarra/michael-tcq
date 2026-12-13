@@ -1,9 +1,9 @@
 /**
- * Preferences modal — a light/dark/system theme selector, switches for
- * keyboard shortcuts and notifications (with a checkbox per notification
- * event), and the saved-topics editor, each a row of its own. Reached from
- * the hamburger menu, the saved-topics dropdown's "Edit…" entry, or via the
- * `,` keyboard shortcut.
+ * Preferences modal — a theme selector, switches for keyboard shortcuts and
+ * notifications (with a checkbox per notification event), and the
+ * saved-topics editor, each a row of its own. Reached from the hamburger
+ * menu, the saved-topics dropdown's "Edit…" entry, or via the `,` keyboard
+ * shortcut.
  *
  * Persists changes to localStorage immediately (no Save button).
  *
@@ -40,6 +40,8 @@ import { SettingSwitch } from './SettingSwitch.js';
 const THEME_LABELS: Record<Theme, string> = {
   light: 'Light',
   dark: 'Dark',
+  'high-contrast-light': 'High Contrast Light',
+  'high-contrast-dark': 'High Contrast Dark',
   system: 'System',
   'inverse-system': 'Inverse System',
   random: 'Random',
@@ -138,7 +140,7 @@ export function PreferencesModal() {
             {NOTIFICATION_OPTIONS.map((option) => (
               <label
                 key={option.key}
-                className={`inline-flex items-start gap-2 text-sm text-stone-600 dark:text-stone-400 ${notificationsEnabled ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}
+                className={`inline-flex items-start gap-2 text-sm text-stone-600 dark:text-stone-400 ${notificationsEnabled ? 'cursor-pointer' : 'cursor-not-allowed opacity-50 contrast-more:opacity-100'}`}
               >
                 <input
                   type="checkbox"

@@ -1,24 +1,80 @@
 @import 'tailwindcss';
 
-/* Class-based dark mode — the PreferencesContext toggles `.dark` on <html>. */
+/*
+ * Class-based themes — the PreferencesContext toggles `.dark` and
+ * `.high-contrast` on <html>, independently of each other (see lib/theme.ts),
+ * so `contrast-more:` draws in both high contrast themes. As `dark:` does, it
+ * follows the class rather than Tailwind's media query, since a theme can be
+ * chosen whatever the device asks for.
+ */
 @custom-variant dark (&:where(.dark, .dark *));
+@custom-variant contrast-more (&:where(.high-contrast, .high-contrast *));
 
 /*
  * The border of a text field or select, as `border-field`. The border is all
  * that marks out a field, so WCAG 1.4.11 asks 3:1 of it against the surface
  * around it, where Tailwind's stone-400 makes only about 2.5:1. This falls
- * between that and stone-500, to keep forms light. The dark palette below has
- * its own.
+ * between that and stone-500, to keep forms light. Each palette below has its
+ * own.
+ *
+ * What is written on a fill of the accent or of a meaning, such as a primary
+ * or destructive button's label, as `text-on-accent`. It is white, except in
+ * the high contrast dark palette, whose fills are too bright for that.
  */
 @theme {
   --color-field: oklch(62% 0.013 58);
+  --color-on-accent: #fff;
+}
+
+/*
+ * The colours of borders and dividers, which Tailwind's `border-*` and
+ * `divide-*` utilities read ahead of the ramps below. A stop such as
+ * stone-200 is both a thin line and a broad fill, and needs to be a strong
+ * colour as the first and a faint one as the second in the high contrast
+ * palettes, which set these apart. In every other palette they are the ramps'
+ * own colours. The ramps left out have no such stop.
+ */
+@theme {
+  --border-color-stone-50: var(--color-stone-50);
+  --border-color-stone-100: var(--color-stone-100);
+  --border-color-stone-200: var(--color-stone-200);
+  --border-color-stone-300: var(--color-stone-300);
+  --border-color-stone-400: var(--color-stone-400);
+  --border-color-stone-500: var(--color-stone-500);
+  --border-color-stone-600: var(--color-stone-600);
+  --border-color-stone-700: var(--color-stone-700);
+  --border-color-stone-800: var(--color-stone-800);
+  --border-color-stone-900: var(--color-stone-900);
+  --border-color-stone-950: var(--color-stone-950);
+  --border-color-teal-50: var(--color-teal-50);
+  --border-color-teal-100: var(--color-teal-100);
+  --border-color-teal-200: var(--color-teal-200);
+  --border-color-teal-300: var(--color-teal-300);
+  --border-color-teal-400: var(--color-teal-400);
+  --border-color-teal-500: var(--color-teal-500);
+  --border-color-teal-600: var(--color-teal-600);
+  --border-color-teal-700: var(--color-teal-700);
+  --border-color-teal-800: var(--color-teal-800);
+  --border-color-teal-900: var(--color-teal-900);
+  --border-color-teal-950: var(--color-teal-950);
+  --border-color-red-50: var(--color-red-50);
+  --border-color-red-100: var(--color-red-100);
+  --border-color-red-200: var(--color-red-200);
+  --border-color-red-300: var(--color-red-300);
+  --border-color-red-400: var(--color-red-400);
+  --border-color-red-500: var(--color-red-500);
+  --border-color-red-600: var(--color-red-600);
+  --border-color-red-700: var(--color-red-700);
+  --border-color-red-800: var(--color-red-800);
+  --border-color-red-900: var(--color-red-900);
+  --border-color-red-950: var(--color-red-950);
 }
 
 /*
  * Reflect the resolved theme to the browser via `color-scheme`, so UA-rendered
  * surfaces (native form controls, scrollbars, the canvas/background) match the
- * active theme. `.dark` lives on <html>, so it outranks `:root` and pins the
- * scheme exactly for pinned-light, pinned-dark, and `system` alike.
+ * active theme. `.dark` lives on <html>, so `:root.dark` outranks `:root` and
+ * pins the scheme exactly for pinned-light, pinned-dark, and `system` alike.
  *
  * `accent-color` brand-tints native controls (checkboxes, radios, range,
  * progress) — teal-500 reads better on dark surfaces than teal-600. Scrollbars
@@ -35,7 +91,7 @@
   --tcq-focus-ring: var(--color-teal-700);
 }
 
-.dark {
+:root.dark {
   color-scheme: dark;
   accent-color: var(--color-teal-500);
   --tcq-focus-ring: var(--color-teal-500);
@@ -59,11 +115,15 @@
  * tint rows, tiles, and badges) by up to 5, so that what they tint doesn't
  * read as a hole in the surfaces around it.
  *
+ * The palettes are for `:root` alone, as another element can have a class
+ * `dark` of its own, which the emoji picker does (see EmojiPicker), and would
+ * otherwise bring this palette back within a high contrast one.
+ *
  * Each ramp the client uses is defined in full. A component that starts
  * using another ramp needs it adding here too, or its dark styles will draw
  * Tailwind's full-strength colours among these quieter ones.
  */
-.dark {
+:root.dark {
   /* Neutrals: 900 the page, docks, and dialogs; 800 rows, bands, chips,
      and hover fills; 700 raised controls and most borders; 600 strong
      borders; 500 icons; 400 secondary text; 300 body text; 100–200
@@ -179,11 +239,316 @@
 }
 
 /*
- * The focus ring: a 2px teal outline, 2px clear of the control. Every
- * focusable element draws it at `:focus-visible` (that is, when it was
- * reached from the keyboard, or is a text field), in place of the browser's
- * own ring, so a button, a text field, and a poll option all show focus the
- * same way, and never as a fill that could pass for a selected state.
+ * The high contrast palettes, light and then dark, drawn by the same utilities
+ * over the same ramps as the dark palette above. Text has at least 7:1 (WCAG
+ * 1.4.6) against whatever it is on, and everything else at least 3:1, so most
+ * of the steps between stops are gone: only 3 strengths of text are left, and
+ * 2 of line.
+ *
+ * Colour says less here than in the other themes, so shape says more: lines
+ * stand in for shadows and tints, dashes for fading, and underlines for a
+ * link's colour. What is shared by every control is further down, under "High
+ * contrast themes", and a component adds the rest with `contrast-more:`. As
+ * with the other palettes, a component that starts using another ramp needs it
+ * adding here too.
+ */
+:root.high-contrast {
+  accent-color: var(--color-teal-700);
+  --tcq-focus-ring: var(--color-teal-700);
+  --tcq-focus-ring-width: 3px;
+  --tcq-page: #fff;
+  --tcq-backdrop: rgb(0 0 0 / 0.6);
+  --color-field: #2b2b2b;
+
+  /* Neutrals: 50 the page and its bands; 100 raised controls and headers; 200
+     their hover fill; 300–500 placeholders, icons, and the faintest text; 600
+     secondary text; 700–950 all other text. Borders: 50–100 between rows;
+     200–500 around everything else. Teal: 300–400 are for what is drawn on a
+     toast, which is black. */
+  --color-stone-50: #ffffff;
+  --color-stone-100: #f0f0f0;
+  --color-stone-200: #dedede;
+  --color-stone-300: #3d3d3d;
+  --color-stone-400: #3d3d3d;
+  --color-stone-500: #3d3d3d;
+  --color-stone-600: #1f1f1f;
+  --color-stone-700: #000000;
+  --color-stone-800: #000000;
+  --color-stone-900: #000000;
+  --color-stone-950: #000000;
+
+  --border-color-stone-50: #6b6b6b;
+  --border-color-stone-100: #6b6b6b;
+  --border-color-stone-200: #2b2b2b;
+  --border-color-stone-300: #2b2b2b;
+  --border-color-stone-400: #2b2b2b;
+  --border-color-stone-500: #2b2b2b;
+  --border-color-stone-600: #000000;
+  --border-color-stone-700: #000000;
+  --border-color-stone-800: #000000;
+  --border-color-stone-900: #000000;
+  --border-color-stone-950: #000000;
+
+  --color-teal-50: #e6f7f4;
+  --color-teal-100: #d3f2ec;
+  --color-teal-200: #d3f2ec;
+  --color-teal-300: #5eead4;
+  --color-teal-400: #5eead4;
+  --color-teal-500: #0f6b63;
+  --color-teal-600: #0f6b63;
+  --color-teal-700: #0a4a45;
+  --color-teal-800: #052e2b;
+  --color-teal-900: #052e2b;
+  --color-teal-950: #052e2b;
+
+  --border-color-teal-50: #0a4a45;
+  --border-color-teal-100: #0a4a45;
+  --border-color-teal-200: #0a4a45;
+  --border-color-teal-300: #0a4a45;
+  --border-color-teal-400: #0a4a45;
+  --border-color-teal-500: #0a4a45;
+  --border-color-teal-600: #0a4a45;
+  --border-color-teal-700: #0a4a45;
+  --border-color-teal-800: #0a4a45;
+  --border-color-teal-900: #0a4a45;
+  --border-color-teal-950: #0a4a45;
+
+  --color-red-50: #fff0f0;
+  --color-red-100: #fff0f0;
+  --color-red-200: #ffd6d6;
+  --color-red-300: #8a0808;
+  --color-red-400: #8a0808;
+  --color-red-500: #8a0808;
+  --color-red-600: #8a0808;
+  --color-red-700: #6e0505;
+  --color-red-800: #6e0505;
+  --color-red-900: #6e0505;
+  --color-red-950: #6e0505;
+
+  --border-color-red-50: #8a0808;
+  --border-color-red-100: #8a0808;
+  --border-color-red-200: #8a0808;
+  --border-color-red-300: #8a0808;
+  --border-color-red-400: #8a0808;
+  --border-color-red-500: #8a0808;
+  --border-color-red-600: #8a0808;
+  --border-color-red-700: #8a0808;
+  --border-color-red-800: #8a0808;
+  --border-color-red-900: #8a0808;
+  --border-color-red-950: #8a0808;
+
+  --color-amber-50: #fff6dc;
+  --color-amber-100: #ffe9ad;
+  --color-amber-200: #ffd870;
+  --color-amber-300: #5c2a00;
+  --color-amber-400: #5c2a00;
+  --color-amber-500: #ffc53d;
+  --color-amber-600: #5c2a00;
+  --color-amber-700: #5c2a00;
+  --color-amber-800: #3d1c00;
+  --color-amber-900: #3d1c00;
+  --color-amber-950: #3d1c00;
+
+  --color-green-50: #e9f9ee;
+  --color-green-100: #e9f9ee;
+  --color-green-200: #e9f9ee;
+  --color-green-300: #0c4a22;
+  --color-green-400: #0c4a22;
+  --color-green-500: #0c4a22;
+  --color-green-600: #0c4a22;
+  --color-green-700: #0c4a22;
+  --color-green-800: #0c4a22;
+  --color-green-900: #0c4a22;
+  --color-green-950: #0c4a22;
+
+  --color-cyan-50: #e4f7fc;
+  --color-cyan-100: #e4f7fc;
+  --color-cyan-200: #e4f7fc;
+  --color-cyan-300: #0b4458;
+  --color-cyan-400: #0b4458;
+  --color-cyan-500: #0b4458;
+  --color-cyan-600: #0b4458;
+  --color-cyan-700: #0b4458;
+  --color-cyan-800: #0b4458;
+  --color-cyan-900: #0b4458;
+  --color-cyan-950: #0b4458;
+
+  --color-blue-50: #eaf0ff;
+  --color-blue-100: #eaf0ff;
+  --color-blue-200: #eaf0ff;
+  --color-blue-300: #1b2f8a;
+  --color-blue-400: #1b2f8a;
+  --color-blue-500: #1b2f8a;
+  --color-blue-600: #1b2f8a;
+  --color-blue-700: #1b2f8a;
+  --color-blue-800: #1b2f8a;
+  --color-blue-900: #1b2f8a;
+  --color-blue-950: #1b2f8a;
+
+  --color-violet-50: #f1eaff;
+  --color-violet-100: #f1eaff;
+  --color-violet-200: #f1eaff;
+  --color-violet-300: #4a1a9e;
+  --color-violet-400: #4a1a9e;
+  --color-violet-500: #4a1a9e;
+  --color-violet-600: #4a1a9e;
+  --color-violet-700: #4a1a9e;
+  --color-violet-800: #4a1a9e;
+  --color-violet-900: #4a1a9e;
+  --color-violet-950: #4a1a9e;
+}
+
+:root.dark.high-contrast {
+  --tcq-page: #000;
+  --tcq-backdrop: rgb(0 0 0 / 0.75);
+  --color-field: #bdbdbd;
+  --color-on-accent: #000;
+
+  /* Neutrals: 900–950 the page and its bands; 800 raised controls and headers;
+     700 their hover fill; 500 placeholders, icons, and the faintest text; 400
+     secondary text; 50–300 all other text. Borders: 800–950 between rows;
+     50–700 around everything else. Teal: 900 is the tint of a row; 950 is
+     stronger, as it is only drawn faded, or behind an icon. */
+  --color-stone-50: #ffffff;
+  --color-stone-100: #ffffff;
+  --color-stone-200: #ffffff;
+  --color-stone-300: #ffffff;
+  --color-stone-400: #ececec;
+  --color-stone-500: #cfcfcf;
+  --color-stone-600: #7d7d7d;
+  --color-stone-700: #333333;
+  --color-stone-800: #1c1c1c;
+  --color-stone-900: #000000;
+  --color-stone-950: #000000;
+
+  --border-color-stone-50: #bdbdbd;
+  --border-color-stone-100: #bdbdbd;
+  --border-color-stone-200: #bdbdbd;
+  --border-color-stone-300: #bdbdbd;
+  --border-color-stone-400: #bdbdbd;
+  --border-color-stone-500: #bdbdbd;
+  --border-color-stone-600: #bdbdbd;
+  --border-color-stone-700: #bdbdbd;
+  --border-color-stone-800: #7d7d7d;
+  --border-color-stone-900: #7d7d7d;
+  --border-color-stone-950: #7d7d7d;
+
+  --color-teal-50: #ffffff;
+  --color-teal-100: #b5fff1;
+  --color-teal-200: #5eead4;
+  --color-teal-300: #5eead4;
+  --color-teal-400: #5eead4;
+  --color-teal-500: #5eead4;
+  --color-teal-600: #5eead4;
+  --color-teal-700: #5eead4;
+  --color-teal-800: #b5fff1;
+  --color-teal-900: #00302c;
+  --color-teal-950: #00504a;
+
+  --border-color-teal-50: #5eead4;
+  --border-color-teal-100: #5eead4;
+  --border-color-teal-200: #5eead4;
+  --border-color-teal-300: #5eead4;
+  --border-color-teal-400: #5eead4;
+  --border-color-teal-500: #5eead4;
+  --border-color-teal-600: #5eead4;
+  --border-color-teal-700: #5eead4;
+  --border-color-teal-800: #5eead4;
+  --border-color-teal-900: #5eead4;
+  --border-color-teal-950: #5eead4;
+
+  --color-red-50: #fff0f0;
+  --color-red-100: #ffd1d1;
+  --color-red-200: #ffa8a8;
+  --color-red-300: #ffa8a8;
+  --color-red-400: #ffa8a8;
+  --color-red-500: #ffa8a8;
+  --color-red-600: #ffa8a8;
+  --color-red-700: #ffbcbc;
+  --color-red-800: #ffd1d1;
+  --color-red-900: #3a0606;
+  --color-red-950: #3a0606;
+
+  --border-color-red-50: #ffa8a8;
+  --border-color-red-100: #ffa8a8;
+  --border-color-red-200: #ffa8a8;
+  --border-color-red-300: #ffa8a8;
+  --border-color-red-400: #ffa8a8;
+  --border-color-red-500: #ffa8a8;
+  --border-color-red-600: #ffa8a8;
+  --border-color-red-700: #ffa8a8;
+  --border-color-red-800: #ffa8a8;
+  --border-color-red-900: #ffa8a8;
+  --border-color-red-950: #ffa8a8;
+
+  --color-amber-50: #fff6dc;
+  --color-amber-100: #ffe9a3;
+  --color-amber-200: #fcd34d;
+  --color-amber-300: #fcd34d;
+  --color-amber-400: #fcd34d;
+  --color-amber-500: #fcd34d;
+  --color-amber-600: #fcd34d;
+  --color-amber-700: #fcd34d;
+  --color-amber-800: #4d3800;
+  --color-amber-900: #2e2000;
+  --color-amber-950: #2e2000;
+
+  --color-green-50: #86efac;
+  --color-green-100: #86efac;
+  --color-green-200: #86efac;
+  --color-green-300: #86efac;
+  --color-green-400: #86efac;
+  --color-green-500: #86efac;
+  --color-green-600: #86efac;
+  --color-green-700: #86efac;
+  --color-green-800: #04290f;
+  --color-green-900: #04290f;
+  --color-green-950: #04290f;
+
+  --color-cyan-50: #7be7f9;
+  --color-cyan-100: #7be7f9;
+  --color-cyan-200: #7be7f9;
+  --color-cyan-300: #7be7f9;
+  --color-cyan-400: #7be7f9;
+  --color-cyan-500: #7be7f9;
+  --color-cyan-600: #7be7f9;
+  --color-cyan-700: #7be7f9;
+  --color-cyan-800: #042a33;
+  --color-cyan-900: #042a33;
+  --color-cyan-950: #042a33;
+
+  --color-blue-50: #aecbff;
+  --color-blue-100: #aecbff;
+  --color-blue-200: #aecbff;
+  --color-blue-300: #aecbff;
+  --color-blue-400: #aecbff;
+  --color-blue-500: #aecbff;
+  --color-blue-600: #aecbff;
+  --color-blue-700: #aecbff;
+  --color-blue-800: #0c1e4a;
+  --color-blue-900: #0c1e4a;
+  --color-blue-950: #0c1e4a;
+
+  --color-violet-50: #d6c6ff;
+  --color-violet-100: #d6c6ff;
+  --color-violet-200: #d6c6ff;
+  --color-violet-300: #d6c6ff;
+  --color-violet-400: #d6c6ff;
+  --color-violet-500: #d6c6ff;
+  --color-violet-600: #d6c6ff;
+  --color-violet-700: #d6c6ff;
+  --color-violet-800: #000000;
+  --color-violet-900: #000000;
+  --color-violet-950: #000000;
+}
+
+/*
+ * The focus ring: a 2px teal outline (3px in the high contrast themes), 2px
+ * clear of the control. Every focusable element draws it at `:focus-visible`
+ * (that is, when it was reached from the keyboard, or is a text field), in
+ * place of the browser's own ring, so a button, a text field, and a poll
+ * option all show focus the same way, and never as a fill that could pass for
+ * a selected state.
  *
  * Components don't style focus themselves. The rule is in `@layer base` so
  * that a utility still overrides it where a control needs something else: an
@@ -201,7 +566,7 @@
  * colour.
  */
 @utility focus-ring {
-  outline: 2px solid var(--tcq-focus-ring);
+  outline: var(--tcq-focus-ring-width, 2px) solid var(--tcq-focus-ring);
   outline-offset: 2px;
 }
 
@@ -224,6 +589,80 @@
   [role^='menuitem']:focus-visible {
     outline-offset: -2px;
   }
+}
+
+/*
+ * The edge that the high contrast themes give whatever the other themes set
+ * apart by its fill alone: a chip, a bar's track, an avatar, or a grey button.
+ * It is an outline, so nothing moves as the theme changes, and gives way to
+ * the focus ring, which is one too.
+ */
+@utility contrast-edge {
+  @variant contrast-more {
+    &:not(:focus-visible) {
+      outline: 1px solid currentColor;
+      outline-offset: -1px;
+    }
+  }
+}
+
+/*
+ * High contrast themes: what every control and surface has in common in them.
+ * (The switch, the bars' stripes, the dialogs' backdrop, and the emoji picker
+ * have their rules beside those for the other themes, below.)
+ */
+
+/* Lines take the place of shadows, which blur the edge that a line makes
+   clear. Tailwind's `shadow-*` utilities all draw in this colour, if it is
+   set; its `ring-*` utilities don't. */
+.high-contrast :is(*, ::before, ::after) {
+  --tw-shadow-color: transparent;
+}
+
+/* Placeholders can't be faint, so only their colour tells them from what has
+   been typed. */
+.high-contrast ::placeholder {
+  color: var(--color-stone-500);
+}
+
+/*
+ * What can't be used for now, such as an `ActionButton` with a reason why not,
+ * is faded in the other themes. Here it loses its fill and colours instead,
+ * and its edge is dashed, which nothing else's is. The dashes are an outline,
+ * so that a button drawn as text alone has them too, without moving; while
+ * the focus ring takes its place, a button with a border of its own dashes
+ * that. Two things that can be disabled are there to be read, and so are left
+ * as they are, as in the other themes: the meeting's title (see MeetingTitle),
+ * and the name of a session, which isn't a form control, but which drag and
+ * drop marks as disabled while it can't be dragged.
+ */
+.high-contrast :is(button, input, select, textarea):is([aria-disabled='true'], :disabled):not(.tcq-meeting-title) {
+  border-style: dashed;
+  border-color: currentColor;
+  background-color: transparent;
+  color: var(--color-stone-500);
+  opacity: 1;
+
+  &:not(:focus-visible) {
+    border-color: transparent;
+    outline: 1px dashed;
+    outline-offset: 0;
+  }
+
+  * {
+    color: inherit;
+  }
+}
+
+/* Browsers draw an unticked box in a thin grey that can't be changed, so it is
+   drawn here in its place. A ticked one is filled with the accent colour. */
+:where(.high-contrast) input[type='checkbox']:not(:checked, .tcq-switch) {
+  appearance: none;
+  flex: none;
+  width: 13px;
+  height: 13px;
+  border: 1.5px solid var(--color-field);
+  border-radius: 2.5px;
 }
 
 /*
@@ -390,7 +829,8 @@ abbr {
  * time past the capacity, or past the current item's estimate, stands out
  * from the other pieces for viewers who can't tell red from them. Drawn over
  * the piece's own background colour: light stripes on the light theme's red,
- * dark ones on the dark theme's.
+ * dark ones on the dark theme's, and in the high contrast themes the page's
+ * colour, at full strength.
  */
 .tcq-hatch {
   background-image: repeating-linear-gradient(-45deg, transparent 0 3px, rgb(255 255 255 / 0.55) 3px 5px);
@@ -400,6 +840,10 @@ abbr {
   background-image: repeating-linear-gradient(-45deg, transparent 0 3px, rgb(0 0 0 / 0.45) 3px 5px);
 }
 
+.high-contrast .tcq-hatch {
+  background-image: repeating-linear-gradient(-45deg, transparent 0 3px, var(--tcq-page) 3px 5px);
+}
+
 /*
  * The emoji picker's own light theme (see EmojiPicker) draws its search
  * field's placeholder at about 2.8:1 on white, short of the 4.5:1 that WCAG
@@ -407,6 +851,27 @@ abbr {
  */
 emoji-picker.light {
   --input-placeholder-color: var(--color-stone-500);
+}
+
+/* In the high contrast themes, both of its themes take the palette's colours. */
+.high-contrast emoji-picker {
+  --background: var(--tcq-page);
+  --border-color: var(--color-field);
+  --button-hover-background: var(--color-stone-200);
+  --button-active-background: var(--color-stone-200);
+  --category-font-color: var(--color-stone-900);
+  --indicator-color: var(--color-teal-700);
+  --input-border-color: var(--color-field);
+  --input-font-color: var(--color-stone-900);
+  --input-placeholder-color: var(--color-stone-500);
+  --outline-color: var(--tcq-focus-ring);
+}
+
+.dark.high-contrast emoji-picker {
+  --button-hover-background: var(--color-stone-700);
+  --button-active-background: var(--color-stone-700);
+  --category-font-color: var(--color-stone-100);
+  --input-font-color: var(--color-stone-100);
 }
 
 /*
@@ -604,7 +1069,7 @@ emoji-picker.light {
 }
 
 .tcq-dialog[open]::backdrop {
-  background-color: rgb(0 0 0 / 0.3);
+  background-color: var(--tcq-backdrop, rgb(0 0 0 / 0.3));
 
   @starting-style {
     background-color: rgb(0 0 0 / 0);
@@ -721,6 +1186,30 @@ emoji-picker.light {
 .tcq-switch[aria-disabled='true'] {
   cursor: not-allowed;
   opacity: 0.5;
+}
+
+/* In the high contrast themes, the track has an edge, and is filled only while
+   the switch is on, so that its state is clear from more than which side the
+   thumb is on. */
+:where(.high-contrast) .tcq-switch {
+  --thumb: var(--color-field);
+  border: 1.5px solid var(--color-field);
+  background-color: transparent;
+  background-image: radial-gradient(
+    circle closest-side,
+    var(--thumb) calc(100% - 3.5px),
+    transparent calc(100% - 2.5px)
+  );
+}
+
+:where(.high-contrast) .tcq-switch:checked {
+  --thumb: var(--color-on-accent);
+  border-color: var(--color-teal-700);
+  background-color: var(--color-teal-700);
+}
+
+:where(.high-contrast) .tcq-switch[aria-disabled='true'] {
+  --thumb: currentColor;
 }
 
 @media (prefers-reduced-motion: reduce) {

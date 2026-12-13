@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures.js';
+import { test, expect, type Page } from './fixtures.js';
 import { createMeeting, waitForHomePage } from './helpers.js';
 import { installMatchMediaMock, setSystemDark } from './mocks.js';
 
@@ -9,8 +9,20 @@ import { installMatchMediaMock, setSystemDark } from './mocks.js';
  *
  * The `system` theme reads `prefers-color-scheme`, so we stub `matchMedia`
  * via `installMatchMediaMock` and flip it with `setSystemDark` for
- * deterministic assertions.
+ * deterministic assertions. It also reads `prefers-contrast`, which the stub
+ * passes through to the browser, where `setSystemContrast` sets it.
  */
+
+/**
+ * Change the contrast that the browser says its OS asks for. Playwright's
+ * Firefox, unlike a real one, doesn't tell the page until another setting
+ * changes, so this changes one that the theme doesn't depend on, and back.
+ */
+async function setSystemContrast(page: Page, contrast: 'more' | 'no-preference') {
+  await page.emulateMedia({ contrast });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+}
 
 test.describe('Preferences modal', () => {
   test('opens from the hamburger menu', async ({ page }) => {
@@ -186,6 +198,43 @@ test.describe('Preferences — Theme', () => {
 
     await setSystemDark(page, false);
     await expect(page.locator('html')).not.toHaveClass(/(^|\s)dark(\s|$)/);
+  });
+
+  test('System and Inverse System follow the OS contrast setting', async ({ page }) => {
+    const html = page.locator('html');
+    const highContrast = /(^|\s)high-contrast(\s|$)/;
+    const dark = /(^|\s)dark(\s|$)/;
+    await waitForHomePage(page);
+    await page.getByLabel('Open menu').click();
+    await page.getByRole('menuitem', { name: 'Preferences' }).click();
+    const theme = page.getByRole('dialog', { name: 'Preferences' }).getByLabel('Theme');
+
+    // Each applies live. Inverse System inverts only the colour scheme.
+    for (const { label, isDark } of [
+      { label: 'System', isDark: false },
+      { label: 'Inverse System', isDark: true },
+    ]) {
+      await theme.selectOption({ label });
+      await expect(html).not.toHaveClass(highContrast);
+      await setSystemContrast(page, 'more');
+      await expect(html).toHaveClass(highContrast);
+      if (isDark) await expect(html).toHaveClass(dark);
+      else await expect(html).not.toHaveClass(dark);
+      await setSystemContrast(page, 'no-preference');
+      await expect(html).not.toHaveClass(highContrast);
+    }
+
+    // A theme that was chosen by name doesn't.
+    await setSystemContrast(page, 'more');
+    await expect(html).toHaveClass(highContrast);
+    await theme.selectOption({ label: 'Light' });
+    await expect(html).not.toHaveClass(highContrast);
+
+    // Nor does it wait for the setting.
+    await setSystemContrast(page, 'no-preference');
+    await theme.selectOption({ label: 'High Contrast Dark' });
+    await expect(html).toHaveClass(highContrast);
+    await expect(html).toHaveClass(dark);
   });
 
   test('theme choice persists across reload', async ({ page }) => {

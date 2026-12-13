@@ -111,7 +111,7 @@ function PresentedRow({ entry, index, hidden, users, viewerKey }: PresentedRowPr
       className={`${hidden ? 'invisible' : ''} ${isPremium ? 'premium-border' : ''}`}
     >
       <div
-        className={`flex h-9 items-center gap-3 rounded-sm border-b px-2 ${queueRowColours(index)} ${
+        className={`flex h-9 items-center gap-3 rounded-sm contrast-more:rounded-none border-b px-2 ${queueRowColours(index)} ${
           // Less the edge's 3px, so that the row stays in line with the others.
           isOwnEntry ? `${ownQueueRow} pl-[calc(var(--spacing)*2-3px)]` : ''
         }`}

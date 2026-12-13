@@ -86,7 +86,7 @@ export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: Edi
       <ActionButton
         onClick={() => setEditing(true)}
         unavailable={disconnected}
-        className="mb-4 w-full border-2 border-dashed border-stone-300 dark:border-stone-600 rounded p-4 text-center
+        className="mb-4 w-full border-2 border-dashed contrast-more:border-solid border-stone-300 dark:border-stone-600 rounded p-4 text-center
                    text-sm text-stone-600 dark:text-stone-300 not-aria-disabled:hover:bg-stone-100
                    dark:not-aria-disabled:hover:bg-stone-800 transition-colors cursor-pointer
                    aria-disabled:cursor-not-allowed aria-disabled:opacity-50"

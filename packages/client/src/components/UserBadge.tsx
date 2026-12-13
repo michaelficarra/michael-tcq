@@ -68,7 +68,9 @@ export function UserAvatar({ user, size, alt = '', title, className = '' }: User
       width={typeof size === 'number' ? size : undefined}
       height={typeof size === 'number' ? size : undefined}
       style={{ width: size, height: size, minWidth: size, minHeight: size }}
-      className={`rounded-full shrink-0 ${className}`}
+      // Many avatars have a transparent background, so in the high contrast
+      // themes they all get a white one, and an edge.
+      className={`contrast-edge contrast-more:bg-white rounded-full shrink-0 ${className}`}
       // Show a generic fallback avatar on error instead of hiding
       onError={(e) => {
         const img = e.target as HTMLImageElement;

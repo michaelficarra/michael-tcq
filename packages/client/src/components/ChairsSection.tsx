@@ -60,7 +60,8 @@ export function ChairsSection() {
           onClick={() => setManaging(true)}
           aria-label="Manage chairs"
           className="text-sm font-medium text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300
-                     hover:underline cursor-pointer presentation-hidden"
+                     hover:underline contrast-more:underline contrast-more:underline-offset-3 cursor-pointer
+                     presentation-hidden"
         >
           Manage
         </button>
@@ -129,7 +130,7 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
                   <ActionButton
                     onClick={() => remove(chair)}
                     unavailable={disconnected}
-                    className="bg-red-600 not-aria-disabled:hover:bg-red-700 text-white px-3 py-1 rounded font-medium
+                    className="bg-red-600 not-aria-disabled:hover:bg-red-700 text-on-accent px-3 py-1 rounded font-medium
                                cursor-pointer aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                   >
                     Remove

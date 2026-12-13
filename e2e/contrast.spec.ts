@@ -1,6 +1,7 @@
-import { test, expect } from './fixtures.js';
-import { expectReadable, expectVisible, focusFromKeyboard } from './contrast.js';
+import { test, expect, type BrowserContext, type Page } from './fixtures.js';
+import { expectAllReadable, expectReadable, expectVisible, focusFromKeyboard } from './contrast.js';
 import {
+  activePoll,
   addAgendaItem,
   addQueueEntry,
   addSession,
@@ -12,6 +13,8 @@ import {
   dragAndDrop,
   entryAction,
   goToAgendaTab,
+  goToHelpTab,
+  goToLogTab,
   goToQueueTab,
   importSessions,
   openSecondContext,
@@ -19,29 +22,37 @@ import {
   queueSection,
   raisePointOfOrder,
   reasonField,
+  startDefaultPoll,
   startMeeting,
   waitForHomePage,
   createStartedMeeting,
 } from './helpers.js';
 import { installFullscreenMock } from './mocks.js';
 
-/*
- * The WCAG 2 AA contrast ratios of controls whose colours are easily got
- * wrong: muted, tinted, faded, or drawn differently while hovered, focused, or
- * dragged. Measured from what the browser renders, rather than checked as
- * class names, so that a control can be restyled freely as long as it can
- * still be seen.
- */
-for (const theme of ['light', 'dark'] as const) {
-  test.describe(`Contrast in the ${theme} theme`, () => {
-    test.beforeEach(async ({ context }) => {
-      await context.addInitScript((theme) => localStorage.setItem('tcq-theme-preference', theme), theme);
-    });
+/** Have every page that the context opens use a theme. */
+const useTheme = (context: BrowserContext, theme: string) =>
+  context.addInitScript((theme) => localStorage.setItem('tcq-theme-preference', theme), theme);
 
-    // The theme that was measured is the one asked for.
-    test.afterEach(async ({ page }) => {
-      await expect(page.locator('html')).toHaveCSS('color-scheme', theme);
-    });
+/** Expect the page to be in a theme, so that what was measured is what was asked for. */
+async function expectTheme(page: Page, theme: string) {
+  const html = page.locator('html');
+  await expect(html).toHaveCSS('color-scheme', theme.endsWith('dark') ? 'dark' : 'light');
+  if (theme.startsWith('high-contrast')) await expect(html).toHaveClass(/(^|\s)high-contrast(\s|$)/);
+  else await expect(html).not.toHaveClass(/(^|\s)high-contrast(\s|$)/);
+}
+
+/*
+ * The WCAG 2 contrast ratios of controls whose colours are easily got wrong:
+ * muted, tinted, faded, or drawn differently while hovered, focused, or
+ * dragged. Text is held to AA in the light and dark themes, and to AAA in the
+ * high contrast ones. Measured from what the browser renders, rather than
+ * checked as class names, so that a control can be restyled freely as long as
+ * it can still be seen.
+ */
+for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark'] as const) {
+  test.describe(`Contrast in the ${theme} theme`, () => {
+    test.beforeEach(({ context }) => useTheme(context, theme));
+    test.afterEach(({ page }) => expectTheme(page, theme));
 
     test('form fields and username chips', async ({ page }) => {
       await createMeeting(page);
@@ -455,6 +466,77 @@ for (const theme of ['light', 'dark'] as const) {
       // Every other row of the diagnostics is striped.
       await expectReadable(page.getByRole('term').nth(0));
       await expectReadable(page.getByRole('term').nth(1));
+    });
+  });
+}
+
+/*
+ * The light and dark themes fade some text on purpose, such as past agenda
+ * items and buttons that can't be used. The high contrast themes must not, so
+ * these measure everything on the page rather than a selection.
+ */
+for (const theme of ['high-contrast-light', 'high-contrast-dark'] as const) {
+  test.describe(`All text in the ${theme} theme`, () => {
+    test.beforeEach(({ context }) => useTheme(context, theme));
+    test.afterEach(({ page }) => expectTheme(page, theme));
+
+    test('in a meeting under way', async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addSession(page, 'Block', 60);
+      await addAgendaItem(page, 'Alpha', undefined, 10);
+      await addAgendaItem(page, 'Bravo', 'bob', 40);
+      await addAgendaItem(page, 'Charlie', undefined, 30);
+      await startMeeting(page);
+      await goToQueueTab(page);
+      const nextSpeaker = chairDock(page).getByRole('button', { name: /^Next Speaker/ });
+      await addQueueEntry(page, 'New Topic', 'A topic for the log');
+      await nextSpeaker.click();
+      await expect(queueSection(page, 'You’re speaking')).toContainText('A topic for the log');
+      await addQueueEntry(page, 'Reply', 'A reply for the log');
+      await nextSpeaker.click();
+      await startDefaultPoll(page);
+      await activePoll(page)
+        .getByRole('button', { name: /Stop Poll/ })
+        .click();
+      // A finished item, a current one, and one beyond the session's capacity.
+      await advanceAgenda(page, 'A conclusion');
+      await goToQueueTab(page);
+      await addQueueEntry(page, 'New Topic', 'I support this (EOM)');
+      await addQueueEntry(page, 'New Topic', 'Another topic with `code`');
+      await addQueueEntry(page, 'Clarifying Question', 'A question');
+      await raisePointOfOrder(page, 'A reason');
+
+      // The agenda beside the queue and the running poll included.
+      await startDefaultPoll(page);
+      await activePoll(page).getByRole('group', { name: 'Poll reactions' }).getByRole('button').first().click();
+      await expectAllReadable(page.locator('#root'));
+      await activePoll(page).getByRole('button', { name: 'Hide' }).click();
+
+      for (const goToTab of [goToAgendaTab, goToLogTab, goToHelpTab]) {
+        await goToTab(page);
+        await expectAllReadable(page.locator('#root'));
+      }
+    });
+
+    test('before a meeting, on the home page, and in dialogs', async ({ page }) => {
+      await createMeeting(page);
+      // Buttons that can't be used yet.
+      await goToQueueTab(page);
+      await expectAllReadable(page.locator('#root'));
+
+      await page.locator('body').press(',');
+      await expectAllReadable(page.getByRole('dialog', { name: 'Preferences' }));
+      await page.keyboard.press('Escape');
+      await page.locator('body').press('?');
+      await expectAllReadable(page.getByRole('dialog', { name: 'Keyboard shortcuts' }));
+      await page.keyboard.press('Escape');
+
+      await waitForHomePage(page);
+      await expectAllReadable(page.locator('#root'));
+      await page.getByRole('tab', { name: 'Admin' }).click();
+      await expect(page.getByRole('term').first()).toBeVisible();
+      await expectAllReadable(page.locator('#root'));
     });
   });
 }

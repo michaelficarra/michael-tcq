@@ -83,6 +83,7 @@ import { plainDisplayText } from '../lib/zonedDateTime.js';
 const NEUTRAL_CHROME = `rounded-md border border-stone-300 dark:border-stone-600
   bg-white dark:bg-stone-800 text-sm font-medium text-stone-700 dark:text-stone-200
   transition-colors not-aria-disabled:hover:bg-stone-50 dark:not-aria-disabled:hover:bg-stone-700
+  contrast-more:not-aria-disabled:hover:bg-stone-100
   cursor-pointer aria-disabled:opacity-50 aria-disabled:cursor-not-allowed`;
 
 /** The chrome of Point of Order, in red and pushed to the end of the row. */

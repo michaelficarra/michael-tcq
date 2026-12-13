@@ -60,7 +60,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **In-app user guide** — a Help tab guides participants and chairs through the tool, in numbered sections with a contents list that follows the reader and links to every section.
 - **Preferences** — keyboard shortcuts, notifications, theme, and saved topics, in one modal.
 - **Browser notifications** — opt in to alerts for events such as your turn coming up or a poll starting.
-- **Dark mode** — a full dark palette, following the system setting unless you choose otherwise.
+- **Dark mode and high contrast** — light and dark themes, each with a high contrast version, following the system's dark mode and contrast settings unless you choose otherwise.
 - **Phone layout** — on a phone, the tabs move to the bottom of the screen and slide out of the way while you scroll down, the queue's entry buttons and chair controls stay in reach, and topics are written in a sheet above the keyboard.
 - **Sticky navigation** ([bterlson/tcq#23](https://github.com/bterlson/tcq/issues/23)) — the navigation bar stays at the top of the page while you scroll.
 - **Connection status** — the navigation bar says whether you're live, connecting, or disconnected, and how many connections the meeting has. While you're disconnected, buttons say why they can't be used, and nothing you press is sent later.
@@ -112,6 +112,11 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 <figure>
 <figcaption>Dark mode follows the system colour scheme by default, and can be overridden in the Preferences modal.</figcaption>
 <img src="docs/screenshots/dark-mode.png" alt="Dark mode">
+</figure>
+
+<figure>
+<figcaption>The light and dark themes each have a high contrast version, used by default when the system asks for more contrast. Nothing in them is faded: finished items stay at full strength, and buttons that can't be used have dashed edges.</figcaption>
+<img src="docs/screenshots/high-contrast.png" alt="Agenda tab in the high contrast light theme">
 </figure>
 
 <figure>

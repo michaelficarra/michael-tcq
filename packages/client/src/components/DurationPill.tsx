@@ -1,5 +1,12 @@
 import { formatShortDuration, roundToMinutes } from '@tcq/shared';
 
+/**
+ * In the high contrast themes, only a pill past its session's capacity is
+ * tinted. The rest have the page's background, which their edge sets apart from
+ * a tinted row.
+ */
+const UNTINTED = 'contrast-more:bg-white contrast-more:dark:bg-stone-900';
+
 interface DurationPillProps {
   /** The item's duration in milliseconds, shown to the nearest minute. */
   durationMs: number;
@@ -33,11 +40,11 @@ export function DurationPill({
   const colours = pastCapacity
     ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
     : isCurrent
-      ? 'bg-teal-200 text-teal-900 dark:bg-teal-800/60 dark:text-teal-100'
-      : 'bg-stone-200 text-stone-700 dark:bg-stone-700 dark:text-stone-200';
+      ? `bg-teal-200 text-teal-900 dark:bg-teal-800/60 dark:text-teal-100 ${UNTINTED}`
+      : `bg-stone-200 text-stone-700 dark:bg-stone-700 dark:text-stone-200 ${UNTINTED}`;
   return (
     <span
-      className={`inline-block rounded-full font-medium tabular-nums cursor-default select-none ${
+      className={`contrast-edge inline-block rounded-full font-medium tabular-nums cursor-default select-none ${
         large ? 'px-3 text-base leading-7' : 'px-2 text-xs leading-5'
       } ${colours} ${className}`}
       title={`${kind}${suffix}`}

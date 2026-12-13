@@ -32,11 +32,11 @@ Each test file corresponds to a section of the PRD:
 | `log.spec.ts`                       | Log                                                                                                                                                  |
 | `admin-premium-users.spec.ts`       | Admin Tools (Premium Users), User Roles (Premium-tier users)                                                                                         |
 | `keyboard-shortcuts-and-ui.spec.ts` | Keyboard Shortcuts, Accessibility (focus), Error Handling, Real-Time Updates, Display Names & Avatars                                                |
-| `preferences.spec.ts`               | Preferences, Dark Mode                                                                                                                               |
+| `preferences.spec.ts`               | Preferences, Themes                                                                                                                                  |
 | `notifications.spec.ts`             | Notifications                                                                                                                                        |
 | `presentation-mode.spec.ts`         | Presentation Mode                                                                                                                                    |
 | `phone-layout.spec.ts`              | Navigation, Queue (Entering the Queue, Chair Dock, Current Agenda Item), Agenda (Agenda Management, Agenda Display, Sessions), and Toasts, on phones |
-| `contrast.spec.ts`                  | Accessibility (contrast), in both themes                                                                                                             |
+| `contrast.spec.ts`                  | Accessibility (contrast), in all 4 themes                                                                                                            |
 | `form-validation.spec.ts`           | Accessibility (inline validation)                                                                                                                    |
 | `multi-context.spec.ts`             | Real-Time Updates and Toasts, across 2 browser contexts                                                                                              |
 | `version-update.spec.ts`            | Real-Time Updates (new-version banner)                                                                                                               |

@@ -67,7 +67,7 @@ export function QueueGroupLabel({ type, count }: { type: QueueEntryType; count: 
       <span className="tabular-nums">
         {plural} · {count}
       </span>
-      <span className="h-px flex-1 bg-current opacity-25" />
+      <span className="h-px flex-1 bg-current opacity-25 contrast-more:opacity-100" />
     </div>
   );
 }
@@ -86,7 +86,7 @@ export const CHIP_CLASSES =
 export function EntryTypeChip({ type, className = '' }: { type: QueueEntryType; className?: string }) {
   const { text, tile } = ENTRY_TYPE_STYLES[type];
   return (
-    <span className={`${CHIP_CLASSES} ${tile} ${text} ${className}`}>
+    <span className={`${CHIP_CLASSES} contrast-edge ${tile} ${text} ${className}`}>
       <EntryTypeIcon type={type} className="h-3.5 w-3.5" />
       {QUEUE_ENTRY_LABELS[type]}
     </span>

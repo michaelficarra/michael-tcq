@@ -1,7 +1,16 @@
-import { expect, type Locator } from './fixtures.js';
+import { expect, type Locator, type Page } from './fixtures.js';
 
 /** The least contrast that WCAG 2 AA accepts, for text and for everything else a control needs in order to be seen. */
 export const AA = { text: 4.5, nonText: 3 };
+
+/** The least contrast that WCAG 2 AAA accepts for text, which is what the high contrast themes aim for. */
+const AAA_TEXT = 7;
+
+/** The least contrast that text must have in the theme that the page is in. */
+async function leastForText(page: Page): Promise<number> {
+  const highContrast = await page.locator('html').evaluate((html) => html.matches('.high-contrast'));
+  return highContrast ? AAA_TEXT : AA.text;
+}
 
 /** What to measure of an element: its text, or an icon in the text's colour, or a part drawn in a colour of its own. */
 type Part = 'text' | 'placeholder' | 'background' | 'border' | 'left border' | 'focus ring';
@@ -22,37 +31,77 @@ type Part = 'text' | 'placeholder' | 'background' | 'border' | 'left border' | '
  * neither was focused from the keyboard (see `focusFromKeyboard`) nor holds
  * the control that was.
  */
-export function contrast(element: Locator, part: Part = 'text'): Promise<number> {
-  return element.evaluate(async (el, part) => {
-    type Colour = [red: number, green: number, blue: number, alpha: number];
+export async function contrast(element: Locator, part: Part = 'text'): Promise<number> {
+  const [{ ratio }] = await element.evaluate(measure, { part, within: false });
+  return ratio;
+}
 
-    // A state just entered restyles the page at the next frame, and starts
-    // its transitions from the colours before it.
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const transitions: Animation[] = [];
-    for (let node: Element | null = el; node; node = node.parentElement) {
-      transitions.push(...node.getAnimations().filter((animation) => animation instanceof CSSTransition));
-    }
-    await Promise.allSettled(transitions.map((transition) => transition.finished));
+/**
+ * What `contrast` runs in the page, for one element, or, if `within`, for every
+ * visible one inside it that has text of its own. Measuring those all at once
+ * keeps a long page, such as a home page that lists every other test's
+ * meetings, from taking a round trip to the browser for each.
+ */
+async function measure(
+  root: Element,
+  { part, within }: { part: Part; within: boolean },
+): Promise<{ ratio: number; text: string }[]> {
+  type Colour = [red: number, green: number, blue: number, alpha: number];
 
-    // A canvas converts any CSS colour, `oklch()` included, to sRGB.
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 1;
-    const context = canvas.getContext('2d', { willReadFrequently: true })!;
-    const parse = (colour: string): Colour => {
+  // A state just entered restyles the page at the next frame, and starts
+  // its transitions from the colours before it.
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+  const hasText = (el: Element) =>
+    [...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
+  const elements = within
+    ? [...root.querySelectorAll('*')].filter((el) => hasText(el) && el.checkVisibility({ visibilityProperty: true }))
+    : [root];
+
+  const drawnWith = new Set<Element>();
+  for (const el of elements) {
+    for (let node: Element | null = el; node && !drawnWith.has(node); node = node.parentElement) drawnWith.add(node);
+  }
+  const transitions = [...drawnWith]
+    .flatMap((node) => node.getAnimations())
+    .filter((animation) => animation instanceof CSSTransition);
+  await Promise.allSettled(transitions.map((transition) => transition.finished));
+
+  // A canvas converts any CSS colour, `oklch()` included, to sRGB.
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  const context = canvas.getContext('2d', { willReadFrequently: true })!;
+  const parsed = new Map<string, Colour>();
+  const parse = (colour: string): Colour => {
+    let result = parsed.get(colour);
+    if (!result) {
       context.clearRect(0, 0, 1, 1);
       context.fillStyle = colour;
       context.fillRect(0, 0, 1, 1);
       const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
-      return [r, g, b, a / 255];
-    };
-    const over = (top: Colour, under: Colour): Colour => {
-      const alpha = top[3] + under[3] * (1 - top[3]);
-      const mix = (i: number) => (alpha ? (top[i] * top[3] + under[i] * under[3] * (1 - top[3])) / alpha : 0);
-      return [mix(0), mix(1), mix(2), alpha];
-    };
-    const fade = ([r, g, b, a]: Colour, opacity: string): Colour => [r, g, b, a * Number(opacity)];
+      result = [r, g, b, a / 255];
+      parsed.set(colour, result);
+    }
+    return result;
+  };
+  const over = (top: Colour, under: Colour): Colour => {
+    const alpha = top[3] + under[3] * (1 - top[3]);
+    const mix = (i: number) => (alpha ? (top[i] * top[3] + under[i] * under[3] * (1 - top[3])) / alpha : 0);
+    return [mix(0), mix(1), mix(2), alpha];
+  };
+  const fade = ([r, g, b, a]: Colour, opacity: string): Colour => [r, g, b, a * Number(opacity)];
 
+  const page: Colour = [255, 255, 255, 1];
+
+  const luminance = (colour: Colour) => {
+    const [r, g, b] = colour.slice(0, 3).map((channel) => {
+      const c = channel / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+
+  return elements.map((el) => {
     const style = getComputedStyle(el);
     const drawn = {
       border: style.borderBottomStyle !== 'none' && parseFloat(style.borderBottomWidth) > 0,
@@ -86,18 +135,10 @@ export function contrast(element: Locator, part: Part = 'text'): Promise<number>
       front = fade(over(front, background), opacity);
       behind = fade(over(behind, background), opacity);
     }
-    const page: Colour = [255, 255, 255, 1];
 
-    const luminance = (colour: Colour) => {
-      const [r, g, b] = colour.slice(0, 3).map((channel) => {
-        const c = channel / 255;
-        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-      });
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
     const [darker, lighter] = [luminance(over(front, page)), luminance(over(behind, page))].sort((a, b) => a - b);
-    return (lighter + 0.05) / (darker + 0.05);
-  }, part);
+    return { ratio: (lighter + 0.05) / (darker + 0.05), text: el.textContent ?? '' };
+  });
 }
 
 /**
@@ -111,11 +152,29 @@ export async function focusFromKeyboard(element: Locator) {
   await expect(element).toBeFocused();
 }
 
-/** Expect the element's text to reach 4.5:1 against its background, waiting for it to be drawn so. */
+/**
+ * Expect the element's text to have the contrast against its background that
+ * the theme promises, 4.5:1 or 7:1, waiting for it to be drawn so.
+ */
 export async function expectReadable(element: Locator, part: 'text' | 'placeholder' = 'text') {
+  const least = await leastForText(element.page());
   await expect
     .poll(() => contrast(element, part), { message: `${part} contrast of ${element}` })
-    .toBeGreaterThanOrEqual(AA.text);
+    .toBeGreaterThanOrEqual(least);
+}
+
+/**
+ * Expect as much of every piece of text within `root`, such as a tab or an open
+ * dialog, listing those that fall short. What is drawn in a shadow tree isn't
+ * measured, nor are placeholders.
+ */
+export async function expectAllReadable(root: Locator) {
+  const least = await leastForText(root.page());
+  await expect(async () => {
+    const measured = await root.evaluate(measure, { part: 'text' as const, within: true });
+    expect(measured.length).toBeGreaterThan(0);
+    expect(measured.filter(({ ratio }) => ratio < least)).toEqual([]);
+  }).toPass({ timeout: 10_000 });
 }
 
 /** Expect a part of the element to reach 3:1 against what surrounds it, waiting for it to be drawn so. */

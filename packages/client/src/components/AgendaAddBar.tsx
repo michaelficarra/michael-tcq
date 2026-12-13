@@ -165,7 +165,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
           aria-label="Add session"
           className="inline-flex items-center gap-1 text-sm font-medium text-teal-700 dark:text-teal-400
                      not-aria-disabled:hover:text-teal-800 dark:not-aria-disabled:hover:text-teal-300
-                     not-aria-disabled:hover:underline cursor-pointer aria-disabled:cursor-not-allowed
+                     not-aria-disabled:hover:underline contrast-more:underline contrast-more:underline-offset-3 cursor-pointer aria-disabled:cursor-not-allowed
                      aria-disabled:opacity-50"
         >
           <PlusIcon className="w-4 h-4" />
@@ -179,7 +179,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
             unavailable={fullReason}
             // Raised while focused, so that its ring isn't painted over by
             // the ▾ beside it, which comes later.
-            className="inline-flex items-center gap-1.5 bg-teal-700 text-white pl-3 pr-3.5 py-1.5 rounded-l text-sm font-medium
+            className="inline-flex items-center gap-1.5 bg-teal-700 text-on-accent pl-3 pr-3.5 py-1.5 rounded-l text-sm font-medium
                        not-aria-disabled:hover:bg-teal-800 transition-colors cursor-pointer
                        aria-disabled:opacity-50 aria-disabled:cursor-not-allowed focus-visible:relative focus-visible:z-10"
           >
@@ -195,7 +195,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
               { label: 'Import from URL…', onSelect: openUrlImport, unavailable: importingReason },
               { label: 'Import from file…', onSelect: chooseImportFile, unavailable: importingReason },
             ]}
-            triggerClassName="inline-flex items-center bg-teal-700 text-white px-1.5 rounded-r border-l border-teal-900/40
+            triggerClassName="inline-flex items-center bg-teal-700 text-on-accent px-1.5 rounded-r border-l border-teal-900/40
                               hover:bg-teal-800 transition-colors cursor-pointer"
           >
             <ChevronDownIcon />
@@ -393,6 +393,7 @@ function StartOption({ icon, title, description, action, onClick, unavailable, e
     <li
       className="relative flex flex-col rounded-lg border border-stone-200 bg-white p-4 shadow-sm transition-colors
                  not-has-aria-disabled:hover:border-teal-600 has-focus-visible:focus-ring has-aria-disabled:opacity-50
+                 contrast-more:has-aria-disabled:border-dashed contrast-more:has-aria-disabled:opacity-100
                  dark:border-stone-700 dark:bg-stone-900 dark:not-has-aria-disabled:hover:border-teal-500"
     >
       <span
@@ -413,6 +414,7 @@ function StartOption({ icon, title, description, action, onClick, unavailable, e
         aria-expanded={expanded}
         className="mt-auto self-start text-sm font-medium text-teal-700 not-aria-disabled:hover:text-teal-800
                    dark:text-teal-400 dark:not-aria-disabled:hover:text-teal-300 cursor-pointer
+                   contrast-more:underline contrast-more:underline-offset-3
                    aria-disabled:cursor-not-allowed focus-visible:outline-none
                    after:absolute after:inset-0 after:rounded-lg"
       >

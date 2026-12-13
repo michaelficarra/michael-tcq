@@ -29,7 +29,8 @@ const MUTED = 'text-xs text-stone-600 dark:text-stone-300';
 /** The callout's small text buttons, which presentation mode hides. */
 const CONTROL =
   'presentation-hidden shrink-0 cursor-pointer text-xs font-medium text-teal-700 not-aria-disabled:hover:text-teal-800 ' +
-  'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 dark:text-teal-400 dark:not-aria-disabled:hover:text-teal-300';
+  'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 dark:text-teal-400 dark:not-aria-disabled:hover:text-teal-300 ' +
+  'contrast-more:underline contrast-more:underline-offset-3';
 
 interface LogConclusionProps {
   /** Every version of the conclusion, oldest first (see `ConclusionVersion`). */
@@ -165,7 +166,8 @@ function EarlierVersions({ versions, users, headingId, children }: EarlierVersio
         <ol
           id={listId}
           aria-label="Earlier versions"
-          className="mt-1 basis-full space-y-2 border-t border-teal-600/25 pt-2 dark:border-teal-400/25"
+          className="mt-1 basis-full space-y-2 border-t border-teal-600/25 pt-2 dark:border-teal-400/25
+                     contrast-more:border-teal-600 contrast-more:dark:border-teal-400"
         >
           {versions.map((version) => (
             <li key={version.id}>

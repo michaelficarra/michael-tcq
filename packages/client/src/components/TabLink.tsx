@@ -48,14 +48,21 @@ export function TabLink<T extends string>({ tab, label, selected, onSelect, cont
         border-b-2 to reserve the space and to host the faint hover hint on the others.
         The top padding matches the bottom padding and border, so the label is centred in
         the bar, level with what is beside the tabs.
+
+        The high contrast themes set the selected tab in bold. The hidden `::after`, a bold
+        copy of the label, keeps every label as wide as it is in bold, so that the tabs
+        don't move as the selection does.
       */}
       <span
         ref={onLabelRef}
-        className={`pt-1.5 pb-1 border-b-2 transition-colors group-focus-visible:focus-ring ${
-          selected
-            ? 'border-transparent'
-            : 'border-transparent group-hover:border-stone-300 dark:group-hover:border-stone-600'
-        }`}
+        data-label={label}
+        className={`pt-1.5 pb-1 border-b-2 transition-colors group-focus-visible:focus-ring contrast-more:after:invisible
+                    contrast-more:after:block contrast-more:after:h-0 contrast-more:after:overflow-hidden
+                    contrast-more:after:font-bold contrast-more:after:content-[attr(data-label)] ${
+                      selected
+                        ? 'border-transparent contrast-more:font-bold'
+                        : 'border-transparent group-hover:border-stone-300 dark:group-hover:border-stone-600'
+                    }`}
       >
         {label}
       </span>

@@ -35,14 +35,18 @@ import { KeyHint } from './KeyHint.js';
 /** Vertical gap between stacked toasts, in px. */
 const STACK_GAP = 12;
 
-/** The colours of each variant's card, and of its close button. */
+/**
+ * The colours of each variant's card, and of its close button. The dark high
+ * contrast theme's tints are solid, so that the page doesn't show through them
+ * and behind the text.
+ */
 const VARIANT_STYLES: Record<ToastVariant, { card: string; close: string }> = {
   error: {
-    card: 'bg-red-50 dark:bg-red-900/30 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300',
+    card: 'bg-red-50 dark:bg-red-900/30 contrast-more:dark:bg-red-900 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300',
     close: 'text-red-700 hover:text-red-900 dark:text-red-500 dark:hover:text-red-300',
   },
   warning: {
-    card: 'bg-amber-50 dark:bg-amber-900/30 border-amber-300 dark:border-amber-500/60 text-amber-900 dark:text-amber-200',
+    card: 'bg-amber-50 dark:bg-amber-900/30 contrast-more:dark:bg-amber-900 border-amber-300 dark:border-amber-500/60 text-amber-900 dark:text-amber-200',
     close: 'text-amber-700 hover:text-amber-900 dark:text-amber-400 dark:hover:text-amber-200',
   },
   // Dark on the light theme and raised on the dark one, to stand apart from
@@ -50,7 +54,7 @@ const VARIANT_STYLES: Record<ToastVariant, { card: string; close: string }> = {
   // theme's focus ring shows up on it, so it has its own.
   neutral: {
     card: '[--tcq-focus-ring:var(--color-teal-300)] bg-stone-800 dark:bg-stone-700 border-stone-800 dark:border-stone-600 text-stone-50 dark:text-stone-100',
-    close: 'text-stone-300 hover:text-white',
+    close: 'text-stone-300 hover:text-white contrast-more:text-white',
   },
 };
 
@@ -241,7 +245,7 @@ function ToastActionButton({ action }: { action: ToastAction }) {
       onClick={action.onAction}
       {...(action.shortcut ? shortcutProps : {})}
       className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-current/60 px-2.5 py-1
-                 font-medium transition-colors hover:bg-white/10"
+                 contrast-more:border-current font-medium transition-colors hover:bg-white/10"
     >
       {action.label}
       {action.shortcut && <KeyHint shortcut={action.shortcut} />}

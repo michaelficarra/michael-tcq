@@ -1,6 +1,7 @@
 /**
- * Colour-scheme preference: the stored value, its persistence, and how it maps
- * onto the `dark` class that Tailwind's `dark:` variant keys off.
+ * Theme preference: the stored value, its persistence, and how it maps onto
+ * the `dark` and `high-contrast` classes that Tailwind's `dark:` and
+ * `contrast-more:` variants key off (see index.css).
  *
  * Lives outside PreferencesContext so `main.tsx` can apply the stored
  * preference eagerly — before React renders, to avoid a flash of light content
@@ -8,7 +9,16 @@
  */
 
 /** Every selectable theme, in the order the Preferences modal lists them. */
-export const THEMES = ['light', 'dark', 'system', 'inverse-system', 'random', 'inverse-random'] as const;
+export const THEMES = [
+  'light',
+  'dark',
+  'high-contrast-light',
+  'high-contrast-dark',
+  'system',
+  'inverse-system',
+  'random',
+  'inverse-random',
+] as const;
 
 export type Theme = (typeof THEMES)[number];
 
@@ -17,6 +27,9 @@ const THEME_STORAGE_KEY = 'tcq-theme-preference';
 // Kept as a single constant because the e2e matchMedia mock intercepts this
 // exact string; a divergence here would silently bypass the mock.
 const SYSTEM_DARK_QUERY = '(prefers-color-scheme: dark)';
+
+/** Matches while the OS asks for more contrast, such as with Increase contrast on a Mac. */
+const SYSTEM_HIGH_CONTRAST_QUERY = '(prefers-contrast: more)';
 
 /**
  * One coin flip per page load, shared by `random` and `inverse-random` so the
@@ -27,10 +40,18 @@ const SYSTEM_DARK_QUERY = '(prefers-color-scheme: dark)';
  */
 const randomDark = Math.random() < 0.5;
 
+/** The colours to draw the app in, as 2 independent choices: each combination is a palette in index.css. */
+interface Palette {
+  dark: boolean;
+  highContrast: boolean;
+}
+
 /** The inputs a preference can be resolved against, threaded in so the resolution stays pure. */
-interface SchemeInputs {
+interface PaletteInputs {
   /** Whether the OS reports `prefers-color-scheme: dark`. */
   systemDark: boolean;
+  /** Whether the OS reports `prefers-contrast: more`. */
+  systemHighContrast: boolean;
   /** This page load's coin flip. */
   randomDark: boolean;
 }
@@ -59,40 +80,62 @@ export function persistTheme(theme: Theme): void {
 }
 
 /**
- * Whether the effective scheme is derived from the OS setting, and so has to be
- * recomputed whenever that setting changes.
+ * Whether the effective palette is derived from the OS settings, and so has to
+ * be recomputed whenever one of them changes.
  */
 export function tracksSystem(theme: Theme): boolean {
   return theme === 'system' || theme === 'inverse-system';
 }
 
-/** Resolve a preference to a concrete scheme. */
-export function resolveDark(theme: Theme, inputs: SchemeInputs): boolean {
+/**
+ * Resolve a preference to a concrete palette.
+ *
+ * `inverse-system` inverts only the colour scheme. Someone who has asked their
+ * OS for more contrast needs it whichever way round the colours are.
+ */
+export function resolvePalette(theme: Theme, inputs: PaletteInputs): Palette {
   switch (theme) {
     case 'light':
-      return false;
+      return { dark: false, highContrast: false };
     case 'dark':
-      return true;
+      return { dark: true, highContrast: false };
+    case 'high-contrast-light':
+      return { dark: false, highContrast: true };
+    case 'high-contrast-dark':
+      return { dark: true, highContrast: true };
     case 'system':
-      return inputs.systemDark;
+      return { dark: inputs.systemDark, highContrast: inputs.systemHighContrast };
     case 'inverse-system':
-      return !inputs.systemDark;
+      return { dark: !inputs.systemDark, highContrast: inputs.systemHighContrast };
     case 'random':
-      return inputs.randomDark;
+      return { dark: inputs.randomDark, highContrast: false };
     case 'inverse-random':
-      return !inputs.randomDark;
+      return { dark: !inputs.randomDark, highContrast: false };
   }
 }
 
-/** Apply the effective theme by toggling the `dark` class on <html>. */
-export function applyTheme(theme: Theme): void {
-  const systemDark = window.matchMedia(SYSTEM_DARK_QUERY).matches;
-  document.documentElement.classList.toggle('dark', resolveDark(theme, { systemDark, randomDark }));
+/** The palette that a preference calls for, with the OS settings as they are now. */
+export function currentPalette(theme: Theme): Palette {
+  return resolvePalette(theme, {
+    systemDark: window.matchMedia(SYSTEM_DARK_QUERY).matches,
+    systemHighContrast: window.matchMedia(SYSTEM_HIGH_CONTRAST_QUERY).matches,
+    randomDark,
+  });
 }
 
-/** Subscribe to OS colour-scheme changes. Returns an unsubscribe function. */
-export function watchSystemDark(onChange: () => void): () => void {
-  const mq = window.matchMedia(SYSTEM_DARK_QUERY);
-  mq.addEventListener('change', onChange);
-  return () => mq.removeEventListener('change', onChange);
+/** Apply the effective palette by toggling the `dark` and `high-contrast` classes on <html>. */
+export function applyTheme(theme: Theme): void {
+  const { dark, highContrast } = currentPalette(theme);
+  const { classList } = document.documentElement;
+  classList.toggle('dark', dark);
+  classList.toggle('high-contrast', highContrast);
+}
+
+/** Subscribe to changes of the OS settings that the palette can follow. Returns an unsubscribe function. */
+export function watchSystem(onChange: () => void): () => void {
+  const queries = [SYSTEM_DARK_QUERY, SYSTEM_HIGH_CONTRAST_QUERY].map((query) => window.matchMedia(query));
+  for (const query of queries) query.addEventListener('change', onChange);
+  return () => {
+    for (const query of queries) query.removeEventListener('change', onChange);
+  };
 }
