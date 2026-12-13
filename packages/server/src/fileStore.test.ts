@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -146,6 +146,22 @@ describe('FileMeetingStore', () => {
       ),
     );
     expect((await store.loadLog('calm-wave')).map((e) => e.id)).toEqual(ids);
+  });
+
+  it('puts an entry that couldn’t be saved at first where it belongs once it is', async () => {
+    const append = (id: string) =>
+      store.appendLog('calm-wave', {
+        id,
+        type: 'meeting-started',
+        timestamp: '2026-01-01T00:00:00.000Z',
+        chairId: asUserKey('a'),
+      });
+    await append('e1');
+    vi.spyOn(store, 'loadLog').mockRejectedValueOnce(new Error('the disk is unavailable'));
+    await expect(append('e2')).rejects.toThrow('the disk is unavailable');
+    await append('e3');
+    await append('e2');
+    expect((await store.loadLog('calm-wave')).map((e) => e.id)).toEqual(['e1', 'e2', 'e3']);
   });
 
   it('loadLog returns an empty array for a meeting with no log file', async () => {

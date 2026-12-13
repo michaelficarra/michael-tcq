@@ -20,6 +20,9 @@ export class FileMeetingStore implements MeetingStore {
   /** Settles once every change to a log so far has finished, whether or not it succeeded. */
   private logAppends: Promise<void> = Promise.resolve();
 
+  /** When each log entry was first to be saved, by its id, as a count of those before it. Entries from before a restart have none. */
+  private logOrder = new Map<string, number>();
+
   constructor(dir: string) {
     this.dir = dir;
   }
@@ -94,9 +97,13 @@ export class FileMeetingStore implements MeetingStore {
     // where meetings have at most a few hundred entries; production
     // uses Firestore subcollection writes which are O(1) per append.
     // Appends take turns, as overlapping ones would overwrite each other.
+    const { logOrder } = this;
+    if (!logOrder.has(entry.id)) logOrder.set(entry.id, logOrder.size);
+    const orderOf = ({ id }: LogEntry) => logOrder.get(id) ?? -1;
     const appended = this.logAppends.then(async () => {
-      const log = await this.loadLog(meetingId);
-      await writeJsonAtomically(join(this.dir, `${meetingId}.log.json`), [...log, entry]);
+      const log = [...(await this.loadLog(meetingId)), entry];
+      log.sort((a, b) => orderOf(a) - orderOf(b));
+      await writeJsonAtomically(join(this.dir, `${meetingId}.log.json`), log);
     });
     this.logAppends = appended.catch(() => {});
     return appended;

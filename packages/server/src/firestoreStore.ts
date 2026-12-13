@@ -55,6 +55,9 @@ export class FirestoreMeetingStore implements MeetingStore {
    */
   private logSeqs = new Map<string, number>();
 
+  /** The `_seq` of each entry that couldn't be saved, by its id, to give it again when it is. */
+  private refusedSeqs = new Map<string, number>();
+
   constructor(options?: ConstructorParameters<typeof Firestore>[0]) {
     // The Firestore client auto-discovers credentials from:
     // - Application Default Credentials (local dev)
@@ -115,11 +118,20 @@ export class FirestoreMeetingStore implements MeetingStore {
     // entries) and meetings whose log has been read (counter primed).
     // The synchronous get/set pair before the await makes this race-free
     // under the single-event-loop guarantee.
-    const seq = this.logSeqs.get(meetingId) ?? 0;
-    this.logSeqs.set(meetingId, seq + 1);
+    let seq = this.refusedSeqs.get(entry.id);
+    if (seq === undefined) {
+      seq = this.logSeqs.get(meetingId) ?? 0;
+      this.logSeqs.set(meetingId, seq + 1);
+    }
 
     const docRef = this.db.collection(MEETINGS_COLLECTION).doc(meetingId).collection(LOG_SUBCOLLECTION).doc(entry.id);
-    await docRef.set({ ...entry, [SEQ_FIELD]: seq });
+    try {
+      await docRef.set({ ...entry, [SEQ_FIELD]: seq });
+      this.refusedSeqs.delete(entry.id);
+    } catch (err) {
+      this.refusedSeqs.set(entry.id, seq);
+      throw err;
+    }
   }
 
   async loadLog(meetingId: string): Promise<LogEntry[]> {

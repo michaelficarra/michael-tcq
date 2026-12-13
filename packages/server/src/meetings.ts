@@ -499,14 +499,16 @@ interface MeetingLog {
   holders: number;
   /** When the log was last needed, in ms since the epoch. */
   usedAt: number;
-  /** How many changes to `entries` the store doesn't have: those still being saved, and those it refused. */
+  /** How many of `entries` the store doesn't have: those still being saved, and those in `refused`. */
   unsaved: number;
+  /** The entries that the store failed to save, for the next sync to save again. */
+  refused: Set<LogEntry>;
 }
 
 /** A log just read from the store, or the empty one of a new meeting. */
 function newMeetingLog(entries: LogEntry[] = []): MeetingLog {
   const bytes = entries.reduce((total, entry) => total + logEntryBytes(entry), 0);
-  return { entries, bytes, holders: 0, usedAt: Date.now(), unsaved: 0 };
+  return { entries, bytes, holders: 0, usedAt: Date.now(), unsaved: 0, refused: new Set() };
 }
 
 /** A turn that gives `speaker` the floor at `startTime`, to add to the current topic group. */
@@ -827,7 +829,8 @@ export class MeetingManager {
    * straight away gives Firestore a chance to record them before the
    * next process restart. Persistence errors are logged but don't fail
    * the in-memory append: a brief Firestore outage shouldn't break the
-   * user-facing flow, mirroring how `sync` swallows write failures.
+   * user-facing flow, mirroring how `sync` swallows write failures. The next
+   * sync tries again.
    *
    * Deliberately synchronous, so that a caller can't wait for the write.
    * Logging is 1 step of a larger change, such as advancing the agenda, and
@@ -855,19 +858,46 @@ export class MeetingManager {
     log.bytes += logEntryBytes(stored);
     log.usedAt = Date.now();
     log.unsaved++;
-    this.tracked(this.store.appendLog(meetingId, stored)).then(
-      () => {
-        log.unsaved--;
-      },
-      (err) => {
-        logError('log_append_failed', {
-          meetingId,
-          entryId: stored.id,
-          error: serialiseError(err),
-        });
-      },
-    );
+    this.saveLogEntry(meetingId, log, stored).catch((err) => {
+      logError('log_append_failed', {
+        meetingId,
+        entryId: stored.id,
+        error: serialiseError(err),
+      });
+    });
     return stored;
+  }
+
+  /** Save an entry of a meeting's log, noting whether the store refused it. */
+  private async saveLogEntry(meetingId: string, log: MeetingLog, entry: LogEntry): Promise<void> {
+    try {
+      await this.tracked(this.store.appendLog(meetingId, entry));
+      log.unsaved--;
+    } catch (err) {
+      log.refused.add(entry);
+      throw err;
+    }
+  }
+
+  /**
+   * Save the entries of a meeting's log that the store refused, oldest first.
+   * The first it refuses again is the last it is asked for, as in an outage it
+   * would refuse them all.
+   */
+  private async saveRefusedEntries(meetingId: string, log: MeetingLog): Promise<void> {
+    const entries = log.entries.filter((entry) => log.refused.has(entry));
+    // Taken from the log first, so that no other sync saves them as well.
+    log.refused.clear();
+    for (const [i, entry] of entries.entries()) {
+      // The meeting has been removed, along with what the store had of its log.
+      if (this.logs.get(meetingId) !== log) return;
+      try {
+        await this.saveLogEntry(meetingId, log, entry);
+      } catch (err) {
+        for (const unsaved of entries.slice(i)) log.refused.add(unsaved);
+        throw err;
+      }
+    }
   }
 
   /** Add to a meeting's log as `appendLog` does, returning whatever was added: nothing, once the log is full. */
@@ -2342,18 +2372,22 @@ export class MeetingManager {
   }
 
   /**
-   * Write all dirty meetings to the persistent store. Called periodically.
+   * Write all dirty meetings to the persistent store, and the log entries that
+   * it refused before. Called periodically.
    *
-   * Each meeting's save succeeds or fails on its own: a meeting that can't
-   * be written (say, one Firestore rejects) stays dirty and is retried on
-   * the next sync, without holding back the others. Returns how many
-   * meetings were written, so the periodic timer can skip its log line when
-   * there was nothing to do, and which ones failed.
+   * Each meeting's save succeeds or fails on its own, as does each log's: a
+   * meeting that can't be written (say, one Firestore rejects) stays dirty and
+   * is retried on the next sync, without holding back the others. Returns how
+   * many meetings and logs were written, so the periodic timer can skip its log
+   * line when there was nothing to do, and which meetings' failed.
    */
   async sync(): Promise<{ saved: number; failures: { meetingId: string; error: unknown }[] }> {
     const saves = [...this.dirty]
       .filter((meetingId) => this.meetings.has(meetingId))
       .map((meetingId) => ({ meetingId, promise: this.syncOne(meetingId) }));
+    for (const [meetingId, log] of this.logs) {
+      if (log.refused.size > 0) saves.push({ meetingId, promise: this.saveRefusedEntries(meetingId, log) });
+    }
 
     const results = await Promise.allSettled(saves.map((save) => save.promise));
     const failures: { meetingId: string; error: unknown }[] = [];

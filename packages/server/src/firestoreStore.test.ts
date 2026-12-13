@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { Firestore } from '@google-cloud/firestore';
 import { asUserKey, type LogEntry } from '@tcq/shared';
 import { FirestoreAppSettingsStore } from './appSettingsStore.js';
@@ -139,5 +139,20 @@ describe('FirestoreMeetingStore log', () => {
     const numbers = [...docs.values()].map((data) => data._seq);
     expect(new Set(numbers).size).toBe(numbers.length);
     expect((await restarted.loadLog('meeting-1')).map((e) => e.id)).toEqual(['e2', 'e3', 'e4']);
+  });
+
+  it('puts an entry that couldn’t be saved at first where it belongs once it is', async () => {
+    const docs = new Map<string, Record<string, unknown>>();
+    const store = storeOver(docs);
+    await store.appendLog('meeting-1', entry('e1'));
+    const set = vi.spyOn(docs, 'set').mockImplementationOnce(() => {
+      throw new Error('Firestore is unavailable');
+    });
+    await expect(store.appendLog('meeting-1', entry('e2'))).rejects.toThrow('Firestore is unavailable');
+    await store.appendLog('meeting-1', entry('e3'));
+    await store.appendLog('meeting-1', entry('e2'));
+    await store.appendLog('meeting-1', entry('e4'));
+    expect(set).toHaveBeenCalledTimes(4);
+    expect((await storeOver(docs).loadLog('meeting-1')).map((e) => e.id)).toEqual(['e1', 'e2', 'e3', 'e4']);
   });
 });

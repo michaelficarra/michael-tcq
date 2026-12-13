@@ -31,7 +31,9 @@ export interface MeetingStore {
   /**
    * Append a single log entry for a meeting. Callers don't wait for one
    * append before starting the next, so implementations must keep overlapping
-   * appends in the order they were called.
+   * appends in the order they were called. An entry whose append failed may be
+   * appended again, and then goes where it would have gone at first, before
+   * any appended since.
    */
   appendLog(meetingId: string, entry: LogEntry): Promise<void>;
 

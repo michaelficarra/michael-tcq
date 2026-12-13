@@ -3180,11 +3180,47 @@ describe('MeetingManager limits', () => {
       save();
       await mgr.flush();
 
-      vi.mocked(store.appendLog).mockRejectedValueOnce(new Error('Firestore is unavailable'));
-      startItem('Lost');
+      vi.mocked(store.appendLog).mockRejectedValue(new Error('Firestore is unavailable'));
+      startItem('Refused');
       await mgr.flush();
       idle();
-      expect(names()).toEqual(['First', 'Slow', 'Lost']);
+      expect(names()).toEqual(['First', 'Slow', 'Refused']);
+    });
+
+    it('saves the entries that couldn’t be saved at the next sync, oldest first', async () => {
+      await mgr.loadLog(id);
+      const append = vi.spyOn(store, 'appendLog');
+      const unavailable = new Error('Firestore is unavailable');
+      append.mockRejectedValueOnce(unavailable).mockRejectedValueOnce(unavailable);
+      startItem('Second');
+      startItem('Third');
+      startItem('Fourth');
+      await new Promise((resolve) => setImmediate(resolve));
+
+      // While the store is still unavailable, a sync asks it only once.
+      append.mockClear().mockRejectedValueOnce(unavailable);
+      expect(await mgr.sync()).toEqual({ saved: 0, failures: [{ meetingId: id, error: unavailable }] });
+      expect(append).toHaveBeenCalledTimes(1);
+
+      append.mockClear();
+      expect(await mgr.sync()).toEqual({ saved: 1, failures: [] });
+      expect(append.mock.calls.map(([, entry]) => entry)).toEqual(mgr.getLog(id).slice(1, 3));
+      expect(await mgr.sync()).toEqual({ saved: 0, failures: [] });
+
+      // So a restart loses none of them, and the log needn't stay in memory.
+      // Each store's own tests check that they go where they belong.
+      const ids = (entries: LogEntry[]) => entries.map((entry) => entry.id).sort();
+      expect(ids(await store.loadLog(id))).toEqual(ids(mgr.getLog(id)));
+      idle();
+      expect(mgr.isLogLoaded(id)).toBe(false);
+    });
+
+    it('tries once more to save an entry as the server stops', async () => {
+      await mgr.loadLog(id);
+      vi.spyOn(store, 'appendLog').mockRejectedValueOnce(new Error('Firestore is unavailable'));
+      startItem('Second');
+      expect(await mgr.flush()).toEqual([]);
+      expect(await store.loadLog(id)).toEqual(mgr.getLog(id));
     });
 
     it('reads nothing for a meeting that doesn’t exist', async () => {
