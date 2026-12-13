@@ -79,9 +79,9 @@ for (const theme of ['light', 'dark'] as const) {
 
       // Bravo is the current item, on a tinted row, and the viewer presents it.
       await expectReadable(row('Bravo').getByText('Bravo', { exact: true }));
-      await expectReadable(row('Bravo').getByLabel(/^Estimate: 30m/));
+      await expectReadable(row('Bravo').getByText(/^\d+:\d\d$/));
+      await expectReadable(row('Bravo').getByText('of 30m'));
       await expectReadable(row('Bravo').getByText('Admin', { exact: true }));
-      await expectReadable(row('Bravo').getByText(/^\(elapsed \d+:\d\d\)$/));
       await expectVisible(row('Bravo').getByLabel(/^Drag to reorder/), 'text');
       await expectVisible(row('Bravo'), 'left border');
 
@@ -101,6 +101,21 @@ for (const theme of ['light', 'dark'] as const) {
         await expectReadable(row('Block').getByText('Block'));
         await expectReadable(row('Block').getByText(/remaining/));
       });
+    });
+
+    test('an agenda item that has run over its estimate', async ({ page }) => {
+      await page.clock.install();
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addAgendaItem(page, 'Alpha', undefined, 10);
+      await startMeeting(page);
+      await goToAgendaTab(page);
+      await page.clock.fastForward(15 * 60_000);
+
+      // In red, on the current item's tinted row.
+      const row = agendaRows(page).filter({ hasText: 'Alpha' });
+      await expectReadable(row.getByText('5m over'));
+      await expectReadable(row.getByText(/^15:\d\d$/));
     });
 
     test('queue entries and the buttons around them', async ({ page }) => {

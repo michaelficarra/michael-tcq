@@ -663,7 +663,19 @@ describe('AgendaPanel', () => {
     expect(screen.getByText(/Bob/)).toBeInTheDocument();
   });
 
-  it('gives an item’s estimate, then its presenters, then the time elapsed', () => {
+  it('gives an item’s estimate, then its presenters', () => {
+    const meeting = makeMeeting({
+      users: { 'github:alice': chairUser },
+      agenda: [{ kind: 'item', id: '1', name: 'Only', presenterIds: ['github:alice'], durationMs: 20 * MS_PER_MINUTE }],
+    });
+    renderAgenda(meeting);
+
+    const estimate = screen.getByLabelText('Estimate: 20m');
+    expect(precedes(screen.getByText('Only'), estimate)).toBe(true);
+    expect(precedes(estimate, screen.getByText('Alice'))).toBe(true);
+  });
+
+  it('measures the current item’s time against its estimate, in the estimate’s place', () => {
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
       agenda: [{ kind: 'item', id: '1', name: 'Only', presenterIds: ['github:alice'], durationMs: 20 * MS_PER_MINUTE }],
@@ -671,13 +683,10 @@ describe('AgendaPanel', () => {
     });
     renderAgenda(meeting);
 
-    const name = screen.getByText('Only');
-    const estimate = screen.getByLabelText('Estimate: 20m');
-    const presenter = screen.getByText('Alice');
-    const elapsed = screen.getByLabelText(/^Elapsed: /);
-    expect(precedes(name, estimate)).toBe(true);
-    expect(precedes(estimate, presenter)).toBe(true);
-    expect(precedes(presenter, elapsed)).toBe(true);
+    expect(screen.queryByLabelText(/^Estimate/)).not.toBeInTheDocument();
+    const progress = screen.getByText('of 20m');
+    expect(precedes(screen.getByText('Only'), progress)).toBe(true);
+    expect(precedes(progress, screen.getByText('Alice'))).toBe(true);
   });
 
   it('shows presenter organisation in parentheses', () => {
@@ -1750,6 +1759,97 @@ describe('AgendaPanel', () => {
 
       expect(container.querySelector('[aria-label="Overflow"]')).not.toBeNull();
       expect(screen.getByLabelText("Estimate: 10m, past the session's capacity")).toBeInTheDocument();
+    });
+
+    describe("the current item's overrun", () => {
+      const START = Date.UTC(2026, 4, 1, 9);
+      beforeEach(() => {
+        vi.useFakeTimers();
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      /**
+       * A 2-hour session, 19 minutes of which are over, with item b current and
+       * 2 items to come. `b` is item b's duration in minutes, if it has one.
+       */
+      const meetingAt = (currentId: string, b?: number) =>
+        makeMeeting({
+          agenda: [
+            { kind: 'session', id: 's1', name: 'Morning', capacity: 120 },
+            { kind: 'item', id: 'a', name: 'First', presenterIds: [], durationMs: 19 * MS_PER_MINUTE },
+            {
+              kind: 'item',
+              id: 'b',
+              name: 'Second',
+              presenterIds: [],
+              durationMs: b === undefined ? undefined : b * MS_PER_MINUTE,
+            },
+            { kind: 'item', id: 'c', name: 'Third', presenterIds: [], durationMs: 45 * MS_PER_MINUTE },
+            { kind: 'item', id: 'd', name: 'Fourth', presenterIds: [], durationMs: 75 * MS_PER_MINUTE },
+          ],
+          current: { agendaItemId: currentId, agendaItemStartTime: new Date(START).toISOString(), topicSpeakers: [] },
+        });
+      const setMinutesIn = (minutes: number) => vi.setSystemTime(START + minutes * MS_PER_MINUTE);
+      const header = () => screen.getByText('Morning').closest('li');
+      /** The names of the items, with the overflow divider where it comes among them. */
+      const order = () =>
+        within(screen.getByRole('list', { name: 'Agenda items' }))
+          .getAllByText(/^(First|Second|Third|Fourth|overflow)$/)
+          .map((el) => el.textContent?.replace(/[↓]/g, ''));
+
+      it('is counted in its session as it happens, and drawn after its estimate in the bar', () => {
+        setMinutesIn(20);
+        renderAgenda(meetingAt('b', 30));
+        expect(header()).toHaveTextContent('49m over 2h');
+        expect(screen.queryByTitle(/Second · .* over/)).not.toBeInTheDocument();
+
+        // A second more than needed, as the clock ticks just after the minute.
+        act(() => vi.advanceTimersByTime(32 * MS_PER_MINUTE + 1000));
+        expect(header()).toHaveTextContent('1h 11m over 2h');
+        const estimate = screen.getByTitle('Second · 30m');
+        const overrun = screen.getByTitle('Second · 22m over');
+        expect(estimate).toHaveClass('bg-teal-800');
+        expect(overrun).toHaveClass('bg-red-600', 'tcq-hatch');
+        expect(parseFloat(estimate.style.width)).toBeCloseTo((30 / 120) * 100);
+        expect(parseFloat(overrun.style.left)).toBeCloseTo((49 / 120) * 100);
+        expect(parseFloat(overrun.style.width)).toBeCloseTo((22 / 120) * 100);
+        expect(parseFloat(screen.getByTitle('Third · 45m').style.left)).toBeCloseTo((71 / 120) * 100);
+      });
+
+      it('moves the overflow divider up to the first item that no longer fits', () => {
+        // The first 3 items take 119 minutes once the second has had 55.
+        setMinutesIn(55);
+        renderAgenda(meetingAt('b', 30));
+        expect(order()).toEqual(['First', 'Second', 'Third', 'overflow', 'Fourth']);
+
+        act(() => vi.advanceTimersByTime(2 * MS_PER_MINUTE));
+        expect(order()).toEqual(['First', 'Second', 'overflow', 'Third', 'Fourth']);
+        expect(screen.getByLabelText("Estimate: 45m, past the session's capacity")).toBeInTheDocument();
+      });
+
+      it("leaves the session's total where it was when the chair moves on", () => {
+        setMinutesIn(52);
+        const { unmount } = renderAgenda(meetingAt('b', 30));
+        const before = header()?.textContent;
+        expect(before).toContain('1h 11m over 2h');
+        unmount();
+
+        // The server gives the finished item the time that it took.
+        const advanced = meetingAt('c', 52);
+        advanced.current.agendaItemStartTime = new Date().toISOString();
+        renderAgenda(advanced);
+        expect(header()?.textContent).toBe(before);
+      });
+
+      it('counts the time taken by an item without an estimate, which has none to run over', () => {
+        setMinutesIn(12);
+        renderAgenda(meetingAt('b'));
+        // 19 + 12 + 45 + 75 minutes.
+        expect(header()).toHaveTextContent('31m over 2h');
+        expect(screen.getByTitle('Second · 12m')).toHaveClass('bg-teal-800');
+      });
     });
 
     it('numbers agenda items sequentially, skipping session headers', () => {

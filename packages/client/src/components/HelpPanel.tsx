@@ -225,16 +225,18 @@ const PARTS: GuidePart[] = [
           <>
             <p className={PARAGRAPH}>
               The <strong>Agenda</strong> tab lists the meeting's items in order, each with its presenters and how long
-              it's expected to take. The item under discussion is highlighted and labelled <strong>Now</strong>. Items
-              already covered are dimmed, with the time they actually took in place of their estimate, and the
-              conclusion the chairs recorded below them. Their <strong>Log →</strong> links lead to what was said (see{' '}
-              <SectionRef to="log" />
+              it's expected to take. The item under discussion is highlighted and labelled <strong>Now</strong>, with a
+              bar measuring its time against its estimate. Once the estimate runs out, the bar turns red, and the row
+              says how far over the item is. Items already covered are dimmed, with the time they actually took in place
+              of their estimate, and the conclusion the chairs recorded below them. Their <strong>Log →</strong> links
+              lead to what was said (see <SectionRef to="log" />
               ). Items you present are marked as yours.
             </p>
             <p className={PARAGRAPH}>
               Chairs may group items into sessions, such as a morning or an afternoon, each with a header saying how
-              much of its time is left or, as a warning, by how much its items run over. Notes from the chairs, such as
-              links to the meeting's documents, can appear above and below the list.
+              much of its time is left or, as a warning, by how much its items run over, counting any extra time the
+              current item is taking. Notes from the chairs, such as links to the meeting's documents, can appear above
+              and below the list.
             </p>
           </>
         ),

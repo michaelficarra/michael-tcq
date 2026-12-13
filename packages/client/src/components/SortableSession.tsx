@@ -25,10 +25,14 @@ interface SortableSessionProps {
   reorderable: boolean;
   /**
    * Sum of durations across the full contiguous run that follows this
-   * session, including items past capacity, in milliseconds.
+   * session, including items past capacity and any time that the current item
+   * has run over its estimate, in milliseconds.
    */
   runTotal: number;
-  /** The items of that run, in agenda order; drawn as the capacity bar. */
+  /**
+   * The items of that run, in agenda order, as they stand now (see
+   * `useAgendaAsOfNow`); drawn as the capacity bar.
+   */
   runItems: AgendaItem[];
   /** How many of the run's leading items fit within the capacity. */
   containedCount: number;
@@ -36,6 +40,8 @@ interface SortableSessionProps {
   pastCount: number;
   /** The current agenda item's id, when it's one of the run's items. */
   currentItemId: string | undefined;
+  /** That item's estimate in milliseconds, if it has one. */
+  currentEstimateMs: number | undefined;
   /** Whether the session's whole run has concluded (see `computePastSessions`). */
   isPast: boolean;
   /** Whether the agenda is full, which disables adding below. */
@@ -54,6 +60,7 @@ export const SortableSession = memo(function SortableSession({
   containedCount,
   pastCount,
   currentItemId,
+  currentEstimateMs,
   isPast,
   agendaFull,
   onInsert,
@@ -143,6 +150,7 @@ export const SortableSession = memo(function SortableSession({
         containedCount={containedCount}
         pastCount={pastCount}
         currentItemId={currentItemId}
+        currentEstimateMs={currentEstimateMs}
       />
     </li>
   );

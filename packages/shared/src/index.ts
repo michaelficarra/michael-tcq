@@ -205,6 +205,7 @@ export {
   MS_PER_MINUTE,
   roundToMinutes,
   exceedsCapacity,
+  agendaAsOf,
   normaliseGithubUsername,
 } from './helpers.js';
 export type { DurationStyle, DurationParts, UserRefIndex } from './helpers.js';

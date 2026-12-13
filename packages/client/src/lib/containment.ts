@@ -22,8 +22,10 @@
  * up to that much.
  *
  * Pure display derivation: the server doesn't know about containment.
- * Recomputes from scratch each call. AgendaPanel memoises the result on
- * `meeting.agenda` so unrelated state changes don't trigger the walk.
+ * Recomputes from scratch each call. Its callers give it the agenda as it
+ * stands now, which counts the time the current item has run over its
+ * estimate, and memoise the result on that, so unrelated state changes don't
+ * trigger the walk (see `useAgendaAsOfNow`).
  */
 
 import type { AgendaEntry, AgendaItem } from '@tcq/shared';

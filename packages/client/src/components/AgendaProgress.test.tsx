@@ -86,4 +86,34 @@ describe('AgendaProgress', () => {
     const { container } = render(<AgendaProgress since={ago(35 * MS_PER_MINUTE)} estimateMs={30 * MS_PER_MINUTE} />);
     expect(container.textContent).toBe('35:00 of 30m');
   });
+
+  describe("in the current item's row of the Agenda tab", () => {
+    const row = (elapsedMs: number, estimateMs?: number) =>
+      render(<AgendaProgress layout="row" since={ago(elapsedMs)} estimateMs={estimateMs} />).container;
+
+    it('measures the time against the estimate, without saying when the item should end', () => {
+      const container = row(15 * MS_PER_MINUTE, 30 * MS_PER_MINUTE);
+      expect(container.textContent).toBe('15:00 of 30m');
+      expect(fill(container)?.style.width).toBe('50%');
+    });
+
+    it('says how far over its estimate the item has run', () => {
+      const container = row(52 * MS_PER_MINUTE + 23_000, 30 * MS_PER_MINUTE);
+      expect(container.textContent).toBe('52:23 of 30m22m over');
+      expect(screen.getByText('22m over').className).toContain('text-red');
+      expect(fill(container)?.className).toContain('bg-red');
+    });
+
+    it('leaves out an overrun that would read as 0m, though the time is already red', () => {
+      const container = row(30 * MS_PER_MINUTE + 29_000, 30 * MS_PER_MINUTE);
+      expect(container.textContent).toBe('30:29 of 30m');
+      expect(screen.getByText('30:29').className).toContain('text-red');
+    });
+
+    it('shows only the time elapsed when there is no estimate', () => {
+      const container = row(12 * MS_PER_MINUTE + 41_000);
+      expect(container.textContent).toBe('12:41 elapsed');
+      expect(fill(container)).toBeNull();
+    });
+  });
 });

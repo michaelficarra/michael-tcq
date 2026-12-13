@@ -400,6 +400,33 @@ test.describe('Agenda tab', () => {
       await expect(agendaRows(page).first()).toContainText('1h 30m remaining of 1h 30m');
     });
 
+    test('counts the time the current item runs over its estimate, as it happens', async ({ page }) => {
+      // Installed before any navigation, so that the page's clock agrees with
+      // the server's on when the item started, until it's moved on.
+      await page.clock.install();
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addSession(page, 'Morning', 60);
+      await addAgendaItem(page, 'Long discussion', 'admin', 10);
+      await addAgendaItem(page, 'Still to come', 'admin', 30);
+      await startMeeting(page);
+      await goToAgendaTab(page);
+
+      const session = agendaRows(page).filter({ hasText: 'Morning' });
+      const current = agendaRows(page).filter({ hasText: 'Long discussion' });
+      await expect(session).toContainText('20m remaining of 1h');
+      await expect(current).toContainText('of 10m');
+      await expect(current).not.toContainText('over');
+      await expect(page.getByLabel('Overflow')).toHaveCount(0);
+
+      await page.clock.fastForward(45 * 60_000);
+      await expect(current).toContainText('35m over');
+      // 45m and 30m in an hour, which leaves the second without room.
+      await expect(session).toContainText('15m over 1h');
+      await expect(page.getByLabel('Overflow')).toBeVisible();
+      await expect(page.getByLabel("Estimate: 30m, past the session's capacity")).toBeVisible();
+    });
+
     // Note on coverage: hiding the in-list overflow indicators for *past*
     // sessions (issue #59) is verified with component tests in
     // `AgendaPanel.test.tsx`, not here. A past session's items carry their

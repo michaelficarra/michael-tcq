@@ -23,11 +23,12 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { DndContext, closestCenter, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
-import type { AgendaItem } from '@tcq/shared';
-import { isAgendaItem, isSession, userKey, MAX_AGENDA_ENTRIES } from '@tcq/shared';
+import type { AgendaEntry, AgendaItem } from '@tcq/shared';
+import { currentAgendaItem, isAgendaItem, isSession, userKey, MAX_AGENDA_ENTRIES } from '@tcq/shared';
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useTabHidden } from '../contexts/TabDraftsContext.js';
+import { useAgendaAsOfNow } from '../hooks/useAgendaAsOfNow.js';
 import { useDragHandles } from '../hooks/useDragHandles.js';
 import { useDragSensors } from '../hooks/useDragSensors.js';
 import { serializeAgenda } from '../lib/agendaExport.js';
@@ -51,6 +52,9 @@ import { EditableMarkdownSection } from './EditableMarkdownSection.js';
 
 /** The run of a session with no items, shared so that its props stay equal between renders. */
 const EMPTY_RUN: AgendaItem[] = [];
+
+/** An agenda for before the meeting has loaded, shared so that work memoised on it is kept. */
+const NO_ENTRIES: AgendaEntry[] = [];
 
 /** No items, for a meeting whose log has none finished. */
 const NO_ITEMS: ReadonlySet<string> = new Set();
@@ -114,17 +118,21 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   // Containment derived from the current agenda order + durations. Sessions
   // collect the contiguous run of items that follow them (stopping at the
   // next session header); items whose cumulative durations stay within the
-  // session's capacity are rendered indented. Memoised on `meeting.agenda`
-  // so unrelated state changes (e.g. a poll reaction or speaker advance)
-  // don't trigger the linear walk.
+  // session's capacity are rendered indented. The current item counts as the
+  // time it has taken once that is over its estimate. Memoised so unrelated
+  // state changes (e.g. a poll reaction or speaker advance) don't trigger the
+  // linear walk.
   const agenda = meeting?.agenda;
-  const containment = useMemo(() => computeContainment(agenda ?? []), [agenda]);
+  const agendaAsOfNow = useAgendaAsOfNow(agenda ?? NO_ENTRIES);
+  const containment = useMemo(() => computeContainment(agendaAsOfNow), [agendaAsOfNow]);
 
   // Each item's display number. Memoised for the same reason as `containment`.
   const itemNumbers = useMemo(() => agendaItemNumbers(agenda ?? []), [agenda]);
 
-  // The group that each item's menu can send it to an end of.
-  const groups = useMemo(() => agendaGroups(agenda ?? [], containment.runItems), [agenda, containment]);
+  // The group that each item's menu can send it to an end of. Worked out from
+  // the agenda alone rather than from `containment`, which changes as the
+  // current item runs over: new groups would draw every row again.
+  const groups = useMemo(() => agendaGroups(agenda ?? [], computeContainment(agenda ?? []).runItems), [agenda]);
 
   /** How the entry with `id` can be moved, for the Move dialog, or null once it has gone. */
   const movesOf = useCallback((id: string) => agendaMoves(agenda ?? [], itemNumbers, id), [agenda, itemNumbers]);
@@ -214,6 +222,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   const currentIndex = meeting.current.agendaItemId
     ? meeting.agenda.findIndex((e) => isAgendaItem(e) && e.id === meeting.current.agendaItemId)
     : -1;
+  const currentItem = currentAgendaItem(meeting);
   // Past-final state: the chair advanced past the last item, so the
   // meeting is concluded and every existing item is "past". `isPast`
   // is what gates conclusion rendering and the dim styling, so without
@@ -298,6 +307,9 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   meeting.agenda.forEach((entry, index) => {
     if (isSession(entry)) {
       const runItems = containment.runItems.get(entry.id) ?? EMPTY_RUN;
+      // Only the session holding the current item is told of it, so the
+      // others' memoised headers aren't re-rendered as it moves on.
+      const currentRunItem = runItems.some((item) => item.id === currentItem?.id) ? currentItem : undefined;
       rows.push(
         <SortableSession
           key={entry.id}
@@ -311,12 +323,9 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
           // The run follows the header, so its past items are those before
           // the current one.
           pastCount={isPastFinal ? runItems.length : Math.min(runItems.length, Math.max(0, currentIndex - index - 1))}
-          // Only the session holding the current item is told of it, so the
-          // others' memoised headers aren't re-rendered as it moves on.
           isPast={pastSessionIds.has(entry.id)}
-          currentItemId={
-            runItems.some((item) => item.id === meeting.current.agendaItemId) ? meeting.current.agendaItemId : undefined
-          }
+          currentItemId={currentRunItem?.id}
+          currentEstimateMs={currentRunItem?.durationMs}
           agendaFull={agendaFull}
           onInsert={openInsertion}
           onMove={openMove}
