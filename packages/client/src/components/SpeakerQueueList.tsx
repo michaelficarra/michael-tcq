@@ -81,6 +81,7 @@ import {
 import { queueEndSlot, queueGroupEnds, queueMoves } from '../lib/queueMoves.js';
 import { prefersReducedMotion } from '../lib/reducedMotion.js';
 import { slidesAside } from '../lib/rowStyles.js';
+import { QUEUE_JUST_CHANGED } from '../lib/unavailable.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 
 /**
@@ -457,7 +458,7 @@ export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: Speak
       <MoveEntryDialog
         entryId={movingId}
         movesOf={movesOf}
-        holdReason={moveHeld ? 'The queue just advanced' : undefined}
+        holdReason={moveHeld ? QUEUE_JUST_CHANGED : undefined}
         onMove={moveToPlace}
         onClose={closeMove}
       />

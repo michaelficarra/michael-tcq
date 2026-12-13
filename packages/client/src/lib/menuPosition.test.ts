@@ -40,4 +40,26 @@ describe('menuPosition', () => {
   it('pins a menu wider than the window to its left margin', () => {
     expect(menuPosition(button(100, 50), { width: 900, height: 150 }, viewport, 'start').left).toBe(8);
   });
+
+  it('centres a centred menu on its button, unless that would cross the window’s edges', () => {
+    // The button's centre is at 350, and half the menu is 100.
+    expect(menuPosition(button(300, 50), menu, viewport, 'centre').left).toBe(250);
+    expect(menuPosition(button(20, 50), menu, viewport, 'centre').left).toBe(8);
+    expect(menuPosition(button(690, 50), menu, viewport, 'centre').left).toBe(800 - 8 - 200);
+  });
+
+  describe('preferring to be above', () => {
+    it('opens above its button even when there is room below', () => {
+      expect(menuPosition(button(100, 300), menu, viewport, 'start', 'above').top).toBe(300 - 6 - 150);
+    });
+
+    it('opens below when there is room only there', () => {
+      expect(menuPosition(button(100, 50), menu, viewport, 'start', 'above').top).toBe(86);
+    });
+
+    it('stays above when there is room on neither side', () => {
+      const tall = { width: 200, height: 500 };
+      expect(menuPosition(button(100, 200), tall, viewport, 'start', 'above').top).toBe(200 - 6 - 500);
+    });
+  });
 });

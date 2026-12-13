@@ -1,9 +1,11 @@
 /**
- * The Queue tab's interaction lock: while `locked`, every activation (click,
+ * The Queue tab's interaction lock: while it holds, every activation (click,
  * pointer-down or drag, Enter or Space) of an interactive element inside the
- * element the returned props are spread on is swallowed. Text fields are
- * left out, so typing isn't interrupted, and so are open dialogs, which sit
- * in the top layer and don't move.
+ * element the returned props are spread on is swallowed, and answered with
+ * the reason (see `useReasonHint`). Text fields are left out, so typing isn't
+ * interrupted, and so are open dialogs, which sit in the top layer and don't
+ * move. Controls that can't be used anyway are left to give their own reason,
+ * which will outlast the lock.
  *
  * It is the JS half of the lock, for a brief cooldown after the layout
  * changes by someone else's hand (see `usePollRequestGuard`); the
@@ -14,7 +16,8 @@
  * inside either is therefore rendered in place, never portalled.
  */
 
-import { useCallback, type SyntheticEvent, type KeyboardEvent } from 'react';
+import { useCallback, type KeyboardEvent, type MouseEvent, type ReactNode, type SyntheticEvent } from 'react';
+import { useReasonHint } from './useReasonHint.js';
 
 /**
  * Elements whose activation the lock swallows. Includes dnd-kit drag handles
@@ -33,7 +36,15 @@ export interface InteractionLockProps {
   onKeyDownCapture: (e: SyntheticEvent) => void;
 }
 
-export function useInteractionLock(locked: boolean): InteractionLockProps {
+/** @param reason Why the lock holds, while it does. */
+export function useInteractionLock(reason: string | undefined): {
+  lockProps: InteractionLockProps;
+  /** The bubble that gives the reason, while it is open, to render beside the element. */
+  hint: ReactNode;
+} {
+  const { explain, hint } = useReasonHint(reason);
+  const locked = reason !== undefined;
+
   const swallowWhileLocked = useCallback(
     (e: SyntheticEvent) => {
       if (!locked) return;
@@ -43,18 +54,26 @@ export function useInteractionLock(locked: boolean): InteractionLockProps {
         const key = (e as KeyboardEvent).key;
         if (key !== 'Enter' && key !== ' ') return;
       }
-      if (!target.closest(INTERACTIVE_SELECTOR)) return;
+      const control = target.closest<HTMLElement>(INTERACTIVE_SELECTOR);
+      if (!control || control.ariaDisabled === 'true') return;
       e.preventDefault();
       e.stopPropagation();
+
+      // Once for each press: a click, but not the later ones of a double
+      // click, or a key, which is stopped before it becomes a click.
+      const pressed =
+        e.type === 'click' ? (e as MouseEvent).detail <= 1 : e.type === 'keydown' && !(e as KeyboardEvent).repeat;
+      if (pressed) explain(control);
     },
-    [locked],
+    [locked, explain],
   );
 
-  return {
+  const lockProps = {
     'data-interaction-locked': locked || undefined,
     'aria-busy': locked || undefined,
     onClickCapture: swallowWhileLocked,
     onPointerDownCapture: swallowWhileLocked,
     onKeyDownCapture: swallowWhileLocked,
-  };
+  } as const;
+  return { lockProps, hint };
 }

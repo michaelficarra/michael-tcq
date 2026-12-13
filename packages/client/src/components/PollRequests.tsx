@@ -9,6 +9,7 @@ import { userKey, type PollRequest } from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { POLL_REQUEST_COOLDOWN_REASON, type PollRequestGuard } from '../hooks/usePollRequestGuard.js';
+import { ActionButton } from './ActionButton.js';
 import { Dialog } from './Dialog.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { UserBadge } from './UserBadge.js';
@@ -16,6 +17,7 @@ import { LazyPollSetup } from './LazyPollSetup.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 import { STOP_RUNNING_POLL_REASON } from '../lib/poll.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
+import type { Unavailable } from '../lib/unavailable.js';
 import { localiseDateTimes } from '../lib/zonedDateTime.js';
 
 interface PollRequestsProps {
@@ -58,6 +60,9 @@ export function PollRequests({ requestGuard }: PollRequestsProps) {
   const openReview = useCallback((request: PollRequest) => setReview(request), []);
   const closeReview = useCallback(() => setReview(null), []);
 
+  const holdReason = requestGuard.coolingDown ? POLL_REQUEST_COOLDOWN_REASON : undefined;
+  const dropUnavailable: Unavailable = holdReason ?? (requestGuard.disabled || undefined);
+
   // The tab renders this only once the meeting has loaded (see MeetingTab).
   if (!meeting) return null;
 
@@ -79,8 +84,7 @@ export function PollRequests({ requestGuard }: PollRequestsProps) {
                 requester={meeting.users[request.requesterId]}
                 isChair={isChair}
                 onOpen={() => openReview(request)}
-                dismissDisabled={requestGuard.disabled}
-                dismissDisabledReason={requestGuard.coolingDown ? POLL_REQUEST_COOLDOWN_REASON : undefined}
+                dismissUnavailable={dropUnavailable}
                 onDismiss={() =>
                   requestGuard.guard(request.id, () => socket?.emit('poll:dismissRequest', { id: request.id }))
                 }
@@ -124,13 +128,7 @@ export function PollRequests({ requestGuard }: PollRequestsProps) {
               }
               // A meeting runs one poll at a time, so the server refuses to
               // approve a second.
-              submitDisabledReason={
-                isChair && meeting.poll
-                  ? STOP_RUNNING_POLL_REASON
-                  : requestGuard.coolingDown
-                    ? POLL_REQUEST_COOLDOWN_REASON
-                    : undefined
-              }
+              submitDisabledReason={isChair && meeting.poll ? STOP_RUNNING_POLL_REASON : holdReason}
               // Route the submit through the guard so a double-click (or a
               // click during another user's change) can't approve twice
               // or approve a revision the chair hasn't seen.
@@ -143,7 +141,7 @@ export function PollRequests({ requestGuard }: PollRequestsProps) {
               }}
               secondaryAction={{
                 label: isChair ? 'Dismiss request' : 'Withdraw request',
-                disabled: requestGuard.disabled,
+                unavailable: dropUnavailable,
                 onClick: () =>
                   requestGuard.guard(reviewRequest.id, () => {
                     socket?.emit('poll:dismissRequest', { id: reviewRequest.id });
@@ -170,10 +168,8 @@ interface PollRequestRowProps {
   onOpen: () => void;
   /** Dismiss (chair) or withdraw (requester) without opening it. */
   onDismiss: () => void;
-  /** Greys out Dismiss/Withdraw during the debounce/cooldown window. */
-  dismissDisabled?: boolean;
-  /** Tooltip explaining why it's disabled (cooldown only). */
-  dismissDisabledReason?: string;
+  /** Why it can't be dismissed or withdrawn, during the debounce and cooldown. */
+  dismissUnavailable: Unavailable;
 }
 
 /**
@@ -201,15 +197,7 @@ const POLL_REQUEST_BUTTON_CLASSES = `inline-flex h-7 items-center justify-center
  * for that row, the request becomes a card: the topic on a line of its own,
  * then the requester, emoji, and age, then the 2 buttons side by side.
  */
-function PollRequestRow({
-  request,
-  requester,
-  isChair,
-  onOpen,
-  onDismiss,
-  dismissDisabled = false,
-  dismissDisabledReason,
-}: PollRequestRowProps) {
+function PollRequestRow({ request, requester, isChair, onOpen, onDismiss, dismissUnavailable }: PollRequestRowProps) {
   const requesterId = useId();
   const topicId = useId();
   const describedBy = `${requesterId} ${topicId}`;
@@ -254,19 +242,17 @@ function PollRequestRow({
         >
           {isChair ? 'Review' : 'Edit'}
         </button>
-        <button
-          type="button"
+        <ActionButton
           onClick={onDismiss}
           aria-describedby={describedBy}
-          disabled={dismissDisabled}
-          title={dismissDisabledReason}
+          unavailable={dismissUnavailable}
           data-dismiss-request
-          className={`${POLL_REQUEST_BUTTON_CLASSES} border-stone-300 text-stone-600
-                      enabled:cursor-pointer enabled:hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50
-                      dark:border-stone-600 dark:text-stone-400 dark:enabled:hover:bg-stone-800`}
+          className={`${POLL_REQUEST_BUTTON_CLASSES} cursor-pointer border-stone-300 text-stone-600
+                      not-aria-disabled:hover:bg-stone-100 aria-disabled:cursor-not-allowed aria-disabled:opacity-50
+                      dark:border-stone-600 dark:text-stone-400 dark:not-aria-disabled:hover:bg-stone-800`}
         >
           {isChair ? 'Dismiss' : 'Withdraw'}
-        </button>
+        </ActionButton>
       </div>
     </li>
   );

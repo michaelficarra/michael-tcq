@@ -13,6 +13,7 @@ import { useSubmission } from '../hooks/useSubmission.js';
 import { textField } from '../lib/inputStyles.js';
 import { parseRestoreText } from '../lib/queueText.js';
 import { primaryButton, textButton } from '../lib/buttonStyles.js';
+import { ActionButton } from './ActionButton.js';
 
 interface RestoreQueueFormProps {
   /**
@@ -95,13 +96,15 @@ export function RestoreQueueForm({ text: restoreText, onTextChange, textareaRef,
         className={`${textField} w-full px-3 py-2 max-sm:text-base mb-2 font-mono`}
       />
       <div className="flex items-center gap-3">
-        <button
+        <ActionButton
           onClick={handleRestoreQueue}
-          disabled={!restoreText.trim() || restoring}
+          unavailable={
+            restoring ? 'The queue is being restored' : restoreText.trim() ? undefined : 'Paste at least 1 entry to add'
+          }
           className={`${primaryButton} px-4 py-1.5`}
         >
           Add to Queue
-        </button>
+        </ActionButton>
         <button onClick={onClose} className={textButton}>
           Cancel
         </button>

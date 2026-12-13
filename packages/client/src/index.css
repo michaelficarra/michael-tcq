@@ -712,7 +712,7 @@ emoji-picker.light {
   background-position: right center;
 }
 
-.tcq-switch:disabled {
+.tcq-switch[aria-disabled='true'] {
   cursor: not-allowed;
   opacity: 0.5;
 }
@@ -747,7 +747,7 @@ emoji-picker.light {
     );
   }
 
-  .tcq-switch:disabled {
+  .tcq-switch[aria-disabled='true'] {
     border-color: GrayText;
     background-image: radial-gradient(circle closest-side, GrayText calc(100% - 3.5px), transparent calc(100% - 2.5px));
   }
@@ -915,6 +915,38 @@ emoji-picker.light {
 }
 .tcq-copied-tooltip[data-placement='below'] {
   transform: translate(-50%, 6px);
+}
+
+/*
+ * The bubble that says why a control can't be used (ReasonHint), in the top
+ * layer via `popover="manual"`. `useMenuPlacement` sets its `top` and `left`,
+ * and says where the control is, for the arrow that points at it: a small
+ * square on its point, half behind the edge nearest to the control, and so
+ * showing only as a triangle, with the bubble's own colours and border.
+ */
+.tcq-reason-hint {
+  position: fixed;
+  /* The UA stylesheet lets a popover scroll, which would cut off the arrow. */
+  overflow: visible;
+}
+.tcq-reason-hint::after {
+  content: '';
+  position: absolute;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  /* Clear of the rounded corners, however far to one side the control is. */
+  left: clamp(0.75rem, var(--tcq-anchor-x), calc(100% - 0.75rem));
+  top: 100%;
+  translate: -50% -50%;
+  rotate: 45deg;
+  background-color: inherit;
+  border: solid;
+  border-color: inherit;
+  border-width: 0 1px 1px 0;
+}
+.tcq-reason-hint[data-side='below']::after {
+  top: 0;
+  border-width: 1px 0 0 1px;
 }
 
 /*

@@ -40,7 +40,10 @@ test.describe('Queue Entry Types', () => {
     await expect(page.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
     const reply = page.getByRole('button', { name: 'Reply', exact: true });
     await expect(reply).toBeDisabled();
-    await expect(reply).toHaveAttribute('title', 'No active topic to reply to');
+    await expect(reply).toHaveAttribute(
+      'title',
+      'You can reply once someone has raised a New Topic. For now, add a New Topic or ask a Clarifying Question.',
+    );
   });
 
   test('Point of Order, set apart at the end of the row, is the size of the other entry buttons', async ({ page }) => {

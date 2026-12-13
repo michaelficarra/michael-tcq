@@ -55,7 +55,9 @@ import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { nextSpeakerOutcome } from '../lib/nextSpeakerOutcome.js';
 import { NEXT_SPEAKER_SHORTCUT_KEY } from '../lib/shortcutKeys.js';
 import { nameIn } from '../lib/userNames.js';
+import { QUEUE_EMPTY, type Unavailable } from '../lib/unavailable.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
+import { ActionButton } from './ActionButton.js';
 import { ChevronDownIcon, EllipsisHorizontalIcon } from './icons.js';
 import { KeyHint } from './KeyHint.js';
 import { MenuItem, MenuPanel, MenuSeparator } from './Menu.js';
@@ -68,8 +70,7 @@ const PRIMARY_BUTTON =
 /** The outlined chrome of the dock's secondary buttons, less their padding. */
 const SECONDARY_CHROME =
   'inline-flex items-center gap-1 whitespace-nowrap rounded border text-sm font-medium transition-colors ' +
-  'enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ' +
-  'aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
+  'cursor-pointer aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
 
 /** The dock's secondary buttons. */
 const SECONDARY_BUTTON = `${SECONDARY_CHROME} px-3 py-1.5`;
@@ -87,30 +88,27 @@ const SECONDARY_CLOSED =
 /** The size of the compact dock's two buttons, fit for a fingertip. */
 const COMPACT_HEIGHT = 'h-9';
 
-/** Why a step in the ⋯ menu is held during its cooldown (see `useAdvanceAction`). */
-const QUEUE_JUST_CHANGED = 'The queue just changed';
-
-/** Why Next Speaker has nobody to call, and Copy Queue has nothing to copy. */
-const QUEUE_EMPTY = 'The queue is empty';
+/** The agenda step for the current state: Next Agenda Item, Conclude meeting, or Start Meeting. */
+export interface ChairAdvance {
+  label: string;
+  onClick: () => void;
+  /** Why it is held, during its cooldown (see `useAgendaStepHold`). Start Meeting never is. */
+  unavailable?: string;
+}
 
 interface ChairDockProps {
   /** Advance to the next speaker (the meeting page's `useNextSpeaker`). */
   onNextSpeaker: () => void;
   /**
-   * True while that action would ignore a click: during its debounce and
-   * cooldown, and while it has nothing to do. Comes from the same instance of
-   * the hook as `onNextSpeaker`, so the dock greys out exactly when the action
-   * would ignore a click. The dock also works out for itself when there is
-   * nothing to do, to say so in its preview.
+   * Why that action would ignore a click, if it would: while it has nothing
+   * to do, and during its cooldown and debounce. Comes from the same instance
+   * of the hook as `onNextSpeaker`, so the dock greys out exactly when the
+   * action would ignore a click. The dock also works out for itself when there
+   * is nothing to do, to say so in its preview.
    */
-  nextSpeakerDisabled: boolean;
-  /**
-   * The agenda step for the current state, or null when there is none to
-   * take: Next Agenda Item or Conclude meeting while an item is current, and
-   * otherwise Start Meeting. `disabled` holds either of the first 2 during its
-   * cooldown.
-   */
-  advance: { label: string; onClick: () => void; disabled?: boolean } | null;
+  nextSpeakerUnavailable: Unavailable;
+  /** The agenda step for the current state, or null when there is none to take. */
+  advance: ChairAdvance | null;
   /** Open the poll setup form, or null while a poll can't be created. */
   onCreatePoll: (() => void) | null;
   /** Open the restore panel and focus its textarea. */
@@ -123,7 +121,7 @@ interface ChairDockProps {
 
 export function ChairDock({
   onNextSpeaker,
-  nextSpeakerDisabled,
+  nextSpeakerUnavailable,
   advance,
   onCreatePoll,
   onOpenRestore,
@@ -157,13 +155,9 @@ export function ChairDock({
   const start = running ? null : advance;
   if (!running && !start && nothingToAdvance) return null;
 
-  // Using Next Speaker disables it for a moment, and for longer once there is
-  // nobody left to call. It is marked as disabled rather than made so, which
-  // would take the keyboard focus from under whoever just pressed it.
-  const nextSpeakerBlocked = nextSpeakerDisabled || nothingToAdvance;
   const nextSpeakerProps = {
-    onClick: nextSpeakerBlocked ? undefined : onNextSpeaker,
-    'aria-disabled': nextSpeakerBlocked,
+    onClick: onNextSpeaker,
+    unavailable: nothingToAdvance ? QUEUE_EMPTY : nextSpeakerUnavailable,
     ...nextSpeakerShortcutProps,
   };
 
@@ -200,19 +194,17 @@ export function ChairDock({
 
   // The leading button is one element, whichever action it has, so that it
   // keeps the keyboard focus as Start Meeting gives way to Next Speaker.
-  // Pressing it again then does nothing, as starting the meeting empties the
-  // queue and gives the presenters the floor.
+  // Pressing it again then only says that the queue is empty, as starting the
+  // meeting empties it and gives the presenters the floor.
   const leadLabel = start ? start.label : 'Next Speaker';
   const leadProps = {
-    type: 'button',
     'aria-describedby': previewId,
     ...(start ? { onClick: start.onClick } : nextSpeakerProps),
   } as const;
 
   // Next Speaker, while Start Meeting has the lead.
   const nextSpeakerAside = start && !nothingToAdvance && (
-    <button
-      type="button"
+    <ActionButton
       {...nextSpeakerProps}
       // The preview is of the leading button, so this one's tooltip says whom
       // it will call.
@@ -221,7 +213,7 @@ export function ChairDock({
     >
       Next Speaker
       <KeyHint shortcut={NEXT_SPEAKER_SHORTCUT_KEY} />
-    </button>
+    </ActionButton>
   );
 
   /** The dock's own box, around either layout. */
@@ -236,20 +228,14 @@ export function ChairDock({
 
   if (compact) {
     const menuItems: DockMenuAction[] = [];
-    if (advance) {
-      menuItems.push({
-        label: advance.label,
-        onClick: advance.onClick,
-        disabledReason: advance.disabled ? QUEUE_JUST_CHANGED : undefined,
-      });
-    }
+    if (advance) menuItems.push(advance);
     if (onCreatePoll) menuItems.push({ label: 'Create Poll', onClick: onCreatePoll });
 
     return dock(
       <div className="flex items-center gap-2 px-3 py-2">
         {/* Named by its label alone, and described by the preview inside it,
             as the full dock's button is by the preview beside it. */}
-        <button
+        <ActionButton
           {...leadProps}
           aria-labelledby={labelId}
           className={`${PRIMARY_BUTTON} ${COMPACT_HEIGHT} min-w-0 flex-1 justify-center`}
@@ -260,7 +246,7 @@ export function ChairDock({
           <span id={previewId} className="min-w-0 truncate font-normal">
             {preview}
           </span>
-        </button>
+        </ActionButton>
         {nextSpeakerAside}
         {running && (
           <DockMenu
@@ -285,11 +271,10 @@ export function ChairDock({
           shifts as they come and go. */}
       <div ref={rowRef} className={`flex min-h-8.5 items-center gap-x-3 gap-y-2 ${folded ? 'flex-wrap' : ''}`}>
         <div className={`flex flex-1 items-center gap-3 ${folded ? 'min-w-0 basis-56' : ''}`}>
-          {/* The preview beside it says why when there is nothing to advance. */}
-          <button {...leadProps} className={`shrink-0 ${PRIMARY_BUTTON}`}>
+          <ActionButton {...leadProps} className={`shrink-0 ${PRIMARY_BUTTON}`}>
             {leadLabel}
             {!start && <KeyHint shortcut={NEXT_SPEAKER_SHORTCUT_KEY} />}
-          </button>
+          </ActionButton>
           {/* Asks for the same width whatever it says, room for most names,
               and truncates beyond the room it is given. */}
           <span
@@ -303,14 +288,13 @@ export function ChairDock({
         {running && (
           <div className={`ml-auto flex items-center gap-2 ${folded ? 'flex-wrap' : 'shrink-0'}`}>
             {advance && (
-              <button
-                type="button"
+              <ActionButton
                 onClick={advance.onClick}
-                disabled={advance.disabled}
+                unavailable={advance.unavailable}
                 className={`${SECONDARY_BUTTON} ${SECONDARY_NEUTRAL}`}
               >
                 {advance.label}
-              </button>
+              </ActionButton>
             )}
             {onCreatePoll && !folded && (
               <button type="button" onClick={onCreatePoll} className={`${SECONDARY_BUTTON} ${SECONDARY_NEUTRAL}`}>
@@ -355,8 +339,8 @@ function queueMenuLabel(meeting: MeetingState): string {
 interface DockMenuAction {
   label: string;
   onClick: () => void;
-  /** Why the action can't be taken right now; it is enabled when undefined. */
-  disabledReason?: string;
+  /** Why the action can't be taken right now; it can while this is undefined. */
+  unavailable?: string;
 }
 
 interface DockMenuProps {
@@ -380,8 +364,7 @@ interface DockMenuProps {
  * the menu is rendered only while an item is current. Placed by
  * `useMenuButton` like the other menus, lined up with its button's right edge;
  * from the bottom of the screen that puts it above the button. Items that
- * can't be used right now stay listed, disabled, with the reason as their
- * tooltip.
+ * can't be used right now stay listed, greyed out.
  */
 function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, onOpenRestore }: DockMenuProps) {
   const { meeting } = useMeetingState();
@@ -424,36 +407,36 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
         // items and the panel's interaction lock still covers them.
         <MenuPanel menuProps={menuProps} label={menuName} className="min-w-44">
           {leadingItems.map((item) => (
-            <DockMenuItem
+            <MenuItem
               key={item.label}
-              disabledReason={item.disabledReason}
+              unavailable={item.unavailable}
               onClick={() => {
                 close();
                 item.onClick();
               }}
             >
               {item.label}
-            </DockMenuItem>
+            </MenuItem>
           ))}
           {leadingItems.length > 0 && <MenuSeparator />}
-          <DockMenuItem
+          <MenuItem
             onClick={() => {
               close();
               socket?.emit('queue:setClosed', { closed: !closed });
             }}
           >
             {closed ? 'Open Queue' : 'Close Queue'}
-          </DockMenuItem>
-          <DockMenuItem
-            disabledReason={empty ? QUEUE_EMPTY : undefined}
+          </MenuItem>
+          <MenuItem
+            unavailable={empty ? QUEUE_EMPTY : undefined}
             onClick={() => {
               copy(getQueueText(), buttonRef.current);
               close();
             }}
           >
             Copy Queue
-          </DockMenuItem>
-          <DockMenuItem
+          </MenuItem>
+          <MenuItem
             onClick={() => {
               // The restore panel takes focus itself, so don't hand it back
               // to the menu button.
@@ -462,26 +445,10 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
             }}
           >
             Restore Queue
-          </DockMenuItem>
+          </MenuItem>
         </MenuPanel>
       )}
       {confirmation}
     </>
-  );
-}
-
-interface DockMenuItemProps {
-  /** Why the item can't be used right now; it is enabled when undefined. */
-  disabledReason?: string;
-  onClick: () => void;
-  children: string;
-}
-
-function DockMenuItem({ disabledReason, onClick, children }: DockMenuItemProps) {
-  const disabled = disabledReason !== undefined;
-  return (
-    <MenuItem disabled={disabled} aria-disabled={disabled} title={disabledReason} onClick={onClick}>
-      {children}
-    </MenuItem>
   );
 }

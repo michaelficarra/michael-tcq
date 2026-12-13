@@ -67,7 +67,7 @@ describe('Presentation mode', () => {
             activeTab="queue"
             onTabChange={() => {}}
             presenting={presenting}
-            nextSpeaker={{ advance: () => {}, disabled: false, undo: () => {} }}
+            nextSpeaker={{ advance: () => {}, unavailable: undefined, undo: () => {} }}
             onAddEntry={() => {}}
             onSavedTopic={() => {}}
           />,
@@ -329,7 +329,7 @@ describe('Presentation mode', () => {
             activeTab={activeTab}
             onTabChange={() => {}}
             presenting={presenting}
-            nextSpeaker={{ advance: () => {}, disabled: false, undo: () => {} }}
+            nextSpeaker={{ advance: () => {}, unavailable: undefined, undo: () => {} }}
             onAddEntry={() => {}}
             onSavedTopic={() => {}}
           />,

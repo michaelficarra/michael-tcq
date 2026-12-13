@@ -12,6 +12,7 @@ import { makeMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
 // Capture the Markdown export instead of downloading it.
 vi.mock('../lib/download.js', () => ({ downloadFile: vi.fn() }));
 import { downloadFile } from '../lib/download.js';
+import { expectUnavailable } from '../test/availability.js';
 
 const alice: User = {
   provider: 'github',
@@ -511,7 +512,7 @@ describe('NowCard', () => {
 
     it('can’t export the log until it has loaded', () => {
       renderCard(concludedMeeting(), bob);
-      expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled();
+      expectUnavailable(screen.getByRole('button', { name: 'Export' }), 'The log hasn’t loaded yet');
     });
 
     it('has concluded even if its items have all been deleted since', () => {

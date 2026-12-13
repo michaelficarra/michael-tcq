@@ -89,7 +89,7 @@ describe('useNextSpeaker', () => {
       /** Leave the meeting page, for one that can still show toasts. */
       leave: () => rerender(tree(meeting, { onPage: false })),
       advance: () => act(() => hook.advance()),
-      disabled: () => hook.disabled,
+      unavailable: () => hook.unavailable,
       undo: () => act(() => hook.undo()),
       /** Show the state the server has broadcast, or the last there was if the connection is lost. */
       receive: (state: MeetingState, connected = true) => rerender(tree(state, { connected })),
@@ -142,19 +142,19 @@ describe('useNextSpeaker', () => {
     ['a presenter’s own turn is under way', floor('turn-a', ALICE, 'item-1', 'agenda')],
   ])('does nothing, and says so, while nobody is queued and %s', (_floor, current) => {
     const page = setUp(meetingWith(current));
-    expect(page.disabled()).toBe(true);
+    expect(page.unavailable()).toBe('The queue is empty');
     page.advance();
     expect(page.emitted).toEqual([]);
   });
 
   it('calls the next speaker, or ends the turn of one called from the queue', () => {
     const page = setUp(meetingWith(floor(null), [ALICE], ['entry-1']));
-    expect(page.disabled()).toBe(false);
+    expect(page.unavailable()).toBeUndefined();
     page.advance();
     expect(page.emitted.map((e) => e.event)).toEqual(['queue:next']);
 
     const ending = setUp(meetingWith(floor('turn-b')));
-    expect(ending.disabled()).toBe(false);
+    expect(ending.unavailable()).toBeUndefined();
     ending.advance();
     expect(ending.emitted.map((e) => e.event)).toEqual(['queue:next']);
   });

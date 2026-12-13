@@ -20,7 +20,21 @@ export default defineConfig([
       // allowed for diagnostics that should be visible to end-users in the
       // browser console (e.g. socket-rejection warnings in useAdvanceAction).
       'no-console': ['error', { allow: ['warn', 'error'] }],
+      // Whoever presses a button that can't be used is told why.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'JSXOpeningElement[name.name="button"] > JSXAttribute[name.name=/^(disabled|aria-disabled)$/]',
+          message: 'Use an ActionButton, whose `unavailable` says why the button can’t be used when it is pressed.',
+        },
+      ],
     },
+  },
+  {
+    // ActionButton draws the button that the rule above asks for, and the
+    // tests' stand-ins for it have nothing to explain.
+    files: ['src/components/ActionButton.tsx', '**/*.test.tsx'],
+    rules: { 'no-restricted-syntax': 'off' },
   },
   {
     // The service worker is served unbundled, as a classic script running in

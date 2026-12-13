@@ -9,6 +9,7 @@ import { dialogAutoFocus } from '../hooks/useNativeDialog.js';
 import type { EntryMoves, MovePlace } from '../lib/moves.js';
 import { survivingPredecessor } from '../lib/survivingPredecessor.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
+import { ActionButton } from './ActionButton.js';
 import { Dialog } from './Dialog.js';
 import { primaryButton, textButton } from '../lib/buttonStyles.js';
 
@@ -56,7 +57,6 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (holdReason) return;
     onMove(placeId);
     onClose();
   }
@@ -98,17 +98,9 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
           <button type="button" onClick={onClose} className={textButton}>
             Cancel
           </button>
-          {/* Not `disabled` while held, which would lose a keyboard user's
-              place in the dialog. */}
-          <button
-            type="submit"
-            aria-disabled={holdReason !== undefined}
-            title={holdReason}
-            className={`${primaryButton} px-4 py-1.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-50
-                        aria-disabled:hover:bg-teal-700`}
-          >
+          <ActionButton type="submit" unavailable={holdReason} className={`${primaryButton} px-4 py-1.5`}>
             Move
-          </button>
+          </ActionButton>
         </div>
       </form>
     </Dialog>

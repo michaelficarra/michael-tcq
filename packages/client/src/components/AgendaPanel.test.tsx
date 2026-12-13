@@ -24,6 +24,7 @@ import { RUNNING_CURRENT, makeMeeting as buildMeeting } from '../test/makeMeetin
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 import { matchMediaQuery } from '../test/matchMediaQuery.js';
 import { matchPhone } from '../test/matchPhone.js';
+import { expectAvailable, expectExplained, expectUnavailable } from '../test/availability.js';
 
 // Mock useAuth so we can control isAdmin flag
 let mockAuthState = {
@@ -425,8 +426,7 @@ describe('AgendaPanel', () => {
     const why = `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries`;
     const expectRefused = (label: string) => {
       const control = screen.getByText(label, { selector: 'button' });
-      expect(control).toBeDisabled();
-      expect(control).toHaveAttribute('title', why);
+      expectUnavailable(control, why);
     };
     expectRefused('Add item');
     fireEvent.click(screen.getByLabelText('More ways to add'));
@@ -717,9 +717,8 @@ describe('AgendaPanel', () => {
         renderAgenda(meeting, chairUser);
         fireEvent.click(screen.getByRole('button', { name: 'Actions for a' }));
         const top = screen.getByRole('menuitem', { name: 'To the top of the session' });
-        expect(top).toBeDisabled();
-        expect(top).toHaveAttribute('title', 'The item is already at the top of the session');
-        expect(screen.getByRole('menuitem', { name: 'To the bottom of the session' })).toBeEnabled();
+        expectUnavailable(top, 'The item is already at the top of the session');
+        expectAvailable(screen.getByRole('menuitem', { name: 'To the bottom of the session' }));
       });
     });
 
@@ -2075,6 +2074,29 @@ describe('AgendaPanel', () => {
       const click = vi.spyOn(screen.getByLabelText('Agenda file'), 'click').mockImplementation(() => {});
       chooseAddAction('Import from file…');
       expect(click).toHaveBeenCalledOnce();
+    });
+
+    it('says that an import is under way instead of starting another', async () => {
+      // An import that never finishes.
+      const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
+      vi.stubGlobal('fetch', fetchMock);
+
+      try {
+        renderAgenda(chairMeeting(), chairUser);
+        const file = new File(['[]'], 'agenda.json', { type: 'application/json' });
+        await act(async () => {
+          fireEvent.change(screen.getByLabelText('Agenda file'), { target: { files: [file] } });
+        });
+
+        const again = screen.getByRole('button', { name: 'Choose file' });
+        expectUnavailable(again, 'An import is under way');
+        const click = vi.spyOn(screen.getByLabelText('Agenda file'), 'click').mockImplementation(() => {});
+        fireEvent.click(again);
+        expect(click).not.toHaveBeenCalled();
+        expectExplained('An import is under way');
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
 
     it('posts file source to import-agenda-file on success', async () => {

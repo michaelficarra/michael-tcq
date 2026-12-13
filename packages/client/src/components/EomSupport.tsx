@@ -1,5 +1,6 @@
 import type { User, UserKey } from '@tcq/shared';
 import { MAX_EOM_SUPPORTERS } from '@tcq/shared';
+import { ActionButton } from './ActionButton.js';
 import { AvatarStack } from './AvatarStack.js';
 import type { ImageSize } from './UserBadge.js';
 
@@ -59,7 +60,6 @@ export function EomSupport({
 
   const empty = supporters.length === 0;
   const viewerSupports = viewerKey !== null && supporters.includes(viewerKey);
-  const givingDisabled = atSupportLimit && !viewerSupports;
 
   let skin: string;
   if (viewerSupports) {
@@ -82,22 +82,21 @@ export function EomSupport({
         ·
       </span>
       {onToggle ? (
-        <button
-          type="button"
+        <ActionButton
           onClick={() => onToggle(!viewerSupports)}
-          disabled={givingDisabled}
+          unavailable={atSupportLimit && !viewerSupports ? SUPPORT_LIMIT_MESSAGE : undefined}
           aria-pressed={viewerSupports}
           aria-label={`+1 entry: ${topic ?? ''}`}
-          title={givingDisabled ? SUPPORT_LIMIT_MESSAGE : viewerSupports ? 'Withdraw your +1' : '+1 this entry'}
+          title={viewerSupports ? 'Withdraw your +1' : '+1 this entry'}
           className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-xs leading-4 transition-colors
-                      cursor-pointer select-none disabled:cursor-not-allowed disabled:opacity-50 ${skin}`}
+                      cursor-pointer select-none aria-disabled:cursor-not-allowed aria-disabled:opacity-50 ${skin}`}
         >
           {/* Greyed while nobody has +1'd, so an untouched entry reads as an invitation rather than a count. */}
           <span aria-hidden="true" className={empty ? 'grayscale opacity-60' : ''}>
             👍
           </span>
           {empty && <span aria-hidden="true">+1</span>}
-        </button>
+        </ActionButton>
       ) : (
         <span aria-hidden="true">👍</span>
       )}

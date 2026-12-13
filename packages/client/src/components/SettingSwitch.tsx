@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react';
+import { useReasonHint } from '../hooks/useReasonHint.js';
 
 interface SettingSwitchProps {
   /** The setting's name, and the switch's accessible name. */
@@ -7,7 +8,8 @@ interface SettingSwitchProps {
   description: ReactNode;
   checked: boolean;
   onChange: (checked: boolean) => void;
-  disabled?: boolean;
+  /** Why the setting can't be changed, if it can't. Pressing the switch then says so (see `useReasonHint`). */
+  unavailable?: string;
 }
 
 /**
@@ -21,14 +23,16 @@ interface SettingSwitchProps {
  * so the accessible name stays the setting's name rather than changing as
  * the switch flips.
  */
-export function SettingSwitch({ label, description, checked, onChange, disabled = false }: SettingSwitchProps) {
+export function SettingSwitch({ label, description, checked, onChange, unavailable }: SettingSwitchProps) {
   const id = useId();
   const descriptionId = useId();
+  const { explain, hint } = useReasonHint(unavailable);
+  const blocked = unavailable !== undefined;
   return (
     <div className="flex items-center justify-between gap-4">
       <div className="min-w-0">
-        <p className={`text-sm text-stone-800 dark:text-stone-200 ${disabled ? 'opacity-60' : ''}`}>
-          <label htmlFor={id} className={disabled ? 'cursor-not-allowed' : 'cursor-pointer'}>
+        <p className={`text-sm text-stone-800 dark:text-stone-200 ${blocked ? 'opacity-60' : ''}`}>
+          <label htmlFor={id} className={blocked ? 'cursor-not-allowed' : 'cursor-pointer'}>
             {label}
           </label>
           <span aria-hidden="true">
@@ -44,11 +48,13 @@ export function SettingSwitch({ label, description, checked, onChange, disabled 
         type="checkbox"
         role="switch"
         checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        disabled={disabled}
+        // With `checked` unchanged, React puts a switch that can't be used back.
+        onChange={(e) => (blocked ? explain(e.currentTarget) : onChange(e.target.checked))}
+        aria-disabled={blocked}
         aria-describedby={descriptionId}
         className="tcq-switch"
       />
+      {hint}
     </div>
   );
 }

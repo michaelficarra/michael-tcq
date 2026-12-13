@@ -1,6 +1,6 @@
 /**
- * Placement of a dropdown menu beside the button that opens it, for the
- * menus positioned in JS (see "Positioning stays in JS" in
+ * Placement of a dropdown menu beside the button that opens it, or of a bubble
+ * beside the control it points at, for those positioned in JS (see "Positioning stays in JS" in
  * docs/ARCHITECTURE.md). Pure, so the arithmetic is testable without a
  * layout engine; callers measure the button and the rendered menu.
  */
@@ -24,20 +24,31 @@ interface Size {
   height: number;
 }
 
+/** What of its button a menu lines up with: the left edges, the right edges, or the centres. */
+export type MenuAlign = 'start' | 'end' | 'centre';
+
+/** The side of its button that a menu opens on. */
+export type MenuSide = 'below' | 'above';
+
 /**
  * Where to put a menu of size `menu` for a button at `anchor`, in a window
- * of size `viewport`. The menu opens below the button, lined up with its
- * left edge (`start`) or its right edge (`end`), then moves as little as it
- * must to stay inside the window: sideways at the window's edges, and above
- * the button when it would run off the bottom and there is room above.
+ * of size `viewport`. The menu opens on the side `prefer` names, lined up with
+ * the button as `align` says, then moves as little as it must to stay inside
+ * the window: sideways at the window's edges, and to the button's other side
+ * when it would run off the window and there is room for it there.
  */
 export function menuPosition(
   anchor: Edges,
   menu: Size,
   viewport: Size,
-  align: 'start' | 'end',
+  align: MenuAlign,
+  prefer: MenuSide = 'below',
 ): { top: number; left: number } {
-  const preferredLeft = align === 'start' ? anchor.left : anchor.right - menu.width;
+  const preferredLeft = {
+    start: anchor.left,
+    end: anchor.right - menu.width,
+    centre: (anchor.left + anchor.right - menu.width) / 2,
+  }[align];
   const maxLeft = viewport.width - MENU_VIEWPORT_MARGIN - menu.width;
   // The left margin wins over the right one when the menu is wider than the
   // window, so its start, where the reading begins, stays visible.
@@ -46,7 +57,8 @@ export function menuPosition(
   const below = anchor.bottom + MENU_GAP;
   const above = anchor.top - MENU_GAP - menu.height;
   const fitsBelow = below + menu.height <= viewport.height - MENU_VIEWPORT_MARGIN;
-  const top = !fitsBelow && above >= MENU_VIEWPORT_MARGIN ? above : below;
+  const fitsAbove = above >= MENU_VIEWPORT_MARGIN;
+  const goesAbove = prefer === 'above' ? fitsAbove || !fitsBelow : fitsAbove && !fitsBelow;
 
-  return { top, left };
+  return { top: goesAbove ? above : below, left };
 }

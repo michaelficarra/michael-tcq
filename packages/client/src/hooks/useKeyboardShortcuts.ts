@@ -3,6 +3,9 @@
  *
  * Shortcuts are ignored when the user is typing in an input, textarea,
  * or contenteditable element, or when shortcuts are disabled.
+ *
+ * While the button that does the same as a shortcut can't be used, the
+ * shortcut presses it instead, so that it says why (see ActionButton).
  */
 
 import { useLayoutEffect } from 'react';
@@ -18,6 +21,15 @@ export interface Shortcut {
   category?: string;
   /** If true, this shortcut is only shown to chairs. */
   chairOnly?: boolean;
+}
+
+/**
+ * The button on the page that does the same as the shortcut on `key`, if it
+ * can't be used at the moment. Such buttons name their keys (see
+ * `useKeyShortcutProps`).
+ */
+function unavailableButtonFor(key: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[aria-disabled="true"][aria-keyshortcuts=${JSON.stringify(key)}]`);
 }
 
 /**
@@ -64,7 +76,10 @@ export function useKeyboardShortcuts(shortcuts: Shortcut[], enabled: boolean) {
 
       // The browser repeats the event for as long as the key is held.
       e.preventDefault();
-      if (!e.repeat) shortcut.action();
+      if (e.repeat) return;
+      const unavailableButton = unavailableButtonFor(shortcut.key);
+      if (unavailableButton) unavailableButton.click();
+      else shortcut.action();
     }
 
     window.addEventListener('keydown', handleKeyDown);

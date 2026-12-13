@@ -2,7 +2,7 @@
  * The items that move an entry from its ⋯ menu, which the agenda's rows and
  * the queue's entries share: Move to…, which opens the Move dialog (see
  * MoveEntryDialog), and, for an entry in a group, straight to either end of
- * it. An end that the entry can't go to is disabled, saying why, so that the
+ * it. An end that the entry can't go to stays listed, greyed out, so that the
  * items stay in the same places in every entry's menu.
  */
 
@@ -22,7 +22,6 @@ export function moveMenuEntries({ onMoveTo, toEnd }: EntryMoveHandlers): Dropdow
   const { ends, onMove } = toEnd;
   for (const end of ['top', 'bottom'] as const) {
     const iconClasses = 'h-3.5 w-auto';
-    const blocked = ends.blocked[end];
     entries.push({
       label: `To the ${end} of ${ends.group}`,
       // As high as the label's text, and nearer to it than a wider icon would be.
@@ -36,8 +35,7 @@ export function moveMenuEntries({ onMoveTo, toEnd }: EntryMoveHandlers): Dropdow
         </span>
       ),
       onSelect: () => onMove(end),
-      disabled: blocked !== null,
-      title: blocked ?? undefined,
+      unavailable: ends.blocked[end] ?? undefined,
     });
   }
   return entries;

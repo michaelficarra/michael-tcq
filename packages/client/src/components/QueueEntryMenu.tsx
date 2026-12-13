@@ -1,7 +1,7 @@
 /**
  * A queue entry's actions, behind a ⋯ button at the end of its row: Edit, the
- * ways to move it, the types a chair may change it to (its own type among them, checked but
- * disabled, so the list reads the same for every entry), and Delete. One
+ * ways to move it, the types a chair may change it to (its own type among them, checked and
+ * greyed out, so the list reads the same for every entry), and Delete. One
  * menu instead of a row of text buttons keeps a long queue quiet, and lists
  * the type change as an explicit choice of named types rather than a click
  * on the type label that cycles through them.
@@ -19,7 +19,7 @@ import { useMenuButton } from '../hooks/useMenuButton.js';
 interface QueueEntryMenuProps {
   /** The entry's topic as plain text, for the button's and menu's labels. */
   topic: string;
-  /** The entry's current type, checked, and disabled, among `types`. */
+  /** The entry's current type, checked, and greyed out, among `types`. */
   type: QueueEntryType;
   /** Show Edit. */
   canEdit: boolean;
@@ -98,9 +98,7 @@ export function QueueEntryMenu({
                     key={option}
                     role="menuitemradio"
                     aria-checked={current}
-                    disabled={current}
-                    aria-disabled={current}
-                    title={current ? `The entry is already a ${QUEUE_ENTRY_LABELS[option]}` : undefined}
+                    unavailable={current ? `The entry is already a ${QUEUE_ENTRY_LABELS[option]}` : undefined}
                     className={current ? 'font-semibold' : ''}
                     onClick={() => {
                       close();

@@ -130,8 +130,9 @@ export function useQueueMoveHold(): boolean {
 
 /**
  * Returns a `fire` function that advances to the next speaker, sending the
- * current one as a precondition, and a `disabled` flag that is `true` while
- * the debounce or cooldown period is active.
+ * current one as a precondition, a `disabled` flag that is `true` while the
+ * debounce or cooldown period is active, and `coolingDown`, which is `true`
+ * only for the cooldown.
  *
  * `onSent` is called with the meeting as it was when an advancement is sent,
  * and what it returns with the server's answer. The change itself arrives as a
@@ -141,12 +142,13 @@ export function useQueueMoveHold(): boolean {
 export function useAdvanceAction(onSent?: (before: MeetingState) => (response: AdvanceResponse) => void): {
   fire: () => void;
   disabled: boolean;
+  coolingDown: boolean;
 } {
   const socket = useSocket();
   const { meeting } = useMeetingState();
   const { showToast } = useToast();
 
-  const { paused, attempt, coolDown } = useActionPause();
+  const { paused, coolingDown, attempt, coolDown } = useActionPause();
   useFloorChanges('next-speaker', coolDown);
 
   const fire = useCallback(() => {
@@ -160,5 +162,5 @@ export function useAdvanceAction(onSent?: (before: MeetingState) => (response: A
     });
   }, [socket, meeting, attempt, onSent, showToast]);
 
-  return { fire, disabled: paused };
+  return { fire, disabled: paused, coolingDown };
 }

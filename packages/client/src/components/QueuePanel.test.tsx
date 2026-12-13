@@ -32,6 +32,7 @@ import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 import { matchMediaQuery } from '../test/matchMediaQuery.js';
 import { matchPhone } from '../test/matchPhone.js';
 import { answeringSocket, type Answer } from '../test/mockSocket.js';
+import { expectAvailable, expectUnavailable } from '../test/availability.js';
 
 const chairUser: User = {
   provider: 'github',
@@ -1107,14 +1108,14 @@ describe('QueuePanel', () => {
         .map((i) => i.textContent),
     ).toEqual(['Edit', 'Delete…']);
     // Listed in priority order, as the queue's groups are, with the entry's
-    // own type checked, and disabled, as there's no changing to it.
+    // own type checked, and greyed out, as there's no changing to it.
     const types = within(menu).getAllByRole('menuitemradio');
     expect(types.map((i) => i.textContent)).toEqual(['Point of Order', 'Clarifying Question', 'Reply', 'New Topic']);
     expect(types.map((i) => i.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false', 'true']);
-    expect(types.map((i) => (i as HTMLButtonElement).disabled)).toEqual([false, false, false, true]);
+    expect(types.map((i) => i.getAttribute('aria-disabled'))).toEqual(['false', 'false', 'false', 'true']);
   });
 
-  it('works an entry’s menu by key, from its first action, passing over its own type', () => {
+  it('works an entry’s menu by key, from its first action, its own type included', () => {
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
       chairIds: ['github:alice'],
@@ -1127,7 +1128,7 @@ describe('QueuePanel', () => {
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
     expect(screen.getByRole('menuitem', { name: 'Delete…' })).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
-    expect(screen.getByRole('menuitemradio', { name: 'Reply' })).toHaveFocus();
+    expect(screen.getByRole('menuitemradio', { name: 'New Topic' })).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(screen.getByRole('button', { name: 'Actions for: My entry' })).toHaveFocus();
   });
@@ -1189,8 +1190,7 @@ describe('QueuePanel', () => {
     });
     renderQueue(meeting, chairUser);
     const current = within(openEntryMenu('Same type')).getByRole('menuitemradio', { name: 'New Topic' });
-    expect(current).toBeDisabled();
-    expect(current).toHaveAttribute('title', 'The entry is already a New Topic');
+    expectUnavailable(current, 'The entry is already a New Topic');
   });
 
   it('gives non-chairs no menu on other people’s entries', () => {
@@ -1907,7 +1907,7 @@ describe('QueuePanel', () => {
   it('offers Restore Queue to chairs once an agenda item is current', () => {
     renderQueue(makeMeeting({ chairIds: ['github:alice'], current: runningCurrent }), chairUser);
     fireEvent.click(screen.getByRole('button', { name: 'Queue: open' }));
-    expect(screen.getByRole('menuitem', { name: 'Restore Queue' })).toBeEnabled();
+    expectAvailable(screen.getByRole('menuitem', { name: 'Restore Queue' }));
   });
 
   // -- Premium-tier border --
@@ -2053,9 +2053,9 @@ describe('QueuePanel', () => {
       rerender(queueTree(runningWithItem({ queue: closed }), otherUser, socket));
       const form = screen.getByRole('dialog', { name: 'Request poll' });
       expect(within(form).getByText('The queue is closed')).toBeInTheDocument();
-      expect(within(form).getByRole('button', { name: 'Request Poll' })).toBeDisabled();
-      // Enter in the field would submit the form without its button.
-      fireEvent.submit(topic.closest('form')!);
+      const send = within(form).getByRole('button', { name: 'Request Poll' });
+      expectUnavailable(send, 'The queue is closed');
+      fireEvent.click(send);
       expect(emit).not.toHaveBeenCalledWith('poll:request', expect.anything());
       expect(topic).toHaveValue('Ship it?');
 
@@ -2177,7 +2177,7 @@ describe('QueuePanel', () => {
             </PreferencesProvider>
           </TestMeetingProvider>,
         );
-        expect(screen.getByRole('button', { name: 'Dismiss' })).toBeEnabled();
+        expectAvailable(screen.getByRole('button', { name: 'Dismiss' }));
 
         // Another participant's request arrives → cooldown.
         rerender(
@@ -2196,8 +2196,7 @@ describe('QueuePanel', () => {
         );
         const dismisses = screen.getAllByRole('button', { name: 'Dismiss' });
         for (const b of dismisses) {
-          expect(b).toBeDisabled();
-          expect(b).toHaveAttribute('title', expect.stringMatching(/just changed/i));
+          expectUnavailable(b, expect.stringMatching(/just changed/i));
         }
         fireEvent.click(dismisses[0]);
         expect(emit).not.toHaveBeenCalled();
@@ -2205,7 +2204,7 @@ describe('QueuePanel', () => {
         act(() => {
           vi.advanceTimersByTime(2000);
         });
-        expect(dismisses[0]).toBeEnabled();
+        expectAvailable(dismisses[0]);
         fireEvent.click(dismisses[0]);
         expect(emit).toHaveBeenCalledWith('poll:dismissRequest', { id: 'r1' });
         // …and a rapid second click is debounced.
@@ -2628,6 +2627,21 @@ describe('QueuePanel EOM entries', () => {
     expect(writeText).toHaveBeenCalledWith('New Topic: +1 for Stage 1 (EOM) (bob)\nNew Topic: Needs discussion (bob)');
   });
 
+  it('asks for something to restore before adding it', () => {
+    const emit = vi.fn();
+    renderQueue(chairMeeting([]), chairUser, answeringSocket(emit));
+    fireEvent.click(screen.getByRole('button', { name: 'Queue: open' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Restore Queue' }));
+
+    const add = screen.getByRole('button', { name: 'Add to Queue' });
+    expectUnavailable(add, 'Paste at least 1 entry to add');
+    fireEvent.click(add);
+    expect(emit).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText(/Paste queue items/), { target: { value: 'New Topic: Agreed' } });
+    expectAvailable(add);
+  });
+
   it('does not mistake a trailing EOM marker for the author when restoring', () => {
     const emit = vi.fn();
     renderQueue(chairMeeting([]), chairUser, answeringSocket(emit));
@@ -2777,9 +2791,9 @@ describe('QueuePanel +1s on EOM entries', () => {
     renderQueue(meetingWith([full, eomEntry('q2')]), chairUser);
 
     const give = screen.getByRole('button', { name: '+1 entry: Support q2' });
-    expect(give).toBeDisabled();
+    expectUnavailable(give);
     expect(give.getAttribute('title')).toContain(MAX_EOM_SUPPORTERS.toLocaleString('en-US'));
-    expect(screen.getByRole('button', { name: '+1 entry: Support q1' })).toBeEnabled();
+    expectAvailable(screen.getByRole('button', { name: '+1 entry: Support q1' }));
   });
 
   it("shows the current speaker's +1s, without a +1 button", () => {
@@ -2895,19 +2909,19 @@ describe('QueuePanel chair dock', () => {
 
   it('names who Next Speaker will call', () => {
     renderQueue(chairMeeting({ entries: [bobsEntry('q1')] }), chairUser);
-    expect(nextSpeaker()).toBeEnabled();
+    expectAvailable(nextSpeaker());
     expect(nextSpeaker()).toHaveAccessibleDescription('Up next: Bob');
   });
 
   it('says Next Speaker hands the floor back to the presenter when nobody is queued', () => {
     renderQueue(chairMeeting({ current: { ...running, speaker: speakerOf(bobsEntry('s1')) } }), chairUser);
-    expect(nextSpeaker()).toBeEnabled();
+    expectAvailable(nextSpeaker());
     expect(nextSpeaker()).toHaveAccessibleDescription('Back to Alice');
   });
 
   it('disables Next Speaker while nobody is speaking or queued', () => {
     renderQueue(chairMeeting(), chairUser);
-    expect(nextSpeaker()).toHaveAttribute('aria-disabled', 'true');
+    expectUnavailable(nextSpeaker());
     expect(nextSpeaker()).toHaveAccessibleDescription('The queue is empty');
   });
 
@@ -2934,14 +2948,14 @@ describe('QueuePanel chair dock', () => {
 
     fireEvent.click(nextSpeaker());
     expect(emit).toHaveBeenCalledTimes(1);
-    expect(nextSpeaker()).toHaveAttribute('aria-disabled', 'true');
+    expectUnavailable(nextSpeaker());
     fireEvent.click(nextSpeaker());
     expect(emit).toHaveBeenCalledTimes(1);
 
     act(() => {
       vi.advanceTimersByTime(400);
     });
-    expect(nextSpeaker()).toHaveAttribute('aria-disabled', 'false');
+    expectAvailable(nextSpeaker());
   });
 
   it('disables Next Speaker for a beat after another chair advances the speaker', () => {
@@ -2951,7 +2965,7 @@ describe('QueuePanel chair dock', () => {
     const { rerender } = render(
       scene(chairMeeting({ entries: [bobsEntry('q1'), bobsEntry('q2')], current: { ...running } }), socket),
     );
-    expect(nextSpeaker()).toHaveAttribute('aria-disabled', 'false');
+    expectAvailable(nextSpeaker());
 
     rerender(
       scene(
@@ -2966,14 +2980,14 @@ describe('QueuePanel chair dock', () => {
     act(() => {
       vi.advanceTimersByTime(0);
     });
-    expect(nextSpeaker()).toHaveAttribute('aria-disabled', 'true');
+    expectUnavailable(nextSpeaker());
     fireEvent.click(nextSpeaker());
     expect(emit).not.toHaveBeenCalled();
 
     act(() => {
       vi.advanceTimersByTime(2000);
     });
-    expect(nextSpeaker()).toHaveAttribute('aria-disabled', 'false');
+    expectAvailable(nextSpeaker());
   });
 
   it('disables Next Speaker for a beat when the next-up entry is deleted', () => {
@@ -2981,20 +2995,20 @@ describe('QueuePanel chair dock', () => {
     const emit = vi.fn();
     const socket = answeringSocket(emit);
     const { rerender } = render(scene(chairMeeting({ entries: [bobsEntry('q1'), bobsEntry('q2')] }), socket));
-    expect(nextSpeaker()).toHaveAttribute('aria-disabled', 'false');
+    expectAvailable(nextSpeaker());
 
     rerender(scene(chairMeeting({ entries: [bobsEntry('q2')] }), socket));
     act(() => {
       vi.advanceTimersByTime(0);
     });
-    expect(nextSpeaker()).toHaveAttribute('aria-disabled', 'true');
+    expectUnavailable(nextSpeaker());
     fireEvent.click(nextSpeaker());
     expect(emit).not.toHaveBeenCalled();
 
     act(() => {
       vi.advanceTimersByTime(2000);
     });
-    expect(nextSpeaker()).toHaveAttribute('aria-disabled', 'false');
+    expectAvailable(nextSpeaker());
   });
 
   // -- Queue menu --
@@ -3012,7 +3026,7 @@ describe('QueuePanel chair dock', () => {
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
     ).toEqual(['Close Queue', 'Copy Queue', 'Restore Queue']);
-    for (const item of within(menu).getAllByRole('menuitem')) expect(item).toBeEnabled();
+    for (const item of within(menu).getAllByRole('menuitem')) expectAvailable(item);
   });
 
   it('says when the queue is closed, and reopens it from the menu', () => {
@@ -3063,10 +3077,9 @@ describe('QueuePanel chair dock', () => {
 
     fireEvent.click(within(dock()).getByRole('button', { name: 'Queue: open' }));
     const item = (name: string) => screen.getByRole('menuitem', { name });
-    expect(item('Copy Queue')).toBeDisabled();
-    expect(item('Copy Queue')).toHaveAttribute('title', 'The queue is empty');
-    expect(item('Close Queue')).toBeEnabled();
-    expect(item('Restore Queue')).toBeEnabled();
+    expectUnavailable(item('Copy Queue'), 'The queue is empty');
+    expectAvailable(item('Close Queue'));
+    expectAvailable(item('Restore Queue'));
   });
 });
 
@@ -3345,15 +3358,14 @@ describe('QueuePanel moving entries', () => {
         'To the bottom of New Topics',
         'Delete…',
       ]);
-      expect(within(menu).getByRole('menuitem', { name: 'To the top of New Topics' })).toBeEnabled();
-      expect(within(menu).getByRole('menuitem', { name: 'To the bottom of New Topics' })).toBeEnabled();
+      expectAvailable(within(menu).getByRole('menuitem', { name: 'To the top of New Topics' }));
+      expectAvailable(within(menu).getByRole('menuitem', { name: 'To the bottom of New Topics' }));
     });
 
     it('disables the end that the entry is already at, saying so', () => {
       renderQueue(meetingOf([R1, T1, T2]), chairUser);
       const top = within(openEntryMenu('Topic t1')).getByRole('menuitem', { name: 'To the top of New Topics' });
-      expect(top).toBeDisabled();
-      expect(top).toHaveAttribute('title', 'The entry is already at the top of New Topics');
+      expectUnavailable(top, 'The entry is already at the top of New Topics');
     });
 
     it('lets a participant defer their own entry, but not pass anyone else', () => {
@@ -3368,9 +3380,8 @@ describe('QueuePanel moving entries', () => {
         'Delete…',
       ]);
       const top = within(menu).getByRole('menuitem', { name: 'To the top of New Topics' });
-      expect(top).toBeDisabled();
-      expect(top).toHaveAttribute('title', 'You can only move your entry above your own entries');
-      expect(within(menu).getByRole('menuitem', { name: 'To the bottom of New Topics' })).toBeEnabled();
+      expectUnavailable(top, 'You can only move your entry above your own entries');
+      expectAvailable(within(menu).getByRole('menuitem', { name: 'To the bottom of New Topics' }));
     });
 
     it('leaves the moves out when the entry has nowhere to go', () => {
@@ -3510,18 +3521,17 @@ describe('QueuePanel moving entries', () => {
       const { rerender } = renderQueue(meetingOf([R1, T1, T2, T3]), chairUser, socket);
       const { position, move } = openMove('t3');
       fireEvent.change(position, { target: { value: 't1' } });
-      expect(move).toHaveAttribute('aria-disabled', 'false');
+      expectAvailable(move);
 
       rerender(queueTree(meetingOf([T1, T2, T3], { speaker: speakerOf(R1) }), chairUser, socket));
-      expect(move).toHaveAttribute('aria-disabled', 'true');
-      expect(move).toHaveAttribute('title', 'The queue just advanced');
+      expectUnavailable(move, 'The queue just changed. Try again in a moment.');
       fireEvent.click(move);
       expect(emit).not.toHaveBeenCalled();
       // The place can still be changed while the button is held.
       expect(position).toBeEnabled();
 
       act(() => void vi.advanceTimersByTime(2000));
-      expect(move).toHaveAttribute('aria-disabled', 'false');
+      expectAvailable(move);
       expect(move).not.toHaveAttribute('title');
       fireEvent.click(move);
       expect(emit).toHaveBeenCalledExactlyOnceWith('queue:reorder', { id: 't3', afterId: 't1', type: 'topic' });

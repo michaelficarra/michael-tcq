@@ -24,8 +24,8 @@ import { userKey } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useActionPause } from './useActionPause.js';
 
-/** User-facing explanation shown next to disabled actions while cooling down. */
-export const POLL_REQUEST_COOLDOWN_REASON = 'Poll requests just changed';
+/** Why anything that the cooldown holds can't be used, for whoever presses it. */
+export const POLL_REQUEST_COOLDOWN_REASON = 'Poll requests just changed. Try again in a moment.';
 
 export interface PollRequestGuard {
   /** True while the debounce or cooldown window is active. */

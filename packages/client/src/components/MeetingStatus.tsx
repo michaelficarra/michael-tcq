@@ -25,6 +25,7 @@ import { IDLE_STATUS_HEADINGS, type IdleStatus } from '../lib/idleStatus.js';
 import { exportLog } from '../lib/logMarkdown.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { spacing } from '../lib/spacing.js';
+import { ActionButton } from './ActionButton.js';
 import { AgendaSwitch } from './AgendaSwitch.js';
 import { DurationPill } from './DurationPill.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
@@ -139,17 +140,17 @@ function LogActions({ meeting, log }: { meeting: MeetingState; log: readonly Log
   return (
     <div className="presentation-hidden flex gap-2">
       {/* Shown before it can be used, so that its arrival doesn't move the link. */}
-      <button
-        type="button"
+      <ActionButton
         onClick={() => exportLog(meeting, log)}
-        disabled={!loaded}
-        title={loaded ? 'Download the log as a Markdown file' : 'The log hasn’t loaded yet'}
-        className="rounded border border-stone-300 px-3 py-1.5 text-sm font-medium text-stone-700 transition-colors
-                   enabled:cursor-pointer enabled:hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50
-                   dark:border-stone-600 dark:text-stone-200 dark:enabled:hover:bg-stone-800"
+        unavailable={loaded ? undefined : 'The log hasn’t loaded yet'}
+        title="Download the log as a Markdown file"
+        className="cursor-pointer rounded border border-stone-300 px-3 py-1.5 text-sm font-medium text-stone-700
+                   transition-colors not-aria-disabled:hover:bg-stone-100 aria-disabled:cursor-not-allowed
+                   aria-disabled:opacity-50 dark:border-stone-600 dark:text-stone-200
+                   dark:not-aria-disabled:hover:bg-stone-800"
       >
         Export
-      </button>
+      </ActionButton>
       <TabLink href="#log">Read the Log</TabLink>
     </div>
   );

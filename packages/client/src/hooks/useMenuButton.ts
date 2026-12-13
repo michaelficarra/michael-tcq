@@ -17,6 +17,8 @@
  * to the button when it closes, as the PRD's Dialogs section requires.
  *
  * Items are whatever has the role `menuitem` or `menuitemradio` in the menu.
+ * Those that can't be used take the focus like the rest, so that pressing one
+ * can say why (see ActionButton).
  */
 
 import {
@@ -33,9 +35,9 @@ import {
 import { useMenuPlacement } from './useMenuPlacement.js';
 import { usePopover } from './usePopover.js';
 
-/** The menu's focusable items, in order. */
-function enabledItems(menu: HTMLElement | null): HTMLElement[] {
-  return menu ? Array.from(menu.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)')) : [];
+/** The menu's items, in order. */
+function itemsOf(menu: HTMLElement | null): HTMLElement[] {
+  return menu ? Array.from(menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')) : [];
 }
 
 /** Pointer presses don't reach a draggable ancestor, so pressing the button or an item never starts a drag. */
@@ -58,7 +60,7 @@ export function useMenuButton(align: 'start' | 'end', anchorRef?: RefObject<HTML
   // focus, so this must follow `useMenuPlacement`, whose layout effect shows
   // the menu.
   useLayoutEffect(() => {
-    if (open) enabledItems(popoverElementRef.current)[0]?.focus({ preventScroll: true });
+    if (open) itemsOf(popoverElementRef.current)[0]?.focus({ preventScroll: true });
   }, [open, popoverElementRef]);
 
   // A fixed-position menu would drift away from its button as whatever holds
@@ -94,21 +96,21 @@ export function useMenuButton(align: 'start' | 'end', anchorRef?: RefObject<HTML
     // otherwise start a keyboard drag on Enter or Space, and the meeting's
     // single-key shortcuts would fire as the user types.
     e.stopPropagation();
-    const focusable = enabledItems(popoverElementRef.current);
-    const index = focusable.indexOf(document.activeElement as HTMLElement);
+    const items = itemsOf(popoverElementRef.current);
+    const index = items.indexOf(document.activeElement as HTMLElement);
     let next: HTMLElement | undefined;
     switch (e.key) {
       case 'ArrowDown':
-        next = focusable[(index + 1) % focusable.length];
+        next = items[(index + 1) % items.length];
         break;
       case 'ArrowUp':
-        next = focusable[(index - 1 + focusable.length) % focusable.length];
+        next = items[(index - 1 + items.length) % items.length];
         break;
       case 'Home':
-        next = focusable[0];
+        next = items[0];
         break;
       case 'End':
-        next = focusable.at(-1);
+        next = items.at(-1);
         break;
       case 'Escape':
         // Handled here rather than left to the popover's own Esc handling,

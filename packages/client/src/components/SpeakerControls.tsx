@@ -17,17 +17,17 @@
  * participants, Request Poll, which opens the poll setup form; chairs start
  * polls from the chair dock instead. Point of Order — rare, and it jumps the
  * queue — is set apart at the end, in red. While the queue can be joined,
- * every button keeps its place, disabled with the reason as its tooltip when
- * it can't be used, so the row never shifts under the pointer; Reply's
- * tooltip otherwise names the topic it replies to. While shortcuts are
- * enabled, each entry type shows its key (`KeyHint`).
+ * every button keeps its place, greyed out when it can't be used, so the row
+ * never shifts under the pointer. Pressing one then says why (see
+ * ActionButton). Reply's tooltip otherwise names the topic it replies to.
+ * While shortcuts are enabled, each entry type shows its key (`KeyHint`).
  *
  * While the queue can't be joined at all (see `queueBlockReason`), a line
  * saying so takes the place of every button but Point of Order, the one
- * thing that can still be done. A disabled button's tooltip would reach
- * neither touch nor keyboard users. A queue that a chair has closed is worth
- * a notice that stands out. Before the meeting starts and after it ends,
- * nothing is wrong, so the line is plain text.
+ * thing that can still be done, so that nobody has to press a button to find
+ * out. A queue that a chair has closed is worth a notice that stands out.
+ * Before the meeting starts and after it ends, nothing is wrong, so the line
+ * is plain text.
  *
  * Each button has a short form, for a row short of room: New Topic and
  * Clarifying Question shorten their labels to the word that sets them apart,
@@ -44,8 +44,8 @@
  * The saved-topics button opens the user's saved topics (see
  * useSavedTopics). Clicking a saved topic immediately adds a finished entry
  * to the queue at the saved topic's configured priority, skipping the
- * pending/initial-edit state. A saved Reply is disabled in the dropdown while
- * there is no topic to reply to.
+ * pending/initial-edit state. A saved Reply can't be used while there is no
+ * topic to reply to.
  */
 
 import type { MouseEvent } from 'react';
@@ -59,6 +59,7 @@ import {
   splitEomMarker,
 } from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
+import { ActionButton } from './ActionButton.js';
 import { EomPill } from './EomPill.js';
 import { ENTRY_TYPE_STYLES } from './entryTypes.js';
 import { ChartBarIcon, ChevronDownIcon, LockClosedIcon, StarIcon } from './icons.js';
@@ -76,8 +77,8 @@ import { plainDisplayText } from '../lib/zonedDateTime.js';
 /** The chrome of the neutral buttons in the row: the common entry types, Saved, and Request Poll. */
 const NEUTRAL_CHROME = `rounded-md border border-stone-300 dark:border-stone-600
   bg-white dark:bg-stone-800 text-sm font-medium text-stone-700 dark:text-stone-200
-  transition-colors enabled:hover:bg-stone-50 dark:enabled:hover:bg-stone-700
-  disabled:opacity-50 enabled:cursor-pointer disabled:cursor-not-allowed`;
+  transition-colors not-aria-disabled:hover:bg-stone-50 dark:not-aria-disabled:hover:bg-stone-700
+  cursor-pointer aria-disabled:opacity-50 aria-disabled:cursor-not-allowed`;
 
 /**
  * The chrome of Point of Order, in its type's red and pushed to the end of
@@ -85,8 +86,8 @@ const NEUTRAL_CHROME = `rounded-md border border-stone-300 dark:border-stone-600
  */
 const POINT_OF_ORDER_CHROME = `ml-auto rounded-md border border-red-300 dark:border-red-800
   bg-white dark:bg-stone-800 text-sm font-medium
-  transition-colors enabled:hover:bg-red-50 dark:enabled:hover:bg-red-950
-  disabled:opacity-50 enabled:cursor-pointer disabled:cursor-not-allowed`;
+  transition-colors not-aria-disabled:hover:bg-red-50 dark:not-aria-disabled:hover:bg-red-950
+  cursor-pointer aria-disabled:opacity-50 aria-disabled:cursor-not-allowed`;
 
 /**
  * The shape of every labelled button in the row, which sizes them all alike:
@@ -195,13 +196,19 @@ export function SpeakerControls({ onAddEntry, onSavedTopic, onRequestPoll, compa
 
   if (!meeting) return null;
 
-  const blockReason = (type: QueueEntryType) => entryTypeBlockReason(type, meeting, user, isChair);
   const { current } = meeting;
   const { topic } = current;
 
   /** Whether part of the row takes its short form: on a phone, all but Reply do from the start. */
   const isShort = (part: RowPart) =>
     available.slice(0, steps).includes(part) || (compact && SHORTENING_STEPS.includes(part));
+  /** The label that the button for `type` shows. */
+  const shownLabel = (type: 'topic' | 'question') => (isShort(type) && SHORT_LABELS[type]) || QUEUE_ENTRY_LABELS[type];
+  const blockReason = (type: QueueEntryType) =>
+    entryTypeBlockReason(type, meeting, user, isChair, {
+      topic: shownLabel('topic'),
+      question: shownLabel('question'),
+    });
   /** Whether there is nothing left to shorten. The row must then wrap if it still doesn't fit. */
   const shortest = steps === available.length;
   const mayWrap = !compact && shortest;
@@ -248,7 +255,7 @@ export function SpeakerControls({ onAddEntry, onSavedTopic, onRequestPoll, compa
             {hasRequestPoll && (
               <RequestPollButton
                 onClick={onRequestPoll}
-                disabledReason={meeting.poll ? 'A poll is already running' : undefined}
+                unavailable={meeting.poll ? 'A poll is already running' : undefined}
                 iconOnly={isShort('request-poll')}
                 compact={compact}
               />
@@ -312,9 +319,9 @@ function BlockedNotice({ reason, compact, mayWrap }: NoticeLayout & { reason: st
 
 interface EntryTypeButtonProps {
   type: QueueEntryType;
-  /** Why an entry of this type can't be added right now, which disables the button; its tooltip says so. */
+  /** Why an entry of this type can't be added right now, if it can't. */
   blockReason: string | undefined;
-  /** Tooltip while the button is enabled; a disabled button explains why instead. */
+  /** Tooltip while one can be. */
   title?: string;
   onAdd: (type: QueueEntryType) => void;
   /** Shorten the label to its type's `SHORT_LABELS`, or Reply and Point of Order to their icons. */
@@ -347,36 +354,33 @@ function EntryTypeButton({
   const label = QUEUE_ENTRY_LABELS[type];
   const chrome = type === 'point-of-order' ? `${POINT_OF_ORDER_CHROME} ${text}` : NEUTRAL_CHROME;
   const button = {
-    type: 'button',
+    unavailable: blockReason,
     // A double click, the habit of some, means 1 entry. `detail` counts the
     // clicks made in quick succession.
     onClick: (e: MouseEvent) => {
       if (e.detail <= 1) onAdd(type);
     },
-    disabled: blockReason !== undefined,
     'aria-label': label,
     ...keyShortcutProps,
   } as const;
 
-  const tooltip = blockReason ?? title;
-
   if (short && !(type in SHORT_LABELS)) {
     return (
-      <button
+      <ActionButton
         {...button}
         // With no label showing, a tooltip with nothing else to say names the button.
-        title={tooltip ?? label}
+        title={title ?? label}
         className={`${compact ? COMPACT_SQUARE_SHAPE : SQUARE_SHAPE} ${chrome}`}
       >
         <Icon className={`h-4 w-4 ${text}`} />
-      </button>
+      </ActionButton>
     );
   }
 
   return (
-    <button
+    <ActionButton
       {...button}
-      title={tooltip}
+      title={title}
       className={`${compact ? `${COMPACT_BUTTON_SHAPE} ${mayShrink ? 'min-w-0' : 'shrink-0'}` : BUTTON_SHAPE} ${chrome}`}
     >
       <span aria-hidden="true" className={`${compact ? COMPACT_ICON_TILE_CLASSES : ICON_TILE_CLASSES} ${tile} ${text}`}>
@@ -384,14 +388,14 @@ function EntryTypeButton({
       </span>
       <span className="truncate">{(short && SHORT_LABELS[type]) || label}</span>
       {keyHint && <KeyHint shortcut={shortcut} />}
-    </button>
+    </ActionButton>
   );
 }
 
 interface RequestPollButtonProps {
   onClick: () => void;
-  /** Why a poll can't be requested right now, which disables the button; its tooltip says so. */
-  disabledReason: string | undefined;
+  /** Why a poll can't be requested right now, if it can't. */
+  unavailable: string | undefined;
   /** Show the button as a bar chart alone. */
   iconOnly: boolean;
   /** Size the button for the compact row, where it is always an icon alone. */
@@ -399,14 +403,13 @@ interface RequestPollButtonProps {
 }
 
 /** Opens the poll setup form for a participant to propose a poll. */
-function RequestPollButton({ onClick, disabledReason, iconOnly, compact }: RequestPollButtonProps) {
+function RequestPollButton({ onClick, unavailable, iconOnly, compact }: RequestPollButtonProps) {
   return (
-    <button
-      type="button"
+    <ActionButton
       onClick={onClick}
-      disabled={disabledReason !== undefined}
+      unavailable={unavailable}
       aria-label="Request Poll"
-      title={disabledReason ?? (iconOnly ? 'Request Poll' : undefined)}
+      title={iconOnly ? 'Request Poll' : undefined}
       className={`${iconOnly ? (compact ? COMPACT_SQUARE_SHAPE : SQUARE_SHAPE) : BUTTON_SHAPE} ${NEUTRAL_CHROME}`}
     >
       {iconOnly ? (
@@ -422,7 +425,7 @@ function RequestPollButton({ onClick, disabledReason, iconOnly, compact }: Reque
           Request Poll
         </>
       )}
-    </button>
+    </ActionButton>
   );
 }
 
@@ -430,7 +433,7 @@ function RequestPollButton({ onClick, disabledReason, iconOnly, compact }: Reque
  *  same file so it can sit naturally inside the entry-types flex row. */
 interface SavedTopicButtonProps {
   onSelect: (text: string, type: QueueEntryType) => void;
-  /** Why a saved topic of the given type can't be added right now, for its tooltip. */
+  /** Why a saved topic of the given type can't be added right now, if it can't. */
   blockReason: (type: QueueEntryType) => string | undefined;
   /** Show the button as a star alone. */
   iconOnly: boolean;
@@ -487,20 +490,17 @@ function SavedTopicButton({ onSelect, blockReason, iconOnly, compact }: SavedTop
             <p className="px-3 py-1.5 text-xs italic text-stone-500 dark:text-stone-400">No saved topics yet.</p>
           ) : (
             topics.map((r) => {
-              // A saved topic can't be used if its priority isn't currently
-              // addable (a Reply with no active topic). Disable it and
-              // explain why, so the runtime guard in the parent is only ever
-              // hit on a network-delay race.
-              const reason = blockReason(r.type);
-              const itemDisabled = reason !== undefined;
               // Posted as-is: the server recognises the marker and strips it.
               const { topic: text, eom } = splitEomMarker(r.text);
               return (
                 <MenuItem
                   key={r.id}
-                  aria-disabled={itemDisabled}
-                  disabled={itemDisabled}
-                  title={reason ?? r.text}
+                  // A saved topic can't be used if its priority isn't
+                  // currently addable (a Reply with no active topic), so the
+                  // runtime guard in the parent is only ever hit on a
+                  // network-delay race.
+                  unavailable={blockReason(r.type)}
+                  title={r.text}
                   onClick={() => handleSelect(r)}
                 >
                   {/* Leading priority emoji so the type is visible at a glance. */}
