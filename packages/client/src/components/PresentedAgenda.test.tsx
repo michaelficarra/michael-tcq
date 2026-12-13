@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
-import type { MeetingState, User } from '@tcq/shared';
+import { act, render, screen, within } from '@testing-library/react';
+import type { AgendaEntry, MeetingState, User } from '@tcq/shared';
 import { MS_PER_MINUTE } from '@tcq/shared';
 import { PresentedAgenda } from './PresentedAgenda.js';
+import { countReads } from '../test/countReads.js';
 import { makeMeeting, pausedAfter, type MakeMeetingOverrides } from '../test/makeMeeting.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 
@@ -136,6 +137,20 @@ describe('PresentedAgenda', () => {
     // The item itself is still measured against its estimate.
     expect(rowOf('Iterator join')).toHaveTextContent('45:00 of 30m');
     expect(rowOf('Iterator join')).toHaveTextContent('15m over');
+  });
+
+  it('draws no other row again as the meeting goes on around them', () => {
+    const item = countReads(AGENDA[6], 'name');
+    // Not the next session, which the bottom line names too.
+    const session = countReads<AgendaEntry>({ kind: 'session', id: 'evening', name: 'Evening', capacity: 60 }, 'name');
+    const agenda = [...AGENDA.slice(0, 6), item.counted, ...AGENDA.slice(7), session.counted];
+    const { rerender } = render(scene({ agenda }));
+    const before = [session.reads(), item.reads()];
+
+    rerender(scene({ agenda, title: 'A new title' }));
+    rerender(scene({ agenda, current: on('amount') }));
+    act(() => vi.advanceTimersByTime(minutes(30)));
+    expect([session.reads(), item.reads()]).toEqual(before);
   });
 
   it('shows the chairs, the prologue, and the epilogue, with nothing to act on', () => {

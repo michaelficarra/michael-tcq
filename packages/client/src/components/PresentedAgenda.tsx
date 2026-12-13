@@ -16,7 +16,7 @@
  * says where the meeting stands while no item is current.
  */
 
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { AgendaItem, MeetingState, Session } from '@tcq/shared';
 import { computePastSessions, isAgendaItem, isSession, nextAgendaItem, passedEntries } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
@@ -213,8 +213,8 @@ interface SessionRowProps {
   isPast: boolean;
 }
 
-/** A session's header: its name, and its time. */
-function SessionRow({ session, place, runTotal, isPast }: SessionRowProps) {
+/** A session's header: its name, and its time. Memoised, as `ItemRow` is. */
+const SessionRow = memo(function SessionRow({ session, place, runTotal, isPast }: SessionRowProps) {
   return (
     <li
       data-place={place}
@@ -227,7 +227,7 @@ function SessionRow({ session, place, runTotal, isPast }: SessionRowProps) {
       <SessionTime runTotal={runTotal} capacity={session.capacity} isPast={isPast} className="shrink-0 text-lg" />
     </li>
   );
-}
+});
 
 interface RowProps {
   item: AgendaItem;
@@ -247,8 +247,11 @@ interface ItemRowProps extends RowProps {
   pastCapacity: boolean;
 }
 
-/** Any item but the current one. */
-function ItemRow({ item, place, number, presenters, isPast, pastCapacity }: ItemRowProps) {
+/**
+ * Any item but the current one. Memoised so that a change to the meeting, which
+ * redraws the list, redraws only the rows that it changes.
+ */
+const ItemRow = memo(function ItemRow({ item, place, number, presenters, isPast, pastCapacity }: ItemRowProps) {
   return (
     <li
       data-place={place}
@@ -272,7 +275,7 @@ function ItemRow({ item, place, number, presenters, isPast, pastCapacity }: Item
       )}
     </li>
   );
-}
+});
 
 interface CurrentRowProps extends RowProps {
   /** ISO timestamp when the item started. */
