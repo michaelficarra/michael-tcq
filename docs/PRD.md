@@ -825,7 +825,7 @@ A poll is a lightweight, real-time sentiment check that allows the chair to gaug
 
 ### Configuration (Chair Only)
 
-When a chair clicks **Create Poll** in the chair dock, a setup form appears with an optional topic/question field at the top, followed by a list of response options. Each option has an emoji and a label. The default options are a deliberately broad set, meant to be trimmed down to the ones that fit the question: a support/opposition scale centred on "Indifferent", followed by non-committal responses.
+A chair can create a poll while an agenda item is current (see **Queue → Chair Dock**). When a chair clicks **Create Poll** in the chair dock, a setup form appears with an optional topic/question field at the top, followed by a list of response options. Each option has an emoji and a label. The default options are a deliberately broad set, meant to be trimmed down to the ones that fit the question: a support/opposition scale centred on "Indifferent", followed by non-committal responses.
 
 | Emoji | Label            |
 | ----- | ---------------- |
@@ -840,6 +840,8 @@ When a chair clicks **Create Poll** in the chair dock, a setup form appears with
 Chairs can add, remove, and edit options before starting the poll. Each option's emoji is selected via a dedicated emoji picker with search, categories, and skin tones, which follows the app's theme. The picker covers every emoji up to Emoji 18.0, the emoji of Unicode 18.0, but hides any that the browser can't render. Choosing an emoji closes the picker, as does clicking elsewhere in the form or pressing Escape, which leaves the form open. A newly added option starts with a random emoji that no other option in the form uses, so it is ready to submit once given a label. Random picks leave out flags, emoji that take a skin tone, families, and emoji that could offend or read as a statement about a group when attached to an option: religious symbols and places of worship, gender and identity symbols, national emblems, sexual innuendo, insults and crude humour, weapons and death, and alcohol, tobacco, and gambling. The picker still offers all of these. A minimum of 2 options is required, and a maximum of 50: an option can't be removed while there are only 2, and once a poll has 50, **+ Add Option** is disabled. **Start Poll** is disabled, saying why, until at least 2 options have a label; those without one are left out of the poll. A checkbox controls whether participants can select multiple options (default) or only 1. The chair clicks **Start Poll** to begin; dismissing the dialog (see **Dialogs**) starts nothing.
 
 A meeting runs 1 poll at a time. If another chair starts a poll while the form is open, the form stays in front, with everything filled in as the chair left it, but **Start Poll** is disabled, with the reason beside it, until the running poll stops. To vote in that poll, or to stop it, the chair first closes the form. On phones, the poll opens over the form instead, and hiding it returns the chair to the form. The server refuses to start a second poll, so if 2 chairs start one at the same moment, the first to reach it runs and the other chair is told why theirs didn't.
+
+The form also stays open, with everything filled in, if the meeting moves on without the chair. Once another chair has concluded the meeting, it can still start the poll. If the chair filling it in is removed as a chair, it becomes the form for requesting a poll (see **Poll Requests**).
 
 ### Reactions
 

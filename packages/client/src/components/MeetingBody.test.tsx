@@ -1175,6 +1175,34 @@ describe('MeetingBody poll setup', () => {
     expectAvailable(setup.getByRole('button', { name: 'Start Poll' }));
     expect(topic).toHaveValue('Ship it?');
   });
+
+  it('can still start a poll from a form that was open as the meeting concluded', async () => {
+    const emit = vi.fn();
+    const body = { tab: 'queue' as const, socket: answeringSocket(emit) };
+    const { rerender } = render(scene(makeMeeting(), body));
+    fireEvent.click(within(chairDock()).getByRole('button', { name: 'Create Poll' }));
+    const setup = within(await screen.findByRole('dialog', { name: 'Create poll' }));
+    fireEvent.change(await setup.findByRole('textbox', { name: /topic/i }), { target: { value: 'Ship it?' } });
+
+    rerender(scene(makeMeeting({ current: { topicSpeakers: [], startedAt: new Date().toISOString() } }), body));
+    fireEvent.click(setup.getByRole('button', { name: 'Start Poll' }));
+    expect(emit).toHaveBeenCalledWith('poll:start', expect.objectContaining({ topic: 'Ship it?' }));
+  });
+
+  it('turns a filled-in form into a request once its chair is no longer one', async () => {
+    const emit = vi.fn();
+    const body = { tab: 'queue' as const, socket: answeringSocket(emit) };
+    const { rerender } = render(scene(makeMeeting(), body));
+    fireEvent.click(within(chairDock()).getByRole('button', { name: 'Create Poll' }));
+    const topic = await screen.findByRole('textbox', { name: /topic/i });
+    fireEvent.change(topic, { target: { value: 'Ship it?' } });
+
+    rerender(scene(makeMeeting({ chairIds: [] }), body));
+    const setup = within(screen.getByRole('dialog', { name: 'Request poll' }));
+    expect(setup.getByRole('heading', { name: 'Request Poll' })).toBeVisible();
+    fireEvent.click(setup.getByRole('button', { name: 'Request Poll' }));
+    expect(emit).toHaveBeenCalledWith('poll:request', expect.objectContaining({ topic: 'Ship it?' }));
+  });
 });
 
 describe('MeetingBody interaction lock', () => {
