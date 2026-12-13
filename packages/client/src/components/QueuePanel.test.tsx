@@ -3516,6 +3516,13 @@ describe('QueuePanel moving entries', () => {
       .getAllByRole('menuitem')
       .map((item) => item.textContent);
 
+  /** The rows of the queue and the headers of its groups, in order, which show a move before the server answers. */
+  const shownQueue = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-queue-item]')]
+      .map(({ dataset }) => (dataset.queueGroup ? `${dataset.queueGroup}: ` : `${dataset.queueItem}, `))
+      .join('')
+      .slice(0, -2);
+
   /** Choose `action` from the menu of the entry with `id`. */
   const choose = (id: string, action: string) =>
     fireEvent.click(within(openEntryMenu(`Topic ${id}`)).getByRole('menuitem', { name: action }));
@@ -3589,13 +3596,14 @@ describe('QueuePanel moving entries', () => {
     });
 
     it.each([
-      ['To the top of New Topics', 'r1'],
-      ['To the bottom of New Topics', 't3'],
-    ])('%s moves the entry within its group, keeping its type', (action, afterId) => {
+      ['To the top of New Topics', 'r1', 'reply: r1, topic: t2, t1, t3'],
+      ['To the bottom of New Topics', 't3', 'reply: r1, topic: t1, t3, t2'],
+    ])('%s moves the entry within its group, keeping its type', (action, afterId, shown) => {
       const emit = vi.fn();
       renderQueue(meetingOf([R1, T1, T2, T3]), chairUser, answeringSocket(emit));
       choose('t2', action);
       expect(emit).toHaveBeenCalledExactlyOnceWith('queue:reorder', { id: 't2', afterId, type: 'topic' });
+      expect(shownQueue()).toBe(shown);
     });
 
     it('moves an entry to the start of the queue when its group is first', () => {
@@ -3637,6 +3645,7 @@ describe('QueuePanel moving entries', () => {
 
       fireEvent.click(move);
       expect(emit).toHaveBeenCalledExactlyOnceWith('queue:reorder', { id: 't2', afterId: 'r2', type: 'reply' });
+      expect(shownQueue()).toBe('reply: r1, r2, t2, topic: t1');
     });
 
     it('tells the 2 sides of a group header apart', () => {

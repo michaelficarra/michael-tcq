@@ -854,25 +854,35 @@ describe('AgendaPanel', () => {
 
       const SESSIONS = [item('x'), session('s'), item('a'), item('b'), item('c'), session('t'), item('d')];
 
+      /** The names of the rows, in order, which show a move before the server answers. */
+      const shown = () =>
+        screen
+          .getAllByRole('button', { name: /^Actions for / })
+          .map((button) => button.getAttribute('aria-label')!.split(' ').at(-1))
+          .join(' ');
+
       it.each([
-        ['top', 's'],
-        ['bottom', 'c'],
-      ])('moves an item to the %s of its session', (end, afterId) => {
+        ['top', 's', 'x s b a c t d'],
+        ['bottom', 'c', 'x s a c b t d'],
+      ])('moves an item to the %s of its session', (end, afterId, order) => {
         const emit = moveWith(SESSIONS, 'b', `To the ${end} of the session`);
         expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:reorder', { id: 'b', afterId });
+        expect(shown()).toBe(order);
       });
 
       it('moves an item above every session within the whole agenda', () => {
         const emit = moveWith(SESSIONS, 'x', 'To the bottom of the agenda');
         expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:reorder', { id: 'x', afterId: 'd' });
+        expect(shown()).toBe('s a b c t d x');
       });
 
       it.each([
-        ['top', null],
-        ['bottom', 'c'],
-      ])('moves an item to the %s of an agenda without sessions', (end, afterId) => {
+        ['top', null, 'b a c'],
+        ['bottom', 'c', 'a c b'],
+      ])('moves an item to the %s of an agenda without sessions', (end, afterId, order) => {
         const emit = moveWith([item('a'), item('b'), item('c')], 'b', `To the ${end} of the agenda`);
         expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:reorder', { id: 'b', afterId });
+        expect(shown()).toBe(order);
       });
 
       it('disables the end that the item is already at, saying so', () => {

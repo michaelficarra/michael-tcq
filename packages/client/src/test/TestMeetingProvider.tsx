@@ -3,12 +3,14 @@
  * Used in component tests to avoid needing a real Socket.IO connection.
  */
 
-import type { ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { userKey, type ActivePoll, type MeetingState, type User } from '@tcq/shared';
 import {
   ConnectedContext,
   MeetingDispatchContext,
   MeetingStateContext,
+  meetingReducer,
+  type MeetingAction,
   type MeetingContextState,
 } from '../contexts/MeetingContext.js';
 import { ToastProvider } from '../contexts/ToastContext.js';
@@ -39,18 +41,24 @@ function entriesOf(user: User | null, meeting: MeetingState | null): string[] {
 }
 
 /**
- * Wraps children with MeetingContext populated with the given state.
- * Dispatch is a no-op since tests verify rendered output, not dispatches.
+ * Wraps children with MeetingContext populated with the given state. What they
+ * dispatch changes the meeting as it does in the app, such as a move that is
+ * shown before the server answers, until the test gives another meeting.
  */
 export function TestMeetingProvider({
-  meeting,
+  meeting: given,
   user = null,
   connected = true,
   activeConnections = 1,
-  addedHere = entriesOf(user, meeting),
+  addedHere = entriesOf(user, given),
   closedPoll = null,
   children,
 }: TestMeetingProviderProps) {
+  // Adjusted while rendering.
+  const [held, setHeld] = useState({ given, meeting: given });
+  if (held.given !== given) setHeld({ given, meeting: given });
+  const { meeting } = held;
+
   const state: MeetingContextState = {
     meeting,
     user,
@@ -61,12 +69,24 @@ export function TestMeetingProvider({
     addedHere: new Set(addedHere),
     closedPoll,
   };
+  // As stable as the app's. What becomes of the meeting depends on nothing else in the state.
+  const dispatch = useCallback((action: MeetingAction) => {
+    const rest = {
+      connected: true,
+      activeConnections: 1,
+      error: null,
+      outdated: false,
+      addedHere: new Set<string>(),
+      closedPoll: null,
+    };
+    setHeld(({ given, meeting }) => ({ given, meeting: meetingReducer({ ...rest, meeting }, action).meeting }));
+  }, []);
 
   // ToastProvider is included so components that raise toasts (e.g. AgendaPanel's
   // edit-conflict warning) work under test without each spec wiring it up.
   return (
     <MeetingStateContext value={state}>
-      <MeetingDispatchContext value={() => {}}>
+      <MeetingDispatchContext value={dispatch}>
         <ConnectedContext value={connected}>
           <ToastProvider>{children}</ToastProvider>
         </ConnectedContext>
