@@ -312,6 +312,50 @@ describe('LogPanel', () => {
     expect(within(turn).getByTitle(/^Since /).textContent).toMatch(/^\d+:\d{2}$/);
   });
 
+  describe('while the current speaker has yet to save a topic', () => {
+    /** Bob has the floor for an unwritten turn of the given type, in or after a topic of Alice's. */
+    function renderUnwritten(type: 'question' | 'point-of-order') {
+      const turns: TopicSpeaker[] = [
+        { userId: 'github:alice', type: 'topic', topic: 'Raised by Alice', startTime: at(1), duration: 60_000 },
+        { userId: 'github:bob', type: 'question', topic: 'Clarifying question', startTime: at(2) },
+      ];
+      renderLog(
+        makeMeeting({
+          current: {
+            agendaItemId: 'item-a',
+            // A Point of Order isn't part of the discussion.
+            topicSpeakers: type === 'question' ? turns : turns.slice(0, 1),
+            speaker: {
+              id: 'turn',
+              userId: 'github:bob',
+              type,
+              topic: 'Stand-in',
+              pending: true,
+              source: 'queue',
+              startTime: at(2),
+            },
+          },
+        }),
+        [started(at(0), 'Proposal A', 'item-a')],
+      );
+    }
+
+    it('shows that they are writing it, rather than its stand-in', () => {
+      renderUnwritten('question');
+      const turn = screen.getByText('Clarifying Question:').closest('li')!;
+      expect(within(turn).getByRole('status', { name: 'Composing topic' })).toBeTruthy();
+      expect(within(turn).queryByText('Clarifying question')).toBeNull();
+      expect(screen.getByText('Raised by Alice')).toBeTruthy();
+      expect(screen.getAllByRole('status', { name: 'Composing topic' })).toHaveLength(1);
+    });
+
+    it('leaves the discussion as it is for a Point of Order', () => {
+      renderUnwritten('point-of-order');
+      expect(screen.getByText('Raised by Alice')).toBeTruthy();
+      expect(screen.queryByRole('status', { name: 'Composing topic' })).toBeNull();
+    });
+  });
+
   it('leaves out the ongoing turn until the log has the item it belongs to', () => {
     renderLog(
       makeMeeting({

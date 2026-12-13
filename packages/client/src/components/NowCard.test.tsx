@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import type { CurrentSpeaker, LogEntry, MeetingState, QueueEntry, User } from '@tcq/shared';
 import { NowCard } from './NowCard.js';
+import { NowStrip } from './NowStrip.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
@@ -425,5 +426,36 @@ describe('NowCard', () => {
       expect(region('This meeting has concluded')).toBeInTheDocument();
       expect(screen.queryByText('No agenda yet')).toBeNull();
     });
+  });
+});
+
+// -- The strip that stands in for the card on a phone --
+
+describe('NowStrip', () => {
+  /** Render the strip while Bob has the floor, for a question that he has saved or is still writing. */
+  function renderStrip(pending: boolean) {
+    const speaker = speakerOf({ id: 'turn', type: 'question', topic: 'Clarifying question', userId: 'github:bob' });
+    const { container } = render(
+      <TestMeetingProvider
+        meeting={runningMeeting({
+          current: { ...RUNNING_CURRENT, speaker: { ...speaker, ...(pending ? { pending } : {}) } },
+        })}
+      >
+        <NowStrip />
+      </TestMeetingProvider>,
+    );
+    return container;
+  }
+
+  it('gives the speaker’s topic', () => {
+    const strip = renderStrip(false);
+    expect(strip).toHaveTextContent('Clarifying question');
+    expect(strip.querySelector('.tcq-typing-dots')).not.toBeInTheDocument();
+  });
+
+  it('has typing dots in its place until they have saved one', () => {
+    const strip = renderStrip(true);
+    expect(strip).not.toHaveTextContent('Clarifying question');
+    expect(strip.querySelector('.tcq-typing-dots')).toBeInTheDocument();
   });
 });

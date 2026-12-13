@@ -17,7 +17,7 @@
 
 import type { MeetingState, UserKey } from '@tcq/shared';
 import type { SessionUser } from './session.js';
-import { findQueueEntry } from './meetings.js';
+import { findCalledEntry, findQueueEntry } from './meetings.js';
 
 /** Look up an agenda entry (item or session header) by id. */
 function lookupAgendaEntry(meeting: MeetingState, id: unknown): unknown {
@@ -69,9 +69,11 @@ export function denormalisePayload(event: string, payload: unknown, meeting: Mee
   }
 
   // Queue entry edits, removes, reorders, and +1s — id/afterId reference
-  // entries in meeting.queue.entries.
+  // entries in meeting.queue.entries. An edit can also name one that has been
+  // called, which is now the current turn.
   if (event === 'queue:edit' || event === 'queue:remove' || event === 'queue:reorder' || event === 'queue:support') {
-    if (typeof p.id === 'string') p.id = findQueueEntry(meeting, p.id) ?? p.id;
+    const called = event === 'queue:edit' && typeof p.id === 'string' ? findCalledEntry(meeting, p.id) : undefined;
+    if (typeof p.id === 'string') p.id = findQueueEntry(meeting, p.id) ?? called ?? p.id;
     if (typeof p.afterId === 'string') p.afterId = findQueueEntry(meeting, p.afterId) ?? p.afterId;
   }
 

@@ -39,6 +39,11 @@ export type SectionEvent =
        * log: its last speaker may still have the floor.
        */
       ongoing: boolean;
+      /**
+       * Whether that last speaker was called before saving a topic, and so may
+       * still be writing one (see `CurrentSpeaker.pending`).
+       */
+      composing: boolean;
     }
   | {
       kind: 'poll';
@@ -85,7 +90,14 @@ export interface LogSections {
 }
 
 function topicEvent(entry: TopicDiscussedLog): SectionEvent {
-  return { kind: 'topic', key: entry.id, startTime: entry.timestamp, speakers: entry.speakers, ongoing: false };
+  return {
+    kind: 'topic',
+    key: entry.id,
+    startTime: entry.timestamp,
+    speakers: entry.speakers,
+    ongoing: false,
+    composing: false,
+  };
 }
 
 function pollEvent(entry: PollRanLog): SectionEvent {
@@ -180,7 +192,7 @@ export function buildLogSections(log: readonly LogEntry[]): LogSections {
  */
 export function withCurrentItem(
   sections: readonly LogSection[],
-  current: Pick<CurrentContext, 'agendaItemId' | 'topicSpeakers'>,
+  current: Pick<CurrentContext, 'agendaItemId' | 'topicSpeakers' | 'speaker'>,
 ): readonly LogSection[] {
   const last = sections.at(-1);
   if (!last?.started || last.finished || current.agendaItemId === undefined) return sections;
@@ -191,7 +203,18 @@ export function withCurrentItem(
   const speakers = current.topicSpeakers;
   const isLogged = events.some(({ kind, startTime }) => kind === 'topic' && startTime === speakers[0]?.startTime);
   if (speakers.length > 0 && !isLogged) {
-    events.push({ kind: 'topic', key: 'ongoing', startTime: speakers[0].startTime, speakers, ongoing: true });
+    // The group's last turn is the current speaker's, unless theirs is a Point
+    // of Order, which isn't part of the discussion.
+    const { speaker } = current;
+    const composing = speaker?.pending === true && speaker.type !== 'point-of-order';
+    events.push({
+      kind: 'topic',
+      key: 'ongoing',
+      startTime: speakers[0].startTime,
+      speakers,
+      ongoing: true,
+      composing,
+    });
   }
   return [...sections.slice(0, -1), { ...last, events: sortEvents(events), live: true }];
 }

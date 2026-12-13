@@ -14,7 +14,9 @@
  * - **Speaker hero**: the speaker's avatar and name, chips marking a
  *   presenter of the item and the type of their turn unless it is a new
  *   topic, a large timer, and what they queued to say, set larger than
- *   anything else on the tab.
+ *   anything else on the tab. If they were called while still writing it, or
+ *   the viewer was editing it, the editor is here instead, having moved from
+ *   the entry's row (see `SpeakerTopic`).
  * - **Topic line**: the topic being discussed, as a single line of context,
  *   except while the person who introduced it holds the floor, when the
  *   speaker hero already shows it.
@@ -23,7 +25,8 @@
  *   hidden in presentation mode.
  *
  * Presentation mode draws the card as it is, scaled up with the rest of the
- * tab on the presentation stage (see `.tcq-stage` in index.css). Its avatars
+ * tab on the presentation stage (see `.tcq-stage` in index.css), except that
+ * it never holds an editor, as the stage has nothing to act on. Its avatars
  * are sized on the spacing scale, as the stage scales that but not lengths in
  * pixels.
  *
@@ -44,9 +47,12 @@
  * its place; `data-now-card` marks the card for it to watch.
  */
 
-import type { LogEntry } from '@tcq/shared';
+import { useId } from 'react';
+import type { CurrentSpeaker, LogEntry, QueueEntryType } from '@tcq/shared';
 import { currentAgendaItem, userKey, userLabel } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
+import { useSocket } from '../contexts/SocketContext.js';
+import { useTopicEditing } from '../contexts/TopicDraftsContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { idleStatus } from '../lib/idleStatus.js';
@@ -63,6 +69,8 @@ import { EomSupport } from './EomSupport.js';
 import { CHIP_CLASSES, EntryTypeChip } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { MeetingStatus } from './MeetingStatus.js';
+import { TopicEditor } from './TopicEditor.js';
+import { TypingDots } from './TypingDots.js';
 import { UserAvatar, UserBadge, UserName } from './UserBadge.js';
 
 /** The small uppercase label that heads each part of the card below the agenda strip. */
@@ -76,9 +84,11 @@ interface NowCardProps {
   agendaBeside?: AgendaBesideState | null;
   /** The meeting's log, oldest first (see `useMeetingLog`), for exporting once the meeting has concluded. */
   log: readonly LogEntry[];
+  /** Whether the card is on the presentation stage, where there is nothing to act on. */
+  presenting?: boolean;
 }
 
-export function NowCard({ agendaBeside = null, log }: NowCardProps) {
+export function NowCard({ agendaBeside = null, log, presenting = false }: NowCardProps) {
   const { meeting, user } = useMeetingState();
 
   if (!meeting) return null;
@@ -204,10 +214,13 @@ export function NowCard({ agendaBeside = null, log }: NowCardProps) {
                     />
                   )}
                 </div>
-                <p className="mt-3 text-base text-stone-800 sm:text-xl dark:text-stone-100">
-                  {speaker.eom && <EomPill className="mr-1.5" />}
-                  <InlineMarkdown>{speaker.topic}</InlineMarkdown>
-                </p>
+                <div className="mt-3">
+                  {presenting ? (
+                    <SavedTopic speaker={speaker} />
+                  ) : (
+                    <SpeakerTopic key={speaker.id} speaker={speaker} isOwnTurn={speaker.userId === viewerKey} />
+                  )}
+                </div>
               </>
             ) : (
               <>
@@ -287,5 +300,70 @@ export function NowCard({ agendaBeside = null, log }: NowCardProps) {
         </section>
       )}
     </div>
+  );
+}
+
+/** What the current speaker queued to say, or typing dots until they have saved it. */
+function SavedTopic({ speaker }: { speaker: CurrentSpeaker }) {
+  return (
+    <p className="text-base text-stone-800 sm:text-xl dark:text-stone-100">
+      {speaker.pending ? (
+        <TypingDots />
+      ) : (
+        <>
+          {speaker.eom && <EomPill className="mr-1.5" />}
+          <InlineMarkdown>{speaker.topic}</InlineMarkdown>
+        </>
+      )}
+    </p>
+  );
+}
+
+/** What someone called while writing is asked to finish, by the type of their entry. */
+const UNFINISHED: Record<QueueEntryType, string> = {
+  'point-of-order': 'point of order',
+  question: 'question',
+  reply: 'reply',
+  topic: 'topic',
+};
+
+interface SpeakerTopicProps {
+  speaker: CurrentSpeaker;
+  isOwnTurn: boolean;
+}
+
+/**
+ * What the current speaker queued to say, as everyone has it, unless the
+ * viewer had it open in an editor as the entry was called. That may be the
+ * speaker, partway through a new entry or an edit to a saved one, or a chair
+ * partway through an edit. The editor is then here, as they left it.
+ *
+ * Only a chair can end the turn, so a speaker who gives up on a new entry
+ * keeps the floor, with the default topic for its type.
+ *
+ * Keyed by the turn, so that whether one is being edited says nothing of the
+ * next.
+ */
+function SpeakerTopic({ speaker, isOwnTurn }: SpeakerTopicProps) {
+  const socket = useSocket();
+  const [editing, setEditing] = useTopicEditing(speaker.id, isOwnTurn && speaker.pending === true);
+  const hintId = useId();
+
+  if (!editing) return <SavedTopic speaker={speaker} />;
+  return (
+    <>
+      <TopicEditor
+        entry={speaker}
+        inCard
+        describedBy={isOwnTurn ? hintId : undefined}
+        onAbandon={() => socket?.emit('queue:edit', { id: speaker.id })}
+        onClose={() => setEditing(false)}
+      />
+      {isOwnTurn && (
+        <p id={hintId} className="mt-2 text-sm text-stone-600 dark:text-stone-300">
+          You’ve been called. Finish your {UNFINISHED[speaker.type]} here, or just start speaking.
+        </p>
+      )}
+    </>
   );
 }

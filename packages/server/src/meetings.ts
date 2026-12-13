@@ -92,6 +92,32 @@ export function findQueueEntry(meeting: MeetingState, entryId: string): QueueEnt
   return Object.hasOwn(entries, entryId) ? entries[entryId] : undefined;
 }
 
+/**
+ * The current turn, if it began as the queue entry `entryId`, whose ID it
+ * keeps. A presenter's opening turn never was an entry, so it isn't found.
+ */
+export function findCalledEntry(meeting: MeetingState, entryId: string): CurrentSpeaker | undefined {
+  const { speaker } = meeting.current;
+  return speaker?.source === 'queue' && speaker.id === entryId ? speaker : undefined;
+}
+
+/** What a queue entry has in common with everything that copies its topic once it is called. */
+type TopicCopy = Pick<QueueEntry, 'topic' | 'eom' | 'supporters'>;
+
+/**
+ * Give `copy` the topic that someone `typed`. Its `eom` flag is worked out
+ * afresh from the markers, as `addQueueEntry` does, so removing the marker
+ * clears the flag. Its +1s agreed with the old wording, so text that differs
+ * drops them, as does no longer being EOM; saving the same text keeps them.
+ */
+function setTopic(copy: TopicCopy, typed: string): void {
+  const { topic, eom } = splitEomMarker(typed);
+  if (topic !== copy.topic || !eom) delete copy.supporters;
+  copy.topic = topic;
+  if (eom) copy.eom = true;
+  else delete copy.eom;
+}
+
 /** Drop duplicate keys, preserving first-occurrence order. */
 function dedupeKeys(keys: UserKey[]): UserKey[] {
   const seen = new Set<UserKey>();
@@ -270,7 +296,11 @@ export interface NextSpeakerResult {
 interface SpeakerAdvance {
   /** The floor as it was: who was speaking, and on what topic. */
   before: Pick<CurrentContext, 'speaker' | 'topic'>;
-  /** The entry it called, exactly as it left the queue, or undefined if the queue was empty. */
+  /**
+   * The entry it called, or undefined if the queue was empty. It is as it left
+   * the queue, except that edits to its topic since are made here too (see
+   * `MeetingManager.editCalledEntry`).
+   */
   entry: QueueEntry | undefined;
 }
 
@@ -1377,15 +1407,12 @@ export class MeetingManager {
    * Edit an existing queue entry. Only the provided fields are updated;
    * omitted fields are left unchanged. A new type may not fit where the
    * entry is, so the entry then moves as little as keeps the queue in
-   * priority order (see `indexAfterTypeChange`). A new topic re-derives
-   * the entry's `eom` flag from its markers, as `addQueueEntry` does, so
-   * removing the marker clears the flag; a type-only edit leaves the flag
-   * alone. A new topic whose text differs from the old one drops the
-   * entry's +1s, which agreed with the old wording, as does one that stops
-   * the entry being EOM; saving the same text keeps them. If the entry was
-   * in the "pending initial-edit" state, that flag is cleared too —
-   * editing a pending entry's topic constitutes finalising the
-   * composition. Returns true if the entry was found and updated.
+   * priority order (see `indexAfterTypeChange`). A new topic can change the
+   * entry's `eom` flag and drop its +1s (see `setTopic`); a type-only edit
+   * leaves both alone. If the entry was in the "pending initial-edit" state,
+   * that flag is cleared too — editing a pending entry's topic constitutes
+   * finalising the composition. Returns true if the entry was found and
+   * updated.
    */
   editQueueEntry(meetingId: string, entryId: string, updates: { topic?: string; type?: QueueEntryType }): boolean {
     const meeting = this.meetings.get(meetingId);
@@ -1394,13 +1421,7 @@ export class MeetingManager {
     const entry = findQueueEntry(meeting, entryId);
     if (!entry) return false;
 
-    if (updates.topic !== undefined) {
-      const { topic, eom } = splitEomMarker(updates.topic);
-      if (topic !== entry.topic || !eom) delete entry.supporters;
-      entry.topic = topic;
-      if (eom) entry.eom = true;
-      else delete entry.eom;
-    }
+    if (updates.topic !== undefined) setTopic(entry, updates.topic);
     if (updates.type !== undefined && updates.type !== entry.type) {
       const { orderedIds } = meeting.queue;
       const from = orderedIds.indexOf(entryId);
@@ -1417,6 +1438,76 @@ export class MeetingManager {
 
     this.markDirty(meetingId);
     return true;
+  }
+
+  /**
+   * Edit the topic of the entry `entryId` once it has been called, for as long
+   * as its turn lasts, or with no `topic`, settle for the one it has. Either
+   * way its speaker is no longer taken to be writing it (see
+   * `CurrentSpeaker.pending`). Returns true if it is the current turn.
+   *
+   * Calling an entry copied its topic to each part of the meeting that shows
+   * it, and the log will record one of those, so this changes them all. The
+   * entry kept for undoing the call is another, as it would return to the
+   * queue.
+   */
+  editCalledEntry(meetingId: string, entryId: string, topic?: string): boolean {
+    const meeting = this.meetings.get(meetingId);
+    const speaker = meeting && findCalledEntry(meeting, entryId);
+    if (!speaker) return false;
+
+    const { current } = meeting;
+    const copies: TopicCopy[] = [speaker];
+    if (current.topic?.speakerId === entryId) copies.push(current.topic);
+    // The current turn is the last of its topic group, unless it isn't in the
+    // group at all (see `turnInDiscussion`).
+    const turn = speaker.type === 'point-of-order' ? undefined : current.topicSpeakers.at(-1);
+    if (turn) copies.push(turn);
+    const returnable = this.speakerAdvances.get(meetingId)?.entry;
+    if (returnable?.id === entryId) {
+      copies.push(returnable);
+      delete returnable.pending;
+    }
+
+    delete speaker.pending;
+    if (topic !== undefined) for (const copy of copies) setTopic(copy, topic);
+
+    this.markDirty(meetingId);
+    return true;
+  }
+
+  /**
+   * Whether the author of the entry `entryId` has yet to save a topic for it:
+   * one still in the queue, one that has been called, or one whose turn has
+   * ended but would carry on if a chair undid the advance.
+   */
+  isUnwritten(meetingId: string, entryId: string): boolean {
+    const meeting = this.meetings.get(meetingId);
+    if (!meeting) return false;
+    const holder =
+      findQueueEntry(meeting, entryId) ?? findCalledEntry(meeting, entryId) ?? this.endedTurn(meetingId, entryId);
+    return holder?.pending === true;
+  }
+
+  /** The turn that the last Next Speaker ended, if it began as the entry `entryId`. */
+  private endedTurn(meetingId: string, entryId: string): CurrentSpeaker | undefined {
+    const speaker = this.speakerAdvances.get(meetingId)?.before.speaker;
+    return speaker?.id === entryId ? speaker : undefined;
+  }
+
+  /**
+   * Stop waiting for the author of the entry `entryId` to write its topic, as
+   * they have gone. An entry in the queue is removed, as if they had cancelled
+   * it. One that has been called keeps the default topic, since they may well
+   * be speaking. Returns which of those happened, for the caller to announce,
+   * or null if nothing that clients can see has changed.
+   */
+  abandonEntry(meetingId: string, entryId: string): 'removed' | 'called' | null {
+    if (!this.isUnwritten(meetingId, entryId)) return null;
+    if (this.removeQueueEntry(meetingId, entryId)) return 'removed';
+    if (this.editCalledEntry(meetingId, entryId)) return 'called';
+    delete this.endedTurn(meetingId, entryId)?.pending;
+    return null;
   }
 
   /**
@@ -1490,7 +1581,15 @@ export class MeetingManager {
         ...(entry.supporters ? { supporters: [...entry.supporters] } : {}),
         startTime: now,
       });
-      current.speaker = { ...called(), id: entry.id, type: entry.type, source: 'queue' };
+      current.speaker = {
+        ...called(),
+        id: entry.id,
+        type: entry.type,
+        source: 'queue',
+        // The topic is still the default one, and its author can finish writing
+        // it from here (see `editCalledEntry`).
+        ...(entry.pending ? { pending: true } : {}),
+      };
       if (entry.type === 'topic') current.topic = { ...called(), speakerId: entry.id };
       current.topicSpeakers.push(...turnInDiscussion(current.speaker, now));
     }
@@ -1541,11 +1640,7 @@ export class MeetingManager {
     };
     let { queue } = meeting;
     if (advance.entry) {
-      // The entry's author can no longer finish composing it: their editor
-      // closed when it left the queue.
-      const entry = { ...advance.entry };
-      delete entry.pending;
-
+      const { entry } = advance;
       const priority = QUEUE_ENTRY_PRIORITY[entry.type];
       const orderedIds = [...queue.orderedIds];
       const index = orderedIds.findIndex((id) => QUEUE_ENTRY_PRIORITY[queue.entries[id].type] >= priority);

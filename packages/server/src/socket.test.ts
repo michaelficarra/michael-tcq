@@ -2215,6 +2215,318 @@ describe('Socket.IO integration', () => {
     });
   });
 
+  // Once called, an entry is the current speaker's turn, under the same ID,
+  // and whoever has its topic open in an editor can still save it.
+  describe('queue:edit on an entry that has been called', () => {
+    const author = githubUser({ id: 2, login: 'author', name: 'Author', organisation: '' });
+    const TYPES: QueueEntryType[] = ['point-of-order', 'question', 'reply', 'topic'];
+    const DEFAULT_TOPICS = {
+      'point-of-order': 'Point of order',
+      question: 'Clarifying question',
+      reply: 'Reply',
+      topic: 'New topic',
+    };
+
+    /** A meeting chaired by the test user, and the pages that the chair and the author have open. */
+    async function openMeeting() {
+      const meeting = createRunningMeeting([TEST_USER]);
+      const chair = await joinWithSurrogate(meeting.id);
+      const writer = await joinWithSurrogate(meeting.id, author);
+      return { meeting, chair: chair.socket, writer: writer.socket, seen: chair.surrogate };
+    }
+
+    /** Send a message as the app does, and resolve with the server's answer. */
+    function send<E extends 'queue:add' | 'queue:edit' | 'queue:next' | 'queue:undoNext'>(
+      client: TypedClientSocket,
+      event: E,
+      payload: Parameters<ClientToServerEvents[E]>[0],
+    ): Promise<AdvanceResponse> {
+      return new Promise((resolve) =>
+        (client.emit as (...args: unknown[]) => void)(event, payload, (response: AdvanceResponse) => resolve(response)),
+      );
+    }
+
+    const currentOf = (meetingId: string) => ctx.meetingManager.get(meetingId)!.current;
+    const turnOf = (meetingId: string) => ({ currentSpeakerEntryId: currentOf(meetingId).speaker?.id ?? null });
+
+    /**
+     * The author's page adds an entry, as an entry button does, with its topic
+     * still to be written. Returns its ID. The server ties the entry to the
+     * page, so that it can tell when the author has left without writing it.
+     */
+    async function compose(meetingId: string, writer: TypedClientSocket, type: QueueEntryType) {
+      const before = new Set(ctx.meetingManager.get(meetingId)!.queue.orderedIds);
+      const currentTopicSpeakerId = currentOf(meetingId).topic?.speakerId ?? null;
+      expect(await send(writer, 'queue:add', { type, pending: true, currentTopicSpeakerId })).toEqual({ ok: true });
+      return ctx.meetingManager.get(meetingId)!.queue.orderedIds.find((id) => !before.has(id))!;
+    }
+
+    /** Put a topic by the test user on the floor, for a reply to answer. */
+    async function raiseTopic(meetingId: string, chair: TypedClientSocket) {
+      ctx.meetingManager.addQueueEntry(meetingId, 'topic', 'Topic under discussion', TEST_USER);
+      await send(chair, 'queue:next', turnOf(meetingId));
+    }
+
+    /** Every turn the discussion has had, logged or not, by its topic. */
+    const turnTopics = (meetingId: string) =>
+      [
+        ...ctx.meetingManager.getLog(meetingId).flatMap((e) => (e.type === 'topic-discussed' ? e.speakers : [])),
+        ...currentOf(meetingId).topicSpeakers,
+      ].map((turn) => turn.topic);
+
+    for (const type of TYPES) {
+      it(`keeps a new ${type} unwritten when it is called, until its author saves it`, async () => {
+        const { meeting, chair, writer, seen } = await openMeeting();
+        await raiseTopic(meeting.id, chair);
+        const id = await compose(meeting.id, writer, type);
+        await send(chair, 'queue:next', turnOf(meeting.id));
+        await seen.waitForVersion(meeting.operational.version);
+        expect(seen.state!.current.speaker).toMatchObject({ id, pending: true });
+
+        expect(await send(writer, 'queue:edit', { id, topic: 'Finished on the floor' })).toEqual({ ok: true });
+        await seen.waitForVersion(meeting.operational.version);
+
+        const { speaker, topic, topicSpeakers } = seen.state!.current;
+        expect(speaker).toMatchObject({ id, type, topic: 'Finished on the floor' });
+        expect(speaker).not.toHaveProperty('pending');
+        // Only a New Topic changes what is under discussion, and a Point of
+        // Order isn't part of the discussion.
+        expect(topic?.topic).toBe(type === 'topic' ? 'Finished on the floor' : 'Topic under discussion');
+        expect(topicSpeakers.at(-1)!.topic).toBe(
+          type === 'point-of-order' ? 'Topic under discussion' : 'Finished on the floor',
+        );
+
+        // What the turn ends up as is what the log records.
+        await send(chair, 'queue:next', turnOf(meeting.id));
+        ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
+        expect(turnTopics(meeting.id)).not.toContain(DEFAULT_TOPICS[type]);
+        expect(turnTopics(meeting.id).includes('Finished on the floor')).toBe(type !== 'point-of-order');
+      });
+
+      it(`falls back to the default topic when the author of a new ${type} gives up on it`, async () => {
+        const { meeting, chair, writer, seen } = await openMeeting();
+        await raiseTopic(meeting.id, chair);
+        const id = await compose(meeting.id, writer, type);
+        await send(chair, 'queue:next', turnOf(meeting.id));
+
+        expect(await send(writer, 'queue:edit', { id })).toEqual({ ok: true });
+        await seen.waitForVersion(meeting.operational.version);
+        expect(seen.state!.current.speaker).toMatchObject({ id, topic: DEFAULT_TOPICS[type] });
+        expect(seen.state!.current.speaker).not.toHaveProperty('pending');
+      });
+    }
+
+    it('never marks an entry that was saved before as unwritten', async () => {
+      const { meeting, chair, writer, seen } = await openMeeting();
+      const entry = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Saved in the queue', author)!;
+      /** What everyone sees, which says nothing of whether it is being edited. */
+      const shown = async () => {
+        await seen.waitForVersion(meeting.operational.version);
+        return seen.state!.current.speaker ?? seen.state!.queue.entries[entry.id];
+      };
+
+      await send(chair, 'queue:next', turnOf(meeting.id));
+      expect(await shown()).toMatchObject({ topic: 'Saved in the queue' });
+      expect(await shown()).not.toHaveProperty('pending');
+
+      await send(writer, 'queue:edit', { id: entry.id, topic: 'Reworded on the floor' });
+      expect(await shown()).toMatchObject({ topic: 'Reworded on the floor' });
+      expect(await shown()).not.toHaveProperty('pending');
+
+      await send(chair, 'queue:undoNext', turnOf(meeting.id));
+      expect(seen.state!.current.speaker).toBeUndefined();
+      expect(await shown()).toMatchObject({ id: entry.id, topic: 'Reworded on the floor' });
+      expect(await shown()).not.toHaveProperty('pending');
+    });
+
+    it('recognises an EOM marker, on every copy of the topic', async () => {
+      const { meeting, chair, writer } = await openMeeting();
+      const id = await compose(meeting.id, writer, 'topic');
+      await send(chair, 'queue:next', turnOf(meeting.id));
+      await send(writer, 'queue:edit', { id, topic: 'I support this (EOM)' });
+
+      const { speaker, topic, topicSpeakers } = currentOf(meeting.id);
+      for (const copy of [speaker, topic, topicSpeakers.at(-1)]) {
+        expect(copy).toMatchObject({ topic: 'I support this', eom: true });
+      }
+
+      await send(writer, 'queue:edit', { id, topic: 'I support this' });
+      const after = currentOf(meeting.id);
+      for (const copy of [after.speaker, after.topic, after.topicSpeakers.at(-1)]) {
+        expect(copy).toMatchObject({ topic: 'I support this' });
+        expect(copy).not.toHaveProperty('eom');
+      }
+    });
+
+    it('keeps +1s while the text is the same, and drops them once it isn’t', async () => {
+      const { meeting, chair, writer } = await openMeeting();
+      const entry = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Support (EOM)', author)!;
+      ctx.meetingManager.setQueueEntrySupport(meeting.id, entry.id, TEST_USER, true);
+      await send(chair, 'queue:next', turnOf(meeting.id));
+      const copies = () => {
+        const { speaker, topic, topicSpeakers } = currentOf(meeting.id);
+        return [speaker, topic, topicSpeakers.at(-1)];
+      };
+
+      await send(writer, 'queue:edit', { id: entry.id, topic: 'Support (EOM)' });
+      for (const copy of copies()) expect(copy).toMatchObject({ supporters: [CHAIR] });
+
+      await send(writer, 'queue:edit', { id: entry.id, topic: 'Strong support (EOM)' });
+      for (const copy of copies()) expect(copy).not.toHaveProperty('supporters');
+    });
+
+    it('lets a chair edit anyone’s, and nobody else', async () => {
+      const { meeting, chair, writer } = await openMeeting();
+      const bystander = await joinMeeting(meeting.id, githubUser({ id: 3, login: 'bystander' }));
+      const entry = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'As queued', author)!;
+      await send(chair, 'queue:next', turnOf(meeting.id));
+
+      expect(await send(bystander, 'queue:edit', { id: entry.id, topic: 'Hacked' })).toEqual({
+        ok: false,
+        error: 'You can only edit your own queue entries',
+      });
+      expect(currentOf(meeting.id).speaker!.topic).toBe('As queued');
+
+      expect(await send(chair, 'queue:edit', { id: entry.id, topic: 'Typo fixed' })).toEqual({ ok: true });
+      expect(currentOf(meeting.id).speaker!.topic).toBe('Typo fixed');
+      expect(await send(writer, 'queue:edit', { id: entry.id, topic: 'And again' })).toEqual({ ok: true });
+      expect(currentOf(meeting.id).speaker!.topic).toBe('And again');
+    });
+
+    describe('is refused, changing nothing,', () => {
+      /** Assert that an edit is refused as one of an entry that isn't there. */
+      async function expectNotFound(
+        client: TypedClientSocket,
+        meeting: MeetingState,
+        payload: Parameters<ClientToServerEvents['queue:edit']>[0],
+      ) {
+        const before = structuredClone(meeting);
+        expect(await send(client, 'queue:edit', payload)).toEqual({ ok: false, error: 'Queue entry not found' });
+        expect(normalise(meeting)).toEqual(normalise(before));
+      }
+
+      it('for a change of type, even from a chair', async () => {
+        const { meeting, chair } = await openMeeting();
+        const entry = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'A topic', author)!;
+        await send(chair, 'queue:next', turnOf(meeting.id));
+        await expectNotFound(chair, meeting, { id: entry.id, topic: 'Reworded', type: 'question' });
+      });
+
+      it('once the turn has ended', async () => {
+        const { meeting, chair, writer } = await openMeeting();
+        const id = await compose(meeting.id, writer, 'topic');
+        await send(chair, 'queue:next', turnOf(meeting.id));
+        await send(chair, 'queue:next', turnOf(meeting.id));
+        await expectNotFound(writer, meeting, { id, topic: 'Too late' });
+      });
+
+      it('for the turn a presenter is given, which was never an entry', async () => {
+        const meeting = ctx.meetingManager.create([TEST_USER]);
+        ctx.meetingManager.addAgendaItem(meeting.id, 'Presented item', [TEST_USER]);
+        ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
+        const chair = await joinMeeting(meeting.id);
+        await expectNotFound(chair, meeting, { id: meeting.current.speaker!.id, topic: 'Retitled' });
+      });
+    });
+
+    describe('when the author’s page goes', () => {
+      it('gives a turn still unwritten the default topic, leaving them the floor', async () => {
+        const { meeting, chair, writer, seen } = await openMeeting();
+        const id = await compose(meeting.id, writer, 'question');
+        await send(chair, 'queue:next', turnOf(meeting.id));
+        await seen.waitForVersion(meeting.operational.version);
+
+        writer.disconnect();
+        await seen.waitForVersion(seen.lastSeenVersion! + 1);
+        expect(seen.state!.current.speaker).toMatchObject({ id, topic: 'Clarifying question' });
+        expect(seen.state!.current.speaker).not.toHaveProperty('pending');
+      });
+
+      it('lets them finish it once they are back', async () => {
+        const { meeting, chair, writer, seen } = await openMeeting();
+        const id = await compose(meeting.id, writer, 'question');
+        await send(chair, 'queue:next', turnOf(meeting.id));
+        await seen.waitForVersion(meeting.operational.version);
+        writer.disconnect();
+        await seen.waitForVersion(seen.lastSeenVersion! + 1);
+
+        const back = await joinMeeting(meeting.id, author);
+        expect(await send(back, 'queue:edit', { id, topic: 'What I was writing' })).toEqual({ ok: true });
+        expect(currentOf(meeting.id).speaker!.topic).toBe('What I was writing');
+      });
+
+      it('leaves a turn that only an undo could bring back written', async () => {
+        const { meeting, chair, writer } = await openMeeting();
+        const id = await compose(meeting.id, writer, 'question');
+        await send(chair, 'queue:next', turnOf(meeting.id));
+        await send(chair, 'queue:next', turnOf(meeting.id));
+
+        const left = waitForEvent(chair, 'activeConnections');
+        writer.disconnect();
+        await left;
+        await send(chair, 'queue:undoNext', turnOf(meeting.id));
+        expect(currentOf(meeting.id).speaker).toMatchObject({ id, topic: 'Clarifying question' });
+        expect(currentOf(meeting.id).speaker).not.toHaveProperty('pending');
+      });
+
+      it('remembers a called entry when they have since added another', async () => {
+        const { meeting, chair, writer, seen } = await openMeeting();
+        await compose(meeting.id, writer, 'question');
+        await send(chair, 'queue:next', turnOf(meeting.id));
+        const second = await compose(meeting.id, writer, 'topic');
+        await seen.waitForVersion(meeting.operational.version);
+
+        writer.disconnect();
+        await seen.waitForVersion(seen.lastSeenVersion! + 2);
+        expect(seen.state!.current.speaker).not.toHaveProperty('pending');
+        expect(seen.state!.queue.entries).not.toHaveProperty(second);
+      });
+    });
+
+    describe('when the advance is undone', () => {
+      it('returns the entry to the queue unwritten, for its author to finish there', async () => {
+        const { meeting, chair, writer } = await openMeeting();
+        const id = await compose(meeting.id, writer, 'question');
+        await send(chair, 'queue:next', turnOf(meeting.id));
+        await send(chair, 'queue:undoNext', turnOf(meeting.id));
+        expect(meeting.queue.entries[id]).toMatchObject({ topic: 'Clarifying question', pending: true });
+
+        expect(await send(writer, 'queue:edit', { id, topic: 'Finished in the queue' })).toEqual({ ok: true });
+        expect(meeting.queue.entries[id]).toMatchObject({ topic: 'Finished in the queue' });
+        expect(meeting.queue.entries[id]).not.toHaveProperty('pending');
+      });
+
+      it('returns the entry as it was saved on the floor', async () => {
+        const { meeting, chair, writer } = await openMeeting();
+        const id = await compose(meeting.id, writer, 'topic');
+        await send(chair, 'queue:next', turnOf(meeting.id));
+        await send(writer, 'queue:edit', { id, topic: 'Finished on the floor (EOM)' });
+        await send(chair, 'queue:undoNext', turnOf(meeting.id));
+        expect(meeting.queue.entries[id]).toEqual({
+          id,
+          type: 'topic',
+          topic: 'Finished on the floor',
+          userId: userKey(author),
+          eom: true,
+        });
+      });
+
+      it('gives the floor back to a speaker who is still writing', async () => {
+        const { meeting, chair, writer } = await openMeeting();
+        const id = await compose(meeting.id, writer, 'question');
+        await send(chair, 'queue:next', turnOf(meeting.id));
+        ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Called by mistake', TEST_USER);
+        await send(chair, 'queue:next', turnOf(meeting.id));
+        await send(chair, 'queue:undoNext', turnOf(meeting.id));
+        expect(currentOf(meeting.id).speaker).toMatchObject({ id, pending: true });
+
+        expect(await send(writer, 'queue:edit', { id, topic: 'Finished at last' })).toEqual({ ok: true });
+        expect(currentOf(meeting.id).speaker!.topic).toBe('Finished at last');
+        expect(currentOf(meeting.id).topicSpeakers.at(-1)!.topic).toBe('Finished at last');
+      });
+    });
+  });
+
   describe('queue:support', () => {
     const author = githubUser({ id: 2, login: 'author', name: 'Author', organisation: '' });
 
@@ -2720,16 +3032,14 @@ describe('Socket.IO integration', () => {
       expect((await change).supporters).toEqual(supporters.map(userKey));
     });
 
-    it('brings a pending entry back finished, as its author’s editor has closed', async () => {
+    it('brings an entry its author is still writing back as it was', async () => {
       const meeting = startMeeting();
-      const entry = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'New topic', author, true)!;
+      ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'New topic', author, true);
+      const before = snapshot(meeting.id);
       const client = await joinMeeting(meeting.id);
       await send(client, 'queue:next', meeting.id);
       await send(client, 'queue:undoNext', meeting.id);
-
-      const restored = ctx.meetingManager.get(meeting.id)!.queue.entries[entry.id];
-      expect(restored).toMatchObject({ id: entry.id, topic: 'New topic' });
-      expect(restored).not.toHaveProperty('pending');
+      expectUndone(meeting.id, before);
     });
 
     it('keeps whatever else happened since, and the queue in priority order', async () => {
@@ -5607,6 +5917,10 @@ describe('Socket.IO integration', () => {
         driver.emit('queue:next', { currentSpeakerEntryId }, () => {});
       });
       expect(surrogate.state!.current.speaker?.supporters).toEqual([userKey(owner)]);
+      await runStep('speaker:edited (same text keeps +1s)', driver, surrogate, meeting.id, () => {
+        driver.emit('queue:edit', { id: entry.id, topic: 'Strong support (EOM)' });
+      });
+      expect(surrogate.state!.current.speaker?.supporters).toEqual([userKey(owner)]);
       await runStep('speaker:advanced (undone, returning +1s)', driver, surrogate, meeting.id, () => {
         driver.emit('queue:undoNext', { currentSpeakerEntryId: entry.id }, () => {});
       });
@@ -5802,6 +6116,11 @@ describe('Socket.IO integration', () => {
         driver.emit('queue:next', { currentSpeakerEntryId }, () => {});
       });
 
+      // --- speaker:edited (queue:edit on the entry just called) ---
+      await runStep('speaker:edited', driver, surrogate, meeting.id, () => {
+        driver.emit('queue:edit', { id: queueIds[1], topic: 'Reworded on the floor' });
+      });
+
       // --- poll:started ---
       await runStep('poll:started', driver, surrogate, meeting.id, () => {
         driver.emit('poll:start', {
@@ -5940,12 +6259,12 @@ describe('Socket.IO integration', () => {
       observerSocket.disconnect();
 
       // Final sanity: the version cursor advanced exactly once per
-      // versioned mutation step. 32 were emitted above (23 original + the
-      // retype that moves its entry + 2 prologue + 2 epilogue + 2 title +
-      // the approved poll's start/stop); the 5 poll-request steps are
-      // unversioned, and the bootstrap `state` doesn't bump the counter, so
-      // the surrogate ends at 32.
-      expect(surrogate.lastSeenVersion).toBe(32);
+      // versioned mutation step. 33 were emitted above (23 original + the
+      // retype that moves its entry + the called entry's edit + 2 prologue +
+      // 2 epilogue + 2 title + the approved poll's start/stop); the 5
+      // poll-request steps are unversioned, and the bootstrap `state` doesn't
+      // bump the counter, so the surrogate ends at 33.
+      expect(surrogate.lastSeenVersion).toBe(33);
     });
   });
 

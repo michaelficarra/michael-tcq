@@ -59,6 +59,7 @@ import { InlineMarkdown } from './InlineMarkdown.js';
 import { LocalisedText } from './LocalisedText.js';
 import { NowChip } from './NowChip.js';
 import { PollResultBar } from './PollResultBar.js';
+import { TypingDots } from './TypingDots.js';
 import { UserBadge } from './UserBadge.js';
 
 /**
@@ -179,10 +180,12 @@ interface TurnRowProps {
   introduction: boolean;
   /** Whether the speaker still has the floor. */
   live: boolean;
+  /** Whether they have yet to save what it's about, so that its topic is only a stand-in. */
+  composing: boolean;
 }
 
 /** One turn on the floor: who spoke, in what role, about what, and for how long. */
-function TurnRow({ speaker, users, introduction, live }: TurnRowProps) {
+function TurnRow({ speaker, users, introduction, live, composing }: TurnRowProps) {
   return (
     <div className="flex min-w-0 flex-1 items-start gap-3">
       <div className="min-w-0 flex-1 text-sm text-stone-700 dark:text-stone-200">
@@ -199,7 +202,7 @@ function TurnRow({ speaker, users, introduction, live }: TurnRowProps) {
               {TURN_LABELS[speaker.type]}:
             </span>
             {speaker.eom && <EomPill className="mr-1.5" />}
-            <InlineMarkdown>{speaker.topic}</InlineMarkdown>
+            {composing ? <TypingDots /> : <InlineMarkdown>{speaker.topic}</InlineMarkdown>}
           </>
         )}
         <LoggedSupport speaker={speaker} users={users} />
@@ -231,7 +234,10 @@ function TopicGroup({
   const [first, ...responses] = event.speakers;
   if (!first) return null;
   // Only the current group's last speaker can still have the floor.
-  const isLive = (speaker: TopicSpeaker) => event.ongoing && speaker.duration === undefined;
+  const floorOf = (speaker: TopicSpeaker) => {
+    const live = event.ongoing && speaker.duration === undefined;
+    return { live, composing: live && event.composing };
+  };
 
   return (
     <li>
@@ -239,7 +245,7 @@ function TopicGroup({
         speaker={first}
         users={users}
         introduction={itemName !== undefined && first.topic === introductionTopic(itemName)}
-        live={isLive(first)}
+        {...floorOf(first)}
       />
       {responses.length > 0 && (
         <ol className="mt-1 space-y-1">
@@ -248,7 +254,7 @@ function TopicGroup({
               <span aria-hidden="true" className="text-sm text-stone-400 dark:text-stone-500">
                 ↳
               </span>
-              <TurnRow speaker={speaker} users={users} introduction={false} live={isLive(speaker)} />
+              <TurnRow speaker={speaker} users={users} introduction={false} {...floorOf(speaker)} />
             </li>
           ))}
         </ol>
@@ -552,11 +558,11 @@ function Minutes({
   presenting: boolean;
 }) {
   const { agenda, current, users } = meeting;
-  const { agendaItemId, topicSpeakers } = current;
+  const { agendaItemId, topicSpeakers, speaker } = current;
   const { sections: loggedSections, meetingStarted } = useMemo(() => buildLogSections(log), [log]);
   const sections = useMemo(
-    () => withCurrentItem(loggedSections, { agendaItemId, topicSpeakers }),
-    [loggedSections, agendaItemId, topicSpeakers],
+    () => withCurrentItem(loggedSections, { agendaItemId, topicSpeakers, speaker }),
+    [loggedSections, agendaItemId, topicSpeakers, speaker],
   );
   const groups = useMemo(() => groupSectionsBySession(sections, agenda), [sections, agenda]);
   const sectionIds = useMemo(() => logSectionIds(sections), [sections]);

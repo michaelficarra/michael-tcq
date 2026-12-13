@@ -177,24 +177,72 @@ test.describe('Entering the Queue', () => {
     }
   });
 
-  test("advancing past a pending entry closes the author's stale editor", async ({ page }) => {
-    // The chair pops the head entry while the author is still composing.
-    // The entry vanishes from the queue (it becomes the current speaker),
-    // and the inline editor — which was tied to that row — must go with
-    // it. Without this, Save/Cancel from the stale editor would fire
-    // against a deleted entry id and surface a "Queue entry not found"
-    // error to the author.
-    await page.getByRole('button', { name: 'New Topic' }).click();
-    const input = page.getByLabel('Topic description');
-    await expect(input).toBeVisible();
+  // The chair's click and the author's typing overlap, so some keys are pressed
+  // while the editor is on its way from the queue to the now card. Any that
+  // reached the page instead would run as shortcuts: R adds a Reply, and F
+  // starts presentation mode.
+  test('an author called while typing finishes the sentence in the now card', async ({ page, browser }) => {
+    const { context, page: author } = await openSecondContext(browser, meetingIdOf(page), { asUser: 'alice' });
+    try {
+      await goToQueueTab(author);
+      await author.getByRole('button', { name: 'Clarifying Question' }).click();
+      const field = author.getByLabel('Topic description');
+      await expect(field).toBeFocused();
+      await author.keyboard.type('Could we set');
+      await Promise.all([
+        author.keyboard.type('tle that first, before a reply', { delay: 50 }),
+        page.getByRole('button', { name: 'Next Speaker' }).click(),
+      ]);
 
-    // The author (also the chair in this single-user test) clicks Next
-    // Speaker, which pops their own pending entry off the queue.
-    await page.getByRole('button', { name: 'Next Speaker' }).click();
+      const moved = queueSection(author, 'Speaking').getByLabel('Topic description');
+      await expect(moved).toBeFocused();
+      await expect(moved).toHaveValue('Could we settle that first, before a reply');
+      await expect(moved).toHaveAccessibleDescription(/^You’ve been called\. Finish your question here/);
+      await expect(author.getByText('The queue is empty.')).toBeVisible();
+      await expect(author.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
 
-    // Editor is gone; the popped author is now the current speaker.
-    await expect(input).not.toBeVisible();
-    await expect(page.getByText('The queue is empty.')).toBeVisible();
+      // Everyone else sees only that a topic is on its way, until it is saved.
+      const speaking = queueSection(page, 'Speaking');
+      await expect(speaking.getByRole('status', { name: 'Composing topic' })).toBeVisible();
+      await expect(speaking).not.toContainText(/Could we|Clarifying question/);
+      await author.keyboard.press('Enter');
+      for (const viewer of [speaking, queueSection(author, 'Speaking')]) {
+        await expect(viewer).toContainText('Could we settle that first, before a reply');
+        await expect(viewer.getByRole('status', { name: 'Composing topic' })).toHaveCount(0);
+      }
+      await expect(field).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('an author called while editing a saved entry finishes in the now card, and others see it as it was saved', async ({
+    page,
+    browser,
+  }) => {
+    const { context, page: author } = await openSecondContext(browser, meetingIdOf(page), { asUser: 'alice' });
+    try {
+      await goToQueueTab(author);
+      await addQueueEntry(author, 'New Topic', 'As first saved');
+      const row = author.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+      await entryAction(row.filter({ hasText: 'As first saved' }), 'Edit');
+      await author.keyboard.type('Reworded');
+      await page.getByRole('button', { name: 'Next Speaker' }).click();
+
+      const moved = queueSection(author, 'Speaking').getByLabel('Topic description');
+      await expect(moved).toBeFocused();
+      await author.keyboard.type(' for clarity');
+      await expect(moved).toHaveValue('Reworded for clarity');
+
+      const speaking = queueSection(page, 'Speaking');
+      await expect(speaking).toContainText('As first saved');
+      await expect(speaking.getByRole('status', { name: 'Composing topic' })).toHaveCount(0);
+      await author.keyboard.press('Enter');
+      await expect(speaking).toContainText('Reworded for clarity');
+      await expect(moved).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
   });
 });
 

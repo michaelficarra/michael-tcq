@@ -196,6 +196,14 @@ export type SpeakerAdvancedDelta = DeltaEnvelope & {
 };
 
 /**
+ * Payload for `speaker:edited`, sent when a queue entry that has since been
+ * called is edited, or its author leaves before writing its topic. The topic
+ * is held in up to 3 places in `current` (the speaker, the topic under
+ * discussion, and the turn in the topic group), so they travel together.
+ */
+export type SpeakerEditedDelta = DeltaEnvelope & { current: CurrentContext };
+
+/**
  * Payload for `agenda:advanced`. Bundles every field the agenda-advance
  * handler mutates: a fresh `current`, a reset `queue`, and, as `finished`,
  * the item it ended, if any, which now has its exact realised `durationMs`
@@ -926,6 +934,7 @@ export interface MeetingDeltas {
   'queue:reordered': QueueReorderedDelta;
   'queue:closedChanged': QueueClosedChangedDelta;
   'speaker:advanced': SpeakerAdvancedDelta;
+  'speaker:edited': SpeakerEditedDelta;
   'agenda:advanced': AgendaAdvancedDelta;
   'poll:started': PollStartedDelta;
   'poll:stopped': PollStoppedDelta;
@@ -1024,6 +1033,12 @@ export interface ClientToServerEvents {
    * Edit an existing queue entry (owner or chair). When the targeted
    * entry is in the "pending initial-edit" state, the server additionally
    * clears the `pending` flag — editing the topic constitutes finalising.
+   *
+   * An entry can be edited until its turn on the floor ends, so that whoever
+   * is called while writing can finish. Once it has been called, only its
+   * topic can change. With neither a topic nor a type, the edit finalises a
+   * pending entry with the default topic for its type, which is how someone
+   * who has been called gives up on writing one.
    */
   'queue:edit': (payload: QueueEditPayload, ack?: Ack) => void;
 

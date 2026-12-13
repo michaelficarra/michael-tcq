@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { MeetingState, PollRequest, User } from '@tcq/shared';
-import { asUserKey } from '@tcq/shared';
+import { asUserKey, userKey } from '@tcq/shared';
 import { MeetingBody } from './MeetingBody.js';
 import { MeetingTitle } from './MeetingTitle.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
@@ -161,6 +161,30 @@ const forms: Form[] = [
     meeting: {
       ...meeting,
       queue: { ...meeting.queue, entries: { q1: { ...meeting.queue.entries.q1, pending: true } } },
+    },
+    open: () => {},
+    field: 'Topic description',
+    submit: 'Save',
+    sends: ['queue:edit', { id: 'q1', topic: TYPED }],
+  },
+  {
+    name: 'a queue entry that has been called',
+    tab: 'queue',
+    meeting: {
+      ...meeting,
+      queue: { ...meeting.queue, entries: {}, orderedIds: [] },
+      current: {
+        ...meeting.current,
+        speaker: {
+          id: 'q1',
+          userId: userKey(chair),
+          type: 'topic',
+          topic: 'New topic',
+          pending: true,
+          source: 'queue',
+          startTime: '2026-01-01T00:00:00.000Z',
+        },
+      },
     },
     open: () => {},
     field: 'Topic description',

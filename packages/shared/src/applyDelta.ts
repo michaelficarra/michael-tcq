@@ -239,6 +239,10 @@ const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingD
     };
   },
 
+  'speaker:edited'(meeting, delta) {
+    return { ...meeting, current: delta.current };
+  },
+
   'agenda:advanced'(meeting, delta) {
     const { finished } = delta;
     const agenda = finished ? meeting.agenda.map((e) => (e.id === finished.id ? finished : e)) : meeting.agenda;
