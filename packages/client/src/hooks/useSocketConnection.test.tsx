@@ -26,7 +26,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import type { ReactNode } from 'react';
 import { act, renderHook, screen } from '@testing-library/react';
 import { io } from 'socket.io-client';
-import type { ServerToClientEvents } from '@tcq/shared';
+import { MEETING_NOT_FOUND_ERROR, type ServerToClientEvents } from '@tcq/shared';
 import { createMockSocket, type MockSocketHarness } from '../test/mockSocket.js';
 import { MeetingProvider, useMeetingState } from '../contexts/MeetingContext.js';
 import { ToastProvider } from '../contexts/ToastContext.js';
@@ -391,6 +391,19 @@ describe('useSocketConnection — connection lifecycle', () => {
     expect(result.current.state).toMatchObject({ error: null, meeting: expect.anything() });
   });
 
+  it('shows on the whole page that the meeting was deleted while the connection was lost', () => {
+    const { result } = renderHookInProvider();
+    const h = harnesses[0];
+    act(() => {
+      h.simulateConnect();
+      h.deliver('state', makeMeeting());
+      h.simulateDisconnect();
+      h.simulateConnect();
+      h.deliver('error', MEETING_NOT_FOUND_ERROR);
+    });
+    expect(result.current.state.error).toBe(MEETING_NOT_FOUND_ERROR);
+  });
+
   it('H.9: changing userKey tears down the existing socket and creates a new one', () => {
     const { rerender } = renderHookInProvider({ meetingId: 'meeting', userKey: 'github:1' });
     expect(harnesses).toHaveLength(1);
@@ -478,9 +491,9 @@ describe('useSocketConnection — connection lifecycle', () => {
       const { result, h } = closedByServer();
       act(() => {
         h.simulateConnect();
-        h.deliver('error', 'Meeting not found');
+        h.deliver('error', MEETING_NOT_FOUND_ERROR);
       });
-      expect(result.current.state.error).toBe('Meeting not found');
+      expect(result.current.state.error).toBe(MEETING_NOT_FOUND_ERROR);
 
       act(() => h.deliver('state', makeMeeting()));
       expect(result.current.state.error).toBeNull();

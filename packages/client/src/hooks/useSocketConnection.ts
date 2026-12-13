@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
 import msgpackParser from 'socket.io-msgpack-parser';
-import { followMeeting } from '@tcq/shared';
+import { followMeeting, MEETING_NOT_FOUND_ERROR } from '@tcq/shared';
 import type { TypedSocket } from '../contexts/SocketContext.js';
 import { useAuth } from '../contexts/AuthContext.js';
 import { useMeetingDispatch } from '../contexts/MeetingContext.js';
@@ -151,11 +151,12 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
     //  - Before any `state`, or since the server closed the connection: a
     //    join failure like "Meeting not found". Dispatch to context so the
     //    page shows its full-page error fallback rather than a toast that
-    //    vanishes.
+    //    vanishes. That one always goes there, as the meeting can also have
+    //    been deleted while a connection was lost.
     //  - After the meeting is loaded: a non-fatal validation error (e.g. "The
     //    queue is closed", "Only chairs can…"). Surface it as a transient toast.
     socket.on('error', (message) => {
-      if (follower.version === null) {
+      if (follower.version === null || message === MEETING_NOT_FOUND_ERROR) {
         dispatch({ type: 'setError', error: message });
       } else {
         showToast({ message, variant: 'error' });
