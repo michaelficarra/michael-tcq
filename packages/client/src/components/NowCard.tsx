@@ -59,7 +59,7 @@
 import { useId, useRef } from 'react';
 import type { CurrentSpeaker, LogEntry } from '@tcq/shared';
 import { currentAgendaItem, userKey, userLabel } from '@tcq/shared';
-import { useMeetingState } from '../contexts/MeetingContext.js';
+import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { useTopicEditing } from '../contexts/TopicDraftsContext.js';
 import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
@@ -361,8 +361,9 @@ interface SpeakerTopicProps {
 function SpeakerTopic({ speaker, isOwnTurn }: SpeakerTopicProps) {
   const abandonEntry = useAbandonEntry();
   const { addedHere } = useMeetingState();
+  const isChair = useIsChair();
   const composing = speaker.pending === true && isOwnTurn && addedHere.has(speaker.id);
-  const [editing, setEditing] = useTopicEditing(speaker.id, composing);
+  const [editing, setEditing] = useTopicEditing(speaker.id, composing, isOwnTurn || isChair);
   const editsInSheet = useFormsInSheet();
   const placeRef = useRef<HTMLDivElement>(null);
   const hintId = useId();

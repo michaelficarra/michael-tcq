@@ -2781,6 +2781,29 @@ describe('AgendaPanel', () => {
       expect(screen.getByText(/another chair has updated/i)).toBeInTheDocument();
     });
 
+    it.each([
+      ['an item', 'Actions for Opening', 'Agenda item name'],
+      ['a session', 'Actions for session Morning', 'Session name'],
+    ])('closes the editor of %s for good once its chair stops being one', (_what, menu, field) => {
+      const agenda: MeetingState['agenda'] = [
+        { kind: 'session', id: 's', name: 'Morning', capacity: 60 },
+        { kind: 'item', id: 'i', name: 'Opening', presenterIds: [] },
+      ];
+      const panel = (chairIds: MeetingState['chairIds']) => (
+        <TestMeetingProvider meeting={makeChairMeeting({ agenda, chairIds })} user={chairUser}>
+          <AgendaPanel />
+        </TestMeetingProvider>
+      );
+      const { rerender } = render(panel(['github:alice']));
+      chooseMenuAction(menu, 'Edit');
+      expect(screen.getByLabelText(field)).toBeInTheDocument();
+
+      rerender(panel([]));
+      expect(screen.queryByLabelText(field)).not.toBeInTheDocument();
+      rerender(panel(['github:alice']));
+      expect(screen.queryByLabelText(field)).not.toBeInTheDocument();
+    });
+
     it('closes the editor for good once its chair stops being one', () => {
       const panel = (meeting: MeetingState) => (
         <TestMeetingProvider meeting={meeting} user={chairUser}>

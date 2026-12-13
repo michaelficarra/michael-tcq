@@ -99,7 +99,9 @@ export function PointsOfOrderProvider({ presenting, children }: PointsOfOrderPro
 
   const points = meeting?.pointsOfOrder ?? NONE;
   const own = user ? points.find(({ userId }) => userId === userKey(user)) : undefined;
-  const [writing, setWriting] = useTopicEditing(own?.id ?? null, own?.pending === true && addedHere.has(own.id));
+  const composing = own?.pending === true && addedHere.has(own.id);
+  // Its raiser may always edit it, chair or not.
+  const [writing, setWriting] = useTopicEditing(own?.id ?? null, composing, true);
 
   const finishWriting = () => setWriting(false);
   const cancelWriting = () => {

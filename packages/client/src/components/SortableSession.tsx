@@ -74,6 +74,8 @@ export const SortableSession = memo(function SortableSession({
   confirmsDelete,
 }: SortableSessionProps) {
   const [editing, setEditing] = useState(false);
+  // Someone who stops being a chair loses the editor, for good.
+  if (editing && !isChair) setEditing(false);
   const inSheet = useFormsInSheet();
 
   // For the tooltip and labels that repeat the name. Memoised because it

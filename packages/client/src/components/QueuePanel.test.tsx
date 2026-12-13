@@ -1501,6 +1501,29 @@ describe('QueuePanel', () => {
       expect(button('New Topic')).toHaveFocus();
     });
 
+    it.each([
+      ['in the queue', false],
+      ['in the now card', true],
+    ])('closes for good, %s, once someone who was editing another’s entry stops being a chair', (_where, called) => {
+      const show = open(meetingWith(SAVED_ENTRY), { user: otherUser });
+      typeInto(SAVED_ENTRY, 'Reworded');
+      const now = meetingWith(SAVED_ENTRY, { called });
+      show(now);
+      expect(field()).toHaveValue('Reworded');
+      show({ ...now, chairIds: [] });
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      show(now);
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    });
+
+    it('stays open when its own author stops being a chair', () => {
+      const meeting = { ...meetingWith(SAVED_ENTRY), chairIds: ['github:alice' as const] };
+      const show = open(meeting);
+      typeInto(SAVED_ENTRY, 'Reworded');
+      show({ ...meeting, chairIds: [] });
+      expect(field()).toHaveValue('Reworded');
+    });
+
     it('comes back without taking the focus from another entry that the viewer has begun since', () => {
       const other: QueueEntry = { ...NEW_ENTRY, id: 'other', topic: 'New topic', type: 'topic' };
       const withOther = (called: boolean) => {

@@ -68,8 +68,15 @@ export function useTopicDrafts(): TopicDrafts {
  *
  * If they finish it there, the editor here closes, unless it has been typed
  * in, as they may have more to say than they saved.
+ *
+ * It also closes, whatever is in it, once the viewer may no longer edit the
+ * entry (`allowed`), as when a chair who was editing someone else's is removed.
  */
-export function useTopicEditing(entryId: string | null, composing: boolean): [boolean, (editing: boolean) => void] {
+export function useTopicEditing(
+  entryId: string | null,
+  composing: boolean,
+  allowed: boolean,
+): [boolean, (editing: boolean) => void] {
   const drafts = useTopicDrafts();
   /** Whether there is a draft to carry on from that has more in it than a new entry's placeholder. */
   const hasDraft = () => entryId !== null && drafts.get(entryId)?.placeholder === false;
@@ -82,6 +89,7 @@ export function useTopicEditing(entryId: string | null, composing: boolean): [bo
     else if (composing) setEditing(true);
     else if (!hasDraft()) setEditing(false);
   }
+  if (editing && !allowed) setEditing(false);
 
   // Drop the draft of an editor that closed by itself, just above.
   useEffect(() => {

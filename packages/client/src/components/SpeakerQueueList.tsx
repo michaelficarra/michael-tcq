@@ -570,7 +570,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
 
   // Once closed (Save/Cancel), the editor doesn't open by itself again, as
   // the pending flag also clears via the server delta.
-  const [editing, setEditing] = useTopicEditing(entry.id, isPending && isOwnEntry && addedHere);
+  const [editing, setEditing] = useTopicEditing(entry.id, isPending && isOwnEntry && addedHere, isOwnEntry || isChair);
   const editsInSheet = useFormsInSheet();
 
   // `canMoveUp`, `canMoveDown`, and `canMove` are computed once for the list

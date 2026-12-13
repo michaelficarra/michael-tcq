@@ -129,6 +129,8 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
   confirmsDelete,
 }: SortableAgendaItemProps) {
   const [editing, setEditing] = useState(false);
+  // Someone who stops being a chair loses the editor, for good.
+  if (editing && !isChair) setEditing(false);
   const inSheet = useFormsInSheet();
   const disconnected = useDisconnectedReason();
 
