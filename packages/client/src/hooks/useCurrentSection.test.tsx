@@ -72,11 +72,11 @@ describe('useCurrentSection', () => {
     expect(current()).toBe('one');
   });
 
-  it('finds it again as the layout changes, without scrolling', () => {
+  it('finds it again as the document grows, or the window is resized, without scrolling', () => {
     render(<Document rows={SECTIONS} />);
-    reading.resizeTo([[row('two'), 0, 500]]);
+    reading.resize(row('one').parentElement!, [[row('two'), 0, 500]]);
     expect(current()).toBe('two');
-    reading.resizeTo([[row('three'), 0, 500]]);
+    reading.resize(screen.getByRole('main'), [[row('three'), 0, 500]]);
     expect(current()).toBe('three');
   });
 

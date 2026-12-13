@@ -24,8 +24,8 @@ export function TabScroller({ children }: { children: ReactNode }) {
 type Placed = [element: Element, top: number, bottom: number];
 
 export function fakeReading() {
-  /** The callbacks of the observers still watching. */
-  const resizeCallbacks = new Set<() => void>();
+  /** What each observer still watching is watching, by its callback. */
+  const watched = new Map<() => void, Set<Element>>();
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -33,11 +33,11 @@ export function fakeReading() {
       constructor(callback: () => void) {
         this.callback = callback;
       }
-      observe() {
-        resizeCallbacks.add(this.callback);
+      observe(element: Element) {
+        watched.set(this.callback, (watched.get(this.callback) ?? new Set()).add(element));
       }
       disconnect() {
-        resizeCallbacks.delete(this.callback);
+        watched.delete(this.callback);
       }
     },
   );
@@ -75,12 +75,12 @@ export function fakeReading() {
       place(placed, atEnd);
       fireEvent.scroll(scroller());
     },
-    /** Change the layout, without scrolling, so that these elements are on the screen. */
-    resizeTo: (placed: Placed[]) => {
+    /** Change the size of `element`, without scrolling, so that these elements are on the screen. */
+    resize: (element: Element, placed: Placed[]) => {
       place(placed, false);
-      act(() => resizeCallbacks.forEach((callback) => callback()));
+      act(() => watched.forEach((elements, callback) => elements.has(element) && callback()));
     },
     /** How many observers are watching for changes of size. */
-    watching: () => resizeCallbacks.size,
+    watching: () => watched.size,
   };
 }
