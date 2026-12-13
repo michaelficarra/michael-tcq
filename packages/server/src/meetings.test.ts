@@ -1621,6 +1621,31 @@ describe('MeetingManager', () => {
     });
   });
 
+  describe('abandonEntry', () => {
+    it('removes an entry that has yet to be written, but leaves one with a saved topic', () => {
+      const meeting = manager.create([testUser]);
+      const unwritten = manager.addQueueEntry(meeting.id, 'topic', 'New topic', testUser, true)!;
+      const saved = manager.addQueueEntry(meeting.id, 'topic', 'New topic', testUser, true)!;
+      manager.editQueueEntry(meeting.id, saved.id, { topic: 'Saved' });
+      expect(manager.abandonEntry(meeting.id, unwritten.id)).toBe('removed');
+      expect(manager.abandonEntry(meeting.id, saved.id)).toBeNull();
+      expect(meeting.queue.orderedIds).toEqual([saved.id]);
+    });
+
+    it('lets a called entry go on with the default topic, but leaves one with a saved topic as it is', () => {
+      const meeting = manager.create([testUser]);
+      const unwritten = manager.addQueueEntry(meeting.id, 'topic', 'New topic', testUser, true)!;
+      const saved = manager.addQueueEntry(meeting.id, 'topic', 'Saved', testUser)!;
+      manager.nextSpeaker(meeting.id, userKey(testUser));
+      expect(meeting.current.speaker).toMatchObject({ id: unwritten.id, pending: true });
+      expect(manager.abandonEntry(meeting.id, unwritten.id)).toBe('called');
+      expect(meeting.current.speaker).not.toHaveProperty('pending');
+      manager.nextSpeaker(meeting.id, userKey(testUser));
+      expect(manager.abandonEntry(meeting.id, saved.id)).toBeNull();
+      expect(meeting.current.speaker).toMatchObject({ id: saved.id, topic: 'Saved' });
+    });
+  });
+
   describe('getQueueEntry', () => {
     it('finds an entry by ID', () => {
       const meeting = manager.create([testUser]);
