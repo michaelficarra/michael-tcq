@@ -576,6 +576,18 @@ describe('MeetingBody running poll', () => {
     expect(announcement()).toHaveTextContent(/^Poll started$/);
   });
 
+  it('isn’t announced again as it is brought back', () => {
+    render(scene(makeMeeting({ poll }), { tab: 'log', user: otherUser }));
+    // A live region announces whatever changes in it.
+    const changes = new MutationObserver(() => {});
+    changes.observe(screen.getByText('Poll started'), { childList: true, characterData: true, subtree: true });
+    fireEvent.click(within(card()!).getByRole('button', { name: 'Hide' }));
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Vote' }));
+    expect(card()).toBeInTheDocument();
+    expect(changes.takeRecords()).toEqual([]);
+    changes.disconnect();
+  });
+
   it('gives way to its bar once hidden, and Vote brings it back in the bar’s place', () => {
     render(scene(makeMeeting({ poll }), { tab: 'log', user: otherUser }));
     expect(bar()).not.toBeInTheDocument();

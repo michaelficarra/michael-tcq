@@ -309,6 +309,13 @@ describe('sanitiseInlineMarkdown — keeps the author’s text as typed', () => 
     expect(sanitiseInlineMarkdown(input)).toBe(stored);
     expect(validateInlineMarkdown(stored)).toEqual({ ok: true });
   });
+
+  it('marks out a link that would otherwise take in the tag escaped straight after it', () => {
+    // As typed, the link ends where the tag starts. Once the tag is escaped, only the brackets end it there.
+    const stored = '<http://example.com>\\<script>';
+    expect(sanitiseInlineMarkdown('http://example.com<script>')).toBe(stored);
+    expect(validateInlineMarkdown(stored)).toEqual({ ok: true });
+  });
 });
 
 // These do both steps while parsing less, so must come to the same result.
