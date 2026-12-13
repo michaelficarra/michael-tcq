@@ -181,6 +181,47 @@ test.describe('Agenda tab', () => {
       await expect(agendaPanel.getByText('Delete me')).not.toBeVisible();
     });
 
+    test('once the meeting has started, Delete… asks first, for items and sessions alike', async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addAgendaItem(page, 'Under way');
+      await addSession(page, 'Afternoon', 60);
+      await addAgendaItem(page, 'Kept');
+      await addAgendaItem(page, 'Withdrawn');
+      await startMeeting(page);
+      await goToAgendaTab(page);
+
+      const rows = agendaRows(page);
+      const actions = page.getByRole('button', { name: 'Actions for Withdrawn' });
+      const itemDialog = page.getByRole('dialog', { name: 'Delete Agenda Item' });
+
+      await chooseMenuAction(page, 'Actions for Withdrawn', 'Delete…');
+      await expect(itemDialog).toContainText('Delete “Withdrawn”?');
+      await expect(itemDialog.getByRole('heading', { name: 'Delete Agenda Item' })).toBeFocused();
+      // Focus starts on the title, so this deletes nothing.
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Escape');
+      await expect(itemDialog).toBeHidden();
+      // The menu item that opened the dialog closed with the menu.
+      await expect(actions).toBeFocused();
+
+      // As the server has it, which a delete sent by mistake would have changed.
+      await page.reload();
+      await expect(rows).toContainText(['Under way', 'Afternoon', 'Kept', 'Withdrawn']);
+
+      await chooseMenuAction(page, 'Actions for Withdrawn', 'Delete…');
+      await itemDialog.getByRole('button', { name: 'Delete' }).click();
+      await expect(itemDialog).toBeHidden();
+      await expect(rows).toHaveCount(3);
+      await expect(rows).toContainText(['Under way', 'Afternoon', 'Kept']);
+
+      // A session goes without its items.
+      await chooseMenuAction(page, 'Actions for session Afternoon', 'Delete…');
+      await page.getByRole('dialog', { name: 'Delete Session' }).getByRole('button', { name: 'Delete' }).click();
+      await expect(rows).toHaveCount(2);
+      await expect(rows).toContainText(['Under way', 'Kept']);
+    });
+
     test('an empty agenda offers both imports directly, and the menu offers them once it has an item', async ({
       page,
     }) => {

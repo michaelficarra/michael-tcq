@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished, type Mock } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
-import type { MeetingState, User } from '@tcq/shared';
+import type { AgendaItem, MeetingState, Session, User } from '@tcq/shared';
 import {
   MS_PER_MINUTE,
   MAX_AGENDA_ENTRIES,
@@ -20,7 +20,7 @@ import { formatLocalDateTime } from '../lib/timeFormat.js';
 import { TabScroller, fakeReading } from '../test/fakeReading.js';
 import { answeringSocket } from '../test/mockSocket.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
-import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
+import { RUNNING_CURRENT, makeMeeting as buildMeeting } from '../test/makeMeeting.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 import { matchMediaQuery } from '../test/matchMediaQuery.js';
 import { matchPhone } from '../test/matchPhone.js';
@@ -252,7 +252,7 @@ describe('AgendaPanel', () => {
         { kind: 'item', id: 'item-current', name: 'Currently discussing', presenterIds: ['github:alice'] },
         { kind: 'item', id: 'item-next', name: 'Next up', presenterIds: ['github:alice'] },
       ],
-      current: { topicSpeakers: [], agendaItemId: 'item-current' },
+      current: { ...RUNNING_CURRENT, agendaItemId: 'item-current' },
     });
     renderAgenda(meeting, chairUser);
 
@@ -266,10 +266,10 @@ describe('AgendaPanel', () => {
       'To the bottom of the agenda',
     ]);
     // Other items (not current) still offer Delete.
-    expect(menuActions('Actions for Next up')).toContain('Delete');
+    expect(menuActions('Actions for Next up')).toContain('Delete…');
   });
 
-  it('emits agenda:delete when Delete is chosen', () => {
+  it('deletes an item at once when Delete is chosen before the meeting starts', () => {
     const emit = vi.fn();
     const mockSocket = answeringSocket(emit);
 
@@ -281,7 +281,134 @@ describe('AgendaPanel', () => {
     renderAgenda(meeting, chairUser, mockSocket);
 
     chooseRowAction('To delete', 'Delete');
-    expect(emit).toHaveBeenCalledWith('agenda:delete', { id: 'item-1' });
+    expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:delete', { id: 'item-1' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  describe('deleting an entry once the meeting has started', () => {
+    const CURRENT: AgendaItem = { kind: 'item', id: 'item-1', name: 'Under way', presenterIds: [] };
+    const SESSION: Session = { kind: 'session', id: 's1', name: 'Morning', capacity: 60 };
+    const ITEM: AgendaItem = { kind: 'item', id: 'item-2', name: 'Up later', presenterIds: [] };
+
+    /** A meeting under way, chaired by Alice, on the first of its 2 items. */
+    const startedMeeting = (overrides: Partial<MeetingState> = {}) =>
+      makeMeeting({
+        users: { 'github:alice': chairUser },
+        chairIds: ['github:alice'],
+        agenda: [CURRENT, SESSION, ITEM],
+        current: RUNNING_CURRENT,
+        ...overrides,
+      });
+
+    /** Render `meeting` for Alice, returning what is sent, and a way to change the meeting as other chairs would. */
+    function renderStarted(meeting: MeetingState) {
+      const emit = vi.fn();
+      const socket = answeringSocket(emit);
+      const { rerender } = renderAgenda(meeting, chairUser, socket);
+      const update = (next: MeetingState) =>
+        rerender(
+          <TestMeetingProvider meeting={next} user={chairUser}>
+            <SocketContext value={socket}>
+              <AgendaPanel />
+            </SocketContext>
+          </TestMeetingProvider>,
+        );
+      return { emit, update };
+    }
+
+    /** Choose Delete… from the menu labelled `menuLabel`, returning the dialog it opens. */
+    function openDelete(menuLabel: string): HTMLElement {
+      chooseMenuAction(menuLabel, 'Delete…');
+      return screen.getByRole('dialog');
+    }
+
+    const press = (dialog: HTMLElement, name: string) => fireEvent.click(within(dialog).getByRole('button', { name }));
+
+    const ITEM_MENU = 'Actions for Up later';
+    const SESSION_MENU = 'Actions for session Morning';
+
+    it.each([
+      ['an item', ITEM_MENU, 'Delete Agenda Item', 'agenda:delete', 'item-2'],
+      ['a session', SESSION_MENU, 'Delete Session', 'session:delete', 's1'],
+    ])('asks first, and deletes %s only once that is confirmed', (_what, menuLabel, title, event, id) => {
+      const { emit } = renderStarted(startedMeeting());
+      const dialog = openDelete(menuLabel);
+      expect(dialog).toHaveAccessibleName(title);
+      // Where a stray Enter or Space does nothing.
+      expect(within(dialog).getByRole('heading', { name: title })).toHaveFocus();
+      expect(emit).not.toHaveBeenCalled();
+
+      press(dialog, 'Delete');
+      expect(emit).toHaveBeenCalledExactlyOnceWith(event, { id });
+      expect(dialog).not.toHaveAttribute('open');
+    });
+
+    it.each([
+      ['an item', ITEM_MENU],
+      ['a session', SESSION_MENU],
+    ])('keeps %s on Cancel', (_what, menuLabel) => {
+      const { emit } = renderStarted(startedMeeting());
+      const dialog = openDelete(menuLabel);
+      press(dialog, 'Cancel');
+      expect(dialog).not.toHaveAttribute('open');
+      expect(emit).not.toHaveBeenCalled();
+    });
+
+    it('asks after the meeting has concluded too', () => {
+      const { emit } = renderStarted(startedMeeting({ current: { ...RUNNING_CURRENT, agendaItemId: undefined } }));
+      expect(openDelete('Actions for Under way')).toHaveTextContent('Delete “Under way”?');
+      expect(emit).not.toHaveBeenCalled();
+    });
+
+    it('names the item, without its markdown', () => {
+      renderStarted(startedMeeting({ agenda: [CURRENT, { ...ITEM, name: 'See [`flat`](https://example.com)' }] }));
+      const dialog = openDelete('Actions for See flat');
+      expect(dialog).toHaveTextContent(
+        'Delete “See flat”? This removes it from the agenda for everyone, and can’t be undone.',
+      );
+      // A link would be where the first Tab goes, in place of Cancel.
+      expect(within(dialog).queryByRole('link')).not.toBeInTheDocument();
+    });
+
+    it('names the session, and says that its items stay', () => {
+      renderStarted(startedMeeting());
+      expect(openDelete(SESSION_MENU)).toHaveTextContent(
+        'Delete the session “Morning”? This removes it from the agenda for everyone, and can’t be undone. ' +
+          'Any items in it stay on the agenda.',
+      );
+    });
+
+    it('follows the entry as it changes, so that it always names what it would delete', () => {
+      const { update } = renderStarted(startedMeeting());
+      const dialog = openDelete(ITEM_MENU);
+      update(startedMeeting({ agenda: [CURRENT, SESSION, { ...ITEM, name: 'Renamed' }] }));
+      expect(dialog).toHaveTextContent('Delete “Renamed”?');
+    });
+
+    it.each([
+      ['another chair deletes its entry', { agenda: [CURRENT, SESSION] }],
+      // The server refuses to delete the current item.
+      ['another chair advances to its item', { current: { ...RUNNING_CURRENT, agendaItemId: ITEM.id } }],
+    ])('closes when %s, still naming it as it fades, and stays closed', (_when, change) => {
+      const { emit, update } = renderStarted(startedMeeting());
+      const dialog = openDelete(ITEM_MENU);
+      update(startedMeeting(change));
+      expect(dialog).not.toHaveAttribute('open');
+      expect(dialog).toHaveTextContent('Delete “Up later”?');
+
+      update(startedMeeting());
+      expect(dialog).not.toHaveAttribute('open');
+      expect(emit).not.toHaveBeenCalled();
+    });
+
+    it('closes for good once its chair stops being one', () => {
+      const { update } = renderStarted(startedMeeting());
+      openDelete(ITEM_MENU);
+      update(startedMeeting({ chairIds: [] }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      update(startedMeeting());
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
   });
 
   it(`stops offering to add entries at ${MAX_AGENDA_ENTRIES}`, () => {
@@ -1874,7 +2001,7 @@ describe('AgendaPanel', () => {
       expect(screen.queryByText('3')).not.toBeInTheDocument();
     });
 
-    it('emits session:delete when the chair chooses Delete from the session menu', () => {
+    it('deletes a session at once when Delete is chosen before the meeting starts', () => {
       const emit = vi.fn();
       const mockSocket = answeringSocket(emit);
       const meeting = makeMeeting({
@@ -1885,7 +2012,8 @@ describe('AgendaPanel', () => {
       renderAgenda(meeting, chairUser, mockSocket);
 
       chooseMenuAction('Actions for session Block', 'Delete');
-      expect(emit).toHaveBeenCalledWith('session:delete', { id: 's1' });
+      expect(emit).toHaveBeenCalledExactlyOnceWith('session:delete', { id: 's1' });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
   });
 

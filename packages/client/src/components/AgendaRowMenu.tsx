@@ -33,10 +33,22 @@ interface RowMenuProps {
   toEnd?: { ends: GroupEnds; onMove: (end: GroupEnd) => void };
   /** Omitted where the entry can't be deleted. */
   onDelete?: () => void;
+  /** Whether `onDelete` asks for confirmation first, which the action's label says with an ellipsis. */
+  confirmsDelete: boolean;
 }
 
 /** The ⋯ menu of an agenda row: the actions chairs can take on it. */
-export function RowMenu({ label, entryId, agendaFull, onEdit, onInsert, onMove, toEnd, onDelete }: RowMenuProps) {
+export function RowMenu({
+  label,
+  entryId,
+  agendaFull,
+  onEdit,
+  onInsert,
+  onMove,
+  toEnd,
+  onDelete,
+  confirmsDelete,
+}: RowMenuProps) {
   const addTitle = agendaFull ? AGENDA_FULL_MESSAGE : undefined;
   const items: DropdownMenuEntry[] = [
     { label: 'Edit', onSelect: onEdit },
@@ -44,7 +56,9 @@ export function RowMenu({ label, entryId, agendaFull, onEdit, onInsert, onMove, 
     { label: 'Add session below', onSelect: () => onInsert('session', entryId), disabled: agendaFull, title: addTitle },
     ...moveMenuEntries({ onMoveTo: () => onMove(entryId), toEnd }),
   ];
-  if (onDelete) items.push('separator', { label: 'Delete', variant: 'danger', onSelect: onDelete });
+  if (onDelete) {
+    items.push('separator', { label: confirmsDelete ? 'Delete…' : 'Delete', variant: 'danger', onSelect: onDelete });
+  }
   return (
     <DropdownMenu label={label} items={items} triggerClassName={ROW_ACTIONS_TRIGGER_CLASSES}>
       <EllipsisHorizontalIcon />

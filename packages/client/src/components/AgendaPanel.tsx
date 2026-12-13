@@ -15,7 +15,8 @@
  *   place of an unset prologue or epilogue, a box that opens its editor
  *   (`EditableMarkdownSection`). An empty agenda offers them its ways to
  *   begin instead of "No agenda items yet.";
- * - a ⋯ menu on each row to edit, move, or delete it, or to add an item or
+ * - a ⋯ menu on each row to edit, move, or delete it, which asks first once
+ *   the meeting has started (`DeleteAgendaEntryDialog`), or to add an item or
  *   session just below it, whose form opens in place;
  * - drag-and-drop reordering, where dragging works (see `useDragHandles`).
  *
@@ -49,6 +50,7 @@ import { AgendaAddBar } from './AgendaAddBar.js';
 import { AgendaContents } from './AgendaContents.js';
 import { ChairsSection } from './ChairsSection.js';
 import { CONTENTS_MEDIA_QUERY } from './ContentsList.js';
+import { DeleteAgendaEntryDialog } from './DeleteAgendaEntryDialog.js';
 import { ExportButton } from './ExportButton.js';
 import { MoveEntryDialog } from './MoveEntryDialog.js';
 import { SessionForm } from './SessionForm.js';
@@ -100,23 +102,31 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   const [insertion, setInsertion] = useState<Insertion | null>(null);
   // The entry the Move dialog is open for.
   const [movingId, setMovingId] = useState<string | null>(null);
+  // The entry that the delete confirmation is open for.
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // Drag-and-drop sensors with keyboard support for accessibility.
   const sensors = useDragSensors();
 
-  // Stable across renders so memo'd rows skip re-renders when only their
-  // siblings change.
-  const handleDelete = useCallback(
-    (itemId: string) => {
-      socket?.emit('agenda:delete', { id: itemId });
+  const sendDelete = useCallback(
+    (entry: AgendaEntry) => {
+      socket?.emit(isSession(entry) ? 'session:delete' : 'agenda:delete', { id: entry.id });
     },
     [socket],
   );
-  const handleDeleteSession = useCallback(
-    (sessionId: string) => {
-      socket?.emit('session:delete', { id: sessionId });
+
+  // A chair drafting an agenda deletes entries at once. Once the meeting has
+  // started, and after it has concluded too, a dialog asks first.
+  const started = meeting?.current.startedAt !== undefined;
+
+  // Stable across renders so memo'd rows skip re-renders when only their
+  // siblings change.
+  const handleDelete = useCallback(
+    (entry: AgendaEntry) => {
+      if (started) setDeletingId(entry.id);
+      else sendDelete(entry);
     },
-    [socket],
+    [started, sendDelete],
   );
   const openInsertion = useCallback((kind: NewEntryKind, afterId: string | null | undefined) => {
     setInsertion((prev) => ({ kind, afterId, key: (prev?.key ?? 0) + 1 }));
@@ -204,12 +214,13 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
     }
   }
 
-  // Someone who stops being a chair loses the form and dialog that only
+  // Someone who stops being a chair loses the form and dialogs that only
   // chairs can use; without this they would reappear were they made a
   // chair again.
-  if (!isChair && (insertion || movingId !== null)) {
+  if (!isChair && (insertion || movingId !== null || deletingId !== null)) {
     setInsertion(null);
     setMovingId(null);
+    setDeletingId(null);
   }
 
   // Scroll the current agenda item, or a form that was left open, into view
@@ -246,6 +257,11 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
 
   // The Move dialog closes if another chair deletes its entry.
   if (movingId !== null && !meeting.agenda.some((e) => e.id === movingId)) setMovingId(null);
+
+  // So does the delete confirmation, and also if another chair advances to
+  // its item, as the current item can't be deleted.
+  const deleting = meeting.agenda.find((e) => e.id === deletingId && e.id !== meeting.current.agendaItemId);
+  if (deletingId !== null && !deleting) setDeletingId(null);
 
   // Index of the current agenda item within the full entry array (`-1`
   // means there isn't one yet). Drives the current row's teal highlight and
@@ -365,7 +381,8 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
           agendaFull={agendaFull}
           onInsert={openInsertion}
           onMove={openMove}
-          onDelete={handleDeleteSession}
+          onDelete={handleDelete}
+          confirmsDelete={started}
         />,
       );
     } else {
@@ -405,6 +422,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
           onMove={openMove}
           onMoveToEnd={moveToEnd}
           onDelete={handleDelete}
+          confirmsDelete={started}
         />,
       );
     }
@@ -496,14 +514,24 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
       </div>
 
       {isChair && (
-        <MoveEntryDialog
-          entryId={movingId}
-          movesOf={movesOf}
-          onMove={(placeId) => {
-            if (movingId !== null) moveEntry(movingId, placeId === AT_START ? null : placeId);
-          }}
-          onClose={closeMove}
-        />
+        <>
+          <MoveEntryDialog
+            entryId={movingId}
+            movesOf={movesOf}
+            onMove={(placeId) => {
+              if (movingId !== null) moveEntry(movingId, placeId === AT_START ? null : placeId);
+            }}
+            onClose={closeMove}
+          />
+          <DeleteAgendaEntryDialog
+            entry={deleting ?? null}
+            onConfirm={() => {
+              if (deleting) sendDelete(deleting);
+              setDeletingId(null);
+            }}
+            onCancel={() => setDeletingId(null)}
+          />
+        </>
       )}
     </>
   );
