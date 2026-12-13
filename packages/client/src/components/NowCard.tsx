@@ -154,7 +154,11 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
           {agendaBeside && <AgendaSwitch open={false} onToggle={agendaBeside.toggle} />}
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <p className="min-w-0 font-semibold text-stone-800 max-sm:flex-1 max-sm:truncate dark:text-stone-100">
+              <p
+                className={`min-w-0 font-semibold text-stone-800 max-sm:flex-1 max-sm:truncate dark:text-stone-100 ${
+                  presenting ? 'sm:line-clamp-2' : ''
+                }`}
+              >
                 <span className="font-normal tabular-nums text-stone-500 dark:text-stone-400">
                   <span className="sr-only">Item </span>
                   {itemNumber}
@@ -237,7 +241,8 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                 </div>
                 <div className="mt-3">
                   {presenting ? (
-                    <SavedTopic speaker={speaker} />
+                    // As much as leaves room for the queue on a screen of any shape.
+                    <SavedTopic speaker={speaker} className="line-clamp-5" />
                   ) : (
                     <SpeakerTopic key={speaker.id} speaker={speaker} isOwnTurn={isOwnTurn} />
                   )}
@@ -323,9 +328,9 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
 }
 
 /** What the current speaker queued to say, or typing dots until they have saved it. */
-function SavedTopic({ speaker }: { speaker: CurrentSpeaker }) {
+function SavedTopic({ speaker, className = '' }: { speaker: CurrentSpeaker; className?: string }) {
   return (
-    <p className="text-base text-stone-800 sm:text-xl dark:text-stone-100">
+    <p className={`text-base text-stone-800 sm:text-xl dark:text-stone-100 ${className}`}>
       {speaker.pending ? (
         <TypingDots disconnected={speaker.disconnected} />
       ) : (

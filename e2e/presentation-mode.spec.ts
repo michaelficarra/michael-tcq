@@ -20,6 +20,7 @@ import {
   startDefaultPoll,
 } from './helpers.js';
 import { installFullscreenMock, triggerFullscreenExit } from './mocks.js';
+import { MAX_AGENDA_ITEM_NAME_LENGTH, MAX_QUEUE_TOPIC_LENGTH } from '@tcq/shared';
 
 /**
  * Presentation mode (Present in the menu, or the `f` shortcut) hides the
@@ -129,6 +130,33 @@ test.describe('Presentation Mode', () => {
     await expect(queue.getByText('A speaker topic')).toBeVisible();
     await expect(queue.getByRole('button', { name: 'Actions for: A speaker topic' })).not.toBeVisible();
   });
+
+  for (const [screen, width, height] of [
+    ['a projector', 1920, 1080],
+    ['an old projector', 1024, 768],
+    ['a phone', 390, 844],
+  ] as const) {
+    test(`the longest name and topic leave room for the queue on ${screen}`, async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addAgendaItem(page, 'A name that goes on and on '.repeat(99).slice(0, MAX_AGENDA_ITEM_NAME_LENGTH));
+      await startMeeting(page);
+      await addQueueEntry(
+        page,
+        'New Topic',
+        'A topic that goes on and on '.repeat(99).slice(0, MAX_QUEUE_TOPIC_LENGTH),
+      );
+      await addQueueEntry(page, 'New Topic', 'Who is next');
+      await page.keyboard.press('s');
+      await expect(page.getByRole('region', { name: 'Speaking' })).toContainText('A topic that goes on and on');
+      await page.setViewportSize({ width, height });
+      await page.locator('body').press('f');
+      const next = page.getByRole('list', { name: 'Queued speakers' }).getByText('Who is next');
+      await expect(next).toBeVisible();
+      // All of it, but for what WebKit loses by rounding.
+      await expect(next).toBeInViewport({ ratio: 0.99 });
+    });
+  }
 
   test('shows as many entries as fit whole, each on 1 line, and counts the rest', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
