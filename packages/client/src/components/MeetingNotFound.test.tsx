@@ -6,6 +6,15 @@ import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import { ToastProvider } from '../contexts/ToastContext.js';
 import { MeetingNotFound } from './MeetingNotFound.js';
 
+// jsdom has no layout, so every row fits in it. Tests of a top bar that
+// doesn't say here how many steps it takes to fit; the measuring is covered in
+// useStepsToFit.test.tsx, and in a real browser in
+// e2e/meetings-and-navigation.spec.ts.
+const fit = vi.hoisted(() => ({ steps: 0 }));
+vi.mock('../hooks/useStepsToFit.js', () => ({
+  useStepsToFit: (maxSteps: number) => [() => {}, Math.min(fit.steps, maxSteps)],
+}));
+
 vi.mock('../contexts/AuthContext.js', () => ({
   useAuth: () => ({
     user: { provider: 'github', accountId: '1', handle: 'alice', name: 'Alice', organisation: '' },
@@ -32,6 +41,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  fit.steps = 0;
   vi.unstubAllGlobals();
 });
 
@@ -113,5 +123,15 @@ describe('MeetingNotFound', () => {
     renderNotFound();
     fireEvent.click(screen.getByRole('link', { name: 'TCQ' }));
     expect(await screen.findByText('Home')).toBeInTheDocument();
+  });
+
+  it('leaves the user’s name to screen readers where the top bar is short of room', () => {
+    const { unmount } = renderNotFound();
+    expect(screen.getByText('Alice').closest('.sr-only')).toBeNull();
+    unmount();
+
+    fit.steps = 1;
+    renderNotFound();
+    expect(screen.getByText('Alice').closest('.sr-only')).toBeInTheDocument();
   });
 });

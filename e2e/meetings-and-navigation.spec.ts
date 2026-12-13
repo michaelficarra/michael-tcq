@@ -110,6 +110,23 @@ test.describe('Joining a Meeting', () => {
     await expect(page.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
     expect(page.url()).toContain(`/meeting/${encodeURIComponent(meetingId)}`);
   });
+
+  test('a mistyped link leaves the menu in reach on a phone, however long the user name', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 700 });
+    await waitForHomePage(page);
+    // As long as a GitHub login can be, with nowhere to break onto a 2nd line.
+    const userName = 'a'.repeat(39);
+    await switchUser(page, userName);
+    await page.goto('/meeting/nonexistent-fake-meeting');
+    await expect(page.getByRole('heading', { level: 1, name: 'There’s no meeting called' })).toBeVisible();
+
+    const nav = page.getByRole('navigation', { name: 'Main navigation' });
+    await expect.poll(() => nav.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await nav.getByRole('button', { name: 'Open menu' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Log out' })).toBeVisible();
+    // The name is hidden, but screen readers still get it.
+    await expect(nav.getByRole('button', { name: userName })).toHaveCount(1);
+  });
 });
 
 test.describe('Meeting Flow', () => {

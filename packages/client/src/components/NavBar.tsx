@@ -14,7 +14,6 @@
  */
 
 import { Link } from 'react-router-dom';
-import { userDisplayName } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { ConnectionStatus } from './ConnectionStatus.js';
@@ -25,6 +24,7 @@ import { TabLink } from './TabLink.js';
 import { useSlidingTabUnderline } from '../hooks/useSlidingTabUnderline.js';
 import { useStepsToFit } from '../hooks/useStepsToFit.js';
 import { TABS, TAB_LABELS, type Tab } from '../lib/meetingTabs.js';
+import { userBadgeContent } from '../lib/userNames.js';
 
 /** A part of the bar that can take a short form. */
 type NavPart = 'user-name' | 'status' | 'gaps';
@@ -96,13 +96,7 @@ export function NavBar({ activeTab, onTabChange, onShare, onPresent, compact = f
   // seldom have the bar measured afresh.
   const [rowRef, steps] = useStepsToFit(
     compact ? 0 : SHORTENING_STEPS.length,
-    [
-      compact,
-      meeting?.title,
-      user && `${userDisplayName(user)} ${user.organisation} ${user.isPremium}`,
-      connected,
-      String(activeConnections || '').length,
-    ].join('|'),
+    [compact, meeting?.title, userBadgeContent(user), connected, String(activeConnections || '').length].join('|'),
   );
 
   const isShort = (part: NavPart) => SHORTENING_STEPS.slice(0, steps).includes(part);

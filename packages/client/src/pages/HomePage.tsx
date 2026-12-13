@@ -14,7 +14,7 @@
 
 import { useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MAX_MEETING_TITLE_LENGTH, userDisplayName } from '@tcq/shared';
+import { MAX_MEETING_TITLE_LENGTH } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { AdminPanel } from '../components/AdminPanel.js';
@@ -36,6 +36,7 @@ import { useSlidingTabUnderline } from '../hooks/useSlidingTabUnderline.js';
 import { useStepsToFit } from '../hooks/useStepsToFit.js';
 import { textField } from '../lib/inputStyles.js';
 import { primaryButton } from '../lib/buttonStyles.js';
+import { userBadgeContent } from '../lib/userNames.js';
 
 type HomeTab = 'home' | 'admin' | 'help';
 const HOME_TABS: readonly HomeTab[] = ['home', 'admin', 'help'];
@@ -87,7 +88,7 @@ export function HomePage() {
   // What changes the width the top bar needs: its tabs, and the user's badge.
   const [rowRef, steps] = useStepsToFit(
     SHORTENING_STEPS.length,
-    [availableTabs.join(), user && `${userDisplayName(user)} ${user.organisation} ${user.isPremium}`].join('|'),
+    [availableTabs.join(), userBadgeContent(user)].join('|'),
   );
   const isShort = (part: TopBarPart) => SHORTENING_STEPS.slice(0, steps).includes(part);
 

@@ -6,9 +6,8 @@
  * headers. Only the meeting page passes `onShare` and `onPresent`, so only its
  * menu offers Share and Present. On a phone the meeting page passes `compact`:
  * the user shows as their avatar alone, and the ≡ menu's items move to the
- * bottom tab bar's More (see `AppMenuItems`). When the top bar of the home
- * page, or of the meeting page in a wider window, is short of room, the page
- * passes `avatarOnly`, which hides just the name.
+ * bottom tab bar's More (see `AppMenuItems`). Wherever else the top bar is
+ * short of room, the page passes `avatarOnly`, which hides just the name.
  */
 
 import { useRef, useState } from 'react';

@@ -150,7 +150,7 @@ If a user navigates to a non-existent meeting, whether through a mistake in the 
 - the home page's join field and "Join" button, with the ID already in the field, ready to correct. It works as on the home page, so an ID that is still wrong shows a "Meeting not found" toast;
 - the user's meetings, under **Live now** and **Recent**, exactly as the home page lists them (see **Home Page**).
 
-The page has none of the meeting view's tabs, connection status, or keyboard shortcuts, as there is no meeting for them to act on. Its top bar holds only the TCQ logo, which leads to the home page, and the user menu.
+The page has none of the meeting view's tabs, connection status, or keyboard shortcuts, as there is no meeting for them to act on. Its top bar holds only the TCQ logo, which leads to the home page, and the user menu, whose badge shows only the avatar when the bar is short of room, as on the home page (see **Home Page**).
 
 ### Meeting Flow
 
