@@ -11,7 +11,9 @@
  *   - `{ handle }` — free text typed without picking a suggestion. Resolved
  *     to an account of the searcher's own provider: the searcher, one already
  *     known, or else whoever the provider's `resolveByHandle` finds (GitHub
- *     today). Falls back to an unverified `placeholder:` user.
+ *     today). Falls back to an unverified `placeholder:` user. Names that an
+ *     import, or an earlier lookup, left as placeholders are looked up like
+ *     any other: whoever types one may well mean a login.
  *
  * A synchronous fast path (`resolveSelectionsSync`) covers the cases that
  * don't need a provider API call, preserving the per-handler event ordering
@@ -125,16 +127,22 @@ async function guardedLookup(
  * Find the user in the meeting who has a handle, without regard to case. Only
  * one provider's accounts are considered: a handle identifies an account only
  * within its provider, and anyone can take a name at another provider that
- * belongs to someone else at this one. Failing that, the name may have been
- * recorded in the meeting before, without an account.
+ * belongs to someone else at this one.
  */
 function findUserByHandle(meeting: MeetingState | undefined, provider: string, handle: string): User | undefined {
   if (!meeting) return undefined;
   const wanted = handle.toLowerCase();
-  return (
-    Object.values(meeting.users).find((u) => u.provider === provider && u.handle?.toLowerCase() === wanted) ??
-    meeting.users[userKey(placeholderUser(handle))]
-  );
+  return Object.values(meeting.users).find((u) => u.provider === provider && u.handle?.toLowerCase() === wanted);
+}
+
+/** Whether `handle` is the searcher's own, at `provider`. */
+function isOwnHandle(session: SessionUser, provider: string, handle: string): boolean {
+  return session.provider === provider && session.handle?.toLowerCase() === handle.toLowerCase();
+}
+
+/** Find a name that was recorded in the meeting before, without an account. */
+function findPlaceholder(meeting: MeetingState | undefined, name: string): User | undefined {
+  return meeting?.users[userKey(placeholderUser(name))];
 }
 
 /**
@@ -151,9 +159,7 @@ function resolveSelectionSync(
 ): User | null {
   if ('handle' in sel) {
     const handle = sel.handle;
-    if (session.provider === handleProvider && session.handle?.toLowerCase() === handle.toLowerCase()) {
-      return toPlainUser(session);
-    }
+    if (isOwnHandle(session, handleProvider, handle)) return toPlainUser(session);
     const known = findUserByHandle(meeting, handleProvider, handle);
     if (known) return known;
     // Server-wide known-users fallback: a handle seen on this server (in
@@ -194,7 +200,7 @@ async function resolveSelection(
     const resolved = await guardedLookup(session, key, () =>
       providerById(handleProvider)?.resolveByHandle?.(sel.handle),
     );
-    return resolved ?? placeholderUser(sel.handle);
+    return resolved ?? findPlaceholder(meeting, sel.handle) ?? placeholderUser(sel.handle);
   }
   // Picked-account path: re-resolve the identity to an authoritative profile.
   // Null (account gone, or provider has no id lookup) is surfaced to callers.
@@ -245,7 +251,9 @@ export async function resolveOneSelection(
  * `queueEntryAsText` in `@tcq/shared` writes an entry's author:
  *   - a bare GitHub handle / free-text name (no colon) — resolved via the
  *     handle path (known participant → GitHub handle lookup → placeholder),
- *     whichever provider the restoring chair uses, or
+ *     whichever provider the restoring chair uses. Unlike a name someone types,
+ *     one that the meeting has as a placeholder stays that, since Copy writes
+ *     a placeholder's name in the same way; or
  *   - a provider-qualified `provider:accountId` key (what Copy writes for
  *     everyone else, e.g. `google:1234…`) — resolved by key against the
  *     meeting / known-users cache / provider, so a Google/Microsoft/ORCID
@@ -267,6 +275,10 @@ export async function resolveUserRef(
     const accountId = ref.slice(colon + 1);
     const resolved = await resolveSelection(session, meeting, { provider, accountId });
     return resolved ?? placeholderUser(ref);
+  }
+  if (!isOwnHandle(session, GITHUB_PROVIDER_ID, ref)) {
+    const copied = findUserByHandle(meeting, GITHUB_PROVIDER_ID, ref) ?? findPlaceholder(meeting, ref);
+    if (copied) return copied;
   }
   const resolved = await resolveSelection(session, meeting, { handle: ref }, GITHUB_PROVIDER_ID);
   return resolved ?? placeholderUser(ref);

@@ -143,10 +143,19 @@ describe('resolveSelections — a handle held by accounts of several providers',
     expect(await resolveUserRef({ ...searcher, provider: 'google' }, emptyMeeting(), 'zed')).toEqual(githubZed);
   });
 
-  it('finds the name as it was recorded before, without an account', () => {
-    expect(resolveSelections(searcher, meetingWith(discordZed, placeholderZed), [{ handle: 'Zed' }])).toEqual([
-      placeholderZed,
-    ]);
+  it('looks up a name that was recorded before without an account, and keeps to the record if nobody is found', async () => {
+    const meeting = meetingWith(discordZed, placeholderZed);
+    lookups.byHandle.mockResolvedValueOnce(null);
+    expect(await resolveSelections(searcher, meeting, [{ handle: 'Zed' }])).toEqual([placeholderZed]);
+    resetResolveUserForTesting();
+    lookups.byHandle.mockResolvedValueOnce(githubZed);
+    expect(await resolveSelections(searcher, meeting, [{ handle: 'Zed' }])).toEqual([githubZed]);
+  });
+
+  it("takes a copied queue's name as the one recorded without an account, if there is one", async () => {
+    lookups.byHandle.mockResolvedValue(githubZed);
+    expect(await resolveUserRef(searcher, meetingWith(discordZed, placeholderZed), 'zed')).toEqual(placeholderZed);
+    expect(lookups.byHandle).not.toHaveBeenCalled();
   });
 });
 
