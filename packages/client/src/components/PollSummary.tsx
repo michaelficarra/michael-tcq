@@ -57,6 +57,7 @@ export function PollBar({ onShow, presenting, voteRef }: PollBarProps) {
   return (
     <section
       aria-label="Poll"
+      data-focus-home=""
       {...swipe}
       onClick={pressAnywhere}
       className={`group/bar cursor-pointer border-t border-stone-200 bg-white px-6 py-1.5 select-none max-sm:touch-none max-sm:px-4

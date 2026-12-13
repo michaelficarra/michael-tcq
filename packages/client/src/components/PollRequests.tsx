@@ -71,7 +71,7 @@ export function PollRequests({ requestGuard }: PollRequestsProps) {
   return (
     <>
       {visiblePollRequests.length > 0 && (
-        <section aria-labelledby="poll-requests-heading">
+        <section aria-labelledby="poll-requests-heading" data-focus-home="">
           <h2
             id="poll-requests-heading"
             className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none mb-1"
@@ -217,6 +217,7 @@ function PollRequestRow({
   return (
     <li
       onClick={pressAnywhere}
+      data-focus-home=""
       className="flex cursor-pointer items-center gap-3 rounded-md border border-stone-200 bg-stone-50
                  py-1 pr-1 pl-3 text-sm transition-colors select-none
                  not-has-[[data-dismiss-request]:hover]:hover:border-teal-500/60

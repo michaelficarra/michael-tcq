@@ -557,8 +557,9 @@
  * inside it. An outline, unlike a `box-shadow` ring, survives forced-colours
  * mode. The `<dialog>` itself is left out: when a dialog has nothing
  * focusable to start on, it takes focus itself, and a ring around the whole
- * dialog would mark nothing. So is a tab's panel, which takes focus when a
- * link leads to it (see `focusPanel`).
+ * dialog would mark nothing. So are a tab's panel, which takes focus when a
+ * link leads to it (see `focusPanel`), and whatever else takes it only because
+ * a control has gone (see `useKeepFocus`).
  *
  * Every element carries the ring's colour while unfocused too. Tailwind's
  * `transition-colors` animates `outline-color`, so on the many controls that
@@ -577,11 +578,11 @@
     outline-color: var(--tcq-focus-ring);
   }
 
-  :focus-visible:not(dialog, [role='tabpanel']) {
+  :focus-visible:not(dialog, [role='tabpanel'], [data-focus-home][tabindex='-1']) {
     @apply focus-ring;
   }
 
-  [role='tabpanel']:focus-visible {
+  :is([role='tabpanel'], [data-focus-home][tabindex='-1']):focus-visible {
     outline: none;
   }
 

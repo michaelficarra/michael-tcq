@@ -5,6 +5,7 @@
  */
 
 import type { MouseEvent } from 'react';
+import { focusOnce } from './focusOnce.js';
 
 export type Tab = 'agenda' | 'queue' | 'log' | 'help';
 
@@ -46,15 +47,8 @@ export function tabLinkClick<T extends string>(tab: T, onTabChange: (tab: T) => 
  * go back. Reading and tabbing then carry on from the start of the panel,
  * unless the tab has put the focus somewhere in it itself, as the Log does for
  * a section that the URL names.
- *
- * The panel can take the focus only this once. If it always could, clicking
- * any text in it would focus it, and the arrow keys would then scroll what the
- * panel is in, rather than the part of the Queue tab that was clicked.
  */
 export function focusPanel(tab: string) {
   const panel = document.getElementById(`panel-${tab}`);
-  if (!panel || panel.contains(document.activeElement)) return;
-  panel.tabIndex = -1;
-  panel.focus({ preventScroll: true });
-  panel.addEventListener('blur', () => panel.removeAttribute('tabindex'), { once: true });
+  if (panel && !panel.contains(document.activeElement)) focusOnce(panel);
 }

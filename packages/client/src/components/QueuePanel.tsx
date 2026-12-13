@@ -176,7 +176,7 @@ export function QueuePanel({ pollRequestGuard, agendaBeside = null, log, ref }: 
 
           {/* --- Speaker Queue Section --- */}
           {!notRunningReason && (
-            <section aria-labelledby="queue-heading">
+            <section aria-labelledby="queue-heading" data-focus-home="">
               {/* Wraps on narrow screens rather than squeezing the buttons. */}
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
                 <h2

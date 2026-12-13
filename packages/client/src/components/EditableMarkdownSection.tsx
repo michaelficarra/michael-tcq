@@ -2,11 +2,12 @@
  * The agenda's prologue or epilogue, which chairs can edit and delete.
  */
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { MAX_PROLOGUE_EPILOGUE_LENGTH } from '@tcq/shared';
 import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
+import { menuButtonIn, useReturnFocus } from '../hooks/useReturnFocus.js';
 import { useSubmission, type Submission } from '../hooks/useSubmission.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { phoneField, textField } from '../lib/inputStyles.js';
@@ -70,6 +71,12 @@ export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: Edi
   if (editing && !isChair) {
     setEditing(false);
   }
+  const placeRef = useRef<HTMLElement>(null);
+  const returnFocus = useReturnFocus(editing, () => menuButtonIn(placeRef.current) ?? placeRef.current);
+  const startEditing = () => {
+    returnFocus();
+    setEditing(true);
+  };
   // A deletion confirmation outlives neither the content it would delete,
   // which another chair may clear first, nor its chair's role. Without this
   // it would open again when the section next has content, or for a chair.
@@ -84,7 +91,12 @@ export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: Edi
     // --- Empty ---
     resting = isChair && (
       <ActionButton
-        onClick={() => setEditing(true)}
+        ref={(button) => {
+          placeRef.current = button;
+        }}
+        // The server accepts a first save just before it sends the section.
+        data-focus-home=""
+        onClick={startEditing}
         unavailable={disconnected}
         className="mb-4 w-full border-2 border-dashed contrast-more:border-solid border-stone-300 dark:border-stone-600 rounded p-4 text-center
                    text-sm text-stone-600 dark:text-stone-300 not-aria-disabled:hover:bg-stone-100
@@ -97,7 +109,7 @@ export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: Edi
   } else {
     // --- Populated display ---
     resting = (
-      <section aria-label={ariaLabel} className="tcq-row mb-4 relative">
+      <section ref={placeRef} aria-label={ariaLabel} data-focus-home="" className="tcq-row mb-4 relative">
         <BlockMarkdown className={`text-sm text-stone-700 dark:text-stone-300 ${isChair ? 'pr-9' : ''}`}>
           {value}
         </BlockMarkdown>
@@ -106,7 +118,7 @@ export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: Edi
             <DropdownMenu
               label={`${kindTitle} actions`}
               items={[
-                { label: 'Edit', onSelect: () => setEditing(true) },
+                { label: 'Edit', onSelect: startEditing },
                 'separator',
                 { label: 'Delete…', variant: 'danger', onSelect: () => setDeleteConfirm(true) },
               ]}

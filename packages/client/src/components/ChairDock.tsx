@@ -215,6 +215,7 @@ export function ChairDock({
   const dock = (content: ReactNode) => (
     <section
       aria-label="Chair controls"
+      data-focus-home=""
       className="border-t border-stone-200 bg-white dark:border-stone-700 dark:bg-stone-900"
     >
       {content}

@@ -11,6 +11,7 @@ import type { AgendaItem, Session } from '@tcq/shared';
 import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useReasonOnPress } from '../hooks/useReasonHint.js';
+import { menuButtonIn, useReturnFocus } from '../hooks/useReturnFocus.js';
 import { sessionSectionId } from '../lib/agendaSections.js';
 import { liftedRow, slidesAside } from '../lib/rowStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
@@ -82,10 +83,11 @@ export const SortableSession = memo(function SortableSession({
   const disconnected = useDisconnectedReason();
   const hasHandle = isChair && reorderable;
   const draggable = hasHandle && disconnected === undefined;
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
-    id: session.id,
-    disabled: !draggable || editing,
-  });
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, node, transform, transition, isDragging } =
+    useSortable({
+      id: session.id,
+      disabled: !draggable || editing,
+    });
   // Without a connection, the handle below stays where it is and says why it
   // can't be used. While the session is dragged, letting it go is what says why.
   const { pressProps, hint } = useReasonOnPress(isDragging ? undefined : disconnected);
@@ -108,14 +110,18 @@ export const SortableSession = memo(function SortableSession({
     transition,
   };
 
-  const startEditing = () => setEditing(true);
+  const returnFocus = useReturnFocus(editing, () => menuButtonIn(node.current));
+  const startEditing = () => {
+    returnFocus();
+    setEditing(true);
+  };
 
   // Makes the header the start of a section that the list of sessions links to
   // and marks (see AgendaContents), being edited or not. It takes focus from a
   // link, so that reading and tabbing carry on from there. It isn't a control,
   // so it draws no focus ring.
   const sectionId = sessionSectionId(session.id);
-  const sectionProps = { id: sectionId, 'data-contents-section': sectionId, tabIndex: -1 };
+  const sectionProps = { id: sectionId, 'data-contents-section': sectionId, 'data-focus-home': '', tabIndex: -1 };
 
   // A link scrolls the header to just below the top of the tab, by less than
   // the gap between rows, so that none of the row before is left in view.

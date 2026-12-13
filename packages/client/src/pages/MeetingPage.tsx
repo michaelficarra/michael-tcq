@@ -29,6 +29,7 @@ import { useMeetingNotifications } from '../hooks/useMeetingNotifications.js';
 import { useAgendaBeside } from '../hooks/useAgendaBeside.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useFragmentTab } from '../hooks/useFragmentTab.js';
+import { useKeepFocus } from '../hooks/useKeepFocus.js';
 import { useNextSpeaker } from '../hooks/useNextSpeaker.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { usePresentationMode } from '../hooks/usePresentationMode.js';
@@ -277,6 +278,7 @@ function MeetingPageInner() {
   ]);
 
   useMeetingNotifications();
+  useKeepFocus();
 
   const phone = usePhoneLayout();
   // Whether the Share dialog is open. The page owns it, rather than the menu

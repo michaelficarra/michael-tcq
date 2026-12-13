@@ -10,6 +10,7 @@ import { CSS } from '@dnd-kit/utilities';
 import type { AgendaItem, User, UserKey } from '@tcq/shared';
 import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
+import { menuButtonIn, useReturnFocus } from '../hooks/useReturnFocus.js';
 import { agendaGroupEnds, type AgendaGroup } from '../lib/agendaMoves.js';
 import { itemSectionId } from '../lib/logSections.js';
 import type { GroupEnd } from '../lib/moves.js';
@@ -128,11 +129,10 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
   confirmsDelete,
 }: SortableAgendaItemProps) {
   const [editing, setEditing] = useState(false);
-  const startEditing = () => setEditing(true);
   const inSheet = useFormsInSheet();
   const disconnected = useDisconnectedReason();
 
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const { attributes, listeners, setNodeRef, node, transform, transition, isDragging } = useSortable({
     id: item.id,
     // Stays draggable while editing — the chair can reorder an item mid-edit
     // and the in-progress form state survives because the component is keyed
@@ -140,6 +140,12 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
     // reorder.
     disabled: !isChair || !reorderable || disconnected !== undefined,
   });
+
+  const returnFocus = useReturnFocus(editing, () => menuButtonIn(node.current));
+  const startEditing = () => {
+    returnFocus();
+    setEditing(true);
+  };
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -215,6 +221,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
       <li
         ref={setNodeRef}
         data-contents-section={sectionId}
+        data-focus-home=""
         style={style}
         className={`flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded contrast-more:rounded-none ${slidesAside} ${rowBackground} ${containedClasses} ${currentMarker} ${ownBorder}`}
       >
@@ -235,6 +242,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
     <li
       ref={setNodeRef}
       data-contents-section={sectionId}
+      data-focus-home=""
       style={style}
       className={`tcq-row flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded contrast-more:rounded-none ${slidesAside} ${
         isDragging ? `relative z-10 bg-white dark:bg-stone-800 ${liftedRow}` : rowBackground

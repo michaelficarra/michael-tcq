@@ -1,0 +1,152 @@
+/**
+ * Where the keyboard focus goes when the control that has it leaves the page,
+ * which nobody using the keyboard, or a screen reader, can be left without.
+ */
+
+import { test, expect, type Locator, type Page } from './fixtures.js';
+import {
+  activePoll,
+  closedPoll,
+  addAgendaItem,
+  addChair,
+  addQueueEntry,
+  advanceAgenda,
+  chairDock,
+  chooseFromQueueMenu,
+  chooseMenuAction,
+  createStartedMeeting,
+  deleteEntry,
+  entryAction,
+  goToAgendaTab,
+  goToQueueTab,
+  openManageChairs,
+  openSecondContext,
+  queueSection,
+  startDefaultPoll,
+} from './helpers.js';
+
+const entryButtons = (page: Page) => page.getByRole('group', { name: 'Queue entry types' });
+const queued = (page: Page) => page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+
+test.describe('When somebody else takes away the control that has the focus', () => {
+  /** The participant whose focus it is. `page` is the chair's. */
+  let participant: Page;
+  let close: () => Promise<void>;
+
+  test.beforeEach(async ({ page, browser }) => {
+    const meetingId = await createStartedMeeting(page);
+    const { page: other, context } = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    await goToQueueTab(other);
+    participant = other;
+    close = () => context.close();
+  });
+  test.afterEach(() => close());
+
+  /** Give `control` the focus, take it away by what `change` does, and wait for it to have gone. */
+  async function takeAway(control: Locator, change: () => Promise<unknown>) {
+    await control.focus();
+    await expect(control).toBeFocused();
+    await change();
+    await expect(control).toHaveCount(0);
+  }
+
+  test('a poll that stops, open or hidden, passes the focus on to the rest of the page', async ({ page }) => {
+    await startDefaultPoll(page);
+    const stop = () => activePoll(page).getByRole('button', { name: 'Stop Poll' }).click();
+    await takeAway(activePoll(participant).getByRole('button', { name: /^Support:/ }), stop);
+    // While the poll shows how it ended, it keeps the focus, and then gives it
+    // back to wherever it came from.
+    const closed = closedPoll(participant);
+    await expect(closed.getByRole('heading', { name: 'Poll' })).toBeFocused();
+    await closed.getByRole('button', { name: 'Close' }).press('Enter');
+    await expect(closed).toHaveCount(0);
+    await expect(participant.getByRole('tab', { name: 'Queue' })).toBeFocused();
+
+    await startDefaultPoll(page);
+    await activePoll(participant).getByRole('button', { name: 'Hide' }).click();
+    await takeAway(participant.getByRole('region', { name: 'Poll' }).getByRole('button', { name: 'Vote' }), stop);
+    await expect(entryButtons(participant)).toBeFocused();
+  });
+
+  test('an entry that is called passes it on to the next', async ({ page }) => {
+    await addQueueEntry(page, 'New Topic', 'I agree (EOM)');
+    await addQueueEntry(page, 'New Topic', 'Further back');
+    await takeAway(participant.getByRole('button', { name: /^\+1 entry: I agree/ }), () =>
+      chairDock(page).getByRole('button', { name: 'Next Speaker' }).click(),
+    );
+    await expect(queued(participant).filter({ hasText: 'Further back' })).toBeFocused();
+  });
+
+  test('a queue that closes passes it on from the buttons that go', async ({ page }) => {
+    await takeAway(entryButtons(participant).getByRole('button', { name: 'New Topic' }), () =>
+      chooseFromQueueMenu(page, 'Close Queue'),
+    );
+    await expect(entryButtons(participant)).toBeFocused();
+    // Tabbing carries on from there.
+    await participant.keyboard.press('Tab');
+    await expect(entryButtons(participant).getByRole('button', { name: 'Point of Order' })).toBeFocused();
+  });
+
+  test('an entry that is deleted as its author writes it passes it on to the queue', async ({ page }) => {
+    await entryButtons(participant).getByRole('button', { name: 'New Topic' }).click();
+    await takeAway(participant.getByLabel('Topic description'), () => deleteEntry(queued(page).first()));
+    await expect(queueSection(participant, 'Speaker Queue')).toBeFocused();
+  });
+
+  test('a meeting that concludes passes it on, from a chair’s dock too', async ({ page }) => {
+    await goToAgendaTab(page);
+    await addChair(page, 'bob');
+    await takeAway(chairDock(participant).getByRole('button', { name: 'Conclude meeting' }), () => advanceAgenda(page));
+    await expect(entryButtons(participant)).toBeFocused();
+  });
+
+  test('becoming a chair passes it on from Request Poll', async ({ page }) => {
+    await goToAgendaTab(page);
+    await takeAway(participant.getByRole('button', { name: 'Request Poll' }), () => addChair(page, 'bob'));
+    await expect(entryButtons(participant)).toBeFocused();
+  });
+
+  test('a chair removed while another is about to remove them passes it on within the dialog', async ({ page }) => {
+    await goToAgendaTab(page);
+    await addChair(page, 'bob');
+    await addChair(page, 'alice');
+    await goToAgendaTab(participant);
+    const dialog = await openManageChairs(participant);
+    const manage = await openManageChairs(page);
+    await takeAway(dialog.getByRole('button', { name: 'Remove chair alice' }), async () => {
+      await manage.getByRole('button', { name: 'Remove chair alice' }).click();
+      await manage.getByRole('button', { name: 'Remove', exact: true }).click();
+    });
+    await expect(dialog.getByRole('listitem').filter({ hasText: 'bob' })).toBeFocused();
+  });
+});
+
+test.describe('Closing an editor', () => {
+  test('gives the focus back to the menu that opened it', async ({ page }) => {
+    await createStartedMeeting(page);
+    await addQueueEntry(page, 'New Topic', 'A topic');
+    await entryAction(queued(page).first(), 'Edit');
+    const actions = queued(page).getByRole('button', { name: /^Actions for: / });
+    await page.keyboard.type('Reworded');
+    await page.keyboard.press('Enter');
+    await expect(actions).toBeFocused();
+    await expect(actions).toHaveAccessibleName('Actions for: Reworded');
+
+    await goToAgendaTab(page);
+    await addAgendaItem(page, 'Item 2');
+    await chooseMenuAction(page, 'Actions for Item 2', 'Edit');
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Actions for Item 2' })).toBeFocused();
+
+    await page.getByRole('button', { name: 'Add an agenda epilogue' }).click();
+    await page.getByRole('textbox', { name: 'Agenda epilogue' }).fill('See you in May.');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    // The section is new, so the focus is on it, or on its menu if it was there
+    // before the editor closed. Editing it again goes back to the menu.
+    const epilogue = page.getByRole('region', { name: 'Agenda epilogue' });
+    await expect(page.locator('section:focus-within')).toContainText('See you in May.');
+    await chooseMenuAction(page, 'Epilogue actions', 'Edit');
+    await epilogue.getByRole('button', { name: 'Cancel' }).click();
+    await expect(epilogue.getByRole('button', { name: 'Epilogue actions' })).toBeFocused();
+  });
+});

@@ -121,7 +121,7 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
         {meeting.chairIds.map((chairId) => {
           const chair = meeting.users[chairId];
           return (
-            <li key={chairId} className="flex items-center gap-3 py-1.5 min-h-10 text-sm">
+            <li key={chairId} data-focus-home="" className="flex items-center gap-3 py-1.5 min-h-10 text-sm">
               {confirming === chairId ? (
                 <>
                   <span className="flex-1 text-stone-700 dark:text-stone-300">

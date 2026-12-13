@@ -186,7 +186,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
       {!status && (
         <div className={`space-y-3 p-4 ${isOwnTurn ? `${ownTurn} pl-3.25` : ''}`}>
           {/* --- Speaker hero --- */}
-          <section aria-labelledby="speaking-heading">
+          <section aria-labelledby="speaking-heading" data-focus-home="">
             {speaker ? (
               <>
                 <div className="flex items-start gap-3 max-sm:items-center">

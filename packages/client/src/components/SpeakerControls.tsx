@@ -229,7 +229,12 @@ export function SpeakerControls({
   const noticeLayout: NoticeLayout = { compact, mayWrap: compact || mayWrap };
 
   return (
-    <div className={`${BAR_CLASSES} ${compact ? 'px-3' : 'px-6'}`} role="group" aria-label="Queue entry types">
+    <div
+      className={`${BAR_CLASSES} ${compact ? 'px-3' : 'px-6'}`}
+      role="group"
+      aria-label="Queue entry types"
+      data-focus-home=""
+    >
       <div
         ref={rowRef}
         className={`flex min-w-0 flex-1 items-center ${compact ? 'gap-1' : 'gap-2'} ${mayWrap ? 'flex-wrap' : ''}`}

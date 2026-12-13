@@ -53,6 +53,7 @@ import { useAbandonEntry } from '../hooks/useAbandonEntry.js';
 import { useQueueMoveHold } from '../hooks/useAdvanceAction.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useDragSensors } from '../hooks/useDragSensors.js';
+import { menuButtonIn, useReturnFocus } from '../hooks/useReturnFocus.js';
 import { DeleteQueueEntryDialog } from './DeleteQueueEntryDialog.js';
 import { DragHandle } from './DragHandle.js';
 import { CHIP_CLASSES, ENTRY_TYPE_STYLES, EntryTypeIcon, QueueGroupLabel } from './entryTypes.js';
@@ -682,7 +683,11 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   // `indexAfterTypeChange`).
   const changeableTypes = isChair && !isPending ? QUEUE_ENTRY_TYPES : NO_TYPES;
 
-  const startEditing = () => setEditing(true);
+  const returnFocus = useReturnFocus(editing, () => menuButtonIn(rowRef.current));
+  const startEditing = () => {
+    returnFocus();
+    setEditing(true);
+  };
   const finishEditing = () => setEditing(false);
 
   /**
@@ -708,6 +713,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
       ref={setRowRef}
       style={style}
       data-queue-item={entry.id}
+      data-focus-home=""
       className={`flow-root ${slidesAside} ${isDragging ? 'relative z-10' : ''}`}
     >
       {row}
