@@ -142,7 +142,7 @@ export function AgendaForm({ afterId, onCancel, onSubmit }: AgendaFormProps) {
         </span>
       </div>
 
-      <InlineFormActions onCancel={onCancel} />
+      <InlineFormActions submitLabel="Create" onCancel={onCancel} />
     </form>
   );
 }

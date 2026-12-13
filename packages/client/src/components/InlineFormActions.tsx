@@ -3,19 +3,24 @@ import { primaryButton, textButton } from '../lib/buttonStyles.js';
 import { ActionButton } from './ActionButton.js';
 
 interface InlineFormActionsProps {
+  /** What submitting the form does, as its button says. */
+  submitLabel: 'Create' | 'Save';
   onCancel: () => void;
 }
 
 /**
- * The Create and Cancel buttons of the agenda's inline forms for a new item
- * or session, with a reminder of the keys that do the same.
+ * The submit and Cancel buttons below the fields of an inline form that is
+ * given room of its own, with a reminder of the keys that do the same: the
+ * agenda's forms for a new item or session, and a queue entry's topic. The
+ * forms that fit on a line have smaller buttons beside their fields (see
+ * `EditActions`).
  */
-export function InlineFormActions({ onCancel }: InlineFormActionsProps) {
+export function InlineFormActions({ submitLabel, onCancel }: InlineFormActionsProps) {
   const disconnected = useDisconnectedReason('save this');
   return (
     <div className="flex flex-wrap items-center gap-3">
       <ActionButton type="submit" unavailable={disconnected} className={`${primaryButton} px-4 py-1.5`}>
-        Create
+        {submitLabel}
       </ActionButton>
       <button type="button" onClick={onCancel} className={textButton}>
         Cancel

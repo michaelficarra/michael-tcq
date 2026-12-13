@@ -115,6 +115,51 @@ test.describe('Entering the Queue', () => {
     await expect(input).toHaveValue('Mine');
   });
 
+  // Too long for 1 line of the field, even in a window this wide.
+  const LONG_TOPIC =
+    'Should null and undefined become the empty string, as Array.prototype.join makes them, ' +
+    'or should they throw, as Temporal does when it’s given mixed calendars?';
+
+  test('a long topic can be read in full as it is written, and Enter saves it', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByRole('button', { name: 'New Topic' }).click();
+    const input = page.getByLabel('Topic description');
+    await expect(input).toBeFocused();
+    const { height: heightOfOneLine } = (await input.boundingBox())!;
+
+    await page.keyboard.type(LONG_TOPIC);
+    const field = (await input.boundingBox())!;
+    expect(field.height).toBeGreaterThan(heightOfOneLine);
+    expect(
+      await input.evaluate((el) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight]),
+      'how far the field scrolls, across and down',
+    ).toEqual([0, 0]);
+
+    // The buttons are below the field, which has the row's whole width.
+    const save = (await page.getByRole('button', { name: 'Save', exact: true }).boundingBox())!;
+    expect(save.y).toBeGreaterThanOrEqual(field.y + field.height);
+
+    await page.keyboard.press('Enter');
+    await expect(input).toHaveCount(0);
+    await expect(page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem')).toContainText([LONG_TOPIC]);
+  });
+
+  test('at the end of a long queue, the whole editor is in view as it opens and as it grows', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    for (let i = 1; i <= 5; i++) await addQueueEntry(page, 'New Topic', `Topic ${i}`);
+    await page.getByRole('button', { name: 'New Topic' }).click();
+
+    const input = page.getByLabel('Topic description');
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    const expectInView = async () => {
+      for (const part of [input, save]) await expect(part).toBeInViewport({ ratio: 1 });
+    };
+    await expect(input).toBeFocused();
+    await expectInView();
+    await page.keyboard.type(LONG_TOPIC.repeat(2));
+    await expectInView();
+  });
+
   test('pressing Escape during initial edit removes the entry', async ({ page }) => {
     await page.getByRole('button', { name: 'New Topic' }).click();
 

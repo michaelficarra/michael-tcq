@@ -107,7 +107,7 @@ export function SessionForm({ afterId, onCancel, onSubmit }: SessionFormProps) {
         </span>
       </div>
 
-      <InlineFormActions onCancel={onCancel} />
+      <InlineFormActions submitLabel="Create" onCancel={onCancel} />
     </form>
   );
 }
