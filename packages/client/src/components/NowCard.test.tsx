@@ -253,6 +253,27 @@ describe('NowCard', () => {
     expect(within(region('Topic')).getByText('Bob')).toBeInTheDocument();
   });
 
+  // The speaker who was cut short has the floor again in a turn of their own,
+  // which is all there is of the new topic group (see `undoNextSpeaker`).
+  it('times the speaker and the topic from when they began, though Next Speaker was undone since', () => {
+    const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
+    const reply: QueueEntry = { id: 'r-1', type: 'reply', topic: 'We measured it', userId: 'github:carol' };
+    const { type, topic, userId } = reply;
+    renderCard(
+      runningMeeting({
+        current: {
+          ...RUNNING_CURRENT,
+          speaker: { ...speakerOf(reply), startTime: ago(95) },
+          topic: { speakerId: 't-1', userId: 'github:bob', topic: 'Memory overhead', startTime: ago(200) },
+          topicSpeakers: [{ type, topic, userId, startTime: ago(5) }],
+        },
+      }),
+    );
+    // The page's clock ticks once a second, so it may be a second behind.
+    expect(region('Speaking')).toHaveTextContent(/1:3[45]/);
+    expect(region('Topic')).toHaveTextContent(/3:(19|20)$/);
+  });
+
   // -- Up next --
 
   it('names the head of the queue, with its type', () => {

@@ -117,8 +117,6 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
   const agendaItem = currentAgendaItem(meeting);
   const itemNumber = agendaItem && agendaItemNumbers(meeting.agenda).get(agendaItem.id);
 
-  // The topic's timer runs from the topic group's first turn.
-  const topicStartTime = current.topicSpeakers[0]?.startTime;
   const speakerStartTime = speakerTimerStart(current);
 
   const speaker = current.speaker;
@@ -294,9 +292,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                   />
                 )}
               </span>
-              {topicStartTime && (
-                <CountUpTimer since={topicStartTime} className="shrink-0 text-xs text-stone-600 dark:text-stone-300" />
-              )}
+              <CountUpTimer since={topic.startTime} className="shrink-0 text-xs text-stone-600 dark:text-stone-300" />
             </section>
           )}
         </div>

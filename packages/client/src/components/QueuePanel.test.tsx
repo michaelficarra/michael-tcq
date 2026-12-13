@@ -983,15 +983,7 @@ describe('QueuePanel', () => {
       users: { 'github:alice': chairUser },
       current: currentOf({
         agendaItemId: 'item-1',
-        speaker: speakerOf(entry),
-        topicSpeakers: [
-          {
-            userId: 'github:alice',
-            type: 'topic',
-            topic: 'Test',
-            startTime: new Date(Date.now() - 65_000).toISOString(),
-          },
-        ],
+        speaker: { ...speakerOf(entry), startTime: new Date(Date.now() - 65_000).toISOString() },
       }),
     });
     renderQueue(meeting);
