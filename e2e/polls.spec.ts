@@ -664,6 +664,29 @@ test.describe('Scrolling with a poll open', () => {
   // So short that the card is nearly as tall as the tab.
   test.use({ viewport: { width: 1280, height: 720 } });
 
+  test('the ends of the Log and the guide scroll clear of the poll', async ({ page }) => {
+    await createStartedMeeting(page);
+    await addQueueEntry(page, 'New Topic', 'Memory overhead');
+    await chairDock(page).getByRole('button', { name: 'Next Speaker' }).click();
+    await startDefaultPoll(page);
+
+    for (const [goToTab, name] of [
+      [goToLogTab, 'Log'],
+      [goToHelpTab, 'Help'],
+    ] as const) {
+      await goToTab(page);
+      const panel = page.getByRole('tabpanel', { name });
+      const scroller = page.getByRole('main');
+      await scroller.evaluate((el) => (el.scrollTop = el.scrollHeight));
+      expect(await scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      const end = await panel
+        // Not the list of contents, which stays put beside them.
+        .locator('p')
+        .evaluateAll((all) => Math.max(...all.map((el) => el.getBoundingClientRect().bottom)));
+      expect(end).toBeLessThanOrEqual(await topOf(activePoll(page)));
+    }
+  });
+
   test('Page Down moves by nearly the whole tab, though what is scrolled to stops above the poll', async ({ page }) => {
     await createStartedMeeting(page);
     await importAgenda(page, importedItems(60));
