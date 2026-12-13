@@ -16,7 +16,7 @@
 
 import { io } from 'socket.io-client';
 import msgpackParser from 'socket.io-msgpack-parser';
-import { applyDelta, applyPollRequested, applyPollRequestRemoved, followMeeting } from '@tcq/shared';
+import { applyDelta, applyPollRequested, applyPollRequestRemoved, eventCost, followMeeting } from '@tcq/shared';
 
 /**
  * What applies the events about pending poll requests, which are sent only to
@@ -71,24 +71,29 @@ export async function createMeeting(serverUrl, { chairs, title }) {
 
 // The server refuses more than 40 events from a user in any 10 seconds
 // (`RATE_LIMITS.socketEvents` in packages/server/src/rateLimit.ts), which a
-// script building a large meeting soon reaches. The margin covers the time
-// between sending an event and the server counting it.
+// script building a large meeting soon reaches. A long one counts as several
+// (`eventCost`). The margin covers the time between sending an event and the
+// server counting it.
 const EVENT_LIMIT = 36;
 const EVENT_WINDOW_MS = 10_000;
 
-/** When each user's events in the last `EVENT_WINDOW_MS` were sent, oldest first, by username. */
+/**
+ * When each user's events in the last `EVENT_WINDOW_MS` were sent, oldest
+ * first, by username. One that counts as several is here as many times.
+ */
 const sentTimes = new Map();
 
-/** Wait until `username` may send another event, and count it as sent. */
-async function paceEvent(username) {
+/** Wait until `username` may send an event with this payload, and count it as sent. */
+async function paceEvent(username, payload) {
   if (!sentTimes.has(username)) sentTimes.set(username, []);
   const times = sentTimes.get(username);
+  const cost = eventCost(payload);
   for (;;) {
     while (times.length > 0 && times[0] <= Date.now() - EVENT_WINDOW_MS) times.shift();
-    if (times.length < EVENT_LIMIT) break;
+    if (times.length + cost <= EVENT_LIMIT) break;
     await new Promise((resolve) => setTimeout(resolve, times[0] + EVENT_WINDOW_MS - Date.now()));
   }
-  times.push(Date.now());
+  times.push(...Array(cost).fill(Date.now()));
 }
 
 /**
@@ -150,7 +155,7 @@ export async function joinMeeting(serverUrl, meetingId, username, { onSocket } =
   }
 
   async function act(event, payload, change) {
-    await paceEvent(username);
+    await paceEvent(username, payload);
     try {
       // Messages that take no ack ignore it, and are refused by an `error`.
       return await waitFor(change, (refuse) =>

@@ -60,6 +60,18 @@ describe('RateLimiter', () => {
     expect(at(1001).consume('a')).toMatchObject({ allowed: false, firstRejection: true });
   });
 
+  it('counts a request as several if asked, all or none of them', () => {
+    const { at } = makeLimiter(5, 1000);
+    expect(at(0).consume('a', 2).allowed).toBe(true);
+    expect(at(100).consume('a', 2).allowed).toBe(true);
+    // Only 1 of these 3 would fit, until the 2 at t=0 expire.
+    expect(at(200).consume('a', 3)).toEqual({ allowed: false, retryAfterMs: 800, firstRejection: true });
+    expect(at(200).consume('a', 1).allowed).toBe(true);
+    // Nor do all 5 fit until the last of those before them expires.
+    expect(at(300).consume('a', 5)).toMatchObject({ allowed: false, retryAfterMs: 900 });
+    expect(at(1200).consume('a', 5).allowed).toBe(true);
+  });
+
   it('keeps an independent budget per key', () => {
     const { at } = makeLimiter(1, 1000);
     expect(at(0).consume('a').allowed).toBe(true);

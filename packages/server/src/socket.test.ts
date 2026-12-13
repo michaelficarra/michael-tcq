@@ -34,6 +34,7 @@ import {
   MAX_QUEUE_ENTRIES_PER_USER,
   MAX_MARKDOWN_DEPTH,
   MAX_QUEUE_TOPIC_LENGTH,
+  eventCost,
   MAX_SUPPORTERS,
 } from '@tcq/shared';
 import { MeetingManager, ensureUser, MAX_MEETING_USERS, MEETING_SIZE_BUDGET_BYTES } from './meetings.js';
@@ -6065,6 +6066,20 @@ describe('Socket.IO integration', () => {
       // Only the first rejection of the run raises an error toast.
       expect(errors).toEqual([expect.stringMatching(/too quickly/)]);
       expect(ctx.meetingManager.get(meeting.id)!.queue.orderedIds).toHaveLength(0);
+    });
+
+    it('counts a long message as several', async () => {
+      const meeting = createRunningMeeting([OTHER_CHAIR]);
+      ctx.meetingManager.setQueueClosed(meeting.id, false);
+      const client = await joinMeeting(meeting.id);
+      const topic = 'a'.repeat(MAX_QUEUE_TOPIC_LENGTH);
+      const cost = eventCost({ type: 'topic', topic });
+      expect(cost).toBeGreaterThan(1);
+
+      for (let sent = cost; sent <= EVENT_LIMIT; sent += cost) {
+        expect((await addToQueue(client, topic)).ok).toBe(true);
+      }
+      expect((await addToQueue(client, topic)).error).toMatch(/too quickly/);
     });
 
     it('counts all of a user’s tabs together, and nobody else’s', async () => {

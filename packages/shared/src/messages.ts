@@ -12,12 +12,7 @@
 
 import { z } from 'zod';
 import { normaliseGithubUsername, canonicalUserRef } from './helpers.js';
-import {
-  sanitiseBlockMarkdown,
-  sanitiseInlineMarkdown,
-  validateBlockMarkdown,
-  validateInlineMarkdown,
-} from './markdown.js';
+import { cleanBlockMarkdown, cleanInlineMarkdown, type CleanedMarkdown } from './markdown.js';
 import type {
   ActivePoll,
   AgendaEntry,
@@ -303,6 +298,21 @@ const requiredTrimmed = (field: string, max: number, tooLong = tooLongMessage(fi
   z.string().trim().min(1, `${field} is required`).max(max, tooLong);
 
 /**
+ * Transform of a markdown field's text into what is stored for it (see
+ * `cleanInlineMarkdown`), refusing it for the reason that `clean` gives. An
+ * empty field has nothing to clean.
+ */
+const cleaned =
+  (field: string, clean: (text: string) => CleanedMarkdown) =>
+  (text: string, ctx: z.RefinementCtx): string => {
+    if (text.length === 0) return text;
+    const result = clean(text);
+    if (result.ok) return result.value;
+    ctx.addIssue({ code: 'custom', message: `${field}: ${result.reason}` });
+    return z.NEVER;
+  };
+
+/**
  * Non-empty trimmed string that must also parse as inline markdown using
  * only the supported subset (see `markdown.ts`). Used for fields whose
  * value is rendered back through `InlineMarkdown` on the client.
@@ -322,11 +332,7 @@ const markdownString = (field: string, max: number, requiredMsg = `${field} is r
     .trim()
     .min(1, requiredMsg)
     .max(max, tooLongMessage(field, max))
-    .transform((val) => sanitiseInlineMarkdown(val))
-    .superRefine((val, ctx) => {
-      const r = validateInlineMarkdown(val);
-      if (!r.ok) ctx.addIssue({ code: 'custom', message: `${field}: ${r.reason}` });
-    });
+    .transform(cleaned(field, cleanInlineMarkdown));
 
 /**
  * Optional markdown string used by edit-style payloads: when the field
@@ -339,11 +345,7 @@ const optionalMarkdownString = (field: string, max: number) =>
     .trim()
     .min(1, `${field} cannot be empty`)
     .max(max, tooLongMessage(field, max))
-    .transform((val) => sanitiseInlineMarkdown(val))
-    .superRefine((val, ctx) => {
-      const r = validateInlineMarkdown(val);
-      if (!r.ok) ctx.addIssue({ code: 'custom', message: `${field}: ${r.reason}` });
-    })
+    .transform(cleaned(field, cleanInlineMarkdown))
     .optional();
 
 /**
@@ -354,17 +356,7 @@ const optionalMarkdownString = (field: string, max: number) =>
  * inferred `z.object` shapes.
  */
 const clearableMarkdownString = (field: string, max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max, tooLongMessage(field, max))
-    .transform((val) => (val.length === 0 ? val : sanitiseInlineMarkdown(val)))
-    .superRefine((val, ctx) => {
-      if (val.length === 0) return;
-      const r = validateInlineMarkdown(val);
-      if (!r.ok) ctx.addIssue({ code: 'custom', message: `${field}: ${r.reason}` });
-    })
-    .optional();
+  z.string().trim().max(max, tooLongMessage(field, max)).transform(cleaned(field, cleanInlineMarkdown)).optional();
 
 /**
  * Optional *block* markdown string that also accepts the empty string
@@ -375,17 +367,7 @@ const clearableMarkdownString = (field: string, max: number) =>
  * type stays optional.
  */
 const clearableBlockMarkdownString = (field: string, max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max, tooLongMessage(field, max))
-    .transform((val) => (val.length === 0 ? val : sanitiseBlockMarkdown(val)))
-    .superRefine((val, ctx) => {
-      if (val.length === 0) return;
-      const r = validateBlockMarkdown(val);
-      if (!r.ok) ctx.addIssue({ code: 'custom', message: `${field}: ${r.reason}` });
-    })
-    .optional();
+  z.string().trim().max(max, tooLongMessage(field, max)).transform(cleaned(field, cleanBlockMarkdown)).optional();
 
 /**
  * GitHub-username field: accepts an optional leading `@` and surrounding

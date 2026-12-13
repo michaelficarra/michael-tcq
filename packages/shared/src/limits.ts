@@ -165,6 +165,30 @@ export const MAX_SOCKET_MESSAGE_BYTES = 64 * 1024;
  */
 export const MAX_SENT_MESSAGE_BYTES = Math.floor((MAX_SOCKET_MESSAGE_BYTES - 1) / 4) * 3;
 
+/** How much text in a message counts as 1 event towards the server's rate limit, in characters. */
+const TEXT_PER_EVENT = 500;
+
+/** The most events that 1 message counts as: half the limit, so that it needn't be the only one for a while. */
+const MAX_EVENT_COST = 20;
+
+/**
+ * How many events a message counts as towards the server's rate limit on them
+ * (`RATE_LIMITS.socketEvents`), going by the text in its payload. Checking a
+ * message takes the server longer the more text it has, so one with several
+ * thousand characters counts as several.
+ */
+export function eventCost(payload: unknown): number {
+  let length = 0;
+  // Doesn't recurse, as how deeply a payload nests is up to whoever sent it.
+  const rest = [payload];
+  while (rest.length > 0) {
+    const value = rest.pop();
+    if (typeof value === 'string') length += value.length;
+    else if (typeof value === 'object' && value !== null) for (const inner of Object.values(value)) rest.push(inner);
+  }
+  return Math.min(Math.max(1, Math.ceil(length / TEXT_PER_EVENT)), MAX_EVENT_COST);
+}
+
 /**
  * Length of `value` in UTF-8 bytes, computed without `TextEncoder` so this
  * module needs no DOM or Node typings.

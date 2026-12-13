@@ -69,6 +69,7 @@ import {
   MAX_SOCKET_MESSAGE_BYTES,
   MAX_USER_HANDLE_LENGTH,
   MAX_USER_REF_LENGTH,
+  eventCost,
   utf8ByteLength,
   type ClientToServerEvents,
 } from '@tcq/shared';
@@ -374,6 +375,31 @@ describe('array count limits', () => {
       MAX_QUEUE_ENTRIES,
     );
     expect(AgendaSetSavedQueuePayloadSchema.safeParse({ id: 'a', entries: [] }).success).toBe(true);
+  });
+});
+
+describe('eventCost', () => {
+  it('counts a message as 1 event until it has over 500 characters of text', () => {
+    expect(eventCost(undefined)).toBe(1);
+    expect(eventCost({ entryId: 'a' })).toBe(1);
+    expect(eventCost({ topic: 'a'.repeat(500) })).toBe(1);
+    expect(eventCost({ topic: 'a'.repeat(501) })).toBe(2);
+  });
+
+  it('adds up the text at every level', () => {
+    const entry = { type: 'topic', topic: 'a'.repeat(95) };
+    expect(eventCost({ entries: Array.from({ length: 10 }, () => entry) })).toBe(2);
+  });
+
+  it('counts the longest messages the same, so that any can be sent', () => {
+    expect(eventCost({ prologue: 'a'.repeat(MAX_PROLOGUE_EPILOGUE_LENGTH) })).toBe(20);
+    expect(eventCost({ entries: ['a'.repeat(MAX_SENT_MESSAGE_BYTES)] })).toBe(20);
+  });
+
+  it('survives a payload nested as deeply as a message can be', () => {
+    let payload: unknown = 'a';
+    for (let i = 0; i < MAX_SOCKET_MESSAGE_BYTES; i++) payload = [payload];
+    expect(eventCost(payload)).toBe(1);
   });
 });
 

@@ -59,6 +59,7 @@ import {
   PointOfOrderAbandonPayloadSchema,
   QUEUE_ENTRY_DEFAULT_TOPICS,
   canonicalMeetingId,
+  eventCost,
   meetingConcluded,
   meetingNotRunningReason,
   queueBlockReason,
@@ -600,7 +601,7 @@ export function registerSocketHandlers(
       };
 
       if (!user.isAdmin) {
-        const result = eventLimiter.consume(userKey(user));
+        const result = eventLimiter.consume(userKey(user), eventCost(args));
         if (!result.allowed) {
           if (result.firstRejection) {
             warning('rate_limited', { limiter: eventLimiter.name, event, ...attributionFields(user) });

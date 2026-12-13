@@ -4,6 +4,8 @@ import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
 import { toString as treeToString } from 'mdast-util-to-string';
 import {
+  cleanInlineMarkdown,
+  cleanBlockMarkdown,
   validateInlineMarkdown,
   validateBlockMarkdown,
   sanitiseInlineMarkdown,
@@ -306,6 +308,33 @@ describe('sanitiseInlineMarkdown — keeps the author’s text as typed', () => 
   ])('escapes only %s, keeping the text around it as typed', (_label, input, stored) => {
     expect(sanitiseInlineMarkdown(input)).toBe(stored);
     expect(validateInlineMarkdown(stored)).toEqual({ ok: true });
+  });
+});
+
+// These do both steps while parsing less, so must come to the same result.
+describe('cleaning a field', () => {
+  const sources = [
+    'plain text',
+    '# of attendees',
+    '![a](b) and <script>alert(1)</script>',
+    '1. [a](javascript:b) *c*',
+    '<b>a</b> </i> <u onclick="a">b</u>',
+    '- a\n- b',
+    '| a | b |\n| - | - |\n| ![a](b) |',
+    '<b>'.repeat(200),
+    '>'.repeat(200),
+    '[a] '.repeat(800),
+  ];
+
+  it.each([
+    ['inline', cleanInlineMarkdown, sanitiseInlineMarkdown, validateInlineMarkdown],
+    ['block', cleanBlockMarkdown, sanitiseBlockMarkdown, validateBlockMarkdown],
+  ])('gives what sanitising and then validating it would: %s', (_, clean, sanitise, validate) => {
+    for (const source of sources) {
+      const value = sanitise(source);
+      const result = validate(value);
+      expect(clean(source)).toEqual(result.ok ? { ok: true, value } : result);
+    }
   });
 });
 
@@ -770,7 +799,7 @@ describe('limits on what markdown costs to process', () => {
     ['a list that many lines continue', `${'- '.repeat(20)}a\n${'b\n'.repeat(1400)}`],
   ])('refuses what would be far longer once rewritten: %s', (_, source) => {
     expect(validateBlockMarkdown(source)).toEqual({ ok: true });
-    expect([tooMuchFormatting, tooLarge]).toContainEqual(validateBlockMarkdown(sanitiseBlockMarkdown(source)));
+    expect([tooMuchFormatting, tooLarge]).toContainEqual(cleanBlockMarkdown(source));
   });
 
   // Rewriting one first would cost the server its full size, only to refuse it.

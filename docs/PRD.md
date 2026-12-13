@@ -1210,6 +1210,8 @@ Each signed-in user may perform these actions at most so often, counted over a r
 | Starting a sign-in, per network address                             | 100 per 15 minutes | A plain-text page saying how long to wait                                                    |
 | Meeting lookups (sign-in page and Join), per network address        | 300 per 15 minutes | Join says how long to wait; the login page doesn't name the meeting, but still works         |
 
+An action with a lot of text, such as saving a long prologue or restoring a queue, counts as 1 action for each 500 characters of it, up to 20.
+
 A user may also have at most 20 connections to the server open at once, across all their tabs, windows, and devices; a further connection shows an error asking them to close some, and the page opens the meeting once they have. Admins are exempt.
 
 ### Sizes

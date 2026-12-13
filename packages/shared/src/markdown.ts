@@ -23,8 +23,8 @@
  *     parses the input and rejects anything outside the allowlist that
  *     sanitisation didn't already neutralise — i.e. markdown-level
  *     issues like headings in inline context, images, or block
- *     constructs we don't render. Wired into Zod via the
- *     `markdownString` helper in `messages.ts`, where it runs *after*
+ *     constructs we don't render. Zod schemas apply the two together, as
+ *     `cleanInlineMarkdown` and `cleanBlockMarkdown`, with this *after*
  *     sanitisation so the validator never trips on HTML-shaped problems.
  *   - **Lenient strip (render path, agenda import).**
  *     `stripUnsupportedMarkdown` builds on sanitisation and *additionally*
@@ -349,6 +349,20 @@ function parse(input: string): Root {
   return parser.parse(input);
 }
 
+/**
+ * Markdown source with the tree it parses to. Parsing is nearly all of what a
+ * field costs the server, so each step of cleaning one hands its tree to the
+ * next rather than leaving it to parse the same source again.
+ */
+interface ParsedMarkdown {
+  source: string;
+  tree: Root;
+}
+
+function parsed(source: string): ParsedMarkdown {
+  return { source, tree: parse(source) };
+}
+
 const stringifier = unified()
   // GFM is needed both ways: parsing recognises strikethrough/autolinks
   // (above) and stringifying must know how to emit `delete` and table
@@ -535,13 +549,15 @@ export type ValidationResult = { ok: true } | { ok: false; reason: string };
  */
 export function validateInlineMarkdown(input: string): ValidationResult {
   return unlessTooCostly(
-    () => {
-      const tree = parse(input);
-      checkHtmlNesting(input);
-      return checkInlineDocument(tree);
-    },
+    () => checkDocument(parsed(input), /* block */ false),
     (reason) => ({ ok: false, reason }),
   );
+}
+
+/** Whether a field may hold a document, once sanitised. Throws a `CostError` if its raw HTML nests too deeply. */
+function checkDocument({ source, tree }: ParsedMarkdown, block: boolean): ValidationResult {
+  checkHtmlNesting(source, tree);
+  return block ? checkBlockDocument(tree) : checkInlineDocument(tree);
 }
 
 /**
@@ -653,11 +669,7 @@ type BlockContainer = Blockquote | ListItem;
  */
 export function validateBlockMarkdown(input: string): ValidationResult {
   return unlessTooCostly(
-    () => {
-      const tree = parse(input);
-      checkHtmlNesting(input);
-      return checkBlockDocument(tree);
-    },
+    () => checkDocument(parsed(input), /* block */ true),
     (reason) => ({ ok: false, reason }),
   );
 }
@@ -800,11 +812,14 @@ function linkSourceLiteral(node: {
  * too much to process.
  */
 export function sanitiseInlineMarkdown(input: string): string {
-  return sanitise(asInlineText(input), /* block */ false);
+  return unlessTooCostly(
+    () => sanitise(input, /* block */ false).source,
+    () => input,
+  );
 }
 
 /**
- * `input`, with the character that marks it escaped if it is a single line
+ * Parse `input`, with the character that marks it escaped if it is a single line
  * that markdown would read as a block construct. An inline field can't show
  * one, so such a line is the text its author typed: "# of attendees" rather
  * than a heading, and "2026. A year in review" rather than a list. If escaping
@@ -812,15 +827,11 @@ export function sanitiseInlineMarkdown(input: string): string {
  * validator to refuse with a specific reason. Over several lines, the same
  * characters can make a structure, such as a list of 2 items, which is refused.
  */
-function asInlineText(input: string): string {
-  // Most lines start with neither punctuation nor a number, so are kept
-  // without being parsed.
-  const escaped = /[\r\n]/.test(input) ? input : escapeLeadingMarker(input);
-  if (escaped === input) return input;
-  return unlessTooCostly(
-    () => (checkInlineStructure(parse(input)).ok || !checkInlineStructure(parse(escaped)).ok ? input : escaped),
-    () => input,
-  );
+function parseAsInlineText(input: string): ParsedMarkdown {
+  const asTyped = parsed(input);
+  if (/[\r\n]/.test(input) || checkInlineStructure(asTyped.tree).ok) return asTyped;
+  const escaped = parsed(escapeLeadingMarker(input));
+  return checkInlineStructure(escaped.tree).ok ? escaped : asTyped;
 }
 
 /**
@@ -845,31 +856,63 @@ function escapeLeadingMarker(line: string): string {
  * unsupported tags get escaped.
  */
 export function sanitiseBlockMarkdown(input: string): string {
-  return sanitise(input, /* block */ true);
+  return unlessTooCostly(
+    () => sanitise(input, /* block */ true).source,
+    () => input,
+  );
 }
 
-function sanitise(input: string, block: boolean): string {
-  return unlessTooCostly(
+/** Sanitise a field's markdown, throwing a `CostError` if it, or what it becomes, would cost too much to process. */
+function sanitise(input: string, block: boolean): ParsedMarkdown {
+  const document = block ? parsed(input) : parseAsInlineText(input);
+  const { source, tree } = document;
+  // The validator refuses this whatever its HTML, and rewriting it could
+  // make it many times longer, as it does a table with rows short of cells.
+  if (!block && !checkInlineStructure(tree).ok) return document;
+  const escaped: SourceSpan[] = [];
+  tree.children = escapeNodes(tree.children, block, escaped) as RootContent[];
+  const reserialised = () => parsed(stringifier.stringify(tree).trim());
+  // A block field is always re-serialised, as that also normalises a
+  // construct whose rewritten form is far larger than its source — a table
+  // with rows short of cells gains them all — so that the size and
+  // formatting caps measure, and can refuse, what will be stored and
+  // rendered to everyone. An inline field holds no such construct, and
+  // re-serialising it would backslash-escape markdown-significant
+  // characters throughout and renormalise emphasis delimiters, which its
+  // edit form and copied text would then show.
+  if (block) return reserialised();
+  // With nothing to escape, `escapeNodes` leaves the tree as it was.
+  if (escaped.length === 0) return document;
+  return spliceLiterals(source, escaped) ?? reserialised();
+}
+
+// -- Public: cleaning a field (write-boundary path) ----------------------
+
+/** The markdown to store for what an author typed, or the reason to refuse it. */
+export type CleanedMarkdown = { ok: true; value: string } | { ok: false; reason: string };
+
+/**
+ * What an inline field stores for what its author typed: sanitised as by
+ * `sanitiseInlineMarkdown`, and refused if `validateInlineMarkdown` refuses the
+ * result. It parses the document less often than those would in turn.
+ */
+export function cleanInlineMarkdown(input: string): CleanedMarkdown {
+  return clean(input, /* block */ false);
+}
+
+/** `cleanInlineMarkdown` for a block field: the agenda prologue and epilogue. */
+export function cleanBlockMarkdown(input: string): CleanedMarkdown {
+  return clean(input, /* block */ true);
+}
+
+function clean(input: string, block: boolean): CleanedMarkdown {
+  return unlessTooCostly<CleanedMarkdown>(
     () => {
-      const tree = parse(input);
-      // The validator refuses this whatever its HTML, and rewriting it could
-      // make it many times longer, as it does a table with rows short of cells.
-      if (!block && !checkInlineStructure(tree).ok) return input;
-      const escaped: SourceSpan[] = [];
-      tree.children = escapeNodes(tree.children, block, escaped) as RootContent[];
-      // A block field is always re-serialised, as that also normalises a
-      // construct whose rewritten form is far larger than its source — a table
-      // with rows short of cells gains them all — so that the size and
-      // formatting caps measure, and can refuse, what will be stored and
-      // rendered to everyone. An inline field holds no such construct, and
-      // re-serialising it would backslash-escape markdown-significant
-      // characters throughout and renormalise emphasis delimiters, which its
-      // edit form and copied text would then show.
-      if (block) return stringifier.stringify(tree).trim();
-      if (escaped.length === 0) return input;
-      return spliceLiterals(input, escaped) ?? stringifier.stringify(tree).trim();
+      const document = sanitise(input, block);
+      const result = checkDocument(document, block);
+      return result.ok ? { ok: true, value: document.source } : result;
     },
-    () => input,
+    (reason) => ({ ok: false, reason }),
   );
 }
 
@@ -893,7 +936,7 @@ function sourceSpan(node: RootContent | BlockContent | PhrasingContent): SourceS
  * way, so falling back only spares the author a refusal for something that
  * re-serialising would have neutralised.
  */
-function spliceLiterals(input: string, spans: readonly SourceSpan[]): string | null {
+function spliceLiterals(input: string, spans: readonly SourceSpan[]): ParsedMarkdown | null {
   let out = '';
   let last = 0;
   for (const { start, end } of [...spans].sort((a, b) => (a.start ?? 0) - (b.start ?? 0))) {
@@ -902,9 +945,10 @@ function spliceLiterals(input: string, spans: readonly SourceSpan[]): string | n
     last = end;
   }
   out += input.slice(last);
+  const document = parsed(out);
   const remaining: SourceSpan[] = [];
-  escapeNodes(parse(out).children, false, remaining);
-  return remaining.length === 0 ? out : null;
+  escapeNodes(document.tree.children, false, remaining);
+  return remaining.length === 0 ? document : null;
 }
 
 // -- Public: lenient strip-and-reserialise -------------------------------
@@ -1324,12 +1368,13 @@ export function parseBlockToHast(input: string): HastRoot {
 }
 
 function renderTree(input: string): HastRoot {
-  const tree = toHast(input);
-  return renderedTooDeep(tree, 2 * MAX_MARKDOWN_DEPTH) ? toHast(literalMarkdown(input)) : tree;
+  const tree = toHast(renderPipeline.parse(input));
+  if (!renderedTooDeep(tree, 2 * MAX_MARKDOWN_DEPTH)) return tree;
+  return toHast(renderPipeline.parse(literalMarkdown(input)));
 }
 
-function toHast(input: string): HastRoot {
-  return renderPipeline.runSync(renderPipeline.parse(input)) as HastRoot;
+function toHast(tree: Root): HastRoot {
+  return renderPipeline.runSync(tree) as HastRoot;
 }
 
 function renderedTooDeep(tree: HastRoot, limit: number): boolean {
@@ -1341,8 +1386,8 @@ function renderedTooDeep(tree: HastRoot, limit: number): boolean {
  * rendered. In the parsed source they don't nest at all: `<b><b>a` is 2 tags
  * and some text, side by side.
  */
-function checkHtmlNesting(input: string): void {
-  if (/<[a-z]/i.test(input) && renderedTooDeep(toHast(input), MAX_MARKDOWN_DEPTH)) {
+function checkHtmlNesting(source: string, tree: Root): void {
+  if (/<[a-z]/i.test(source) && renderedTooDeep(toHast(tree), MAX_MARKDOWN_DEPTH)) {
     throw new CostError(TOO_DEEP_REASON);
   }
 }

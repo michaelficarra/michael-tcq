@@ -185,6 +185,7 @@ export {
   MAX_ID_LENGTH,
   MAX_SENT_MESSAGE_BYTES,
   MAX_SOCKET_MESSAGE_BYTES,
+  eventCost,
   utf8ByteLength,
 } from './limits.js';
 export type { AppSettings } from './appSettings.js';
@@ -267,6 +268,8 @@ export {
   ALLOWED_BLOCK_HTML_ATTRS_BY_TAG,
   BLOCK_MDAST_TYPES,
   isAllowedUrl,
+  cleanInlineMarkdown,
+  cleanBlockMarkdown,
   validateInlineMarkdown,
   validateBlockMarkdown,
   sanitiseInlineMarkdown,
@@ -278,4 +281,4 @@ export {
   parseInlineToHast,
   parseBlockToHast,
 } from './markdown.js';
-export type { ValidationResult } from './markdown.js';
+export type { CleanedMarkdown, ValidationResult } from './markdown.js';

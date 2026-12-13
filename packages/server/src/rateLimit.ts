@@ -36,8 +36,9 @@ export const RATE_LIMITS = {
   /** Username autocomplete requests. */
   autocomplete: { limit: 50, windowMs: MINUTE },
   /**
-   * Inbound Socket.IO events of any kind. `scripts/seed-meeting.mjs` paces
-   * its events to stay below this, so a change here may need one there.
+   * Inbound Socket.IO events of any kind, a long one counting as several (see
+   * `eventCost`). `scripts/lib/meetingClient.mjs` paces its events to stay
+   * below this, so a change here may need one there.
    */
   socketEvents: { limit: 40, windowMs: 10 * SECOND },
   /** User lookups that spend the app's shared GitHub/ORCID credentials. */
@@ -58,7 +59,7 @@ export type RateLimitResult =
   | { allowed: true }
   | {
       allowed: false;
-      /** How long until the oldest hit leaves the window and frees a slot. */
+      /** How long until enough of the oldest hits leave the window to make room. */
       retryAfterMs: number;
       /**
        * True for the first rejection since this key's last allowed request.
@@ -106,9 +107,11 @@ export class RateLimiter {
 
   /**
    * Record a request for `key` if it is within the limit. A rejected request
-   * is not recorded, so retrying while limited never extends the wait.
+   * is not recorded, so retrying while limited never extends the wait. One
+   * that asks more of the server than others do can count as `cost` requests,
+   * at most `limit`, or it would never be allowed.
    */
-  consume(key: string): RateLimitResult {
+  consume(key: string, cost = 1): RateLimitResult {
     const now = this.now();
     const cutoff = now - this.windowMs;
     this.sweep(now, cutoff);
@@ -121,15 +124,17 @@ export class RateLimiter {
       this.keys.set(key, state);
     }
 
-    if (state.hits.length >= this.limit) {
+    const excess = state.hits.length + cost - this.limit;
+    if (excess > 0) {
       const firstRejection = !state.rejected;
       state.rejected = true;
-      // With a limit of 0 there is no hit to wait out; report a full window.
-      const oldest = state.hits[0] ?? now;
-      return { allowed: false, retryAfterMs: oldest + this.windowMs - now, firstRejection };
+      // Once this hit leaves the window, along with any before it, the request
+      // fits. With a limit of 0 there is no hit to wait out; report a full window.
+      const lastToLeave = state.hits[excess - 1] ?? now;
+      return { allowed: false, retryAfterMs: lastToLeave + this.windowMs - now, firstRejection };
     }
 
-    state.hits.push(now);
+    for (let i = 0; i < cost; i++) state.hits.push(now);
     state.rejected = false;
     return { allowed: true };
   }
