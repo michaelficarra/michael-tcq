@@ -16,8 +16,6 @@ function parseEntryType(label: string): QueueEntryType | null {
       return 'reply';
     case 'clarifying question':
       return 'question';
-    case 'point of order':
-      return 'point-of-order';
     default:
       return null;
   }

@@ -15,7 +15,7 @@ import type {
 } from './types.js';
 import { QUEUE_ENTRY_LABELS, QUEUE_ENTRY_PRIORITY } from './constants.js';
 import { withEomMarker } from './eom.js';
-import { MAX_QUEUE_ENTRIES, MAX_QUEUE_ENTRIES_PER_USER } from './limits.js';
+import { MAX_POINTS_OF_ORDER, MAX_QUEUE_ENTRIES, MAX_QUEUE_ENTRIES_PER_USER } from './limits.js';
 
 /**
  * Derive the canonical user key from a User-like object: the
@@ -71,14 +71,17 @@ export function userDisplayName(user: Pick<User, 'name' | 'handle' | 'accountId'
 }
 
 /**
- * How many +1s a meeting holds, as `MAX_EOM_SUPPORTERS` counts them: on
- * queue entries and on the current topic group's speakers, whose +1s the
- * log will record. The current speaker and topic aren't counted: each
+ * How many +1s a meeting holds, as `MAX_SUPPORTERS` counts them: on points of
+ * order, on queue entries, and on the current topic group's speakers, whose
+ * +1s the log will record. The current speaker and topic aren't counted: each
  * holds a copy of one advanced entry's +1s, which were within the cap when
  * it was queued. Once a topic group is logged, its +1s leave the count.
  */
-export function countSupporters(meeting: Pick<MeetingState, 'queue' | 'current'>): number {
+export function countSupporters(meeting: Pick<MeetingState, 'queue' | 'current' | 'pointsOfOrder'>): number {
   let count = 0;
+  for (const point of meeting.pointsOfOrder ?? []) {
+    count += point.supporters?.length ?? 0;
+  }
   for (const entry of Object.values(meeting.queue.entries)) {
     count += entry.supporters?.length ?? 0;
   }
@@ -359,8 +362,7 @@ export function introductionTopic(itemName: string): string {
  * when it is. New Topic / Clarifying Question / Reply all presuppose an agenda
  * item to discuss, so none of them are addable while no item is current —
  * before the meeting starts, or after the chair has advanced past the final
- * item. Point of Order is a procedural interruption and is exempt, so callers
- * check the entry type before consulting this.
+ * item.
  *
  * Unlike the queue-closed rule, this one has no chair exemption: the reason is
  * semantic (there's nothing to discuss), not a matter of permission.
@@ -371,12 +373,11 @@ export function meetingNotRunningReason(current: CurrentContext): string | undef
 }
 
 /**
- * Why a user can add nothing but a Point of Order to the queue right now, or
- * `undefined` when they can: for anyone while no agenda item is current (see
- * `meetingNotRunningReason`, which takes precedence), and for anyone but a
- * chair while the queue is closed. Requesting a poll is subject to the same
- * rule. The client shows the reason in place of the controls it rules out,
- * and the server enforces it.
+ * Why a user can't join the queue right now, or `undefined` when they can: for
+ * anyone while no agenda item is current (see `meetingNotRunningReason`, which
+ * takes precedence), and for anyone but a chair while the queue is closed.
+ * Requesting a poll is subject to the same rule. The client shows the reason in
+ * place of the controls it rules out, and the server enforces it.
  */
 export function queueBlockReason(
   meeting: Pick<MeetingState, 'current' | 'queue'>,
@@ -401,6 +402,23 @@ export function queueCapacityReason(queue: MeetingQueueState, adding: number, ow
   const own = queue.orderedIds.filter((id) => queue.entries[id]?.userId === owner).length;
   return own + adding > MAX_QUEUE_ENTRIES_PER_USER
     ? `You can have at most ${MAX_QUEUE_ENTRIES_PER_USER} entries in the queue`
+    : undefined;
+}
+
+/**
+ * Why `key` can't raise a point of order, or `undefined` when they can, which is
+ * whatever the state of the meeting or its queue. Chairs are held to this too.
+ * The client's button gives the reason, and the server enforces it.
+ */
+export function pointOfOrderBlockReason(
+  { pointsOfOrder = [] }: Pick<MeetingState, 'pointsOfOrder'>,
+  key: UserKey,
+): string | undefined {
+  if (pointsOfOrder.some((point) => point.userId === key)) {
+    return 'You already have a point of order up. Edit that one instead.';
+  }
+  return pointsOfOrder.length >= MAX_POINTS_OF_ORDER
+    ? `A meeting can have at most ${MAX_POINTS_OF_ORDER} points of order at a time`
     : undefined;
 }
 

@@ -331,9 +331,6 @@ describe('NowCard', () => {
 
   // -- While no agenda item is current --
 
-  /** A Point of Order, the only entry the queue takes while no agenda item is current. */
-  const pointOfOrder: QueueEntry = { id: 'p-1', type: 'point-of-order', topic: 'Quorum?', userId: 'github:carol' };
-
   /** Expect the card to say nothing of a queue that nobody is in. */
   function expectNothingOfTheQueue() {
     expect(screen.queryByRole('region', { name: 'Speaking' })).toBeNull();
@@ -369,18 +366,6 @@ describe('NowCard', () => {
     it('counts an agenda of only sessions as none, as there is still no item to start on', () => {
       renderCard(newMeeting({ agenda: [{ kind: 'session', id: 's-1', name: 'Morning', capacity: 120 }] }), alice);
       expect(region('No agenda yet')).toBeInTheDocument();
-    });
-
-    it('names a queued Point of Order', () => {
-      renderCard(newMeeting({ queue: { entries: { 'p-1': pointOfOrder }, orderedIds: ['p-1'], closed: false } }), bob);
-      expect(within(region('Up Next')).getByText('Carol')).toBeInTheDocument();
-      expect(screen.queryByRole('region', { name: 'Speaking' })).toBeNull();
-    });
-
-    it('still shows whoever holds the floor', () => {
-      renderCard(newMeeting({ current: { topicSpeakers: [], speaker: speakerOf(pointOfOrder) } }), bob);
-      expect(within(region('Speaking')).getByText('Quorum?')).toBeInTheDocument();
-      expect(screen.getByText('The chairs are preparing the agenda.')).toBeInTheDocument();
     });
   });
 
@@ -440,20 +425,6 @@ describe('NowCard', () => {
       renderCard(readyMeeting(), bob, beside(true));
       expect(region('This meeting hasn’t started')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Show the agenda' })).toBeNull();
-    });
-
-    it('still shows a Point of Order, on the floor and up next', () => {
-      const another: QueueEntry = { ...pointOfOrder, id: 'p-2', topic: 'No audio', userId: 'github:bob' };
-      renderCard(
-        readyMeeting({
-          current: { topicSpeakers: [], speaker: speakerOf(pointOfOrder) },
-          queue: { entries: { 'p-2': another }, orderedIds: ['p-2'], closed: false },
-        }),
-        bob,
-      );
-      expect(region('This meeting hasn’t started')).toBeInTheDocument();
-      expect(within(region('Speaking')).getByText('Quorum?')).toBeInTheDocument();
-      expect(within(region('Up Next')).getByText('Bob')).toBeInTheDocument();
     });
   });
 

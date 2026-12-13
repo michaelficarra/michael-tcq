@@ -6,6 +6,9 @@
  * it is in a sheet (see `TopicSheet`). It carries on in one from where it was
  * in another (see `TopicDraftsContext`).
  *
+ * The reason for a point of order is written with it too, in the card or the
+ * line that the point of order is in.
+ *
  * Nobody else sees what is typed here until it is saved, which takes a
  * connection. Without one, whoever is typing can carry on, and save it later.
  */
@@ -24,6 +27,7 @@ import { MAX_QUEUE_TOPIC_LENGTH, withEomMarker, type QueueEntry } from '@tcq/sha
 import { useTopicDrafts, type TopicDraft, type TopicSelection } from '../contexts/TopicDraftsContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useSubmission } from '../hooks/useSubmission.js';
+import type { AddableType } from '../lib/addable.js';
 import { primaryButton } from '../lib/buttonStyles.js';
 import { cancelOnEscape } from '../lib/inlineForm.js';
 import { inputValidation, textField } from '../lib/inputStyles.js';
@@ -32,13 +36,20 @@ import { AutoGrowTextarea } from './AutoGrowTextarea.js';
 import { DialogError } from './DialogError.js';
 import { InlineFormActions } from './InlineFormActions.js';
 
-/** What an editor needs to know of the entry, or of the turn it became once it was called. */
-export type TopicEditorEntry = Pick<QueueEntry, 'id' | 'topic' | 'eom' | 'pending'>;
+/**
+ * What an editor needs to know of the entry, or of the turn it became once it
+ * was called, or of a point of order (see `editorEntryOf`).
+ */
+export type TopicEditorEntry = Pick<QueueEntry, 'id' | 'topic' | 'eom' | 'pending'> & { type: AddableType };
 
 interface TopicEditorProps {
   entry: TopicEditorEntry;
-  /** Where it is, which decides how it is drawn. */
-  place: 'row' | 'card' | 'sheet';
+  /**
+   * Where it is, which decides how it is drawn: in a row of the queue, the now
+   * card or that of the points of order, a point of order's line above the other
+   * tabs, or the phone's sheet.
+   */
+  place: 'row' | 'card' | 'line' | 'sheet';
   /** Whether it is still wanted, rather than only being shown as the sheet it is in animates closed. */
   open?: boolean;
   /** The ID of an element that says more about the field. */
@@ -57,6 +68,7 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
   const drafts = useTopicDrafts();
   const { id } = entry;
   const isPending = entry.pending === true;
+  const isPointOfOrder = entry.type === 'point-of-order';
 
   // For the sheet's Save, as `InlineFormActions` has its own. Enter clicks either.
   const disconnected = useDisconnectedReason('save this');
@@ -146,8 +158,9 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
   /**
    * Send the topic, closing the form once the server accepts it.
    *
-   * - Non-empty input: emit `queue:edit` with the typed topic. If the entry
-   *   is pending, the server takes any edit as finishing it.
+   * - Non-empty input: emit `queue:edit` with the typed topic, or
+   *   `pointOfOrder:edit` with the reason. If it is pending, the server takes
+   *   any edit as finishing it.
    * - Empty input on a pending entry: treat as cancel. The input is pre-filled
    *   with the default-for-type, so reaching empty requires the author to have
    *   deliberately cleared it.
@@ -156,8 +169,13 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
    */
   function save() {
     const trimmed = topic.trim();
-    if (trimmed) submit('queue:edit', { id, topic: trimmed }, onSaved);
-    else if (isPending) onCancel();
+    if (!trimmed) {
+      if (isPending) onCancel();
+    } else if (isPointOfOrder) {
+      submit('pointOfOrder:edit', { id, reason: trimmed }, onSaved);
+    } else {
+      submit('queue:edit', { id, topic: trimmed }, onSaved);
+    }
   }
 
   function change(text: string) {
@@ -178,7 +196,7 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
     // entries still require non-empty.
     required: !isPending,
     maxLength: MAX_QUEUE_TOPIC_LENGTH,
-    'aria-label': 'Topic description',
+    'aria-label': isPointOfOrder ? 'Reason for your point of order' : 'Topic description',
     'aria-describedby': describedBy,
     ref: fieldRef,
   };
@@ -228,7 +246,15 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
     >
       <AutoGrowTextarea
         {...field}
-        className={`${textField} w-full ${place === 'card' ? 'px-3 py-1.5 text-base' : 'px-2 py-1'} ${inputValidation}`}
+        // The line doesn't scroll away with the tab below it, so a long reason
+        // has to leave room for that.
+        scrolls={place === 'line'}
+        className={`${textField} w-full ${place === 'card' ? 'px-3 py-1.5 text-base' : 'px-2 py-1'} ${
+          place === 'line' ? 'max-h-[30dvh]' : ''
+        } ${
+          // What is around it is tinted.
+          isPointOfOrder ? 'bg-white' : ''
+        } ${inputValidation}`}
       />
       <InlineFormActions submitLabel="Save" onCancel={onCancel} />
     </form>

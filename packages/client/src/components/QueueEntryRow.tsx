@@ -1,9 +1,8 @@
 /**
  * A queue entry as the Queue tab draws it: its position number, then its
  * topic, with its EOM label, over its author and any +1s. It sits on the
- * list's alternating backgrounds, a Point of Order's tinted and bordered in
- * red, with the viewer's own entries marked by a teal edge and a premium
- * author's by a glow.
+ * list's alternating backgrounds, with the viewer's own entries marked by a
+ * teal edge and a premium author's by a glow.
  *
  * The Queue tab's sortable list adds the drag handle, the actions menu, and
  * the +1 toggle. Presentation mode draws each entry on a single line instead
@@ -70,10 +69,8 @@ export function QueueEntryRow({
   const row = (
     <div
       className={`flex items-center gap-2 pb-2 pt-1 px-2 rounded-sm ${
-        lifted
-          ? `bg-white dark:bg-stone-800 ${liftedRow}`
-          : `${queueRowColours(entry.type, index, isPremium)} ${entry.type === 'point-of-order' ? 'border mb-2' : 'border-b'}`
-      } ${entry.type !== 'point-of-order' && isOwnEntry ? ownQueueRow : ''}`}
+        lifted ? `bg-white dark:bg-stone-800 ${liftedRow}` : `${queueRowColours(index)} border-b`
+      } ${isOwnEntry ? ownQueueRow : ''}`}
     >
       {leading}
 

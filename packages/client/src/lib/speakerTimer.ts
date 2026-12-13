@@ -6,9 +6,9 @@ import type { CurrentContext } from '@tcq/shared';
  * group's latest turn while that turn is still open (its `duration` is set
  * once the next speaker is called).
  *
- * 2 kinds of turn get no speaker timer. Points of Order never join the group.
- * EOM entries do, and the log records how long each took, but nobody is
- * speaking to be timed: a chair reads the entry out for its author.
+ * An EOM entry's turn gets no speaker timer. The log records how long it took,
+ * but nobody is speaking to be timed: a chair reads the entry out for its
+ * author.
  */
 export function speakerTimerStart(current: CurrentContext): string | undefined {
   if (current.speaker?.eom) return undefined;

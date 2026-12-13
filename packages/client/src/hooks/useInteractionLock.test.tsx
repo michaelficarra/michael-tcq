@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ActionButton } from '../components/ActionButton.js';
@@ -14,6 +15,16 @@ function Harness({ reason, onPress }: { reason?: string; onPress?: () => void })
         <ActionButton unavailable="The queue is empty">Copy</ActionButton>
         <input aria-label="Topic" />
       </div>
+      {hint}
+    </>
+  );
+}
+
+function Locked({ children }: { children: ReactNode }) {
+  const { lockProps, hint } = useInteractionLock(LOCKED);
+  return (
+    <>
+      <div {...lockProps}>{children}</div>
       {hint}
     </>
   );
@@ -49,6 +60,28 @@ describe('useInteractionLock', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
     expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(hint()).toHaveTextContent('The queue is empty');
+  });
+
+  it('leaves a form to be submitted from one of its fields, but not by its button', () => {
+    const onSubmit = vi.fn((e: { preventDefault: () => void }) => e.preventDefault());
+    const { container } = render(
+      <Locked>
+        <form onSubmit={onSubmit}>
+          <input aria-label="Reason" />
+          <button>Save</button>
+        </form>
+      </Locked>,
+    );
+    const save = screen.getByRole('button', { name: 'Save' });
+    screen.getByLabelText('Reason').focus();
+    // Browsers submit a form on Enter by clicking its button.
+    fireEvent.click(save, { detail: 0 });
+    expect(onSubmit).toHaveBeenCalledOnce();
+
+    fireEvent.click(save, { detail: 1 });
+    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(container).toHaveTextContent('Save');
+    expect(hint()).toHaveTextContent(LOCKED);
   });
 
   it('leaves text fields alone', () => {

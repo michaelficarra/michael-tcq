@@ -1,8 +1,9 @@
 /**
  * Per-user saved topics — short, pre-written queue topics the user can
- * fire into the queue with a single click. Persisted to localStorage,
- * keyed by the canonical user key (`${provider}:${accountId}`) so each
- * authenticated identity has its own list.
+ * fire into the queue with a single click, or points of order to raise in the
+ * same way. Persisted to localStorage, keyed by the canonical user key
+ * (`${provider}:${accountId}`) so each authenticated identity has its own
+ * list.
  *
  * The list has a hard cap of 5 entries. On first read for a given user
  * (no key in storage), the hook seeds the list with a single default
@@ -17,27 +18,27 @@
  */
 
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
-import type { QueueEntryType } from '@tcq/shared';
-import { QueueEntryTypeSchema, userKey } from '@tcq/shared';
+import { userKey } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
+import { isAddableType, type AddableType } from '../lib/addable.js';
 
 export interface SavedTopic {
   id: string;
   text: string;
   /**
-   * Queue-entry priority this saved topic posts as. Defaults to 'topic'
-   * (New Topic) for new and legacy-without-type entries. Used both as the
-   * `queue:add` type and to gate the dropdown (e.g. a 'reply' is disabled
-   * when there's no active topic).
+   * Queue-entry priority this saved topic posts as, or 'point-of-order' to
+   * raise one. Defaults to 'topic' (New Topic) for new and legacy-without-type
+   * entries. Used both as the `queue:add` type and to gate the dropdown (e.g. a
+   * 'reply' is disabled when there's no active topic).
    */
-  type: QueueEntryType;
+  type: AddableType;
 }
 
 /** Maximum number of saved topics a user may save. */
 export const SAVED_TOPICS_MAX = 5;
 
 /** Default priority for a saved topic that has none stored (new or legacy). */
-const DEFAULT_SAVED_TOPIC_TYPE: QueueEntryType = 'topic';
+const DEFAULT_SAVED_TOPIC_TYPE: AddableType = 'topic';
 
 /** Default seed used the first time a user opens the dropdown. */
 export const DEFAULT_SAVED_TOPICS: ReadonlyArray<Pick<SavedTopic, 'text'>> = [{ text: '👍 I support this. (EOM)' }];
@@ -63,11 +64,10 @@ function seedDefaults(): SavedTopic[] {
   return DEFAULT_SAVED_TOPICS.map((d) => ({ id: newId(), text: d.text, type: DEFAULT_SAVED_TOPIC_TYPE }));
 }
 
-/** Coerce a possibly-missing/invalid stored type to a valid QueueEntryType,
+/** Coerce a possibly-missing/invalid stored type to a valid AddableType,
  *  defaulting to 'topic'. Keeps stale local data from corrupting the list. */
-function coerceType(value: unknown): QueueEntryType {
-  const parsed = QueueEntryTypeSchema.safeParse(value);
-  return parsed.success ? parsed.data : DEFAULT_SAVED_TOPIC_TYPE;
+function coerceType(value: unknown): AddableType {
+  return isAddableType(value) ? value : DEFAULT_SAVED_TOPIC_TYPE;
 }
 
 /** Read and parse the stored list. Returns null when nothing is stored,
@@ -165,12 +165,12 @@ export interface UseSavedTopicsResult {
   /** Add a new entry at the end. No-op when already at the cap. Returns
    *  the new entry's id, or null if the cap was hit / no user signed in.
    *  `type` defaults to 'topic' (New Topic). */
-  add: (text?: string, type?: QueueEntryType) => string | null;
+  add: (text?: string, type?: AddableType) => string | null;
   /** Update an entry's text. Trims and ignores empty values — empty edits
    *  do not persist, so the row reverts. */
   update: (id: string, text: string) => void;
   /** Set an entry's queue-entry priority (type). No-op for unknown ids. */
-  setType: (id: string, type: QueueEntryType) => void;
+  setType: (id: string, type: AddableType) => void;
   /** Remove an entry by id. */
   remove: (id: string) => void;
   /** Reorder by id pair (active dragged onto over). Compatible with
@@ -209,7 +209,7 @@ export function useSavedTopics(): UseSavedTopicsResult {
   return useMemo<UseSavedTopicsResult>(
     () => ({
       topics,
-      add(text: string = '', type: QueueEntryType = DEFAULT_SAVED_TOPIC_TYPE) {
+      add(text: string = '', type: AddableType = DEFAULT_SAVED_TOPIC_TYPE) {
         if (key == null) return null;
         const current = getOrLoad(key);
         if (current.length >= SAVED_TOPICS_MAX) return null;

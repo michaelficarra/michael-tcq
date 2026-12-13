@@ -411,7 +411,7 @@ await chair.act(
   'agenda:setPrologue',
   {
     prologue:
-      '# Welcome\n\nA few notes before we start:\n\n- Please mute when not speaking.\n- Add yourself to the queue rather than interrupting.\n- Use **point of order** for procedural objections.',
+      '# Welcome\n\nA few notes before we start:\n\n- Please mute when not speaking.\n- Add yourself to the queue rather than interrupting.\n- Raise a **point of order** if something is wrong with the meeting itself, such as the sound.',
   },
   'agenda:prologueSet',
 );

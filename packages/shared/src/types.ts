@@ -138,7 +138,7 @@ export type AgendaEntry = AgendaItem | Session;
  * alias is derived via `z.infer` and the `QUEUE_ENTRY_TYPES` constant in
  * `./constants.ts` is derived via `.options` — single definition, no drift.
  */
-export const QueueEntryTypeSchema = z.enum(['point-of-order', 'question', 'reply', 'topic']);
+export const QueueEntryTypeSchema = z.enum(['question', 'reply', 'topic']);
 export type QueueEntryType = z.infer<typeof QueueEntryTypeSchema>;
 
 export interface QueueEntry {
@@ -184,6 +184,41 @@ export interface QueueEntry {
    * topic's text clears the list, since a +1 agreed with the old wording;
    * changing only the type or position keeps it. Set only when non-empty,
    * so meetings persisted before this field existed need no migration.
+   */
+  supporters?: UserKey[];
+}
+
+/**
+ * A problem with the meeting itself, such as that nobody can hear the
+ * presenter, for the chairs to deal with at once. It is no part of the
+ * discussion: it has no place in the queue, whoever is speaking keeps the
+ * floor, and the log doesn't record it. It stays up, through every change of
+ * speaker and agenda item, until a chair has dealt with it or its raiser
+ * withdraws it. Nobody has more than one up at a time.
+ */
+export interface PointOfOrder {
+  id: string;
+  /** Who raised it. */
+  userId: UserKey;
+  /**
+   * What is wrong, as inline markdown. While `pending`, it is only the default
+   * (see `DEFAULT_POINT_OF_ORDER_REASON`).
+   */
+  reason: string;
+  /** ISO timestamp of when it was raised. */
+  raisedAt: string;
+  /**
+   * True until its raiser first saves a reason. Everyone is told of it as it is
+   * raised, so clients show a typing-indicator in place of `reason` until then.
+   * Set only when true.
+   */
+  pending?: boolean;
+  /** As the queue entry's `disconnected`, while its raiser is still writing. */
+  disconnected?: boolean;
+  /**
+   * The users who have +1'd it, having the same problem, oldest first. Never
+   * its raiser, and none while it is `pending`. Rewording it clears the list.
+   * Set only when non-empty.
    */
   supporters?: UserKey[];
 }
@@ -263,7 +298,7 @@ export interface AgendaItemFinishedLog extends LogEntryBase {
   itemName: string;
   /** Duration in ms from when the item started to when it was advanced. */
   duration: number;
-  /** Distinct users who spoke during this item (excluding Point of Order speakers). */
+  /** Distinct users who spoke during this item. */
   participantIds: UserKey[];
   /**
    * Text serialisation of the remaining queue entries at the time the
@@ -437,8 +472,8 @@ export interface CurrentSpeaker {
 /**
  * The current topic under discussion. Set when a 'topic'-type speaker is
  * advanced; cleared when the agenda item changes. Independent of the
- * current speaker: clarifying questions / replies / points of order
- * don't change the topic.
+ * current speaker: clarifying questions and replies don't change the
+ * topic.
  */
 export interface CurrentTopic {
   /**
@@ -446,7 +481,7 @@ export interface CurrentTopic {
    * `CurrentSpeaker.id` active at the moment the topic was set — the UI
    * uses this to decide whether the current speaker is still the topic
    * introducer (don't show the topic section separately) or a later
-   * question/reply/point-of-order (do show it).
+   * question or reply (do show it).
    */
   speakerId: string;
   /** User key of the topic owner (whoever introduced the topic). */
@@ -611,6 +646,13 @@ export interface MeetingState {
    * advances — a request is a temperature check on the *current* item.
    */
   pollRequests?: PollRequest[];
+  /**
+   * Points of order that have yet to be dealt with, oldest first. Absent (never
+   * an empty array) when there are none, like `pollRequests`. Unlike those, they
+   * outlast the agenda item that they were raised in, and can be raised before
+   * the meeting starts and after it concludes.
+   */
+  pointsOfOrder?: PointOfOrder[];
   /** Operational plumbing (advancement attribution, last-connection tracking). */
 
   operational: OperationalState;

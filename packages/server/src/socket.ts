@@ -50,6 +50,11 @@ import {
   QueueSupportPayloadSchema,
   QueueReorderPayloadSchema,
   QueueSetClosedPayloadSchema,
+  PointOfOrderRaisePayloadSchema,
+  PointOfOrderEditPayloadSchema,
+  PointOfOrderSupportPayloadSchema,
+  PointOfOrderRemovePayloadSchema,
+  PointOfOrderAbandonPayloadSchema,
   QUEUE_ENTRY_DEFAULT_TOPICS,
   canonicalMeetingId,
   meetingConcluded,
@@ -99,6 +104,8 @@ const CONTENT_ADDING_EVENTS: ReadonlySet<string> = new Set<keyof ClientToServerE
   'queue:add',
   'queue:edit',
   'queue:restore',
+  'pointOfOrder:raise',
+  'pointOfOrder:edit',
   'poll:start',
   'poll:request',
   'poll:approveRequest',
@@ -121,18 +128,21 @@ const SOCKET_IO_EVENTS: ReadonlySet<string> = new Set([
 /** The answer to a message from a socket that is in no meeting, or whose meeting has gone. */
 const NOT_IN_MEETING_MESSAGE = 'You are not in a meeting';
 
+/** The answer to a message about a point of order that a chair has dealt with, or its raiser has withdrawn. */
+const POINT_OF_ORDER_GONE_MESSAGE = 'That point of order is no longer up';
+
 /**
  * Whether an inbound event adds content to the meeting. Advancing the
  * agenda only does when it records a conclusion, editing a conclusion only
- * when it isn't being removed, and a `queue:support` only when it gives a +1
- * rather than withdrawing one.
+ * when it isn't being removed, and a message about a +1 only when it gives one
+ * rather than withdrawing it.
  */
 function addsContent(event: string, payload: unknown): boolean {
   if (event === 'meeting:nextAgendaItem' || event === 'conclusion:edit') {
     const conclusion = (payload as { conclusion?: unknown } | null | undefined)?.conclusion;
     return typeof conclusion === 'string' && conclusion.trim().length > 0;
   }
-  if (event === 'queue:support') {
+  if (event === 'queue:support' || event === 'pointOfOrder:support') {
     return (payload as { supported?: unknown } | null | undefined)?.supported === true;
   }
   return CONTENT_ADDING_EVENTS.has(event);
@@ -651,12 +661,13 @@ export function registerSocketHandlers(
 
     /**
      * Tell everyone whether this user is connected to the meeting, if they are
-     * still writing any new queue entries there. An entry keeps its place while
-     * its author is away, so this is how the others know why its typing
-     * indicator is going on for so long.
+     * still writing any new queue entries there, or a point of order. An entry
+     * keeps its place while its author is away, and a point of order stays up,
+     * so this is how the others know why its typing indicator is going on for so
+     * long.
      */
     const announceConnected = (meeting: MeetingState, connected: boolean) => {
-      const { queued, called } = meetingManager.setAuthorConnected(meeting.id, userKey(user), connected);
+      const { queued, called, pointOfOrder } = meetingManager.setAuthorConnected(meeting.id, userKey(user), connected);
       const notActivity = { isActivity: false };
       for (const entry of queued) {
         emitDelta(io, meetingManager, appSettings, meeting.id, 'queue:edited', { id: entry.id, entry }, notActivity);
@@ -664,6 +675,9 @@ export function registerSocketHandlers(
       if (called) {
         const { current } = meeting;
         emitDelta(io, meetingManager, appSettings, meeting.id, 'speaker:edited', { current }, notActivity);
+      }
+      if (pointOfOrder) {
+        emitDelta(io, meetingManager, appSettings, meeting.id, 'pointOfOrder:edited', { pointOfOrder }, notActivity);
       }
     };
 
@@ -1157,10 +1171,9 @@ export function registerSocketHandlers(
 
       // Reject discussion entries while no agenda item is current, as there is
       // nothing to raise them about, and, except from chairs, while the queue
-      // is closed. Point of Order is exempt: procedural interruptions are
-      // always permitted. This gate sits above every other check on purpose.
+      // is closed. This gate sits above every other check on purpose.
       const blocked = addMeeting && queueBlockReason(addMeeting, meetingManager.isChair(joinedMeetingId, user));
-      if (blocked && parsed.type !== 'point-of-order') {
+      if (blocked) {
         refuse(blocked);
         return;
       }
@@ -1235,8 +1248,8 @@ export function registerSocketHandlers(
     // Unlike `queue:add`, a restore skips the reply precondition (restoring
     // is a deliberate chair action, not a UI race) and isn't held to the
     // per-person cap (the entries are other people's). It is refused while
-    // no agenda item is current, Points of Order included: restoring a
-    // queue only makes sense against the item it was captured from.
+    // no agenda item is current, as restoring a queue only makes sense
+    // against the item it was captured from.
     socket.on('queue:restore', async (payload, ack?) => {
       const { accept, refuse } = answerTo(socket, ack);
       const meetingId = chairedMeeting('restore the queue', refuse);
@@ -1335,14 +1348,6 @@ export function registerSocketHandlers(
       if (parsed.type !== undefined) {
         if (!isChairUser) {
           refuse('Only chairs can change entry types');
-          return;
-        }
-        // Retyping is the back door around the queue:add gate — a Point of
-        // Order is the only entry that can exist while no agenda item is
-        // current, so it must not be convertible into a discussion entry there.
-        const notRunning = meetingNotRunningReason(meeting.current);
-        if (notRunning && parsed.type !== 'point-of-order') {
-          refuse(notRunning);
           return;
         }
         updates.type = parsed.type;
@@ -1503,14 +1508,6 @@ export function registerSocketHandlers(
         refuseMove(moveError);
         return;
       }
-      // Like retyping through queue:edit, a move mustn't turn the only entry
-      // that can exist while no agenda item is current, a Point of Order,
-      // into a discussion entry.
-      const notRunning = meetingNotRunningReason(meeting.current);
-      if (notRunning && parsed.type !== entry.type && parsed.type !== 'point-of-order') {
-        refuseMove(notRunning);
-        return;
-      }
 
       const typeBefore = entry.type;
       const reordered = meetingManager.reorderQueueEntry(joinedMeetingId, parsed.id, parsed.afterId, parsed.type);
@@ -1605,6 +1602,145 @@ export function registerSocketHandlers(
       accept();
     });
 
+    // --- pointOfOrder:raise ---
+    // Anyone who doesn't have one up already can raise a point of order,
+    // whatever the state of the meeting and its queue. Without a reason, its
+    // raiser goes on to write one.
+    socket.on('pointOfOrder:raise', (payload, ack?) => {
+      const { accept, refuse } = answerTo(socket, ack);
+      if (!joinedMeetingId) {
+        refuse(NOT_IN_MEETING_MESSAGE);
+        return;
+      }
+
+      const parsed = parsePayload(PointOfOrderRaisePayloadSchema, payload, refuse);
+      if (!parsed) return;
+
+      const blocked = meetingManager.capacityError(joinedMeetingId, { pointOfOrderBy: userKey(user) });
+      if (blocked) {
+        refuse(blocked);
+        return;
+      }
+
+      const pointOfOrder = meetingManager.raisePointOfOrder(joinedMeetingId, user, parsed.reason);
+      if (!pointOfOrder) {
+        refuse(NOT_IN_MEETING_MESSAGE);
+        return;
+      }
+      accept({ pointOfOrderId: pointOfOrder.id });
+      emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'pointOfOrder:raised', { pointOfOrder });
+    });
+
+    // --- pointOfOrder:edit ---
+    // The raiser of a point of order writes or rewords its reason. Chairs can't,
+    // as the words are somebody else's report of a problem.
+    socket.on('pointOfOrder:edit', (payload, ack?) => {
+      const { accept, refuse } = answerTo(socket, ack);
+      if (!joinedMeetingId) {
+        refuse(NOT_IN_MEETING_MESSAGE);
+        return;
+      }
+
+      const parsed = parsePayload(PointOfOrderEditPayloadSchema, payload, refuse);
+      if (!parsed) return;
+
+      const existing = meetingManager.getPointOfOrder(joinedMeetingId, parsed.id);
+      if (!existing) {
+        refuse(POINT_OF_ORDER_GONE_MESSAGE);
+        return;
+      }
+      if (existing.userId !== userKey(user)) {
+        refuse('You can only edit your own point of order');
+        return;
+      }
+
+      const pointOfOrder = meetingManager.editPointOfOrder(joinedMeetingId, parsed.id, parsed.reason);
+      if (!pointOfOrder) return;
+      accept();
+      emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'pointOfOrder:edited', { pointOfOrder });
+    });
+
+    // --- pointOfOrder:support ---
+    // Anyone but its raiser gives or withdraws a +1 on a point of order, once it
+    // says what they would be agreeing with.
+    socket.on('pointOfOrder:support', (payload) => {
+      if (!joinedMeetingId) return;
+
+      const parsed = parsePayload(PointOfOrderSupportPayloadSchema, payload, sendError);
+      if (!parsed) return;
+
+      const point = meetingManager.getPointOfOrder(joinedMeetingId, parsed.id);
+      if (!point) {
+        sendError(POINT_OF_ORDER_GONE_MESSAGE);
+        return;
+      }
+      if (point.userId === userKey(user)) {
+        sendError("You can't +1 your own point of order");
+        return;
+      }
+      if (point.pending) {
+        sendError('That point of order is still being written');
+        return;
+      }
+      if (parsed.supported) {
+        const capacity = meetingManager.capacityError(joinedMeetingId, { supporters: 1 });
+        if (capacity) {
+          sendError(capacity);
+          return;
+        }
+      }
+
+      // Null means the +1 was already as asked, so there's nothing to send.
+      const supporters = meetingManager.setPointOfOrderSupport(joinedMeetingId, parsed.id, user, parsed.supported);
+      if (!supporters) return;
+      emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'pointOfOrder:supported', {
+        id: parsed.id,
+        supporters,
+      });
+    });
+
+    // --- pointOfOrder:remove ---
+    // Its raiser withdraws a point of order, or a chair has dealt with it. One
+    // that has gone already is as the sender wants it, so they aren't told: 2
+    // chairs may well deal with the same one at once.
+    socket.on('pointOfOrder:remove', (payload) => {
+      if (!joinedMeetingId) return;
+
+      const parsed = parsePayload(PointOfOrderRemovePayloadSchema, payload, sendError);
+      if (!parsed) return;
+
+      const point = meetingManager.getPointOfOrder(joinedMeetingId, parsed.id);
+      if (!point) return;
+      if (point.userId !== userKey(user) && !meetingManager.isChair(joinedMeetingId, user)) {
+        sendError("Only chairs can take down someone else's point of order");
+        return;
+      }
+
+      meetingManager.removePointOfOrder(joinedMeetingId, parsed.id);
+      emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'pointOfOrder:removed', { id: parsed.id });
+    });
+
+    // --- pointOfOrder:abandon ---
+    // The raiser of a new point of order cancels writing its reason. As for
+    // `queue:abandon`, it may have been saved or taken down by now without their
+    // page having heard, and they are told nothing if so.
+    socket.on('pointOfOrder:abandon', (payload) => {
+      if (!joinedMeetingId) return;
+
+      const parsed = parsePayload(PointOfOrderAbandonPayloadSchema, payload, sendError);
+      if (!parsed) return;
+
+      const point = meetingManager.getPointOfOrder(joinedMeetingId, parsed.id);
+      if (!point?.pending) return;
+      if (point.userId !== userKey(user)) {
+        sendError('You can only give up on your own point of order');
+        return;
+      }
+
+      meetingManager.removePointOfOrder(joinedMeetingId, parsed.id);
+      emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'pointOfOrder:removed', { id: parsed.id });
+    });
+
     // --- poll:start ---
     // Chair starts a poll with custom options.
     // Minimum 2 options required; each must have emoji and label.
@@ -1687,8 +1823,8 @@ export function registerSocketHandlers(
       const parsed = parsePayload(PollRequestPayloadSchema, payload, refuse);
       if (!parsed) return;
 
-      // A new request is refused whenever the queue takes only Points of
-      // Order. A revision, which replaces the requester's own pending request,
+      // A new request is refused whenever the queue can't be joined. A
+      // revision, which replaces the requester's own pending request,
       // isn't: closing the queue leaves pending requests for the chairs to
       // consider, so their authors may still correct them.
       const requestMeeting = meetingManager.get(joinedMeetingId);

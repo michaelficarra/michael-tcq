@@ -14,7 +14,11 @@ import {
   goToAgendaTab,
   goToQueueTab,
   importSessions,
+  openSecondContext,
+  pointsOfOrder,
   queueSection,
+  raisePointOfOrder,
+  reasonField,
   startMeeting,
   waitForHomePage,
   createStartedMeeting,
@@ -160,7 +164,7 @@ for (const theme of ['light', 'dark'] as const) {
       await chairDock(page)
         .getByRole('button', { name: /^Next Speaker/ })
         .click();
-      const types = ['Point of Order', 'Clarifying Question', 'Reply', 'New Topic'] as const;
+      const types = ['Clarifying Question', 'Reply', 'New Topic'] as const;
       for (const type of types) await addQueueEntry(page, type, `A ${type}`);
 
       await page.locator('body').press('f');
@@ -170,6 +174,46 @@ for (const theme of ['light', 'dark'] as const) {
         await expectReadable(row.getByText('Admin', { exact: true }));
         await expectReadable(row.getByText(`A ${type}`, { exact: true }));
       }
+    });
+
+    test('points of order, in the card and in the lines above the other tabs', async ({ page, browser }) => {
+      const meetingId = await createStartedMeeting(page);
+      await raisePointOfOrder(page);
+      // Filled, as the card is tinted.
+      await expectReadable(reasonField(page));
+      await expectVisible(reasonField(page), 'border');
+      await expectReadable(page.getByRole('button', { name: 'Save', exact: true }));
+      await expectReadable(page.getByRole('button', { name: 'Cancel', exact: true }));
+
+      // Somebody else's, which they have yet to write as their connection goes.
+      const bob = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+      await raisePointOfOrder(bob.page);
+      await bob.context.close();
+      const theirs = pointsOfOrder(page).filter({ hasText: 'Disconnected' });
+      await expectReadable(theirs.getByText('Disconnected'));
+      await expectVisible(theirs.getByRole('status', { name: 'Writing the reason' }), 'text');
+
+      // With Enter, as the buttons are held for a moment after Bob's arrives.
+      await reasonField(page).fill('No sound');
+      await reasonField(page).press('Enter');
+      const own = pointsOfOrder(page).filter({ hasText: 'No sound' });
+      const heading = page.getByRole('heading', { name: 'Points of Order · 2' });
+      await expectReadable(heading);
+      await expectReadable(own.getByText('No sound'));
+      await expectReadable(own.getByText('Admin', { exact: true }));
+      for (const row of [own, theirs]) await expectReadable(row.getByRole('button', { name: /^Done with/ }));
+
+      // As wide as the line that has everything in it.
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await goToAgendaTab(page);
+      await expectReadable(own.getByText('Point of Order', { exact: true }));
+      await expectReadable(own.getByText('No sound'));
+      await expectReadable(own.getByText('Admin', { exact: true }));
+      await expectReadable(own.getByText(/ago$|^just now$/i));
+      await expectReadable(own.getByRole('link', { name: /^Queue/ }));
+      await expectReadable(own.getByRole('button', { name: /^Done with/ }));
+      await expectReadable(theirs.getByText('Disconnected'));
+      await expectVisible(own, 'left border');
     });
 
     test('the now card during the viewer’s own turn', async ({ page }) => {
@@ -352,7 +396,6 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: 'Next Speaker' }).click();
       // The offer to undo that would cover the menu button of the queue's last entry.
       await page.getByRole('button', { name: 'Dismiss notification' }).click();
-      await addQueueEntry(page, 'Point of Order', 'Order');
       await addQueueEntry(page, 'Clarifying Question', 'Question');
       await addQueueEntry(page, 'Reply', 'Reply');
       await addQueueEntry(page, 'New Topic', 'Topic');
@@ -360,7 +403,6 @@ for (const theme of ['light', 'dark'] as const) {
       const entries = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
       const dialog = page.getByRole('dialog', { name: /^Move / });
       for (const [entry, place, becomes] of [
-        ['Topic', 'At the top of Points of Order', 'Point of Order'],
         ['Topic', 'At the top of Clarifying Questions', 'Clarifying Question'],
         ['Topic', 'At the top of Replies', 'Reply'],
         ['Question', 'At the top of New Topics', 'New Topic'],

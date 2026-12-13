@@ -1,7 +1,9 @@
 /**
  * Gives up on writing the topic of a new queue entry, as its author cancels.
  * The server takes the entry out of the queue, or, if it has been called,
- * leaves its author the floor (see `queue:abandon`).
+ * leaves its author the floor (see `queue:abandon`). The same goes for the
+ * reason for a new point of order, which the server takes down (see
+ * `pointOfOrder:abandon`).
  *
  * The author's editor closes at once, so if the server didn't hear, everyone
  * else would wait for a topic that nobody is writing. It doesn't hear without a
@@ -16,19 +18,29 @@ import type { MeetingState } from '@tcq/shared';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useTopicDrafts } from '../contexts/TopicDraftsContext.js';
 
-/** Whether `meeting` still has the entry `entryId`, in the queue or on the floor, with no topic saved for it. */
-function isUnfinished({ queue, current }: MeetingState, entryId: string): boolean {
+/**
+ * Whether `meeting` still has what `entryId` names, with nothing saved for it:
+ * an entry, in the queue or on the floor, or a point of order.
+ */
+function isUnfinished({ queue, current, pointsOfOrder = [] }: MeetingState, entryId: string): boolean {
   const { speaker } = current;
-  return (queue.entries[entryId] ?? (speaker?.id === entryId ? speaker : undefined))?.pending === true;
+  const writing =
+    queue.entries[entryId] ??
+    (speaker?.id === entryId ? speaker : undefined) ??
+    pointsOfOrder.find(({ id }) => id === entryId);
+  return writing?.pending === true;
 }
 
-export function useAbandonEntry(): (entryId: string) => void {
+/** Returns a function that gives up on an entry, or on what `event` says. */
+export function useAbandonEntry(
+  event: 'queue:abandon' | 'pointOfOrder:abandon' = 'queue:abandon',
+): (entryId: string) => void {
   const socket = useSocket();
   const drafts = useTopicDrafts();
 
   return function abandonEntry(entryId) {
     if (!socket) return;
-    socket.emit('queue:abandon', { id: entryId });
+    socket.emit(event, { id: entryId });
     socket.once('state', (meeting) => {
       // A draft means that the author has opened the editor again since.
       if (isUnfinished(meeting, entryId) && !drafts.get(entryId)) abandonEntry(entryId);

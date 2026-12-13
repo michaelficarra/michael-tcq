@@ -11,9 +11,9 @@ interface InlineFormActionsProps {
 /**
  * The submit and Cancel buttons below the fields of an inline form that is
  * given room of its own, with a reminder of the keys that do the same: the
- * agenda's forms for a new item or session, and a queue entry's topic. The
- * forms that fit on a line have smaller buttons beside their fields (see
- * `EditActions`).
+ * agenda's forms for a new item or session, a queue entry's topic, and the
+ * reason for a point of order. The forms that fit on a line have smaller
+ * buttons beside their fields (see `EditActions`).
  */
 export function InlineFormActions({ submitLabel, onCancel }: InlineFormActionsProps) {
   const disconnected = useDisconnectedReason('save this');

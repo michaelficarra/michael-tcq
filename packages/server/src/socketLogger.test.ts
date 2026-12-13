@@ -56,6 +56,7 @@ function makeMeeting(): MeetingState {
       closed: false,
     },
     current: { topic, speaker, topicSpeakers: [] },
+    pointsOfOrder: [{ id: 'po-1', userId: userKey(bob), reason: 'No sound', raisedAt: '2026-04-22T00:00:00.000Z' }],
     operational: {
       lastConnectionTime: '2026-04-22T00:00:00.000Z',
       lastActivityTime: '2026-04-22T00:00:00.000Z',
@@ -125,6 +126,14 @@ describe('denormalisePayload', () => {
       supported: true,
     });
   });
+
+  it.each(['pointOfOrder:edit', 'pointOfOrder:support', 'pointOfOrder:remove', 'pointOfOrder:abandon'])(
+    'replaces %s id with the point of order',
+    (event) => {
+      const meeting = makeMeeting();
+      expect(denormalisePayload(event, { id: 'po-1' }, meeting)).toEqual({ id: meeting.pointsOfOrder![0] });
+    },
+  );
 
   it('replaces an account in meeting:addChair with the user, and keeps a typed name as typed', () => {
     const meeting = makeMeeting();

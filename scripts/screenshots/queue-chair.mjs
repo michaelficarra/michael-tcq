@@ -1,20 +1,20 @@
 #!/usr/bin/env node
-// queue-chair.png — the Queue tab from a chair's perspective. Shows
-// the now card (the current agenda item, the presenter's opening turn,
-// and who is up next), a participant's poll request waiting for a chair
-// below it, the speaker queue with chair controls (drag handles, an
-// actions menu on every entry), a populated queue with priority-ordered
-// entries, and, along the bottom, the entry buttons above the chair dock
-// (Next Speaker and its preview, the agenda step, Create Poll, and the
-// Queue menu).
+// queue-chair.png — the Queue tab from a chair's perspective. Shows a
+// point of order waiting for a chair to deal with it, the now card (the
+// current agenda item, the presenter's opening turn, and who is up next), a
+// participant's poll request waiting for a chair below it, the speaker
+// queue with chair controls (drag handles, an actions menu on every entry),
+// a populated queue with priority-ordered entries, and, along the bottom,
+// the entry buttons above the chair dock (Next Speaker and its preview, the
+// agenda step, Create Poll, and the Queue menu).
 //
 // The browser's clock is set 12 minutes into the item, so its timers and
 // progress bar read as a meeting under way rather than one a second old.
 //
 // Viewed as `bakkot`, who is a chair on this meeting — switching off
 // the default `admin` mock user so the nav avatar shows a real
-// identity. Height ~990 fits the now card, the poll request, and every
-// entry in the queue above the entry buttons and the dock.
+// identity. Height ~1030 fits the point of order, the now card, the poll
+// request, and every entry in the queue above the entry buttons and the dock.
 
 import { getUrls, runScreenshot } from './lib.mjs';
 import { populate } from './seed.mjs';
@@ -47,8 +47,8 @@ const { meetingId, chair } = await populate(serverUrl, {
       topic: 'Spec text uses « » notation inconsistently here',
       type: 'question',
     },
-    { as: 'hax', topic: 'Web platform tests are failing on the new method', type: 'point-of-order' },
   ],
+  pointsOfOrder: [{ as: 'hax', reason: 'Remote attendees can’t hear the presenter', supporters: ['syg', 'littledan'] }],
   pollRequests: [
     {
       as: 'rkirsling',
@@ -64,7 +64,7 @@ const { meetingId, chair } = await populate(serverUrl, {
 });
 
 const itemStart = Date.parse(chair.getState().current.agendaItemStartTime);
-const options = { viewport: { width: 800, height: 990 }, fixedTime: itemStart + (12 * 60 + 41) * 1000 };
+const options = { viewport: { width: 800, height: 1030 }, fixedTime: itemStart + (12 * 60 + 41) * 1000 };
 
 try {
   await runScreenshot('queue-chair', options, async ({ page, switchUser }) => {
@@ -75,6 +75,8 @@ try {
     // resolved as a chair before we screenshot.
     await page.getByRole('button', { name: /^(Next Agenda Item|Conclude meeting)$/ }).waitFor();
     await page.getByRole('region', { name: 'Poll Requests' }).waitFor();
+    // The avatars come from elsewhere, so they can be slower.
+    await page.waitForFunction(() => [...document.images].every((img) => img.complete));
   });
 } finally {
   chair.close();

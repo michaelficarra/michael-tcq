@@ -15,7 +15,7 @@ import type {
 } from '@tcq/shared';
 import {
   MS_PER_MINUTE,
-  MAX_EOM_SUPPORTERS,
+  MAX_SUPPORTERS,
   MAX_CONCLUSION_LENGTH,
   MAX_QUEUE_ENTRIES,
   MAX_QUEUE_TOPIC_LENGTH,
@@ -81,8 +81,10 @@ const topicOf = (entry: QueueEntry): CurrentTopic => ({
 
 const currentOf = (overrides: Partial<CurrentContext> = {}): CurrentContext => ({ topicSpeakers: [], ...overrides });
 
-function makeMeeting(overrides?: Partial<MeetingState>): MeetingState {
-  return buildMeeting(overrides);
+/** A meeting that hasn't started, unless it has something queued, as only one under way can. */
+function makeMeeting(overrides: Partial<MeetingState> = {}): MeetingState {
+  const hasQueue = overrides.queue !== undefined && overrides.queue.orderedIds.length > 0;
+  return buildMeeting({ ...(hasQueue ? { current: RUNNING_CURRENT } : {}), ...overrides });
 }
 
 /** An agenda with an item to start on, which a meeting needs before it can start. */
@@ -107,6 +109,7 @@ function QueueTab({
       presenting={presenting}
       nextSpeaker={useNextSpeaker()}
       onAddEntry={onAddEntry}
+      onRaisePointOfOrder={() => {}}
       onSavedTopic={() => {}}
     />
   );
@@ -854,7 +857,7 @@ describe('QueuePanel', () => {
     const entry: QueueEntry = { id: 'entry-1', type: 'topic', topic: 'My proposal', userId: 'github:bob' };
     const meeting = makeMeeting({
       users: { 'github:bob': otherUser },
-      current: currentOf({ speaker: speakerOf(entry) }),
+      current: { ...RUNNING_CURRENT, speaker: speakerOf(entry) },
     });
     renderQueue(meeting);
 
@@ -902,6 +905,7 @@ describe('QueuePanel', () => {
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser },
       current: currentOf({
+        agendaItemId: 'item-1',
         speaker: speakerOf(entry),
         topicSpeakers: [
           {
@@ -927,29 +931,24 @@ describe('QueuePanel', () => {
   it.each([
     ['before the meeting starts', currentOf()],
     ['once the meeting has concluded', currentOf({ startedAt: TEST_TIME })],
-  ])('leaves the queue out %s, until a Point of Order is in it', (_when, current) => {
-    const queueRegion = () => screen.queryByRole('region', { name: 'Speaker Queue' });
-    const meeting = makeMeeting({ users: { 'github:bob': otherUser }, agenda: STARTABLE_AGENDA, current });
-    const { rerender } = renderQueue(meeting);
-    expect(queueRegion()).not.toBeInTheDocument();
+  ])('leaves the queue out %s', (_when, current) => {
+    renderQueue(makeMeeting({ agenda: STARTABLE_AGENDA, current }));
+    expect(screen.queryByRole('region', { name: 'Speaker Queue' })).not.toBeInTheDocument();
     expect(screen.queryByText(/queue is empty/i)).not.toBeInTheDocument();
-
-    const point: QueueEntry = { id: 'p1', type: 'point-of-order', topic: 'Mic is off', userId: 'github:bob' };
-    rerender(queueTree({ ...meeting, queue: queueOf({ p1: point }, ['p1']) }));
-    expect(within(queueRegion()!).getByText('Mic is off')).toBeInTheDocument();
   });
 
   it('displays queued speakers with position numbers, naming each type once in a header above its group', () => {
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser, 'github:bob': otherUser },
+      current: RUNNING_CURRENT,
       queue: queueOf(
         {
-          p1: { id: 'p1', type: 'point-of-order', topic: 'Mic is off', userId: 'github:bob' },
+          q1: { id: 'q1', type: 'question', topic: 'What is it?', userId: 'github:bob' },
           r1: { id: 'r1', type: 'reply', topic: 'Agreed', userId: 'github:alice' },
           t1: { id: 't1', type: 'topic', topic: 'First idea', userId: 'github:bob' },
           t2: { id: 't2', type: 'topic', topic: 'Second idea', userId: 'github:alice' },
         },
-        ['p1', 'r1', 't1', 't2'],
+        ['q1', 'r1', 't1', 't2'],
       ),
     });
     const { container } = renderQueue(meeting);
@@ -957,7 +956,7 @@ describe('QueuePanel', () => {
     // Headers are decoration for sighted users, hidden from assistive
     // technology, which hears each entry's type with its topic instead.
     const headers = [...container.querySelectorAll('[data-queue-group]')];
-    expect(headers.map((h) => h.textContent)).toEqual(['Points of Order · 1', 'Replies · 1', 'New Topics · 2']);
+    expect(headers.map((h) => h.textContent)).toEqual(['Clarifying Questions · 1', 'Replies · 1', 'New Topics · 2']);
     for (const header of headers) expect(header).toHaveAttribute('aria-hidden', 'true');
 
     const rows = within(screen.getByRole('list', { name: 'Queued speakers' })).getAllByRole('listitem');
@@ -1012,7 +1011,7 @@ describe('QueuePanel', () => {
     const meeting = makeMeeting({
       users: { 'github:alice': chairUser, 'github:bob': otherUser },
       chairIds: ['github:alice'],
-      current: currentOf({ speaker: speakerOf(entry) }),
+      current: { ...RUNNING_CURRENT, speaker: speakerOf(entry) },
     });
     renderQueue(meeting, chairUser);
     expect(screen.getByRole('button', { name: 'Next Speaker' })).toBeInTheDocument();
@@ -1034,7 +1033,7 @@ describe('QueuePanel', () => {
     const meeting = makeMeeting({
       users: { 'github:bob': otherUser },
       chairIds: ['github:bob'],
-      current: currentOf({ speaker: speakerOf(entry) }),
+      current: { ...RUNNING_CURRENT, speaker: speakerOf(entry) },
     });
     renderQueue(meeting, chairUser);
     expect(screen.queryByRole('button', { name: 'Next Speaker' })).not.toBeInTheDocument();
@@ -1050,6 +1049,7 @@ describe('QueuePanel', () => {
       users: { 'github:alice': chairUser, 'github:bob': otherUser },
       chairIds: ['github:alice'],
       current: currentOf({
+        agendaItemId: 'item-1',
         speaker: speakerOf(speakerEntry),
         topic: topicOf(topicEntry),
       }),
@@ -1116,9 +1116,9 @@ describe('QueuePanel', () => {
     // Listed in priority order, as the queue's groups are, with the entry's
     // own type checked, and greyed out, as there's no changing to it.
     const types = within(menu).getAllByRole('menuitemradio');
-    expect(types.map((i) => i.textContent)).toEqual(['Point of Order', 'Clarifying Question', 'Reply', 'New Topic']);
-    expect(types.map((i) => i.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false', 'true']);
-    expect(types.map((i) => i.getAttribute('aria-disabled'))).toEqual(['false', 'false', 'false', 'true']);
+    expect(types.map((i) => i.textContent)).toEqual(['Clarifying Question', 'Reply', 'New Topic']);
+    expect(types.map((i) => i.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true']);
+    expect(types.map((i) => i.getAttribute('aria-disabled'))).toEqual(['false', 'false', 'true']);
   });
 
   it('works an entry’s menu by key, from its first action, its own type included', () => {
@@ -1159,17 +1159,7 @@ describe('QueuePanel', () => {
       within(menu)
         .getAllByRole('menuitemradio')
         .map((i) => i.textContent),
-    ).toEqual(['Point of Order', 'Clarifying Question', 'Reply', 'New Topic']);
-  });
-
-  it('offers no type change while no agenda item is current, when only a Point of Order may be queued', () => {
-    const meeting = makeMeeting({
-      users: { 'github:alice': chairUser, 'github:bob': otherUser },
-      chairIds: ['github:alice'],
-      queue: queueOf({ p1: { id: 'p1', type: 'point-of-order', topic: 'Early', userId: 'github:bob' } }, ['p1']),
-    });
-    renderQueue(meeting, chairUser);
-    expect(within(openEntryMenu('Early')).queryByRole('menuitemradio')).not.toBeInTheDocument();
+    ).toEqual(['Clarifying Question', 'Reply', 'New Topic']);
   });
 
   it('emits queue:edit with the chosen type, and closes the menu', () => {
@@ -1451,7 +1441,6 @@ describe('QueuePanel', () => {
     });
 
     it.each([
-      ['point-of-order', 'Finish your point of order here'],
       ['question', 'Finish your question here'],
       ['reply', 'Finish your reply here'],
       ['topic', 'Finish your topic here'],
@@ -1950,11 +1939,11 @@ describe('QueuePanel', () => {
     expect(screen.queryByText(/queue is closed/i)).not.toBeInTheDocument();
   });
 
-  // -- No current agenda item: Point of Order only --
+  // -- No current agenda item: nothing to queue --
   //
   // Before the meeting starts and after it concludes there's nothing to
-  // discuss, so only a Point of Order can be added — by anyone, chairs
-  // included — and the chair dock's Queue menu goes. See issue #54.
+  // discuss, so nobody can join the queue, chairs included, and the chair
+  // dock's Queue menu goes. See issue #54.
 
   it('tells a non-chair what can be added until the meeting starts, superseding the queue-closed notice', () => {
     // Queue closed too, so this also pins the precedence between the two.
@@ -2502,7 +2491,7 @@ describe('QueuePanel limits', () => {
       answeringSocket(emit, (answer) => answers.push(answer)),
     );
 
-    restore('New Topic: First (Bob)\nNot a queue line\nReply: Second (google:123)\nPoint of Order: Mine');
+    restore('New Topic: First (Bob)\nNot a queue line\nReply: Second (google:123)\nClarifying Question: Mine');
 
     expect(emit).toHaveBeenCalledTimes(1);
     const [event, payload] = emit.mock.calls[0];
@@ -2511,7 +2500,7 @@ describe('QueuePanel limits', () => {
       entries: [
         { type: 'topic', topic: 'First', asUsername: 'Bob' },
         { type: 'reply', topic: 'Second', asUsername: 'google:123' },
-        { type: 'point-of-order', topic: 'Mine' },
+        { type: 'question', topic: 'Mine' },
       ],
     });
     expect(screen.getByLabelText(/Paste queue items/)).toBeInTheDocument();
@@ -2867,12 +2856,12 @@ describe('QueuePanel +1s on EOM entries', () => {
 
   it('disables giving a +1 once the meeting holds as many as it can, but not withdrawing one', () => {
     const full = eomEntry('q1');
-    full.supporters = [key('alice'), ...Array.from({ length: MAX_EOM_SUPPORTERS - 1 }, (_, i) => key(`s${i}`))];
+    full.supporters = [key('alice'), ...Array.from({ length: MAX_SUPPORTERS - 1 }, (_, i) => key(`s${i}`))];
     renderQueue(meetingWith([full, eomEntry('q2')]), chairUser);
 
     const give = screen.getByRole('button', { name: '+1 entry: Support q2' });
     expectUnavailable(give);
-    expect(give.getAttribute('title')).toContain(MAX_EOM_SUPPORTERS.toLocaleString('en-US'));
+    expect(give.getAttribute('title')).toContain(MAX_SUPPORTERS.toLocaleString('en-US'));
     expectAvailable(screen.getByRole('button', { name: '+1 entry: Support q1' }));
   });
 

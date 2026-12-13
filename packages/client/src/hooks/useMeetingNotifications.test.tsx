@@ -9,6 +9,7 @@ import type {
   QueueEntry,
   CurrentTopic,
   UserKey,
+  PointOfOrder,
   PollRequest,
 } from '@tcq/shared';
 import { MS_PER_MINUTE, asUserKey } from '@tcq/shared';
@@ -491,20 +492,41 @@ describe('useMeetingNotifications', () => {
     const prev = makeMeeting({});
     const { rerender } = render(<Scene meeting={prev} />);
 
-    const next = makeMeeting({
-      queue: {
-        entries: { q1: { id: 'q1', type: 'point-of-order', topic: 'order please', userId: 'github:bob' } },
-        orderedIds: ['q1'],
-        closed: false,
-      },
-    });
-    rerender(<Scene meeting={next} />);
-
-    expect(notificationCtor).toHaveBeenCalledWith('Point of order', {
-      body: 'Bob · order please',
-      tag: 'm:point-of-order:q1',
+    const point: PointOfOrder = {
+      id: 'p1',
+      userId: 'github:bob',
+      reason: 'No sound',
+      raisedAt: '2026-01-01T00:00:00.000Z',
+    };
+    rerender(<Scene meeting={makeMeeting({ pointsOfOrder: [point] })} />);
+    expect(notificationCtor).toHaveBeenCalledExactlyOnceWith('Point of order', {
+      body: 'Bob · No sound',
+      tag: 'm:point-of-order:p1',
       data: MEETING_DATA,
     });
+
+    // It is the same one once it is reworded, and once another comes down.
+    const other = { ...point, id: 'p2', userId: asUserKey('github:alice') };
+    rerender(<Scene meeting={makeMeeting({ pointsOfOrder: [{ ...point, reason: 'Still no sound' }, other] })} />);
+    rerender(<Scene meeting={makeMeeting({ pointsOfOrder: [point] })} />);
+    expect(notificationCtor).toHaveBeenCalledOnce();
+  });
+
+  it('names only who raised a point of order while they are still writing the reason', () => {
+    seedPreferences({ enabled: true, prefs: { onPointOfOrder: true } });
+    const { rerender } = render(<Scene meeting={makeMeeting({})} />);
+    const point = {
+      id: 'p1',
+      userId: asUserKey('github:bob'),
+      reason: 'Point of order',
+      raisedAt: '2026-01-01T00:00:00.000Z',
+      pending: true,
+    };
+    rerender(<Scene meeting={makeMeeting({ pointsOfOrder: [point] })} />);
+    expect(notificationCtor).toHaveBeenCalledExactlyOnceWith(
+      'Point of order',
+      expect.objectContaining({ body: 'Bob' }),
+    );
   });
 
   it('does NOT fire "Point of order" when you raised it yourself', () => {
@@ -512,47 +534,42 @@ describe('useMeetingNotifications', () => {
     const prev = makeMeeting({});
     const { rerender } = render(<Scene meeting={prev} />);
 
-    const next = makeMeeting({
-      queue: {
-        entries: { q1: { id: 'q1', type: 'point-of-order', topic: 'mine', userId: 'github:alice' } },
-        orderedIds: ['q1'],
-        closed: false,
-      },
-    });
-    rerender(<Scene meeting={next} />);
-
-    const pooCalls = notificationCtor.mock.calls.filter(([title]) => title === 'Point of order');
-    expect(pooCalls).toHaveLength(0);
+    const point: PointOfOrder = {
+      id: 'p1',
+      userId: 'github:alice',
+      reason: 'No sound',
+      raisedAt: '2026-01-01T00:00:00.000Z',
+    };
+    rerender(<Scene meeting={makeMeeting({ pointsOfOrder: [point] })} />);
+    expect(notificationCtor).not.toHaveBeenCalled();
   });
 
   // Undoing Next Speaker returns the current speaker's entry to the queue.
-  for (const type of ['point-of-order', 'question'] as const) {
-    it(`does not fire for a ${type} returned to the queue, which everyone has already heard about`, () => {
-      seedPreferences({ enabled: true, prefs: { onPointOfOrder: true } });
-      const topic = {
-        speakerId: 't1',
-        userId: asUserKey('github:alice'),
-        topic: 'my topic',
-        startTime: '2026-01-01T00:00:00.000Z',
-      };
-      const advanced = makeMeeting({
-        current: { topicSpeakers: [], agendaItemId: 'a', topic, speaker: { ...speakerTurn('e1'), type } },
-      });
-      const undone = makeMeeting({
-        current: { topicSpeakers: [], agendaItemId: 'a', topic, speaker: speakerTurn('t1') },
-        queue: {
-          entries: { e1: { id: 'e1', type, topic: 'bob topic', userId: asUserKey('github:bob') } },
-          orderedIds: ['e1'],
-          closed: false,
-        },
-      });
-
-      const { rerender } = render(<Scene meeting={advanced} />);
-      rerender(<Scene meeting={undone} />);
-
-      expect(notificationCtor).not.toHaveBeenCalled();
+  it('does not fire for a clarifying question returned to the queue, which everyone has already heard about', () => {
+    seedPreferences({ enabled: true });
+    const topic = {
+      speakerId: 't1',
+      userId: asUserKey('github:alice'),
+      topic: 'my topic',
+      startTime: '2026-01-01T00:00:00.000Z',
+    };
+    const advanced = makeMeeting({
+      current: { topicSpeakers: [], agendaItemId: 'a', topic, speaker: { ...speakerTurn('e1'), type: 'question' } },
     });
-  }
+    const undone = makeMeeting({
+      current: { topicSpeakers: [], agendaItemId: 'a', topic, speaker: speakerTurn('t1') },
+      queue: {
+        entries: { e1: { id: 'e1', type: 'question', topic: 'bob topic', userId: asUserKey('github:bob') } },
+        orderedIds: ['e1'],
+        closed: false,
+      },
+    });
+
+    const { rerender } = render(<Scene meeting={advanced} />);
+    rerender(<Scene meeting={undone} />);
+
+    expect(notificationCtor).not.toHaveBeenCalled();
+  });
 
   it('fires nothing when notifications are disabled', () => {
     seedPreferences({ enabled: false });
@@ -803,7 +820,7 @@ describe('useMeetingNotifications', () => {
     it('change when your entry reaches the head again under a new speaker, so it alerts again', () => {
       seedPreferences({ enabled: true });
       const mine: QueueEntry = { id: 'q1', type: 'topic', topic: 'my turn', userId: 'github:alice' };
-      const order: QueueEntry = { id: 'q2', type: 'point-of-order', topic: 'order', userId: 'github:bob' };
+      const question: QueueEntry = { id: 'q2', type: 'question', topic: 'why?', userId: 'github:bob' };
       const during = (speakerId: string, ...entries: QueueEntry[]) =>
         makeMeeting({
           queue: {
@@ -817,14 +834,14 @@ describe('useMeetingNotifications', () => {
       const { rerender } = render(<Scene meeting={during('s1')} />);
       // Alice's entry reaches the head.
       rerender(<Scene meeting={during('s1', mine)} />);
-      // A point of order jumps ahead of it and is withdrawn while the same
+      // A question jumps ahead of it and is withdrawn while the same
       // speaker holds the floor: Alice was told she's next moments ago, so the
       // same tag quietly replaces that notification.
-      rerender(<Scene meeting={during('s1', order, mine)} />);
+      rerender(<Scene meeting={during('s1', question, mine)} />);
       rerender(<Scene meeting={during('s1', mine)} />);
-      // Another point of order jumps ahead, and this time it takes the floor,
+      // Another question jumps ahead, and this time it takes the floor,
       // leaving Alice's entry at the head under a new speaker.
-      rerender(<Scene meeting={during('s1', order, mine)} />);
+      rerender(<Scene meeting={during('s1', question, mine)} />);
       rerender(<Scene meeting={during('s2', mine)} />);
 
       expect(tagsFor("You're up next")).toEqual(['m:queue-next:q1:s1', 'm:queue-next:q1:s1', 'm:queue-next:q1:s2']);

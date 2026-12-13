@@ -11,7 +11,14 @@
 
 import { useState, useMemo, useCallback, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
-import { canonicalMeetingId, userKey, MEETING_NOT_FOUND_ERROR, QUEUE_ENTRY_LABELS } from '@tcq/shared';
+import type { QueueEntryType } from '@tcq/shared';
+import {
+  canonicalMeetingId,
+  userKey,
+  MEETING_NOT_FOUND_ERROR,
+  POINT_OF_ORDER_LABEL,
+  QUEUE_ENTRY_LABELS,
+} from '@tcq/shared';
 import { MeetingProvider, useIsChair, useMeetingDispatch, useMeetingState } from '../contexts/MeetingContext.js';
 import { SocketContext, useSocket } from '../contexts/SocketContext.js';
 import { useAuth } from '../contexts/AuthContext.js';
@@ -25,11 +32,14 @@ import { useFragmentTab } from '../hooks/useFragmentTab.js';
 import { useNextSpeaker } from '../hooks/useNextSpeaker.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { usePresentationMode } from '../hooks/usePresentationMode.js';
+import { useSubmission } from '../hooks/useSubmission.js';
+import type { AddableType } from '../lib/addable.js';
 import { entryTypeBlockReason } from '../lib/entryTypeBlock.js';
 import { TABS } from '../lib/meetingTabs.js';
 import {
   AGENDA_SHORTCUT_KEY,
   NEXT_SPEAKER_SHORTCUT_KEY,
+  POINT_OF_ORDER_SHORTCUT_KEY,
   PRESENT_SHORTCUT_KEY,
   QUEUE_ENTRY_SHORTCUT_KEYS,
   UNDO_NEXT_SPEAKER_SHORTCUT_KEY,
@@ -76,7 +86,7 @@ function MeetingPageInner() {
   const { user } = useAuth();
   const socket = useSocket();
 
-  // --- Adding to the queue (from keyboard shortcuts and SpeakerControls) ---
+  // --- Adding to the queue, and raising points of order (from keyboard shortcuts and SpeakerControls) ---
 
   const isChair = useIsChair();
   const disconnected = useDisconnectedReason('add this');
@@ -94,7 +104,7 @@ function MeetingPageInner() {
    * different topic (or cleared it via agenda advance) in between.
    */
   const addQueueEntry = useCallback(
-    (type: 'topic' | 'reply' | 'question' | 'point-of-order') => {
+    (type: QueueEntryType) => {
       if (!socket || !meeting) return;
       // The button says why, if it is on the page, whether it was pressed or
       // its shortcut was (see useKeyboardShortcuts). Elsewhere, as while
@@ -118,21 +128,39 @@ function MeetingPageInner() {
   );
 
   /**
-   * Add a saved topic to the queue immediately at its configured priority,
-   * skipping the pending initial-edit state. The topic text is passed verbatim
-   * — these are pre-composed entries (typically EOM acknowledgements) that the
-   * user doesn't need to edit. The entry lands finished, so the focus stays
-   * where the user left it.
+   * Raise a point of order. Without a `reason`, as from the keyboard shortcut
+   * and the button, everyone is told that there is one at once, and this window
+   * then opens the field to write the reason in, on whichever tab it is on (see
+   * `PointsOfOrderContext`). A user can have only 1 up, so raising another does
+   * nothing while the server has yet to answer.
+   */
+  const { submit: submitPointOfOrder } = useSubmission();
+  const raisePointOfOrder = useCallback(
+    (reason?: string) => {
+      if (!meeting || disconnected || entryTypeBlockReason('point-of-order', meeting, user, isChair)) return;
+      submitPointOfOrder('pointOfOrder:raise', { reason }, ({ pointOfOrderId }) => {
+        if (pointOfOrderId !== undefined) dispatch({ type: 'entryAddedHere', id: pointOfOrderId });
+      });
+    },
+    [submitPointOfOrder, meeting, user, isChair, disconnected, dispatch],
+  );
+
+  /**
+   * Add a saved topic to the queue immediately at its configured priority, or
+   * raise it as a point of order, skipping the pending initial-edit state. The
+   * topic text is passed verbatim — these are pre-composed entries (typically
+   * EOM acknowledgements) that the user doesn't need to edit. The entry lands
+   * finished, so the focus stays where the user left it.
    *
    * The menu goes while the queue can't be joined, and says why when a saved
    * topic that can't be added is chosen, so the guard below only matters on a
    * race (state changed between render and click). When it fires, we surface the
-   * reason in a toast and don't enqueue anything, just as happens when the
+   * reason in a toast and don't add anything, just as happens when the
    * server rejects the add. With nothing to edit, the user stays on whichever
    * tab they added it from.
    */
   const addSavedTopic = useCallback(
-    (topic: string, type: import('@tcq/shared').QueueEntryType) => {
+    (topic: string, type: AddableType) => {
       if (!socket || !meeting) return;
       const trimmed = topic.trim();
       if (!trimmed) return;
@@ -141,11 +169,15 @@ function MeetingPageInner() {
         showToast({ message: blocked });
         return;
       }
+      if (type === 'point-of-order') {
+        raisePointOfOrder(trimmed);
+        return;
+      }
       // Replies carry the precondition the server checks against the live topic.
       const currentTopicSpeakerId = type === 'reply' ? (meeting.current.topic?.speakerId ?? null) : undefined;
       socket.emit('queue:add', { type, topic: trimmed, pending: false, currentTopicSpeakerId });
     },
-    [socket, meeting, user, isChair, disconnected, showToast],
+    [socket, meeting, user, isChair, disconnected, showToast, raisePointOfOrder],
   );
 
   // --- Keyboard shortcuts ---
@@ -183,9 +215,9 @@ function MeetingPageInner() {
         category: 'Queue',
       },
       {
-        key: QUEUE_ENTRY_SHORTCUT_KEYS['point-of-order'],
-        description: QUEUE_ENTRY_LABELS['point-of-order'],
-        action: () => addQueueEntry('point-of-order'),
+        key: POINT_OF_ORDER_SHORTCUT_KEY,
+        description: POINT_OF_ORDER_LABEL,
+        action: () => raisePointOfOrder(),
         category: 'Queue',
       },
       {
@@ -224,7 +256,16 @@ function MeetingPageInner() {
       // The General group (`?` and `,`) is appended by <KeyboardShortcuts>,
       // which also registers this list and renders the help dialogue.
     ],
-    [addQueueEntry, advanceNextSpeaker, undoNextSpeaker, activeTab, setActiveTab, toggleAgenda, togglePresenting],
+    [
+      addQueueEntry,
+      raisePointOfOrder,
+      advanceNextSpeaker,
+      undoNextSpeaker,
+      activeTab,
+      setActiveTab,
+      toggleAgenda,
+      togglePresenting,
+    ],
   );
 
   useMeetingNotifications();
@@ -284,6 +325,7 @@ function MeetingPageInner() {
           agendaBeside={agendaBeside}
           nextSpeaker={nextSpeaker}
           onAddEntry={addQueueEntry}
+          onRaisePointOfOrder={() => raisePointOfOrder()}
           onSavedTopic={addSavedTopic}
         />
 

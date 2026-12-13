@@ -7,6 +7,7 @@ import type {
   CurrentSpeaker,
   LogEntry,
   MeetingState,
+  PointOfOrder,
   PollRequest,
   QueueEntry,
   QueueEntryType,
@@ -21,7 +22,8 @@ import {
   QUEUE_ENTRY_PRIORITY,
   MAX_AGENDA_ENTRIES,
   MAX_CHAIRS,
-  MAX_EOM_SUPPORTERS,
+  MAX_SUPPORTERS,
+  DEFAULT_POINT_OF_ORDER_REASON,
   countSupporters,
   isAgendaItem,
   isSameUserRecord,
@@ -33,6 +35,7 @@ import {
   indexAfterTypeChange,
   queueTypeFits,
   queueCapacityReason,
+  pointOfOrderBlockReason,
 } from '@tcq/shared';
 import type { MeetingStore } from './store.js';
 import { generateMeetingId } from './meetingId.js';
@@ -109,10 +112,13 @@ export function findCalledEntry(meeting: MeetingState, entryId: string): Current
   return speaker?.source === 'queue' && speaker.id === entryId ? speaker : undefined;
 }
 
-/** A queue entry, or the turn that it became once it was called, whose topic may still be being written. */
+/**
+ * A queue entry, the turn that it became once it was called, or a point of
+ * order, whose topic or reason may still be being written.
+ */
 type Writing = Pick<QueueEntry, 'userId' | 'pending' | 'disconnected'>;
 
-/** Stop waiting for the topic of `writing`, as its author has saved it or given up. */
+/** Stop waiting for `writing` to be written, as its author has saved it or given up. */
 function stopWaiting(writing: Writing): void {
   delete writing.pending;
   delete writing.disconnected;
@@ -145,6 +151,26 @@ function setTopic(copy: TopicCopy, typed: string): void {
   copy.topic = topic;
   if (eom) copy.eom = true;
   else delete copy.eom;
+}
+
+/**
+ * Give (`supported`) or withdraw the +1 of `key` on whatever `holder` is. A new
+ * +1 goes after the earlier ones, and the list is dropped once the last is
+ * withdrawn. Returns the list as it then is, or null if it was already as asked.
+ */
+function setSupport(holder: { supporters?: UserKey[] }, key: UserKey, supported: boolean): UserKey[] | null {
+  const current = holder.supporters ?? [];
+  if (current.includes(key) === supported) return null;
+  const next = supported ? [...current, key] : current.filter((k) => k !== key);
+  if (next.length > 0) holder.supporters = next;
+  else delete holder.supporters;
+  return next;
+}
+
+/** Give a meeting these points of order, or none: the list is absent rather than empty. */
+function setPointsOfOrder(meeting: MeetingState, points: PointOfOrder[]): void {
+  if (points.length > 0) meeting.pointsOfOrder = points;
+  else delete meeting.pointsOfOrder;
 }
 
 /** Drop duplicate keys, preserving first-occurrence order. */
@@ -223,6 +249,47 @@ function stripServerOnlyUserFields(meeting: MeetingState): boolean {
 }
 
 /**
+ * A queue entry, or the turn it became, as meetings were saved while a Point of
+ * Order was the highest-priority type of entry.
+ */
+type LegacyEntry = Omit<QueueEntry, 'type'> & { type: QueueEntryType | 'point-of-order'; startTime?: string };
+
+/**
+ * Make points of order, in place, of any that were saved in the queue, or with
+ * the floor, whose turn then ends. Each keeps its +1s, or goes on waiting for its
+ * raiser to write it. Someone with several keeps only their first, as that is
+ * all anyone can now have. Returns whether there were any, so the caller can
+ * mark the meeting dirty and have the next sync write the result back.
+ */
+function takePointsOfOrderFromQueue(meeting: MeetingState): boolean {
+  const { queue, current } = meeting;
+  const isPointOfOrder = (entry: LegacyEntry | undefined) => entry?.type === 'point-of-order';
+  const queued = queue.orderedIds.map((id): LegacyEntry => queue.entries[id]).filter(isPointOfOrder);
+  const called: LegacyEntry | undefined = isPointOfOrder(current.speaker) ? current.speaker : undefined;
+  if (!called && queued.length === 0) return false;
+
+  const points = meeting.pointsOfOrder ?? [];
+  for (const { id, userId, topic, pending, supporters, startTime } of called ? [called, ...queued] : queued) {
+    if (points.some((point) => point.userId === userId)) continue;
+    const raisedAt = startTime ?? new Date().toISOString();
+    points.push({
+      id,
+      userId,
+      reason: topic,
+      raisedAt,
+      ...(pending && { pending }),
+      ...(supporters && { supporters }),
+    });
+  }
+  setPointsOfOrder(meeting, points);
+
+  queue.orderedIds = queue.orderedIds.filter((id) => !isPointOfOrder(queue.entries[id]));
+  for (const { id } of queued) delete queue.entries[id];
+  if (called) delete current.speaker;
+  return true;
+}
+
+/**
  * Manages the in-memory map of active meetings and coordinates with
  * the persistent store for durability.
  *
@@ -287,8 +354,10 @@ export interface CapacityChange {
   queueOwner?: UserKey;
   /** Users about to be recorded in the meeting's `users` map. */
   users?: User[];
-  /** +1s about to be given to EOM entries (see `countSupporters`). */
+  /** +1s about to be given (see `countSupporters`). */
   supporters?: number;
+  /** Who is about to raise a point of order, chairs included. */
+  pointOfOrderBy?: UserKey;
   /** Chairs about to be added. */
   chairs?: number;
 }
@@ -383,23 +452,16 @@ function newMeetingLog(entries: LogEntry[] = []): MeetingLog {
   return { entries, bytes, holders: 0, usedAt: Date.now(), unsaved: 0 };
 }
 
-/**
- * A turn that gives `speaker` the floor at `startTime`, to add to the current
- * topic group. None for a Point of Order, which interrupts the discussion
- * rather than joining it.
- */
-function turnInDiscussion(speaker: CurrentSpeaker, startTime: string): TopicSpeaker[] {
-  if (speaker.type === 'point-of-order') return [];
-  return [
-    {
-      userId: speaker.userId,
-      type: speaker.type,
-      topic: speaker.topic,
-      ...(speaker.eom ? { eom: true } : {}),
-      ...(speaker.supporters ? { supporters: [...speaker.supporters] } : {}),
-      startTime,
-    },
-  ];
+/** A turn that gives `speaker` the floor at `startTime`, to add to the current topic group. */
+function turnInDiscussion(speaker: CurrentSpeaker, startTime: string): TopicSpeaker {
+  return {
+    userId: speaker.userId,
+    type: speaker.type,
+    topic: speaker.topic,
+    ...(speaker.eom ? { eom: true } : {}),
+    ...(speaker.supporters ? { supporters: [...speaker.supporters] } : {}),
+    startTime,
+  };
 }
 
 /** A meeting's write to the store that is under way. */
@@ -504,7 +566,7 @@ export class MeetingManager {
     // The backfills below bring meetings saved by earlier versions up to
     // date. A meeting is saved again whenever it changes, and expires after
     // 90 days without changing, so each can go 90 days after it was first
-    // deployed: all of them after 2027-03-31.
+    // deployed: all of them after 2027-04-30.
 
     // Backfill `operational.lastActivityTime` for meetings persisted
     // before the field existed, from the connection time that used to
@@ -522,6 +584,7 @@ export class MeetingManager {
     // (before items stored `durationMs`), writing the result back.
     if (upgradeAgendaDurations(meeting)) this.markDirty(meeting.id);
     if (stripServerOnlyUserFields(meeting)) this.markDirty(meeting.id);
+    if (takePointsOfOrderFromQueue(meeting)) this.markDirty(meeting.id);
     // Title meetings persisted before titles existed with their ID, as
     // `create` titles a new meeting created without one.
     if (!meeting.title) {
@@ -529,7 +592,11 @@ export class MeetingManager {
       this.markDirty(meeting.id);
     }
     // Nobody is connected yet, whoever was when the meeting was saved.
-    for (const writing of [...Object.values(meeting.queue.entries), meeting.current.speaker]) {
+    for (const writing of [
+      ...Object.values(meeting.queue.entries),
+      meeting.current.speaker,
+      ...(meeting.pointsOfOrder ?? []),
+    ]) {
       if (writing) markConnected(writing, writing.userId, false);
     }
     this.meetings.set(meeting.id, meeting);
@@ -887,8 +954,11 @@ export class MeetingManager {
       }
     }
     const { supporters = 0 } = change;
-    if (supporters > 0 && countSupporters(meeting) + supporters > MAX_EOM_SUPPORTERS) {
-      return `A meeting can hold at most ${MAX_EOM_SUPPORTERS.toLocaleString('en-US')} +1s at a time`;
+    if (supporters > 0 && countSupporters(meeting) + supporters > MAX_SUPPORTERS) {
+      return `A meeting can hold at most ${MAX_SUPPORTERS.toLocaleString('en-US')} +1s at a time`;
+    }
+    if (change.pointOfOrderBy !== undefined) {
+      return pointOfOrderBlockReason(meeting, change.pointOfOrderBy) ?? null;
     }
     return null;
   }
@@ -1452,8 +1522,8 @@ export class MeetingManager {
 
   /**
    * Add a new entry to the speaker queue. The entry is inserted at the
-   * correct position based on type priority (point-of-order > question >
-   * reply > topic). Within the same type, entries are ordered FIFO.
+   * correct position based on type priority (question > reply > topic).
+   * Within the same type, entries are ordered FIFO.
    *
    * An EOM marker in `topic` is stripped and recorded as the entry's `eom`
    * flag instead. Every way of adding an entry (a typed topic, a saved
@@ -1561,9 +1631,8 @@ export class MeetingManager {
     const { current } = meeting;
     const copies: TopicCopy[] = [speaker];
     if (current.topic?.speakerId === entryId) copies.push(current.topic);
-    // The current turn is the last of its topic group, unless it isn't in the
-    // group at all (see `turnInDiscussion`).
-    const turn = speaker.type === 'point-of-order' ? undefined : current.topicSpeakers.at(-1);
+    // The current turn is the last of its topic group.
+    const turn = current.topicSpeakers.at(-1);
     if (turn) copies.push(turn);
     const returnable = this.speakerAdvances.get(meetingId)?.entry;
     if (returnable?.id === entryId) {
@@ -1617,9 +1686,10 @@ export class MeetingManager {
   /**
    * Note whether `author` is connected to the meeting on each entry that they
    * are still writing, wherever it has got to: the queue, the floor, or the
-   * record of the last Next Speaker, from which an undo would bring it back.
-   * Returns what that changed, for the caller to announce: the entries in the
-   * queue, and whether the current turn is one.
+   * record of the last Next Speaker, from which an undo would bring it back. The
+   * same goes for their point of order. Returns what that changed, for the
+   * caller to announce: the entries in the queue, whether the current turn is
+   * one, and the point of order, if it did.
    *
    * This isn't worth saving by itself, as `restoreMeeting` works it out afresh.
    */
@@ -1627,7 +1697,7 @@ export class MeetingManager {
     meetingId: string,
     author: UserKey,
     connected: boolean,
-  ): { queued: QueueEntry[]; called: boolean } {
+  ): { queued: QueueEntry[]; called: boolean; pointOfOrder?: PointOfOrder } {
     const meeting = this.meetings.get(meetingId);
     if (!meeting) return { queued: [], called: false };
 
@@ -1639,7 +1709,8 @@ export class MeetingManager {
     const advance = this.speakerAdvances.get(meetingId);
     markConnected(advance?.entry, author, connected);
     markConnected(advance?.before.speaker, author, connected);
-    return { queued, called };
+    const pointOfOrder = meeting.pointsOfOrder?.find((point) => markConnected(point, author, connected));
+    return { queued, called, pointOfOrder };
   }
 
   /**
@@ -1724,7 +1795,7 @@ export class MeetingManager {
         ...(entry.disconnected ? { disconnected: true } : {}),
       };
       if (entry.type === 'topic') current.topic = { ...called(), speakerId: entry.id };
-      current.topicSpeakers.push(...turnInDiscussion(current.speaker, now));
+      current.topicSpeakers.push(turnInDiscussion(current.speaker, now));
     }
 
     this.speakerAdvances.set(meetingId, { before, entry });
@@ -1769,7 +1840,7 @@ export class MeetingManager {
     const current: CurrentContext = {
       ...meeting.current,
       ...advance.before,
-      topicSpeakers: speaker ? turnInDiscussion(speaker, now) : [],
+      topicSpeakers: speaker ? [turnInDiscussion(speaker, now)] : [],
     };
     let { queue } = meeting;
     if (advance.entry) {
@@ -1786,7 +1857,7 @@ export class MeetingManager {
     // topic's speakers back to the queue.
     const limitError = this.capacityError(meetingId, {
       queueEntries: advance.entry ? 1 : 0,
-      supporters: countSupporters({ queue, current }) - countSupporters(meeting),
+      supporters: countSupporters({ ...meeting, queue, current }) - countSupporters(meeting),
     });
     if (limitError) return { ok: false, error: limitError };
     const growth =
@@ -1986,9 +2057,8 @@ export class MeetingManager {
   }
 
   /**
-   * Give (`supported`) or withdraw a user's +1 on an EOM queue entry. A new
-   * +1 goes after the earlier ones, and the list is dropped once the last
-   * is withdrawn. Callers check who may +1 the entry; this refuses only
+   * Give (`supported`) or withdraw a user's +1 on an EOM queue entry (see
+   * `setSupport`). Callers check who may +1 the entry; this refuses only
    * entries that aren't EOM, which can't hold +1s.
    *
    * Returns the entry's updated list of +1s, or null if nothing changed:
@@ -2001,17 +2071,89 @@ export class MeetingManager {
     const entry = findQueueEntry(meeting, entryId);
     if (!entry?.eom) return null;
 
-    const key = userKey(user);
-    const current = entry.supporters ?? [];
-    if (current.includes(key) === supported) return null;
-
+    const supporters = setSupport(entry, userKey(user), supported);
+    if (!supporters) return null;
     ensureUser(meeting, user);
-    const next = supported ? [...current, key] : current.filter((k) => k !== key);
-    if (next.length > 0) entry.supporters = next;
-    else delete entry.supporters;
-
     this.markDirty(meetingId);
-    return next;
+    return supporters;
+  }
+
+  // -- Points of order --
+
+  /**
+   * Raise a point of order for `user`, after any others. Without a `reason`, it
+   * has the default one, and is `pending` until `user` writes their own (see
+   * `editPointOfOrder`). An EOM marker in the reason is dropped, as it would say
+   * only what is true of them all: that nobody is called to speak to it.
+   *
+   * Callers check whether `user` may raise one (see `capacityError`). Returns
+   * it, or null if the meeting doesn't exist.
+   */
+  raisePointOfOrder(meetingId: string, user: User, reason?: string): PointOfOrder | null {
+    const meeting = this.meetings.get(meetingId);
+    if (!meeting) return null;
+
+    const point: PointOfOrder = {
+      id: randomUUID(),
+      userId: ensureUser(meeting, user),
+      reason: reason === undefined ? DEFAULT_POINT_OF_ORDER_REASON : splitEomMarker(reason).topic,
+      raisedAt: new Date().toISOString(),
+      ...(reason === undefined ? { pending: true } : {}),
+    };
+    setPointsOfOrder(meeting, [...(meeting.pointsOfOrder ?? []), point]);
+    this.markDirty(meetingId);
+    return point;
+  }
+
+  /** Find a point of order by ID. Returns undefined if it, or the meeting, isn't there. */
+  getPointOfOrder(meetingId: string, pointId: string): PointOfOrder | undefined {
+    return this.meetings.get(meetingId)?.pointsOfOrder?.find((point) => point.id === pointId);
+  }
+
+  /**
+   * Give a point of order the reason that its raiser wrote. Its +1s agreed with
+   * the old wording, so one that differs drops them, as for a queue entry (see
+   * `setTopic`). Returns it, or null if it isn't there.
+   */
+  editPointOfOrder(meetingId: string, pointId: string, typed: string): PointOfOrder | null {
+    const point = this.getPointOfOrder(meetingId, pointId);
+    if (!point) return null;
+
+    const reason = splitEomMarker(typed).topic;
+    if (reason !== point.reason) delete point.supporters;
+    point.reason = reason;
+    stopWaiting(point);
+    this.markDirty(meetingId);
+    return point;
+  }
+
+  /**
+   * Give (`supported`) or withdraw a user's +1 on a point of order. Callers
+   * check who may. Returns its updated list of +1s, or null if nothing changed:
+   * it isn't there, or the user's +1 was already as asked.
+   */
+  setPointOfOrderSupport(meetingId: string, pointId: string, user: User, supported: boolean): UserKey[] | null {
+    const meeting = this.meetings.get(meetingId);
+    const point = this.getPointOfOrder(meetingId, pointId);
+    if (!meeting || !point) return null;
+
+    const supporters = setSupport(point, userKey(user), supported);
+    if (!supporters) return null;
+    ensureUser(meeting, user);
+    this.markDirty(meetingId);
+    return supporters;
+  }
+
+  /** Take down a point of order. Returns whether it was there. */
+  removePointOfOrder(meetingId: string, pointId: string): boolean {
+    const meeting = this.meetings.get(meetingId);
+    if (!meeting || !this.getPointOfOrder(meetingId, pointId)) return false;
+    setPointsOfOrder(
+      meeting,
+      (meeting.pointsOfOrder ?? []).filter((point) => point.id !== pointId),
+    );
+    this.markDirty(meetingId);
+    return true;
   }
 
   /**

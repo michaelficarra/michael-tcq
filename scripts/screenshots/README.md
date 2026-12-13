@@ -143,8 +143,10 @@ Each function but `populate` takes a `chair`: a client that is in the meeting, a
 - `addQueueEntryAs(chair, username, payload)` — has `username` join, add a queue entry, and leave. Resolves with the `queue:added` delta, whose `entry` carries the new entry's id.
 - `reactToPollAs(chair, username, optionId)` — same pattern, for `poll:react`.
 - `supportQueueEntryAs(chair, username, entryId)` — same pattern, for a `queue:support` +1 on an EOM entry.
+- `raisePointOfOrderAs(chair, username, reason)` — same pattern, for a `pointOfOrder:raise`, already written. Resolves with the `pointOfOrder:raised` delta, whose `pointOfOrder` carries its id.
+- `supportPointOfOrderAs(chair, username, id)` — same pattern, for a +1 on it.
 - `advanceSpeaker(chair)` and `advanceAgenda(chair, conclusion)` — have `chair` call the next speaker, or move on to the next agenda item.
-- `populate(serverUrl, spec)` — high-level meeting builder. Accepts a title, chairs, agenda, sessions, prologue/epilogue, queue entries (each optionally +1'd by a list of `supporters`), replies or clarifying questions to the topic on the floor, pending poll requests, advancement counts, and an optional poll, which runs before the agenda advances. Items advanced past can each be given a conclusion (`conclusions`) and the time they took (`tookMinutes`), since in a seeded meeting each takes about a second. Returns `{ meetingId, chair }`, with `chair` still in the meeting.
+- `populate(serverUrl, spec)` — high-level meeting builder. Accepts a title, chairs, agenda, sessions, prologue/epilogue, queue entries (each optionally +1'd by a list of `supporters`), replies or clarifying questions to the topic on the floor, points of order (each optionally +1'd, likewise), pending poll requests, advancement counts, and an optional poll, which runs before the agenda advances. Items advanced past can each be given a conclusion (`conclusions`) and the time they took (`tookMinutes`), since in a seeded meeting each takes about a second. Returns `{ meetingId, chair }`, with `chair` still in the meeting.
 
 ### `lib.mjs` (Playwright)
 

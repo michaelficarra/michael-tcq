@@ -100,7 +100,6 @@ function PresentedRow({ entry, index, hidden, users, viewerKey }: PresentedRowPr
   // Typed as always present, but a meeting may lack somebody it refers to.
   const author: User | undefined = users[entry.userId];
   const isPremium = !!author?.isPremium;
-  const isPointOfOrder = entry.type === 'point-of-order';
   const isOwnEntry = viewerKey !== null && entry.userId === viewerKey;
 
   return (
@@ -112,11 +111,9 @@ function PresentedRow({ entry, index, hidden, users, viewerKey }: PresentedRowPr
       className={`${hidden ? 'invisible' : ''} ${isPremium ? 'premium-border' : ''}`}
     >
       <div
-        className={`flex h-9 items-center gap-3 rounded-sm px-2 ${queueRowColours(entry.type, index, isPremium)} ${
-          isPointOfOrder ? 'border' : 'border-b'
-        } ${
+        className={`flex h-9 items-center gap-3 rounded-sm border-b px-2 ${queueRowColours(index)} ${
           // Less the edge's 3px, so that the row stays in line with the others.
-          isOwnEntry && !isPointOfOrder ? `${ownQueueRow} pl-[calc(var(--spacing)*2-3px)]` : ''
+          isOwnEntry ? `${ownQueueRow} pl-[calc(var(--spacing)*2-3px)]` : ''
         }`}
       >
         <span className="min-w-6 text-center font-semibold text-stone-600 tabular-nums select-none dark:text-stone-300">

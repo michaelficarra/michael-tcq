@@ -12,6 +12,8 @@ import {
   chairDock,
   chooseFromQueueMenu,
   createStartedMeeting,
+  pointsOfOrder,
+  reasonField,
 } from './helpers.js';
 import { contrast } from './contrast.js';
 
@@ -149,7 +151,7 @@ test.describe('Keyboard Shortcuts', () => {
     await expect(queue.getByRole('listitem').first()).toContainText('Clarifying Question');
   });
 
-  test('pressing "p" adds a Point of Order entry — even when the queue is closed for non-chairs', async ({ page }) => {
+  test('pressing "p" raises a point of order — even when the queue is closed for non-chairs', async ({ page }) => {
     await createStartedMeeting(page);
     // Close the queue as the chair.
     await chooseFromQueueMenu(page, 'Close Queue');
@@ -160,16 +162,15 @@ test.describe('Keyboard Shortcuts', () => {
     await switchUser(page, 'bob');
     await goToQueueTab(page);
 
-    // `n` is blocked while the queue is closed for non-chairs, so the only
-    // entry is the one that `p`, pressed after it, adds.
+    // `n` is blocked while the queue is closed for non-chairs, so the queue is
+    // still empty once the server has dealt with `p`, pressed after it.
     await page.locator('body').press('n');
     await page.locator('body').press('p');
-    await expect(page.getByLabel('Topic description')).toBeVisible();
-    await expect(page.locator('[data-queue-group]')).toHaveText(['Points of Order · 1']);
-    await page.getByLabel('Topic description').fill('We are off-topic');
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-    const queue = page.getByRole('list', { name: 'Queued speakers' });
-    await expect(queue.getByRole('listitem').first()).toContainText('Point of Order');
+    await expect(reasonField(page)).toBeFocused();
+    await reasonField(page).fill('We are off-topic');
+    await page.keyboard.press('Enter');
+    await expect(pointsOfOrder(page)).toContainText('We are off-topic');
+    await expect(page.getByText('The queue is empty.')).toBeVisible();
   });
 
   test('pressing "s" on the Agenda tab advances the speaker without leaving the tab', async ({ page }) => {

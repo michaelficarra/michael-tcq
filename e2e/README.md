@@ -27,6 +27,7 @@ Each test file corresponds to a section of the PRD:
 | `undo-next-speaker.spec.ts`         | Queue (Queue Advancement), Toasts                                                                                                                    |
 | `agenda-beside-queue.spec.ts`       | Queue (The Agenda Beside the Queue)                                                                                                                  |
 | `saved-topics.spec.ts`              | Queue (Saved Topics)                                                                                                                                 |
+| `points-of-order.spec.ts`           | Points of Order                                                                                                                                      |
 | `polls.spec.ts`                     | Polls                                                                                                                                                |
 | `log.spec.ts`                       | Log                                                                                                                                                  |
 | `admin-premium-users.spec.ts`       | Admin Tools (Premium Users), User Roles (Premium-tier users)                                                                                         |

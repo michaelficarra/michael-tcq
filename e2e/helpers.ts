@@ -398,11 +398,7 @@ export async function advanceAgenda(page: Page, conclusion?: string) {
  * (rendered by SpeakerControls), so an entry already in the queue whose
  * topic starts with the same words can't match it.
  */
-export async function addQueueEntry(
-  page: Page,
-  type: 'New Topic' | 'Reply' | 'Clarifying Question' | 'Point of Order',
-  topic?: string,
-) {
+export async function addQueueEntry(page: Page, type: 'New Topic' | 'Reply' | 'Clarifying Question', topic?: string) {
   // Any typing indicators on screen before there is an entry belong to other
   // people. While its topic is being written, the author's own has one too on a
   // phone, where the editor is in a sheet over the queue.
@@ -425,6 +421,37 @@ export async function addQueueEntry(
     await expect(input).toBeHidden();
     await expect(composing).toHaveCount(othersComposing);
   }
+}
+
+/**
+ * Raise a point of order from whichever tab is open. With a `reason`, it is
+ * saved with that, and the helper returns only once the page shows it. Without
+ * one, its editor is left open.
+ */
+export async function raisePointOfOrder(page: Page, reason?: string) {
+  await page
+    .getByRole('group', { name: 'Queue entry types' })
+    .getByRole('button', { name: 'Point of Order', exact: true })
+    .click();
+  const input = reasonField(page);
+  await expect(input).toBeVisible();
+
+  if (reason) {
+    await input.fill(reason);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(input).toBeHidden();
+    await expect(pointsOfOrder(page).filter({ hasText: reason })).toHaveCount(1);
+  }
+}
+
+/** The points of order that are up, in the Queue tab's card or the lines above any other tab. */
+export function pointsOfOrder(page: Page): Locator {
+  return page.getByRole('region', { name: /^Points? of Order/ }).getByRole('listitem');
+}
+
+/** The field in which somebody writes the reason for their point of order. */
+export function reasonField(page: Page): Locator {
+  return page.getByLabel('Reason for your point of order');
 }
 
 /** The chair dock, where every chair action lives, along the bottom of every tab. */

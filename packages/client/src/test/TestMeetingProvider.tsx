@@ -19,8 +19,9 @@ interface TestMeetingProviderProps {
   connected?: boolean;
   activeConnections?: number;
   /**
-   * The ids of the entries added in this window (see `MeetingContextState`).
-   * All of the viewer's unless given, as if they have no other window.
+   * The ids of the entries added in this window, and of the points of order
+   * raised in it (see `MeetingContextState`). All of the viewer's unless given,
+   * as if they have no other window.
    */
   addedHere?: readonly string[];
   /** The poll that has just closed, if one has (see `MeetingContextState`). */
@@ -28,11 +29,11 @@ interface TestMeetingProviderProps {
   children: ReactNode;
 }
 
-/** The ids of `user`'s entries in the queue, and of their turn, if they have been called. */
+/** The ids of `user`'s entries in the queue, of their turn, if they have been called, and of their point of order. */
 function entriesOf(user: User | null, meeting: MeetingState | null): string[] {
   if (!user || !meeting) return [];
-  const { queue, current } = meeting;
-  return [...Object.values(queue.entries), ...(current.speaker ? [current.speaker] : [])]
+  const { queue, current, pointsOfOrder = [] } = meeting;
+  return [...Object.values(queue.entries), ...(current.speaker ? [current.speaker] : []), ...pointsOfOrder]
     .filter((entry) => entry.userId === userKey(user))
     .map((entry) => entry.id);
 }

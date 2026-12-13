@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { renderHook } from '@testing-library/react';
-import type { CurrentSpeaker, MeetingState, QueueEntry } from '@tcq/shared';
+import type { CurrentSpeaker, MeetingState, PointOfOrder, QueueEntry } from '@tcq/shared';
 import { asUserKey } from '@tcq/shared';
 import { useAbandonEntry } from './useAbandonEntry.js';
 import { SocketContext } from '../contexts/SocketContext.js';
@@ -33,22 +33,26 @@ describe('useAbandonEntry', () => {
   let drafts: Map<string, TopicDraft>;
   let abandonEntry: (entryId: string) => void;
 
-  beforeEach(() => {
-    harness = createMockSocket();
-    drafts = new Map();
-    ({ current: abandonEntry } = renderHook(() => useAbandonEntry(), {
+  /** Render the hook, and return the function that it gives. */
+  const render = (...args: Parameters<typeof useAbandonEntry>) =>
+    renderHook(() => useAbandonEntry(...args), {
       wrapper: ({ children }) => (
         <SocketContext value={harness.socket}>
           <TopicDraftsContext value={drafts}>{children}</TopicDraftsContext>
         </SocketContext>
       ),
-    }).result);
+    }).result.current;
+
+  beforeEach(() => {
+    harness = createMockSocket();
+    drafts = new Map();
+    abandonEntry = render();
   });
 
   /** How many times the server has been told. */
-  const timesTold = () => {
-    for (const { event, args } of harness.emitted) {
-      expect([event, ...args]).toEqual(['queue:abandon', { id: 'mine' }]);
+  const timesTold = (event = 'queue:abandon') => {
+    for (const sent of harness.emitted) {
+      expect([sent.event, ...sent.args]).toEqual([event, { id: 'mine' }]);
     }
     return harness.emitted.length;
   };
@@ -82,6 +86,24 @@ describe('useAbandonEntry', () => {
     abandonEntry('mine');
     harness.deliver('state', saved);
     expect(timesTold()).toBe(1);
+  });
+
+  it('gives up on a point of order in the same way', () => {
+    const point: PointOfOrder = {
+      id: 'mine',
+      userId: ENTRY.userId,
+      reason: 'Point of order',
+      raisedAt: TURN.startTime,
+      pending: true,
+    };
+    render('pointOfOrder:abandon')('mine');
+    expect(timesTold('pointOfOrder:abandon')).toBe(1);
+    harness.deliver('state', makeMeeting({ pointsOfOrder: [point] }));
+    expect(timesTold('pointOfOrder:abandon')).toBe(2);
+    // It turns out to have been saved.
+    harness.deliver('state', makeMeeting({ pointsOfOrder: [{ ...point, pending: undefined }] }));
+    harness.deliver('state', makeMeeting({ pointsOfOrder: [point] }));
+    expect(timesTold('pointOfOrder:abandon')).toBe(2);
   });
 
   // The entry is still there until the server hears, and can be edited from its menu.

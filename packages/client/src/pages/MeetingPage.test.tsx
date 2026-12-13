@@ -7,6 +7,7 @@ import {
   type Ack,
   type AdvanceResponse,
   type MeetingState,
+  type PointOfOrder,
   type QueueEntry,
   type QueueEntryType,
   type User,
@@ -700,6 +701,75 @@ describe('MeetingPage queue actions on another tab', () => {
       if (typeof ack === 'function') ack({ ok: false, error: 'The queue is closed' });
     });
     expect(screen.queryByText('The queue is closed')).not.toBeInTheDocument();
+  });
+
+  describe('raising a point of order', () => {
+    const raised = (harness: MockSocketHarness) =>
+      harness.emitted.filter((e) => e.event === 'pointOfOrder:raise').map((e) => e.args[0]);
+    const pressP = () => act(() => void fireEvent.keyDown(document, { key: 'p' }));
+    const field = () => screen.queryByRole('textbox', { name: 'Reason for your point of order' });
+
+    it('pressing "p" on the Agenda tab raises it, and opens its field, without leaving the tab', () => {
+      const harness = createMockSocket();
+      mockSocket = harness.socket;
+      const { rerender } = renderMeetingPage('#agenda');
+      /** The meeting once the server has sent the user's point of order to everyone. */
+      const arrive = (id: string) => {
+        const point: PointOfOrder = {
+          id,
+          userId: 'github:alice',
+          reason: 'Point of order',
+          raisedAt: '2026-01-01T00:00:00.000Z',
+          pending: true,
+        };
+        mockMeetingState.meeting = { ...mockMeetingState.meeting!, pointsOfOrder: [point] };
+        act(() => harness.deliver('pointOfOrder:raised', { version: 1, pointOfOrder: point }));
+        rerender(meetingPageTree('#agenda'));
+      };
+
+      pressP();
+      expect(raised(harness)).toEqual([{ reason: undefined }]);
+      // Nor does one raised in another of their windows open it.
+      arrive('p0');
+      expect(field()).not.toBeInTheDocument();
+
+      mockMeetingState.meeting = { ...mockMeetingState.meeting!, pointsOfOrder: undefined };
+      answer(harness, 'pointOfOrder:raise', { ok: true, pointOfOrderId: 'p1' });
+      arrive('p1');
+      expect(field()).toHaveValue('Point of order');
+      expect(screen.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    // Someone with a problem may well press it again before it shows.
+    it('raises 1, however often it is pressed before the server answers', () => {
+      const harness = createMockSocket();
+      mockSocket = harness.socket;
+      renderMeetingPage('#queue');
+      pressP();
+      pressP();
+      fireEvent.click(screen.getByRole('button', { name: 'Point of Order' }));
+      expect(raised(harness)).toHaveLength(1);
+
+      answer(harness, 'pointOfOrder:raise', { ok: false, error: 'Refused for a reason' });
+      expect(screen.getByRole('alert')).toHaveTextContent('Refused for a reason');
+      pressP();
+      expect(raised(harness)).toHaveLength(2);
+    });
+
+    it('raises a saved topic already written', () => {
+      localStorage.setItem(
+        'tcq:saved-topics:github:alice',
+        JSON.stringify([{ id: 'sound', text: 'I can’t hear', type: 'point-of-order' }]),
+      );
+      const harness = createMockSocket();
+      mockSocket = harness.socket;
+      renderMeetingPage('#agenda');
+      fireEvent.click(screen.getByRole('button', { name: 'Saved topics' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /I can’t hear/ }));
+      expect(raised(harness)).toEqual([{ reason: 'I can’t hear' }]);
+      expect(emittedEvents(harness)).not.toContain('queue:add');
+      expect(screen.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
+    });
   });
 });
 

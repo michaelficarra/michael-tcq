@@ -46,8 +46,8 @@ export function ChevronDownIcon({ className = 'w-4 h-4' }: IconProps) {
 }
 
 // The queue entry types' icons (see `entryTypes.tsx`): + for New Topic, a
-// curved arrow back for Reply, ? for Clarifying Question, and a flag for
-// Point of Order. The + also marks the agenda's buttons that add to it.
+// curved arrow back for Reply, and ? for Clarifying Question. The + also marks
+// the agenda's buttons that add to it. The flag is a point of order's.
 
 export function PlusIcon({ className = 'w-5 h-5' }: IconProps) {
   return (

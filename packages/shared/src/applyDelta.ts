@@ -11,7 +11,7 @@
  */
 
 import type { DeltaEventName, MeetingDeltas, PollRequestRemovedEvent, PollRequestedEvent } from './messages.js';
-import type { AgendaEntry, MeetingState, PollRequest, QueueEntry, User, UserKey } from './types.js';
+import type { AgendaEntry, MeetingState, PointOfOrder, PollRequest, QueueEntry, User, UserKey } from './types.js';
 
 /** A change to a meeting, as `applyDelta` takes it: the name of its event, and what that carried. */
 export type MeetingDeltaAction = { [E in DeltaEventName]: { type: E; delta: MeetingDeltas[E] } }[DeltaEventName];
@@ -63,6 +63,20 @@ function withPollRequests(meeting: MeetingState, requests: PollRequest[]): Meeti
     delete next.pollRequests;
   } else {
     next.pollRequests = requests;
+  }
+  return next;
+}
+
+/**
+ * Return `meeting` with its `pointsOfOrder` replaced by `points`, which, like
+ * its `pollRequests`, are absent rather than empty.
+ */
+function withPointsOfOrder(meeting: MeetingState, points: PointOfOrder[]): MeetingState {
+  const next = { ...meeting };
+  if (points.length === 0) {
+    delete next.pointsOfOrder;
+  } else {
+    next.pointsOfOrder = points;
   }
   return next;
 }
@@ -259,6 +273,41 @@ const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingD
         operational: { ...meeting.operational, lastAdvancementBy: delta.lastAdvancementBy },
       },
       [],
+    );
+  },
+
+  'pointOfOrder:raised'(meeting, delta) {
+    return withPointsOfOrder(meeting, [...(meeting.pointsOfOrder ?? []), delta.pointOfOrder]);
+  },
+
+  'pointOfOrder:edited'(meeting, { pointOfOrder }) {
+    return withPointsOfOrder(
+      meeting,
+      (meeting.pointsOfOrder ?? []).map((point) => (point.id === pointOfOrder.id ? pointOfOrder : point)),
+    );
+  },
+
+  'pointOfOrder:supported'(meeting, delta) {
+    return withPointsOfOrder(
+      meeting,
+      (meeting.pointsOfOrder ?? []).map((existing) => {
+        if (existing.id !== delta.id) return existing;
+        // As for a queue entry's, an empty list is left out.
+        const point: PointOfOrder = { ...existing };
+        if (delta.supporters.length > 0) {
+          point.supporters = delta.supporters;
+        } else {
+          delete point.supporters;
+        }
+        return point;
+      }),
+    );
+  },
+
+  'pointOfOrder:removed'(meeting, delta) {
+    return withPointsOfOrder(
+      meeting,
+      (meeting.pointsOfOrder ?? []).filter((point) => point.id !== delta.id),
     );
   },
 

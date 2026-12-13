@@ -1,5 +1,6 @@
 /**
- * Speaker entry controls — the row of buttons for entering the speaker queue.
+ * Speaker entry controls — the row of buttons for entering the speaker queue,
+ * and for raising a point of order.
  *
  * Clicking a button calls onAddEntry with the type. The parent handles
  * emitting the socket event (in the "pending initial-edit" state) and
@@ -15,13 +16,14 @@
  * quiet neutral buttons, each with a small icon in its type's colour (see
  * `entryTypes.tsx`), followed by the saved-topics menu and, for
  * participants, Request Poll, which opens the poll setup form; chairs start
- * polls from the chair dock instead. Point of Order — rare, and it jumps the
- * queue — is set apart at the end, in red. While the queue can be joined,
- * every button keeps its place, greyed out when it can't be used, so the row
- * never shifts under the pointer. Pressing one then says why (see
+ * polls from the chair dock instead. Point of Order — rare, and nothing to do
+ * with the queue — is set apart at the end, in red. While the queue can be
+ * joined, every button keeps its place, greyed out when it can't be used, so
+ * the row never shifts under the pointer. Pressing one then says why (see
  * ActionButton). Without a connection, that is all of them, Saved and Request
  * Poll included. Reply's tooltip otherwise names the topic it replies to.
- * While shortcuts are enabled, each entry type shows its key (`KeyHint`).
+ * While shortcuts are enabled, each entry type, and Point of Order, shows its
+ * key (`KeyHint`).
  *
  * While the queue can't be joined at all (see `queueBlockReason`), a line
  * saying so takes the place of every button but Point of Order, the one
@@ -54,7 +56,7 @@ import type { QueueEntryType } from '@tcq/shared';
 import {
   meetingConcluded,
   meetingNotRunningReason,
-  QUEUE_ENTRY_EMOJI,
+  POINT_OF_ORDER_LABEL,
   QUEUE_ENTRY_LABELS,
   queueBlockReason,
   splitEomMarker,
@@ -63,7 +65,7 @@ import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { ActionButton } from './ActionButton.js';
 import { EomPill } from './EomPill.js';
 import { ENTRY_TYPE_STYLES } from './entryTypes.js';
-import { ChartBarIcon, ChevronDownIcon, LockClosedIcon, StarIcon } from './icons.js';
+import { ChartBarIcon, ChevronDownIcon, FlagIcon, LockClosedIcon, StarIcon } from './icons.js';
 import { KeyHint } from './KeyHint.js';
 import { MenuItem, MenuPanel, MenuSeparator } from './Menu.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
@@ -72,8 +74,9 @@ import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
 import { useMenuButton } from '../hooks/useMenuButton.js';
 import { useSavedTopics, type SavedTopic } from '../hooks/useSavedTopics.js';
 import { useStepsToFit } from '../hooks/useStepsToFit.js';
+import { ADDABLE_EMOJI, type AddableType } from '../lib/addable.js';
 import { entryTypeBlockReason } from '../lib/entryTypeBlock.js';
-import { QUEUE_ENTRY_SHORTCUT_KEYS } from '../lib/shortcutKeys.js';
+import { POINT_OF_ORDER_SHORTCUT_KEY, QUEUE_ENTRY_SHORTCUT_KEYS } from '../lib/shortcutKeys.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 
 /** The chrome of the neutral buttons in the row: the common entry types, Saved, and Request Poll. */
@@ -82,12 +85,9 @@ const NEUTRAL_CHROME = `rounded-md border border-stone-300 dark:border-stone-600
   transition-colors not-aria-disabled:hover:bg-stone-50 dark:not-aria-disabled:hover:bg-stone-700
   cursor-pointer aria-disabled:opacity-50 aria-disabled:cursor-not-allowed`;
 
-/**
- * The chrome of Point of Order, in its type's red and pushed to the end of
- * the row. Its text colour is its type's (see `ENTRY_TYPE_STYLES`).
- */
+/** The chrome of Point of Order, in red and pushed to the end of the row. */
 const POINT_OF_ORDER_CHROME = `ml-auto rounded-md border border-red-300 dark:border-red-800
-  bg-white dark:bg-stone-800 text-sm font-medium
+  bg-white dark:bg-stone-800 text-sm font-medium text-red-700 dark:text-red-400
   transition-colors not-aria-disabled:hover:bg-red-50 dark:not-aria-disabled:hover:bg-red-950
   cursor-pointer aria-disabled:opacity-50 aria-disabled:cursor-not-allowed`;
 
@@ -120,8 +120,7 @@ const COMPACT_ICON_TILE_CLASSES = 'inline-flex h-5 w-5 shrink-0 items-center jus
 /**
  * The short forms of the entry types' labels: each the word of its type's
  * full label that sets it apart. The full label names the button, so the name
- * contains the label. Reply, already 1 word, and Point of Order, whose label
- * has no such word, become icons.
+ * contains the label. Reply, already 1 word, becomes an icon.
  */
 const SHORT_LABELS: Partial<Record<QueueEntryType, string>> = {
   topic: 'Topic',
@@ -171,17 +170,25 @@ const BAR_CLASSES = 'flex border-t border-stone-200 bg-white py-2 dark:border-st
 interface SpeakerControlsProps {
   /** Called to add an entry to the queue (in the pending initial-edit state). */
   onAddEntry: (type: QueueEntryType) => void;
+  /** Called to raise a point of order, whose reason the user then writes. */
+  onRaisePointOfOrder: () => void;
   /** Called when the user selects one of their saved topics. The parent emits
-   *  a finished add at the saved topic's configured priority (no pending state,
-   *  no auto-edit). */
-  onSavedTopic: (text: string, type: QueueEntryType) => void;
+   *  a finished add at the saved topic's configured priority, or raises a
+   *  finished point of order (no pending state, no auto-edit). */
+  onSavedTopic: (text: string, type: AddableType) => void;
   /** Open the poll setup form, in which a participant requests a poll. */
   onRequestPoll: () => void;
   /** Lay the row out for a phone, with every button in its short form. */
   compact?: boolean;
 }
 
-export function SpeakerControls({ onAddEntry, onSavedTopic, onRequestPoll, compact = false }: SpeakerControlsProps) {
+export function SpeakerControls({
+  onAddEntry,
+  onRaisePointOfOrder,
+  onSavedTopic,
+  onRequestPoll,
+  compact = false,
+}: SpeakerControlsProps) {
   const { meeting, user } = useMeetingState();
   const isChair = useIsChair();
   const { shortcutsEnabled } = usePreferences();
@@ -208,7 +215,7 @@ export function SpeakerControls({ onAddEntry, onSavedTopic, onRequestPoll, compa
     available.slice(0, steps).includes(part) || (compact && SHORTENING_STEPS.includes(part));
   /** The label that the button for `type` shows. */
   const shownLabel = (type: 'topic' | 'question') => (isShort(type) && SHORT_LABELS[type]) || QUEUE_ENTRY_LABELS[type];
-  const blockReason = (type: QueueEntryType) =>
+  const blockReason = (type: AddableType) =>
     cannotAdd ??
     entryTypeBlockReason(type, meeting, user, isChair, {
       topic: shownLabel('topic'),
@@ -268,11 +275,12 @@ export function SpeakerControls({ onAddEntry, onSavedTopic, onRequestPoll, compa
             )}
           </>
         )}
-        <EntryTypeButton
-          type="point-of-order"
-          blockReason={blockReason('point-of-order')}
-          short={isShort('point-of-order')}
-          {...entryButton}
+        <PointOfOrderButton
+          onRaise={onRaisePointOfOrder}
+          unavailable={blockReason('point-of-order')}
+          iconOnly={isShort('point-of-order')}
+          keyHint={!isShort('key-hints')}
+          compact={compact}
         />
       </div>
     </div>
@@ -330,7 +338,7 @@ interface EntryTypeButtonProps {
   /** Tooltip while one can be. */
   title?: string;
   onAdd: (type: QueueEntryType) => void;
-  /** Shorten the label to its type's `SHORT_LABELS`, or Reply and Point of Order to their icons. */
+  /** Shorten the label to its type's `SHORT_LABELS`, or Reply to its icon. */
   short: boolean;
   /** Show the type's key, while shortcuts are enabled. */
   keyHint: boolean;
@@ -358,7 +366,6 @@ function EntryTypeButton({
   const keyShortcutProps = useKeyShortcutProps(shortcut);
   const { Icon, text, tile } = ENTRY_TYPE_STYLES[type];
   const label = QUEUE_ENTRY_LABELS[type];
-  const chrome = type === 'point-of-order' ? `${POINT_OF_ORDER_CHROME} ${text}` : NEUTRAL_CHROME;
   const button = {
     unavailable: blockReason,
     // A double click, the habit of some, means 1 entry. `detail` counts the
@@ -376,7 +383,7 @@ function EntryTypeButton({
         {...button}
         // With no label showing, a tooltip with nothing else to say names the button.
         title={title ?? label}
-        className={`${compact ? COMPACT_SQUARE_SHAPE : SQUARE_SHAPE} ${chrome}`}
+        className={`${compact ? COMPACT_SQUARE_SHAPE : SQUARE_SHAPE} ${NEUTRAL_CHROME}`}
       >
         <Icon className={`h-4 w-4 ${text}`} />
       </ActionButton>
@@ -387,13 +394,56 @@ function EntryTypeButton({
     <ActionButton
       {...button}
       title={title}
-      className={`${compact ? `${COMPACT_BUTTON_SHAPE} ${mayShrink ? 'min-w-0' : 'shrink-0'}` : BUTTON_SHAPE} ${chrome}`}
+      className={`${compact ? `${COMPACT_BUTTON_SHAPE} ${mayShrink ? 'min-w-0' : 'shrink-0'}` : BUTTON_SHAPE} ${NEUTRAL_CHROME}`}
     >
       <span aria-hidden="true" className={`${compact ? COMPACT_ICON_TILE_CLASSES : ICON_TILE_CLASSES} ${tile} ${text}`}>
         <Icon className={compact ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
       </span>
       <span className="truncate">{(short && SHORT_LABELS[type]) || label}</span>
       {keyHint && <KeyHint shortcut={shortcut} />}
+    </ActionButton>
+  );
+}
+
+interface PointOfOrderButtonProps {
+  onRaise: () => void;
+  /** Why the user can't raise one right now, if they can't. */
+  unavailable: string | undefined;
+  /** Show the button as a flag alone, as on a phone. */
+  iconOnly: boolean;
+  /** Show its key, while shortcuts are enabled. */
+  keyHint: boolean;
+  /** Size the button for the compact row, where it is always an icon alone. */
+  compact: boolean;
+}
+
+/** Raises a point of order, at any time, whether or not the queue can be joined. */
+function PointOfOrderButton({ onRaise, unavailable, iconOnly, keyHint, compact }: PointOfOrderButtonProps) {
+  const keyShortcutProps = useKeyShortcutProps(POINT_OF_ORDER_SHORTCUT_KEY);
+  return (
+    <ActionButton
+      unavailable={unavailable}
+      // The second click of a double click comes before the first has been
+      // answered, and would be refused.
+      onClick={(e) => {
+        if (e.detail <= 1) onRaise();
+      }}
+      aria-label={POINT_OF_ORDER_LABEL}
+      title={iconOnly ? POINT_OF_ORDER_LABEL : undefined}
+      {...keyShortcutProps}
+      className={`${iconOnly ? (compact ? COMPACT_SQUARE_SHAPE : SQUARE_SHAPE) : BUTTON_SHAPE} ${POINT_OF_ORDER_CHROME}`}
+    >
+      {iconOnly ? (
+        <FlagIcon className="h-4 w-4" />
+      ) : (
+        <>
+          <span aria-hidden="true" className={`${ICON_TILE_CLASSES} bg-red-50 dark:bg-red-950`}>
+            <FlagIcon className="h-4 w-4" />
+          </span>
+          {POINT_OF_ORDER_LABEL}
+          {keyHint && <KeyHint shortcut={POINT_OF_ORDER_SHORTCUT_KEY} />}
+        </>
+      )}
     </ActionButton>
   );
 }
@@ -438,11 +488,11 @@ function RequestPollButton({ onClick, unavailable, iconOnly, compact }: RequestP
 /** The "Saved" button that opens the saved-topics dropdown. Lives in the
  *  same file so it can sit naturally inside the entry-types flex row. */
 interface SavedTopicButtonProps {
-  onSelect: (text: string, type: QueueEntryType) => void;
+  onSelect: (text: string, type: AddableType) => void;
   /** Why no saved topic can be added right now, whatever its type, if none can. */
   unavailable: string | undefined;
   /** Why a saved topic of the given type can't be added right now, if it can't. */
-  blockReason: (type: QueueEntryType) => string | undefined;
+  blockReason: (type: AddableType) => string | undefined;
   /** Show the button as a star alone. */
   iconOnly: boolean;
   /** Size the button for the compact row, where it is always a star alone. */
@@ -505,7 +555,7 @@ function SavedTopicButton({ onSelect, unavailable, blockReason, iconOnly, compac
                 <MenuItem
                   key={r.id}
                   // A saved topic can't be used if its priority isn't
-                  // currently addable (a Reply with no active topic), so the
+                  // currently addable (such as a Reply with no active topic), so the
                   // runtime guard in the parent is only ever hit on a
                   // network-delay race.
                   unavailable={blockReason(r.type)}
@@ -514,7 +564,7 @@ function SavedTopicButton({ onSelect, unavailable, blockReason, iconOnly, compac
                 >
                   {/* Leading priority emoji so the type is visible at a glance. */}
                   <span aria-hidden="true" className="shrink-0">
-                    {QUEUE_ENTRY_EMOJI[r.type]}
+                    {ADDABLE_EMOJI[r.type]}
                   </span>
                   {/* The space is invisible between flex items but keeps the
                       item's accessible name "EOM 👍 …" rather than "EOM👍 …". */}

@@ -36,6 +36,7 @@ type SectionId =
   | 'now'
   | 'entering-queue'
   | 'your-entries'
+  | 'points-of-order'
   | 'polls'
   | 'log'
   | 'presentation'
@@ -130,7 +131,7 @@ function Callout({ n, children }: { n: number; children: ReactNode }) {
 function QueuePicture() {
   const alt =
     'The Queue tab during a meeting, numbered 1 to 4: the current agenda item, who is speaking, who is up next, ' +
-    'and, along the bottom, the buttons for joining the queue.';
+    'and, along the bottom, the buttons for joining the queue and raising a point of order.';
   const { width, height } = pictureSizes.queue;
   // Both are rendered, and the theme's class shows one; a lazy image that
   // isn't shown is never fetched.
@@ -179,8 +180,7 @@ const PARTS: GuidePart[] = [
             </p>
             <p className={PARAGRAPH}>
               The queue isn't first come, first served. Each entry has a type, and the more urgent types go first: a
-              Point of Order before a Clarifying Question, a Clarifying Question before a Reply, and a Reply before a
-              New Topic (see <SectionRef to="entering-queue" />
+              Clarifying Question before a Reply, and a Reply before a New Topic (see <SectionRef to="entering-queue" />
               ). When a speaker raises a new topic, it becomes the current topic, and replies respond to it until the
               next new topic is called. While a presenter introduces an item, there's nothing to reply to yet, so raise
               a New Topic or ask a Clarifying Question.
@@ -268,9 +268,9 @@ const PARTS: GuidePart[] = [
                 ).
               </Callout>
               <Callout n={4}>
-                The buttons for joining the queue, which stay along the bottom of every tab (see{' '}
-                <SectionRef to="entering-queue" />
-                ).
+                The buttons for joining the queue (see <SectionRef to="entering-queue" />) and raising a point of order
+                (see <SectionRef to="points-of-order" />
+                ), which stay along the bottom of every tab.
               </Callout>
             </ol>
             <p className={PARAGRAPH}>
@@ -297,14 +297,9 @@ const PARTS: GuidePart[] = [
           <>
             <p className={PARAGRAPH}>
               To ask to speak, press one of the entry buttons along the bottom of the screen, whichever tab you're on.
-              There are 4 types of entry, and the queue puts the more urgent types first:
+              There are 3 types of entry, and the queue puts the more urgent types first:
             </p>
             <ul className={BULLETS}>
-              <li>
-                <strong className="text-red-700 dark:text-red-400">Point of Order</strong>, for a problem with the
-                meeting itself that needs attention now, such as "the notes document isn't working" or "remote attendees
-                can't hear the presenter". It goes ahead of everyone, so use it sparingly.
-              </li>
               <li>
                 <strong className="text-green-700 dark:text-green-400">Clarifying Question</strong>, for a brief factual
                 question about what was just said, not to give an opinion or raise a new point.
@@ -337,16 +332,15 @@ const PARTS: GuidePart[] = [
             </p>
             <p className={PARAGRAPH}>
               <strong>Saved</strong>, beside the buttons, holds topics you raise often, each with its own type, and adds
-              one to the queue in a single click. It starts with "👍 I support this. (EOM)" (see{' '}
-              <SectionRef to="your-entries" />
+              one to the queue, or raises it as a point of order, in a single click. It starts with "👍 I support this.
+              (EOM)" (see <SectionRef to="your-entries" />
               ), and you can change the list in Preferences (see <SectionRef to="preferences" />
               ).
             </p>
             <p className={PARAGRAPH}>
-              Sometimes you can add only a <strong>Point of Order</strong>: before the meeting starts and after it ends,
-              when there's nothing to discuss, and while a chair has closed the queue, for example because time is
-              running out. A line in place of the other buttons says so. A closed queue opens again when a chair reopens
-              it or moves on to the next item.
+              Sometimes you can't join the queue: before the meeting starts and after it ends, when there's nothing to
+              discuss, and while a chair has closed the queue, for example because time is running out. A line in place
+              of the buttons says so. A closed queue opens again when a chair reopens it or moves on to the next item.
             </p>
           </>
         ),
@@ -358,7 +352,7 @@ const PARTS: GuidePart[] = [
           <>
             <p className={PARAGRAPH}>
               The queue is grouped by type, in the order the chairs will call people, and your own entries are marked
-              with a teal border on their left. A Point of Order stands out in red.
+              with a teal border on their left.
             </p>
             <p className={PARAGRAPH}>
               Open the <strong>⋯</strong> button at the end of one of your entries to edit, move, or delete it. You can
@@ -378,6 +372,30 @@ const PARTS: GuidePart[] = [
               written with its time zone, such as <Code>2026-12-08T10:00[America/New_York]</Code> or{' '}
               <Code>2026-12-08T15:00Z</Code>, appears in each reader's own time zone, wherever TCQ shows what people
               have written.
+            </p>
+          </>
+        ),
+      },
+      {
+        id: 'points-of-order',
+        title: 'Points of Order',
+        body: (
+          <>
+            <p className={PARAGRAPH}>
+              If there's a problem with the meeting itself that needs attention now, such as "remote attendees can't
+              hear the presenter" or "the notes document isn't working", press{' '}
+              <strong className="text-red-700 dark:text-red-400">Point of Order</strong>. You can at any time, even when
+              you can't join the queue. It interrupts everyone, so use it sparingly.
+            </p>
+            <p className={PARAGRAPH}>
+              Everyone sees your name in red straight away, at the top of whichever tab they're on, while you write what
+              the problem is. If you don't have time to write anything, just press <Kbd>Enter</Kbd>. Press{' '}
+              <strong>Cancel</strong> or <Kbd>Escape</Kbd> before saving to take it back. You can have 1 up at a time.
+            </p>
+            <p className={PARAGRAPH}>
+              It stays up until a chair has dealt with it, or you press <strong>Withdraw</strong>. Meanwhile, the
+              speaker keeps the floor, and the queue stays as it is. If someone else has raised the problem that you
+              have, press 👍 beside it to +1 it, so that the chairs know it isn't only them.
             </p>
           </>
         ),
@@ -588,6 +606,12 @@ const PARTS: GuidePart[] = [
                 To carry on afterwards, add an item at the end of the agenda, and it starts at once.
               </li>
             </ol>
+            <p className={PARAGRAPH}>
+              When someone raises a point of order, deal with it straight away: you don't have to call them first. Then
+              click <strong>Done</strong> beside it to take it down. Nothing else does, not even moving on to the next
+              item (see <SectionRef to="points-of-order" />
+              ).
+            </p>
           </>
         ),
       },
@@ -609,7 +633,7 @@ const PARTS: GuidePart[] = [
             </p>
             <ul className={BULLETS}>
               <li>
-                <strong>Close Queue</strong> stops participants adding anything but a Point of Order (see{' '}
+                <strong>Close Queue</strong> stops participants joining the queue (see{' '}
                 <SectionRef to="entering-queue" />
                 ), though chairs still can. While the queue is closed, the menu's button says so, and moving on to the
                 next item reopens it, as does <strong>Open Queue</strong>.

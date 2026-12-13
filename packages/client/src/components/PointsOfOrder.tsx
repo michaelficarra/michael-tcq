@@ -1,0 +1,494 @@
+/**
+ * Points of order: problems with the meeting itself, which its chairs deal with
+ * at once, whoever is speaking. They are above everything else that the meeting
+ * shows, in red:
+ *
+ * - **The card** (`PointsOfOrderCard`) heads the Queue tab, above the now card,
+ *   and both tabs that have a layout for a room while the meeting is presented.
+ * - **The lines** (`PointOfOrderLines`) are above every other tab, over the
+ *   speaker strip. Pressing one opens the Queue tab.
+ * - **The same lines over the queue** (`PointOfOrderOverlay`) stand in for the
+ *   card once it has scrolled away. Pressing one goes back up to it.
+ *
+ * Each point of order has 1 line wherever it is, oldest first: who raised it,
+ * the reason, or typing dots while they write it, and its +1s. They write it
+ * in that line, except on phones, where it is in a sheet (see
+ * `PointsOfOrderContext`). The raiser can then edit it, or withdraw it. A chair
+ * takes one down with Done once it has been dealt with, their own included.
+ */
+
+import { useId, useState, type MouseEvent, type ReactNode } from 'react';
+import type { PointOfOrder, User } from '@tcq/shared';
+import { POINT_OF_ORDER_LABEL, userKey } from '@tcq/shared';
+import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
+import { editorEntryOf, usePointsOfOrder } from '../contexts/PointsOfOrderContext.js';
+import { useTabHidden } from '../contexts/TabDraftsContext.js';
+import { RelativeTime } from '../lib/RelativeTime.js';
+import { spacing } from '../lib/spacing.js';
+import { nameIn } from '../lib/userNames.js';
+import { plainDisplayText } from '../lib/zonedDateTime.js';
+import { ActionButton } from './ActionButton.js';
+import { EomSupport } from './EomSupport.js';
+import { FlagIcon } from './icons.js';
+import { InlineMarkdown } from './InlineMarkdown.js';
+import { TopicEditor } from './TopicEditor.js';
+import { TypingDots } from './TypingDots.js';
+import { UserAvatar, UserName } from './UserBadge.js';
+
+/** The most that are listed where they can't all be, before saying how many more there are. */
+const MAX_LISTED = 3;
+
+/**
+ * Heights in CSS pixels, as the classes of `Line` and `MoreLine` set them. A
+ * line is taller only while its reason is written in it, which it never is over
+ * the queue.
+ */
+const LINE_HEIGHT_PX = 44;
+const PHONE_LINE_HEIGHT_PX = 52;
+const MORE_LINE_HEIGHT_PX = 32;
+
+/** How tall the lines for `count` points of order are, in CSS pixels. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function pointOfOrderLinesHeight(count: number, phone: boolean): number {
+  const listed = Math.min(count, MAX_LISTED) * (phone ? PHONE_LINE_HEIGHT_PX : LINE_HEIGHT_PX);
+  return count > MAX_LISTED ? listed + MORE_LINE_HEIGHT_PX : listed;
+}
+
+/** The first few of `points`, with the viewer's own always among them, as they may be writing its reason there. */
+function listedOf(points: readonly PointOfOrder[], user: User | null): readonly PointOfOrder[] {
+  const first = points.slice(0, MAX_LISTED);
+  const own = user ? points.find(({ userId }) => userId === userKey(user)) : undefined;
+  return own && !first.includes(own) ? [...first.slice(0, -1), own] : first;
+}
+
+/** Says how many points of order aren't listed. */
+const moreLabel = (count: number) => `${count} more ${count === 1 ? 'point' : 'points'} of order`;
+
+/** Heads the points of order, however they are shown. */
+const headingOf = (count: number) => (count === 1 ? POINT_OF_ORDER_LABEL : `Points of Order · ${count}`);
+
+const BUTTON = `inline-flex h-7 shrink-0 cursor-pointer items-center justify-center rounded border border-red-300
+  bg-white px-2.5 text-xs font-medium text-red-800 transition-colors not-aria-disabled:hover:bg-red-100
+  aria-disabled:cursor-not-allowed aria-disabled:opacity-50 max-sm:h-9 max-sm:px-3 max-sm:text-sm dark:border-red-800
+  dark:bg-stone-900 dark:text-red-300 dark:not-aria-disabled:hover:bg-red-950`;
+
+interface ActionsProps {
+  point: PointOfOrder;
+  /** Start writing the reason. */
+  onEdit: () => void;
+  tabIndex?: number;
+}
+
+/** What the viewer can do about a point of order, except +1 it. Nothing while they write its reason. */
+function Actions({ point, onEdit, tabIndex }: ActionsProps) {
+  const { meeting, user } = useMeetingState();
+  const isChair = useIsChair();
+  const { writingId, takeDown, unavailable } = usePointsOfOrder();
+  const isOwn = user !== null && point.userId === userKey(user);
+  if (point.id === writingId || (!isOwn && !isChair)) return null;
+
+  const button = { unavailable, tabIndex, className: BUTTON };
+  // Nobody has more than 1 up, so their name tells theirs from the rest.
+  const whose = isOwn ? 'your' : `${nameIn(meeting?.users ?? {}, point.userId)}’s`;
+  return (
+    <span className="flex shrink-0 gap-2">
+      {isOwn && (
+        <ActionButton {...button} aria-label="Edit your point of order" onClick={onEdit}>
+          Edit
+        </ActionButton>
+      )}
+      <ActionButton
+        {...button}
+        aria-label={`${isChair ? 'Done with' : 'Withdraw'} ${whose} point of order`}
+        title={isChair ? 'Take it down, now that it has been dealt with' : undefined}
+        onClick={() => takeDown(point.id)}
+      >
+        {isChair ? 'Done' : 'Withdraw'}
+      </ActionButton>
+    </span>
+  );
+}
+
+interface SupportProps {
+  point: PointOfOrder;
+  /** Whether nothing can be acted on, as while the meeting is presented. */
+  readOnly: boolean;
+  countOnly?: boolean;
+  tabIndex?: number;
+  className?: string;
+}
+
+/** The +1s on a point of order, once there is a reason to agree with. */
+function Support({ point, readOnly, ...props }: SupportProps) {
+  const { meeting, user } = useMeetingState();
+  const { writingId, support, atSupportLimit, unavailable } = usePointsOfOrder();
+  if (!meeting || point.pending || point.id === writingId) return null;
+
+  const viewerKey = user && !readOnly ? userKey(user) : null;
+  const canSupport = viewerKey !== null && point.userId !== viewerKey;
+  return (
+    <EomSupport
+      {...props}
+      supporters={point.supporters}
+      users={meeting.users}
+      viewerKey={viewerKey}
+      onToggle={canSupport ? (supported) => support(point.id, supported) : undefined}
+      topic={plainDisplayText(point.reason)}
+      noun="point of order"
+      atSupportLimit={atSupportLimit}
+      held={unavailable}
+      avatarSize={spacing(4.5)}
+    />
+  );
+}
+
+/** The field for the viewer's own reason, where they write it in place. */
+function ReasonEditor({ point, place }: { point: PointOfOrder; place: 'card' | 'line' }) {
+  const { finishWriting, cancelWriting } = usePointsOfOrder();
+  return <TopicEditor entry={editorEntryOf(point)} place={place} onSaved={finishWriting} onCancel={cancelWriting} />;
+}
+
+/** In place of a reason that its raiser is still writing. */
+function WritingDots({ point }: { point: PointOfOrder }) {
+  return <TypingDots label="Writing the reason" disconnected={point.disconnected} />;
+}
+
+/**
+ * The card, listing every point of order, however many there are. It is first in
+ * the Queue tab, and scrolls away with the rest of it.
+ *
+ * While the meeting is presented, it has nothing to act on, and lists only as
+ * many as leave room for the tab it is on. Its measurements are on the spacing
+ * scale, as the stage scales that but not lengths in pixels.
+ */
+export function PointsOfOrderCard({ presenting = false }: { presenting?: boolean }) {
+  const { meeting, user } = useMeetingState();
+  const { points, writingId, writesInSheet, write } = usePointsOfOrder();
+  // A hidden tab can still be rendered, and the field is wherever is in sight.
+  const tabHidden = useTabHidden();
+  const headingId = useId();
+  if (!meeting || points.length === 0 || (tabHidden && !presenting)) return null;
+
+  const listed = presenting ? listedOf(points, user) : points;
+  return (
+    <section
+      aria-labelledby={headingId}
+      data-points-of-order
+      className="shrink-0 rounded-xl border border-red-300 bg-red-50 px-4 pt-2.5 pb-3 shadow-sm dark:border-red-800
+                 dark:bg-red-950/50"
+    >
+      <h2
+        id={headingId}
+        className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-red-700 uppercase select-none
+                   dark:text-red-400"
+      >
+        <FlagIcon className="h-3.5 w-3.5" />
+        {headingOf(points.length)}
+      </h2>
+      <ul className="divide-y divide-red-200 dark:divide-red-900">
+        {listed.map((point) => {
+          const raiser = meeting.users[point.userId];
+          const writing = !presenting && point.id === writingId && !writesInSheet;
+          return (
+            // The buttons go below the reason where they would leave it too narrow.
+            <li key={point.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 first:pt-1 last:pb-0">
+              <div className="min-w-0 flex-1 basis-56">
+                {writing ? (
+                  <ReasonEditor point={point} place="card" />
+                ) : (
+                  <p className="text-base font-medium wrap-anywhere text-red-950 sm:text-lg/6 dark:text-red-50">
+                    {point.pending ? <WritingDots point={point} /> : <InlineMarkdown>{point.reason}</InlineMarkdown>}
+                  </p>
+                )}
+                <div
+                  className={`flex flex-wrap items-center text-sm text-stone-700 dark:text-stone-200 ${
+                    writing ? 'mt-2' : 'mt-0.5'
+                  }`}
+                >
+                  <UserAvatar user={raiser} size={spacing(4)} />
+                  <UserName
+                    user={raiser}
+                    markSize={spacing(4)}
+                    className="ml-1.5"
+                    organisationClassName="max-sm:hidden"
+                  />
+                  <Support point={point} readOnly={presenting} className="ml-1.5" />
+                  <span className="ml-1.5 text-xs text-stone-600 dark:text-stone-300">
+                    <span aria-hidden="true" className="mr-1.5 text-stone-400 dark:text-stone-500">
+                      ·
+                    </span>
+                    <RelativeTime timestamp={point.raisedAt} />
+                  </span>
+                </div>
+              </div>
+              {!presenting && <Actions point={point} onEdit={write} />}
+            </li>
+          );
+        })}
+        {listed.length < points.length && (
+          <li className="pt-2 text-sm text-red-900 dark:text-red-200">{moreLabel(points.length - listed.length)}</li>
+        )}
+      </ul>
+    </section>
+  );
+}
+
+/** What every line has: its place in the list, its red edge and tint, and a background that the tint goes over. */
+const LINE_CLASSES = `flex gap-2.5 border-b border-l-3 border-red-300 border-l-red-600 bg-red-50 pr-4
+  pl-3.25 text-sm text-red-950 sm:pr-6 sm:pl-5.25 dark:border-red-900 dark:border-l-red-500 dark:bg-red-950/50
+  dark:text-red-100`;
+
+interface LineProps {
+  point: PointOfOrder;
+  /** Draw it for a phone's width, with the +1s counted and the reason on 2 lines if it needs them. */
+  phone: boolean;
+  readOnly?: boolean;
+  /** Draw the field for the reason in the line, which grows to fit it, while the viewer is writing it. */
+  editable?: boolean;
+  onEdit?: () => void;
+  /** Given to whatever can be pressed. */
+  tabIndex?: number;
+  /** Does what pressing the line, rather than a button on it, does. */
+  onPress?: (e: MouseEvent<HTMLElement>) => void;
+  /** At the end of the line. */
+  children?: ReactNode;
+}
+
+function Line({
+  point,
+  phone,
+  readOnly = false,
+  editable = false,
+  onEdit = () => {},
+  tabIndex,
+  onPress,
+  children,
+}: LineProps) {
+  const { meeting } = useMeetingState();
+  const { writingId, writesInSheet } = usePointsOfOrder();
+  if (!meeting) return null;
+  const raiser = meeting.users[point.userId];
+  const writing = editable && point.id === writingId && !writesInSheet;
+  const reason = point.pending ? <WritingDots point={point} /> : plainDisplayText(point.reason);
+
+  return (
+    <li
+      onClick={writing ? undefined : onPress}
+      className={`${LINE_CLASSES} ${
+        // The padding keeps the raiser's name where it was as the field opens.
+        writing ? 'items-start py-3' : 'h-11 items-center max-sm:h-13'
+      } ${
+        onPress && !writing
+          ? `cursor-pointer transition-colors select-none hover:bg-red-100 has-[>a:focus-visible]:focus-ring
+             has-[>a:focus-visible]:-outline-offset-2 dark:hover:bg-red-950/80`
+          : ''
+      }`}
+    >
+      <FlagIcon className={`h-4 w-4 shrink-0 text-red-700 dark:text-red-400 ${writing ? 'mt-0.5' : ''}`} />
+      {phone ? (
+        <span className="line-clamp-2 min-w-0 flex-1 leading-snug wrap-anywhere">
+          <UserName user={raiser} markSize={16} showOrganisation={false} className="mr-1.5 font-semibold" />
+          {reason}
+        </span>
+      ) : (
+        <>
+          <span aria-hidden="true" className="shrink-0 font-semibold text-red-700 @max-2xl:hidden dark:text-red-400">
+            {POINT_OF_ORDER_LABEL}
+          </span>
+          <span className={`flex min-w-0 flex-1 gap-2 ${writing ? 'items-start' : 'items-center'}`}>
+            <UserAvatar user={raiser} size={20} />
+            <UserName
+              user={raiser}
+              markSize={16}
+              showOrganisation={false}
+              className="max-w-[40%] shrink-0 truncate font-semibold"
+            />
+            {writing ? (
+              // Level with the name, which is shorter than the field.
+              <span className="-my-1.25 flex min-w-0 flex-1">
+                <ReasonEditor point={point} place="line" />
+              </span>
+            ) : (
+              <>
+                <span className="min-w-0 truncate">{reason}</span>
+                <Support point={point} readOnly={readOnly} tabIndex={tabIndex} className="shrink-0" />
+              </>
+            )}
+          </span>
+          {!writing && (
+            <span className="shrink-0 text-xs text-red-800 @max-3xl:hidden dark:text-red-200">
+              <RelativeTime timestamp={point.raisedAt} />
+            </span>
+          )}
+        </>
+      )}
+      {phone && <Support point={point} readOnly={readOnly} countOnly tabIndex={tabIndex} className="shrink-0" />}
+      {!readOnly && <Actions point={point} onEdit={onEdit} tabIndex={tabIndex} />}
+      {!writing && children}
+    </li>
+  );
+}
+
+/** Below the last line, how many more points of order there are. */
+function MoreLine({ onPress, children }: { onPress?: () => void; children: ReactNode }) {
+  return (
+    <li onClick={onPress} className={`${LINE_CLASSES} h-8 items-center ${onPress ? 'cursor-pointer select-none' : ''}`}>
+      {children}
+    </li>
+  );
+}
+
+/** Follows the line's link, wherever else on it was pressed, leaving its buttons their own presses. */
+function followLink(e: MouseEvent<HTMLElement>) {
+  if ((e.target as Element).closest('a, button')) return;
+  e.currentTarget.querySelector('a')?.click();
+}
+
+interface PointOfOrderLinesProps {
+  phone: boolean;
+  /** Whether the meeting is being presented, with nothing to act on, and nowhere to go. */
+  presenting: boolean;
+}
+
+/**
+ * The lines above every tab but Queue, as rows of the page. Each ends in a link
+ * to the Queue tab, which MeetingPage follows on `hashchange`, and which
+ * pressing the line anywhere else follows too. A phone has no room to show it,
+ * so there it is only for assistive technology and the keyboard.
+ *
+ * A press on the line is answered even just after somebody else's point of
+ * order has gone up or down, when its buttons are held: going to read one that
+ * has just arrived is what the line is for.
+ */
+export function PointOfOrderLines({ phone, presenting }: PointOfOrderLinesProps) {
+  const { meeting, user } = useMeetingState();
+  const { points, write } = usePointsOfOrder();
+  if (!meeting || points.length === 0) return null;
+
+  const listed = listedOf(points, user);
+  const unlisted = points.length - listed.length;
+  return (
+    <section aria-label={headingOf(points.length)} className="@container">
+      <ul>
+        {listed.map((point) => (
+          <Line
+            key={point.id}
+            point={point}
+            phone={phone}
+            readOnly={presenting}
+            editable={!presenting}
+            onEdit={write}
+            onPress={presenting ? undefined : followLink}
+          >
+            {!presenting && (
+              <a
+                href="#queue"
+                className="shrink-0 font-medium text-teal-700 focus-visible:outline-none max-sm:sr-only dark:text-teal-400"
+              >
+                Queue
+                <span className="sr-only">, for {nameIn(meeting.users, point.userId)}’s point of order</span>{' '}
+                <span aria-hidden="true">→</span>
+              </a>
+            )}
+          </Line>
+        ))}
+        {unlisted > 0 && (
+          <MoreLine>
+            {presenting ? (
+              moreLabel(unlisted)
+            ) : (
+              <a href="#queue" className="font-medium hover:underline">
+                {moreLabel(unlisted)}
+              </a>
+            )}
+          </MoreLine>
+        )}
+      </ul>
+    </section>
+  );
+}
+
+interface PointOfOrderOverlayProps {
+  phone: boolean;
+  /** Scroll the Queue tab back up to the card. */
+  onShowCard: () => void;
+}
+
+/**
+ * The lines over the top of the queue. QueuePanel shows them once the card has
+ * scrolled away, in an element that hides them from assistive technology, which
+ * has the card. Their buttons are out of the tab order for the same reason,
+ * and don't take the focus as they are pressed.
+ *
+ * The reason isn't written here, as scrolling back up would take the field
+ * away. Edit goes to the card's.
+ */
+export function PointOfOrderOverlay({ phone, onShowCard }: PointOfOrderOverlayProps) {
+  const { user } = useMeetingState();
+  const { points, write } = usePointsOfOrder();
+  const listed = listedOf(points, user);
+  const unlisted = points.length - listed.length;
+
+  /** Goes to the card, unless a button was pressed. */
+  const pressLine = (e: MouseEvent<HTMLElement>) => {
+    if (!(e.target as Element).closest('button')) onShowCard();
+  };
+  return (
+    <ul
+      data-points-of-order-overlay
+      onMouseDown={(e) => e.preventDefault()}
+      className="@container bg-white dark:bg-stone-900"
+    >
+      {listed.map((point) => (
+        <Line
+          key={point.id}
+          point={point}
+          phone={phone}
+          tabIndex={-1}
+          onEdit={() => {
+            onShowCard();
+            write();
+          }}
+          onPress={pressLine}
+        />
+      ))}
+      {unlisted > 0 && <MoreLine onPress={onShowCard}>{moreLabel(unlisted)}</MoreLine>}
+    </ul>
+  );
+}
+
+/**
+ * Tells screen readers of somebody else's point of order as it is raised, and
+ * again once its reason is written or reworded, whichever tab is open. Always
+ * render it, as a live region announces only what changes in it.
+ */
+export function PointOfOrderStatus() {
+  const { meeting, user } = useMeetingState();
+  const { points } = usePointsOfOrder();
+
+  // What was last announced, until that point of order goes. Adjusted while
+  // rendering.
+  const [last, setLast] = useState<{ points: readonly PointOfOrder[]; announcedId?: string }>({ points });
+  if (points !== last.points) {
+    const news = points.findLast((point) => {
+      if (user && point.userId === userKey(user)) return false;
+      const before = last.points.find(({ id }) => id === point.id);
+      return before === undefined || before.pending !== point.pending || before.reason !== point.reason;
+    });
+    setLast({ points, announcedId: news?.id ?? last.announcedId });
+  }
+
+  const announced = points.find(({ id }) => id === last.announcedId);
+  let text;
+  if (meeting && announced) {
+    const raiser = nameIn(meeting.users, announced.userId);
+    text = announced.pending
+      ? `${raiser} has raised a point of order`
+      : `Point of order from ${raiser}: ${plainDisplayText(announced.reason)}`;
+  }
+  return (
+    <p role="status" data-point-of-order-status className="sr-only">
+      {text}
+    </p>
+  );
+}

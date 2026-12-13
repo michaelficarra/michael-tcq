@@ -13,8 +13,9 @@
  *
  * MeetingBody renders it between the tabs' scroller and the footer, where it
  * takes up no height itself and the card rises from the footer's top edge.
- * The card lies over the tab's content, below the nav bar and the speaker
- * strip. Menus, toasts, and dialogs are in the top layer, and so above it.
+ * The card lies over the tab's content, below the nav bar, any points of
+ * order, and the speaker strip. Menus, toasts, and dialogs are in the top
+ * layer, and so above it.
  *
  * While open, the card publishes the height it takes up, with a gap above
  * and below it, as `--tcq-poll-card-height` (see `usePublishedHeight`). In
@@ -66,8 +67,8 @@ function OpenPollCard({ cameFromRef, ...contents }: OpenPollCardProps) {
   return (
     // The card's place, whose padding is the gaps, and lets clicks through to
     // the tab. The 6rem is for the nav bar and the gaps, in which a toast fits
-    // above the tallest card. Every tab but Queue has the speaker strip below
-    // the nav bar, which the card mustn't cover either.
+    // above the tallest card. Every tab but Queue has the points of order and
+    // the speaker strip below the nav bar, which the card mustn't cover either.
     <div ref={placeRef} className="pointer-events-none absolute right-6 bottom-0 w-88 py-4">
       <section
         aria-label={closed ? 'Closed poll' : 'Active poll'}
@@ -78,7 +79,7 @@ function OpenPollCard({ cameFromRef, ...contents }: OpenPollCardProps) {
           }
         }}
         className="pointer-events-auto flex
-                   max-h-[calc(100dvh-6rem-var(--tcq-speaker-strip-height,0px)-var(--tcq-dock-height,0px))] flex-col
+                   max-h-[calc(100dvh-6rem-var(--tcq-top-strips-height,0px)-var(--tcq-dock-height,0px))] flex-col
                    overflow-y-auto rounded-lg border border-stone-200 bg-white shadow-xl transition-[opacity,translate]
                    duration-200 ease-out motion-reduce:transition-none dark:border-stone-700 dark:bg-stone-900
                    dark:shadow-stone-950/50 starting:translate-y-2 starting:opacity-0"

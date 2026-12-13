@@ -51,7 +51,8 @@ export interface MeetingContextState {
    * The ids of the queue entries added in this window, whose topics are
    * written here, and not in any other window that the user has open. Those
    * of entries that have gone are kept, as undoing Next Speaker can bring one
-   * back. They outlast a refresh of the page (see `lib/addedHere`), and so
+   * back. Those of the points of order raised in it are here too, for the same
+   * reason. They outlast a refresh of the page (see `lib/addedHere`), and so
    * may include those of somebody who was signed in here before.
    */
   addedHere: ReadonlySet<string>;
@@ -86,7 +87,10 @@ export type MeetingAction =
   | { type: 'setActiveConnections'; count: number }
   | { type: 'setError'; error: string }
   | { type: 'setOutdated' }
-  /** The server has accepted a queue entry added in this window. Dispatched before the entry arrives. */
+  /**
+   * The server has accepted a queue entry added in this window, or a point of
+   * order raised in it. Dispatched before either arrives.
+   */
   | { type: 'entryAddedHere'; id: string }
   | { type: 'optimisticAgendaReorder'; oldIndex: number; newIndex: number }
   /**

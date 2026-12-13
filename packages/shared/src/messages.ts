@@ -26,6 +26,7 @@ import type {
   LogEntry,
   MeetingQueueState,
   MeetingState,
+  PointOfOrder,
   PollRequest,
   QueueEntry,
   Reaction,
@@ -222,6 +223,22 @@ export type AgendaAdvancedDelta = DeltaEnvelope & {
   finished?: AgendaItem;
   lastAdvancementBy: UserKey;
 };
+
+/** Payload for `pointOfOrder:raised`, which puts it after any others. */
+export type PointOfOrderRaisedDelta = DeltaEnvelope & { pointOfOrder: PointOfOrder };
+
+/**
+ * Payload for `pointOfOrder:edited` — the whole of one whose reason has been
+ * written or reworded, or whose raiser's connection has gone or come back while
+ * they are still writing it.
+ */
+export type PointOfOrderEditedDelta = DeltaEnvelope & { pointOfOrder: PointOfOrder };
+
+/** Payload for `pointOfOrder:supported`, as `queue:supported` is for a queue entry. */
+export type PointOfOrderSupportedDelta = DeltaEnvelope & { id: string; supporters: UserKey[] };
+
+/** Payload for `pointOfOrder:removed`: a chair has dealt with it, or its raiser has withdrawn it. */
+export type PointOfOrderRemovedDelta = DeltaEnvelope & { id: string };
 
 /**
  * Payload for `poll:started`. When the poll was started by approving a
@@ -623,6 +640,43 @@ export const QueueReorderPayloadSchema = z.object({
 export type QueueReorderPayload = z.infer<typeof QueueReorderPayloadSchema>;
 
 /**
+ * Payload for raising a point of order, as the current user. With a `reason`,
+ * as from a saved topic, it is raised complete. Without one, it is `pending`:
+ * its raiser goes on to write the reason, and sends it with
+ * `pointOfOrder:edit`.
+ */
+export const PointOfOrderRaisePayloadSchema = z.object({
+  reason: optionalMarkdownString('Reason', MAX_QUEUE_TOPIC_LENGTH),
+});
+export type PointOfOrderRaisePayload = z.infer<typeof PointOfOrderRaisePayloadSchema>;
+
+/** Payload for writing, or rewording, the reason for the sender's own point of order. */
+export const PointOfOrderEditPayloadSchema = z.object({
+  id: EntityIdSchema,
+  reason: markdownString('Reason', MAX_QUEUE_TOPIC_LENGTH),
+});
+export type PointOfOrderEditPayload = z.infer<typeof PointOfOrderEditPayloadSchema>;
+
+/** Payload for giving or withdrawing a +1 on a point of order, as `queue:support` does on a queue entry. */
+export const PointOfOrderSupportPayloadSchema = z.object({
+  id: EntityIdSchema,
+  supported: z.boolean(),
+});
+export type PointOfOrderSupportPayload = z.infer<typeof PointOfOrderSupportPayloadSchema>;
+
+/** Payload for taking down a point of order. */
+export const PointOfOrderRemovePayloadSchema = z.object({
+  id: EntityIdSchema,
+});
+export type PointOfOrderRemovePayload = z.infer<typeof PointOfOrderRemovePayloadSchema>;
+
+/** Payload for giving up on writing the reason for a new point of order. */
+export const PointOfOrderAbandonPayloadSchema = z.object({
+  id: EntityIdSchema,
+});
+export type PointOfOrderAbandonPayload = z.infer<typeof PointOfOrderAbandonPayloadSchema>;
+
+/**
  * Payload for starting a poll with custom options. Each option has an emoji
  * and a human-readable label. The server assigns unique IDs. Minimum 2
  * options are required.
@@ -780,6 +834,8 @@ export interface AdvanceResponse {
    * topic.
    */
   entryId?: string;
+  /** Sent for a `pointOfOrder:raise`: the id of the new one, for the same reason. */
+  pointOfOrderId?: string;
 }
 
 /**
@@ -970,6 +1026,10 @@ export interface MeetingDeltas {
   'speaker:advanced': SpeakerAdvancedDelta;
   'speaker:edited': SpeakerEditedDelta;
   'agenda:advanced': AgendaAdvancedDelta;
+  'pointOfOrder:raised': PointOfOrderRaisedDelta;
+  'pointOfOrder:edited': PointOfOrderEditedDelta;
+  'pointOfOrder:supported': PointOfOrderSupportedDelta;
+  'pointOfOrder:removed': PointOfOrderRemovedDelta;
   'poll:started': PollStartedDelta;
   'poll:stopped': PollStoppedDelta;
   'poll:reacted': PollReactedDelta;
@@ -1194,6 +1254,33 @@ export interface ClientToServerEvents {
    * only once for each `queue:next`. The ack says why when it's refused.
    */
   'queue:undoNext': (payload: NextSpeakerPayload, ack: Ack) => void;
+
+  /**
+   * Raise a point of order. Anyone can, whatever the state of the meeting and
+   * its queue, unless they already have one up (see
+   * `pointOfOrderBlockReason`). The ack gives the id of the new one.
+   */
+  'pointOfOrder:raise': (payload: PointOfOrderRaisePayload, ack?: Ack) => void;
+
+  /** Write or reword the reason for a point of order. Only its raiser can. */
+  'pointOfOrder:edit': (payload: PointOfOrderEditPayload, ack?: Ack) => void;
+
+  /** Give or withdraw a +1 on a point of order. Anyone but its raiser can, once its reason is written. */
+  'pointOfOrder:support': (payload: PointOfOrderSupportPayload) => void;
+
+  /**
+   * Take down a point of order: its raiser withdraws it, or a chair has dealt
+   * with it. Does nothing if it has gone already, as when 2 chairs do so at
+   * once.
+   */
+  'pointOfOrder:remove': (payload: PointOfOrderRemovePayload) => void;
+
+  /**
+   * The raiser of a new point of order gives up on writing its reason, which
+   * takes it down. Changes nothing if it has a saved reason, or has gone, as
+   * their page may not have heard yet.
+   */
+  'pointOfOrder:abandon': (payload: PointOfOrderAbandonPayload) => void;
 
   /**
    * Start a poll with custom options (chair only), at least 2 of them.

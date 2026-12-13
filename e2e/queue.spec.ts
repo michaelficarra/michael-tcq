@@ -23,6 +23,7 @@ import {
   meetingIdOf,
   createStartedMeeting,
   pickUpByKeyboard,
+  reasonField,
 } from './helpers.js';
 import { installClipboardMock, getClipboard, stopClock } from './mocks.js';
 
@@ -67,21 +68,19 @@ test.describe('Queue Entry Types', () => {
     await expect(reply).toHaveAttribute('title', 'Reply to: My first topic');
   });
 
-  test('entries are ordered by priority: Point of Order > Clarifying Question > New Topic', async ({ page }) => {
+  test('entries are ordered by priority: Clarifying Question > Reply > New Topic', async ({ page }) => {
+    // Something to reply to.
+    await addQueueEntry(page, 'New Topic', 'The topic');
+    await page.getByRole('button', { name: 'Next Speaker' }).click();
+    await expect(page.getByRole('button', { name: 'Reply', exact: true })).toBeEnabled();
+
     // Add entries in reverse priority order
     await addQueueEntry(page, 'New Topic', 'A new topic');
+    await addQueueEntry(page, 'Reply', 'A reply');
     await addQueueEntry(page, 'Clarifying Question', 'A question');
-    await addQueueEntry(page, 'Point of Order', 'Urgent matter');
 
-    const queue = page.getByRole('list', { name: 'Queued speakers' });
-    const items = queue.getByRole('listitem');
-
-    // Point of Order should be first (highest priority)
-    await expect(items.nth(0)).toContainText('Urgent matter');
-    // Clarifying Question second
-    await expect(items.nth(1)).toContainText('A question');
-    // New Topic last (lowest priority)
-    await expect(items.nth(2)).toContainText('A new topic');
+    const items = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+    await expect(items).toContainText(['A question', 'A reply', 'A new topic']);
   });
 });
 
@@ -517,44 +516,6 @@ test.describe('Queue Display', () => {
     await expect(page.getByText('The queue is empty.')).toBeVisible();
   });
 
-  test('Point of Order entries have a highlighted background', async ({ page }) => {
-    // 2 of each, as the other rows alternate between 2 backgrounds.
-    for (const topic of ['Ordinary', 'Also ordinary']) await addQueueEntry(page, 'New Topic', topic);
-    for (const topic of ['Urgent', 'Also urgent']) await addQueueEntry(page, 'Point of Order', topic);
-
-    const rows = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
-    /** The background of the row with `topic`, as "red,green,blue". */
-    const background = (topic: string) =>
-      rows
-        .filter({ hasText: topic })
-        .locator('> div')
-        .first()
-        .evaluate((row) => {
-          // A canvas converts any CSS colour, `oklch()` included, to sRGB.
-          const context = document.createElement('canvas').getContext('2d')!;
-          context.fillStyle = getComputedStyle(row).backgroundColor;
-          context.fillRect(0, 0, 1, 1);
-          return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)].join(',');
-        });
-    const highlight = await background('Urgent');
-    expect(await background('Also urgent')).toBe(highlight);
-    expect([await background('Ordinary'), await background('Also ordinary')]).not.toContain(highlight);
-    // Red stands out from the white and grey of the other rows.
-    const [red, green, blue] = highlight.split(',').map(Number);
-    expect(red).toBeGreaterThan(green);
-    expect(red).toBeGreaterThan(blue);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Queue Advancement
-// ---------------------------------------------------------------------------
-
-test.describe('Queue Advancement', () => {
-  test.beforeEach(async ({ page }) => {
-    await createStartedMeeting(page);
-  });
-
   test('"Next Speaker" advances the first queue entry to current speaker', async ({ page }) => {
     await addQueueEntry(page, 'New Topic', 'Speaker topic');
     await page.getByRole('button', { name: 'Next Speaker' }).click();
@@ -643,12 +604,12 @@ test.describe('Queue Advancement', () => {
     const meetingId = meetingIdOf(page);
     const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
     try {
-      // Bob's Point of Order goes ahead of the waiting topic, just as the
+      // Bob's Clarifying Question goes ahead of the waiting topic, just as the
       // chair reaches to end the meeting.
       await goToQueueTab(second.page);
       await second.page
         .getByRole('group', { name: 'Queue entry types' })
-        .getByRole('button', { name: 'Point of Order', exact: true })
+        .getByRole('button', { name: 'Clarifying Question', exact: true })
         .click();
       await expect(chairDock(page).getByRole('button', { name: 'Next Speaker' })).toHaveAccessibleDescription(
         /^Up next: bob/i,
@@ -1217,39 +1178,13 @@ test.describe('Queue Close / Open', () => {
     await expect(page.getByRole('button', { name: 'New Topic' })).toBeEnabled();
     await expect(page.getByText('The queue is closed.')).not.toBeVisible();
   });
-
-  test('non-chair can raise a Point of Order when the queue is closed', async ({ page }) => {
-    await createStartedMeeting(page);
-
-    // Chair closes the queue
-    await chooseFromQueueMenu(page, 'Close Queue');
-    await expect(chairDock(page).getByRole('button', { name: 'Queue: closed' })).toBeVisible();
-
-    // Switch to a non-chair user
-    await switchUser(page, 'bob');
-    await goToQueueTab(page);
-
-    // The other entry buttons give way to a notice that mentions the Point
-    // of Order exemption, and Point of Order stays enabled
-    await expect(page.getByRole('button', { name: 'New Topic' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Clarifying Question' })).toHaveCount(0);
-    await expect(page.getByText('The queue is closed. You can still raise a Point of Order.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
-
-    // Raising a Point of Order succeeds — entry appears in the queue
-    await addQueueEntry(page, 'Point of Order', 'We are off-topic');
-    await expect(page.getByText('We are off-topic')).toBeVisible();
-
-    // Queue remains closed after adding the Point of Order
-    await expect(page.getByText('The queue is closed. You can still raise a Point of Order.')).toBeVisible();
-  });
 });
 
 // ---------------------------------------------------------------------------
-// Point of Order only while no agenda item is current (issue #54)
+// Nobody can join the queue while no agenda item is current (issue #54)
 // ---------------------------------------------------------------------------
 
-test.describe('Point of Order only when no agenda item is current', () => {
+test.describe('The queue while no agenda item is current', () => {
   test('a chair cannot add a discussion entry before starting, even with the queue open', async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);
@@ -1268,34 +1203,16 @@ test.describe('Point of Order only when no agenda item is current', () => {
     await expect(chairDock(page).getByRole('button')).toHaveText(['Start Meeting']);
 
     // The `n` shortcut is a no-op too, so the buttons aren't the only guard.
-    // The server adds entries in the order it is asked to, so once it has
-    // added the one that `p` asks for, it would have added that of `n`.
+    // The server does as it is asked in order, so by the time it has answered
+    // `p`, it would have refused what `n` asked for, with a toast.
     await page.locator('body').press('n');
     await page.locator('body').press('p');
-    await expect(page.getByLabel('Topic description')).toBeVisible();
-    await expect(page.locator('[data-queue-group]')).toHaveText(['Points of Order · 1']);
+    await expect(reasonField(page)).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(page.getByLabel('Topic description')).toHaveCount(0);
   });
 
-  test('a Point of Order can be raised before the meeting starts', async ({ page }) => {
-    await createMeeting(page);
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Item 1');
-    await switchUser(page, 'bob');
-    await goToQueueTab(page);
-
-    // The card says where the meeting stands in place of an empty queue,
-    // which appears once there is something in it.
-    const queue = page.getByRole('region', { name: 'Speaker Queue' });
-    await expect(page.getByRole('region', { name: 'This meeting hasn’t started' })).toBeVisible();
-    await expect(queue).toHaveCount(0);
-    await addQueueEntry(page, 'Point of Order', 'Nobody can hear the chair');
-    await expect(queue.getByText('Nobody can hear the chair')).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Up Next' })).toContainText('Point of Order');
-  });
-
-  test('a chair can call and dismiss a Point of Order before starting the meeting in the same place', async ({
-    page,
-  }) => {
+  test('starting the meeting puts Next Speaker in the place of Start Meeting, with its focus', async ({ page }) => {
     await createMeeting(page);
     await addAgendaItem(page, 'Opening remarks');
     await goToQueueTab(page);
@@ -1303,27 +1220,14 @@ test.describe('Point of Order only when no agenda item is current', () => {
     await expect(start).toHaveAccessibleDescription('First up: 1 · Opening remarks');
     const place = (await start.boundingBox())!;
 
-    // Next Speaker comes for as long as there is a turn to begin or end,
-    // without moving Start Meeting.
-    await addQueueEntry(page, 'Point of Order', 'Nobody can hear the chair');
-    const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next Speaker' });
-    await nextSpeaker.click();
-    await expect(queueSection(page, 'Speaking')).toContainText('Nobody can hear the chair');
-    expect(await start.boundingBox()).toEqual(place);
-    await nextSpeaker.click();
-    await expect(queueSection(page, 'Speaking')).toHaveCount(0);
-    await expect(nextSpeaker).toHaveCount(0);
-
-    // It then takes Start Meeting's place, and its keyboard focus.
     await start.press('Enter');
+    const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next Speaker' });
     await expect(nextSpeaker).toBeFocused();
     const { x, y } = (await nextSpeaker.boundingBox())!;
     expect({ x, y }).toEqual({ x: place.x, y: place.y });
   });
 
-  test('the rule applies again once the meeting has concluded, when the chair dock goes until it has someone to call', async ({
-    page,
-  }) => {
+  test('the rule applies again once the meeting has concluded, when the chair dock goes', async ({ page }) => {
     await createStartedMeeting(page);
 
     // Entries are addable while the single item is current…
@@ -1337,11 +1241,6 @@ test.describe('Point of Order only when no agenda item is current', () => {
     await expect(page.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
     await expect(page.getByText('You can still raise a Point of Order.')).toBeVisible();
     await expect(chairDock(page)).toHaveCount(0);
-
-    await addQueueEntry(page, 'Point of Order', 'The notes are still locked');
-    const nextSpeaker = chairDock(page).getByRole('button');
-    await expect(nextSpeaker).toHaveAccessibleName('Next Speaker');
-    await expect(nextSpeaker).toHaveAccessibleDescription('Up next: Admin');
   });
 });
 

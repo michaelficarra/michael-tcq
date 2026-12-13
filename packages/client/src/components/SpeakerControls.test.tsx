@@ -43,7 +43,12 @@ function renderControls(meeting: MeetingState, onAddEntry = vi.fn(), onSavedTopi
     ...render(
       <TestMeetingProvider meeting={meeting} user={testUser}>
         <PreferencesProvider>
-          <SpeakerControls onAddEntry={onAddEntry} onSavedTopic={onSavedTopic} onRequestPoll={onRequestPoll} />
+          <SpeakerControls
+            onAddEntry={onAddEntry}
+            onRaisePointOfOrder={vi.fn()}
+            onSavedTopic={onSavedTopic}
+            onRequestPoll={onRequestPoll}
+          />
         </PreferencesProvider>
       </TestMeetingProvider>,
     ),
@@ -125,10 +130,12 @@ describe('SpeakerControls', () => {
       const entry = { type: 'topic' as const, topic: 'A topic', userId: userKey(owner) };
       return { orderedIds: ids, entries: Object.fromEntries(ids.map((id) => [id, { id, ...entry }])), closed: false };
     };
-    const buttons = () => ['New Topic', 'Clarifying Question', 'Point of Order'];
+    const buttons = () => ['New Topic', 'Clarifying Question'];
 
     it('disables every entry type, with the reason, for a participant with as many entries as they may have', () => {
       renderControls(makeMeeting({ queue: queueOf(MAX_QUEUE_ENTRIES_PER_USER, testUser) }));
+      // This isn't in the queue.
+      expectAvailable(screen.getByRole('button', { name: 'Point of Order' }));
       for (const name of buttons()) {
         expectUnavailable(
           screen.getByRole('button', { name }),
@@ -268,7 +275,7 @@ describe('SpeakerControls', () => {
     expectUnavailable(button, 'A poll is already running');
   });
 
-  // -- No current agenda item: Point of Order only (issue #54) --
+  // -- No current agenda item: nothing to queue (issue #54) --
   //
   // `buildMeeting` (rather than the local `makeMeeting`) is used here so the
   // fixture keeps its pre-start `current`.
@@ -349,7 +356,12 @@ function controlsWithAuth(meeting: MeetingState, onAddEntry = vi.fn(), onSavedTo
     <AuthProvider>
       <TestMeetingProvider meeting={meeting} user={testUser}>
         <PreferencesProvider>
-          <SpeakerControls onAddEntry={onAddEntry} onSavedTopic={onSavedTopic} onRequestPoll={vi.fn()} />
+          <SpeakerControls
+            onAddEntry={onAddEntry}
+            onRaisePointOfOrder={vi.fn()}
+            onSavedTopic={onSavedTopic}
+            onRequestPoll={vi.fn()}
+          />
         </PreferencesProvider>
       </TestMeetingProvider>
     </AuthProvider>
@@ -463,6 +475,25 @@ describe('SpeakerControls — saved topics dropdown', () => {
     expectAvailable(item);
     fireEvent.click(item);
     expect(onSavedTopic).toHaveBeenCalledWith('Good point', 'reply');
+  });
+
+  it('raises a point of order from a saved topic, unless the user has one up', async () => {
+    localStorage.setItem(
+      'tcq:saved-topics:github:alice',
+      JSON.stringify([{ id: 'p', text: 'I can’t hear', type: 'point-of-order' }]),
+    );
+    stubMe();
+    const { onSavedTopic, rerender } = await renderControlsWithAuth(makeMeeting());
+    fireEvent.click(screen.getByRole('button', { name: 'Saved topics' }));
+    const item = () => screen.getByRole('menuitem', { name: /I can’t hear/ });
+    expect(item()).toHaveTextContent('🚨');
+    fireEvent.click(item());
+    expect(onSavedTopic).toHaveBeenCalledWith('I can’t hear', 'point-of-order');
+
+    const point = { id: 'p1', userId: userKey(testUser), reason: 'A', raisedAt: '2026-01-01T00:00:00.000Z' };
+    rerender(controlsWithAuth(makeMeeting({ pointsOfOrder: [point] })));
+    fireEvent.click(screen.getByRole('button', { name: 'Saved topics' }));
+    expectUnavailable(item(), 'You already have a point of order up. Edit that one instead.');
   });
 
   it('closes the open menu when the queue closes, as its button goes', async () => {
@@ -605,7 +636,13 @@ function renderCompact(meeting: MeetingState, onAddEntry = vi.fn()) {
     ...render(
       <TestMeetingProvider meeting={meeting} user={testUser}>
         <PreferencesProvider>
-          <SpeakerControls onAddEntry={onAddEntry} onSavedTopic={vi.fn()} onRequestPoll={vi.fn()} compact />
+          <SpeakerControls
+            onAddEntry={onAddEntry}
+            onRaisePointOfOrder={vi.fn()}
+            onSavedTopic={vi.fn()}
+            onRequestPoll={vi.fn()}
+            compact
+          />
         </PreferencesProvider>
       </TestMeetingProvider>,
     ),

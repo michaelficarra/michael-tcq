@@ -47,14 +47,14 @@ export interface SubmissionOptions {
 
 export interface Submission {
   /**
-   * Send a message, then call `onAccepted` once the server accepts it, if the
-   * form is still open. Does nothing while an earlier one awaits its answer, or
-   * without a connection.
+   * Send a message, then call `onAccepted` with the server's answer once it
+   * accepts it, if the form is still open. Does nothing while an earlier one
+   * awaits its answer, or without a connection.
    */
   submit: <E extends AnsweredEvent>(
     event: E,
     payload: Parameters<ClientToServerEvents[E]>[0],
-    onAccepted: () => void,
+    onAccepted: (answer: AdvanceResponse) => void,
   ) => void;
   /** Whether a submission is awaiting its answer. */
   sending: boolean;
@@ -117,7 +117,7 @@ export function useSubmission({ open = true, inDialog = false }: SubmissionOptio
           setSending(false);
         }
         if (!noAnswer && response?.ok) {
-          if (waiting) onAccepted();
+          if (waiting) onAccepted(response);
           return;
         }
         const message = noAnswer ? NO_ANSWER_MESSAGE : (response?.error ?? 'The server refused this.');

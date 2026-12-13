@@ -33,7 +33,7 @@ export interface NotificationPrefs {
 
   /** Fire when someone raises a clarifying question while you are the current topic author. */
   onClarifyingQuestionOnMyTopic: boolean;
-  /** Fire when a new point-of-order entry is added (by someone other than you). */
+  /** Fire when a point of order is raised (by someone other than you). */
   onPointOfOrder: boolean;
   /** Fire when the current agenda item crosses its estimated deadline. Off by default. */
   onAgendaItemOverrun: boolean;

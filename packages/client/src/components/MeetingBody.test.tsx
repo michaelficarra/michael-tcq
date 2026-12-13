@@ -102,6 +102,7 @@ function Body({ tab, presenting = false, agendaBeside, onAddEntry = () => {} }: 
       agendaBeside={agendaBeside}
       nextSpeaker={useNextSpeaker()}
       onAddEntry={onAddEntry}
+      onRaisePointOfOrder={() => {}}
       onSavedTopic={() => {}}
     />
   );
@@ -254,33 +255,6 @@ describe('MeetingBody footer', () => {
     });
   });
 
-  it('doesn’t hold Start Meeting when a different entry comes to the front', () => {
-    vi.useFakeTimers();
-    const emit = vi.fn();
-    const socket = answeringSocket(emit);
-    // Before the meeting starts, only Points of Order can be queued, and
-    // starting clears them all, whichever is at the front.
-    const pointOfOrder = (id: string) => ({
-      id,
-      type: 'point-of-order' as const,
-      topic: id,
-      userId: asUserKey('github:bob'),
-    });
-    const notStarted = (ids: string[]) =>
-      makeMeeting({
-        current: { topicSpeakers: [] },
-        queue: { entries: Object.fromEntries(ids.map((id) => [id, pointOfOrder(id)])), orderedIds: ids, closed: false },
-      });
-    const { rerender } = render(scene(notStarted(['p1', 'p2']), { tab: 'queue', socket }));
-    const start = within(chairDock()).getByRole('button', { name: 'Start Meeting' });
-
-    rerender(scene(notStarted(['p2']), { tab: 'queue', socket }));
-    act(() => vi.advanceTimersByTime(0));
-    expectAvailable(start);
-    fireEvent.click(start);
-    expect(emit.mock.calls.filter(([event]) => event === 'meeting:nextAgendaItem')).toHaveLength(1);
-  });
-
   it('keeps keyboard focus in the lead of the chair dock as the meeting starts, where a second press does nothing', () => {
     const emit = vi.fn();
     const socket = answeringSocket(emit);
@@ -417,7 +391,7 @@ describe('MeetingBody speaker strip', () => {
       expect(strip()).toHaveTextContent(/^Nobody speaking\s*Queue →$/);
     });
 
-    it('isn’t there before the meeting starts or after it concludes, unless somebody has the floor', () => {
+    it('isn’t there before the meeting starts or after it concludes', () => {
       const notStarted = { topicSpeakers: [] };
       const { rerender } = render(scene(makeMeeting({ current: notStarted, queue: noQueue }), { tab }));
       expect(strip()).toBeNull();
@@ -425,10 +399,6 @@ describe('MeetingBody speaker strip', () => {
       const concluded = { topicSpeakers: [], startedAt: '2026-01-01T00:00:00.000Z' };
       rerender(scene(makeMeeting({ current: concluded, queue: noQueue }), { tab }));
       expect(strip()).toBeNull();
-
-      const current = bobSpeaking(concluded, 'point-of-order');
-      rerender(scene(makeMeeting({ current, queue: noQueue }), { tab }));
-      expect(strip()).toHaveTextContent('Bob’s point');
     });
 
     it('is there on a phone too', () => {
@@ -468,6 +438,7 @@ describe('MeetingBody leaving a tab with something typed in it', () => {
           presenting={false}
           nextSpeaker={useNextSpeaker()}
           onAddEntry={() => {}}
+          onRaisePointOfOrder={() => {}}
           onSavedTopic={() => {}}
         />
       </>
@@ -576,7 +547,8 @@ describe('MeetingBody running poll', () => {
   });
 
   it('is announced as it starts, by its question if it has one', () => {
-    const announcement = () => screen.getByRole('status');
+    // After the points of order's, which is above the tabs.
+    const announcement = () => screen.getAllByRole('status')[1];
     const { rerender } = render(scene(makeMeeting(), { tab: 'log' }));
     expect(announcement()).toBeEmptyDOMElement();
     rerender(scene(makeMeeting({ poll: { ...poll, topic: 'Advance to **Stage 4**?' } }), { tab: 'log' }));

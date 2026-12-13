@@ -626,9 +626,10 @@ emoji-picker.light {
 
 /*
  * On phones, the running poll (MeetingBody's active-poll dialog, a
- * `.tcq-dialog`), and the writing of a queue entry's topic (`TopicSheet`): a
- * sheet along the bottom edge, no taller than about two thirds of the screen,
- * so the speaker stays in view above it. It slides up as it opens and down as
+ * `.tcq-dialog`), and the writing of a queue entry's topic or the reason for a
+ * point of order (`TopicSheet`): a sheet along the bottom edge, no taller than
+ * about two thirds of the screen, so that what heads the page, points of order
+ * and the speaker, stays in view above it. It slides up as it opens and down as
  * it closes, in place of the centred dialog's scale.
  *
  * While an on-screen keyboard covers the bottom of the page, the sheet sits on
@@ -980,12 +981,11 @@ emoji-picker.light {
 }
 
 /*
- * Queue tab interaction lock: while `data-interaction-locked` is set (a
- * brief cooldown after the layout changed by someone else's hand), every
- * interactive element on the Queue tab and in the meeting's footer is greyed
- * out and non-interactive. Activation is blocked in JS (see
- * useInteractionLock); this is the visual half. Open dialogs are exempt —
- * they sit in the top layer and don't move.
+ * Interaction lock: while `data-interaction-locked` is set (a brief cooldown
+ * after the layout changed by someone else's hand), every interactive element
+ * in whatever moved is greyed out and non-interactive. Activation is blocked
+ * in JS (see useInteractionLock); this is the visual half. Open dialogs are
+ * exempt — they sit in the top layer and don't move.
  */
 [data-interaction-locked]
   :is(button, a[href], [role='button'], select, summary, input[type='checkbox'], input[type='radio']):not(dialog *) {
