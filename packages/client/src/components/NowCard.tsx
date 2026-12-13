@@ -64,6 +64,7 @@ import { useTopicEditing } from '../contexts/TopicDraftsContext.js';
 import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { useAbandonEntry } from '../hooks/useAbandonEntry.js';
+import { useIsOwnTurn } from '../hooks/useIsOwnTurn.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { calledHint } from '../lib/calledHint.js';
 import { idleStatus } from '../lib/idleStatus.js';
@@ -107,6 +108,7 @@ interface NowCardProps {
 
 export function NowCard({ agendaBeside = null, log, presenting = false }: NowCardProps) {
   const { meeting, user } = useMeetingState();
+  const hasFloor = useIsOwnTurn();
 
   if (!meeting) return null;
 
@@ -120,7 +122,8 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
   const speakerStartTime = speakerTimerStart(current);
 
   const speaker = current.speaker;
-  const isOwnTurn = !presenting && speaker !== undefined && speaker.userId === viewerKey;
+  // On a projector, which a room watches, the turn isn't marked as anybody's own.
+  const isOwnTurn = hasFloor && !presenting;
   // The chips' own tints are too close to the teal one to show against it.
   const chipOutline = isOwnTurn ? 'ring-1 ring-current/25 contrast-more:ring-0' : '';
   const topic = current.topic;

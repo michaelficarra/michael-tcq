@@ -12,8 +12,9 @@
 
 import type { ReactNode } from 'react';
 import type { MeetingState } from '@tcq/shared';
-import { currentAgendaItem, userKey } from '@tcq/shared';
+import { currentAgendaItem } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
+import { useIsOwnTurn } from '../hooks/useIsOwnTurn.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { IDLE_STATUS_HEADINGS, idleStatus } from '../lib/idleStatus.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
@@ -73,12 +74,6 @@ function SpeakerLine({ meeting }: { meeting: MeetingState }) {
       )}
     </div>
   );
-}
-
-/** Whether the viewer has the floor. */
-function useIsOwnTurn(): boolean {
-  const { meeting, user } = useMeetingState();
-  return user !== null && meeting?.current.speaker?.userId === userKey(user);
 }
 
 /**
