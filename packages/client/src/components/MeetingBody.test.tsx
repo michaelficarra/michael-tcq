@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import type { AgendaItem, CurrentContext, MeetingState, PollRequest, QueueEntryType, User } from '@tcq/shared';
 import { asUserKey } from '@tcq/shared';
@@ -287,15 +287,35 @@ describe('MeetingBody speaker strip', () => {
   /** Matches what marks a strip as about the viewer's own turn, whose colours e2e/contrast.spec.ts checks. */
   const OWN_TURN = '[data-own-turn]';
 
+  let savedHash: string;
+  beforeEach(() => {
+    savedHash = window.location.hash;
+  });
+  afterEach(() => {
+    window.location.hash = savedHash;
+  });
+
   describe.each(['agenda', 'log', 'help'] as const)('on the %s tab', (tab) => {
     it('says who is speaking, on what, and for how long, above the tab', () => {
       render(scene(makeMeeting({ current: bobSpeaking() }), { tab }));
       // The page's clock ticks once a second, so it may be a second behind.
-      expect(strip()).toHaveTextContent(/^Bob \(Corp\)\s*Bob’s point\s*1:3\d$/);
+      expect(strip()).toHaveTextContent(/^Bob \(Corp\)\s*Bob’s point\s*1:3\d\s*Queue →$/);
       expect(follows(strip()!, openTab())).toBe(true);
       // Outside the page's scroller, so that it stays as the tab scrolls.
       expect(screen.getByRole('main')).not.toContainElement(strip());
-      expect(strip()!.querySelector('a, button, [tabindex]')).toBeNull();
+    });
+
+    it('opens the Queue tab, wherever it is pressed, through the one link in it', async () => {
+      render(scene(makeMeeting({ current: bobSpeaking() }), { tab }));
+      const link = within(strip()!).getByRole('link', { name: 'Queue' });
+      expect(link).toHaveAttribute('href', '#queue');
+      expect(strip()!.querySelectorAll('a, button, [tabindex]')).toHaveLength(1);
+
+      for (const pressed of [within(strip()!).getByText('Bob'), within(strip()!).getByText('Bob’s point'), link]) {
+        window.location.hash = `#${tab}`;
+        fireEvent.click(pressed);
+        await waitFor(() => expect(window.location.hash).toBe('#queue'));
+      }
     });
 
     it('shows that the speaker’s topic is still being typed, in place of its default text', () => {
@@ -326,7 +346,7 @@ describe('MeetingBody speaker strip', () => {
       };
       const { unmount } = render(scene(makeMeeting({ current: eomTurn }), { tab }));
       expect(screen.getByRole('region', { name: 'Message from' })).toHaveTextContent(
-        /^Bob \(Corp\)\s*EOM\s*Bob’s point$/,
+        /^Bob \(Corp\)\s*EOM\s*Bob’s point\s*Queue →$/,
       );
       expect(strip()).toBeNull();
       unmount();
@@ -338,7 +358,7 @@ describe('MeetingBody speaker strip', () => {
 
     it('stays between speakers, saying that nobody is', () => {
       render(scene(makeMeeting(), { tab }));
-      expect(strip()).toHaveTextContent(/^Nobody speaking$/);
+      expect(strip()).toHaveTextContent(/^Nobody speaking\s*Queue →$/);
     });
 
     it('isn’t there before the meeting starts or after it concludes, unless somebody has the floor', () => {

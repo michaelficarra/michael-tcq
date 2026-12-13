@@ -2,12 +2,12 @@
  * The strips along the top of the meeting's tabs that say what the now card
  * (`NowCard`) does, where the card is out of sight. Both hold a line about the
  * speaker (`SpeakerLine`), and have the card's teal edge and tint during the
- * viewer's own turn. Neither holds anything to focus.
+ * viewer's own turn.
  *
  * - **The now strip** (`NowStrip`) stands in for the card on a phone's Queue
- *   tab, once the card has scrolled away.
+ *   tab, once the card has scrolled away. It holds nothing to focus.
  * - **The speaker strip** (`SpeakerStrip`) is above every other tab, as they
- *   have no card, at every width.
+ *   have no card, at every width. It is a link to the Queue tab.
  */
 
 import { useRef, type ReactNode } from 'react';
@@ -17,6 +17,7 @@ import { useMeetingState } from '../contexts/MeetingContext.js';
 import { usePublishedHeight } from '../hooks/usePublishedHeight.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { IDLE_STATUS_HEADINGS, idleStatus } from '../lib/idleStatus.js';
+import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { ownTurn } from '../lib/rowStyles.js';
 import { speakerHeading } from '../lib/speakerHeading.js';
 import { speakerTimerStart } from '../lib/speakerTimer.js';
@@ -33,6 +34,9 @@ import { UserAvatar, UserName } from './UserBadge.js';
  * label before what they said, and no timer, as they aren't speaking. While
  * nobody holds the floor, it says so, or where the meeting stands if no agenda
  * item is current.
+ *
+ * A phone has no room for the organisation beside the topic, so it leaves the
+ * organisation out, and lets a long name take more of the line.
  */
 function SpeakerLine({ meeting }: { meeting: MeetingState }) {
   const { current, users } = meeting;
@@ -49,8 +53,8 @@ function SpeakerLine({ meeting }: { meeting: MeetingState }) {
           <UserName
             user={speakerUser}
             markSize={16}
-            className="max-w-[40%] shrink-0 truncate font-semibold text-stone-900 dark:text-stone-50"
-            organisationClassName="font-normal"
+            className="max-w-[40%] shrink-0 truncate font-semibold text-stone-900 max-sm:max-w-[60%] dark:text-stone-50"
+            organisationClassName="font-normal max-sm:hidden"
           />
           <span className="min-w-0 flex-1 truncate text-stone-700 dark:text-stone-200">
             {speaker.eom && <EomPill className="mr-1.5" />}
@@ -80,16 +84,17 @@ function useIsOwnTurn(): boolean {
 
 /**
  * What a strip says, with the strip's padding. It fills the strip, so that the
- * teal edge and tint that mark the viewer's own turn do too.
+ * teal edge and tint that mark the viewer's own turn do too, as does any tint
+ * that `className` gives it.
  */
-function StripContent({ children }: { children: ReactNode }) {
+function StripContent({ className = '', children }: { className?: string; children: ReactNode }) {
   const isOwnTurn = useIsOwnTurn();
   return (
     <div
       data-own-turn={isOwnTurn || undefined}
       className={`flex flex-1 flex-col justify-center gap-0.5 px-4 sm:px-6 ${
         isOwnTurn ? `${ownTurn} pl-3.25 sm:pl-5.25` : ''
-      }`}
+      } ${className}`}
     >
       {children}
     </div>
@@ -169,6 +174,12 @@ export function NowStrip() {
  * unlike the now strip it covers nothing. Nor does it repeat a card on the same
  * tab, so assistive technology reads it, as a region with the name that the
  * now card's has (see `speakerHeading`).
+ *
+ * Pressing it anywhere opens the Queue tab, whose card says more (see
+ * `pressAnywhere`). It ends in the link that does so, which MeetingPage follows
+ * on `hashchange`. A phone has no room to show the link, so there it is only
+ * for assistive technology and the keyboard, and at every width the strip draws
+ * its focus ring.
  */
 export function SpeakerStrip() {
   const { meeting } = useMeetingState();
@@ -186,11 +197,25 @@ function ShownSpeakerStrip({ meeting }: { meeting: MeetingState }) {
       ref={ref}
       aria-label={speakerHeading(meeting.current.speaker, isOwnTurn)}
       data-speaker-strip
-      className="z-10 flex h-11 shrink-0 flex-col border-b border-stone-200 bg-white text-sm shadow-sm
+      onClick={pressAnywhere}
+      className="group/strip z-10 flex h-11 shrink-0 cursor-pointer flex-col border-b border-stone-200 bg-white text-sm
+                 shadow-sm select-none has-focus-visible:focus-ring has-focus-visible:-outline-offset-2
                  dark:border-stone-700 dark:bg-stone-900"
     >
-      <StripContent>
-        <SpeakerLine meeting={meeting} />
+      <StripContent className="transition-colors group-hover/strip:bg-teal-50 dark:group-hover/strip:bg-teal-950/40">
+        <div className="flex items-center gap-4">
+          <div className="min-w-0 flex-1">
+            <SpeakerLine meeting={meeting} />
+          </div>
+          <a
+            href="#queue"
+            className="shrink-0 font-medium text-teal-700 transition-colors group-hover/strip:text-teal-800
+                       focus-visible:outline-none max-sm:sr-only dark:text-teal-400
+                       dark:group-hover/strip:text-teal-300"
+          >
+            Queue <span aria-hidden="true">→</span>
+          </a>
+        </div>
       </StripContent>
     </section>
   );

@@ -393,6 +393,48 @@ test.describe('Phone layout', () => {
       }
     });
 
+    test('the strips give the speaker’s whole name, leaving out their organisation', async ({ page }) => {
+      await createStartedMeeting(page);
+      await fillQueue(page, 12);
+      // The longest name of any mock user, and one with an organisation.
+      await switchUser(page, 'necccc');
+      await addQueueEntry(page, 'Point of Order', 'A point that is too long to fit on the line beside the name');
+      await switchUser(page, 'admin');
+      await chairDock(page)
+        .getByRole('button', { name: /^Next Speaker/ })
+        .click();
+      await expect(queueSection(page, 'Speaking')).toContainText('Szabolcs Szabolcsi-Toth (BinX Zrt)');
+
+      const expectWholeName = async (strip: Locator) => {
+        const name = strip.getByText('Szabolcs Szabolcsi-Toth', { exact: true });
+        await expect(name).toBeVisible();
+        await expect(strip.getByText('BinX Zrt')).toBeHidden();
+        // The name's parent is what would cut it short.
+        expect(await name.evaluate(({ parentElement: p }) => p!.scrollWidth - p!.clientWidth)).toBeLessThanOrEqual(0);
+        await expectNoSidewaysOverflow(page);
+      };
+      await page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').last().scrollIntoViewIfNeeded();
+      await expectWholeName(page.locator('[data-now-strip]'));
+      await goToAgendaTab(page);
+      const strip = page.locator('[data-speaker-strip]');
+      await expectWholeName(strip);
+
+      // There is room for it in a wider window.
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await expect(strip.getByText('BinX Zrt')).toBeVisible();
+    });
+
+    test('tapping the line that says who is speaking opens the Queue tab', async ({ page }) => {
+      await createStartedMeeting(page);
+      await goToAgendaTab(page);
+      const strip = page.locator('[data-speaker-strip]');
+      // The link is there for screen readers, taking no room from the line.
+      expect((await box(strip.getByRole('link', { name: 'Queue' }))).width).toBeLessThanOrEqual(1);
+
+      await strip.click();
+      await expect(page.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
+    });
+
     test('an entry opened for editing at the top of a scrolled queue sits below the strip', async ({ page }) => {
       await createStartedMeeting(page);
       await fillQueue(page, 15);
