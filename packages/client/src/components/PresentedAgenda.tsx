@@ -25,6 +25,7 @@ import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { computeContainment, computePastSessions } from '../lib/containment.js';
 import { comingSession, placeInAgenda } from '../lib/followAgenda.js';
 import { IDLE_STATUS_HEADINGS, idleStatus } from '../lib/idleStatus.js';
+import { currentRow } from '../lib/rowStyles.js';
 import { nameIn } from '../lib/userNames.js';
 import { AgendaEstimateBar, AgendaTimeLeft, AgendaTimeUsed } from './AgendaProgress.js';
 import { ChairsSection } from './ChairsSection.js';
@@ -253,8 +254,8 @@ function CurrentRow({ item, place, number, presenters, startTime }: CurrentRowPr
     <li
       data-place={place}
       aria-current="true"
-      className="flex items-start gap-4 rounded-lg bg-teal-100 px-4 py-3 text-2xl text-stone-900 dark:bg-teal-900/50
-                 dark:text-stone-50"
+      className={`flex items-start gap-4 rounded-lg bg-teal-100 px-4 py-3 text-2xl text-stone-900 dark:bg-teal-900/50
+                  dark:text-stone-50 ${currentRow}`}
     >
       <span className={NUMBER_CLASSES}>{number}</span>
       <div className="min-w-0 flex-1">

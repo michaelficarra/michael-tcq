@@ -68,16 +68,24 @@ import { nameIn } from '../lib/userNames.js';
 
 /** A row of the options' grid, whether or not it can be pressed. Its border takes up room either way. */
 const ROW = 'col-span-full grid grid-cols-subgrid items-center rounded-lg border px-3 text-left text-sm';
-const SELECTED_TINT = 'bg-teal-50 dark:bg-teal-900/30';
+/**
+ * Marks an option that the viewer has voted for, before and after the poll
+ * closes. In the high contrast themes a tint alone is too faint for that, so an
+ * outline marks it too.
+ */
+const SELECTED_TINT =
+  'bg-teal-50 dark:bg-teal-900/30 contrast-more:dark:bg-teal-900 ' +
+  'contrast-more:not-focus-visible:outline-2 contrast-more:not-focus-visible:-outline-offset-1';
 const SELECTED_ROW = `border-teal-600 dark:border-teal-500 ${SELECTED_TINT}`;
 const UNSELECTED_ROW =
   'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 ' +
-  'not-aria-disabled:hover:bg-stone-50 dark:not-aria-disabled:hover:bg-stone-800';
+  'not-aria-disabled:hover:bg-stone-50 dark:not-aria-disabled:hover:bg-stone-800 ' +
+  'contrast-more:not-aria-disabled:hover:bg-stone-100';
 
 // Filled, and without an icon: an outline around a lone symbol would look like
 // a shortcut's keycap (see `KeyHint`).
 const HIDE_BUTTON =
-  'shrink-0 cursor-pointer rounded bg-stone-100 px-3 py-1 text-sm font-medium text-stone-700 transition-colors ' +
+  'contrast-edge shrink-0 cursor-pointer rounded bg-stone-100 px-3 py-1 text-sm font-medium text-stone-700 transition-colors ' +
   'hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700';
 /** As in `DialogHeader`. */
 const CLOSE_BUTTON =
@@ -338,7 +346,8 @@ export function PollReactions({ onHide, onOpenLog, votesHeld = false, compact = 
               }}
               // Presentation mode has no links between its tabs.
               className="presentation-hidden ml-1 text-sm font-medium text-teal-700 transition-colors hover:text-teal-800
-                         dark:text-teal-400 dark:hover:text-teal-300"
+                         contrast-more:underline contrast-more:underline-offset-3 dark:text-teal-400
+                         dark:hover:text-teal-300"
             >
               Log <span aria-hidden="true">→</span>
             </a>
@@ -347,7 +356,7 @@ export function PollReactions({ onHide, onOpenLog, votesHeld = false, compact = 
               onClick={() => socket?.emit('poll:stop')}
               unavailable={disconnected}
               className="bg-red-600 not-aria-disabled:hover:bg-red-700 dark:bg-red-700 dark:not-aria-disabled:hover:bg-red-800
-                         text-white rounded px-3 py-1 text-sm transition-colors cursor-pointer
+                         text-on-accent rounded px-3 py-1 text-sm transition-colors cursor-pointer
                          aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
             >
               Stop Poll

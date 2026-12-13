@@ -383,7 +383,8 @@ export function PointOfOrderLines({ phone, presenting }: PointOfOrderLinesProps)
             {!presenting && (
               <a
                 href="#queue"
-                className="shrink-0 font-medium text-teal-700 focus-visible:outline-none max-sm:sr-only dark:text-teal-400"
+                className="shrink-0 font-medium text-teal-700 contrast-more:underline contrast-more:underline-offset-3
+                           focus-visible:outline-none max-sm:sr-only dark:text-teal-400"
               >
                 Queue
                 <span className="sr-only">, for {nameIn(meeting.users, point.userId)}’s point of order</span>{' '}
@@ -397,7 +398,10 @@ export function PointOfOrderLines({ phone, presenting }: PointOfOrderLinesProps)
             {presenting ? (
               moreLabel(unlisted)
             ) : (
-              <a href="#queue" className="font-medium hover:underline">
+              <a
+                href="#queue"
+                className="font-medium hover:underline contrast-more:underline contrast-more:underline-offset-3"
+              >
                 {moreLabel(unlisted)}
               </a>
             )}

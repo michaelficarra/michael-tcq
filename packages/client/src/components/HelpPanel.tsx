@@ -22,6 +22,8 @@
 
 import { isValidElement, useEffect, useState, type ReactNode } from 'react';
 import queueDark from '../assets/help/queue-dark.png';
+import queueHighContrastDark from '../assets/help/queue-high-contrast-dark.png';
+import queueHighContrastLight from '../assets/help/queue-high-contrast-light.png';
 import queueLight from '../assets/help/queue-light.png';
 import pictureSizes from '../assets/help/sizes.json';
 import { useCurrentSection } from '../hooks/useCurrentSection.js';
@@ -127,34 +129,36 @@ function Callout({ n, children }: { n: number; children: ReactNode }) {
   );
 }
 
+/** The pictures of the Queue tab, each with the classes that show it in its own theme and no other. */
+const QUEUE_PICTURES = [
+  { src: queueLight, shownIn: 'block dark:hidden contrast-more:hidden' },
+  { src: queueDark, shownIn: 'hidden dark:block contrast-more:dark:hidden' },
+  { src: queueHighContrastLight, shownIn: 'hidden contrast-more:block contrast-more:dark:hidden' },
+  { src: queueHighContrastDark, shownIn: 'hidden contrast-more:dark:block' },
+];
+
 /** The picture of the Queue tab, in the reader's theme. */
 function QueuePicture() {
   const alt =
     'The Queue tab during a meeting, numbered 1 to 4: the current agenda item, who is speaking, who is up next, ' +
     'and, along the bottom, the buttons for joining the queue and raising a point of order.';
   const { width, height } = pictureSizes.queue;
-  // Both are rendered, and the theme's class shows one; a lazy image that
+  // All are rendered, and the theme's classes show one; a lazy image that
   // isn't shown is never fetched.
   return (
     <figure className="my-4">
-      <img
-        src={queueLight}
-        alt={alt}
-        width={width}
-        height={height}
-        loading="lazy"
-        decoding="async"
-        className="block h-auto w-full rounded-lg border border-stone-200 dark:hidden"
-      />
-      <img
-        src={queueDark}
-        alt={alt}
-        width={width}
-        height={height}
-        loading="lazy"
-        decoding="async"
-        className="hidden h-auto w-full rounded-lg border border-stone-700 dark:block"
-      />
+      {QUEUE_PICTURES.map(({ src, shownIn }) => (
+        <img
+          key={src}
+          src={src}
+          alt={alt}
+          width={width}
+          height={height}
+          loading="lazy"
+          decoding="async"
+          className={`h-auto w-full rounded-lg border border-stone-200 dark:border-stone-700 ${shownIn}`}
+        />
+      ))}
       <figcaption className="mt-1 text-sm text-stone-500 dark:text-stone-400">
         The Queue tab during a meeting.
       </figcaption>
@@ -470,7 +474,8 @@ const PARTS: GuidePart[] = [
           <>
             <p className={PARAGRAPH}>
               Choose <strong>Preferences</strong> from the menu (☰, or <strong>More</strong> on a phone), or press{' '}
-              <Kbd>,</Kbd>, to pick a light or dark theme, edit your saved topics, or turn on notifications.
+              <Kbd>,</Kbd>, to pick a light, dark, or high contrast theme, edit your saved topics, or turn on
+              notifications. Until you pick a theme, TCQ follows your device's dark mode and contrast settings.
               Notifications can tell you, for example, when your queue entry is next or when an item you present is
               coming up. They come from the meeting's page, so they stop once you close it.
             </p>

@@ -22,7 +22,16 @@ export const slidesAside = 'motion-reduce:transition-none!';
  * edge's 3px off the padding beside it, so that nothing shifts as a turn
  * begins.
  */
-export const ownTurn = 'border-l-3 border-l-teal-600 bg-teal-50 dark:border-l-teal-500 dark:bg-teal-950/40';
+export const ownTurn =
+  'border-l-3 border-l-teal-600 bg-teal-50 dark:border-l-teal-500 dark:bg-teal-950/40 contrast-more:dark:bg-teal-900';
+
+/**
+ * Goes on the current agenda item's row, beside its teal tint, wherever a list
+ * of the agenda shows it. In the high contrast themes a tint alone is too
+ * faint to mark it, so an outline does too, and in the dark one the tint is as
+ * strong as text on it allows.
+ */
+export const currentRow = 'contrast-more:outline-2 contrast-more:-outline-offset-2 contrast-more:dark:bg-teal-900';
 
 /**
  * The colours of a queue entry's row, on the Queue tab and in presentation

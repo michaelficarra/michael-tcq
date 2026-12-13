@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { AgendaItem } from '@tcq/shared';
 import { formatShortDuration, roundToMinutes } from '@tcq/shared';
 import { capacityBarLayout, type CapacityBarPiece } from '../lib/capacityBar.js';
+import { meterTrack } from '../lib/meterStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 
 interface SessionCapacityBarProps {
@@ -21,12 +22,16 @@ interface SessionCapacityBarProps {
  * The current item's piece: the teal that stands out most against the track
  * in each theme, darker than the other pieces in light mode and lighter in
  * dark mode. That sets it apart from the teal of the items to come as well
- * as from the past items, whose teal is faded towards the track.
+ * as from the past items, whose teal is faded towards the track. In the high
+ * contrast themes it has no teal at all, as the rest is as strong as teal gets.
  */
-const CURRENT_ITEM_FILL = 'bg-teal-800 dark:bg-teal-300';
+const CURRENT_ITEM_FILL = 'bg-teal-800 dark:bg-teal-300 contrast-more:bg-black contrast-more:dark:bg-white';
 
-/** The fade of what is past: each past item's piece, and a past session's mark. */
-const PAST_FADE = 'opacity-40';
+/**
+ * The fade of what is past: each past item's piece, and a past session's mark.
+ * Less in the high contrast themes, where it leaves 3:1 against the track.
+ */
+const PAST_FADE = 'opacity-40 contrast-more:opacity-70 contrast-more:dark:opacity-50';
 
 /**
  * The fill of a piece: red and striped past the capacity or the current
@@ -82,7 +87,7 @@ export function SessionCapacityBar({
   return (
     <div aria-hidden="true" className="pt-1.5">
       <div className="relative">
-        <div className="relative h-2 rounded-full overflow-hidden bg-stone-200 dark:bg-stone-700">
+        <div className={`relative h-2 ${meterTrack}`}>
           {pieces.map((piece) => (
             <div
               key={pieceKey(piece)}
@@ -92,8 +97,11 @@ export function SessionCapacityBar({
               className={`absolute inset-y-0 ${pieceFill(piece, piece.item.id === currentItemId)} ${
                 pastIds.has(piece.item.id) ? PAST_FADE : ''
               } ${
-                // The header's background shows through as a gap between pieces.
-                piece.gapAfter ? 'border-r-2 border-stone-100 dark:border-stone-800' : ''
+                // The header's background shows through as a gap between pieces,
+                // or the track's, where that has an outline.
+                piece.gapAfter
+                  ? 'border-r-2 border-stone-100 dark:border-stone-800 contrast-more:border-white contrast-more:dark:border-black'
+                  : ''
               }`}
               style={{ left: `${piece.startPct}%`, width: `${piece.widthPct}%` }}
             />

@@ -155,7 +155,7 @@ function LiveMeetingRow({ meeting }: { meeting: MyMeetingSummary }) {
       {/* On wider screens, level with the title's first line, which is as tall as the pill. */}
       <span
         className="mt-2 inline-flex items-center gap-1.5 self-center justify-self-start whitespace-nowrap rounded-full
-                   bg-green-50 px-2.5 py-0.5 text-sm font-medium text-green-700 select-none [grid-area:status] sm:mt-0
+                   bg-green-50 contrast-edge px-2.5 py-0.5 text-sm font-medium text-green-700 select-none [grid-area:status] sm:mt-0
                    sm:self-start sm:justify-self-end dark:bg-green-950/60 dark:text-green-400"
       >
         <span aria-hidden="true" className="h-2 w-2 rounded-full bg-green-500" />
@@ -204,7 +204,7 @@ function RecentMeetingRow({ meeting }: { meeting: MyMeetingSummary }) {
  */
 function RejoinButton({ live, className = '' }: { live: boolean; className?: string }) {
   const colours = live
-    ? 'bg-teal-700 py-1 text-white'
+    ? 'bg-teal-700 py-1 text-on-accent'
     : 'border border-stone-300 bg-white py-[3px] text-stone-700 dark:border-stone-600 dark:bg-stone-900 dark:text-stone-200';
   return (
     <span aria-hidden="true" className={`shrink-0 rounded px-3 text-sm font-medium ${colours} ${className}`}>

@@ -27,6 +27,7 @@ import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { computeContainment } from '../lib/containment.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { prefersReducedMotion } from '../lib/reducedMotion.js';
+import { currentRow } from '../lib/rowStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { AgendaProgress } from './AgendaProgress.js';
 import { AgendaSwitch } from './AgendaSwitch.js';
@@ -118,7 +119,8 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
           <a
             href="#agenda"
             className="text-sm font-medium text-teal-700 transition-colors hover:text-teal-800
-                       dark:text-teal-400 dark:hover:text-teal-300"
+                       contrast-more:underline contrast-more:underline-offset-3 dark:text-teal-400
+                       dark:hover:text-teal-300"
           >
             Full agenda
           </a>
@@ -265,7 +267,7 @@ interface ItemRowProps {
 const ItemRow = memo(function ItemRow({ item, number, isOwn, isPast, pastCapacity }: ItemRowProps) {
   return (
     <li
-      className={`flex items-start gap-2 rounded border-b border-b-stone-100 py-1.25 pr-2 pl-1.25 text-sm
+      className={`flex items-start gap-2 rounded contrast-more:rounded-none border-b border-b-stone-100 py-1.25 pr-2 pl-1.25 text-sm
                   dark:border-b-stone-800 ${ownEdge(isOwn)} ${
                     isPast ? 'text-stone-500 dark:text-stone-400' : 'font-medium text-stone-800 dark:text-stone-200'
                   }`}
@@ -302,7 +304,7 @@ function CurrentItemRow({
     <li
       ref={ref}
       aria-current="true"
-      className={`my-1 rounded bg-teal-100 pt-2.5 pr-2 pb-3 pl-1.25 dark:bg-teal-900/50 ${ownEdge(isOwn)}`}
+      className={`my-1 rounded bg-teal-100 pt-2.5 pr-2 pb-3 pl-1.25 dark:bg-teal-900/50 ${currentRow} ${ownEdge(isOwn)}`}
     >
       <section aria-labelledby="agenda-item-heading">
         <h3 id="agenda-item-heading" className="sr-only">

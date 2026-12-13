@@ -39,7 +39,8 @@ export function ConfirmDialog({
   const confirmClasses =
     confirmVariant === 'red'
       ? 'bg-red-600 not-aria-disabled:hover:bg-red-700'
-      : 'bg-amber-700 not-aria-disabled:hover:bg-amber-800';
+      : // The high contrast dark theme's amber-800 is a tint, for text to be read on.
+        'bg-amber-700 not-aria-disabled:hover:bg-amber-800 contrast-more:dark:not-aria-disabled:hover:bg-amber-100';
   return (
     <Dialog open={open} onClose={onCancel} label={title} size="sm">
       <h3 {...dialogTitleFocus} className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-2 outline-none">
@@ -53,7 +54,7 @@ export function ConfirmDialog({
         <ActionButton
           onClick={onConfirm}
           unavailable={unavailable}
-          className={`${confirmClasses} text-white px-4 py-1.5 rounded text-sm font-medium transition-colors
+          className={`${confirmClasses} text-on-accent px-4 py-1.5 rounded text-sm font-medium transition-colors
                       cursor-pointer aria-disabled:cursor-not-allowed aria-disabled:opacity-50`}
         >
           {confirmLabel}

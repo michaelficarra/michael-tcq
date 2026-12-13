@@ -140,7 +140,7 @@ Participants see the title as plain text. For chairs it is a button that opens a
 **Share** in the hamburger menu (see **Navigation**) opens an **Invite people** dialog, available to everyone in the meeting. Its heading reads "Invite people to {title}". It contains:
 
 - the meeting's link, in a read-only field that selects its whole contents when focused, beside a **Copy link** button (see **Copying to the Clipboard**);
-- a QR code encoding the link, which phone cameras can read in either theme;
+- a QR code encoding the link, which phone cameras can read in every theme;
 - the meeting ID in large type, with the line "Join at {host} with this ID, or scan the code."
 
 ### Joining a Meeting
@@ -767,7 +767,7 @@ When a chair clicks **Create Poll** in the chair dock, a setup form appears with
 | 🤔    | Undecided        |
 | 😕    | Confused         |
 
-Chairs can add, remove, and edit options before starting the poll. Each option's emoji is selected via a dedicated emoji picker with search, categories, and skin tones, which follows the app's light or dark theme. The picker covers every emoji up to Emoji 18.0, the emoji of Unicode 18.0, but hides any that the browser can't render. Choosing an emoji closes the picker, as does clicking elsewhere in the form or pressing Escape, which leaves the form open. A newly added option starts with a random emoji that no other option in the form uses, so it is ready to submit once given a label. Random picks leave out flags, emoji that take a skin tone, families, and emoji that could offend or read as a statement about a group when attached to an option: religious symbols and places of worship, gender and identity symbols, national emblems, sexual innuendo, insults and crude humour, weapons and death, and alcohol, tobacco, and gambling. The picker still offers all of these. A minimum of 2 options is required, and a maximum of 50: an option can't be removed while there are only 2, and once a poll has 50, **+ Add Option** is disabled. **Start Poll** is disabled, saying why, until at least 2 options have a label; those without one are left out of the poll. A checkbox controls whether participants can select multiple options (default) or only 1. The chair clicks **Start Poll** to begin; dismissing the dialog (see **Dialogs**) starts nothing.
+Chairs can add, remove, and edit options before starting the poll. Each option's emoji is selected via a dedicated emoji picker with search, categories, and skin tones, which follows the app's theme. The picker covers every emoji up to Emoji 18.0, the emoji of Unicode 18.0, but hides any that the browser can't render. Choosing an emoji closes the picker, as does clicking elsewhere in the form or pressing Escape, which leaves the form open. A newly added option starts with a random emoji that no other option in the form uses, so it is ready to submit once given a label. Random picks leave out flags, emoji that take a skin tone, families, and emoji that could offend or read as a statement about a group when attached to an option: religious symbols and places of worship, gender and identity symbols, national emblems, sexual innuendo, insults and crude humour, weapons and death, and alcohol, tobacco, and gambling. The picker still offers all of these. A minimum of 2 options is required, and a maximum of 50: an option can't be removed while there are only 2, and once a poll has 50, **+ Add Option** is disabled. **Start Poll** is disabled, saying why, until at least 2 options have a label; those without one are left out of the poll. A checkbox controls whether participants can select multiple options (default) or only 1. The chair clicks **Start Poll** to begin; dismissing the dialog (see **Dialogs**) starts nothing.
 
 A meeting runs 1 poll at a time. If another chair starts a poll while the form is open, the form stays in front, with everything filled in as the chair left it, but **Start Poll** is disabled, with the reason beside it, until the running poll stops. To vote in that poll, or to stop it, the chair first closes the form. On phones, the poll opens over the form instead, and hiding it returns the chair to the form. The server refuses to start a second poll, so if 2 chairs start one at the same moment, the first to reach it runs and the other chair is told why theirs didn't.
 
@@ -977,7 +977,7 @@ The hamburger menu contains a **Preferences** entry that opens a modal for user-
 
 - **Keyboard shortcuts** — a switch that enables or disables global keyboard shortcuts. Mirrors the switch inside the `?` dialog; both locations read and write the same value.
 - **Notifications** — a top-level switch plus a checkbox per event (see the **Notifications** section below).
-- **Theme** — choose Light, Dark, System, Inverse System, Random, or Inverse Random (see **Dark Mode**).
+- **Theme** — choose Light, Dark, High Contrast Light, High Contrast Dark, System, Inverse System, Random, or Inverse Random (see **Themes**).
 - **Saved topics** — manage the personal saved-topics list (see **Queue → Saved Topics**).
 
 ## Notifications
@@ -1047,18 +1047,20 @@ A line along the bottom names the next session and says how many items it has ("
 - A line along the bottom says how many entries aren't shown ("+ 2 more"), with the connection status at its other end. While the queue is empty, the tab says so in place of the entries, or, while no agenda item is current, leaves that to the card.
 - **The running poll** is a dialog over the middle of the tab, rather than a card in its corner, and drawn as large as the rest of the tab, so the room can read its question, options, and counts (see **Polls**). It keeps its controls, so a chair presenting from their own device can still stop it, and anyone can hide it and bring it back from its bar, which is drawn as large.
 
-## Dark Mode
+## Themes
 
-The application supports light and dark palettes, controlled by the **Theme** setting in the Preferences modal. The default is `System`, which follows the operating system's `prefers-color-scheme` and switches live when the OS setting changes. The available choices are:
+The application supports light and dark palettes, each with a high contrast version for people who need more contrast (see **Accessibility**). The **Theme** setting in the Preferences modal chooses between them. The default is `System`, which follows 2 operating system settings, `prefers-color-scheme` and `prefers-contrast`, and switches live when either changes. The available choices are:
 
 - **Light** — always the light palette.
 - **Dark** — always the dark palette.
-- **System** — matches the OS setting.
-- **Inverse System** — the opposite of the OS setting: dark while the OS is light, light while the OS is dark. Like `System`, it tracks the OS setting live, so flipping the OS scheme flips the application the other way immediately.
+- **High Contrast Light** — always the high contrast light palette.
+- **High Contrast Dark** — always the high contrast dark palette.
+- **System** — matches the OS settings: light or dark, and in high contrast while the OS asks for more contrast (`prefers-contrast: more`).
+- **Inverse System** — the opposite of the OS's colour scheme: dark while the OS is light, light while the OS is dark. It isn't the opposite of the OS's contrast setting, which it matches as `System` does, since whoever needs more contrast needs it in either scheme. Like `System`, it tracks both settings live, so flipping the OS scheme flips the application the other way immediately.
 - **Random** — light or dark, chosen by an even coin flip on page load. The choice holds for the lifetime of that page; only a reload re-rolls it.
 - **Inverse Random** — the opposite of whatever `Random` resolved to. Both themes read the same per-page-load coin flip, so at any moment they are exact opposites of each other: switching between them in the Preferences modal flips the palette back and forth deterministically, without re-rolling.
 
-Neither random theme responds to the OS setting.
+Neither random theme responds to the OS settings, so neither is ever in high contrast.
 
 The choice is persisted to `localStorage` and re-applied before the first paint on subsequent loads. For the random themes it is the _preference_ that persists, not the palette it produced — a reload keeps the setting and draws a fresh flip.
 
@@ -1066,7 +1068,9 @@ The choice is persisted to `localStorage` and re-applied before the first paint 
 
 UI elements should meet the WCAG 2 AA minimum contrast ratio thresholds (4.5:1 for normal text; 3:1 for large text, icons that act as controls, and the borders of form fields) in both the light and dark palettes so that users with low vision can read the interface without strain.
 
-Every focusable control shows keyboard focus the same way, in place of the browser's own indicator: an outline set slightly apart from the control, with at least 3:1 contrast against the page in both palettes. It appears when focus arrives from the keyboard, and on a text field whenever it has focus, but not when a button is clicked. A selected state, such as a chosen poll option, is never shown by an outline alone, so focus can't be mistaken for a choice. The outline stays visible in the operating system's forced-colours (high-contrast) modes.
+The high contrast palettes (see **Themes**) hold all text to the AAA threshold, 7:1, whatever its size, and including what the other palettes may fade: placeholders, finished agenda items, and controls that can't be used for now. Nothing is told by fading or a faint tint alone in them, so a disabled control, the current agenda item, and the viewer's own vote are each marked by a line too. The only exceptions are the sign-in buttons of providers, whose branding rules fix their colours.
+
+Every focusable control shows keyboard focus the same way, in place of the browser's own indicator: an outline set slightly apart from the control, with at least 3:1 contrast against the page in every palette. It appears when focus arrives from the keyboard, and on a text field whenever it has focus, but not when a button is clicked. A selected state, such as a chosen poll option, is never shown by an outline alone, so focus can't be mistaken for a choice. The outline stays visible in the operating system's forced-colours (high-contrast) modes.
 
 A disabled button, menu action, switch, or checkbox says why it can't be used. Pressing it, with a pointer, by touch, or from the keyboard, shows the reason beside it, pointing at it, and announces it to assistive technology. Hovering a disabled button shows the same words. So that everyone can press it, it still takes keyboard focus. It gives 1 reason: where several apply, the one that will outlast the others, so that nobody waits for something that won't be enough. A lost connection comes before any other reason, since the others may no longer be true of the meeting (see **Real-Time Updates**). The reason goes away when the user presses anything else, moves the focus, or presses Esc, which leaves open any dialog or menu that the control is in. It also goes away once the control can be used, but is shown for at least 1.5 seconds, since some controls are disabled only for a moment.
 

@@ -1,5 +1,6 @@
 import { formatShortDuration, roundToMinutes } from '@tcq/shared';
 import { useNow } from '../lib/clock.js';
+import { meterTrack } from '../lib/meterStyles.js';
 import { formatDeadline } from '../lib/timeFormat.js';
 import { CountUpTimer } from './CountUpTimer.js';
 
@@ -49,10 +50,7 @@ export function AgendaEstimateBar({ since, estimateMs, className = '' }: PartPro
   const { elapsed, estimate, isOver } = useAgendaTime({ since, estimateMs });
   if (estimate === undefined) return null;
   return (
-    <span
-      aria-hidden="true"
-      className={`block h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700 ${className}`}
-    >
+    <span aria-hidden="true" className={`block h-1.5 ${meterTrack} ${className}`}>
       {/* Steps once a second, with no transition: animating the width
           would lay the page out on every frame for as long as the item
           runs, and at any realistic estimate a step is under a pixel. */}

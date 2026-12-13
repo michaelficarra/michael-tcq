@@ -20,7 +20,8 @@ export function EditActions({ onCancel }: EditActionsProps) {
         unavailable={disconnected}
         className="text-xs cursor-pointer font-medium text-teal-700 not-aria-disabled:hover:text-teal-800
                    aria-disabled:cursor-not-allowed aria-disabled:opacity-50 dark:text-teal-400
-                   dark:not-aria-disabled:hover:text-teal-300"
+                   dark:not-aria-disabled:hover:text-teal-300 contrast-more:underline
+                   contrast-more:underline-offset-3"
       >
         Save
       </ActionButton>

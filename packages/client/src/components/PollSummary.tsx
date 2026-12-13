@@ -93,7 +93,7 @@ export function PollBar({ onShow, presenting, voteRef }: PollBarProps) {
           onClick={onShow}
           aria-describedby={question ? `${labelId} ${questionId}` : labelId}
           className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded bg-teal-700 px-4 py-1.5 text-sm
-                     font-semibold text-white transition-colors group-hover/bar:bg-teal-800 max-sm:px-3"
+                     font-semibold text-on-accent transition-colors group-hover/bar:bg-teal-800 max-sm:px-3"
         >
           Vote
           {/* Points up: the sheet rises from here. */}

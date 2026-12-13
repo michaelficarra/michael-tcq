@@ -58,7 +58,7 @@ import { MenuItem, MenuPanel, MenuSeparator } from './Menu.js';
 
 /** The teal chrome of the leading button: Next Speaker, or Start Meeting until the meeting starts. */
 const PRIMARY_BUTTON =
-  'inline-flex items-center gap-2 whitespace-nowrap rounded bg-teal-700 px-4 py-1.5 text-sm font-semibold text-white transition-colors ' +
+  'inline-flex items-center gap-2 whitespace-nowrap rounded bg-teal-700 px-4 py-1.5 text-sm font-semibold text-on-accent transition-colors ' +
   'cursor-pointer not-aria-disabled:hover:bg-teal-800 aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
 
 /** The outlined chrome of the dock's secondary buttons, less their padding. */

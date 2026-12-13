@@ -1,3 +1,5 @@
+import { meterTrack } from '../lib/meterStyles.js';
+
 /**
  * The bar for one poll option's count, shared by the running poll and the
  * log's record of it so the two read alike.
@@ -14,11 +16,7 @@
 export function PollResultBar({ count, mostVotes }: { count: number; mostVotes: number }) {
   const fill = mostVotes > 0 ? count / mostVotes : 0;
   return (
-    <span
-      aria-hidden="true"
-      data-poll-bar=""
-      className="h-2 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"
-    >
+    <span aria-hidden="true" data-poll-bar="" className={`h-2 ${meterTrack}`}>
       {/* Votes arrive one at a time, so easing between widths is cheap, and
           it shows a new leader pulling ahead as the other bars shrink.
           There is no transition on first render, so the log's bars, which

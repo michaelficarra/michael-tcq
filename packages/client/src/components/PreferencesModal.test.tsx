@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 import { PreferencesModal } from './PreferencesModal.js';
 import { PreferencesProvider, usePreferences } from '../contexts/PreferencesContext.js';
 import { __resetSavedTopicsCacheForTests, SAVED_TOPICS_MAX } from '../hooks/useSavedTopics.js';
@@ -19,13 +19,14 @@ vi.mock('../lib/notifications.js', async (importOriginal) => ({
   registerNotificationWorker: vi.fn(),
 }));
 
-/** Replace the setup.ts matchMedia stub so the OS reports a dark theme.
- *  Undone by the `vi.unstubAllGlobals()` in afterEach. */
-function stubSystemDark() {
+/** Replace the setup.ts matchMedia stub so that the device matches 1 media
+ *  query, such as the one for a dark colour scheme, and no other. Undone by
+ *  the `vi.unstubAllGlobals()` in afterEach. */
+function stubSystemSetting(setting: string) {
   vi.stubGlobal(
     'matchMedia',
     vi.fn((query: string) => ({
-      matches: true,
+      matches: query === setting,
       media: query,
       onchange: null,
       addEventListener: vi.fn(),
@@ -59,7 +60,7 @@ function renderWithModal() {
 beforeEach(() => {
   localStorage.clear();
   __resetSavedTopicsCacheForTests();
-  document.documentElement.classList.remove('dark');
+  document.documentElement.classList.remove('dark', 'high-contrast');
   vi.mocked(registerNotificationWorker).mockClear();
 });
 
@@ -134,6 +135,40 @@ describe('PreferencesModal', () => {
     expect(document.documentElement.classList.contains('dark')).toBe(false);
   });
 
+  it.each([
+    ['High Contrast Light', 'high-contrast-light', false],
+    ['High Contrast Dark', 'high-contrast-dark', true],
+  ])('selecting %s persists and marks <html> for it', (label, value, dark) => {
+    renderWithModal();
+    fireEvent.click(screen.getByText('open'));
+    const select = screen.getByRole('combobox', { name: /Theme/ });
+    expect(within(select).getByRole('option', { name: label })).toHaveValue(value);
+
+    fireEvent.change(select, { target: { value } });
+
+    expect(localStorage.getItem('tcq-theme-preference')).toBe(value);
+    expect(document.documentElement).toHaveClass('high-contrast');
+    expect(document.documentElement.classList.contains('dark')).toBe(dark);
+
+    // Choosing a theme of ordinary contrast takes the mark away again.
+    fireEvent.change(select, { target: { value: 'light' } });
+    expect(document.documentElement).not.toHaveClass('high-contrast');
+  });
+
+  it('selecting System renders high contrast while the OS asks for more contrast', () => {
+    stubSystemSetting('(prefers-contrast: more)');
+    renderWithModal();
+    fireEvent.click(screen.getByText('open'));
+    const select = screen.getByRole('combobox', { name: /Theme/ });
+
+    fireEvent.change(select, { target: { value: 'dark' } });
+    expect(document.documentElement).not.toHaveClass('high-contrast');
+
+    fireEvent.change(select, { target: { value: 'system' } });
+    expect(document.documentElement).toHaveClass('high-contrast');
+    expect(document.documentElement).not.toHaveClass('dark');
+  });
+
   it('selecting Inverse System renders dark while the OS is light', () => {
     // The setup.ts matchMedia stub reports `prefers-color-scheme: dark` as
     // false, i.e. a light OS scheme — which Inverse System flips to dark.
@@ -149,7 +184,7 @@ describe('PreferencesModal', () => {
   });
 
   it('selecting Inverse System renders light while the OS is dark', () => {
-    stubSystemDark();
+    stubSystemSetting('(prefers-color-scheme: dark)');
     document.documentElement.classList.add('dark');
     renderWithModal();
     fireEvent.click(screen.getByText('open'));

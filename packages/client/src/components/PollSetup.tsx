@@ -315,7 +315,8 @@ export function PollSetup({
               aria-label="Choose emoji"
               className={`${OPTION_ROW_BOX} border-field rounded px-2 text-center text-lg w-12
                          dark:bg-stone-700 dark:text-stone-100 cursor-pointer
-                         hover:bg-stone-50 dark:hover:bg-stone-600 transition-colors`}
+                         hover:bg-stone-50 dark:hover:bg-stone-600 transition-colors
+                         contrast-more:hover:bg-stone-100 contrast-more:dark:not-hover:bg-stone-900`}
             >
               {opt.emoji || '😀'}
             </button>
@@ -328,7 +329,7 @@ export function PollSetup({
               aria-label="Option label"
               maxLength={MAX_POLL_OPTION_LABEL_LENGTH}
               className={`${OPTION_ROW_BOX} border-field rounded px-2 text-sm flex-1 min-w-0
-                         dark:bg-stone-700 dark:text-stone-100`}
+                         dark:bg-stone-700 dark:text-stone-100 contrast-more:dark:bg-stone-900`}
             />
 
             {/* Remove button — greyed out if we'd go below the minimum */}
@@ -386,6 +387,7 @@ export function PollSetup({
         }
         className="text-sm text-teal-700 dark:text-teal-400 not-aria-disabled:hover:text-teal-800
                    dark:not-aria-disabled:hover:text-teal-300 transition-colors cursor-pointer mb-3
+                   contrast-more:underline contrast-more:underline-offset-3
                    aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
       >
         + Add Option

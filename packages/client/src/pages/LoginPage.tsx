@@ -79,7 +79,7 @@ const PROVIDER_BRAND: Record<string, Brand> = {
     text: 'Sign in with Microsoft',
   },
   mock: {
-    className: 'bg-teal-700 text-white hover:bg-teal-800',
+    className: 'bg-teal-700 text-on-accent hover:bg-teal-800',
     logo: <DevMark />,
     text: 'Enter dev mode',
     caption: 'Mock authentication — no OAuth provider is configured.',

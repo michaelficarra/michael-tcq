@@ -757,7 +757,9 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
         <>
           {/* While dragged into another type's group: the type it will take. */}
           {dropType !== entry.type && (
-            <span className={`${CHIP_CLASSES} border border-current/30 ${ENTRY_TYPE_STYLES[dropType].text}`}>
+            <span
+              className={`${CHIP_CLASSES} border border-current/30 contrast-more:border-current ${ENTRY_TYPE_STYLES[dropType].text}`}
+            >
               <EntryTypeIcon type={dropType} className="h-3.5 w-3.5" />
               Becomes {QUEUE_ENTRY_LABELS[dropType]}
             </span>

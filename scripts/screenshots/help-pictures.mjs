@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The pictures in the Help tab's guide, rather than a README screenshot:
-// `queue-light.png` and `queue-dark.png` in `packages/client/src/assets/help/`
-// (HELP_PICTURES_DIR), the Queue tab in each theme, which the guide's
+// `queue-light.png`, `queue-dark.png`, and their high contrast counterparts
+// in `packages/client/src/assets/help/` (HELP_PICTURES_DIR), the Queue tab in
+// each theme that the app can be drawn in, which the guide's
 // “What's Happening Now” section shows in the theme the reader uses.
 //
 // Each picture is a small window's Queue tab, without the navigation bar:
@@ -29,7 +30,7 @@
 //
 // The pictures' size in CSS pixels goes to `sizes.json` beside them, which
 // the guide gives its images as their width and height, so that the page
-// doesn't shift as they load. Both themes must have the same size.
+// doesn't shift as they load. They must be the same size in every theme.
 
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -60,6 +61,8 @@ const MARGIN = 20;
 const BADGE_COLOURS = {
   light: { background: '#1c1917', text: '#ffffff', ring: '#fafaf9' },
   dark: { background: '#f5f5f4', text: '#1c1917', ring: '#1c1917' },
+  'high-contrast-light': { background: '#000000', text: '#ffffff', ring: '#ffffff' },
+  'high-contrast-dark': { background: '#ffffff', text: '#000000', ring: '#000000' },
 };
 
 /** Each picture's size in CSS pixels, by theme. */
@@ -73,7 +76,7 @@ try {
   });
   const itemStart = Date.parse(chair.getState().current.agendaItemStartTime);
 
-  for (const theme of ['light', 'dark']) {
+  for (const theme of Object.keys(BADGE_COLOURS)) {
     const options = {
       viewport: VIEWPORT,
       deviceScaleFactor: 2,
@@ -139,7 +142,7 @@ try {
     });
   }
 
-  if (sizes.light.width !== sizes.dark.width || sizes.light.height !== sizes.dark.height) {
+  if (Object.values(sizes).some(({ width, height }) => width !== sizes.light.width || height !== sizes.light.height)) {
     throw new Error(`The pictures' sizes differ between themes: ${JSON.stringify(sizes)}`);
   }
   if (process.env.TCQ_SCREENSHOTS_DRY_RUN !== '1') {

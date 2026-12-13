@@ -24,4 +24,5 @@ export const inputValidation = [
  * The look of every text or number field, short of its width and padding,
  * which depend on where it is.
  */
-export const textField = 'border border-field rounded text-sm dark:bg-stone-700 dark:text-stone-100';
+export const textField =
+  'border border-field rounded text-sm dark:bg-stone-700 dark:text-stone-100 contrast-more:dark:bg-stone-900';

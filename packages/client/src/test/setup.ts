@@ -8,7 +8,8 @@ import { afterEach, vi } from 'vitest';
 configure({ asyncUtilTimeout: 10_000 });
 
 // jsdom doesn't implement matchMedia; the PreferencesContext uses it to detect
-// `prefers-color-scheme`. Stub it out so tests render without throwing.
+// `prefers-color-scheme` and `prefers-contrast`. Stub it out so tests render
+// without throwing.
 if (!window.matchMedia) {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
     matches: false,

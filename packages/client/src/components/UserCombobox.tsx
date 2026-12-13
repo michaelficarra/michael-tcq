@@ -424,7 +424,7 @@ function MultiCombobox({ meetingId, placeholder, ariaLabel, values, onChange, on
       <div
         ref={anchorRef}
         className={`flex flex-wrap items-center gap-1 border border-field rounded
-                    px-2 py-1 dark:bg-stone-700 has-[input:focus-visible]:focus-ring`}
+                    px-2 py-1 dark:bg-stone-700 contrast-more:dark:bg-stone-900 has-[input:focus-visible]:focus-ring`}
       >
         {values.map((v, i) => {
           // A picked `{user}` prefers the handle for display. A free-text
@@ -440,7 +440,7 @@ function MultiCombobox({ meetingId, placeholder, ariaLabel, values, onChange, on
               // (`dark:bg-stone-700`), which sets it apart while leaving
               // enough contrast for its text, its ✕, and the ✕'s focus ring.
               // A lighter chip would take that contrast from all three.
-              className="inline-flex items-center gap-1 bg-stone-200 dark:bg-stone-800 rounded-full pl-0.5 pr-1 py-0.5 text-xs text-stone-700 dark:text-stone-100 cursor-default select-none"
+              className="contrast-edge inline-flex items-center gap-1 bg-stone-200 dark:bg-stone-800 rounded-full pl-0.5 pr-1 py-0.5 text-xs text-stone-700 dark:text-stone-100 cursor-default select-none"
             >
               <UserAvatar user={user} size={16} />
               <span>{label}</span>
@@ -745,7 +745,7 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
             // browser default and lose contrast against the dark dropdown
             // background.
             className={`flex items-center gap-2 px-2 py-1 cursor-pointer text-sm text-stone-700 dark:text-stone-300 ${
-              isHighlighted ? 'bg-teal-100 dark:bg-teal-900/50' : ''
+              isHighlighted ? 'bg-teal-100 dark:bg-teal-900/50 contrast-more:dark:bg-teal-900' : ''
             }`}
           >
             <UserAvatar user={user} size={20} />
@@ -779,7 +779,7 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
             )}
             {suggestion.badge && (
               <span
-                className={`ml-auto text-[10px] uppercase tracking-wide px-1 py-0.5 rounded shrink-0 ${
+                className={`contrast-edge ml-auto text-[10px] uppercase tracking-wide px-1 py-0.5 rounded shrink-0 ${
                   suggestion.badge === 'meeting'
                     ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
                     : 'bg-stone-100 text-stone-600 dark:bg-stone-700 dark:text-stone-300'

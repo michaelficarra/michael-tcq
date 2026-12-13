@@ -88,10 +88,12 @@ export function EomSupport({
   } else if (empty) {
     skin =
       'border-dashed border-stone-300 dark:border-stone-600 text-stone-600 dark:text-stone-300 ' +
+      'contrast-more:border-solid contrast-more:not-aria-disabled:hover:bg-stone-100 ' +
       'not-aria-disabled:hover:bg-stone-50 dark:not-aria-disabled:hover:bg-stone-800';
   } else {
     skin =
       'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 ' +
+      'contrast-more:not-aria-disabled:hover:bg-stone-100 ' +
       'not-aria-disabled:hover:bg-stone-50 dark:not-aria-disabled:hover:bg-stone-800';
   }
 
@@ -108,7 +110,7 @@ export function EomSupport({
     const pill = `inline-flex h-9 items-center gap-1 rounded-full border px-2.5 text-xs tabular-nums ${className}`;
     const contents = (
       <>
-        <span aria-hidden="true" className={empty ? 'grayscale opacity-60' : ''}>
+        <span aria-hidden="true" className={empty ? 'grayscale opacity-60 contrast-more:opacity-100' : ''}>
           👍
         </span>{' '}
         {empty ? '+1' : supporters.length}
@@ -146,7 +148,7 @@ export function EomSupport({
                       cursor-pointer select-none aria-disabled:cursor-not-allowed aria-disabled:opacity-50 ${skin}`}
         >
           {/* Greyed while nobody has +1'd, so an untouched entry reads as an invitation rather than a count. */}
-          <span aria-hidden="true" className={empty ? 'grayscale opacity-60' : ''}>
+          <span aria-hidden="true" className={empty ? 'grayscale opacity-60 contrast-more:opacity-100' : ''}>
             👍
           </span>
           {empty && <span aria-hidden="true">+1</span>}

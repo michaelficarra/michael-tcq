@@ -11,7 +11,7 @@ import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { agendaGroupEnds, type AgendaGroup } from '../lib/agendaMoves.js';
 import { itemSectionId } from '../lib/logSections.js';
 import type { GroupEnd } from '../lib/moves.js';
-import { liftedRow, slidesAside } from '../lib/rowStyles.js';
+import { currentRow, liftedRow, slidesAside } from '../lib/rowStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { DragHandle } from './DragHandle.js';
 import { AgendaItemEditor } from './AgendaForm.js';
@@ -160,14 +160,19 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
   // teal, wins over zebra striping. Dimming (reduced opacity + muted text)
   // applies to items strictly before the current one, never to the current
   // one, and only while the item is neither edited nor dragged. Dark mode dims
-  // less, as its surfaces sit closer to its text. It goes on what the row
-  // says rather than on the row, whose opacity its link and menu would share.
+  // less, as its surfaces sit closer to its text, and the high contrast themes
+  // set it in a lighter weight instead. It goes on what the row says rather
+  // than on the row, whose opacity its link and menu would share.
   const rowBackground = isCurrent
-    ? 'bg-teal-100 dark:bg-teal-900/50'
+    ? `bg-teal-100 dark:bg-teal-900/50 ${currentRow}`
     : index % 2 === 0
       ? 'bg-white dark:bg-stone-900'
       : 'bg-stone-100/50 dark:bg-stone-800/50';
-  const dimClasses = isPast && !isDragging ? 'opacity-60 dark:opacity-70 text-stone-500 dark:text-stone-500' : '';
+  const dimClasses =
+    isPast && !isDragging
+      ? 'opacity-60 dark:opacity-70 text-stone-500 dark:text-stone-500 contrast-more:opacity-100 contrast-more:dark:opacity-100'
+      : '';
+  const weightWhenPast = isPast ? 'contrast-more:font-normal' : '';
   // The left border that marks the viewer's own items, dimmed to match.
   const ownBorder = !isOwnItem
     ? ''
@@ -192,7 +197,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
         ref={setNodeRef}
         data-contents-section={sectionId}
         style={style}
-        className={`flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded ${slidesAside} ${rowBackground} ${containedClasses} ${currentMarker} ${ownBorder}`}
+        className={`flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded contrast-more:rounded-none ${slidesAside} ${rowBackground} ${containedClasses} ${currentMarker} ${ownBorder}`}
       >
         {dragHandle}
         <span className="text-lg font-semibold text-stone-600 dark:text-stone-300 tabular-nums min-w-[1.5rem] text-right select-none">
@@ -217,7 +222,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
       ref={setNodeRef}
       data-contents-section={sectionId}
       style={style}
-      className={`tcq-row flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded ${slidesAside} ${
+      className={`tcq-row flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded contrast-more:rounded-none ${slidesAside} ${
         isDragging ? `relative z-10 bg-white dark:bg-stone-800 ${liftedRow}` : rowBackground
       } ${containedClasses} ${currentMarker} ${ownBorder}`}
     >
@@ -225,7 +230,9 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
         {dragHandle}
 
         {/* Item number */}
-        <span className="text-lg font-semibold text-stone-600 dark:text-stone-300 tabular-nums min-w-[1.5rem] text-right select-none">
+        <span
+          className={`text-lg font-semibold text-stone-600 dark:text-stone-300 tabular-nums min-w-[1.5rem] text-right select-none ${weightWhenPast}`}
+        >
           {displayNumber}
         </span>
 
@@ -235,7 +242,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
           {/* Item name — the current row uses bolder, higher-contrast text
               so the actively-discussed item reads as emphatic. */}
           <InlineMarkdown
-            className={`${isCurrent ? 'font-semibold text-stone-900 dark:text-stone-50' : 'font-medium text-stone-800 dark:text-stone-200'} align-middle`}
+            className={`${isCurrent ? 'font-semibold text-stone-900 dark:text-stone-50' : 'font-medium text-stone-800 dark:text-stone-200'} ${weightWhenPast} align-middle`}
           >
             {item.name}
           </InlineMarkdown>
@@ -292,7 +299,8 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
           href={`#${itemSectionId(item.id)}`}
           aria-label={`Log of ${plainName}`}
           className="mt-0.5 shrink-0 self-start text-sm/6 font-medium text-teal-700 transition-colors
-                     hover:text-teal-800 dark:text-teal-400 dark:hover:text-teal-300"
+                     hover:text-teal-800 dark:text-teal-400 dark:hover:text-teal-300
+                     contrast-more:underline contrast-more:underline-offset-3"
         >
           Log →
         </a>

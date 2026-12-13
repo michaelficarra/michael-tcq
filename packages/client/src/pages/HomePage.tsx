@@ -16,6 +16,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type
 import { useNavigate } from 'react-router-dom';
 import { MAX_MEETING_TITLE_LENGTH } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
+import { usePreferences } from '../contexts/PreferencesContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { ActionButton } from '../components/ActionButton.js';
 import { AdminPanel } from '../components/AdminPanel.js';
@@ -86,10 +87,12 @@ export function HomePage() {
   // underline when it appears/disappears and shifts the other tabs.
   const { tablistRef, registerTab, indicator } = useSlidingTabUnderline(visibleTab);
 
-  // What changes the width the top bar needs: its tabs, and the user's badge.
+  // What changes the width the top bar needs: its tabs, the weight of their
+  // labels (see TabLink), and the user's badge.
+  const { highContrast } = usePreferences();
   const [rowRef, steps] = useStepsToFit(
     SHORTENING_STEPS.length,
-    [availableTabs.join(), userBadgeContent(user)].join('|'),
+    [availableTabs.join(), highContrast, userBadgeContent(user)].join('|'),
   );
   const isShort = (part: TopBarPart) => SHORTENING_STEPS.slice(0, steps).includes(part);
 

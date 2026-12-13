@@ -10,7 +10,15 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { getShortcutsEnabled, setShortcutsEnabled as persistShortcutsEnabled } from '../hooks/useKeyboardShortcuts.js';
 import { registerNotificationWorker, requestNotificationPermission } from '../lib/notifications.js';
-import { applyTheme, getTheme, persistTheme, tracksSystem, watchSystemDark, type Theme } from '../lib/theme.js';
+import {
+  applyTheme,
+  currentPalette,
+  getTheme,
+  persistTheme,
+  tracksSystem,
+  watchSystem,
+  type Theme,
+} from '../lib/theme.js';
 
 export type { Theme };
 
@@ -116,6 +124,11 @@ interface PreferencesContextValue {
   setShortcutsEnabled: (enabled: boolean) => void;
   theme: Theme;
   setTheme: (theme: Theme) => void;
+  /**
+   * Whether the theme, as it stands, is a high contrast one. CSS does the
+   * drawing (see index.css); this is for code that measures what is drawn.
+   */
+  highContrast: boolean;
   notificationsEnabled: boolean;
   /** Enable/disable notifications at the top level. When enabling, this prompts
    *  for browser permission; if the user denies, `notificationsEnabled` stays `false`. */
@@ -135,6 +148,7 @@ const PreferencesContext = createContext<PreferencesContextValue | null>(null);
 export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [shortcutsEnabled, setShortcutsEnabledState] = useState(getShortcutsEnabled);
   const [theme, setThemeState] = useState<Theme>(getTheme);
+  const [highContrast, setHighContrast] = useState(() => currentPalette(getTheme()).highContrast);
   const [notificationsEnabled, setNotificationsEnabledState] = useState(getNotificationsEnabled);
   const [notificationPrefs, setNotificationPrefsState] = useState<NotificationPrefs>(getNotificationPrefs);
   const [showPreferences, setShowPreferences] = useState(false);
@@ -148,11 +162,20 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     persistShortcutsEnabled(enabled);
   }, []);
 
-  const setTheme = useCallback((next: Theme) => {
-    setThemeState(next);
-    persistTheme(next);
+  /** Draw the page in a theme, as the OS settings stand. */
+  const draw = useCallback((next: Theme) => {
     applyTheme(next);
+    setHighContrast(currentPalette(next).highContrast);
   }, []);
+
+  const setTheme = useCallback(
+    (next: Theme) => {
+      setThemeState(next);
+      persistTheme(next);
+      draw(next);
+    },
+    [draw],
+  );
 
   // Enabling prompts for browser permission; if the user doesn't grant it, we
   // leave the preference off so UI never claims notifications are on without
@@ -185,12 +208,12 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     if (notificationsEnabled) registerNotificationWorker();
   }, [notificationsEnabled]);
 
-  // When the theme is derived from the OS setting ('system' or its inverse),
-  // react to OS colour-scheme changes live.
+  // When the theme is derived from the OS settings ('system' or its inverse),
+  // react live to changes of the OS colour scheme and contrast.
   useEffect(() => {
     if (!tracksSystem(theme)) return;
-    return watchSystemDark(() => applyTheme(theme));
-  }, [theme]);
+    return watchSystem(() => draw(theme));
+  }, [theme, draw]);
 
   // Optional `focus` argument scrolls the modal to a named section on open.
   const openPreferences = useCallback((focus?: PreferencesSection) => {
@@ -207,6 +230,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     setShortcutsEnabled,
     theme,
     setTheme,
+    highContrast,
     notificationsEnabled,
     setNotificationsEnabled,
     notificationPrefs,

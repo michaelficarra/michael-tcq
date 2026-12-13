@@ -66,8 +66,9 @@ export async function switchUser(page, username) {
  *
  * Options:
  *  - viewport:           default { width: 800, height: 800 }
- *  - theme:              'dark' to set the dark-mode localStorage key
- *                        before first navigation (no animation race)
+ *  - theme:              the name of a theme, such as 'dark', as the client
+ *                        stores it in localStorage, which is set before the
+ *                        first navigation (no animation race)
  *  - locale, timezoneId: forwarded to the browser context, for shots that
  *                        show times in the viewer's locale and time zone
  *  - isMobile, hasTouch: forwarded to the browser context, for phone shots;
