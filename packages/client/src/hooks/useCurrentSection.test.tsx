@@ -11,11 +11,29 @@ function Document({ ids = ['one', 'two', 'three', 'four'] }: { ids?: string[] })
   return (
     <div ref={setRoot}>
       {ids.map((id) => (
-        <section key={id} id={id} data-contents-section />
+        <section key={id} id={id} data-contents-section={id} />
       ))}
       <div data-contents-end />
       <output>{current ?? 'none'}</output>
     </div>
+  );
+}
+
+/**
+ * A document whose sections are runs of rows, as the agenda's sessions are:
+ * each row names the section it belongs to, or none with an empty name.
+ */
+function Rows({ rows }: { rows: [id: string, section: string][] }) {
+  const [root, setRoot] = useState<HTMLElement | null>(null);
+  const current = useCurrentSection(root, rows.join());
+  return (
+    <ul ref={setRoot}>
+      {rows.map(([id, section]) => (
+        <li key={id} id={id} data-contents-section={section} />
+      ))}
+      <li data-contents-end />
+      <output>{current ?? 'none'}</output>
+    </ul>
   );
 }
 
@@ -115,6 +133,49 @@ describe('useCurrentSection', () => {
       reading.top([section('two'), true]);
       reading.end(true);
       expect(current()).toBe('four');
+    });
+  });
+
+  describe('when a section is a run of elements', () => {
+    const rows: [string, string][] = [
+      ['preamble', ''],
+      ['one', 'one'],
+      ['one-a', 'one'],
+      ['two', 'two'],
+      ['two-a', 'two'],
+      ['two-b', 'two'],
+      ['three', 'three'],
+    ];
+
+    it('finds the section by any of its elements, whichever way the reader scrolls', () => {
+      render(<Rows rows={rows} />);
+      reading.top([section('two'), true]);
+      expect(current()).toBe('two');
+      reading.top([section('two'), false], [section('two-a'), true]);
+      expect(current()).toBe('two');
+      // Back up into the first section, whose first element is out of view.
+      reading.top([section('two-a'), false], [section('one-a'), true]);
+      expect(current()).toBe('one');
+    });
+
+    it('finds none while the reader is on an element that belongs to none', () => {
+      render(<Rows rows={rows} />);
+      reading.top([section('one'), true]);
+      expect(current()).toBe('one');
+      reading.top([section('preamble'), true]);
+      expect(current()).toBe('none');
+    });
+
+    it('finds the section the URL names while any of it is on the last screenful', () => {
+      render(<Rows rows={rows} />);
+      follow('two');
+      reading.top([section('two-b'), true]);
+      reading.end(true);
+      expect(current()).toBe('two');
+      follow('three');
+      expect(current()).toBe('three');
+      follow('one');
+      expect(current()).toBe('three');
     });
   });
 

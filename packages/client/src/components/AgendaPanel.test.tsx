@@ -13,9 +13,11 @@ import {
   MAX_USER_HANDLE_LENGTH,
 } from '@tcq/shared';
 import { AgendaPanel } from './AgendaPanel.js';
+import { CONTENTS_MEDIA_QUERY } from './ContentsList.js';
 import { MeetingTab } from './MeetingTab.js';
 import { TOUCH_ONLY_MEDIA_QUERY } from '../hooks/useDragHandles.js';
 import { formatLocalDateTime } from '../lib/timeFormat.js';
+import { fakeReading } from '../test/fakeReading.js';
 import { answeringSocket } from '../test/mockSocket.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
@@ -2715,10 +2717,11 @@ describe('AgendaPanel on a phone', () => {
     const emit = vi.fn();
     renderAgenda(meeting(), chairUser, answeringSocket(emit));
     expect(screen.queryByLabelText(/^Drag to reorder/)).not.toBeInTheDocument();
-    // The session row is no longer a drag handle, so it isn't a button.
-    const sessionRow = screen.getByText('Morning session: proposals seeking advancement').closest('li');
+    // The session row is no longer a drag handle, so it isn't a button, nor
+    // in the tab order.
+    const sessionRow = screen.getByText('Morning session: proposals seeking advancement').closest('li')!;
     expect(sessionRow).not.toHaveAttribute('role');
-    expect(sessionRow).not.toHaveAttribute('tabindex');
+    expect(sessionRow.tabIndex).toBe(-1);
 
     chooseRowAction('Iterator helpers', 'Move to…');
     const dialog = screen.getByRole('dialog', { name: 'Move Iterator helpers' });
@@ -2771,5 +2774,215 @@ describe('AgendaPanel on a phone', () => {
     const meta = estimate.parentElement!;
     expect(meta).toContainElement(bob);
     expect(meta).not.toContainElement(name);
+  });
+});
+
+describe('AgendaPanel sessions list', () => {
+  let restoreMatchMedia: () => void;
+  let scrollIntoView: Mock<Element['scrollIntoView']>;
+
+  beforeEach(() => {
+    restoreMatchMedia = matchMediaQuery(CONTENTS_MEDIA_QUERY, true);
+    // jsdom doesn't implement scrollIntoView.
+    scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+  });
+
+  afterEach(() => {
+    restoreMatchMedia();
+    vi.unstubAllGlobals();
+    window.history.replaceState(null, '', window.location.pathname);
+  });
+
+  const session = (id: string, name: string) => ({ kind: 'session' as const, id, name, capacity: 60 });
+  const item = (id: string, name: string) => ({ kind: 'item' as const, id, name, presenterIds: [] });
+
+  /** 3 sessions, of 2 items, 1 item, and none, after an item in no session. */
+  const agenda: MeetingState['agenda'] = [
+    item('welcome', 'Welcome'),
+    session('am', 'Morning *session*'),
+    item('a', 'Proposal A'),
+    item('b', 'Proposal B'),
+    session('pm', 'Afternoon'),
+    item('c', 'Proposal C'),
+    session('eve', 'Evening'),
+  ];
+  const meeting = (overrides: Partial<MeetingState> = {}) =>
+    makeMeeting({ users: { 'github:alice': chairUser }, chairIds: ['github:alice'], agenda, ...overrides });
+
+  const contents = () => screen.getByRole('navigation', { name: 'Contents' });
+  const links = () => within(contents()).getAllByRole('link');
+  const marked = () => links().filter((link) => link.getAttribute('aria-current') === 'location');
+  const row = (name: string) =>
+    within(screen.getByRole('list', { name: 'Agenda items' }))
+      .getByText(name)
+      .closest('li')!;
+
+  it('links to every session, in order, with the numbers of its items', () => {
+    renderAgenda(meeting());
+    const list = within(contents()).getByRole('list', { name: 'Sessions' });
+    expect(
+      within(list)
+        .getAllByRole('link')
+        .map((link) => link.textContent.trim()),
+    ).toEqual(['Morning session Items 2–3', 'Afternoon Item 4', 'Evening']);
+    expect(links().map((link) => document.getElementById(link.getAttribute('href')!.slice(1)))).toEqual([
+      row('session'),
+      row('Afternoon'),
+      row('Evening'),
+    ]);
+    expect(links()[0]).toHaveAttribute('href', '#agenda/am');
+  });
+
+  it('lists nothing but the sessions, for chairs too', () => {
+    renderAgenda(meeting(), chairUser);
+    expect(links()).toHaveLength(3);
+    expect(within(contents()).getAllByRole('listitem')).toHaveLength(3);
+    expect(within(contents()).queryByRole('button')).toBeNull();
+  });
+
+  it('gives the full name of a session on hover, as plain text', () => {
+    renderAgenda(meeting());
+    expect(within(contents()).getByTitle('Morning session')).toHaveTextContent('Morning session');
+  });
+
+  it('says which session the meeting is in, and at which item', () => {
+    renderAgenda(meeting({ current: { agendaItemId: 'b', topicSpeakers: [] } }));
+    expect(links().map((link) => link.textContent.trim())).toEqual([
+      'Morning session Items 2–3 Now: item 3',
+      'Afternoon Item 4',
+      'Evening',
+    ]);
+  });
+
+  it('says nothing of where the meeting is while that is in no session', () => {
+    renderAgenda(meeting({ current: { agendaItemId: 'welcome', topicSpeakers: [] } }));
+    expect(contents()).not.toHaveTextContent('Now');
+  });
+
+  it('marks the session being read, by its header or any of its items', () => {
+    const reading = fakeReading();
+    renderAgenda(meeting());
+    expect(marked()).toEqual([]);
+
+    reading.top([row('Afternoon'), true]);
+    expect(marked()).toEqual([links()[1]]);
+    reading.top([row('Proposal B'), true]);
+    expect(marked()).toEqual([links()[0]]);
+    reading.top([row('Welcome'), true]);
+    expect(marked()).toEqual([]);
+  });
+
+  it('follows a row to the session it has moved to', () => {
+    const reading = fakeReading();
+    const panel = (agenda: MeetingState['agenda']) => (
+      <TestMeetingProvider meeting={meeting({ agenda })}>
+        <AgendaPanel />
+      </TestMeetingProvider>
+    );
+    const { rerender } = render(panel(agenda));
+    const [welcome, am, a, b, pm, c, eve] = agenda;
+    rerender(panel([welcome, am, a, pm, b, c, eve]));
+    expect(links()[1]).toHaveTextContent('Items 3–4');
+    reading.top([row('Proposal B'), true]);
+    expect(marked()).toEqual([links()[1]]);
+  });
+
+  it('keeps marking a session while a row of it is edited', () => {
+    const reading = fakeReading();
+    renderAgenda(meeting(), chairUser, answeringSocket(vi.fn()));
+    const header = row('Afternoon');
+    chooseMenuAction('Actions for session Afternoon', 'Edit');
+    expect(document.getElementById('agenda/pm')).toBe(header);
+    reading.top([header, true]);
+    expect(marked()).toEqual([links()[1]]);
+
+    const edited = row('Proposal A');
+    chooseRowAction('Proposal A', 'Edit');
+    reading.top([edited, true]);
+    expect(marked()).toEqual([links()[0]]);
+  });
+
+  it('is left out of an agenda with fewer than 2 sessions to choose between', () => {
+    const { unmount } = renderAgenda(meeting({ agenda: agenda.slice(0, 4) }));
+    expect(screen.queryByRole('navigation')).toBeNull();
+    unmount();
+    renderAgenda(meeting({ agenda: [] }));
+    expect(screen.queryByRole('navigation')).toBeNull();
+  });
+
+  it('is left out of a window without room for it', () => {
+    restoreMatchMedia();
+    renderAgenda(meeting());
+    expect(screen.queryByRole('navigation')).toBeNull();
+  });
+
+  it('is left out while the meeting is presented, leaving the agenda', () => {
+    render(
+      <TestMeetingProvider meeting={meeting()}>
+        <AgendaPanel presenting />
+      </TestMeetingProvider>,
+    );
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(row('Proposal A')).toBeInTheDocument();
+  });
+
+  it('keeps an open form, with its draft, as the list arrives', () => {
+    const panel = (agenda: MeetingState['agenda']) => (
+      <TestMeetingProvider meeting={meeting({ agenda })} user={chairUser}>
+        <AgendaPanel />
+      </TestMeetingProvider>
+    );
+    const { rerender } = render(panel(agenda.slice(0, 4)));
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
+    const name = screen.getByLabelText('Agenda Item Name');
+    fireEvent.change(name, { target: { value: 'Half-typed' } });
+
+    rerender(panel(agenda));
+    expect(contents()).toBeInTheDocument();
+    expect(screen.getByLabelText('Agenda Item Name')).toBe(name);
+    expect(name).toHaveValue('Half-typed');
+  });
+
+  describe('opened at a session', () => {
+    const started = () => meeting({ current: { agendaItemId: 'a', topicSpeakers: [] } });
+
+    beforeEach(() => {
+      window.history.replaceState(null, '', '#agenda/pm');
+    });
+
+    it('scrolls to the session that the URL names, rather than the current item, and focuses it', () => {
+      renderAgenda(started());
+      expect(scrollIntoView.mock.contexts).toEqual([row('Afternoon')]);
+      expect(row('Afternoon')).toHaveFocus();
+    });
+
+    it('does so without the list, in a window without room for it', () => {
+      restoreMatchMedia();
+      renderAgenda(started());
+      expect(scrollIntoView.mock.contexts).toEqual([row('Afternoon')]);
+    });
+
+    it('scrolls to the current item when the URL names a session that has gone', () => {
+      window.history.replaceState(null, '', '#agenda/deleted');
+      renderAgenda(started());
+      expect(scrollIntoView.mock.contexts).toEqual([row('Proposal A')]);
+    });
+
+    it('scrolls to a form left open instead, when the tab is shown again', () => {
+      const tab = (hidden: boolean) => (
+        <TestMeetingProvider meeting={started()} user={chairUser}>
+          <MeetingTab tab="agenda" hidden={hidden}>
+            <AgendaPanel />
+          </MeetingTab>
+        </TestMeetingProvider>
+      );
+      const { rerender } = render(tab(false));
+      fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
+      rerender(tab(true));
+      scrollIntoView.mockClear();
+      rerender(tab(false));
+      expect(scrollIntoView.mock.contexts).toEqual([screen.getByRole('form', { name: 'New agenda item' })]);
+    });
   });
 });

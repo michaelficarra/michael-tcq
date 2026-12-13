@@ -6,6 +6,9 @@
 // text, the striped red end of its bar, the divider, and red duration
 // pills).
 //
+// Beside the agenda, the list of its sessions marks the one being read and
+// says where the meeting is. Width 1100 is enough for the list to show.
+//
 // The first 2 items are done: they are dimmed, with their conclusions
 // beneath them, the time they took in their pills, and links to their
 // sections of the Log, and are drawn lighter in the 1st session's bar.
@@ -71,7 +74,7 @@ const itemStart = Date.parse(chair.getState().current.agendaItemStartTime);
 
 try {
   const options = {
-    viewport: { width: 800, height: 815 },
+    viewport: { width: 1100, height: 815 },
     locale: 'en-GB',
     timezoneId: 'Europe/London',
     fixedTime: itemStart + (8 * 60 + 20) * 1000,
@@ -83,7 +86,8 @@ try {
     await page.getByRole('tabpanel', { name: 'Agenda' }).waitFor();
     // Wait for the 2nd session header — its presence confirms the
     // reorder steps have all been applied and the panel has rendered.
-    await page.getByText('Day 1 — Afternoon, from').waitFor();
+    const agenda = page.getByRole('list', { name: 'Agenda items' });
+    await agenda.getByText('Day 1 — Afternoon, from').waitFor();
   });
 } finally {
   chair.close();

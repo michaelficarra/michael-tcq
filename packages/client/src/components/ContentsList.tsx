@@ -1,7 +1,7 @@
 /**
  * The contents list of a long document, linking to each of its sections and
- * marking the one being read (see `useCurrentSection`). The Help tab's guide
- * and the Log tab each have one.
+ * marking the one being read (see `useCurrentSection`). The Help tab's guide,
+ * the Log tab, and the Agenda tab each have one.
  *
  * On wider screens it stays in view beside the document as that scrolls, and
  * once it is taller than the window allows, it scrolls by itself, keeping the
@@ -11,6 +11,13 @@
  */
 
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+
+/**
+ * Matches windows with room for a contents list beside the minutes or the
+ * agenda: 1024px at the default text size. The Help tab's guide is narrower,
+ * so it has room sooner.
+ */
+export const CONTENTS_MEDIA_QUERY = '(width >= 64rem)';
 
 /** How close to either end of the list, in pixels, the marked link may come before the list scrolls. */
 const MARKED_LINK_MARGIN_PX = 24;
@@ -81,9 +88,9 @@ interface ContentsLinkProps {
   /** Whether that section is the one being read. */
   current: boolean;
   /** The section's number, if it has one. */
-  number: ReactNode;
-  /** Classes for the number's column, such as its width. */
-  numberClassName: string;
+  number?: ReactNode;
+  /** Classes for the number's column, such as its width. A list without numbers leaves it out, and the column with it. */
+  numberClassName?: string;
   /** The section's title. One that wraps lines up with itself rather than with the number. */
   children: ReactNode;
 }
@@ -100,9 +107,27 @@ export function ContentsLink({ sectionId, current, number, numberClassName, chil
             : 'border-transparent text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100'
         }`}
       >
-        <span className={`shrink-0 tabular-nums ${numberClassName}`}>{number}</span>{' '}
+        {numberClassName !== undefined && (
+          <>
+            <span className={`shrink-0 tabular-nums ${numberClassName}`}>{number}</span>{' '}
+          </>
+        )}
         <span className="min-w-0 flex-1">{children}</span>
       </a>
     </li>
+  );
+}
+
+/**
+ * Labels the link to where the meeting is now, with anything that says more
+ * exactly where. Plainer than `NowChip`, whose outline would compete with the
+ * mark on the section being read.
+ */
+export function ContentsNow({ children }: { children?: ReactNode }) {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 font-medium text-teal-700 dark:text-teal-400">
+      <span aria-hidden="true" className="size-2 rounded-full bg-current" />
+      <span>Now{children}</span>
+    </span>
   );
 }

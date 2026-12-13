@@ -12,9 +12,11 @@ import {
   goToAgendaTab,
   goToLogTab,
   goToQueueTab,
+  importAgenda,
+  importedItems,
+  importSessions,
   openSecondContext,
   startMeeting,
-  meetingIdOf,
 } from './helpers.js';
 
 /** The narrowest window, in CSS pixels, with room for the panel. */
@@ -28,27 +30,6 @@ const current = (page: Page): Locator => page.getByRole('region', { name: 'Agend
 const show = (page: Page): Locator => page.getByRole('button', { name: 'Show the agenda' });
 const hide = (page: Page): Locator => page.getByRole('button', { name: 'Hide the agenda' });
 const backToTop = (page: Page): Locator => page.getByRole('button', { name: 'Back to top' });
-
-/** Import `sessions` sessions of 4 items each, called "Session 1", "Item 1", and so on. */
-async function importSessions(page: Page, sessions: number) {
-  const agenda = Array.from({ length: sessions }, (_, s) => [
-    { type: 'session', name: `Session ${s + 1}`, capacity: 120 },
-    ...importedItems(4, s * 4),
-  ]).flat();
-  await importAgenda(page, agenda);
-}
-
-/** `count` items to import, numbered from `after` + 1. */
-const importedItems = (count: number, after = 0) =>
-  Array.from({ length: count }, (_, i) => ({ type: 'topic', name: `Item ${after + i + 1}`, duration: 30 }));
-
-async function importAgenda(page: Page, agenda: object[]) {
-  const meetingId = meetingIdOf(page);
-  const res = await page.request.post(`/api/meetings/${meetingId}/import-agenda-file`, {
-    data: { source: JSON.stringify(agenda) },
-  });
-  expect(res.status()).toBe(200);
-}
 
 /** A started meeting with a long agenda, on the Queue tab. */
 async function startLongMeeting(page: Page) {

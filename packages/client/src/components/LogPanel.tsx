@@ -49,7 +49,7 @@ import { useCoarseNow } from '../lib/clock.js';
 import { formatDuration, formatLongDate } from '../lib/timeFormat.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { ClockTime } from './ClockTime.js';
-import { ContentsGroup, ContentsLink, ContentsList } from './ContentsList.js';
+import { CONTENTS_MEDIA_QUERY, ContentsGroup, ContentsLink, ContentsList, ContentsNow } from './ContentsList.js';
 import { CountUpTimer } from './CountUpTimer.js';
 import { EomPill } from './EomPill.js';
 import { EomSupport } from './EomSupport.js';
@@ -61,12 +61,6 @@ import { NowChip } from './NowChip.js';
 import { PollResultBar } from './PollResultBar.js';
 import { TypingDots } from './TypingDots.js';
 import { UserBadge } from './UserBadge.js';
-
-/**
- * Matches windows with room for the contents list beside the minutes: 1024px
- * at the default text size.
- */
-export const LOG_CONTENTS_MEDIA_QUERY = '(width >= 64rem)';
 
 /**
  * The labels for the types of turn the log records. A topic was new when it
@@ -366,7 +360,7 @@ const LogSectionView = memo(function LogSectionView({ section, id, itemNumber, u
   return (
     <section
       id={id}
-      data-contents-section
+      data-contents-section={id}
       // Takes focus from a link to the section, so that reading and tabbing
       // carry on from there. It isn't a control, so it draws no focus ring.
       tabIndex={-1}
@@ -492,14 +486,10 @@ function LogContents({ groups, sectionIds, itemNumbers, minutes }: LogContentsPr
                   <span className="truncate" title={title}>
                     {title}
                   </span>
-                  {/* Plainer than the heading's `NowChip`, whose outline would compete with the mark. */}
                   {section.live && (
                     <>
                       {' '}
-                      <span className={`inline-flex shrink-0 items-center gap-1 ${LIVE}`}>
-                        <span aria-hidden="true" className="size-2 rounded-full bg-current" />
-                        Now
-                      </span>
+                      <ContentsNow />
                     </>
                   )}
                 </span>
@@ -576,7 +566,7 @@ function Minutes({
   const itemNumbers = useMemo(() => agendaItemNumbers(agenda), [agenda]);
 
   const hasSections = sections.length > 0;
-  const showContents = useMediaQuery(LOG_CONTENTS_MEDIA_QUERY) && hasSections && !presenting;
+  const showContents = useMediaQuery(CONTENTS_MEDIA_QUERY) && hasSections && !presenting;
   const [minutes, setMinutes] = useState<HTMLElement | null>(null);
 
   // The browser looks for the section a URL names before there is one: the

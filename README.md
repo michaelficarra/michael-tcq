@@ -26,7 +26,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 ### Agenda and meeting structure
 
 - **Agenda import / export** — chairs can import an agenda from a TC39 agenda on GitHub or from a JSON file, and export it back to JSON.
-- **Sessions** — session headers group agenda items into time blocks, showing how much time each has left or how far over it runs.
+- **Sessions** — session headers group agenda items into time blocks, showing how much time each has left or how far over it runs. In a wide window, a list of the sessions beside the agenda links to each.
 - **Adding in place** — each row's ⋯ menu adds, edits, moves, and deletes agenda entries right where they belong.
 - **Editable chair list** — chairs can add and remove other chairs during the meeting.
 - **Agenda item conclusions** — advancing past an agenda item asks the chair to record what was concluded, and warns before clearing a non-empty queue.
@@ -124,7 +124,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 </figure>
 
 <figure>
-<figcaption>Sessions group a contiguous run of agenda items by capacity. Each session header says how much of its capacity remains, or how far over it the run goes, above a bar with a piece per item. Items already covered are dimmed, with their conclusions and links to their minutes in the Log, and the current item is highlighted, with its time measured against its estimate.</figcaption>
+<figcaption>Sessions group a contiguous run of agenda items by capacity. Each session header says how much of its capacity remains, or how far over it the run goes, above a bar with a piece per item. Items already covered are dimmed, with their conclusions and links to their minutes in the Log, and the current item is highlighted, with its time measured against its estimate. The list beside the agenda links to each session, marks the one being read, and says where the meeting is.</figcaption>
 <img src="docs/screenshots/sessions.png" alt="Agenda with sessions">
 </figure>
 

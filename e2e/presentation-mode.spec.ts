@@ -5,6 +5,7 @@ import {
   goToAgendaTab,
   goToLogTab,
   addAgendaItem,
+  importSessions,
   startMeeting,
   addQueueEntry,
   chairDock,
@@ -244,6 +245,19 @@ test.describe('Presentation Mode', () => {
     await expect(page.getByRole('button', { name: 'Export' })).not.toBeVisible();
     await expect(contents).toHaveCount(0);
     await expect(page.getByRole('tabpanel', { name: 'Log' }).getByText('Something')).toBeVisible();
+  });
+
+  test('the Agenda leaves out its list of sessions in presentation mode', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await createMeeting(page);
+    await importSessions(page, 2);
+    await goToAgendaTab(page);
+    const contents = page.getByRole('navigation', { name: 'Contents' });
+    await expect(contents).toBeVisible();
+
+    await page.locator('body').press('f');
+    await expect(contents).toHaveCount(0);
+    await expect(page.getByRole('list', { name: 'Agenda items' }).getByText('Session 2')).toBeVisible();
   });
 
   test('pressing "f" again exits presentation mode', async ({ page }) => {

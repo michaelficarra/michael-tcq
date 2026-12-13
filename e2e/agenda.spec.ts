@@ -8,6 +8,7 @@ import {
   addSession,
   agendaRows,
   chooseMenuAction,
+  importSessions,
   openManageChairs,
   startMeeting,
   goToQueueTab,
@@ -846,6 +847,81 @@ test.describe('Agenda tab', () => {
       });
       await expect(agendaPanel.getByText('Finished item')).toBeVisible({ timeout: 15_000 });
       await expect(agendaPanel.getByLabel('Estimate: 0m')).toBeVisible();
+    });
+  });
+
+  test.describe('Finding a session', () => {
+    const contents = (page: Page) => page.getByRole('navigation', { name: 'Contents' });
+    const header = (page: Page, name: string) => agendaRows(page).filter({ hasText: name });
+
+    test('the list beside the agenda links to each session, marking the one in view', async ({ page }) => {
+      // Short enough that the last sessions can't reach the top.
+      await page.setViewportSize({ width: 1280, height: 600 });
+      await createMeeting(page);
+      await importSessions(page, 5);
+      await goToAgendaTab(page);
+
+      await expect(contents(page).getByRole('list', { name: 'Sessions' }).getByRole('link')).toHaveText([
+        /Session 1\s*Items 1–4/,
+        /Session 2\s*Items 5–8/,
+        /Session 3\s*Items 9–12/,
+        /Session 4\s*Items 13–16/,
+        /Session 5\s*Items 17–20/,
+      ]);
+
+      const marked = contents(page).locator('[aria-current="location"]');
+      for (const name of ['Session 4', 'Session 5', 'Session 1', 'Session 3']) {
+        await contents(page).getByRole('link', { name }).click();
+        await expect(header(page, name)).toBeInViewport({ ratio: 1 });
+        await expect(marked).toHaveText(new RegExp(name));
+        await expect(contents(page)).toBeInViewport({ ratio: 1 });
+      }
+      await expect(page).toHaveURL(/#agenda\/[^/]+$/);
+      await expect(page.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
+
+      // Scrolling back into a session marks it before its header is in view.
+      await agendaRows(page)
+        .filter({ hasText: 'Item 7' })
+        .evaluate((row) => row.scrollIntoView());
+      await expect(header(page, 'Session 2')).not.toBeInViewport();
+      await expect(marked).toHaveText(/Session 2/);
+    });
+
+    test('the list says which session the meeting is in', async ({ page }) => {
+      await createMeeting(page);
+      await importSessions(page, 2);
+      await startMeeting(page);
+      await goToAgendaTab(page);
+      await expect(contents(page).getByRole('link')).toHaveText([/Now: item 1$/, /Items 5–8$/]);
+    });
+
+    test('a link to a session opens the Agenda there, rather than at the current item', async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 600 });
+      await createMeeting(page);
+      await importSessions(page, 5);
+      await startMeeting(page);
+      await goToAgendaTab(page);
+      await contents(page).getByRole('link', { name: 'Session 4' }).click();
+      const url = page.url();
+
+      await page.goto('about:blank');
+      await page.goto(url);
+      await expect(header(page, 'Session 4')).toBeInViewport({ ratio: 1 });
+      await expect(header(page, 'Session 4')).toBeFocused();
+    });
+
+    test('the list shows only where there is room beside the agenda, for 2 sessions or more', async ({ page }) => {
+      await page.setViewportSize({ width: 1024, height: 720 });
+      await createMeeting(page);
+      await importSessions(page, 1);
+      await goToAgendaTab(page);
+      await expect(header(page, 'Session 1')).toBeVisible();
+      await expect(contents(page)).toHaveCount(0);
+
+      await addSession(page, 'Afternoon', 60);
+      await expect(contents(page)).toBeVisible();
+      await page.setViewportSize({ width: 1023, height: 720 });
+      await expect(contents(page)).toHaveCount(0);
     });
   });
 
