@@ -8,6 +8,7 @@ import {
   importSessions,
   addSession,
   advanceAgenda,
+  chooseFromQueueMenu,
   chooseMenuAction,
   startMeeting,
   addQueueEntry,
@@ -120,60 +121,61 @@ test.describe('Presentation Mode', () => {
     await expect(page.getByRole('region', { name: 'Agenda Item' })).toContainText('Visible item');
     // Speaker section still rendered.
     await expect(page.getByRole('region', { name: 'Speaking' })).toBeVisible();
-    // Queued speaker entry still rendered, under its group's header, but
-    // without its actions menu button and drag handle.
+    // Queued speaker entry still rendered, but without its actions menu
+    // button and drag handle.
     const queue = page.getByRole('list', { name: 'Queued speakers' });
     await expect(queue.getByText('A speaker topic')).toBeVisible();
-    await expect(queue.locator('[data-queue-group]')).toHaveText('New Topics · 1');
-    await expect(queue.locator('[data-queue-group]')).toBeVisible();
     await expect(queue.getByRole('button', { name: 'Actions for: A speaker topic' })).not.toBeVisible();
   });
 
-  test.describe('on a 4:3 screen, where 5 entries fit below the now card', () => {
-    test.use({ viewport: { width: 1024, height: 768 } });
-
-    test('shows the next five entries, and how many more wait', async ({ page }) => {
-      await createStartedMeeting(page);
-      for (let i = 1; i <= 7; i++) {
-        await addQueueEntry(page, 'New Topic', `Topic ${i}`);
-      }
-
-      await page.locator('body').press('f');
-
-      const queue = page.getByRole('list', { name: 'Queued speakers' });
-      await expect(queue.getByRole('listitem')).toHaveCount(5);
-      await expect(queue.getByText('Topic 5')).toBeVisible();
-      await expect(queue.getByText('Topic 6')).toHaveCount(0);
-      // The header counts the whole group, not just the entries shown.
-      await expect(queue.locator('[data-queue-group]')).toHaveText('New Topics · 7');
-      await expect(page.getByText('+ 2 more')).toBeVisible();
-    });
-  });
-
-  test('shows only the entries that fit whole, and counts the rest', async ({ page }) => {
-    // On the default 16:9 viewport, fewer than 5 entries fit below the now card.
+  test('shows as many entries as fit whole, each on 1 line, and counts the rest', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
     await createStartedMeeting(page);
-    for (let i = 1; i <= 7; i++) {
-      await addQueueEntry(page, 'New Topic', `Topic ${i}`);
-    }
+    // Too long for 1 line, as a name and as a topic.
+    const longName = 'a-name-with-far-too-many-letters-for-its-column';
+    const longTopic = 'A point that takes a while to make. '.repeat(10).trim();
+    const entries = [
+      `Clarifying Question: ${longTopic} (${longName})`,
+      ...Array.from({ length: 11 }, (_, i) => `New Topic: Topic ${i + 2}`),
+    ];
+    await chooseFromQueueMenu(page, 'Restore Queue');
+    await page.getByLabel(/Paste queue items/).fill(entries.join('\n'));
+    await page.getByRole('button', { name: 'Add to Queue' }).click();
+    const queue = page.getByRole('list', { name: 'Queued speakers' });
+    await expect(queue.getByRole('listitem')).toHaveCount(entries.length);
 
     await page.locator('body').press('f');
 
-    const queue = page.getByRole('list', { name: 'Queued speakers' });
+    /** The heights of the rows on show, the most that the list has room for, and how many are cut off. */
+    const measure = () =>
+      queue.evaluate((list) => {
+        const { top, bottom } = list.getBoundingClientRect();
+        // The entries that don't fit are hidden from screen readers.
+        const rows = [...list.querySelectorAll('li:not([aria-hidden])')].map((row) => row.getBoundingClientRect());
+        return {
+          heights: rows.map((row) => row.height),
+          room: Math.floor((bottom - top + 0.5) / Math.max(...rows.map((row) => row.height))),
+          cutOff: rows.filter((row) => row.bottom > bottom + 0.5).length,
+        };
+      });
     // The number that fit is worked out again as the page fills the window.
     await expect(async () => {
-      const { bottom, rowBottoms } = await queue.evaluate((list) => ({
-        bottom: list.getBoundingClientRect().bottom,
-        // Headings, and the entries that don't fit, are hidden from screen readers.
-        rowBottoms: [...list.querySelectorAll('li:not([aria-hidden])')].map(
-          (row) => row.getBoundingClientRect().bottom,
-        ),
-      }));
-      expect(rowBottoms.length).toBeGreaterThan(0);
-      expect(rowBottoms.length).toBeLessThan(5);
-      expect(Math.max(...rowBottoms)).toBeLessThanOrEqual(bottom + 0.5);
-      await expect(page.getByText(`+ ${7 - rowBottoms.length} more`)).toBeVisible({ timeout: 100 });
+      const { heights, room, cutOff } = await measure();
+      expect(heights.length).toBeGreaterThan(5);
+      expect(heights.length).toBeLessThan(entries.length);
+      expect(heights.length).toBe(room);
+      expect(cutOff).toBe(0);
+      await expect(page.getByText(`+ ${entries.length - heights.length} more`)).toBeVisible({ timeout: 100 });
     }).toPass({ timeout: 5_000 });
+    // The long name and topic take no more height than the short ones.
+    const { heights } = await measure();
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1);
+
+    // The stage is as wide on a 4:3 screen, which leaves room below for them all.
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expect(queue.getByRole('listitem')).toHaveCount(entries.length);
+    expect((await measure()).cutOff).toBe(0);
+    await expect(page.getByText(/^\+ \d+ more$/)).toHaveCount(0);
   });
 
   test('draws a running poll as large as the rest of the tab', async ({ page }) => {

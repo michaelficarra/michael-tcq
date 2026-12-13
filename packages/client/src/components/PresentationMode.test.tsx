@@ -219,23 +219,6 @@ describe('Presentation mode', () => {
       expect(within(queued).getByText('Bob')).toBeInTheDocument();
     });
 
-    it('keeps the type headers visible above queue entries', () => {
-      renderPresentingQueue(
-        makeMeeting({
-          users: { 'github:alice': chairUser, 'github:bob': otherUser },
-          queue: {
-            entries: { q1: { id: 'q1', type: 'topic', topic: 'Test', userId: 'github:bob' } },
-            orderedIds: ['q1'],
-            closed: false,
-          },
-        }),
-      );
-
-      const header = screen.getByText(/New Topics · 1/).closest('[data-queue-group]');
-      expect(header).not.toBeNull();
-      expect(header!.closest('.presentation-hidden')).toBeNull();
-    });
-
     it('keeps current speaker info visible', () => {
       renderPresentingQueue(
         makeMeeting({
@@ -258,7 +241,7 @@ describe('Presentation mode', () => {
       expect(screen.getByText('Bob')).toBeInTheDocument();
     });
 
-    it('draws the now card as the Queue tab does: presenters, organisations, and Up Next', () => {
+    it('draws the now card as the Queue tab does, but for Up Next, as the queue below starts with that', () => {
       const carol: User = { ...otherUser, accountId: 'carol', handle: 'carol', name: 'Carol', organisation: 'ACME' };
       renderPresentingQueue(
         makeMeeting({
@@ -285,7 +268,9 @@ describe('Presentation mode', () => {
       );
       expect(within(screen.getByRole('region', { name: 'Agenda Item' })).getByText('Bob')).toBeInTheDocument();
       expect(within(screen.getByRole('region', { name: 'Speaking' })).getByText('ACME')).toBeInTheDocument();
-      expect(within(screen.getByRole('region', { name: 'Up Next' })).getByText('Bob')).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Up Next' })).toBeNull();
+      const queued = screen.getByRole('list', { name: 'Queued speakers' });
+      expect(within(queued).getByRole('listitem')).toHaveTextContent('Bob');
     });
 
     it('says only that the meeting has concluded, without what is there to act on', () => {

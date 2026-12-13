@@ -27,16 +27,15 @@
  * - **Topic line**: the topic being discussed, as a single line of context,
  *   except while the person who introduced it holds the floor, when the
  *   speaker hero already shows it.
- * - **Up next**: the head of the queue, with its type, for everyone; the
- *   chair dock, which previews the same person beside Next Speaker, is
- *   hidden in presentation mode.
+ * - **Up next**: the head of the queue, with its type, for everyone.
  *
  * Presentation mode draws the card as it is, scaled up with the rest of the
- * tab on the presentation stage (see `.tcq-stage` in index.css), except that
- * it never holds an editor, as the stage has nothing to act on, nor marks a
- * turn as the viewer's own, as a whole room is reading it. Its avatars are
- * sized on the spacing scale, as the stage scales that but not lengths in
- * pixels.
+ * tab on the presentation stage (see `.tcq-stage` in index.css), with 3
+ * exceptions. It never holds an editor, as the stage has nothing to act on. It
+ * doesn't mark a turn as the viewer's own, as a whole room is reading it. And
+ * it leaves out Up Next, as the presented queue, which never scrolls away,
+ * starts with the same entry just below. Its avatars are sized on the spacing
+ * scale, as the stage scales that but not lengths in pixels.
  *
  * Each part is a region labelled by its own heading, so assistive technology
  * (and the tests) find "Agenda Item", "Speaking" (or one of the headings that
@@ -304,7 +303,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
       )}
 
       {/* --- Up next --- */}
-      {(head || !status) && (
+      {!presenting && (head || !status) && (
         <section
           aria-labelledby="up-next-heading"
           className={`flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-stone-200 px-4 py-2 text-sm

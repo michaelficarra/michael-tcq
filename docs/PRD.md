@@ -690,7 +690,7 @@ When a speaker introduces a new topic, that topic becomes the "current topic". W
 
 ### Up Next
 
-The card ends with who is up next: the type and author of the entry at the head of the queue, or "Nobody in the queue". While no agenda item is current, the line appears only while someone is queued. Everyone sees it, chairs included, and it remains visible in presentation mode, where the chair dock's own preview of the next speaker is hidden.
+The card ends with who is up next: the type and author of the entry at the head of the queue, or "Nobody in the queue". While no agenda item is current, the line appears only while someone is queued. Everyone sees it, chairs included. Presentation mode leaves it out, as the queue below the card starts with the same entry (see **Presentation Mode**).
 
 ### Timers
 
@@ -974,8 +974,8 @@ A line along the bottom names the next session and says how many items it has ("
 
 ### The Queue Tab in Presentation Mode
 
-- **What is happening now** is the card at the top of the Queue tab (see **Queue → Current Agenda Item**), as it is there but larger. The agenda is never open beside it. As the whole room reads it, it says "Speaking" even while the person signed in on that screen has the floor, and isn't marked as theirs. For the same reason, a called EOM entry is always headed "Message from" (see **Queue → EOM Entries**). Once the meeting has concluded, the card says only that.
-- **The head of the queue** is shown below: up to its first 5 entries, each drawn as on the Queue tab (its position number, then its topic over its author and any +1s), but with nothing to act on: no drag handle, actions button, or 👍 button. They sit under the same group headers as on the Queue tab, each counting all the entries of its group, including any not shown.
+- **What is happening now** is the card at the top of the Queue tab (see **Queue → Current Agenda Item**), as it is there but larger, and without its line on who is up next. The agenda is never open beside it. As the whole room reads it, it says "Speaking" even while the person signed in on that screen has the floor, and isn't marked as theirs. For the same reason, a called EOM entry is always headed "Message from" (see **Queue → EOM Entries**). Once the meeting has concluded, the card says only that.
+- **The head of the queue** is shown below: as many entries as there is room for, with nothing to act on: no drag handle, actions button, or 👍 button. Each entry takes a single line, with its position number, its type, its author's avatar and name, and its topic, with its EOM label and any +1s. A name or topic that is too long for the line is cut short, and the author's organisation is left out. The type is an icon, in place of the Queue tab's group headers, and screen readers read it out by name.
 - An entry is shown whole or not at all: those that would be cut off at the bottom of the screen are left out. How many fit depends on how much room what is happening now takes, and on the shape of the screen: the layout is scaled to fill its width, so a 4:3 screen leaves more room below than a 16:9 one.
 - A line along the bottom says how many entries aren't shown ("+ 2 more"), with the connection status at its other end. While the queue is empty, the tab says so in place of the entries, or, while no agenda item is current, leaves that to the card.
 - **The running poll** is a dialog over the middle of the tab, rather than a card in its corner, and drawn as large as the rest of the tab, so the room can read its question, options, and counts (see **Polls**). It keeps its controls, so a chair presenting from their own device can still stop it, and anyone can hide it and bring it back from its bar, which is drawn as large.
