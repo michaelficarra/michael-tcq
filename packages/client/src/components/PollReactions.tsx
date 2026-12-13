@@ -29,15 +29,18 @@
  * has chosen is filled teal, ticked, and labelled in bold, so that it never
  * looks like a row that only has focus, which is drawn with the app's focus
  * ring alone. Hovering a row shows the names of the users who chose it.
+ * Without a connection, the rows are greyed out, as is Stop Poll.
  */
 
 import type { RefObject } from 'react';
 import { userKey, type UserKey } from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
 import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
 import { countVoters } from '../lib/poll.js';
+import { ActionButton } from './ActionButton.js';
 import { CountUpTimer } from './CountUpTimer.js';
 import { CopyButton } from './CopyButton.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
@@ -50,7 +53,8 @@ import { nameIn } from '../lib/userNames.js';
 
 const SELECTED_ROW = 'border-teal-600 dark:border-teal-500 bg-teal-50 dark:bg-teal-900/30';
 const UNSELECTED_ROW =
-  'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-50 dark:hover:bg-stone-800';
+  'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 ' +
+  'not-aria-disabled:hover:bg-stone-50 dark:not-aria-disabled:hover:bg-stone-800';
 
 interface PollReactionsProps {
   /** Hide the poll from this viewer. */
@@ -65,6 +69,8 @@ export function PollReactions({ onHide, compact = false, titleRef }: PollReactio
   const { meeting, user } = useMeetingState();
   const isChair = useIsChair();
   const socket = useSocket();
+  const cannotVote = useDisconnectedReason('vote');
+  const disconnected = useDisconnectedReason();
   // The sheet follows the swipe down, and stays where it is let go as it
   // closes, rather than jumping back first.
   const swipe = useSheetSwipe({ direction: 'down', onSwipe: onHide, follow: (header) => header.closest('dialog') });
@@ -168,16 +174,17 @@ export function PollReactions({ onHide, compact = false, titleRef }: PollReactio
             const label = localiseDateTimes(option.label);
 
             return (
-              <button
+              <ActionButton
                 key={option.id}
-                type="button"
                 onClick={() => handleReact(option.id, !isSelected)}
+                unavailable={cannotVote}
                 title={names || label}
                 aria-label={`${label}: ${count}`}
                 aria-pressed={isSelected}
                 // At least 44px tall on phones, to suit a thumb.
                 className={`col-span-full grid grid-cols-subgrid items-center rounded-lg border px-3 text-left text-sm
-                            transition-colors cursor-pointer max-sm:min-h-11 ${compact ? 'py-1.5' : 'py-2'}
+                            transition-colors cursor-pointer aria-disabled:cursor-not-allowed
+                            aria-disabled:opacity-50 max-sm:min-h-11 ${compact ? 'py-1.5' : 'py-2'}
                             ${isSelected ? SELECTED_ROW : UNSELECTED_ROW}`}
               >
                 <span className="flex gap-2 text-stone-800 dark:text-stone-100">
@@ -206,7 +213,7 @@ export function PollReactions({ onHide, compact = false, titleRef }: PollReactio
                   </span>
                   <span className="min-w-[2ch] text-right">{count}</span>
                 </span>
-              </button>
+              </ActionButton>
             );
           })}
         </div>
@@ -223,14 +230,15 @@ export function PollReactions({ onHide, compact = false, titleRef }: PollReactio
           >
             Copy Results
           </CopyButton>
-          <button
-            type="button"
+          <ActionButton
             onClick={() => socket?.emit('poll:stop')}
-            className="bg-red-600 hover:bg-red-700 dark:bg-red-700 dark:hover:bg-red-800 text-white rounded px-3 py-1 text-sm
-                       transition-colors cursor-pointer"
+            unavailable={disconnected}
+            className="bg-red-600 not-aria-disabled:hover:bg-red-700 dark:bg-red-700 dark:not-aria-disabled:hover:bg-red-800
+                       text-white rounded px-3 py-1 text-sm transition-colors cursor-pointer
+                       aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
           >
             Stop Poll
-          </button>
+          </ActionButton>
         </div>
       )}
     </div>

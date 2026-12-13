@@ -2,7 +2,8 @@
  * Sends what a user typed in a form, and tells the form once the server has
  * accepted it. The form stays open until then, so a refusal leaves the text
  * there to correct and send again, as does losing the connection, and so does
- * a look at another tab (see `TabDraftsContext`).
+ * a look at another tab (see `TabDraftsContext`). Without a connection, nothing
+ * is sent: the form's submit button says why (see `useDisconnectedReason`).
  *
  * The reason for a refusal is shown as a toast, or, for a form in a modal
  * dialog, handed back as `error` for the dialog to show (see `DialogError`).
@@ -13,6 +14,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AdvanceResponse, ClientToServerEvents } from '@tcq/shared';
+import { useConnected } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useTabDraft } from '../contexts/TabDraftsContext.js';
 import { useToast } from '../contexts/ToastContext.js';
@@ -25,8 +27,7 @@ type AnsweredEvent = {
 /**
  * How long to wait for the server's answer, in ms. Generous, as the server
  * may first look up the people a form names, which can take its sign-in
- * providers up to 10 s each. A message still waiting to be sent by then, for
- * want of a connection, is dropped, so sending it again can't send it twice.
+ * providers up to 10 s each. Losing the connection ends the wait at once.
  */
 const ANSWER_TIMEOUT_MS = 30_000;
 
@@ -47,7 +48,8 @@ export interface SubmissionOptions {
 export interface Submission {
   /**
    * Send a message, then call `onAccepted` once the server accepts it, if the
-   * form is still open. Does nothing while an earlier one awaits its answer.
+   * form is still open. Does nothing while an earlier one awaits its answer, or
+   * without a connection.
    */
   submit: <E extends AnsweredEvent>(
     event: E,
@@ -62,6 +64,7 @@ export interface Submission {
 
 export function useSubmission({ open = true, inDialog = false }: SubmissionOptions = {}): Submission {
   const socket = useSocket();
+  const connected = useConnected();
   const { showToast } = useToast();
   useTabDraft(open);
   const [sending, setSending] = useState(false);
@@ -100,7 +103,7 @@ export function useSubmission({ open = true, inDialog = false }: SubmissionOptio
 
   const submit = useCallback<Submission['submit']>(
     (event, payload, onAccepted) => {
-      if (!socket || pendingRef.current !== null) return;
+      if (!socket || !connected || pendingRef.current !== null) return;
       const submission = Symbol(event);
       pendingRef.current = submission;
       setSending(true);
@@ -125,7 +128,7 @@ export function useSubmission({ open = true, inDialog = false }: SubmissionOptio
       // so the types are checked by `submit`'s signature alone.
       (socket.timeout(ANSWER_TIMEOUT_MS).emit as (...args: unknown[]) => void)(event, payload, onAnswer);
     },
-    [socket, showToast, inDialog],
+    [socket, connected, showToast, inDialog],
   );
 
   return { submit, sending, error };

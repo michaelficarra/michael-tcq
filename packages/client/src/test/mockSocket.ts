@@ -71,6 +71,9 @@ export interface MockSocketHarness {
    */
   deliver(event: string, ...args: unknown[]): void;
 
+  /** Convenience for the manager's `open` event, as the transport opens, just before the socket connects. */
+  simulateOpen(): void;
+
   /** Convenience for the `connect` lifecycle event. */
   simulateConnect(): void;
 
@@ -87,6 +90,7 @@ export interface MockSocketHarness {
 
 export function createMockSocket(): MockSocketHarness {
   const ee = new TinyEmitter();
+  const manager = new TinyEmitter();
   const emitted: { event: string; args: unknown[] }[] = [];
   let disconnected = false;
   let connectCalls = 0;
@@ -120,11 +124,18 @@ export function createMockSocket(): MockSocketHarness {
     // Like Socket.IO's own flag: false until `connect`, and false again
     // after `disconnect`. The simulate helpers below keep it in step.
     connected: false,
+    // What Socket.IO keeps to send once connected. The mock puts nothing in
+    // it, so a test that needs it filled does that itself.
+    sendBuffer: [],
     // Some Socket.IO consumers read these. Provide stubs so a stray
     // access doesn't crash the test even though the hook itself
     // doesn't use them.
     id: 'mock-socket',
-    io: { engine: {} },
+    io: {
+      engine: {},
+      on: (event: string, listener: Listener) => manager.on(event, listener),
+      off: (event: string, listener: Listener) => manager.off(event, listener),
+    },
   };
 
   const harness: MockSocketHarness = {
@@ -138,6 +149,9 @@ export function createMockSocket(): MockSocketHarness {
     },
     deliver(event, ...args) {
       ee.emit(event, ...args);
+    },
+    simulateOpen() {
+      manager.emit('open');
     },
     simulateConnect() {
       fakeSocket.connected = true;

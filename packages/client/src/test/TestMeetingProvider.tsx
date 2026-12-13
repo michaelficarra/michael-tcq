@@ -5,7 +5,12 @@
 
 import type { ReactNode } from 'react';
 import { userKey, type MeetingState, type User } from '@tcq/shared';
-import { MeetingStateContext, MeetingDispatchContext, type MeetingContextState } from '../contexts/MeetingContext.js';
+import {
+  ConnectedContext,
+  MeetingDispatchContext,
+  MeetingStateContext,
+  type MeetingContextState,
+} from '../contexts/MeetingContext.js';
 import { ToastProvider } from '../contexts/ToastContext.js';
 
 interface TestMeetingProviderProps {
@@ -57,7 +62,9 @@ export function TestMeetingProvider({
   return (
     <MeetingStateContext value={state}>
       <MeetingDispatchContext value={() => {}}>
-        <ToastProvider>{children}</ToastProvider>
+        <ConnectedContext value={connected}>
+          <ToastProvider>{children}</ToastProvider>
+        </ConnectedContext>
       </MeetingDispatchContext>
     </MeetingStateContext>
   );

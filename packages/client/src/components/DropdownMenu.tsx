@@ -31,19 +31,21 @@ interface DropdownMenuProps {
   /** The trigger's visible content. */
   children: ReactNode;
   items: DropdownMenuEntry[];
+  /** Why none of the actions can be taken at the moment, if none can, whatever else each would give. */
+  unavailable?: string;
   /** Which edge of the trigger the menu lines up with. Defaults to `end`. */
   align?: 'start' | 'end';
   triggerClassName?: string;
 }
 
-interface DropdownMenuItemsProps {
+interface DropdownMenuItemsProps extends Pick<DropdownMenuProps, 'unavailable'> {
   items: readonly DropdownMenuEntry[];
   /** Closes the menu, returning focus to its button, before an action is taken (see `useMenuButton`). */
   close: () => void;
 }
 
 /** The items of an open menu, given as a list. */
-export function DropdownMenuItems({ items, close }: DropdownMenuItemsProps) {
+export function DropdownMenuItems({ items, unavailable, close }: DropdownMenuItemsProps) {
   return items.map((item, i) =>
     item === 'separator' ? (
       <MenuSeparator key={`separator-${i}`} />
@@ -55,7 +57,7 @@ export function DropdownMenuItems({ items, close }: DropdownMenuItemsProps) {
           close();
           item.onSelect();
         }}
-        unavailable={item.unavailable}
+        unavailable={unavailable ?? item.unavailable}
       >
         {item.icon}
         {item.label}
@@ -64,7 +66,14 @@ export function DropdownMenuItems({ items, close }: DropdownMenuItemsProps) {
   );
 }
 
-export function DropdownMenu({ label, children, items, align = 'end', triggerClassName = '' }: DropdownMenuProps) {
+export function DropdownMenu({
+  label,
+  children,
+  items,
+  unavailable,
+  align = 'end',
+  triggerClassName = '',
+}: DropdownMenuProps) {
   const { open, close, buttonProps, menuProps } = useMenuButton(align);
 
   return (
@@ -74,7 +83,7 @@ export function DropdownMenu({ label, children, items, align = 'end', triggerCla
       </button>
       {open && (
         <MenuPanel menuProps={menuProps} label={label} className="min-w-40">
-          <DropdownMenuItems items={items} close={close} />
+          <DropdownMenuItems items={items} unavailable={unavailable} close={close} />
         </MenuPanel>
       )}
     </>

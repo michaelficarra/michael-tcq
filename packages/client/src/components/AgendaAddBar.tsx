@@ -23,6 +23,8 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import { isSession, MAX_AGENDA_ENTRIES, MAX_AGENDA_FILE_BYTES, MAX_IMPORT_URL_LENGTH } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useTabDraft } from '../contexts/TabDraftsContext.js';
+import { useToast } from '../contexts/ToastContext.js';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { inputValidation, textField } from '../lib/inputStyles.js';
 import { ActionButton } from './ActionButton.js';
 import { DropdownMenu } from './DropdownMenu.js';
@@ -47,6 +49,11 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // An import is sent over HTTP, and may get through even so, but its result
+  // comes over the connection. A chair who saw nothing come of it would import
+  // the agenda again.
+  const disconnected = useDisconnectedReason();
+  const { showToast } = useToast();
   // Also while importing and after it fails, so that the result isn't missed.
   useTabDraft(showImport || importing || importError !== null);
 
@@ -102,6 +109,13 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
 
   async function handleFileImport(file: File) {
     if (!meeting || importing) return;
+    // The file may have been chosen in a dialog that was open as the
+    // connection went. Clearing the field lets the same file be chosen again.
+    if (disconnected) {
+      showToast({ message: disconnected });
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
     setImportError(null);
     // Checked here too (the server refuses it anyway) to save uploading a
     // file that can't be imported. The server measures the trimmed text,
@@ -135,8 +149,8 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
     }
   }
 
-  const fullReason = agendaFull ? AGENDA_FULL_MESSAGE : undefined;
-  const importingReason = importing ? 'An import is under way' : undefined;
+  const fullReason = disconnected ?? (agendaFull ? AGENDA_FULL_MESSAGE : undefined);
+  const importingReason = disconnected ?? (importing ? 'An import is under way' : undefined);
 
   const controls = (
     <div
@@ -145,16 +159,18 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
       className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${showStartOptions ? 'mt-4' : ''}`}
     >
       {appendFormOpen ? null : empty ? (
-        <button
-          type="button"
+        <ActionButton
           onClick={() => onAdd('session')}
+          unavailable={fullReason}
           aria-label="Add session"
           className="inline-flex items-center gap-1 text-sm font-medium text-teal-700 dark:text-teal-400
-                     hover:text-teal-800 dark:hover:text-teal-300 hover:underline cursor-pointer"
+                     not-aria-disabled:hover:text-teal-800 dark:not-aria-disabled:hover:text-teal-300
+                     not-aria-disabled:hover:underline cursor-pointer aria-disabled:cursor-not-allowed
+                     aria-disabled:opacity-50"
         >
           <PlusIcon className="w-4 h-4" />
           Session
-        </button>
+        </ActionButton>
       ) : (
         // Split button: the common case on the left, the rest behind ▾.
         <div className="inline-flex rounded shadow-sm">
@@ -270,6 +286,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
       {showStartOptions ? (
         <>
           <StartOptions
+            addUnavailable={fullReason}
             importUnavailable={importingReason}
             urlImportOpen={showImport}
             onAddItem={() => onAdd('item')}
@@ -290,7 +307,9 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
 }
 
 interface StartOptionsProps {
-  /** Why an import can't be started, while another is under way. */
+  /** Why an item can't be added at the moment, if it can't. */
+  addUnavailable: string | undefined;
+  /** Why an import can't be started, as while another is under way. */
   importUnavailable: string | undefined;
   /** Whether the URL import form is open. */
   urlImportOpen: boolean;
@@ -300,7 +319,14 @@ interface StartOptionsProps {
 }
 
 /** "Start the agenda": an empty agenda's 3 ways to begin, side by side, or stacked on a phone. */
-function StartOptions({ importUnavailable, urlImportOpen, onAddItem, onImportUrl, onImportFile }: StartOptionsProps) {
+function StartOptions({
+  addUnavailable,
+  importUnavailable,
+  urlImportOpen,
+  onAddItem,
+  onImportUrl,
+  onImportFile,
+}: StartOptionsProps) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId}>
@@ -317,6 +343,7 @@ function StartOptions({ importUnavailable, urlImportOpen, onAddItem, onImportUrl
           description="Type a name, its presenters, and an estimate."
           action="Add item"
           onClick={onAddItem}
+          unavailable={addUnavailable}
         />
         <StartOption
           icon={<LinkIcon />}

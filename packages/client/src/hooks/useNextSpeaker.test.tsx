@@ -267,6 +267,25 @@ describe('useNextSpeaker', () => {
     });
   });
 
+  it('says why, and sends nothing, without a connection', () => {
+    const REASON = 'You’re disconnected. You can do this once the connection is back.';
+    const page = setUp(meetingWith(floor('turn-b'), [ALICE], ['entry-1']));
+    page.receive(meetingWith(floor('turn-b'), [ALICE], ['entry-1']), false);
+    expect(page.unavailable()).toBe(REASON);
+    page.advance();
+    page.undo();
+    expect(page.emitted).toEqual([]);
+    // Undo has no button of its own to say why, so a toast does, once however often it is tried.
+    page.undo();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByRole('alert')).toHaveTextContent(REASON);
+
+    page.receive(meetingWith(floor('turn-b'), [ALICE], ['entry-1']));
+    expect(page.unavailable()).toBeUndefined();
+    page.undo();
+    expect(page.emitted.map((e) => e.event)).toEqual(['queue:undoNext']);
+  });
+
   it('does nothing for someone who is not a chair', () => {
     const page = setUp(meetingWith(floor('turn-b'), [BOB]));
     page.advance();

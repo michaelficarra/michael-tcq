@@ -11,10 +11,14 @@
 
 import { useCallback, useEffect, useEffectEvent, useState, type FormEvent, type ReactNode } from 'react';
 import { MAX_QUEUE_TOPIC_LENGTH, withEomMarker, type QueueEntry } from '@tcq/shared';
+import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useTopicDrafts, type TopicDraft, type TopicSelection } from '../contexts/TopicDraftsContext.js';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { primaryButton } from '../lib/buttonStyles.js';
 import { inputValidation, textField } from '../lib/inputStyles.js';
+import { DISCONNECTED_FROM_NEW_ENTRY } from '../lib/unavailable.js';
+import { ActionButton } from './ActionButton.js';
 import { AutoGrowTextarea } from './AutoGrowTextarea.js';
 import { DialogError } from './DialogError.js';
 import { EditActions } from './EditActions.js';
@@ -45,6 +49,13 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
   const drafts = useTopicDrafts();
   const { id } = entry;
   const isPending = entry.pending === true;
+
+  // Without a connection, an edit can be saved later, as can the topic of an
+  // entry that has been called, whose turn goes on. A new entry that is still
+  // queued will have gone by then.
+  const queued = useMeetingState().meeting?.queue.entries[id] !== undefined;
+  const disconnected = useDisconnectedReason('save this');
+  const saveUnavailable = disconnected && isPending && queued ? DISCONNECTED_FROM_NEW_ENTRY : disconnected;
 
   // What this editor starts with: the draft of the entry's last editor, if it
   // takes over from one. Otherwise, both pending entries (server stamps the
@@ -177,9 +188,9 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
         <DialogError error={error} />
         {/* As tall as a fingertip needs, and unequal, as they are side by side. */}
         <div className="flex shrink-0 gap-2">
-          <button type="submit" className={`${primaryButton} h-11 flex-1`}>
+          <ActionButton type="submit" unavailable={saveUnavailable} className={`${primaryButton} h-11 flex-1`}>
             Save
-          </button>
+          </ActionButton>
           <button
             type="button"
             onClick={onCancel}
@@ -205,7 +216,7 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
         }}
         className={`${textField} flex-1 min-w-[100px] ${inCard ? 'px-3 py-1.5 text-base' : 'px-2 py-0.5'} ${inputValidation}`}
       />
-      <EditActions onCancel={onCancel} large={inCard} />
+      <EditActions onCancel={onCancel} unavailable={saveUnavailable} large={inCard} />
     </form>
   );
 }

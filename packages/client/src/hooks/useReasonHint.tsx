@@ -14,7 +14,7 @@
  * open modal dialog is inert, where a screen reader wouldn't announce it.
  */
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { ReasonHint } from '../components/ReasonHint.js';
 import type { Unavailable } from '../lib/unavailable.js';
 
@@ -66,4 +66,35 @@ export function useReasonHint(reason: Unavailable): {
   // Keyed by the reason, so that a new one is placed for its own size.
   const hint = shown && <ReasonHint key={shown.reason} anchor={shown.anchor} reason={shown.reason} onClose={close} />;
   return { explain, hint };
+}
+
+/**
+ * The same for an element that is a button only by its role, such as a handle
+ * to drag something by, which the browser doesn't click when Enter or Space is
+ * pressed on it.
+ *
+ * @returns The props that answer a press, none while the control can be used,
+ *   and the bubble to render beside it.
+ */
+export function useReasonOnPress(reason: Unavailable): {
+  pressProps: { onClick?: (e: MouseEvent<HTMLElement>) => void; onKeyDown?: (e: KeyboardEvent<HTMLElement>) => void };
+  hint: ReactNode;
+} {
+  const { explain, hint } = useReasonHint(reason);
+  if (reason === undefined) return { pressProps: {}, hint };
+  return {
+    pressProps: {
+      // As in ActionButton, the later clicks of a double click say nothing.
+      onClick: (e) => {
+        if (e.detail <= 1) explain(e.currentTarget);
+      },
+      onKeyDown: (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        // Keeps Space from scrolling the page.
+        e.preventDefault();
+        if (!e.repeat) explain(e.currentTarget);
+      },
+    },
+    hint,
+  };
 }

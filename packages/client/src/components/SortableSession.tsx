@@ -7,6 +7,8 @@ import { memo, useMemo, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { AgendaItem, Session } from '@tcq/shared';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
+import { useReasonOnPress } from '../hooks/useReasonHint.js';
 import { sessionSectionId } from '../lib/agendaSections.js';
 import { liftedRow, slidesAside } from '../lib/rowStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
@@ -74,18 +76,29 @@ export const SortableSession = memo(function SortableSession({
   // parses markdown.
   const plainName = useMemo(() => plainDisplayText(session.name), [session.name]);
 
-  const draggable = isChair && reorderable;
+  const disconnected = useDisconnectedReason();
+  const hasHandle = isChair && reorderable;
+  const draggable = hasHandle && disconnected === undefined;
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: session.id,
     disabled: !draggable || editing,
   });
+  // Without a connection, the handle below stays where it is and says why it
+  // can't be used. While the session is dragged, letting it go is what says why.
+  const { pressProps, hint } = useReasonOnPress(isDragging ? undefined : disconnected);
   // The whole row can be dragged by pointer, but the session's name alone is
   // the handle for the keyboard and for screen readers, as the row holds other
   // controls. Naming it the activator means that a key pressed on one of those,
   // such as the ⋯ menu, doesn't start a drag.
-  const handleProps = draggable
-    ? { ref: setActivatorNodeRef, 'aria-label': `Drag to reorder session ${plainName}`, ...attributes }
-    : {};
+  const handleProps = hasHandle
+    ? {
+        ref: setActivatorNodeRef,
+        'aria-label': `Drag to reorder session ${plainName}`,
+        title: disconnected ?? plainName,
+        ...attributes,
+        ...pressProps,
+      }
+    : { title: plainName };
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -135,10 +148,10 @@ export const SortableSession = memo(function SortableSession({
           {...handleProps}
           className="text-base font-bold uppercase tracking-wide text-stone-700 dark:text-stone-200 flex-1 min-w-0 truncate
                      max-sm:whitespace-normal"
-          title={plainName}
         >
           <InlineMarkdown>{session.name}</InlineMarkdown>
         </span>
+        {hasHandle && hint}
 
         <SessionTime
           runTotal={runTotal}

@@ -4,9 +4,11 @@
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { MAX_PROLOGUE_EPILOGUE_LENGTH } from '@tcq/shared';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useSubmission, type Submission } from '../hooks/useSubmission.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { textField } from '../lib/inputStyles.js';
+import { ActionButton } from './ActionButton.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { EditActions } from './EditActions.js';
 import { BlockMarkdown } from './BlockMarkdown.js';
@@ -56,6 +58,7 @@ function saveSection(
 export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: EditableMarkdownSectionProps) {
   // Deleting sends no text, so holds no form open.
   const { submit } = useSubmission({ open: false });
+  const disconnected = useDisconnectedReason();
   const [editing, setEditing] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   // Someone who stops being a chair loses the editor; without this it would
@@ -80,15 +83,16 @@ export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: Edi
   if (value === undefined || value.length === 0) {
     if (!isChair) return null;
     return (
-      <button
-        type="button"
+      <ActionButton
         onClick={() => setEditing(true)}
+        unavailable={disconnected}
         className="mb-4 w-full border-2 border-dashed border-stone-300 dark:border-stone-600 rounded p-4 text-center
-                   text-sm text-stone-600 dark:text-stone-300
-                   hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
+                   text-sm text-stone-600 dark:text-stone-300 not-aria-disabled:hover:bg-stone-100
+                   dark:not-aria-disabled:hover:bg-stone-800 transition-colors cursor-pointer
+                   aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
       >
         Add an agenda {kind}
-      </button>
+      </ActionButton>
     );
   }
 
@@ -107,6 +111,7 @@ export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: Edi
               'separator',
               { label: 'Delete…', variant: 'danger', onSelect: () => setDeleteConfirm(true) },
             ]}
+            unavailable={disconnected}
             triggerClassName={ROW_ACTIONS_TRIGGER_CLASSES}
           >
             <EllipsisHorizontalIcon />
@@ -125,6 +130,7 @@ export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: Edi
         }
         confirmLabel="Delete"
         confirmVariant="red"
+        unavailable={disconnected}
         onCancel={() => setDeleteConfirm(false)}
         onConfirm={() => {
           setDeleteConfirm(false);
@@ -161,6 +167,7 @@ interface MarkdownSectionEditorProps {
 function MarkdownSectionEditor({ kind, value, ariaLabel, onClose }: MarkdownSectionEditorProps) {
   const { showToast, dismissToast } = useToast();
   const { submit } = useSubmission();
+  const disconnected = useDisconnectedReason('save this');
   const [draft, setDraft] = useState(value ?? '');
   const [conflict, setConflict] = useState(false);
   const [overwriteConfirm, setOverwriteConfirm] = useState(false);
@@ -221,8 +228,8 @@ function MarkdownSectionEditor({ kind, value, ariaLabel, onClose }: MarkdownSect
     saveSection(submit, kind, draft.trim(), onClose);
   }
 
-  function handleSaveClick(e?: FormEvent) {
-    e?.preventDefault();
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
     // If a conflict is active, the chair is about to knowingly overwrite
     // another chair's changes — confirm first. Without a conflict signal,
     // Save commits directly.
@@ -236,13 +243,14 @@ function MarkdownSectionEditor({ kind, value, ariaLabel, onClose }: MarkdownSect
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
-      handleSaveClick();
+      // Presses Save, which says why if it can't be used.
+      e.currentTarget.form?.querySelector<HTMLButtonElement>('[type="submit"]')?.click();
     }
   }
 
   return (
     <section aria-label={ariaLabel} className="mb-4">
-      <form onSubmit={handleSaveClick} className="flex flex-col gap-2">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-2">
         <textarea
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -271,6 +279,7 @@ function MarkdownSectionEditor({ kind, value, ariaLabel, onClose }: MarkdownSect
         }
         confirmLabel="Save anyway"
         confirmVariant="amber"
+        unavailable={disconnected}
         onCancel={() => setOverwriteConfirm(false)}
         onConfirm={commitDraft}
       />

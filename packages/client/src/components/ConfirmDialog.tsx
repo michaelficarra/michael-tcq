@@ -6,8 +6,10 @@
 
 import type { ReactNode } from 'react';
 import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
+import { ActionButton } from './ActionButton.js';
 import { Dialog } from './Dialog.js';
 import { textButton } from '../lib/buttonStyles.js';
+import type { Unavailable } from '../lib/unavailable.js';
 
 interface ConfirmDialogProps {
   /** Whether the dialog is open. */
@@ -17,6 +19,8 @@ interface ConfirmDialogProps {
   confirmLabel: string;
   /** Background colour for the confirm button — red for destructive, amber for overwrite. */
   confirmVariant: 'red' | 'amber';
+  /** Why the action can't be confirmed at the moment, if it can't. The dialog stays open for when it can. */
+  unavailable?: Unavailable;
   /** Called on Cancel, and on Esc, the back gesture, or a click outside the dialog. */
   onCancel: () => void;
   onConfirm: () => void;
@@ -28,10 +32,14 @@ export function ConfirmDialog({
   body,
   confirmLabel,
   confirmVariant,
+  unavailable,
   onCancel,
   onConfirm,
 }: ConfirmDialogProps) {
-  const confirmClasses = confirmVariant === 'red' ? 'bg-red-600 hover:bg-red-700' : 'bg-amber-700 hover:bg-amber-800';
+  const confirmClasses =
+    confirmVariant === 'red'
+      ? 'bg-red-600 not-aria-disabled:hover:bg-red-700'
+      : 'bg-amber-700 not-aria-disabled:hover:bg-amber-800';
   return (
     <Dialog open={open} onClose={onCancel} label={title} size="sm">
       <h3 {...dialogTitleFocus} className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-2 outline-none">
@@ -42,13 +50,14 @@ export function ConfirmDialog({
         <button type="button" onClick={onCancel} className={textButton}>
           Cancel
         </button>
-        <button
-          type="button"
+        <ActionButton
           onClick={onConfirm}
-          className={`${confirmClasses} text-white px-4 py-1.5 rounded text-sm font-medium transition-colors cursor-pointer`}
+          unavailable={unavailable}
+          className={`${confirmClasses} text-white px-4 py-1.5 rounded text-sm font-medium transition-colors
+                      cursor-pointer aria-disabled:cursor-not-allowed aria-disabled:opacity-50`}
         >
           {confirmLabel}
-        </button>
+        </ActionButton>
       </div>
     </Dialog>
   );

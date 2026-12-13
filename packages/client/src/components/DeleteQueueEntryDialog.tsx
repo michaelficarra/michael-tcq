@@ -7,6 +7,7 @@
 
 import { useState } from 'react';
 import type { QueueEntry, User, UserKey } from '@tcq/shared';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { nameIn } from '../lib/userNames.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
@@ -24,6 +25,8 @@ interface DeleteQueueEntryDialogProps {
 }
 
 export function DeleteQueueEntryDialog({ entry, viewerKey, users, onConfirm, onCancel }: DeleteQueueEntryDialogProps) {
+  const disconnected = useDisconnectedReason();
+
   // The last entry asked about, which the dialog goes on naming through its
   // closing animation. Adjusted while rendering.
   const [shown, setShown] = useState(entry);
@@ -43,6 +46,7 @@ export function DeleteQueueEntryDialog({ entry, viewerKey, users, onConfirm, onC
       }
       confirmLabel="Delete"
       confirmVariant="red"
+      unavailable={disconnected}
       onCancel={onCancel}
       onConfirm={onConfirm}
     />

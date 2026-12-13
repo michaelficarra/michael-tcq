@@ -20,6 +20,7 @@ import type { AdvanceResponse, MeetingState } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useToast } from '../contexts/ToastContext.js';
+import { useDisconnectedReason } from './useDisconnectedReason.js';
 import { nextSpeakerOutcome } from '../lib/nextSpeakerOutcome.js';
 import { UNDO_NEXT_SPEAKER_SHORTCUT_KEY } from '../lib/shortcutKeys.js';
 import { QUEUE_EMPTY, QUEUE_JUST_CHANGED, type Unavailable } from '../lib/unavailable.js';
@@ -38,9 +39,12 @@ export const UNDO_TOAST_MS = 8000;
 export interface NextSpeaker {
   /** Advance to the next speaker. Does nothing for non-chairs. */
   advance: () => void;
-  /** Why `advance` is being ignored, if it is: while it has nothing to do, and during its cooldown and debounce. */
+  /**
+   * Why `advance` is being ignored, if it is: without a connection, while it
+   * has nothing to do, and during its cooldown and debounce.
+   */
   unavailable: Unavailable;
-  /** Undo the meeting's last advance to a next speaker. Does nothing for non-chairs. */
+  /** Undo the meeting's last advance to a next speaker, or say why not in a toast. Does nothing for non-chairs. */
   undo: () => void;
 }
 
@@ -66,21 +70,27 @@ export function useNextSpeaker(): NextSpeaker {
   const { meeting, connected } = useMeetingState();
   const isChair = useIsChair();
   const { showToast, dismissToast } = useToast();
+  const disconnected = useDisconnectedReason();
 
   const lastUndoRef = useRef(0);
   const failureToastRef = useRef<string | null>(null);
+  /** Say why an undo wasn't made, in place of the last explanation, so that trying again doesn't pile up copies. */
+  const explainUndo = useCallback(
+    (message: string) => {
+      if (failureToastRef.current !== null) dismissToast(failureToastRef.current);
+      failureToastRef.current = showToast({ message });
+    },
+    [showToast, dismissToast],
+  );
   /** Ask the server to undo the advance that began the turn `turnId`, or that left the floor empty if null. */
   const sendUndo = useCallback(
     (turnId: string | null) => {
       lastUndoRef.current = Date.now();
       socket?.emit('queue:undoNext', { currentSpeakerEntryId: turnId }, (response) => {
-        if (response.ok) return;
-        // Trying again replaces the last explanation rather than piling up copies.
-        if (failureToastRef.current !== null) dismissToast(failureToastRef.current);
-        failureToastRef.current = showToast({ message: response.error ?? 'Could not undo Next Speaker' });
+        if (!response.ok) explainUndo(response.error ?? 'Could not undo Next Speaker');
       });
     },
-    [socket, showToast, dismissToast],
+    [socket, explainUndo],
   );
 
   // The advance that the server hasn't answered yet, and whether to undo it
@@ -117,11 +127,15 @@ export function useNextSpeaker(): NextSpeaker {
   // to call, and ending the presenters' turn would leave them the floor.
   const nothingToDo = meeting !== null && nextSpeakerOutcome(meeting).kind === 'none';
   const advance = useCallback(() => {
-    if (isChair && !nothingToDo) fire();
-  }, [isChair, nothingToDo, fire]);
+    if (isChair && !disconnected && !nothingToDo) fire();
+  }, [isChair, disconnected, nothingToDo, fire]);
 
   const undo = useCallback(() => {
     if (!socket || !meeting || !isChair) return;
+    if (disconnected) {
+      explainUndo(disconnected);
+      return;
+    }
     if (unansweredRef.current) {
       unansweredRef.current.undo = true;
       return;
@@ -129,7 +143,7 @@ export function useNextSpeaker(): NextSpeaker {
     // A double press means one undo, as it means one advance.
     if (Date.now() - lastUndoRef.current < DEBOUNCE_MS) return;
     sendUndo(meeting.current.speaker?.id ?? null);
-  }, [socket, meeting, isChair, sendUndo]);
+  }, [socket, meeting, isChair, disconnected, explainUndo, sendUndo]);
 
   // The toast's button outlives the render that raised it.
   const undoRef = useRef(undo);
@@ -167,6 +181,7 @@ export function useNextSpeaker(): NextSpeaker {
   }, [showing, ownAdvance, dismissToast]);
 
   // Having nobody to call outlasts the cooldown, and the debounce needs no explaining.
-  const unavailable = nothingToDo ? QUEUE_EMPTY : coolingDown ? QUEUE_JUST_CHANGED : held || undefined;
+  const unavailable =
+    disconnected ?? (nothingToDo ? QUEUE_EMPTY : coolingDown ? QUEUE_JUST_CHANGED : held || undefined);
   return { advance, unavailable, undo };
 }

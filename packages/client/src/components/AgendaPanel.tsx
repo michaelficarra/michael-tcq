@@ -32,7 +32,9 @@ import { currentAgendaItem, isAgendaItem, isSession, userKey, MAX_AGENDA_ENTRIES
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useTabHidden } from '../contexts/TabDraftsContext.js';
+import { useToast } from '../contexts/ToastContext.js';
 import { useAgendaAsOfNow } from '../hooks/useAgendaAsOfNow.js';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useDragHandles } from '../hooks/useDragHandles.js';
 import { useDragSensors } from '../hooks/useDragSensors.js';
 import { useMediaQuery } from '../hooks/useMediaQuery.js';
@@ -98,6 +100,8 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   const dispatch = useMeetingDispatch();
   const isChair = useIsChair();
   const socket = useSocket();
+  const { showToast } = useToast();
+  const disconnected = useDisconnectedReason();
   const reorderable = useDragHandles();
   const [insertion, setInsertion] = useState<Insertion | null>(null);
   // The entry the Move dialog is open for.
@@ -299,6 +303,13 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
     const oldIndex = items.findIndex((i) => i.id === active.id);
     const newIndex = items.findIndex((i) => i.id === over.id);
     if (oldIndex === -1 || newIndex === -1) return;
+
+    // No drag starts without a connection, but one may be under way as it
+    // goes. The entry then goes back to where it was.
+    if (disconnected) {
+      showToast({ message: disconnected });
+      return;
+    }
 
     // Determine what item the dragged item should come after.
     // If it was dropped at position 0, afterId is null (move to beginning).

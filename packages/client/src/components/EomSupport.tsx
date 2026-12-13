@@ -1,5 +1,6 @@
 import type { User, UserKey } from '@tcq/shared';
 import { MAX_EOM_SUPPORTERS } from '@tcq/shared';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { ActionButton } from './ActionButton.js';
 import { AvatarStack } from './AvatarStack.js';
 import type { ImageSize } from './UserBadge.js';
@@ -56,6 +57,7 @@ export function EomSupport({
   avatarSize = 18,
   className = '',
 }: EomSupportProps) {
+  const disconnected = useDisconnectedReason();
   if (!onToggle && supporters.length === 0) return null;
 
   const empty = supporters.length === 0;
@@ -65,15 +67,15 @@ export function EomSupport({
   if (viewerSupports) {
     skin =
       'border-teal-400 dark:border-teal-600 bg-teal-50 dark:bg-teal-900/30 text-teal-800 dark:text-teal-200 ' +
-      'hover:bg-teal-100 dark:hover:bg-teal-900/50';
+      'not-aria-disabled:hover:bg-teal-100 dark:not-aria-disabled:hover:bg-teal-900/50';
   } else if (empty) {
     skin =
       'border-dashed border-stone-300 dark:border-stone-600 text-stone-600 dark:text-stone-300 ' +
-      'hover:bg-stone-50 dark:hover:bg-stone-800';
+      'not-aria-disabled:hover:bg-stone-50 dark:not-aria-disabled:hover:bg-stone-800';
   } else {
     skin =
       'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 ' +
-      'hover:bg-stone-50 dark:hover:bg-stone-800';
+      'not-aria-disabled:hover:bg-stone-50 dark:not-aria-disabled:hover:bg-stone-800';
   }
 
   return (
@@ -84,7 +86,7 @@ export function EomSupport({
       {onToggle ? (
         <ActionButton
           onClick={() => onToggle(!viewerSupports)}
-          unavailable={atSupportLimit && !viewerSupports ? SUPPORT_LIMIT_MESSAGE : undefined}
+          unavailable={disconnected ?? (atSupportLimit && !viewerSupports ? SUPPORT_LIMIT_MESSAGE : undefined)}
           aria-pressed={viewerSupports}
           aria-label={`+1 entry: ${topic ?? ''}`}
           title={viewerSupports ? 'Withdraw your +1' : '+1 this entry'}

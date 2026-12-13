@@ -40,10 +40,9 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
     //
     // The meeting is named in the handshake, which Socket.IO repeats on every
     // automatic reconnection, and the server joins the socket to it before
-    // handling any event. Joining by an event sent on `connect` instead would
-    // lose whatever was emitted while (re)connecting: Socket.IO buffers those
-    // emits and sends them ahead of the `connect` event, and the server drops
-    // events from a socket that is in no meeting.
+    // handling any event. A page is therefore in its meeting, and is sent its
+    // state, as soon as it is connected, with nothing more to send and no time
+    // in which the server would drop what it sends.
     const socket: TypedSocket = io({
       // Only the first of these is tried (see `connect_error` below).
       transports: ['websocket', 'polling'],
@@ -59,6 +58,23 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
     socket.on('connect', () => {
       dispatch({ type: 'setConnected', connected: true });
     });
+
+    // Socket.IO keeps what is emitted without a connection, and sends it all
+    // once there is one, by when the meeting may have moved on, and whoever
+    // pressed the button may have given up on it, or pressed it again. The
+    // controls can't be used without a connection (see `useDisconnectedReason`),
+    // and this drops whatever is emitted even so, as by a press in the moment
+    // before the page has heard that the connection has gone.
+    //
+    // It is dropped as the connection goes, so that a form waiting for the
+    // answer to a message that was never sent is told at once that none will
+    // come, and again as the manager opens the next connection, since by the
+    // time that `connect` fires, Socket.IO has sent it.
+    const dropUnsent = () => {
+      socket.sendBuffer = [];
+    };
+    socket.on('disconnect', dropUnsent);
+    socket.io.on('open', dropUnsent);
 
     // Some networks block WebSockets, by turning them away or by never
     // answering. So once an attempt has failed, connect by long-polling, from
@@ -149,6 +165,7 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
     return () => {
       clearTimeout(reconnectTimer);
       follower.stop();
+      socket.io.off('open', dropUnsent);
       socket.disconnect();
       setSocket(null);
       window.removeEventListener('offline', handleOffline);

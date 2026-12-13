@@ -8,6 +8,7 @@ import { Suspense, useState, useCallback, useId, useMemo } from 'react';
 import { userKey, type PollRequest } from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { POLL_REQUEST_COOLDOWN_REASON, type PollRequestGuard } from '../hooks/usePollRequestGuard.js';
 import { ActionButton } from './ActionButton.js';
 import { Dialog } from './Dialog.js';
@@ -34,6 +35,7 @@ export function PollRequests({ requestGuard }: PollRequestsProps) {
   const { meeting, user } = useMeetingState();
   const isChair = useIsChair();
   const socket = useSocket();
+  const disconnected = useDisconnectedReason();
   const ownerKey = user ? userKey(user) : null;
 
   // Pending poll requests this user should see: chairs see every request
@@ -61,7 +63,7 @@ export function PollRequests({ requestGuard }: PollRequestsProps) {
   const closeReview = useCallback(() => setReview(null), []);
 
   const holdReason = requestGuard.coolingDown ? POLL_REQUEST_COOLDOWN_REASON : undefined;
-  const dropUnavailable: Unavailable = holdReason ?? (requestGuard.disabled || undefined);
+  const dropUnavailable: Unavailable = disconnected ?? holdReason ?? (requestGuard.disabled || undefined);
 
   // The tab renders this only once the meeting has loaded (see MeetingTab).
   if (!meeting) return null;
@@ -84,6 +86,7 @@ export function PollRequests({ requestGuard }: PollRequestsProps) {
                 requester={meeting.users[request.requesterId]}
                 isChair={isChair}
                 onOpen={() => openReview(request)}
+                openUnavailable={disconnected}
                 dismissUnavailable={dropUnavailable}
                 onDismiss={() =>
                   requestGuard.guard(request.id, () => socket?.emit('poll:dismissRequest', { id: request.id }))
@@ -166,9 +169,11 @@ interface PollRequestRowProps {
   isChair: boolean;
   /** Open the request in the review dialog (full text, editable), from Review or Edit. */
   onOpen: () => void;
+  /** Why it can't be opened, while there is no connection. */
+  openUnavailable: Unavailable;
   /** Dismiss (chair) or withdraw (requester) without opening it. */
   onDismiss: () => void;
-  /** Why it can't be dismissed or withdrawn, during the debounce and cooldown. */
+  /** Why it can't be dismissed or withdrawn, without a connection, and during the debounce and cooldown. */
   dismissUnavailable: Unavailable;
 }
 
@@ -197,7 +202,15 @@ const POLL_REQUEST_BUTTON_CLASSES = `inline-flex h-7 items-center justify-center
  * for that row, the request becomes a card: the topic on a line of its own,
  * then the requester, emoji, and age, then the 2 buttons side by side.
  */
-function PollRequestRow({ request, requester, isChair, onOpen, onDismiss, dismissUnavailable }: PollRequestRowProps) {
+function PollRequestRow({
+  request,
+  requester,
+  isChair,
+  onOpen,
+  openUnavailable,
+  onDismiss,
+  dismissUnavailable,
+}: PollRequestRowProps) {
   const requesterId = useId();
   const topicId = useId();
   const describedBy = `${requesterId} ${topicId}`;
@@ -233,15 +246,16 @@ function PollRequestRow({ request, requester, isChair, onOpen, onDismiss, dismis
       </span>
       <RelativeTime timestamp={request.requestedAt} className="shrink-0 text-xs text-stone-600 dark:text-stone-300" />
       <div className="flex shrink-0 gap-2 max-sm:basis-full">
-        <button
-          type="button"
+        <ActionButton
           onClick={onOpen}
           aria-describedby={describedBy}
-          className={`${POLL_REQUEST_BUTTON_CLASSES} cursor-pointer border-teal-600 text-teal-700 hover:bg-teal-50
-                      dark:border-teal-500 dark:text-teal-400 dark:hover:bg-teal-950/40`}
+          unavailable={openUnavailable}
+          className={`${POLL_REQUEST_BUTTON_CLASSES} cursor-pointer border-teal-600 text-teal-700
+                      not-aria-disabled:hover:bg-teal-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50
+                      dark:border-teal-500 dark:text-teal-400 dark:not-aria-disabled:hover:bg-teal-950/40`}
         >
           {isChair ? 'Review' : 'Edit'}
-        </button>
+        </ActionButton>
         <ActionButton
           onClick={onDismiss}
           aria-describedby={describedBy}

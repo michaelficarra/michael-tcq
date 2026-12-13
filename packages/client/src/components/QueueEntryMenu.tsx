@@ -14,6 +14,7 @@ import { DropdownMenuItems, type DropdownMenuEntry } from './DropdownMenu.js';
 import { EntryTypeIcon } from './entryTypes.js';
 import { EllipsisHorizontalIcon } from './icons.js';
 import { MenuItem, MenuPanel, MenuSeparator } from './Menu.js';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useMenuButton } from '../hooks/useMenuButton.js';
 
 interface QueueEntryMenuProps {
@@ -53,6 +54,8 @@ export function QueueEntryMenu({
   onDelete,
   onChangeType,
 }: QueueEntryMenuProps) {
+  // Everything here changes the entry, so without a connection, none of it can be used.
+  const disconnected = useDisconnectedReason();
   const { open, close, buttonProps, menuProps } = useMenuButton('end');
   const label = `Actions for: ${topic}`;
   const canChangeType = types.length > 1;
@@ -73,6 +76,7 @@ export function QueueEntryMenu({
             // Edit focuses the editor that replaces the row, and the button
             // with it.
             <MenuItem
+              unavailable={disconnected}
               onClick={() => {
                 close({ returnFocus: false });
                 onEdit();
@@ -81,7 +85,7 @@ export function QueueEntryMenu({
               Edit
             </MenuItem>
           )}
-          {moveEntries && <DropdownMenuItems items={moveEntries()} close={close} />}
+          {moveEntries && <DropdownMenuItems items={moveEntries()} unavailable={disconnected} close={close} />}
           {canChangeType && (
             <div role="group" aria-label="Change type">
               {(canEdit || moveEntries) && <MenuSeparator />}
@@ -98,7 +102,9 @@ export function QueueEntryMenu({
                     key={option}
                     role="menuitemradio"
                     aria-checked={current}
-                    unavailable={current ? `The entry is already a ${QUEUE_ENTRY_LABELS[option]}` : undefined}
+                    unavailable={
+                      disconnected ?? (current ? `The entry is already a ${QUEUE_ENTRY_LABELS[option]}` : undefined)
+                    }
                     className={current ? 'font-semibold' : ''}
                     onClick={() => {
                       close();
@@ -117,6 +123,7 @@ export function QueueEntryMenu({
               {(canEdit || moveEntries || canChangeType) && <MenuSeparator />}
               <MenuItem
                 tone="danger"
+                unavailable={disconnected}
                 onClick={() => {
                   close();
                   onDelete();
