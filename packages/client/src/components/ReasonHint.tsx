@@ -5,9 +5,9 @@
  * It is a native `popover="manual"`, for the top layer, like the toasts and
  * the "Copied" confirmation. `manual`, because light dismiss would close it on
  * the second press of a double click. So it closes itself instead, through
- * `onClose`: on a press anywhere but on its control, when the focus moves to
- * something else, and on Esc. Nobody is made to read it in a hurry, so it has
- * no timer of its own.
+ * `onClose`: on a press anywhere but on its control, on any key but one
+ * pressed on its control, when the focus moves to something else, and on Esc.
+ * Nobody is made to read it in a hurry, so it has no timer of its own.
  */
 
 import { useEffect, useMemo, useRef } from 'react';
@@ -42,7 +42,13 @@ export function ReasonHint({ anchor, reason, onClose }: ReasonHintProps) {
       if (!isOn(anchor, e)) onClose();
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape') {
+        // The key may be a shortcut for another control, which would raise a
+        // bubble of its own beside this one, or for this one, which then raises
+        // this again.
+        if (!isOn(anchor, e)) onClose();
+        return;
+      }
       // Cancelled, and kept from everything else, so that the dialog or menu
       // that the control is in stays open.
       e.preventDefault();

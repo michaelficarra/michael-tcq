@@ -132,6 +132,13 @@ test('a shortcut says why as its button does, and works again once the button ca
   await expect(bubble(page)).toHaveText(/^You can reply once someone has raised a New Topic\./);
   await expect(page.getByLabel('Topic description')).toHaveCount(0);
 
+  // The reason for another takes its place, and pressing that one again keeps it.
+  for (let i = 0; i < 2; i++) {
+    await body.press('s');
+    await expect(bubble(page)).toHaveText('The queue is empty');
+  }
+  await body.press('Escape');
+
   await addQueueEntry(page, 'New Topic', 'T1');
   await expect(bubble(page)).toHaveCount(0);
   await chairDock(page).getByRole('button', { name: 'Next Speaker' }).click();

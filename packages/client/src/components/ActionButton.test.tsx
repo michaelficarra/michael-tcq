@@ -137,6 +137,15 @@ describe('ActionButton', () => {
       expect(fireEvent.keyDown(button(), { key: 'Escape' })).toBe(true);
     });
 
+    it('on any other key, but not one pressed on the button', () => {
+      renderOpen();
+      fireEvent.keyDown(button(), { key: 'Enter' });
+      expect(hint()).toBeInTheDocument();
+      // As a shortcut is, wherever the focus is.
+      fireEvent.keyDown(document.body, { key: 's' });
+      expect(hint()).not.toBeInTheDocument();
+    });
+
     it('once the button can be used, but not before there was time to read it', () => {
       const { rerender } = renderOpen();
       act(() => vi.advanceTimersByTime(500));
