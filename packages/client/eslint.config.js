@@ -20,12 +20,24 @@ export default defineConfig([
       // allowed for diagnostics that should be visible to end-users in the
       // browser console (e.g. socket-rejection warnings in useAdvanceAction).
       'no-console': ['error', { allow: ['warn', 'error'] }],
-      // Whoever presses a button that can't be used is told why.
+      // Whoever presses a control that can't be used is told why, which browsers
+      // allow only for one that isn't `disabled`.
       'no-restricted-syntax': [
         'error',
         {
           selector: 'JSXOpeningElement[name.name="button"] > JSXAttribute[name.name=/^(disabled|aria-disabled)$/]',
           message: 'Use an ActionButton, whose `unavailable` says why the button can’t be used when it is pressed.',
+        },
+        {
+          // Elements rather than components, which have lower-case names.
+          selector: 'JSXOpeningElement[name.name=/^(?!button$)[a-z]/] > JSXAttribute[name.name="disabled"]',
+          message: 'Use `aria-disabled`, with `useReasonHint` to say why the control can’t be used when it is pressed.',
+        },
+        {
+          selector:
+            'JSXOpeningElement[name.name=/^[a-z]/] > JSXSpreadAttribute ' +
+            ':matches(Property[key.name="disabled"], Property[key.value=/^(aria-)?disabled$/])',
+          message: 'Set `disabled` as an attribute of its own, if at all, for the rules about it to apply.',
         },
       ],
     },

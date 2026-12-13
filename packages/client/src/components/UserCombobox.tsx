@@ -384,6 +384,7 @@ function SingleCombobox({
         placeholder={placeholder}
         aria-label={ariaLabel}
         autoFocus={autoFocus}
+        // eslint-disable-next-line no-restricted-syntax -- A text field isn't pressed; whoever disables it says why beside it.
         disabled={disabled}
         className={inputClassName}
       />
