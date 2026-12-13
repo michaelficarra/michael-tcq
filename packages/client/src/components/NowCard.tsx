@@ -20,6 +20,10 @@
  *   heading reads "You’re speaking", and this part and the topic line have a
  *   teal tint, and the teal edge that marks the viewer's own entries in the
  *   queue.
+ *
+ *   The author of an EOM entry has asked not to speak, so once it is called
+ *   this part is headed "Message from", or "Your message" to its author, and
+ *   has no timer.
  * - **Topic line**: the topic being discussed, as a single line of context,
  *   except while the person who introduced it holds the floor, when the
  *   speaker hero already shows it.
@@ -35,9 +39,9 @@
  * pixels.
  *
  * Each part is a region labelled by its own heading, so assistive technology
- * (and the tests) find "Agenda Item", "Speaking", "Topic", and "Up Next".
- * During the viewer's own turn, "Speaking" is "You’re speaking" to them too.
- * The agenda strip's heading is visually hidden, as the item's name heads it.
+ * (and the tests) find "Agenda Item", "Speaking" (or one of the headings that
+ * `speakerHeading` gives in its place), "Topic", and "Up Next". The agenda
+ * strip's heading is visually hidden, as the item's name heads it.
  *
  * While no agenda item is current, before the meeting starts and after it
  * concludes, the card says where the meeting stands instead (see
@@ -64,6 +68,7 @@ import { idleStatus } from '../lib/idleStatus.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { ownTurn } from '../lib/rowStyles.js';
 import { spacing } from '../lib/spacing.js';
+import { speakerHeading } from '../lib/speakerHeading.js';
 import { speakerTimerStart } from '../lib/speakerTimer.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { nameIn } from '../lib/userNames.js';
@@ -194,7 +199,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                       id="speaking-heading"
                       className={isOwnTurn ? `${LABEL_TYPE_CLASSES} text-teal-700 dark:text-teal-400` : LABEL_CLASSES}
                     >
-                      {isOwnTurn ? 'You’re speaking' : 'Speaking'}
+                      {speakerHeading(speaker, isOwnTurn)}
                     </h2>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <UserName

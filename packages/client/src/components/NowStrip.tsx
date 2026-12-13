@@ -18,18 +18,21 @@ import { usePublishedHeight } from '../hooks/usePublishedHeight.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { IDLE_STATUS_HEADINGS, idleStatus } from '../lib/idleStatus.js';
 import { ownTurn } from '../lib/rowStyles.js';
+import { speakerHeading } from '../lib/speakerHeading.js';
 import { speakerTimerStart } from '../lib/speakerTimer.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { CountUpTimer } from './CountUpTimer.js';
 import { AgendaProgress } from './AgendaProgress.js';
+import { EomPill } from './EomPill.js';
 import { TypingDots } from './TypingDots.js';
 import { UserAvatar, UserName } from './UserBadge.js';
 
 /**
  * The speaker's avatar, name, and organisation, what they queued to say, or
- * typing dots until they have saved it, and their timer. While nobody holds
- * the floor, it says so, or where the meeting stands if no agenda item is
- * current.
+ * typing dots until they have saved it, and their timer. An EOM entry has its
+ * label before what they said, and no timer, as they aren't speaking. While
+ * nobody holds the floor, it says so, or where the meeting stands if no agenda
+ * item is current.
  */
 function SpeakerLine({ meeting }: { meeting: MeetingState }) {
   const { current, users } = meeting;
@@ -50,6 +53,7 @@ function SpeakerLine({ meeting }: { meeting: MeetingState }) {
             organisationClassName="font-normal"
           />
           <span className="min-w-0 flex-1 truncate text-stone-700 dark:text-stone-200">
+            {speaker.eom && <EomPill className="mr-1.5" />}
             {speaker.pending ? <TypingDots /> : plainDisplayText(speaker.topic)}
           </span>
           {speakerStartTime && (
@@ -164,7 +168,7 @@ export function NowStrip() {
  * MeetingBody puts it in a row of its own above the page's scroller, so
  * unlike the now strip it covers nothing. Nor does it repeat a card on the same
  * tab, so assistive technology reads it, as a region with the name that the
- * now card's has: "Speaking", or "You’re speaking" during the viewer's own turn.
+ * now card's has (see `speakerHeading`).
  */
 export function SpeakerStrip() {
   const { meeting } = useMeetingState();
@@ -180,7 +184,7 @@ function ShownSpeakerStrip({ meeting }: { meeting: MeetingState }) {
   return (
     <section
       ref={ref}
-      aria-label={isOwnTurn ? 'You’re speaking' : 'Speaking'}
+      aria-label={speakerHeading(meeting.current.speaker, isOwnTurn)}
       data-speaker-strip
       className="z-10 flex h-11 shrink-0 flex-col border-b border-stone-200 bg-white text-sm shadow-sm
                  dark:border-stone-700 dark:bg-stone-900"

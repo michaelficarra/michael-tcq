@@ -172,6 +172,22 @@ for (const theme of ['light', 'dark'] as const) {
       await expectReadable(topic.getByText('The topic'));
     });
 
+    test('a called EOM entry of the viewer’s own', async ({ page }) => {
+      await createStartedMeeting(page);
+      await addQueueEntry(page, 'New Topic', 'I support this (EOM)');
+      await chairDock(page)
+        .getByRole('button', { name: /^Next Speaker/ })
+        .click();
+
+      const message = queueSection(page, 'Your message');
+      await expectReadable(message.getByRole('heading'));
+      await expectReadable(message.getByText('EOM', { exact: true }));
+
+      // On the teal tint of the strip above the other tabs too.
+      await goToAgendaTab(page);
+      await expectReadable(message.getByText('EOM', { exact: true }));
+    });
+
     test('the strips that stand in for the now card during the viewer’s own turn', async ({ page }) => {
       await createStartedMeeting(page);
       for (let i = 1; i <= 6; i++) await addQueueEntry(page, 'New Topic', `Point ${i}`);

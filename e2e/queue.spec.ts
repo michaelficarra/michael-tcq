@@ -681,7 +681,43 @@ test.describe('EOM Entries', () => {
     await expect.poll(gap).toBeGreaterThanOrEqual(0);
   });
 
-  test("an EOM entry's +1s follow it into the Speaking section and the Log", async ({ browser, page }) => {
+  test('a called EOM entry is a message, not a speaker', async ({ browser, page }) => {
+    await addQueueEntry(page, 'New Topic', 'Support <EOM>');
+    await addQueueEntry(page, 'New Topic', 'A point to discuss');
+    const meetingId = meetingIdOf(page);
+
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await goToQueueTab(second.page);
+      const nextSpeaker = page.getByRole('button', { name: 'Next Speaker' });
+      await expect(nextSpeaker).toBeEnabled({ timeout: 5_000 });
+      await nextSpeaker.click();
+
+      // The chair who called it is its author.
+      const own = queueSection(page, 'Your message');
+      const others = queueSection(second.page, 'Message from');
+      const clock = /^\d+:\d\d$/;
+      for (const message of [own, others]) {
+        await expect(message).toContainText('Support');
+        await expect(message.getByText(clock)).toHaveCount(0);
+      }
+
+      // Nor does the line above the other tabs time it.
+      await goToAgendaTab(second.page);
+      await expect(others.getByText('EOM', { exact: true })).toBeVisible();
+      await expect(others.getByText(clock)).toHaveCount(0);
+
+      // The next entry isn't EOM, so its author is speaking.
+      await expect(nextSpeaker).toBeEnabled({ timeout: 5_000 });
+      await nextSpeaker.click();
+      await expect(queueSection(page, 'You’re speaking').getByText(clock)).toBeVisible();
+      await expect(queueSection(second.page, 'Speaking').getByText(clock)).toBeVisible();
+    } finally {
+      await second.context.close();
+    }
+  });
+
+  test("an EOM entry's +1s follow it onto the now card and into the Log", async ({ browser, page }) => {
     await addQueueEntry(page, 'New Topic', 'Support <EOM>');
     const meetingId = meetingIdOf(page);
 
@@ -697,12 +733,12 @@ test.describe('EOM Entries', () => {
 
     await expect(page.getByRole('button', { name: 'Next Speaker' })).toBeEnabled({ timeout: 5_000 });
     await page.getByRole('button', { name: 'Next Speaker' }).click();
-    const speaking = queueSection(page, 'Speaking');
-    await expect(speaking.getByRole('group', { name: '+1s' }).getByRole('img')).toHaveAttribute(
+    const message = queueSection(page, 'Your message');
+    await expect(message.getByRole('group', { name: '+1s' }).getByRole('img')).toHaveAttribute(
       'title',
       /\(@bob · github\)$/,
     );
-    await expect(speaking.getByRole('button', { name: /^\+1 entry/ })).toHaveCount(0);
+    await expect(message.getByRole('button', { name: /^\+1 entry/ })).toHaveCount(0);
 
     await goToLogTab(page);
     await expect(
