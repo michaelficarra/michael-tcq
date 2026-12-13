@@ -1247,7 +1247,7 @@ describe('QueuePanel', () => {
 
     // Click Cancel without modifying text — should delete the entry
     fireEvent.click(screen.getByText('Cancel'));
-    expect(emit).toHaveBeenCalledWith('queue:remove', { id: 'q1' });
+    expect(emit).toHaveBeenCalledWith('queue:abandon', { id: 'q1' });
   });
 
   it('removes new entry when Cancel is clicked even after modifying text', () => {
@@ -1268,7 +1268,7 @@ describe('QueuePanel', () => {
 
     // Click Cancel — should still delete the entry since it's a new entry
     fireEvent.click(screen.getByText('Cancel'));
-    expect(emit).toHaveBeenCalledWith('queue:remove', { id: 'q1' });
+    expect(emit).toHaveBeenCalledWith('queue:abandon', { id: 'q1' });
   });
 
   it('removes new entry when Escape is pressed with unmodified text', () => {
@@ -1286,7 +1286,7 @@ describe('QueuePanel', () => {
     // Press Escape without modifying text — should delete the entry
     const input = screen.getByLabelText('Topic description');
     fireEvent.keyDown(input, { key: 'Escape' });
-    expect(emit).toHaveBeenCalledWith('queue:remove', { id: 'q1' });
+    expect(emit).toHaveBeenCalledWith('queue:abandon', { id: 'q1' });
   });
 
   // -- An editor whose entry is called --
@@ -1471,7 +1471,7 @@ describe('QueuePanel', () => {
       typeInto(NEW_ENTRY, 'Could we');
       show(meetingWith(NEW_ENTRY, { called: true }));
       giveUp();
-      expect(emit.mock.calls).toEqual([['queue:edit', { id: 'mine' }]]);
+      expect(emit.mock.calls).toEqual([['queue:abandon', { id: 'mine' }]]);
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     });
 

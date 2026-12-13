@@ -252,7 +252,7 @@ describe('the topic sheet, on phones', () => {
       type('Could we');
       cancel();
       expectClosed();
-      expect(emit.mock.calls).toEqual([['queue:remove', { id: 'new' }]]);
+      expect(emit.mock.calls).toEqual([['queue:abandon', { id: 'new' }]]);
     });
 
     it.each(WAYS)('leaves a saved entry as it was on %s', (_how, cancel) => {
@@ -274,7 +274,7 @@ describe('the topic sheet, on phones', () => {
       show(meetingWith([], NEW_ENTRY));
       cancel();
       expectClosed();
-      expect(emit.mock.calls).toEqual([['queue:edit', { id: 'new' }]]);
+      expect(emit.mock.calls).toEqual([['queue:abandon', { id: 'new' }]]);
     });
   });
 

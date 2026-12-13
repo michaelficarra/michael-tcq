@@ -1649,27 +1649,64 @@ describe('Socket.IO integration', () => {
     });
   });
 
-  describe('queue:remove on pending entries', () => {
-    it('removes the pending entry on owner-initiated cancel', async () => {
-      // The cancel/Escape path: the author's client emits queue:remove
-      // against its own pending entry.
-      const chair = githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' });
+  describe('queue:abandon', () => {
+    const chair = githubUser({ id: 999, login: 'chairperson', name: 'Chair', organisation: '' });
+
+    /** A running meeting, with an entry that the test user, in `client`, has yet to write the topic of. */
+    async function composing() {
       const meeting = createRunningMeeting([chair]);
       const client = await joinMeeting(meeting.id);
+      const added = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('queue:add', { type: 'question', pending: true });
+      const id = (await added).queue.orderedIds[0];
+      expect(meeting.queue.entries[id].pending).toBe(true);
+      return { meeting, client, id };
+    }
 
-      let statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:add', { type: 'topic', pending: true });
-      let state = await statePromise;
-      const entryId = state.queue.orderedIds[0];
-      expect(state.queue.entries[entryId].pending).toBe(true);
-
-      statePromise = waitForChange(client, ctx.meetingManager, meeting.id);
-      client.emit('queue:remove', { id: entryId });
-      state = await statePromise;
-
-      expect(state.queue.orderedIds).toHaveLength(0);
+    it('removes an entry that its author gives up on', async () => {
+      const { meeting, client, id } = await composing();
+      const removed = waitForEvent<{ id: string }>(client, 'queue:removed');
+      client.emit('queue:abandon', { id });
+      expect(await removed).toMatchObject({ id });
+      expect(meeting.queue.orderedIds).toEqual([]);
     });
 
+    it('keeps an entry whose topic the server took first', async () => {
+      const { meeting, client, id } = await composing();
+      // The author cancels before the answer to the save has reached them.
+      client.emit('queue:edit', { id, topic: 'Saved just in time' });
+      client.emit('queue:abandon', { id });
+      // Anything the server sent about the entry comes before the answer to this.
+      await new Promise<void>((resolve) => client.emit('queue:edit', { id: 'no such entry' }, () => resolve()));
+      expect(meeting.queue.entries[id]).toMatchObject({ topic: 'Saved just in time' });
+      expect(meeting.queue.entries[id]).not.toHaveProperty('pending');
+    });
+
+    it('leaves the author the floor if the entry was called first, with the default topic', async () => {
+      const { meeting, client, id } = await composing();
+      ctx.meetingManager.nextSpeaker(meeting.id, userKey(chair));
+      const errors = vi.fn();
+      client.on('error', errors);
+      const edited = waitForEvent(client, 'speaker:edited');
+      client.emit('queue:abandon', { id });
+      await edited;
+      expect(meeting.current.speaker).toMatchObject({ id, topic: 'Clarifying question' });
+      expect(meeting.current.speaker).not.toHaveProperty('pending');
+      expect(errors).not.toHaveBeenCalled();
+    });
+
+    it('does nothing for anybody but the author, chairs included', async () => {
+      const { meeting, client, id } = await composing();
+      const chairClient = await joinMeeting(meeting.id, chair);
+      const refused = waitForEvent<string>(chairClient, 'error');
+      chairClient.emit('queue:abandon', { id });
+      expect(await refused).toBe('You can only give up on your own queue entries');
+      expect(meeting.queue.entries[id].pending).toBe(true);
+      expect(client.connected).toBe(true);
+    });
+  });
+
+  describe('queue:remove on pending entries', () => {
     it('on author disconnect, pending entries are deleted', async () => {
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
       const meeting = createRunningMeeting([owner]);
@@ -3384,6 +3421,9 @@ describe('Socket.IO integration', () => {
         payload: (manager) => ({ id: addTopic(manager, PARTICIPANT).id, topic: 'Reworded' }),
       },
       'queue:remove': { payload: (manager) => ({ id: addTopic(manager, PARTICIPANT).id }) },
+      'queue:abandon': {
+        payload: (manager) => ({ id: manager.addQueueEntry(meeting.id, 'topic', 'New topic', PARTICIPANT, true)!.id }),
+      },
       'queue:support': {
         adds: true,
         payload: (manager) => ({ id: addTopic(manager, OTHER, 'I agree (EOM)').id, supported: true }),

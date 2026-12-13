@@ -150,7 +150,7 @@ export interface QueueEntry {
    * just added the entry and have not yet saved or cancelled. While true,
    * clients render a typing-indicator (bouncing dots) in place of `topic`.
    * Cleared by any `queue:edit` of the entry; the entry itself is removed by
-   * `queue:remove` or when its author's socket disconnects. If the entry is
+   * `queue:abandon` or when its author's socket disconnects. If the entry is
    * called first, the flag goes with it (see `CurrentSpeaker.pending`).
    *
    * Says nothing of edits to an entry that has been saved: while its author
@@ -386,8 +386,8 @@ export interface CurrentSpeaker {
    * Copied from the queue entry's `pending`: the speaker was called before
    * they had saved a topic for a new entry, and may still be writing it, so
    * clients go on showing a typing-indicator in place of `topic`. Cleared by
-   * any `queue:edit` of the entry, and when its author's socket disconnects,
-   * which both leave them the floor. Set only when true.
+   * any `queue:edit` of the entry, by `queue:abandon`, and when its author's
+   * socket disconnects, which all leave them the floor. Set only when true.
    */
   pending?: boolean;
   /** Copied from the queue entry's `eom`; set only when true. Never set on agenda-sourced turns. */

@@ -44,6 +44,7 @@ import {
   QueueAddPayloadSchema,
   QueueRestorePayloadSchema,
   QueueEditPayloadSchema,
+  QueueAbandonPayloadSchema,
   QueueRemovePayloadSchema,
   QueueSupportPayloadSchema,
   QueueReorderPayloadSchema,
@@ -654,6 +655,16 @@ export function registerSocketHandlers(
     // pending (edit/remove from elsewhere clears the flag).
     const pendingEntryIds = new Set<string>();
 
+    /** Stop waiting for the topic of a new entry (see `MeetingManager.abandonEntry`), and tell everyone what became of it. */
+    const abandonEntry = (meeting: MeetingState, id: string) => {
+      const outcome = meetingManager.abandonEntry(meeting.id, id);
+      if (outcome === 'removed') {
+        emitDelta(io, meetingManager, appSettings, meeting.id, 'queue:removed', { id });
+      } else if (outcome === 'called') {
+        emitDelta(io, meetingManager, appSettings, meeting.id, 'speaker:edited', { current: meeting.current });
+      }
+    };
+
     // --- join ---
     // Add the socket to the meeting's Socket.IO room and send it the full
     // current state. Every client names its meeting in the handshake, and is
@@ -1203,7 +1214,7 @@ export function registerSocketHandlers(
       // pending entries however many this socket creates.
       if (isPendingAdd) {
         for (const id of pendingEntryIds) {
-          if (!meetingManager.isUnwritten(joinedMeetingId, id)) pendingEntryIds.delete(id);
+          if (meetingManager.unwrittenBy(joinedMeetingId, id) === null) pendingEntryIds.delete(id);
         }
         pendingEntryIds.add(entry.id);
       }
@@ -1433,6 +1444,27 @@ export function registerSocketHandlers(
 
       meetingManager.removeQueueEntry(joinedMeetingId, parsed.id);
       emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'queue:removed', { id: parsed.id });
+    });
+
+    // --- queue:abandon ---
+    // The author of a new entry cancels writing it. By now a save may have been
+    // accepted, or the entry called or deleted, without their page having heard,
+    // so whether there is anything left to abandon is decided here. If there
+    // isn't, they are told nothing, as what they see is about to catch up.
+    socket.on('queue:abandon', (payload) => {
+      const meeting = joinedMeetingId && meetingManager.get(joinedMeetingId);
+      if (!meeting) return;
+
+      const parsed = parsePayload(QueueAbandonPayloadSchema, payload, sendError);
+      if (!parsed) return;
+
+      const author = meetingManager.unwrittenBy(meeting.id, parsed.id);
+      if (author === null) return;
+      if (author !== userKey(user)) {
+        sendError('You can only give up on your own queue entries');
+        return;
+      }
+      abandonEntry(meeting, parsed.id);
     });
 
     // --- queue:reorder ---
@@ -1837,19 +1869,10 @@ export function registerSocketHandlers(
       // Stop waiting for the topics this socket left in the initial-editing
       // state. Without this, an author who closes their tab mid-compose
       // would strand a typing-indicator on every participant's screen
-      // forever. This mirrors the Escape/Cancel path: the entry is deleted
-      // or, once called, settles for the default topic. Entries that are
-      // gone or finished are left alone.
+      // forever. This does what cancelling does (see `queue:abandon`).
       const meeting = joinedMeetingId && meetingManager.get(joinedMeetingId);
       if (meeting) {
-        for (const id of pendingEntryIds) {
-          const outcome = meetingManager.abandonEntry(meeting.id, id);
-          if (outcome === 'removed') {
-            emitDelta(io, meetingManager, appSettings, meeting.id, 'queue:removed', { id });
-          } else if (outcome === 'called') {
-            emitDelta(io, meetingManager, appSettings, meeting.id, 'speaker:edited', { current: meeting.current });
-          }
-        }
+        for (const id of pendingEntryIds) abandonEntry(meeting, id);
         pendingEntryIds.clear();
       }
 

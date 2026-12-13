@@ -577,6 +577,12 @@ export const QueueRemovePayloadSchema = z.object({
 });
 export type QueueRemovePayload = z.infer<typeof QueueRemovePayloadSchema>;
 
+/** Payload for giving up on writing a new queue entry's topic. */
+export const QueueAbandonPayloadSchema = z.object({
+  id: EntityIdSchema,
+});
+export type QueueAbandonPayload = z.infer<typeof QueueAbandonPayloadSchema>;
+
 /**
  * Payload for giving or withdrawing a +1 on an EOM queue entry. It names
  * the state the sender wants rather than toggling, so a repeated or
@@ -1043,8 +1049,7 @@ export interface ClientToServerEvents {
    * An entry can be edited until its turn on the floor ends, so that whoever
    * is called while writing can finish. Once it has been called, only its
    * topic can change. With neither a topic nor a type, the edit finalises a
-   * pending entry with the default topic for its type, which is how someone
-   * who has been called gives up on writing one.
+   * pending entry with the default topic for its type.
    */
   'queue:edit': (payload: QueueEditPayload, ack?: Ack) => void;
 
@@ -1114,6 +1119,14 @@ export interface ClientToServerEvents {
    * entry; a chair can remove any entry.
    */
   'queue:remove': (payload: QueueRemovePayload) => void;
+
+  /**
+   * The author of a new entry gives up on writing its topic. It leaves the
+   * queue, or if it has been called, they keep the floor with the default
+   * topic for its type. Changes nothing if the entry has a saved topic, or has
+   * gone, as the author's page may not have heard yet.
+   */
+  'queue:abandon': (payload: QueueAbandonPayload) => void;
 
   /**
    * Give or withdraw a +1 on an EOM queue entry. Anyone but the entry's

@@ -567,9 +567,9 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   // a typing-indicator (bouncing dots) instead of the topic; in the window
   // that it was added in, the author sees the inline editor, or, on a phone,
   // has it in a sheet over a row like everyone else's. Save finalises the
-  // entry with a `queue:edit`; Cancel and Escape remove it, as does the
-  // author's disconnect. If the entry is called first, all of this carries on
-  // in the now card.
+  // entry with a `queue:edit`; Cancel and Escape give up on it with a
+  // `queue:abandon`, which removes it, as does the author's disconnect. If the
+  // entry is called first, all of this carries on in the now card.
   const isPending = entry.pending === true;
 
   // Once closed (Save/Cancel), the editor doesn't open by itself again, as
@@ -687,9 +687,13 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   const startEditing = () => setEditing(true);
   const finishEditing = () => setEditing(false);
 
-  /** Close the editor without saving: a new entry leaves the queue, and a saved one keeps the topic it has. */
+  /**
+   * Close the editor without saving: a new entry leaves the queue, and a saved
+   * one keeps the topic it has. The server decides which it is, as it may have
+   * accepted a save that this page has yet to hear about.
+   */
   function cancelEditing() {
-    if (isPending) socket?.emit('queue:remove', { id: entry.id });
+    if (isPending) socket?.emit('queue:abandon', { id: entry.id });
     finishEditing();
   }
 
