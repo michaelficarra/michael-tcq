@@ -339,6 +339,15 @@ test.describe('Phone layout', () => {
       await expect(start).toHaveCount(0);
     });
 
+    test('the now card heads the speaker’s part “Speaking”, as in a wider window', async ({ page }) => {
+      await createMeeting(page);
+      await addAgendaItem(page, 'Iterator helpers', 'bob');
+      await startMeeting(page);
+      const heading = queueSection(page, 'Speaking').getByRole('heading', { name: 'Speaking', exact: true });
+      // Text left to screen readers is clipped, so none of it counts as in view.
+      await expect(heading).toBeInViewport({ ratio: 1 });
+    });
+
     test('a strip stands in for the now card once it scrolls away', async ({ page }) => {
       await createStartedMeeting(page);
       await fillQueue(page, 15);

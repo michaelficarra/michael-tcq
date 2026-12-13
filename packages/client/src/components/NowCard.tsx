@@ -46,11 +46,10 @@
  *
  * On a phone the card condenses, so that the queue starts higher up: the
  * item's name truncates to one line, its presenters and expected end are
- * left out, the bar sits beside the elapsed time, and the "Speaking" heading
- * is left to screen readers, except during the viewer's own turn, when it has
- * something to tell them. The speaker's topic still wraps in full. Once
- * the card has scrolled away, QueuePanel shows the now strip (`NowStrip`) in
- * its place; `data-now-card` marks the card for it to watch.
+ * left out, and the bar sits beside the elapsed time. The speaker's topic
+ * still wraps in full. Once the card has scrolled away, QueuePanel shows the
+ * now strip (`NowStrip`) in its place; `data-now-card` marks the card for it
+ * to watch.
  */
 
 import { useId } from 'react';
@@ -195,11 +194,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                   <div className="min-w-0 flex-1">
                     <h2
                       id="speaking-heading"
-                      className={
-                        isOwnTurn
-                          ? `${LABEL_TYPE_CLASSES} text-teal-700 dark:text-teal-400`
-                          : `${LABEL_CLASSES} max-sm:sr-only`
-                      }
+                      className={isOwnTurn ? `${LABEL_TYPE_CLASSES} text-teal-700 dark:text-teal-400` : LABEL_CLASSES}
                     >
                       {isOwnTurn ? 'You’re speaking' : 'Speaking'}
                     </h2>

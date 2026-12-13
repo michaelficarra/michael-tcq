@@ -191,10 +191,6 @@ test.describe('Entering the Queue', () => {
       await expect(queueSection(page, 'Speaking')).toContainText('From Alice');
       await expect(yourTurn(page)).toHaveCount(0);
 
-      // A phone, which hides the heading during anyone else's turn, shows it.
-      await author.setViewportSize({ width: 390, height: 844 });
-      await expect(yourTurn(author).getByRole('heading')).toBeInViewport({ ratio: 1 });
-
       // The button waits a moment after each use.
       await expect(nextSpeaker).toBeEnabled({ timeout: 5_000 });
       await nextSpeaker.click();
