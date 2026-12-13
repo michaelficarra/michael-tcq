@@ -12,11 +12,11 @@
  *     members are intentionally not surfaced — we don't request
  *     `read:org` and so cannot read them.
  *   - `userOrgs`: searcher account id → list of org logins the user is *publicly* a
- *     member of. Filled by calling `GET /user/orgs` with that user's
- *     OAuth token; without `read:org` this endpoint returns only the
- *     user's public memberships. Acts as the ACL when answering
- *     autocomplete requests — a searcher can only see members of orgs
- *     they themselves are a public member of.
+ *     member of. Filled by calling `GET /users/{login}/orgs` with that
+ *     user's OAuth token; it lists only public memberships, and unlike
+ *     `GET /user/orgs` it needs neither `read:org` nor `user`. Acts as the
+ *     ACL when answering autocomplete requests — a searcher can only see
+ *     members of orgs they themselves are a public member of.
  *
  * The cache lives only in process memory. On every container restart each
  * instance pays one refresh per active user; that's acceptable for
@@ -409,15 +409,20 @@ async function refreshUserOrgs(searcher: Searcher): Promise<void> {
 
   const inflight = inflightUserOrgsRefresh.get(searcher.user.accountId);
   if (inflight) return inflight;
+  const { handle } = searcher.user;
+  if (!handle) return;
   evictStale(userOrgs);
 
   const refresh = (async () => {
-    // Single page is fine — the limit on user/orgs is rarely above one page.
-    // Without `read:org` this endpoint returns only the user's *public*
-    // org memberships, which is exactly the ACL we want for the
-    // reduced-permission directory (a searcher can see members of orgs
-    // they publicly belong to, and only those).
-    const res = await githubFetchAs(searcher, 'https://api.github.com/user/orgs?per_page=100');
+    // Single page is fine — few people belong to more than 100 orgs. This
+    // endpoint lists only the user's *public* org memberships, which is
+    // exactly the ACL we want for the reduced-permission directory (a
+    // searcher can see members of orgs they publicly belong to, and only
+    // those).
+    const res = await githubFetchAs(
+      searcher,
+      `https://api.github.com/users/${encodeURIComponent(handle)}/orgs?per_page=100`,
+    );
     if (!res || !res.ok) {
       if (res) warning('github_user_orgs_fetch_failed', { account: searcher.user.accountId, status: res.status });
       return;

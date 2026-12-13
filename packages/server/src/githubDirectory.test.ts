@@ -65,6 +65,15 @@ function jsonResponse(body: unknown, init: { status?: number } = {}): Response {
   });
 }
 
+/**
+ * Whether a request is for somebody's *public* organisations, the only ones
+ * that GitHub lists under the `read:user` scope TCQ asks for. The similar
+ * `GET /user/orgs` needs `read:org` or `user`, and refuses anything less.
+ */
+function asksForPublicOrgs(url: string): boolean {
+  return /^https:\/\/api\.github\.com\/users\/[^/]+\/orgs\?per_page=100$/.test(url);
+}
+
 /** Shape of one tier-2 member fixture (mirrors what production assembles after enrichment). */
 interface MemberFixture {
   id: number;
@@ -105,7 +114,7 @@ function graphqlEnrichResponse(members: MemberFixture[]): Response {
 }
 
 /**
- * One-shot fetch hook: routes /user/orgs, /orgs/{org}/public_members,
+ * One-shot fetch hook: routes /users/{login}/orgs, /orgs/{org}/public_members,
  * /graphql (enrichment), and /search/users to fixtures. Pass `orgs` as
  * the user's org list and `members` as the per-org fixture data. Any
  * other URL throws.
@@ -116,7 +125,7 @@ function fetchHookForOrgs(
   options: { search?: Array<{ id: number; login: string; avatar_url?: string }> } = {},
 ): (url: string, init?: RequestInit) => Promise<Response> {
   return async (url, init) => {
-    if (url.endsWith('/user/orgs?per_page=100')) {
+    if (asksForPublicOrgs(url)) {
       return jsonResponse(orgs.map((login) => ({ login })));
     }
     const publicMembersMatch = url.match(/\/orgs\/([^/]+)\/public_members(?:\?|$)/);
@@ -197,8 +206,8 @@ describe('githubDirectory', () => {
 
       await warmDirectoryForUser(makeSearcher());
 
-      // The org list comes first via /user/orgs.
-      expect(restCalls[0]).toContain('/user/orgs');
+      // The org list comes first, from the searcher's public memberships.
+      expect(restCalls[0]).toBe('https://api.github.com/users/searcher/orgs?per_page=100');
       // Both orgs' public_members endpoints get hit.
       expect(restCalls.some((u) => u.includes('/orgs/tc39/public_members'))).toBe(true);
       expect(restCalls.some((u) => u.includes('/orgs/wintercg/public_members'))).toBe(true);
@@ -206,10 +215,10 @@ describe('githubDirectory', () => {
       expect(restCalls.filter((u) => u === 'https://api.github.com/graphql').length).toBeGreaterThanOrEqual(1);
     });
 
-    it('drops the access token on a 401 from /user/orgs and stops further calls', async () => {
+    it('drops the access token on a 401 for the org list and stops further calls', async () => {
       const searcher = makeSearcher();
       restoreFetch = setFetchForTesting(async (url) => {
-        if (url.endsWith('/user/orgs?per_page=100')) {
+        if (asksForPublicOrgs(url)) {
           return jsonResponse({ message: 'Bad credentials' }, { status: 401 });
         }
         throw new Error(`unexpected url after 401: ${url}`);
@@ -228,13 +237,13 @@ describe('githubDirectory', () => {
     });
 
     it('handles a user with no public org memberships (empty list) cleanly', async () => {
-      // Without `read:org` GitHub returns only public memberships. A user
-      // who has concealed every membership shows up here as an empty list.
+      // GitHub lists only public memberships here. A user who has concealed
+      // every membership shows up as an empty list.
       // The warm path must complete without errors and without ever calling
       // the per-org members endpoint.
       const searcher = makeSearcher();
       restoreFetch = setFetchForTesting(async (url) => {
-        if (url.endsWith('/user/orgs?per_page=100')) return jsonResponse([]);
+        if (asksForPublicOrgs(url)) return jsonResponse([]);
         throw new Error(`unexpected call for user with no public orgs: ${url}`);
       });
 
@@ -250,7 +259,7 @@ describe('githubDirectory', () => {
       const searcher = makeSearcher();
       let graphqlCalls = 0;
       restoreFetch = setFetchForTesting(async (url) => {
-        if (url.endsWith('/user/orgs?per_page=100')) return jsonResponse([{ login: 'emptyorg' }]);
+        if (asksForPublicOrgs(url)) return jsonResponse([{ login: 'emptyorg' }]);
         if (url.includes('/orgs/emptyorg/public_members')) return publicMembersResponse([]);
         if (url === 'https://api.github.com/graphql') {
           graphqlCalls++;
@@ -283,7 +292,7 @@ describe('githubDirectory', () => {
       const searcher = makeSearcher();
       // No org cache — searcher has no orgs, so tier 2 returns nothing.
       restoreFetch = setFetchForTesting(async (url) => {
-        if (url.endsWith('/user/orgs?per_page=100')) return jsonResponse([]);
+        if (asksForPublicOrgs(url)) return jsonResponse([]);
         if (url.includes('/search/users')) return jsonResponse({ items: [] });
         throw new Error(`unexpected: ${url}`);
       });
@@ -345,12 +354,12 @@ describe('githubDirectory', () => {
 
       // The actual searcher has a separate session with no orgs in cache.
       const searcher = makeSearcher({ accountId: 'searcher', handle: 'searcher', accessToken: 'tok2' });
-      // Stub fetch to *only* answer the searcher's own /user/orgs (returning
+      // Stub fetch to *only* answer the searcher's own org list (returning
       // an empty list) and refuse anything else — proves no other call happens
       // because the org member candidates are filtered to the empty set.
       let userOrgsCalled = false;
       restoreFetch = setFetchForTesting(async (url) => {
-        if (url.endsWith('/user/orgs?per_page=100')) {
+        if (asksForPublicOrgs(url)) {
           userOrgsCalled = true;
           return jsonResponse([]);
         }

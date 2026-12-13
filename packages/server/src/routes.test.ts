@@ -1634,7 +1634,7 @@ describe('Meeting REST routes — import in OAuth mode', () => {
     directoryCalls = [];
 
     // Stub the directory module's fetch hook for the two-step warm:
-    //   1. /user/orgs (REST) — returns one org for the chair.
+    //   1. /users/{login}/orgs (REST) — returns one org for the chair.
     //   2. /orgs/tc39/public_members (REST) — returns one TC39 member,
     //      just login + id + avatar_url (the REST shape).
     //   3. /graphql (GraphQL enrichment) — fills in display name + company
@@ -1642,7 +1642,7 @@ describe('Meeting REST routes — import in OAuth mode', () => {
     //      littledan via the display-name field.
     restoreFetch = setFetchForTesting(async (url, init) => {
       directoryCalls.push(url);
-      if (url.endsWith('/user/orgs?per_page=100')) {
+      if (/\/users\/[^/]+\/orgs\?per_page=100$/.test(url)) {
         return new Response(JSON.stringify([{ login: 'tc39' }]), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
@@ -1740,9 +1740,9 @@ describe('Meeting REST routes — import in OAuth mode', () => {
     expect(res.status).toBe(200);
 
     // The route must have called both directory APIs before resolving —
-    // /user/orgs to enumerate, public_members to list, and GraphQL to
+    // /users/{login}/orgs to enumerate, public_members to list, and GraphQL to
     // enrich with display name + company so the name-based match wins.
-    expect(directoryCalls.some((u) => u.includes('/user/orgs'))).toBe(true);
+    expect(directoryCalls.some((u) => /\/users\/[^/]+\/orgs\?/.test(u))).toBe(true);
     expect(directoryCalls.some((u) => u.includes('/orgs/tc39/public_members'))).toBe(true);
     expect(directoryCalls.some((u) => u === 'https://api.github.com/graphql')).toBe(true);
 
