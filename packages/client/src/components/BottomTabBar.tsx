@@ -70,13 +70,15 @@ export function BottomTabBar({ activeTab, onTabChange, onShare, onPresent }: Bot
   const stowed = useStowOnScroll(activeTab, barRef);
 
   return (
-    // The row the bar takes, which collapses (grid-template-rows: 0fr)
-    // while the bar is stowed and doesn't hold focus. The element inside it
-    // clips the bar, and is the part of it in view.
+    // The row the bar takes, which collapses (grid-template-rows: 0fr) while
+    // the bar is stowed and doesn't hold keyboard focus. A tab that was tapped
+    // holds focus too, but shouldn't keep the bar in sight: it would then slide
+    // away at the next tap elsewhere, moving what had just been tapped. The
+    // element inside it clips the bar, and is the part of it in view.
     <div
       data-stowed={stowed || undefined}
       className="shrink-0 grid grid-rows-[1fr] transition-[grid-template-rows] duration-200 ease-out
-                 motion-reduce:transition-none data-stowed:not-focus-within:grid-rows-[0fr]"
+                 motion-reduce:transition-none data-stowed:not-has-focus-visible:grid-rows-[0fr]"
     >
       <div ref={shownRef} className="min-h-0 overflow-hidden">
         <nav

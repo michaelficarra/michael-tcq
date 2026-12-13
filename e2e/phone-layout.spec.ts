@@ -26,6 +26,8 @@ import {
   goToAgendaTab,
   goToLogTab,
   goToQueueTab,
+  importAgenda,
+  importedItems,
   meetingIdOf,
   openSecondContext,
   queueSection,
@@ -1013,12 +1015,34 @@ test.describe('Phone layout', () => {
       await scrollQueue(page, 400);
       await expect(tabBar(page)).not.toBeInViewport();
 
+      await page.keyboard.press('Tab');
       await tabBar(page).getByRole('tab', { name: 'Agenda' }).focus();
       await expect(tabBar(page)).toBeInViewport();
       await page.keyboard.press('Enter');
       await expect(page).toHaveURL(/#agenda$/);
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await expect(tabBar(page)).toBeInViewport();
+    });
+
+    test('it slides away though one of its tabs was the last thing tapped, so a menu opened at the foot of the agenda stays open', async ({
+      page,
+    }) => {
+      await createStartedMeeting(page);
+      await importAgenda(page, importedItems(30));
+      await tabBar(page).getByRole('tab', { name: 'Agenda' }).click();
+      const addMenu = page.getByRole('button', { name: 'More ways to add' });
+      // Once down the page, and once to its end.
+      await scrollQueue(page, 400);
+      await expect(addMenu).not.toBeInViewport();
+      await scrollQueue(page, 10_000);
+      await expect(addMenu).toBeInViewport();
+      await expect(tabBar(page)).not.toBeInViewport();
+
+      await addMenu.click();
+      await expect(page.getByRole('menu')).toBeVisible();
+      // For longer than the bar takes to slide away.
+      await page.waitForTimeout(400);
+      await expect(page.getByRole('menu')).toBeVisible();
     });
   });
 });
