@@ -13,6 +13,7 @@ import {
   switchUser,
   readDownloadedFile,
   createStartedMeeting,
+  openSecondContext,
 } from './helpers.js';
 
 test.describe('Log Tab', () => {
@@ -330,6 +331,105 @@ test.describe('Log Tab', () => {
     await goToLogTab(page);
     await expect(logPanel).toBeVisible();
     await expect(logPanel.getByRole('heading', { name: 'Second RT Item' })).toBeVisible();
+  });
+});
+
+test.describe('Editing conclusions in the Log', () => {
+  const JUNE = 'The draft freezes at the June meeting.';
+  const JULY = 'The draft freezes at the July meeting.';
+
+  /** The section of the Log for the item with this name. */
+  const section = (page: Page, item: string) =>
+    page.getByRole('tabpanel', { name: 'Log' }).getByRole('region', { name: new RegExp(item) });
+
+  test('a chair corrects one while a participant watches, and every place that shows it agrees', async ({
+    browser,
+    page,
+  }) => {
+    const meetingId = await createMeeting(page);
+    await addAgendaItem(page, 'Editors report', 'admin');
+    await addAgendaItem(page, 'Next topic', 'admin');
+    await startMeeting(page);
+    await advanceAgenda(page, JUNE);
+
+    const bob = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      // Bob sees the conclusion, but isn't a chair, so can't change it.
+      await goToLogTab(bob.page);
+      const watched = section(bob.page, 'Editors report');
+      await expect(watched).toContainText(JUNE);
+      await expect(watched.getByRole('button', { name: 'Edit conclusion' })).toHaveCount(0);
+
+      await goToLogTab(page);
+      const edited = section(page, 'Editors report');
+      await edited.getByRole('button', { name: 'Edit conclusion' }).click();
+      const field = edited.getByRole('textbox', { name: 'Conclusion' });
+      await expect(field).toBeFocused();
+      await expect(field).toHaveValue(JUNE);
+      await field.fill(JULY);
+      await field.press('ControlOrMeta+Enter');
+      await expect(field).toHaveCount(0);
+      await expect(edited.getByRole('button', { name: 'Edit conclusion' })).toBeFocused();
+
+      // Bob sees the correction, who made it, and, if he asks, the original.
+      await expect(watched).toContainText(JULY);
+      await expect(watched).toContainText('Corrected by Admin');
+      await expect(watched).not.toContainText(JUNE);
+      await watched.getByRole('button', { name: 'Show original' }).click();
+      await expect(watched.getByRole('list', { name: 'Earlier versions' })).toContainText(JUNE);
+
+      const downloadPromise = bob.page.waitForEvent('download');
+      await bob.page.getByRole('button', { name: 'Export' }).click();
+      const content = await readDownloadedFile(await downloadPromise);
+      expect(content).toContain(`**Conclusion:** ${JULY}`);
+      expect(content).toMatch(/Corrected by @admin \(.* UTC\)\. Earlier versions:/);
+      expect(content).toContain(`- ${JUNE} — @admin (`);
+
+      await goToAgendaTab(bob.page);
+      const agenda = bob.page.getByRole('tabpanel', { name: 'Agenda' });
+      await expect(agenda).toContainText(JULY);
+      await expect(agenda).not.toContainText(JUNE);
+
+      // Both the correction and the original are there for whoever comes later.
+      await bob.page.reload();
+      await goToLogTab(bob.page);
+      await expect(watched).toContainText(JULY);
+      await watched.getByRole('button', { name: 'Show original' }).click();
+      await expect(watched).toContainText(JUNE);
+    } finally {
+      await bob.context.close();
+    }
+  });
+
+  test('a chair adds one that was missed, and can remove it again', async ({ page }) => {
+    await createMeeting(page);
+    await addAgendaItem(page, 'Opening', 'admin');
+    await addAgendaItem(page, 'Next topic', 'admin');
+    await startMeeting(page);
+    await advanceAgenda(page);
+
+    await goToLogTab(page);
+    // An item still under way gets its conclusion as it ends.
+    await expect(section(page, 'Next topic').getByRole('button', { name: /conclusion/ })).toHaveCount(0);
+
+    const opening = section(page, 'Opening');
+    await opening.getByRole('button', { name: 'Add conclusion' }).click();
+    await opening.getByRole('textbox', { name: 'Conclusion' }).fill('No changes to the agenda.');
+    await opening.getByRole('button', { name: 'Save' }).click();
+    await expect(opening).toContainText('No changes to the agenda.');
+    await expect(opening).toContainText('Added by Admin');
+    await goToAgendaTab(page);
+    const agenda = page.getByRole('tabpanel', { name: 'Agenda' });
+    await expect(agenda).toContainText('No changes to the agenda.');
+
+    await goToLogTab(page);
+    await opening.getByRole('button', { name: 'Edit conclusion' }).click();
+    await opening.getByRole('textbox', { name: 'Conclusion' }).fill('');
+    await opening.getByRole('button', { name: 'Save' }).click();
+    await expect(opening).toContainText('Conclusion removed by Admin');
+    await expect(opening.getByRole('button', { name: 'Add conclusion' })).toBeVisible();
+    await goToAgendaTab(page);
+    await expect(agenda).not.toContainText('No changes to the agenda.');
   });
 });
 

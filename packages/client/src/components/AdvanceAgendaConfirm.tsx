@@ -11,7 +11,9 @@
  * - **Conclusion**: a field, focused on open, for what the ending item
  *   decided. Ctrl/Cmd+Enter in it confirms, as the button does. However the
  *   dialog closes, the text is kept until the item ends, and opening the
- *   dialog again says when it was last changed.
+ *   dialog again says when it was last changed. A line beneath says that it
+ *   can be changed later, in the Log (see `LogConclusion`), so that nobody
+ *   has to wait for the wording to be right.
  * - **The queue it clears**: while entries are queued, an amber warning
  *   says how many will go, with a Copy Queue button beside it, so that a
  *   chair who wants to keep them can copy them in the dock's Copy Queue
@@ -76,6 +78,7 @@ export function AdvanceAgendaConfirm({
 }: AdvanceAgendaConfirmProps) {
   const { meeting } = useMeetingState();
   const draftNoteId = useId();
+  const laterNoteId = useId();
   const warningId = useId();
   const disconnected = useDisconnectedReason();
   const confirmRef = useRef<HTMLButtonElement>(null);
@@ -111,8 +114,8 @@ export function AdvanceAgendaConfirm({
         // Focus on open so the chair can start typing immediately, or carry
         // on from a draft, without having to click into the field.
         ref={dialogAutoFocusAtEnd}
-        // A screen reader hears that the text is a draft with the field.
-        aria-describedby={draftKeptFrom === null ? undefined : draftNoteId}
+        // A screen reader hears the notes above and below with the field.
+        aria-describedby={draftKeptFrom === null ? laterNoteId : `${draftNoteId} ${laterNoteId}`}
         value={conclusion}
         onChange={(e) => onConclusionChange(e.target.value)}
         maxLength={MAX_CONCLUSION_LENGTH}
@@ -128,8 +131,11 @@ export function AdvanceAgendaConfirm({
         }}
         placeholder="What was decided or concluded for this item?"
         rows={4}
-        className={`${textField} w-full px-3 py-2 mb-3`}
+        className={`${textField} w-full px-3 py-2 mb-1`}
       />
+      <p id={laterNoteId} className="mb-4 text-xs text-stone-600 dark:text-stone-400">
+        You can add or change this later, in the Log.
+      </p>
 
       {queueCount > 0 && (
         // The chrome of PollSetup's notice, the other amber warning that

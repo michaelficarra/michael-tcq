@@ -232,7 +232,36 @@ const controls: [scene: string, Scene, Control[]][] = [
   ],
 ];
 
+/** The log of 2 items that have finished, the first without a conclusion. */
+const LOG = [undefined, 'A mistake'].map((conclusion, i) => ({
+  type: 'agenda-item-finished',
+  id: `finished-${i}`,
+  timestamp: '2026-01-01T00:00:00.000Z',
+  chairId: 'github:alice',
+  itemName: `Finished ${i}`,
+  duration: 60_000,
+  participantIds: [],
+  conclusion,
+}));
+
 describe('without a connection', () => {
+  it.each(['Add conclusion', 'Edit conclusion'])('the Log’s %s says why, and opens nothing', async (name) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json(LOG)),
+    );
+    try {
+      renderScene({ tab: 'log' }, false);
+      const control = await screen.findByRole('button', { name });
+      expectUnavailable(control, DO);
+      fireEvent.click(control);
+      expectExplained(DO);
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   describe.each(controls)('in %s', (_scene, scene, inScene) => {
     it.each(inScene)('%s says why, and sends nothing', (_name, find, reason = DO) => {
       const { emit } = renderScene(scene, false);

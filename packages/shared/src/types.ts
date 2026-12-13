@@ -102,10 +102,11 @@ export interface AgendaItem {
    */
   durationMs?: number;
   /**
-   * Free-form chair-authored conclusion for this agenda item. Set or
-   * edited via the next-agenda-item confirmation dialog at the moment the
-   * agenda is advanced past this item. Empty string and absent are
-   * equivalent and both mean "no conclusion".
+   * Free-form chair-authored conclusion for this agenda item. Set via the
+   * next-agenda-item confirmation dialog at the moment the agenda is advanced
+   * past this item, and edited after that from the Log tab (see
+   * `ConclusionEditedLog`). Empty string and absent are equivalent and both
+   * mean "no conclusion".
    */
   conclusion?: string;
 }
@@ -273,7 +274,26 @@ export interface AgendaItemFinishedLog extends LogEntryBase {
   /**
    * Conclusion text snapshot, captured at the moment of advancement.
    * Absent (or empty) when the chair left the conclusion field blank.
+   * Any `ConclusionEditedLog` for this entry replaces it.
    */
+  conclusion?: string;
+}
+
+/**
+ * A chair corrected, added, or removed the conclusion of an agenda item that
+ * had finished. The log is a record of what happened, so the conclusion that
+ * this replaces stays where it was: in the `agenda-item-finished` entry, or in
+ * an earlier one of these. The last of them has the conclusion as it stands.
+ */
+export interface ConclusionEditedLog extends LogEntryBase {
+  type: 'conclusion-edited';
+  chairId: UserKey;
+  /**
+   * The `id` of the `agenda-item-finished` entry whose conclusion this is. An
+   * item that was discussed more than once has one for each time.
+   */
+  finishedId: string;
+  /** The whole of the new conclusion. Absent when the chair removed it. */
   conclusion?: string;
 }
 
@@ -320,6 +340,7 @@ export type LogEntry =
   | MeetingStartedLog
   | AgendaItemStartedLog
   | AgendaItemFinishedLog
+  | ConclusionEditedLog
   | TopicDiscussedLog
   | PollRanLog
   | NextSpeakerUndoneLog;

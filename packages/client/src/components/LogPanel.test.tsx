@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import type { ComponentProps } from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { AgendaEntry, MeetingState, User, LogEntry, TopicSpeaker } from '@tcq/shared';
 import { CONTENTS_MEDIA_QUERY } from './ContentsList.js';
 import { LogPanel } from './LogPanel.js';
+import { SocketContext } from '../contexts/SocketContext.js';
 import { formatClockTime, formatFullTimestamp, formatLocalDateTime, formatLongDate } from '../lib/timeFormat.js';
 import { TabScroller, fakeReading } from '../test/fakeReading.js';
 import { matchMediaQuery } from '../test/matchMediaQuery.js';
+import { answeringSocket, type Answer } from '../test/mockSocket.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
 
@@ -810,6 +812,309 @@ describe('LogPanel undone advancements', () => {
       'Next Speaker undone — @alice (2026-01-01 10:06:00 UTC)',
       '- **New Topic:** First topic (ongoing) — @bob',
     ]);
+  });
+});
+
+describe('LogPanel conclusions', () => {
+  const JUNE = 'The draft freezes in June';
+  const JULY = 'The draft freezes in July';
+  /** A chair's change to the conclusion of the item in `logged`, which the entry `e1` ended. */
+  const edited = (minutes: number, conclusion?: string, chairId: 'github:alice' | 'github:bob' = 'github:bob') => ({
+    type: 'conclusion-edited' as const,
+    timestamp: at(minutes),
+    chairId,
+    finishedId: 'e1',
+    ...(conclusion !== undefined ? { conclusion } : {}),
+  });
+  /** The log of an item that finished with `conclusion`, then whatever `edits` were made to it. */
+  const logged = (conclusion: string | undefined, ...edits: LogFixture[]): LogFixture[] => [
+    started(at(0), 'Report', 'item-1'),
+    finished(at(10), 'Report', 600_000, { conclusion }),
+    ...edits,
+  ];
+
+  interface Viewer {
+    user?: User;
+    presenting?: boolean;
+    chairIds?: MeetingState['chairIds'];
+  }
+
+  /** Render `log` to `viewer`, by default its chair, Alice. `answers` holds the server's answer to each edit. */
+  function renderConclusion(log: LogFixture[], viewer: Viewer = {}) {
+    const emit = vi.fn();
+    const answers: Answer[] = [];
+    const socket = answeringSocket(emit, (answer) => answers.push(answer));
+    const tree = (log: LogFixture[], { user = alice, presenting = false, chairIds = ['github:alice'] }: Viewer) => (
+      <TestMeetingProvider meeting={makeMeeting({ chairIds })} user={user}>
+        <SocketContext value={socket}>
+          <LogPanel
+            log={log.map((entry, i) => ({ ...entry, id: `e${i}` }) as LogEntry)}
+            status="loaded"
+            presenting={presenting}
+          />
+        </SocketContext>
+      </TestMeetingProvider>
+    );
+    const { rerender } = render(tree(log, viewer));
+    return { emit, answers, update: (log: LogFixture[], viewer: Viewer = {}) => rerender(tree(log, viewer)) };
+  }
+
+  const section = () => screen.getByRole('region', { name: /Report/ });
+  const button = (name: string) => within(section()).getByRole('button', { name });
+  const buttons = () =>
+    within(section())
+      .queryAllByRole('button')
+      .map((b) => b.textContent);
+  const field = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Conclusion' });
+  const openEditor = (name = 'Edit conclusion') => fireEvent.click(button(name));
+  const type = (value: string) => fireEvent.change(field(), { target: { value } });
+
+  it.each<[name: string, log: LogFixture[], text: RegExp, everyone: string[], chair: string]>([
+    ['never changed', logged(JUNE), /Conclusion: The draft freezes in June/, [], 'Edit conclusion'],
+    [
+      'corrected once',
+      logged(JUNE, edited(12, JULY)),
+      /Conclusion: The draft freezes in July.*Corrected by Bob/,
+      ['Show original'],
+      'Edit conclusion',
+    ],
+    [
+      'corrected more than once',
+      logged(JUNE, edited(12, 'May'), edited(13, JULY, 'github:alice')),
+      /Conclusion: The draft freezes in July.*Corrected by Alice/,
+      ['Show earlier versions'],
+      'Edit conclusion',
+    ],
+    ['none recorded', logged(undefined), /^(?!.*[Cc]onclusion:)/, [], 'Add conclusion'],
+    [
+      'added later',
+      logged(undefined, edited(12, JULY)),
+      /Conclusion: The draft freezes in July.*Added by Bob/,
+      [],
+      'Edit conclusion',
+    ],
+    [
+      'removed',
+      logged(JUNE, edited(12)),
+      /^(?!.*freezes).*Conclusion removed by Bob/,
+      ['Show original'],
+      'Add conclusion',
+    ],
+  ])('%s: shows everyone what became of it, and lets chairs change it', (_name, log, text, everyone, chair) => {
+    const { update } = renderConclusion(log, { user: carol });
+    expect(section().textContent).toMatch(text);
+    expect(buttons()).toEqual(everyone);
+
+    update(log, { user: alice });
+    expect(section().textContent).toMatch(text);
+    expect(buttons()).toEqual([...everyone, chair]);
+    // Every finished item has such a button, so a screen reader needs to know which this is.
+    expect(button(chair)).toHaveAccessibleDescription('Report');
+  });
+
+  it('has nothing to change while the item is running', () => {
+    render(
+      <TestMeetingProvider
+        meeting={makeMeeting({ current: { agendaItemId: 'item-1', topicSpeakers: [] } })}
+        user={alice}
+      >
+        <LogPanel log={[{ ...started(at(0), 'Report', 'item-1'), id: 'e0' } as LogEntry]} status="loaded" />
+      </TestMeetingProvider>,
+    );
+    expect(buttons()).toEqual([]);
+  });
+
+  it('lists every earlier version when asked, oldest first, with who wrote each and when', () => {
+    renderConclusion(logged(JUNE, edited(12, 'In **May**'), edited(13), edited(14, JULY, 'github:alice')), {
+      user: carol,
+    });
+    expect(section()).not.toHaveTextContent(JUNE);
+    const toggle = button('Show earlier versions');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(toggle);
+    const versions = within(screen.getByRole('list', { name: 'Earlier versions' })).getAllByRole('listitem');
+    expect(versions.map((v) => v.textContent)).toEqual([
+      `${JUNE}Alice, ${formatClockTime(at(10))}`,
+      `In MayBob, ${formatClockTime(at(12))}`,
+    ]);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveTextContent('Hide earlier versions');
+
+    fireEvent.click(toggle);
+    expect(section()).not.toHaveTextContent(JUNE);
+  });
+
+  it('is edited in place, from the text as it is, and shows the new one once it is logged', () => {
+    const { emit, answers, update } = renderConclusion(logged(JUNE, edited(12, JULY)));
+    openEditor();
+    expect(field()).toHaveFocus();
+    expect(field()).toHaveValue(JULY);
+    expect(field().selectionStart).toBe(JULY.length);
+
+    type('The draft freezes in August');
+    fireEvent.click(button('Save'));
+    expect(emit).toHaveBeenCalledExactlyOnceWith('conclusion:edit', {
+      finishedId: 'e1',
+      latestId: 'e2',
+      conclusion: 'The draft freezes in August',
+    });
+    act(() => answers[0](null, { ok: true }));
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+
+    update(logged(JUNE, edited(12, JULY), edited(13, 'The draft freezes in August', 'github:alice')));
+    expect(section()).toHaveTextContent(/Conclusion: The draft freezes in August.*Corrected by Alice/);
+  });
+
+  it('is saved with Ctrl+Enter, while Enter starts a new line and Esc keeps what was typed', () => {
+    const { emit } = renderConclusion(logged(undefined));
+    openEditor('Add conclusion');
+    expect(field()).toHaveValue('');
+    type('Stage 3');
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    fireEvent.keyDown(field(), { key: 'Escape' });
+    expect(emit).not.toHaveBeenCalled();
+    expect(field()).toHaveValue('Stage 3');
+    fireEvent.keyDown(field(), { key: 'Enter', ctrlKey: true });
+    expect(emit).toHaveBeenCalledExactlyOnceWith('conclusion:edit', expect.objectContaining({ conclusion: 'Stage 3' }));
+  });
+
+  it('gives the focus back to the button that opened the editor, unless it has moved on', () => {
+    const { answers } = renderConclusion(logged(JUNE));
+    openEditor();
+    button('Cancel').focus();
+    fireEvent.click(button('Cancel'));
+    expect(button('Edit conclusion')).toHaveFocus();
+
+    openEditor();
+    type(JULY);
+    fireEvent.click(button('Save'));
+    screen.getByRole('button', { name: 'Export' }).focus();
+    act(() => answers[0](null, { ok: true }));
+    expect(screen.getByRole('button', { name: 'Export' })).toHaveFocus();
+  });
+
+  // The server accepts a conclusion a moment before the log gains it.
+  it('keeps the focus on the button as the first conclusion arrives', () => {
+    const { answers, update } = renderConclusion(logged(undefined));
+    openEditor('Add conclusion');
+    type(JULY);
+    fireEvent.click(button('Save'));
+    act(() => answers[0](null, { ok: true }));
+    expect(button('Add conclusion')).toHaveFocus();
+    update(logged(undefined, edited(12, JULY, 'github:alice')));
+    expect(button('Edit conclusion')).toHaveFocus();
+  });
+
+  it('doesn’t take the focus back once it has moved on', () => {
+    const { update } = renderConclusion(logged(undefined));
+    const elsewhere = screen.getByRole('button', { name: 'Export' });
+    openEditor('Add conclusion');
+    fireEvent.click(button('Cancel'));
+    elsewhere.focus();
+
+    // Another chair adds one.
+    update(logged(undefined, edited(12, JULY)));
+    expect(button('Edit conclusion')).toBeInTheDocument();
+    expect(elsewhere).toHaveFocus();
+
+    // Its user stops being a chair, then is one again.
+    update(logged(undefined, edited(12, JULY)), { chairIds: ['github:bob'] });
+    update(logged(undefined, edited(12, JULY)));
+    expect(button('Edit conclusion')).toBeInTheDocument();
+    expect(elsewhere).toHaveFocus();
+  });
+
+  it('says so when another chair changes it meanwhile, keeps what was typed, and then replaces theirs', () => {
+    const { emit, update } = renderConclusion(logged(JUNE));
+    openEditor();
+    type('The draft freezes in August');
+    update(logged(JUNE, edited(12, JULY)));
+    expect(field()).toHaveValue('The draft freezes in August');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      `Bob has changed this conclusion since you started. Saving will replace their version: ${JULY}`,
+    );
+
+    fireEvent.click(button('Save'));
+    expect(emit).toHaveBeenCalledExactlyOnceWith('conclusion:edit', expect.objectContaining({ latestId: 'e2' }));
+  });
+
+  it('says so when another chair removes it meanwhile', () => {
+    const { update } = renderConclusion(logged(JUNE));
+    openEditor();
+    update(logged(JUNE, edited(12)));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Bob has removed this conclusion since you started. Saving will put yours in its place.',
+    );
+  });
+
+  // Their own change, saved just as the connection dropped, comes back this way.
+  it('has nothing to say about a change to the same text', () => {
+    const { update } = renderConclusion(logged(JUNE));
+    openEditor();
+    type(`${JULY} `);
+    update(logged(JUNE, edited(12, JULY, 'github:alice')));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('closes the editor of somebody who stops being a chair, for good', () => {
+    const { update } = renderConclusion(logged(JUNE));
+    openEditor();
+    update(logged(JUNE), { chairIds: ['github:bob'] });
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    update(logged(JUNE));
+    expect(buttons()).toEqual(['Edit conclusion']);
+  });
+
+  it('is shown while the meeting is presented, with its controls hidden and what was typed kept', () => {
+    const { update } = renderConclusion(logged(JUNE, edited(12, JULY)));
+    for (const name of ['Show original', 'Edit conclusion']) {
+      expect(button(name).closest('.presentation-hidden')).not.toBeNull();
+    }
+    openEditor();
+    type('The draft freezes in August');
+    expect(section()).not.toHaveTextContent('Corrected by');
+    update(logged(JUNE, edited(12, JULY)), { presenting: true });
+    expect(field().closest('.presentation-hidden')).not.toBeNull();
+    expect(section()).toHaveTextContent(/Conclusion: The draft freezes in July.*Corrected by Bob/);
+    update(logged(JUNE, edited(12, JULY)));
+    expect(field()).toHaveValue('The draft freezes in August');
+  });
+
+  it.each<[name: string, log: LogFixture[], exported: string[]]>([
+    ['never changed', logged(JUNE), [`**Conclusion:** ${JUNE}`]],
+    [
+      'corrected',
+      logged('June,\nor later', edited(12, 'May', 'github:alice'), edited(13, JULY)),
+      [
+        `**Conclusion:** ${JULY}`,
+        '',
+        'Corrected by @bob (2026-01-01 10:13:00 UTC). Earlier versions:',
+        '',
+        '- June, or later — @alice (2026-01-01 10:10:00 UTC)',
+        '- May — @alice (2026-01-01 10:12:00 UTC)',
+      ],
+    ],
+    [
+      'added',
+      logged(undefined, edited(12, JULY)),
+      [`**Conclusion:** ${JULY}`, '', 'Added by @bob (2026-01-01 10:12:00 UTC)'],
+    ],
+    [
+      'removed',
+      logged(JUNE, edited(12)),
+      [
+        'Conclusion removed by @bob (2026-01-01 10:12:00 UTC). Earlier versions:',
+        '',
+        `- ${JUNE} — @alice (2026-01-01 10:10:00 UTC)`,
+      ],
+    ],
+  ])('is exported with its item and its history, when %s', (_name, log, exported) => {
+    renderConclusion(log);
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    const markdown = vi.mocked(downloadFile).mock.calls.at(-1)![0] as string;
+    const [, afterFinish] = markdown.split('**Finished** (10 min, 0 participants) — @alice\n');
+    expect(afterFinish).toBe(['', ...exported, ''].join('\n'));
   });
 });
 

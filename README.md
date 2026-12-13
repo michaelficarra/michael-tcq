@@ -29,7 +29,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Sessions** — session headers group agenda items into time blocks, showing how much time each has left or how far over it runs. In a wide window, a list of the sessions beside the agenda links to each.
 - **Adding in place** — each row's ⋯ menu adds, edits, moves, and deletes agenda entries right where they belong.
 - **Editable chair list** — chairs can add and remove other chairs during the meeting.
-- **Agenda item conclusions** — advancing past an agenda item asks the chair to record what was concluded, and warns before clearing a non-empty queue.
+- **Agenda item conclusions** — advancing past an agenda item asks the chair to record what was concluded, and warns before clearing a non-empty queue. Chairs can correct a conclusion later, in the log, which keeps the earlier versions.
 - **Agenda prologue and epilogue** — free-form markdown sections above and below the agenda, for welcome notes, links, or reminders.
 
 ### Polls and meeting log

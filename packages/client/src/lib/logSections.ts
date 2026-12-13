@@ -22,6 +22,7 @@ import type {
   Session,
   TopicDiscussedLog,
   TopicSpeaker,
+  UserKey,
 } from '@tcq/shared';
 import { isSession } from '@tcq/shared';
 
@@ -63,6 +64,21 @@ export type SectionEvent =
     };
 
 /**
+ * One version of a finished item's conclusion, as the log has it: the one
+ * recorded as the item finished, or a chair's later change to it.
+ */
+export interface ConclusionVersion {
+  /** The `id` of the log entry that it comes from. */
+  id: string;
+  /** What it says, or undefined if there was no conclusion: the chair left it blank, or removed it. */
+  text: string | undefined;
+  /** The chair who wrote or removed it. */
+  chairId: UserKey;
+  /** ISO timestamp when they did. */
+  timestamp: string;
+}
+
+/**
  * A stretch of the meeting the Log tab heads separately:
  * - `item`: an agenda item, from when it started to when the agenda was
  *   advanced past it. The server logs both ends of every item, but a
@@ -78,6 +94,8 @@ export interface LogSection {
   key: string;
   started?: AgendaItemStartedLog;
   finished?: AgendaItemFinishedLog;
+  /** Every version of the item's conclusion, oldest first. Empty until it finishes. */
+  conclusions: readonly ConclusionVersion[];
   /** In the order they started. */
   events: SectionEvent[];
   /** Whether this is the current agenda item, still running. */
@@ -120,12 +138,62 @@ function sortEvents(events: SectionEvent[]): SectionEvent[] {
 }
 
 /**
+ * Every version of each finished item's conclusion, oldest first, by the `id`
+ * of the entry that ended the item. Each has at least the version recorded
+ * then, even if that was none.
+ */
+export function conclusionVersions(log: readonly LogEntry[]): Map<string, ConclusionVersion[]> {
+  const versions = new Map<string, ConclusionVersion[]>();
+  for (const entry of log) {
+    if (entry.type !== 'agenda-item-finished' && entry.type !== 'conclusion-edited') continue;
+    const { id, conclusion, chairId, timestamp } = entry;
+    const version = { id, text: conclusion || undefined, chairId, timestamp };
+    if (entry.type === 'agenda-item-finished') versions.set(id, [version]);
+    else versions.get(entry.finishedId)?.push(version);
+  }
+  return versions;
+}
+
+/** What has become of a conclusion since its item finished (see `conclusionHistory`). */
+export type ConclusionChange = 'added' | 'corrected' | 'removed';
+
+/** What to say of each change to a conclusion, ahead of the name of the chair who made it. */
+export const CONCLUSION_CHANGE_LABELS: Record<ConclusionChange, string> = {
+  added: 'Added by',
+  corrected: 'Corrected by',
+  removed: 'Conclusion removed by',
+};
+
+/**
+ * Sum up the versions of a conclusion, of which there must be at least 1:
+ * - `latest`: the conclusion as it stands;
+ * - `earlier`: what it used to say, oldest first, without the times when
+ *   there was none;
+ * - `change`: what its changes amount to, or undefined if there were none.
+ */
+export function conclusionHistory(versions: readonly ConclusionVersion[]): {
+  latest: ConclusionVersion;
+  earlier: ConclusionVersion[];
+  change: ConclusionChange | undefined;
+} {
+  const latest = versions.at(-1)!;
+  const earlier = versions.slice(0, -1).filter((version) => version.text !== undefined);
+  let change: ConclusionChange | undefined;
+  if (versions.length > 1) {
+    if (latest.text === undefined) change = 'removed';
+    else change = earlier.length > 0 ? 'corrected' : 'added';
+  }
+  return { latest, earlier, change };
+}
+
+/**
  * Split `log`, in the order the server appended it, into sections. None is
  * live: what is still running comes from the meeting (see
  * `withCurrentItem`), which changes far more often than the log.
  */
 export function buildLogSections(log: readonly LogEntry[]): LogSections {
   const sections: LogSection[] = [];
+  const conclusions = conclusionVersions(log);
   let meetingStarted: MeetingStartedLog | undefined;
   // The section that other entries join: always the last section, when
   // it's an item still running or a gap between items.
@@ -134,7 +202,13 @@ export function buildLogSections(log: readonly LogEntry[]): LogSections {
   /** Add an event to the open section, opening one for a gap between items if there is none. */
   function happened(entry: LogEntry, event: SectionEvent) {
     if (!open) {
-      open = { kind: sections.length === 0 ? 'before' : 'between', key: entry.id, events: [], live: false };
+      open = {
+        kind: sections.length === 0 ? 'before' : 'between',
+        key: entry.id,
+        conclusions: [],
+        events: [],
+        live: false,
+      };
       sections.push(open);
     }
     open.events.push(event);
@@ -147,17 +221,23 @@ export function buildLogSections(log: readonly LogEntry[]): LogSections {
         break;
 
       case 'agenda-item-started':
-        open = { kind: 'item', key: entry.id, started: entry, events: [], live: false };
+        open = { kind: 'item', key: entry.id, started: entry, conclusions: [], events: [], live: false };
         sections.push(open);
         break;
 
       case 'agenda-item-finished':
-        if (open?.kind === 'item') {
-          open.finished = entry;
-        } else {
-          sections.push({ kind: 'item', key: entry.id, finished: entry, events: [], live: false });
+        if (open?.kind !== 'item') {
+          open = { kind: 'item', key: entry.id, conclusions: [], events: [], live: false };
+          sections.push(open);
         }
+        open.finished = entry;
+        open.conclusions = conclusions.get(entry.id) ?? [];
         open = undefined;
+        break;
+
+      case 'conclusion-edited':
+        // Already among the conclusions of the item that it is for, which may
+        // have finished long before.
         break;
 
       case 'topic-discussed':

@@ -69,6 +69,15 @@ interface TestContext {
   baseUrl: string;
 }
 
+/** Advance a meeting past its current agenda item with `conclusion`, and return the ID of the log entry that ends it. */
+function finishCurrentItem(manager: MeetingManager, meetingId: string, conclusion?: string): string {
+  manager.nextAgendaItem(meetingId, CHAIR, conclusion);
+  return manager
+    .getLog(meetingId)
+    .filter((entry) => entry.type === 'agenda-item-finished')
+    .at(-1)!.id;
+}
+
 /** The default test user — used by most socket tests as the session identity. */
 const TEST_USER: User = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
 const CHAIR = userKey(TEST_USER);
@@ -3399,6 +3408,14 @@ describe('Socket.IO integration', () => {
         chairsOnly: 'advance the agenda',
         payload: () => ({ currentAgendaItemId: meeting.current.agendaItemId }),
       },
+      'conclusion:edit': {
+        chairsOnly: 'edit conclusions',
+        adds: true,
+        payload: (manager) => {
+          const id = finishCurrentItem(manager, meeting.id, 'A mistake');
+          return { finishedId: id, latestId: id, conclusion: 'Corrected' };
+        },
+      },
       'agenda:add': {
         chairsOnly: 'add agenda items',
         adds: true,
@@ -3564,9 +3581,12 @@ describe('Socket.IO integration', () => {
     let session: AgendaEntry;
     let entryId: string;
     let requestId: string;
+    let finishedId: string;
 
     beforeEach(() => {
       meeting = createRunningMeeting([TEST_USER, otherChair]);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Next item', []);
+      finishedId = finishCurrentItem(ctx.meetingManager, meeting.id, 'A mistake');
       item = ctx.meetingManager.addAgendaItem(meeting.id, 'Second item', [])!;
       session = ctx.meetingManager.addSession(meeting.id, 'Morning', 60)!;
       entryId = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'A topic', otherChair)!.id;
@@ -3612,6 +3632,11 @@ describe('Socket.IO integration', () => {
         'meeting:nextAgendaItem',
         () => ({ currentAgendaItemId: meeting.current.agendaItemId, conclusion: 'Approved' }),
         () => ({ currentAgendaItemId: meeting.current.agendaItemId, conclusion: '- one\n- two' }),
+      ],
+      [
+        'conclusion:edit',
+        () => ({ finishedId, latestId: finishedId, conclusion: 'Corrected' }),
+        () => ({ finishedId, latestId: finishedId, conclusion: '- one\n- two' }),
       ],
     ];
 
@@ -5191,6 +5216,94 @@ describe('Socket.IO integration', () => {
       if (finished?.type === 'agenda-item-finished') {
         expect(finished.conclusion).toBeUndefined();
       }
+    });
+  });
+
+  describe('conclusion:edit', () => {
+    const observer = githubUser({ id: 2, login: 'observer', name: '', organisation: '' });
+
+    it('sends everyone the log entry that records it, then the agenda item it changes', async () => {
+      const meeting = createRunningMeeting([TEST_USER]);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Second', []);
+      const finishedId = finishCurrentItem(ctx.meetingManager, meeting.id, 'Freeze in June');
+      const client = await joinMeeting(meeting.id);
+      const watching = await joinWithSurrogate(meeting.id, observer);
+      const received: [string, unknown][] = [];
+      watching.socket.onAny((event: string, payload: unknown) => received.push([event, payload]));
+
+      const edited = waitForEvent(watching.socket, 'agenda:edited');
+      const answer = await client.emitWithAck('conclusion:edit', {
+        finishedId,
+        latestId: finishedId,
+        conclusion: '  Freeze in July ',
+      });
+      expect(answer).toEqual({ ok: true });
+      await edited;
+
+      const entry = ctx.meetingManager.getLog(meeting.id).at(-1)!;
+      expect(entry).toMatchObject({
+        type: 'conclusion-edited',
+        finishedId,
+        chairId: CHAIR,
+        conclusion: 'Freeze in July',
+      });
+      expect(received).toEqual([
+        ['log:appended', { afterId: expect.any(String), entries: [entry] }],
+        ['agenda:edited', expect.objectContaining({ id: meeting.agenda[0].id, entry: meeting.agenda[0] })],
+      ]);
+      expect(asItem(meeting.agenda[0]).conclusion).toBe('Freeze in July');
+      expect(normalise(watching.surrogate.state)).toEqual(normalise(meeting));
+    });
+
+    it('is saved straight away, so that a restart can’t leave the agenda behind the log', async () => {
+      const meeting = createRunningMeeting([TEST_USER]);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Second', []);
+      const finishedId = finishCurrentItem(ctx.meetingManager, meeting.id, 'Freeze in June');
+      const client = await joinMeeting(meeting.id);
+      const save = vi.spyOn(ctx.meetingManager, 'syncOne');
+      await client.emitWithAck('conclusion:edit', { finishedId, latestId: finishedId, conclusion: 'Freeze in July' });
+      expect(save).toHaveBeenCalledExactlyOnceWith(meeting.id);
+    });
+
+    it('counts as activity even if the item has left the agenda, when only the log changes', async () => {
+      const meeting = createRunningMeeting([TEST_USER]);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Second', []);
+      const finishedId = finishCurrentItem(ctx.meetingManager, meeting.id, 'Freeze in June');
+      ctx.meetingManager.deleteAgendaItem(meeting.id, meeting.agenda[0].id);
+      const client = await joinMeeting(meeting.id);
+      meeting.operational.lastActivityTime = new Date(0).toISOString();
+      const { version } = meeting.operational;
+
+      const appended = waitForEvent<{ entries: LogEntry[] }>(client, 'log:appended');
+      await client.emitWithAck('conclusion:edit', { finishedId, latestId: finishedId, conclusion: 'Freeze in July' });
+      expect((await appended).entries).toMatchObject([{ type: 'conclusion-edited', conclusion: 'Freeze in July' }]);
+      expect(meeting.operational.version).toBe(version);
+      expect(meeting.operational.lastActivityTime).not.toBe(new Date(0).toISOString());
+    });
+
+    it('is refused if another chair’s change hasn’t been seen', async () => {
+      const meeting = createRunningMeeting([TEST_USER]);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Second', []);
+      const finishedId = finishCurrentItem(ctx.meetingManager, meeting.id, 'Freeze in June');
+      const client = await joinMeeting(meeting.id);
+      const edit = (conclusion: string) =>
+        client.emitWithAck('conclusion:edit', { finishedId, latestId: finishedId, conclusion });
+      expect(await edit('Freeze in July')).toEqual({ ok: true });
+      expect(await edit('Freeze in August')).toEqual({ ok: false, error: expect.stringMatching(/just been changed/) });
+      expect(asItem(meeting.agenda[0]).conclusion).toBe('Freeze in July');
+    });
+
+    it('can empty a conclusion once the meeting is full, but not reword it', async () => {
+      const meeting = createRunningMeeting([TEST_USER]);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Second', []);
+      const finishedId = finishCurrentItem(ctx.meetingManager, meeting.id, 'Freeze in June');
+      ctx.meetingManager.setEpilogue(meeting.id, 'x'.repeat(MEETING_SIZE_BUDGET_BYTES));
+      const client = await joinMeeting(meeting.id);
+      const edit = (conclusion: string) =>
+        client.emitWithAck('conclusion:edit', { finishedId, latestId: finishedId, conclusion });
+      expect(await edit('Freeze in July')).toEqual({ ok: false, error: expect.stringMatching(/size limit/) });
+      expect(await edit('  ')).toEqual({ ok: true });
+      expect(asItem(meeting.agenda[0])).not.toHaveProperty('conclusion');
     });
   });
 

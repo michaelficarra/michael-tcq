@@ -7,7 +7,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { MeetingState, PollRequest, User } from '@tcq/shared';
+import type { LogEntry, MeetingState, PollRequest, User } from '@tcq/shared';
 import { asUserKey, userKey } from '@tcq/shared';
 import { MeetingBody } from './MeetingBody.js';
 import { MeetingTitle } from './MeetingTitle.js';
@@ -72,6 +72,20 @@ const meeting = buildMeeting(
   { users: { 'github:alice': chair, 'github:bob': participant }, chairIds: ['github:alice'] },
 );
 
+/** The meeting's log: an item that finished before the current one. */
+const LOG: LogEntry[] = [
+  {
+    type: 'agenda-item-finished',
+    id: 'finished',
+    timestamp: '2026-01-01T00:00:00.000Z',
+    chairId: 'github:alice',
+    itemName: 'Opening',
+    duration: 60_000,
+    participantIds: [],
+    conclusion: 'A mistake',
+  },
+];
+
 const clickButton = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const chooseAction = (menu: string, action: string) => {
   clickButton(menu);
@@ -85,8 +99,8 @@ interface Form {
   tab: Tab;
   user?: User;
   meeting?: MeetingState;
-  /** Open the form, and fill in whatever else it requires. */
-  open: () => void;
+  /** Open the form, and fill in whatever else it requires. Awaited, as the Log tab has to load first. */
+  open: () => unknown;
   /** The name of the field typed in. */
   field: string;
   /** The button that sends it. */
@@ -216,6 +230,14 @@ const forms: Form[] = [
     disconnected: DO_LATER,
   },
   {
+    name: 'a conclusion being corrected',
+    tab: 'log',
+    open: async () => fireEvent.click(await screen.findByRole('button', { name: 'Edit conclusion' })),
+    field: 'Conclusion',
+    submit: 'Save',
+    sends: ['conclusion:edit', { finishedId: 'finished', latestId: 'finished', conclusion: TYPED }],
+  },
+  {
     name: 'a new poll',
     tab: 'queue',
     open: () => clickButton('Create Poll'),
@@ -256,6 +278,10 @@ const forms: Form[] = [
 
 describe('a form that sends what its user typed', () => {
   beforeEach(() => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json(LOG)),
+    );
     // The poll form ignores a second submission that follows the first too
     // closely. Only the clock is faked, for the tests to step past that.
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -263,6 +289,7 @@ describe('a form that sends what its user typed', () => {
   let restorePhone: (() => void) | undefined;
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     restorePhone?.();
     restorePhone = undefined;
   });
@@ -291,7 +318,7 @@ describe('a form that sends what its user typed', () => {
       </TestMeetingProvider>
     );
     const { rerender } = render(tree(true));
-    form.open();
+    await form.open();
     // The poll form loads when first opened.
     const field = await screen.findByRole('textbox', { name: form.field });
     fireEvent.change(field, { target: { value: TYPED } });
@@ -364,7 +391,7 @@ describe('a form that sends what its user typed', () => {
     expect(emit).toHaveBeenCalledExactlyOnceWith(form.sends[0], expect.objectContaining(form.sends[1]));
   });
 
-  it.each(forms.filter(({ field }) => ['Conclusion (optional)', 'Agenda prologue'].includes(field)))(
+  it.each(forms.filter(({ field }) => ['Conclusion (optional)', 'Conclusion', 'Agenda prologue'].includes(field)))(
     '$name: says why when it is sent with Ctrl+Enter too',
     async (form) => {
       const { emit, findField, setConnected } = await fillInForm(form);

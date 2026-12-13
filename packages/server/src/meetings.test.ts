@@ -1079,6 +1079,141 @@ describe('MeetingManager', () => {
 
   // -- Queue mutations --
 
+  describe('editConclusion', () => {
+    let meeting: MeetingState;
+    const finishedIds = () =>
+      manager.getLog(meeting.id).flatMap((entry) => (entry.type === 'agenda-item-finished' ? [entry.id] : []));
+    const conclusions = () => meeting.agenda.map((entry) => asItem(entry).conclusion);
+    const edit = (finishedId: string, conclusion: string, latestId = finishedId) =>
+      manager.editConclusion(meeting.id, { finishedId, latestId, conclusion }, CHAIR);
+
+    // A meeting on the second of its 3 items.
+    beforeEach(() => {
+      meeting = manager.create([testUser]);
+      for (const name of ['First', 'Second', 'Third']) manager.addAgendaItem(meeting.id, name, []);
+      manager.nextAgendaItem(meeting.id, CHAIR);
+      manager.nextAgendaItem(meeting.id, CHAIR, 'Freeze in June');
+    });
+
+    it('adds the correction to the log, leaves what it corrects there, and changes the agenda item', () => {
+      const before = structuredClone(manager.getLog(meeting.id));
+      const [first] = finishedIds();
+      const result = edit(first, 'Freeze in July');
+
+      const entry = {
+        id: expect.any(String),
+        type: 'conclusion-edited',
+        timestamp: expect.any(String),
+        chairId: CHAIR,
+        finishedId: first,
+        conclusion: 'Freeze in July',
+      };
+      expect(result).toEqual({ ok: true, item: meeting.agenda[0], logged: [entry] });
+      expect(manager.getLog(meeting.id)).toEqual([...before, entry]);
+      expect(conclusions()).toEqual(['Freeze in July', undefined, undefined]);
+    });
+
+    it('adds a conclusion to an item that finished without one', () => {
+      manager.nextAgendaItem(meeting.id, CHAIR);
+      expect(edit(finishedIds()[1], 'Stage 3')).toMatchObject({ ok: true, item: { name: 'Second' } });
+      expect(conclusions()).toEqual(['Freeze in June', 'Stage 3', undefined]);
+    });
+
+    it('removes a conclusion that is emptied, and can put one back', () => {
+      const [first] = finishedIds();
+      edit(first, '');
+      const removal = manager.getLog(meeting.id).at(-1)!;
+      expect(removal).toMatchObject({ type: 'conclusion-edited', finishedId: first });
+      expect(removal).not.toHaveProperty('conclusion');
+      expect(asItem(meeting.agenda[0])).not.toHaveProperty('conclusion');
+
+      expect(edit(first, 'Freeze in July', removal.id)).toMatchObject({ ok: true });
+      expect(conclusions()[0]).toBe('Freeze in July');
+    });
+
+    it('follows on only from the latest version', () => {
+      const [first] = finishedIds();
+      edit(first, 'Freeze in July');
+      const correction = manager.getLog(meeting.id).at(-1)!;
+      const log = [...manager.getLog(meeting.id)];
+      expect(edit(first, 'Freeze in August')).toEqual({ ok: false, error: expect.stringMatching(/just been changed/) });
+      expect(manager.getLog(meeting.id)).toEqual(log);
+      expect(conclusions()[0]).toBe('Freeze in July');
+
+      expect(edit(first, 'Freeze in August', correction.id)).toMatchObject({ ok: true });
+      expect(conclusions()[0]).toBe('Freeze in August');
+    });
+
+    // A chair whose connection dropped as they saved may well save again.
+    it('accepts the text that is already there, whichever version it follows, and logs nothing', () => {
+      const [first] = finishedIds();
+      edit(first, 'Freeze in July');
+      const log = [...manager.getLog(meeting.id)];
+      expect(edit(first, 'Freeze in July')).toEqual({ ok: true, item: undefined, logged: [] });
+      expect(manager.getLog(meeting.id)).toEqual(log);
+    });
+
+    it('refuses an entry that doesn’t end an agenda item', () => {
+      const other = manager.getLog(meeting.id).find((entry) => entry.type === 'agenda-item-started')!;
+      for (const id of [other.id, 'no-such-entry']) {
+        expect(edit(id, 'Stage 4')).toEqual({ ok: false, error: expect.stringMatching(/isn’t in the log/) });
+      }
+      expect(
+        manager.editConclusion('no-such-meeting', { finishedId: 'a', latestId: 'a', conclusion: '' }, CHAIR),
+      ).toEqual({ ok: false, error: expect.any(String) });
+    });
+
+    it('changes the agenda only for the last time that an item finished', () => {
+      // Back to the first item, after the second.
+      manager.reorderAgendaItem(meeting.id, meeting.agenda[0].id, meeting.agenda[1].id);
+      manager.nextAgendaItem(meeting.id, CHAIR);
+      const [firstTime] = finishedIds();
+      const item = asItem(meeting.agenda[1]);
+      expect(meeting.current.agendaItemId).toBe(item.id);
+
+      // While it is current again, its only conclusion is still the one from before.
+      edit(firstTime, 'Freeze in July');
+      expect(item.conclusion).toBe('Freeze in July');
+
+      manager.nextAgendaItem(meeting.id, CHAIR, 'No freeze after all');
+      const correction = manager
+        .getLog(meeting.id)
+        .filter((entry) => entry.type === 'conclusion-edited')
+        .at(-1)!;
+      expect(edit(firstTime, 'Freeze in August', correction.id)).toMatchObject({
+        ok: true,
+        item: undefined,
+        logged: [{ conclusion: 'Freeze in August' }],
+      });
+      expect(item.conclusion).toBe('No freeze after all');
+
+      edit(finishedIds().at(-1)!, 'No freeze this year');
+      expect(item.conclusion).toBe('No freeze this year');
+    });
+
+    it('changes only the log for an item that has left the agenda, or that the log doesn’t identify', () => {
+      const [first] = finishedIds();
+      const started = manager.getLog(meeting.id).find((entry) => entry.type === 'agenda-item-started')!;
+      delete (started as { itemId?: string }).itemId;
+      expect(edit(first, 'Freeze in July')).toMatchObject({ ok: true, item: undefined, logged: [{}] });
+      expect(conclusions()[0]).toBe('Freeze in June');
+
+      manager.nextAgendaItem(meeting.id, CHAIR, 'Stage 3');
+      manager.deleteAgendaItem(meeting.id, meeting.agenda[1].id);
+      expect(edit(finishedIds()[1], 'Stage 4')).toMatchObject({ ok: true, item: undefined, logged: [{}] });
+    });
+
+    it('is refused, changing nothing, once the log is full', () => {
+      const entry = { type: 'meeting-started' as const, timestamp: new Date().toISOString(), chairId: CHAIR };
+      while (manager.appendLog(meeting.id, entry));
+      expect(edit(finishedIds()[0], 'Freeze in July')).toEqual({
+        ok: false,
+        error: expect.stringMatching(/log is full/),
+      });
+      expect(conclusions()[0]).toBe('Freeze in June');
+    });
+  });
+
   describe('addQueueEntry', () => {
     it('adds an entry to an empty queue', () => {
       const meeting = manager.create([testUser]);

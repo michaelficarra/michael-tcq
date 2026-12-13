@@ -3,12 +3,13 @@
  *
  * Each agenda item is a section, newest first, headed by the item's number
  * (as the agenda numbers it now), its name, and the clock times it ran
- * between. Its conclusion follows as a callout, then what happened during
- * the item, oldest first, as minutes read: each topic discussed, with the
- * replies and clarifying questions it drew nested under it, each poll run,
- * with its results, and each Next Speaker that a chair undid. Sections are grouped under the agenda's sessions,
- * rather than by day, as a session can span midnight for some participants
- * and not for others.
+ * between. Its conclusion follows as a callout, which chairs can correct (see
+ * `LogConclusion`), then what happened during the item, oldest first, as
+ * minutes read: each topic discussed, with the replies and clarifying
+ * questions it drew nested under it, each poll run, with its results, and
+ * each Next Speaker that a chair undid. Sections are grouped under the
+ * agenda's sessions, rather than by day, as a session can span midnight for
+ * some participants and not for others.
  *
  * In a wide window, except in presentation mode, a contents list beside the
  * minutes links to every section and marks the one being read. A section's element ID is its URL
@@ -30,7 +31,7 @@ import type {
   User,
 } from '@tcq/shared';
 import { QUEUE_ENTRY_LABELS, introductionTopic } from '@tcq/shared';
-import { useMeetingState } from '../contexts/MeetingContext.js';
+import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import type { LogStatus } from '../hooks/useMeetingLog.js';
 import { useCurrentSection } from '../hooks/useCurrentSection.js';
 import { useMediaQuery } from '../hooks/useMediaQuery.js';
@@ -57,6 +58,7 @@ import { ExportButton } from './ExportButton.js';
 import { ENTRY_TYPE_STYLES } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { LocalisedText } from './LocalisedText.js';
+import { LogConclusion } from './LogConclusion.js';
 import { NowChip } from './NowChip.js';
 import { PollResultBar } from './PollResultBar.js';
 import { TypingDots } from './TypingDots.js';
@@ -348,6 +350,9 @@ interface LogSectionViewProps {
   /** See `sectionItemNumber`. */
   itemNumber: number | undefined;
   users: Record<string, User>;
+  /** Whether the viewer chairs the meeting, and so can change the item's conclusion. */
+  isChair: boolean;
+  presenting: boolean;
 }
 
 /**
@@ -357,10 +362,16 @@ interface LogSectionViewProps {
  * Memoised, as the log of a long meeting takes a while to render, and the
  * meeting's state changes with every vote and queue entry.
  */
-const LogSectionView = memo(function LogSectionView({ section, id, itemNumber, users }: LogSectionViewProps) {
+const LogSectionView = memo(function LogSectionView({
+  section,
+  id,
+  itemNumber,
+  users,
+  isChair,
+  presenting,
+}: LogSectionViewProps) {
   const headingId = useId();
   const itemName = sectionItemName(section);
-  const conclusion = section.finished?.conclusion;
   const remainingQueue = section.finished?.remainingQueue;
 
   return (
@@ -404,14 +415,14 @@ const LogSectionView = memo(function LogSectionView({ section, id, itemNumber, u
         <SectionTimes section={section} />
       </div>
 
-      {conclusion && (
-        <p
-          className="mt-2 rounded-r-md border-l-4 border-teal-600 bg-teal-50 px-3 py-2 text-sm text-stone-800
-                     dark:border-teal-400 dark:bg-teal-950/50 dark:text-stone-100"
-        >
-          <span className="sr-only">Conclusion: </span>
-          <InlineMarkdown>{conclusion}</InlineMarkdown>
-        </p>
+      {section.conclusions.length > 0 && (
+        <LogConclusion
+          versions={section.conclusions}
+          users={users}
+          isChair={isChair}
+          presenting={presenting}
+          headingId={headingId}
+        />
       )}
 
       {section.events.length > 0 && (
@@ -560,6 +571,7 @@ function Minutes({
   presenting: boolean;
 }) {
   const { agenda, current, users } = meeting;
+  const isChair = useIsChair();
   const { agendaItemId, topicSpeakers, speaker } = current;
   const { sections: loggedSections, meetingStarted } = useMemo(() => buildLogSections(log), [log]);
   const sections = useMemo(
@@ -620,6 +632,8 @@ function Minutes({
                   section={section}
                   itemNumber={sectionItemNumber(section, itemNumbers)}
                   users={users}
+                  isChair={isChair}
+                  presenting={presenting}
                 />
               ))}
             </div>

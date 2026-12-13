@@ -199,6 +199,48 @@ describe('MeetingBody footer', () => {
     expect(emit.mock.calls.filter(([event]) => event === 'meeting:nextAgendaItem')).toHaveLength(1);
   });
 
+  describe('the conclusion in the next agenda item’s dialog', () => {
+    const dialog = () => screen.getByRole('dialog', { name: 'Confirm agenda advancement' });
+    const field = () => within(dialog()).getByLabelText('Conclusion (optional)');
+    const open = (name = 'Next Agenda Item') => fireEvent.click(within(chairDock()).getByRole('button', { name }));
+    const cancel = () => fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    /** The meeting, with the current item's conclusion from the last time it was current. */
+    const concluded = (conclusion?: string) => {
+      const meeting = makeMeeting();
+      const { agendaItemId } = meeting.current;
+      return {
+        ...meeting,
+        agenda: meeting.agenda.map((entry) => (entry.id === agendaItemId ? { ...entry, conclusion } : entry)),
+      };
+    };
+
+    it('can be changed later, as the dialog says, even on the last item', () => {
+      const meeting = makeMeeting();
+      const last = meeting.agenda.filter((entry) => entry.id === meeting.current.agendaItemId);
+      render(scene({ ...meeting, agenda: last }, { tab: 'queue' }));
+      open('Conclude meeting');
+      expect(field()).toHaveAccessibleDescription('You can add or change this later, in the Log.');
+    });
+
+    // An item can become current again, and its conclusion be corrected in the
+    // Log meanwhile. Advancing would otherwise put the mistake back.
+    it('follows a correction, whether the dialog is closed or open, until the chair has changed it', () => {
+      const { rerender } = render(scene(concluded('June'), { tab: 'queue' }));
+      open();
+      expect(field()).toHaveValue('June');
+      cancel();
+      rerender(scene(concluded('July'), { tab: 'queue' }));
+      open();
+      expect(field()).toHaveValue('July');
+      rerender(scene(concluded('August'), { tab: 'queue' }));
+      expect(field()).toHaveValue('August');
+
+      fireEvent.change(field(), { target: { value: 'No freeze' } });
+      rerender(scene(concluded('September'), { tab: 'queue' }));
+      expect(field()).toHaveValue('No freeze');
+    });
+  });
+
   it('doesn’t hold Start Meeting when a different entry comes to the front', () => {
     vi.useFakeTimers();
     const emit = vi.fn();

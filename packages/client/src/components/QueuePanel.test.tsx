@@ -679,6 +679,7 @@ describe('QueuePanel', () => {
     const field = (dialog: HTMLElement) => within(dialog).getByRole<HTMLTextAreaElement>('textbox');
     const type = (dialog: HTMLElement, value: string) => fireEvent.change(field(dialog), { target: { value } });
     const cancel = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    const laterNote = 'You can add or change this later, in the Log.';
     const keptNote = `Draft kept from ${formatClockTime(TYPED_AT)}`;
 
     beforeEach(() => {
@@ -706,7 +707,7 @@ describe('QueuePanel', () => {
 
       openAdvanceDialog();
       expect(field(dialog)).toHaveValue('Stage 3, with');
-      expect(field(dialog)).toHaveAccessibleDescription(keptNote);
+      expect(field(dialog)).toHaveAccessibleDescription(`${keptNote} ${laterNote}`);
       expect(within(dialog).getByText(formatClockTime(TYPED_AT))).toHaveAttribute('datetime', TYPED_AT);
     });
 
@@ -744,7 +745,7 @@ describe('QueuePanel', () => {
 
       openAdvanceDialog();
       expect(field(dialog)).toHaveValue('');
-      expect(field(dialog)).toHaveAccessibleDescription(keptNote);
+      expect(field(dialog)).toHaveAccessibleDescription(`${keptNote} ${laterNote}`);
     });
 
     it.each([
@@ -761,7 +762,7 @@ describe('QueuePanel', () => {
       openAdvanceDialog();
       expect(field(dialog)).toHaveValue(saved ?? '');
       expect(within(dialog).queryByText(/Draft kept/)).not.toBeInTheDocument();
-      expect(field(dialog)).not.toHaveAccessibleDescription();
+      expect(field(dialog)).toHaveAccessibleDescription(laterNote);
     });
 
     // Another chair advances, recording a conclusion of their own.
