@@ -225,12 +225,14 @@ function PollRequestRow({
                  dark:border-stone-700 dark:bg-stone-800
                  dark:not-has-[[data-dismiss-request]:hover]:hover:bg-stone-700/70"
     >
-      <span id={requesterId} className="shrink-0">
+      {/* Neither this nor the emoji may be wider than the card on a phone, nor
+          squeeze the topic out on wider screens, so they wrap instead. */}
+      <span id={requesterId} className="max-w-1/3 max-sm:max-w-full">
         <UserBadge user={requester} size={18} className="text-stone-700 dark:text-stone-200" />
       </span>
       <span
         id={topicId}
-        className="min-w-0 flex-1 truncate text-stone-800 max-sm:order-first max-sm:basis-full max-sm:font-medium
+        className="min-w-32 flex-1 truncate text-stone-800 max-sm:order-first max-sm:basis-full max-sm:font-medium
                    dark:text-stone-100"
       >
         {request.topic ? (
@@ -240,7 +242,8 @@ function PollRequestRow({
         )}
       </span>
       <span
-        className="shrink-0 text-stone-500 dark:text-stone-400 tracking-wide"
+        // On wider screens, as many as 2 lines hold. Opening the request shows them all.
+        className="max-w-1/3 text-stone-500 sm:line-clamp-2 max-sm:max-w-full dark:text-stone-400 tracking-wide"
         aria-label={`${request.options.length} options: ${request.options.map((o) => localiseDateTimes(o.label)).join(', ')}`}
       >
         {request.options.map((o) => o.emoji).join(' ')}

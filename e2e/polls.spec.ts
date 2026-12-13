@@ -1524,6 +1524,35 @@ test.describe('Poll requests', () => {
   test.describe('on phones', () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
+    test('a long name, or many options, stay within the card', async ({ browser, page }) => {
+      await page.setViewportSize({ width: 360, height: 780 });
+      await createStartedMeeting(page);
+      const second = await openSecondContext(browser, meetingIdOf(page), { asUser: 'tschneidereit' });
+      try {
+        await goToQueueTab(second.page);
+        await second.page.getByRole('button', { name: 'Request Poll' }).click();
+        const dialog = second.page.getByRole('dialog', { name: 'Request poll' });
+        for (let option = 0; option < 16; option++) await dialog.getByRole('button', { name: '+ Add Option' }).click();
+        const labels = dialog.getByPlaceholder('Label');
+        for (const label of await labels.all()) await label.fill('Yes');
+        await dialog.getByRole('button', { name: 'Request Poll' }).click();
+
+        const card = page.getByRole('region', { name: 'Poll Requests' }).getByRole('listitem');
+        await expect(card).toContainText('Schneidereit');
+        const overflow = () =>
+          card.evaluate((el) => {
+            const edge = el.getBoundingClientRect().right;
+            return Math.max(...[...el.querySelectorAll('*')].map((part) => part.getBoundingClientRect().right)) - edge;
+          });
+        for (const width of [360, 660, 1280]) {
+          await page.setViewportSize({ width, height: 780 });
+          expect(await overflow()).toBeLessThanOrEqual(0);
+        }
+      } finally {
+        await second.context.close();
+      }
+    });
+
     test('each request is a card: its topic, then its emoji and age, then its 2 buttons side by side', async ({
       browser,
       page,
