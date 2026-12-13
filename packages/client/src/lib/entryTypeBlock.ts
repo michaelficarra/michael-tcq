@@ -36,7 +36,7 @@ export function entryTypeBlockReason(
   if (type !== 'reply' || meeting.current.topic) return undefined;
   const { topic, question } = { ...QUEUE_ENTRY_LABELS, ...shownLabels };
   return (
-    `You can reply once someone has raised a ${QUEUE_ENTRY_LABELS.topic}. ` +
+    `You can reply once a ${QUEUE_ENTRY_LABELS.topic} has been called. ` +
     `For now, add a ${topic} or ask a ${question}.`
   );
 }

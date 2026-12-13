@@ -44,7 +44,7 @@ test.describe('Queue Entry Types', () => {
     await expect(reply).toBeDisabled();
     await expect(reply).toHaveAttribute(
       'title',
-      'You can reply once someone has raised a New Topic. For now, add a New Topic or ask a Clarifying Question.',
+      'You can reply once a New Topic has been called. For now, add a New Topic or ask a Clarifying Question.',
     );
   });
 

@@ -175,7 +175,7 @@ test.describe('Saved topics', () => {
     const menu = page.getByRole('menu', { name: 'Saved topics' });
     const item = menu.getByRole('menuitem', { name: 'EOM 👍 I support this.' });
     await expect(item).toBeDisabled();
-    await expect(item).toHaveAttribute('title', /^You can reply once someone has raised a New Topic/);
+    await expect(item).toHaveAttribute('title', /^You can reply once a New Topic has been called/);
     await page.keyboard.press('Escape');
 
     // Make a topic active: add a New Topic and advance to it. (Inlined rather

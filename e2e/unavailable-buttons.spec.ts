@@ -36,7 +36,7 @@ async function middleOf(control: Locator): Promise<[number, number]> {
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  const REASON = 'You can reply once someone has raised a New Topic. For now, add a Topic or ask a Question.';
+  const REASON = 'You can reply once a New Topic has been called. For now, add a Topic or ask a Question.';
 
   test('tapping Reply says what to add instead, until something else is tapped', async ({ page }) => {
     await createStartedMeeting(page);
@@ -129,7 +129,7 @@ test('a shortcut says why as its button does, and works again once the button ca
   await createStartedMeeting(page);
   const body = page.locator('body');
   await body.press('r');
-  await expect(bubble(page)).toHaveText(/^You can reply once someone has raised a New Topic\./);
+  await expect(bubble(page)).toHaveText(/^You can reply once a New Topic has been called\./);
   await expect(page.getByLabel('Topic description')).toHaveCount(0);
 
   // The reason for another takes its place, and pressing that one again keeps it.

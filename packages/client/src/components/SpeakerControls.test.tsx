@@ -103,7 +103,7 @@ describe('SpeakerControls', () => {
     const { onAddEntry } = renderControls(makeMeeting());
     const reply = screen.getByRole('button', { name: 'Reply' });
     const reason =
-      'You can reply once someone has raised a New Topic. For now, add a New Topic or ask a Clarifying Question.';
+      'You can reply once a New Topic has been called. For now, add a New Topic or ask a Clarifying Question.';
     expectUnavailable(reply, reason);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     fireEvent.click(reply);
@@ -446,12 +446,12 @@ describe('SpeakerControls — saved topics dropdown', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Saved topics' }));
 
     const item = screen.getByRole('menuitem', { name: /Good point/ });
-    expectUnavailable(item, expect.stringMatching(/^You can reply once someone has raised a New Topic/));
+    expectUnavailable(item, expect.stringMatching(/^You can reply once a New Topic has been called/));
 
     // Choosing it says why, and leaves the menu open to choose another.
     fireEvent.click(item);
     expect(onSavedTopic).not.toHaveBeenCalled();
-    expectExplained('You can reply once someone has raised a New Topic.');
+    expectExplained('You can reply once a New Topic has been called.');
     expect(item).toBeInTheDocument();
   });
 
@@ -719,7 +719,7 @@ describe('SpeakerControls — compact', () => {
     renderCompact(makeMeeting());
     expectUnavailable(
       screen.getByRole('button', { name: 'Reply' }),
-      'You can reply once someone has raised a New Topic. For now, add a Topic or ask a Question.',
+      'You can reply once a New Topic has been called. For now, add a Topic or ask a Question.',
     );
   });
 
