@@ -137,11 +137,24 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       await addAgendaItem(page, 'Alpha', undefined, 10);
       await startMeeting(page);
       await goToAgendaTab(page);
+      const row = agendaRows(page).filter({ hasText: 'Alpha' });
+      const time = row.getByText(/^\d+:\d\d$/);
+      // Set to a share of the bar, unlike the avatar's.
+      const fill = row.locator('[style*="width"][style*="%"]');
+      const colours = () =>
+        Promise.all([
+          time.evaluate((el) => getComputedStyle(el).color),
+          fill.evaluate((el) => getComputedStyle(el).backgroundColor),
+        ]);
+      await expect(row.getByText('10m remaining')).toBeVisible();
+      const before = await colours();
       await page.clock.fastForward(15 * 60_000);
 
       // In red, on the current item's tinted row.
-      const row = agendaRows(page).filter({ hasText: 'Alpha' });
       await expectReadable(row.getByText('5m over'));
+      const [timeOver, fillOver] = await colours();
+      expect(timeOver).not.toBe(before[0]);
+      expect(fillOver).not.toBe(before[1]);
       await expectReadable(row.getByText(/^15:\d\d$/));
 
       // And on the agenda as it is presented, which replaces this one.

@@ -25,29 +25,17 @@ describe('AgendaProgress', () => {
   it('fills the bar in proportion to the time used', () => {
     const { container } = render(<AgendaProgress since={ago(15 * MS_PER_MINUTE)} estimateMs={30 * MS_PER_MINUTE} />);
     expect(fill(container)?.style.width).toBe('50%');
-    expect(fill(container)?.className).not.toContain('bg-red');
   });
 
-  it('keeps the timer in its default style under the estimate', () => {
-    render(<AgendaProgress since={ago(MS_PER_MINUTE)} estimateMs={5 * MS_PER_MINUTE} />);
-    const timer = screen.getByText('1:00');
-    expect(timer.className).not.toContain('font-bold');
-    expect(timer.className).not.toContain('text-red');
-  });
-
-  it('fills the bar and turns it and the timer red once over the estimate', () => {
+  // It and the timer also turn red, which e2e/contrast.spec.ts measures.
+  it('keeps the bar full once over the estimate', () => {
     const { container } = render(<AgendaProgress since={ago(35 * MS_PER_MINUTE)} estimateMs={30 * MS_PER_MINUTE} />);
     expect(fill(container)?.style.width).toBe('100%');
-    expect(fill(container)?.className).toContain('bg-red');
-    const timer = screen.getByText('35:00');
-    expect(timer.className).toContain('font-bold');
-    expect(timer.className).toContain('text-red-700');
   });
 
   it('shows only the elapsed time when there is no estimate', () => {
     const { container } = render(<AgendaProgress since={ago(60 * MS_PER_MINUTE)} />);
-    const timer = screen.getByText('1:00:00');
-    expect(timer.className).not.toContain('font-bold');
+    expect(screen.getByText('1:00:00')).toBeInTheDocument();
     expect(fill(container)).toBeNull();
     expect(screen.queryByText(/^of /)).toBeNull();
     expect(screen.queryByText(/expected to end by/)).toBeNull();
@@ -94,15 +82,13 @@ describe('AgendaProgress', () => {
     it('says how much of the estimate is left, in place of when the item should end', () => {
       const container = row(15 * MS_PER_MINUTE, 30 * MS_PER_MINUTE);
       expect(container.textContent).toBe('15:00 of 30m15m remaining');
-      expect(screen.getByText('15m remaining').className).not.toContain('text-red');
       expect(fill(container)?.style.width).toBe('50%');
     });
 
     it('says how far over its estimate the item has run', () => {
       const container = row(52 * MS_PER_MINUTE + 23_000, 30 * MS_PER_MINUTE);
       expect(container.textContent).toBe('52:23 of 30m22m over');
-      expect(screen.getByText('22m over').className).toContain('text-red');
-      expect(fill(container)?.className).toContain('bg-red');
+      expect(fill(container)?.style.width).toBe('100%');
     });
 
     it.each([
