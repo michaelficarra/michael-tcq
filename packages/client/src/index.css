@@ -386,10 +386,11 @@ abbr {
 }
 
 /*
- * Diagonal stripes over the red piece of a session's capacity bar, so the
- * time past the capacity stands out from the other pieces for viewers who
- * can't tell red from them. Drawn over the piece's own background colour:
- * light stripes on the light theme's red, dark ones on the dark theme's.
+ * Diagonal stripes over the red pieces of a session's capacity bar, so the
+ * time past the capacity, or past the current item's estimate, stands out
+ * from the other pieces for viewers who can't tell red from them. Drawn over
+ * the piece's own background colour: light stripes on the light theme's red,
+ * dark ones on the dark theme's.
  */
 .tcq-hatch {
   background-image: repeating-linear-gradient(-45deg, transparent 0 3px, rgb(255 255 255 / 0.55) 3px 5px);

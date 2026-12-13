@@ -1701,7 +1701,7 @@ describe('AgendaPanel', () => {
       }
     });
 
-    it("keeps an overflowing current item's piece red, as its duration is", () => {
+    it("draws the current item's piece in its own teal up to the capacity, and in red past it", () => {
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser },
         agenda: [
@@ -1713,8 +1713,11 @@ describe('AgendaPanel', () => {
       });
       renderAgenda(meeting);
 
-      expect(screen.getByTitle('Second · 20m')).toHaveClass('bg-red-600');
-      expect(screen.getByTitle('Second · 20m')).not.toHaveClass('bg-teal-800');
+      const [within, past] = screen.getAllByTitle('Second · 20m');
+      expect(within).toHaveClass('bg-teal-800');
+      expect(within).not.toHaveClass('bg-red-600');
+      expect(past).toHaveClass('bg-red-600');
+      expect(past).not.toHaveClass('bg-teal-800');
     });
 
     it('renders a session name as markdown, with date-times in local time', () => {
@@ -1756,33 +1759,54 @@ describe('AgendaPanel', () => {
       expect(screen.getByText('Tight').closest('li')).not.toHaveTextContent('remaining');
       expect(screen.getByLabelText("Estimate: 10m, past the session's capacity")).toBeInTheDocument();
       expect(screen.getAllByLabelText('Estimate: 15m')).toHaveLength(2);
-      // The first two fill the bar, which leaves the third no room on it.
+      // As in the bar, where all of the third is past the capacity.
       expect(screen.getByTitle('Second · 15m')).not.toHaveClass('bg-red-600');
-      expect(screen.queryByTitle('Third · 10m')).not.toBeInTheDocument();
+      expect(screen.getByTitle('Third · 10m')).toHaveClass('bg-red-600');
     });
 
-    it('ends the capacity bar with the start of the first overflowing item, in striped red', () => {
+    it('covers the whole of an overflowing run, in striped red past a mark labelled with the capacity', () => {
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser },
         agenda: [
           { kind: 'session', id: 's1', name: 'Tight', capacity: 30 },
           { kind: 'item', id: 'a', name: 'First', presenterIds: ['github:alice'], durationMs: 15 * MS_PER_MINUTE },
           { kind: 'item', id: 'b', name: 'Second', presenterIds: ['github:alice'], durationMs: 20 * MS_PER_MINUTE },
-          { kind: 'item', id: 'c', name: 'Third', presenterIds: ['github:alice'], durationMs: 10 * MS_PER_MINUTE },
+          { kind: 'item', id: 'c', name: 'Third', presenterIds: ['github:alice'], durationMs: 15 * MS_PER_MINUTE },
         ],
       });
       renderAgenda(meeting);
 
-      // The first item fits; the second overflows, so its first 15 minutes
-      // fill the rest of the bar, and the third isn't drawn.
-      expect(screen.getByTitle('First · 15m')).not.toHaveClass('bg-red-600');
-      expect(screen.getByTitle('First · 15m')).not.toHaveClass('tcq-hatch');
-      const second = screen.getByTitle('Second · 20m');
+      // 50 minutes in all, of which the last 5 of the second and all of the
+      // third are past the capacity.
+      const [second, secondPast] = screen.getAllByTitle('Second · 20m');
+      const third = screen.getByTitle('Third · 15m');
+      for (const piece of [screen.getByTitle('First · 15m'), second]) {
+        expect(piece).not.toHaveClass('bg-red-600');
+        expect(piece).not.toHaveClass('tcq-hatch');
+      }
       // Striped as well as red, so it doesn't depend on telling colours apart.
-      expect(second).toHaveClass('bg-red-600', 'tcq-hatch');
-      expect(parseFloat(second.style.left)).toBeCloseTo(50);
-      expect(parseFloat(second.style.width)).toBeCloseTo(50);
-      expect(screen.queryByTitle('Third · 10m')).not.toBeInTheDocument();
+      for (const piece of [secondPast, third]) expect(piece).toHaveClass('bg-red-600', 'tcq-hatch');
+      expect(parseFloat(secondPast.style.left)).toBeCloseTo(60);
+      expect(parseFloat(secondPast.style.width)).toBeCloseTo(10);
+      expect(parseFloat(third.style.width)).toBeCloseTo(30);
+
+      expect(parseFloat(screen.getByTitle('Capacity · 30m').style.left)).toBeCloseTo(60);
+      // Once beside "20m over", and once beneath the mark.
+      expect(within(screen.getByText('Tight').closest('li')!).getAllByText('30m')).toHaveLength(2);
+    });
+
+    it('marks no capacity on the bar of a run that fits, whose end is the capacity', () => {
+      const meeting = makeMeeting({
+        users: { 'github:alice': chairUser },
+        agenda: [
+          { kind: 'session', id: 's1', name: 'Full', capacity: 30 },
+          { kind: 'item', id: 'a', name: 'First', presenterIds: ['github:alice'], durationMs: 30 * MS_PER_MINUTE },
+        ],
+      });
+      renderAgenda(meeting);
+
+      expect(screen.getByTitle('First · 30m')).toBeInTheDocument();
+      expect(screen.queryByTitle(/^Capacity/)).not.toBeInTheDocument();
     });
 
     it('renders an "overflow" subsection divider before the first overflowing item', () => {
@@ -1845,6 +1869,9 @@ describe('AgendaPanel', () => {
       expect(header).toHaveTextContent('40m used');
       expect(header).not.toHaveTextContent(/over|remaining|30m/);
       expect(screen.getByText('40m used')).not.toHaveClass('text-red-700');
+      // Its bar still marks where the capacity ended, without the label that
+      // the header's text was found above not to have.
+      expect(screen.getByTitle('Capacity · 30m')).toBeInTheDocument();
       // The auto-inserted divider and the red duration are gone too.
       expect(container.querySelector('[aria-label="Overflow"]')).toBeNull();
       expect(screen.queryByLabelText(/past the session's capacity/)).toBeNull();
@@ -1943,10 +1970,12 @@ describe('AgendaPanel', () => {
         const overrun = screen.getByTitle('Second · 22m over');
         expect(estimate).toHaveClass('bg-teal-800');
         expect(overrun).toHaveClass('bg-red-600', 'tcq-hatch');
-        expect(parseFloat(estimate.style.width)).toBeCloseTo((30 / 120) * 100);
-        expect(parseFloat(overrun.style.left)).toBeCloseTo((49 / 120) * 100);
-        expect(parseFloat(overrun.style.width)).toBeCloseTo((22 / 120) * 100);
-        expect(parseFloat(screen.getByTitle('Third · 45m').style.left)).toBeCloseTo((71 / 120) * 100);
+        // Along the whole run: 19 + 52 + 45 + 75 minutes.
+        expect(parseFloat(estimate.style.width)).toBeCloseTo((30 / 191) * 100);
+        expect(parseFloat(overrun.style.left)).toBeCloseTo((49 / 191) * 100);
+        expect(parseFloat(overrun.style.width)).toBeCloseTo((22 / 191) * 100);
+        expect(parseFloat(screen.getByTitle('Third · 45m').style.left)).toBeCloseTo((71 / 191) * 100);
+        expect(parseFloat(screen.getByTitle('Capacity · 2h').style.left)).toBeCloseTo((120 / 191) * 100);
       });
 
       it('moves the overflow divider up to the first item that no longer fits', () => {

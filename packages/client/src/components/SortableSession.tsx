@@ -35,8 +35,6 @@ interface SortableSessionProps {
    * `useAgendaAsOfNow`); drawn as the capacity bar.
    */
   runItems: AgendaItem[];
-  /** How many of the run's leading items fit within the capacity. */
-  containedCount: number;
   /** How many of the run's leading items are past. */
   pastCount: number;
   /** The current agenda item's id, when it's one of the run's items. */
@@ -60,7 +58,6 @@ export const SortableSession = memo(function SortableSession({
   reorderable,
   runTotal,
   runItems,
-  containedCount,
   pastCount,
   currentItemId,
   currentEstimateMs,
@@ -167,7 +164,6 @@ export const SortableSession = memo(function SortableSession({
       <SessionCapacityBar
         runItems={runItems}
         capacity={session.capacity}
-        containedCount={containedCount}
         pastCount={pastCount}
         currentItemId={currentItemId}
         currentEstimateMs={currentEstimateMs}

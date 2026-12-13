@@ -370,8 +370,6 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
           reorderable={reorderable}
           runTotal={containment.runTotal.get(entry.id) ?? 0}
           runItems={runItems}
-          // Containment's fitting items are a prefix of the run.
-          containedCount={runItems.filter((item) => containment.containedBy.has(item.id)).length}
           // The run follows the header, so its past items are those before
           // the current one.
           pastCount={isPastFinal ? runItems.length : Math.min(runItems.length, Math.max(0, currentIndex - index - 1))}
