@@ -147,6 +147,26 @@ describe('Presentation mode', () => {
       expect(screen.queryByRole('textbox')).toBeNull();
     });
 
+    // The room reads the card, and "you" would be everyone in it.
+    it('names the speaker as it does for anyone, even on their own screen', () => {
+      const meeting = makeMeeting({
+        current: {
+          topicSpeakers: [],
+          speaker: {
+            id: 's1',
+            type: 'topic',
+            topic: 'Memory overhead',
+            userId: 'github:alice',
+            source: 'queue',
+            startTime: '2026-01-01T00:00:00.000Z',
+          },
+        },
+      });
+      renderPresentingQueue(meeting, chairUser);
+      expect(screen.getByRole('region', { name: 'Speaking' })).toHaveTextContent('Memory overhead');
+      expect(screen.queryByText('You’re speaking')).toBeNull();
+    });
+
     it("leaves out the queue entries' drag handles and actions menus", () => {
       // Two entries, so that a chair could otherwise drag either.
       renderPresentingQueue(

@@ -1323,7 +1323,8 @@ describe('QueuePanel', () => {
       return (next: MeetingState) => rerender(queueTree(next, user, socket));
     }
 
-    const speaking = () => within(screen.getByRole('region', { name: 'Speaking' }));
+    // "You’re speaking" to the author, and "Speaking" to a chair who was editing their entry.
+    const speaking = () => within(screen.getByRole('region', { name: /speaking$/i }));
     const queueList = () => within(screen.getByRole('list', { name: 'Queued speakers' }));
     const field = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Topic description' });
     const button = (name: string) => screen.getByRole('button', { name });

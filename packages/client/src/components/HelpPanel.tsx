@@ -254,9 +254,10 @@ const PARTS: GuidePart[] = [
                 end. Once the estimate runs out, the bar and the time turn red.
               </Callout>
               <Callout n={2}>
-                Who is speaking, for how long, and what they queued to say. Labels say when they present the item, and
-                what kind of entry they queued, unless it was a new topic. While someone responds to a topic, the topic
-                is shown below them, with how long it has been under discussion.
+                Who is speaking, for how long, and what they queued to say. When you're called, this part turns teal and
+                says <strong>You're speaking</strong>. Labels say when the speaker presents the item, and what kind of
+                entry they queued, unless it was a new topic. While someone responds to a topic, the topic is shown
+                below them, with how long it has been under discussion.
               </Callout>
               <Callout n={3}>
                 Who is up next, from the front of the queue below (see <SectionRef to="your-entries" />

@@ -88,10 +88,10 @@ export const CHIP_CLASSES =
   'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold cursor-default select-none';
 
 /** A chip naming an entry type, with its icon, tinted in the type's colour. */
-export function EntryTypeChip({ type }: { type: QueueEntryType }) {
+export function EntryTypeChip({ type, className = '' }: { type: QueueEntryType; className?: string }) {
   const { text, tile } = ENTRY_TYPE_STYLES[type];
   return (
-    <span className={`${CHIP_CLASSES} ${tile} ${text}`}>
+    <span className={`${CHIP_CLASSES} ${tile} ${text} ${className}`}>
       <EntryTypeIcon type={type} className="h-3.5 w-3.5" />
       {QUEUE_ENTRY_LABELS[type]}
     </span>

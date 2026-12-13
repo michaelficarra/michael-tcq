@@ -177,6 +177,35 @@ test.describe('Entering the Queue', () => {
     }
   });
 
+  test('the now card tells whoever is called that it is their turn, until it ends', async ({ page, browser }) => {
+    const { context, page: author } = await openSecondContext(browser, meetingIdOf(page), { asUser: 'alice' });
+    try {
+      await goToQueueTab(author);
+      await addQueueEntry(author, 'New Topic', 'From Alice');
+      await addQueueEntry(page, 'New Topic', 'From the chair');
+      const yourTurn = (viewer: Page) => queueSection(viewer, 'You’re speaking');
+      const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next Speaker' });
+
+      await nextSpeaker.click();
+      await expect(yourTurn(author)).toContainText('From Alice');
+      await expect(queueSection(page, 'Speaking')).toContainText('From Alice');
+      await expect(yourTurn(page)).toHaveCount(0);
+
+      // A phone, which hides the heading during anyone else's turn, shows it.
+      await author.setViewportSize({ width: 390, height: 844 });
+      await expect(yourTurn(author).getByRole('heading')).toBeInViewport({ ratio: 1 });
+
+      // The button waits a moment after each use.
+      await expect(nextSpeaker).toBeEnabled({ timeout: 5_000 });
+      await nextSpeaker.click();
+      await expect(yourTurn(page)).toContainText('From the chair');
+      await expect(queueSection(author, 'Speaking')).toContainText('From the chair');
+      await expect(yourTurn(author)).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  });
+
   // The chair's click and the author's typing overlap, so some keys are pressed
   // while the editor is on its way from the queue to the now card. Any that
   // reached the page instead would run as shortcuts: R adds a Reply, and F

@@ -15,7 +15,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Changing types** — chairs can change an entry's type from its ⋯ menu, and an entry moved into another group takes that group's type.
 - **Saved topics** — a **Saved** dropdown posts a stock topic, such as "👍 I support this. (EOM)", in one click.
 - **EOM entries** — topics marked "end of message" are recognised however they're written and labelled for chairs to read out, and others can +1 them instead of queuing the same thing.
-- **Now card** — the top of the Queue tab shows the current agenda item, speaker, and topic, and who is up next, large enough to read across a room.
+- **Now card** — the top of the Queue tab shows the current agenda item, speaker, and topic, and who is up next, large enough to read across a room. It also tells you when it's your turn.
 - **Agenda beside the queue** — in a wide window, the current session and everything after it are listed beside the queue, and a click or `a` hides them.
 - **Live timers** — the current agenda item, topic, speaker, and poll count up, and the item's timer shows how it is doing against its estimate.
 - **Chair dock** — every chair action sits in one bar along the bottom of every tab, led by a **Next Speaker** that names who it will call.

@@ -16,7 +16,10 @@
  *   topic, a large timer, and what they queued to say, set larger than
  *   anything else on the tab. If they were called while still writing it, or
  *   the viewer was editing it, the editor is here instead, having moved from
- *   the entry's row (see `SpeakerTopic`).
+ *   the entry's row (see `SpeakerTopic`). During the viewer's own turn the
+ *   heading reads "You’re speaking", and this part and the topic line have a
+ *   teal tint, and the teal edge that marks the viewer's own entries in the
+ *   queue.
  * - **Topic line**: the topic being discussed, as a single line of context,
  *   except while the person who introduced it holds the floor, when the
  *   speaker hero already shows it.
@@ -26,12 +29,14 @@
  *
  * Presentation mode draws the card as it is, scaled up with the rest of the
  * tab on the presentation stage (see `.tcq-stage` in index.css), except that
- * it never holds an editor, as the stage has nothing to act on. Its avatars
- * are sized on the spacing scale, as the stage scales that but not lengths in
+ * it never holds an editor, as the stage has nothing to act on, nor marks a
+ * turn as the viewer's own, as a whole room is reading it. Its avatars are
+ * sized on the spacing scale, as the stage scales that but not lengths in
  * pixels.
  *
  * Each part is a region labelled by its own heading, so assistive technology
  * (and the tests) find "Agenda Item", "Speaking", "Topic", and "Up Next".
+ * During the viewer's own turn, "Speaking" is "You’re speaking" to them too.
  * The agenda strip's heading is visually hidden, as the item's name heads it.
  *
  * While no agenda item is current, before the meeting starts and after it
@@ -42,7 +47,8 @@
  * On a phone the card condenses, so that the queue starts higher up: the
  * item's name truncates to one line, its presenters and expected end are
  * left out, the bar sits beside the elapsed time, and the "Speaking" heading
- * is left to screen readers. The speaker's topic still wraps in full. Once
+ * is left to screen readers, except during the viewer's own turn, when it has
+ * something to tell them. The speaker's topic still wraps in full. Once
  * the card has scrolled away, QueuePanel shows the now strip (`NowStrip`) in
  * its place; `data-now-card` marks the card for it to watch.
  */
@@ -73,8 +79,11 @@ import { TopicEditor } from './TopicEditor.js';
 import { TypingDots } from './TypingDots.js';
 import { UserAvatar, UserBadge, UserName } from './UserBadge.js';
 
-/** The small uppercase label that heads each part of the card below the agenda strip. */
-const LABEL_CLASSES = 'text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 select-none';
+/** The small uppercase label that heads each part of the card below the agenda strip, without its colour. */
+const LABEL_TYPE_CLASSES = 'text-xs font-bold uppercase tracking-wider select-none';
+
+/** That label in the colour it has everywhere but on the viewer's own turn. */
+const LABEL_CLASSES = `${LABEL_TYPE_CLASSES} text-stone-500 dark:text-stone-400`;
 
 /** The tinted band behind the agenda strip and the Up Next row. */
 const BAND_CLASSES = 'bg-stone-50 dark:bg-stone-800/60';
@@ -105,6 +114,9 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
   const speakerStartTime = speakerTimerStart(current);
 
   const speaker = current.speaker;
+  const isOwnTurn = !presenting && speaker !== undefined && speaker.userId === viewerKey;
+  // The chips' own tints are too close to the teal one to show against it.
+  const chipOutline = isOwnTurn ? 'ring-1 ring-current/25' : '';
   const topic = current.topic;
   const headId = meeting.queue.orderedIds[0];
   const head = headId ? meeting.queue.entries[headId] : undefined;
@@ -166,7 +178,14 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
       )}
 
       {(speaker || !status) && (
-        <div className={`space-y-3 p-4 ${status ? 'border-t border-stone-200 dark:border-stone-700' : ''}`}>
+        <div
+          className={`space-y-3 p-4 ${status ? 'border-t border-stone-200 dark:border-stone-700' : ''} ${
+            // The padding makes room for the edge, so that nothing shifts as a turn begins.
+            isOwnTurn
+              ? 'border-l-3 border-l-teal-600 bg-teal-50 pl-3.25 dark:border-l-teal-500 dark:bg-teal-950/40'
+              : ''
+          }`}
+        >
           {/* --- Speaker hero --- */}
           <section aria-labelledby="speaking-heading">
             {speaker ? (
@@ -174,8 +193,15 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                 <div className="flex items-start gap-3 max-sm:items-center">
                   <UserAvatar user={users[speaker.userId]} size={spacing(12)} />
                   <div className="min-w-0 flex-1">
-                    <h2 id="speaking-heading" className={`${LABEL_CLASSES} max-sm:sr-only`}>
-                      Speaking
+                    <h2
+                      id="speaking-heading"
+                      className={
+                        isOwnTurn
+                          ? `${LABEL_TYPE_CLASSES} text-teal-700 dark:text-teal-400`
+                          : `${LABEL_CLASSES} max-sm:sr-only`
+                      }
+                    >
+                      {isOwnTurn ? 'You’re speaking' : 'Speaking'}
                     </h2>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <UserName
@@ -191,12 +217,12 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                           item starts, which is nominally one. */}
                       {agendaItem?.presenterIds.includes(speaker.userId) && (
                         <span
-                          className={`${CHIP_CLASSES} bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300`}
+                          className={`${CHIP_CLASSES} bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300 ${chipOutline}`}
                         >
                           Presenter
                         </span>
                       )}
-                      {speaker.type !== 'topic' && <EntryTypeChip type={speaker.type} />}
+                      {speaker.type !== 'topic' && <EntryTypeChip type={speaker.type} className={chipOutline} />}
                       {speaker.eom && (
                         <EomSupport
                           supporters={speaker.supporters}
@@ -218,7 +244,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                   {presenting ? (
                     <SavedTopic speaker={speaker} />
                   ) : (
-                    <SpeakerTopic key={speaker.id} speaker={speaker} isOwnTurn={speaker.userId === viewerKey} />
+                    <SpeakerTopic key={speaker.id} speaker={speaker} isOwnTurn={isOwnTurn} />
                   )}
                 </div>
               </>
@@ -238,8 +264,8 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
           {topic && topic.speakerId !== speaker?.id && (
             <section
               aria-labelledby="topic-heading"
-              className="flex items-center gap-2 border-t border-stone-100 pt-3 text-sm text-stone-600
-                       dark:border-stone-800 dark:text-stone-300"
+              className={`flex items-center gap-2 border-t pt-3 text-sm text-stone-600 dark:border-stone-800
+                          dark:text-stone-300 ${isOwnTurn ? 'border-teal-100' : 'border-stone-100'}`}
             >
               <h2 id="topic-heading" className={`shrink-0 ${LABEL_CLASSES}`}>
                 Topic

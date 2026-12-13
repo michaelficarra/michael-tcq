@@ -13,6 +13,7 @@ import {
   entryAction,
   goToAgendaTab,
   goToQueueTab,
+  queueSection,
   startMeeting,
   waitForHomePage,
   createStartedMeeting,
@@ -123,6 +124,26 @@ for (const theme of ['light', 'dark'] as const) {
         await button.hover();
         await expectReadable(button.locator('kbd'));
       }
+    });
+
+    test('the now card during the viewer’s own turn', async ({ page }) => {
+      await createStartedMeeting(page);
+      const nextSpeaker = chairDock(page).getByRole('button', { name: /^Next Speaker/ });
+      await addQueueEntry(page, 'New Topic', 'The topic');
+      await nextSpeaker.click();
+      await expect(queueSection(page, 'You’re speaking')).toContainText('The topic');
+      await addQueueEntry(page, 'Reply', 'The reply');
+      await nextSpeaker.click();
+
+      const speaking = queueSection(page, 'You’re speaking');
+      await expect(speaking).toContainText('The reply');
+      await expectReadable(speaking.getByRole('heading'));
+      await expectReadable(speaking.getByText('The reply'));
+      // The teal edge and tint take in the topic being replied to, beneath.
+      await expectVisible(speaking.locator('..'), 'left border');
+      const topic = queueSection(page, 'Topic');
+      await expectReadable(topic.getByRole('heading'));
+      await expectReadable(topic.getByText('The topic'));
     });
 
     test('the toast that offers to undo Next Speaker', async ({ page }) => {
