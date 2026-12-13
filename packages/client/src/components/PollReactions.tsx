@@ -42,9 +42,9 @@ import { CountUpTimer } from './CountUpTimer.js';
 import { CopyButton } from './CopyButton.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { LocalisedText } from './LocalisedText.js';
-import { SheetHandle } from './PollSummary.js';
 import { PollResultBar } from './PollResultBar.js';
 import { ScrollPane } from './ScrollPane.js';
+import { SheetHandle } from './SheetHandle.js';
 import { localiseDateTimes } from '../lib/zonedDateTime.js';
 import { nameIn } from '../lib/userNames.js';
 

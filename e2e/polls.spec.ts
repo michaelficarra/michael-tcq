@@ -14,6 +14,7 @@ import {
   createStartedMeeting,
   startDefaultPoll,
   interceptSocket,
+  swipe,
 } from './helpers.js';
 
 import { installClipboardMock, getClipboard } from './mocks.js';
@@ -31,17 +32,6 @@ function barVote(page: Page): Locator {
 /** The bar in one row of the running poll. */
 function barOf(row: Locator): Locator {
   return row.locator('[data-poll-bar]');
-}
-
-/** Drag with the mouse from the centre of `locator`, `dy` pixels down (or up, if negative). */
-async function swipe(page: Page, locator: Locator, dy: number) {
-  const box = (await locator.boundingBox())!;
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x, y + dy, { steps: 8 });
-  await page.mouse.up();
 }
 
 test.describe('Poll Configuration', () => {

@@ -3,14 +3,15 @@
  * one-row header and a tab bar along the bottom (UI review 7A); the entry
  * buttons docked in one row above a one-row chair dock, and the strips that
  * stand in for the now card once it scrolls away, and on the other tabs (7B);
- * and agenda rows that fit the width (7C); and a tab bar that slides away
- * while a tab scrolls down (8B). See the PRD's Navigation, Entering the Queue,
- * Chair Dock, and Agenda sections. Also what a tablet, whose layout is the
+ * and agenda rows that fit the width (7C); a tab bar that slides away while a
+ * tab scrolls down (8B); and a sheet to write queue topics in. See the PRD's
+ * Navigation, Entering the Queue, Chair Dock, and Agenda sections. Also what a tablet, whose layout is the
  * wide one, has in common with a phone: no drag handles.
  */
 
 import { test, expect, type Locator, type Page } from './fixtures.js';
 import {
+  activePoll,
   addAgendaItem,
   addQueueEntry,
   addSession,
@@ -22,8 +23,12 @@ import {
   goToAgendaTab,
   goToLogTab,
   goToQueueTab,
+  meetingIdOf,
+  openSecondContext,
   queueSection,
+  startDefaultPoll,
   startMeeting,
+  swipe,
   switchUser,
   createStartedMeeting,
 } from './helpers.js';
@@ -435,23 +440,26 @@ test.describe('Phone layout', () => {
       await expect(page.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
     });
 
-    test('an entry opened for editing at the top of a scrolled queue sits below the strip', async ({ page }) => {
+    test('an entry added at the top of a scrolled queue is in view, below the strip, once written', async ({
+      page,
+    }) => {
       await createStartedMeeting(page);
       await fillQueue(page, 15);
-      await page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').last().scrollIntoViewIfNeeded();
+      const rows = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+      await rows.last().scrollIntoViewIfNeeded();
       await expect(page.locator('[data-now-strip]')).toBeVisible();
 
       // A Point of Order goes to the head of the queue, far above.
-      await entryButtons(page).getByRole('button', { name: 'Point of Order' }).click();
-      const input = page.getByLabel('Topic description');
-      await expect(input).toBeFocused();
+      await addQueueEntry(page, 'Point of Order', 'Nobody can hear the chair');
+      const row = rows.filter({ hasText: 'Nobody can hear the chair' });
+      await expect(row).toBeInViewport({ ratio: 1 });
       // Measured in 1 go, as the strip may go at any moment, once the entry has
       // scrolled into view.
       await expect
         .poll(() =>
-          input.evaluate((field) => {
+          row.evaluate((entry) => {
             const strip = document.querySelector('[data-now-strip]');
-            return !strip || field.getBoundingClientRect().top >= strip.getBoundingClientRect().bottom;
+            return !strip || entry.getBoundingClientRect().top >= strip.getBoundingClientRect().bottom - 1;
           }),
         )
         .toBe(true);
@@ -474,6 +482,204 @@ test.describe('Phone layout', () => {
           return rect.y + rect.height;
         })
         .toBeLessThanOrEqual((await box(entryButtons(page))).y);
+    });
+  });
+
+  test.describe('writing a queue entry’s topic', () => {
+    const LONG_TOPIC = 'Could we agree on how null is handled, and settle that before anything else?';
+    const queued = (page: Page) => page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+    const field = (page: Page) => page.getByLabel('Topic description');
+    const sheetFor = (page: Page, type: string) => page.getByRole('dialog', { name: type, exact: true });
+
+    /** Wait for the sheet to have slid into place, along the bottom edge of what is in view, `bottom`. */
+    const expectRisen = (sheet: Locator, bottom = 844) =>
+      expect
+        .poll(async () => {
+          const { x, y, width, height } = await box(sheet);
+          return [x, width, Math.round(y + height)];
+        })
+        .toEqual([0, 390, bottom]);
+
+    /** Start an entry of the given type, and wait for its sheet. */
+    async function startEntry(page: Page, type: 'New Topic' | 'Clarifying Question'): Promise<Locator> {
+      await entryButtons(page).getByRole('button', { name: type, exact: true }).click();
+      const sheet = sheetFor(page, type);
+      await expect(field(page)).toBeFocused();
+      await expectRisen(sheet);
+      return sheet;
+    }
+
+    test.beforeEach(async ({ page }) => {
+      await createStartedMeeting(page);
+      await goToQueueTab(page);
+    });
+
+    test('a new entry is written in a sheet that names its type, shows all of it, and has buttons to fit a finger', async ({
+      page,
+    }) => {
+      const sheet = await startEntry(page, 'New Topic');
+      await expect(sheet).toContainText('You’re already in the queue');
+      await expect(queued(page).filter({ hasText: 'Admin' })).toHaveCount(1);
+
+      // The placeholder is selected, for typing to replace.
+      await page.keyboard.type(LONG_TOPIC);
+      await expect(field(page)).toHaveValue(LONG_TOPIC);
+      expect(await field(page).evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+      for (const name of ['Save', 'Cancel'])
+        expect((await box(sheet.getByRole('button', { name }))).height).toBeGreaterThanOrEqual(44);
+
+      // Far more than fits scrolls within the field, and leaves the buttons in view.
+      await field(page).fill('All of this is 1 topic. '.repeat(60));
+      await expect(sheet.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
+      expect((await box(sheet)).y).toBeGreaterThanOrEqual(844 * 0.35 - 1);
+
+      await field(page).fill(LONG_TOPIC);
+      await sheet.getByRole('button', { name: 'Save' }).click();
+      await expect(sheet).toBeHidden();
+      await expect(queued(page)).toContainText([LONG_TOPIC]);
+      await expectNoSidewaysOverflow(page);
+    });
+
+    test('Edit opens the same sheet, with the whole of a long topic in view', async ({ page }) => {
+      const topic = `${LONG_TOPIC} ${LONG_TOPIC}`;
+      await addQueueEntry(page, 'New Topic', topic);
+      await entryAction(queued(page).filter({ hasText: LONG_TOPIC }), 'Edit');
+      const sheet = sheetFor(page, 'New Topic');
+      await expect(sheet).toContainText('Editing your entry');
+      await expect(field(page)).toBeFocused();
+      await expect(field(page)).toHaveValue(topic);
+      await expect.poll(() => field(page).evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+
+      // As opening an edit in a row does, it selects the topic to type over.
+      await page.keyboard.type('Reworded');
+      await page.keyboard.press('Enter');
+      await expect(sheet).toBeHidden();
+      await expect(queued(page)).toContainText(['Reworded']);
+    });
+
+    for (const [how, dismiss] of [
+      ['Cancel', (page: Page) => page.getByRole('button', { name: 'Cancel', exact: true }).click()],
+      ['Esc', (page: Page) => page.keyboard.press('Escape')],
+      ['a tap outside', (page: Page) => page.mouse.click(195, 80)],
+      ['a swipe down', (page: Page) => swipe(page, page.getByRole('heading', { name: 'New Topic', exact: true }), 100)],
+    ] as const) {
+      test(`${how} takes a new entry out of the queue, but leaves a saved one as it was`, async ({ page }) => {
+        const saved = queued(page).filter({ hasText: 'As saved' });
+        await addQueueEntry(page, 'New Topic', 'As saved');
+        await entryAction(saved, 'Edit');
+        const sheet = sheetFor(page, 'New Topic');
+        await expectRisen(sheet);
+        await page.keyboard.type('Reworded');
+        await dismiss(page);
+        await expect(sheet).toBeHidden();
+        await expect(saved).toHaveCount(1);
+
+        await startEntry(page, 'New Topic');
+        await page.keyboard.type('Half a tho');
+        await expect(queued(page).filter({ hasText: 'Admin' })).toHaveCount(2);
+        await dismiss(page);
+        await expect(sheet).toBeHidden();
+        await expect(queued(page).filter({ hasText: 'Admin' })).toHaveCount(1);
+        await expect(saved).toHaveCount(1);
+      });
+    }
+
+    test('a double tap on an entry button neither closes the sheet nor saves the placeholder', async ({ page }) => {
+      const button = await box(entryButtons(page).getByRole('button', { name: 'New Topic', exact: true }));
+      const [x, y] = [button.x + button.width / 2, button.y + button.height / 2];
+      await page.mouse.click(x, y);
+      await expect(sheetFor(page, 'New Topic')).toBeVisible();
+      // Some of these land above the sheet as it slides up, and the rest on it.
+      for (let i = 0; i < 4; i++) await page.mouse.click(x, y);
+      await expectRisen(sheetFor(page, 'New Topic'));
+      await expect(field(page)).toHaveValue('New topic');
+      await expect(queued(page).filter({ hasText: 'Admin' })).toHaveCount(1);
+    });
+
+    test('it stays open, mid-word, when the entry is called', async ({ page, browser }) => {
+      const { context, page: author } = await openSecondContext(browser, meetingIdOf(page), { asUser: 'alice' });
+      try {
+        await author.setViewportSize({ width: 390, height: 844 });
+        await goToQueueTab(author);
+        const sheet = await startEntry(author, 'Clarifying Question');
+        await author.keyboard.type('Could we set');
+        // Any key that reached the page instead would run as a shortcut: R adds
+        // a Reply, and F starts presentation mode.
+        await Promise.all([
+          author.keyboard.type('tle that first, before a reply', { delay: 50 }),
+          chairDock(page)
+            .getByRole('button', { name: /^Next Speaker/ })
+            .click(),
+        ]);
+        await expect(sheet).toContainText('You’ve been called. Finish your question here, or just start speaking.');
+        await expect(field(author)).toBeFocused();
+        await expect(field(author)).toHaveValue('Could we settle that first, before a reply');
+        await expectRisen(sheet);
+
+        await author.keyboard.press('Enter');
+        await expect(sheet).toBeHidden();
+        await expect(queueSection(page, 'Speaking')).toContainText('Could we settle that first, before a reply');
+      } finally {
+        await context.close();
+      }
+    });
+
+    test('a poll that starts opens over it, and gives it back with the text once hidden', async ({ page, browser }) => {
+      const { context, page: author } = await openSecondContext(browser, meetingIdOf(page), { asUser: 'alice' });
+      try {
+        await author.setViewportSize({ width: 390, height: 844 });
+        await goToQueueTab(author);
+        const sheet = await startEntry(author, 'New Topic');
+        await author.keyboard.type('Could we set');
+        await startDefaultPoll(page);
+        await expect(activePoll(author)).toBeVisible();
+        await activePoll(author).getByRole('button', { name: 'Hide' }).click();
+        await expect(activePoll(author)).toBeHidden();
+        await expect(field(author)).toBeFocused();
+        await author.keyboard.type('tle that first');
+        await expect(field(author)).toHaveValue('Could we settle that first');
+        await expect(sheet).toBeVisible();
+      } finally {
+        await context.close();
+      }
+    });
+
+    test('going back to another tab puts it away, and it is there again on the Queue tab', async ({ page }) => {
+      await goToAgendaTab(page);
+      const sheet = await startEntry(page, 'New Topic');
+      await page.keyboard.type('Could we');
+      await page.goBack();
+      await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toBeVisible();
+      await expect(sheet).toBeHidden();
+      // Nothing is left over the page, which can still be used.
+      await goToQueueTab(page);
+      await expect(sheet).toBeVisible();
+      await expect(field(page)).toHaveValue('Could we');
+    });
+
+    // Headless browsers have no on-screen keyboard, so the visual viewport is
+    // made to shrink as a phone's does above one.
+    test('it sits on top of the keyboard, with the field and the buttons in view', async ({ page }) => {
+      const KEYBOARD_PX = 336;
+      const sheet = await startEntry(page, 'New Topic');
+      await page.evaluate((keyboard) => {
+        const viewport = window.visualViewport!;
+        Object.defineProperty(viewport, 'height', { configurable: true, value: window.innerHeight - keyboard });
+        viewport.dispatchEvent(new Event('resize'));
+      }, KEYBOARD_PX);
+      await expectRisen(sheet, 844 - KEYBOARD_PX);
+
+      // However long the topic.
+      await field(page).fill('All of this is 1 topic. '.repeat(60));
+      for (const part of [
+        sheet.getByRole('heading', { name: 'New Topic' }),
+        field(page),
+        sheet.getByRole('button', { name: 'Save' }),
+      ]) {
+        const { y, height } = await box(part);
+        expect(y).toBeGreaterThan(0);
+        expect(y + height).toBeLessThanOrEqual(844 - KEYBOARD_PX);
+      }
     });
   });
 

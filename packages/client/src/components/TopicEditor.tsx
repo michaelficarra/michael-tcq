@@ -2,34 +2,46 @@
  * The form for writing a queue entry's topic in place: for its author to
  * finish a new entry, which is pending until they do, or for them or a chair
  * to edit one that has been saved. It is in the entry's row while the entry is
- * queued, and in the now card once it has been called, and carries on in one
- * from where it was in the other (see `TopicDraftsContext`).
+ * queued, and in the now card once it has been called, except on phones, where
+ * it is in a sheet (see `TopicSheet`). It carries on in one from where it was
+ * in another (see `TopicDraftsContext`).
  *
  * Nobody else sees what is typed here until it is saved.
  */
 
-import { useCallback, useEffect, useEffectEvent, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useEffectEvent, useState, type FormEvent, type ReactNode } from 'react';
 import { MAX_QUEUE_TOPIC_LENGTH, withEomMarker, type QueueEntry } from '@tcq/shared';
-import { useTopicDrafts, type TopicDraft } from '../contexts/TopicDraftsContext.js';
+import { useTopicDrafts, type TopicDraft, type TopicSelection } from '../contexts/TopicDraftsContext.js';
 import { useSubmission } from '../hooks/useSubmission.js';
+import { primaryButton } from '../lib/buttonStyles.js';
 import { inputValidation, textField } from '../lib/inputStyles.js';
+import { AutoGrowTextarea } from './AutoGrowTextarea.js';
+import { DialogError } from './DialogError.js';
 import { EditActions } from './EditActions.js';
 
+/** What an editor needs to know of the entry, or of the turn it became once it was called. */
+export type TopicEditorEntry = Pick<QueueEntry, 'id' | 'topic' | 'eom' | 'pending'>;
+
 interface TopicEditorProps {
-  /** The entry, or the turn it became once it was called. */
-  entry: Pick<QueueEntry, 'id' | 'topic' | 'eom' | 'pending'>;
-  /** Give up on a pending entry, which has no saved topic to go back to. `onClose` is called as well. */
-  onAbandon: () => void;
-  /** Close the editor: once the server has accepted the topic, or on Cancel. */
-  onClose: () => void;
-  /** Whether it is in the now card, where text is larger than in the queue. */
-  inCard?: boolean;
+  entry: TopicEditorEntry;
+  /** Where it is, which decides how it is drawn. */
+  place: 'row' | 'card' | 'sheet';
+  /** Whether it is still wanted, rather than only being shown as the sheet it is in animates closed. */
+  open?: boolean;
   /** The ID of an element that says more about the field. */
   describedBy?: string;
+  /** Called once the server has accepted the topic, to close the editor. */
+  onSaved: () => void;
+  /** Give up on the topic, and close the editor. A pending entry has no saved topic to go back to. */
+  onCancel: () => void;
+  /** In the sheet, shown between the field and the buttons. */
+  children?: ReactNode;
 }
 
-export function TopicEditor({ entry, onAbandon, onClose, inCard = false, describedBy }: TopicEditorProps) {
-  const { submit, sending } = useSubmission();
+export function TopicEditor({ entry, place, open = true, describedBy, onSaved, onCancel, children }: TopicEditorProps) {
+  const inSheet = place === 'sheet';
+  const inCard = place === 'card';
+  const { submit, sending, error } = useSubmission({ open, inDialog: inSheet });
   const drafts = useTopicDrafts();
   const { id } = entry;
   const isPending = entry.pending === true;
@@ -63,14 +75,25 @@ export function TopicEditor({ entry, onAbandon, onClose, inCard = false, describ
    * the user had left the field that this one takes over from, the focus is
    * left alone.
    *
+   * In a sheet that has yet to open, the field can't take the focus, so it is
+   * marked for the sheet to focus as it opens, which keeps its selection (see
+   * `useNativeDialog`).
+   *
    * React runs the cleanup while the field is still on the page, and before
    * it runs this for a field that appears in the same commit.
    */
   const fieldRef = useCallback(
-    (field: HTMLInputElement) => {
+    (field: HTMLInputElement | HTMLTextAreaElement | null) => {
+      // Only for the types: with a cleanup, React never passes null.
+      if (!field) return;
       if (!drafts.get(id)) drafts.set(id, start);
-      const { selection } = drafts.get(id) ?? start;
-      if (selection) {
+      const { text, selection } = drafts.get(id) ?? start;
+      const dialog = field.closest('dialog');
+      if (dialog && !dialog.open) {
+        const atEnd: TopicSelection = [text.length, text.length, 'none'];
+        field.setAttribute('autofocus', '');
+        field.setSelectionRange(...(selection ?? atEnd));
+      } else if (selection) {
         field.focus();
         field.setSelectionRange(...selection);
       }
@@ -109,45 +132,80 @@ export function TopicEditor({ entry, onAbandon, onClose, inCard = false, describ
    */
   function save() {
     const trimmed = topic.trim();
-    if (trimmed) submit('queue:edit', { id, topic: trimmed }, onClose);
-    else if (isPending) cancel();
+    if (trimmed) submit('queue:edit', { id, topic: trimmed }, onSaved);
+    else if (isPending) onCancel();
   }
 
-  /** Close without saving. A saved entry keeps the topic it has. */
-  function cancel() {
-    if (isPending) onAbandon();
-    onClose();
+  function change(text: string) {
+    setTopic(text);
+    updateDraft({ text, placeholder: false });
+  }
+
+  const form = {
+    onSubmit: (e: FormEvent) => {
+      e.preventDefault();
+      save();
+    },
+  };
+  const field = {
+    value: topic,
+    // Submitting a pending entry empty cancels it. Edits to already-saved
+    // entries still require non-empty.
+    required: !isPending,
+    maxLength: MAX_QUEUE_TOPIC_LENGTH,
+    'aria-label': 'Topic description',
+    'aria-describedby': describedBy,
+    ref: fieldRef,
+  };
+
+  if (inSheet) {
+    return (
+      <form {...form} className="flex min-h-0 flex-col gap-3 px-4 pb-4">
+        <AutoGrowTextarea
+          {...field}
+          onChange={change}
+          rows={3}
+          // The sheet is only so tall, so the field gives up height to keep
+          // the buttons in view.
+          scrolls
+          enterKeyHint="done"
+          // 16px text: iOS zooms the page into a field with smaller, once it
+          // has the focus.
+          className={`${textField} min-h-12 w-full px-3 py-2 text-base ${inputValidation}`}
+        />
+        {children}
+        <DialogError error={error} />
+        {/* As tall as a fingertip needs, and unequal, as they are side by side. */}
+        <div className="flex shrink-0 gap-2">
+          <button type="submit" className={`${primaryButton} h-11 flex-1`}>
+            Save
+          </button>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="h-11 cursor-pointer rounded border border-stone-300 px-6 text-sm font-medium text-stone-700
+                       transition-colors hover:bg-stone-50 dark:border-stone-600 dark:text-stone-200
+                       dark:hover:bg-stone-800"
+          >
+            Cancel
+          </button>
+        </div>
+      </form>
+    );
   }
 
   return (
-    <form
-      onSubmit={(e: FormEvent) => {
-        e.preventDefault();
-        save();
-      }}
-      className={`flex flex-1 items-center ${inCard ? 'gap-3' : 'gap-2'}`}
-    >
+    <form {...form} className={`flex flex-1 items-center ${inCard ? 'gap-3' : 'gap-2'}`}>
       <input
+        {...field}
         type="text"
-        value={topic}
-        onChange={(e) => {
-          setTopic(e.target.value);
-          updateDraft({ text: e.target.value, placeholder: false });
-        }}
+        onChange={(e) => change(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') cancel();
+          if (e.key === 'Escape') onCancel();
         }}
-        // Submitting a pending entry empty cancels it. Edits to already-saved
-        // entries still require non-empty.
-        required={!isPending}
-        maxLength={MAX_QUEUE_TOPIC_LENGTH}
-        aria-label="Topic description"
-        aria-describedby={describedBy}
-        ref={fieldRef}
-        // 16px on phones: iOS zooms the page into a smaller field it focuses.
-        className={`${textField} flex-1 min-w-[100px] ${inCard ? 'px-3 py-1.5 text-base' : 'px-2 py-0.5 max-sm:text-base'} ${inputValidation}`}
+        className={`${textField} flex-1 min-w-[100px] ${inCard ? 'px-3 py-1.5 text-base' : 'px-2 py-0.5'} ${inputValidation}`}
       />
-      <EditActions onCancel={cancel} large={inCard} />
+      <EditActions onCancel={onCancel} large={inCard} />
     </form>
   );
 }

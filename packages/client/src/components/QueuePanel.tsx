@@ -16,7 +16,8 @@
  * its own scrolling (see `useAgendaBeside` and AgendaBeside).
  *
  * On a phone (see `usePhoneLayout`), once the now card has scrolled away, a
- * strip summarising it (`NowStrip`) is pinned over the top of the content.
+ * strip summarising it (`NowStrip`) is pinned over the top of the content, and
+ * queue topics are written in a sheet over all of it (`TopicSheet`).
  *
  * Presentation mode shows the now card and the head of the queue instead,
  * drawn for a projector (see MeetingBody).
@@ -40,6 +41,7 @@ import { NOW_STRIP_HEIGHT_PX, NowStrip } from './NowStrip.js';
 import { PollRequests } from './PollRequests.js';
 import { RestoreQueueForm } from './RestoreQueueForm.js';
 import { SpeakerQueueList } from './SpeakerQueueList.js';
+import { TopicSheetProvider } from './TopicSheet.js';
 
 /** What the meeting page can ask of the Queue tab from outside it. */
 export interface QueuePanelHandle {
@@ -122,61 +124,63 @@ export function QueuePanel({ pollRequestGuard, agendaBeside = null, log, ref }: 
   // In the tab's panel, which is a positioned flex row (see MeetingBody).
   return (
     <TopicDraftsContext value={topicDrafts}>
-      {phoneTab && nowCardAway && <NowStrip />}
-      {agendaBeside?.open && <AgendaBeside entries={agendaBeside.entries} onToggle={agendaBeside.toggle} />}
+      <TopicSheetProvider enabled={phoneTab}>
+        {phoneTab && nowCardAway && <NowStrip />}
+        {agendaBeside?.open && <AgendaBeside entries={agendaBeside.entries} onToggle={agendaBeside.toggle} />}
 
-      {/* On a phone, the scroll padding keeps a row scrolled into view (as one
+        {/* On a phone, the scroll padding keeps a row scrolled into view (as one
           being edited is) clear of the now strip, which may cover the top.
           Scrolling it down stows the phone's tab bar (see useStowOnScroll).
           It is `relative` so that it clips the entries' absolutely positioned
           (`sr-only`) text, which would otherwise hang below it and make the
           page's own scroller scroll too. */}
-      <div
-        ref={setScroller}
-        data-tab-scroller=""
-        className="tcq-poll-card-room relative flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 space-y-6 max-sm:scroll-pt-16"
-      >
-        <NowCard agendaBeside={agendaBeside} log={log} />
+        <div
+          ref={setScroller}
+          data-tab-scroller=""
+          className="tcq-poll-card-room relative flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 space-y-6 max-sm:scroll-pt-16"
+        >
+          <NowCard agendaBeside={agendaBeside} log={log} />
 
-        <PollRequests requestGuard={pollRequestGuard} />
+          <PollRequests requestGuard={pollRequestGuard} />
 
-        {/* --- Speaker Queue Section --- */}
-        {(queuedSpeakers.length > 0 || !notRunningReason) && (
-          <section aria-labelledby="queue-heading">
-            {/* Wraps on narrow screens rather than squeezing the buttons. */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
-              <h2
-                id="queue-heading"
-                className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none whitespace-nowrap"
-              >
-                Speaker Queue
-              </h2>
-              {queuedSpeakers.length > 0 && (
-                <span className="text-sm text-stone-500 dark:text-stone-400 tabular-nums whitespace-nowrap">
-                  {queuedSpeakers.length} {queuedSpeakers.length === 1 ? 'entry' : 'entries'}
-                </span>
-              )}
-            </div>
+          {/* --- Speaker Queue Section --- */}
+          {(queuedSpeakers.length > 0 || !notRunningReason) && (
+            <section aria-labelledby="queue-heading">
+              {/* Wraps on narrow screens rather than squeezing the buttons. */}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
+                <h2
+                  id="queue-heading"
+                  className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none whitespace-nowrap"
+                >
+                  Speaker Queue
+                </h2>
+                {queuedSpeakers.length > 0 && (
+                  <span className="text-sm text-stone-500 dark:text-stone-400 tabular-nums whitespace-nowrap">
+                    {queuedSpeakers.length} {queuedSpeakers.length === 1 ? 'entry' : 'entries'}
+                  </span>
+                )}
+              </div>
 
-            {/* Restore queue textarea — chairs only, opened from the chair dock's
+              {/* Restore queue textarea — chairs only, opened from the chair dock's
                 Queue menu. */}
-            {restoreOpen && (
-              <RestoreQueueForm
-                text={restoreText}
-                onTextChange={setRestoreText}
-                textareaRef={restoreTextareaRef}
-                onClose={() => setShowRestore(false)}
-              />
-            )}
+              {restoreOpen && (
+                <RestoreQueueForm
+                  text={restoreText}
+                  onTextChange={setRestoreText}
+                  textareaRef={restoreTextareaRef}
+                  onClose={() => setShowRestore(false)}
+                />
+              )}
 
-            {queuedSpeakers.length === 0 && !restoreOpen ? (
-              <p className="text-stone-600 dark:text-stone-300 italic text-sm">The queue is empty.</p>
-            ) : (
-              <SpeakerQueueList entries={queuedSpeakers} reorderable={reorderable} />
-            )}
-          </section>
-        )}
-      </div>
+              {queuedSpeakers.length === 0 && !restoreOpen ? (
+                <p className="text-stone-600 dark:text-stone-300 italic text-sm">The queue is empty.</p>
+              ) : (
+                <SpeakerQueueList entries={queuedSpeakers} reorderable={reorderable} />
+              )}
+            </section>
+          )}
+        </div>
+      </TopicSheetProvider>
     </TopicDraftsContext>
   );
 }

@@ -33,12 +33,23 @@ interface DialogProps {
   size: keyof typeof WIDTHS;
   /** Padding around the contents; pass an empty string for contents that pad themselves. */
   padding?: string;
+  /** Whether a click outside dismisses it, as it does unless this is false. */
+  lightDismiss?: boolean;
   className?: string;
   children: ReactNode;
 }
 
-export function Dialog({ open, onClose, label, size, padding = 'p-6', className = '', children }: DialogProps) {
-  const { dialogRef, renderContents } = useNativeDialog(open, onClose);
+export function Dialog({
+  open,
+  onClose,
+  label,
+  size,
+  padding = 'p-6',
+  lightDismiss,
+  className = '',
+  children,
+}: DialogProps) {
+  const { dialogRef, renderContents } = useNativeDialog(open, onClose, { lightDismiss });
   return (
     <dialog
       ref={dialogRef}

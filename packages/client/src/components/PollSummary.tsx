@@ -30,13 +30,7 @@ import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { CountUpTimer } from './CountUpTimer.js';
 import { ChartBarIcon, ChevronDownIcon } from './icons.js';
-
-/** The grab handle at the top of the poll's sheet and bar on phones. */
-export function SheetHandle({ className = '' }: { className?: string }) {
-  return (
-    <div aria-hidden="true" className={`mx-auto h-1 w-9 rounded-full bg-stone-300 dark:bg-stone-600 ${className}`} />
-  );
-}
+import { SheetHandle } from './SheetHandle.js';
 
 interface PollBarProps {
   /** Show the hidden poll. */

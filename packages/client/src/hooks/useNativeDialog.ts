@@ -11,7 +11,8 @@
  *  - bridges every platform-driven close (Esc, back gesture, light dismiss, the
  *    Safari fallback) back into React via `onClose`;
  *  - enables light dismiss with `closedby="any"` plus a JS outside-click
- *    fallback for browsers that lack it (notably Safari);
+ *    fallback for browsers that lack it (notably Safari), unless the caller
+ *    turns it off with `lightDismiss`;
  *  - gates the dialog's *contents* behind `renderContents`, which stays true
  *    through the exit transition and then drops to false. A dismissed modal
  *    must contribute no form controls to the DOM: Playwright's
@@ -45,15 +46,13 @@ export function dialogAutoFocus(el: HTMLElement | null): void {
   if (el.closest('dialog')?.open) el.focus();
 }
 
-/** Marks a field whose caret `useNativeDialog` puts at its end (see `dialogAutoFocusAtEnd`). */
-const CARET_AT_END_ATTRIBUTE = 'data-caret-at-end';
-
 /**
  * Like `dialogAutoFocus`, for a field that can open with text to carry on
- * from: the caret starts after the text, each time the dialog opens.
+ * from: the caret starts after the text. `useNativeDialog` keeps it there, or
+ * wherever else it is set, as the dialog opens.
  */
 export function dialogAutoFocusAtEnd(field: HTMLTextAreaElement | null): void {
-  field?.setAttribute(CARET_AT_END_ATTRIBUTE, '');
+  field?.setSelectionRange(field.value.length, field.value.length);
   dialogAutoFocus(field);
 }
 
@@ -80,7 +79,16 @@ export interface UseNativeDialog {
   renderContents: boolean;
 }
 
-export function useNativeDialog(open: boolean, onClose: () => void): UseNativeDialog {
+export interface NativeDialogOptions {
+  /** Whether a press outside the dialog dismisses it, as it does unless this is false. */
+  lightDismiss?: boolean;
+}
+
+export function useNativeDialog(
+  open: boolean,
+  onClose: () => void,
+  { lightDismiss = true }: NativeDialogOptions = {},
+): UseNativeDialog {
   // Track the <dialog> node as state (set by a callback ref) rather than a
   // plain ref, so the effects below re-run when the element actually mounts.
   // The element can mount *after* the hook first runs — e.g. a dialog inside a
@@ -114,11 +122,13 @@ export function useNativeDialog(open: boolean, onClose: () => void): UseNativeDi
   useEffect(() => {
     if (!dialog) return;
     if (open && !dialog.open) {
-      dialog.showModal();
       // Safari puts the caret at the start of the field that `showModal()`
-      // focuses, after the field's focus event, so it can only be moved now.
-      const field = dialog.querySelector<HTMLTextAreaElement>(`[${CARET_AT_END_ATTRIBUTE}]`);
-      field?.setSelectionRange(field.value.length, field.value.length);
+      // focuses, after the field's focus event, so what was selected can only
+      // be put back now.
+      const field = dialog.querySelector<HTMLTextAreaElement>('textarea[autofocus]');
+      const selection = field && ([field.selectionStart, field.selectionEnd, field.selectionDirection] as const);
+      dialog.showModal();
+      if (selection) field.setSelectionRange(...selection);
     } else if (!open && dialog.open) {
       dialog.close();
     }
@@ -161,15 +171,16 @@ export function useNativeDialog(open: boolean, onClose: () => void): UseNativeDi
     dialog.addEventListener('close', onCloseEvent);
     cleanups.push(() => dialog.removeEventListener('close', onCloseEvent));
 
-    // `closedby="any"` = light dismiss + close requests. Set imperatively
-    // because React's typings don't yet know the attribute.
-    dialog.setAttribute('closedby', 'any');
+    // `closedby="any"` = light dismiss + close requests, and "closerequest" =
+    // the latter alone. Set imperatively because React's typings don't yet
+    // know the attribute.
+    dialog.setAttribute('closedby', lightDismiss ? 'any' : 'closerequest');
 
     // Fallback light dismiss for browsers lacking `closedby` (e.g. Safari): a
     // click whose coordinates fall on the backdrop — the dialog itself is the
     // target and the point is outside its content box — closes it.
     const supportsClosedBy = 'closedBy' in HTMLDialogElement.prototype;
-    if (!supportsClosedBy) {
+    if (lightDismiss && !supportsClosedBy) {
       const onClick = (e: MouseEvent) => {
         if (e.target !== dialog) return;
         const r = dialog.getBoundingClientRect();
@@ -182,7 +193,7 @@ export function useNativeDialog(open: boolean, onClose: () => void): UseNativeDi
     }
 
     return () => cleanups.forEach((fn) => fn());
-  }, [dialog]);
+  }, [dialog, lightDismiss]);
 
   return { dialogRef, renderContents };
 }

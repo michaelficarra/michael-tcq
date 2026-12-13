@@ -15,6 +15,7 @@ import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import { SocketContext } from '../contexts/SocketContext.js';
 import type { Tab } from '../lib/meetingTabs.js';
 import { makeMeeting as buildMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
+import { matchPhone } from '../test/matchPhone.js';
 import { answeringSocket, type Answer } from '../test/mockSocket.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 
@@ -78,6 +79,8 @@ const chooseAction = (menu: string, action: string) => {
 
 interface Form {
   name: string;
+  /** Whether it is drawn as on a phone, where it differs. */
+  phone?: boolean;
   tab: Tab;
   user?: User;
   meeting?: MeetingState;
@@ -93,6 +96,55 @@ interface Form {
 
 /** What is typed in each form. */
 const TYPED = 'What I typed';
+
+/** The forms for a queue entry's topic, which are in a sheet on phones. */
+const topicForms: Form[] = [
+  {
+    name: 'a queue entry being edited',
+    tab: 'queue',
+    open: () => chooseAction('Actions for: A point', 'Edit'),
+    field: 'Topic description',
+    submit: 'Save',
+    sends: ['queue:edit', { id: 'q1', topic: TYPED }],
+  },
+  {
+    name: 'a new queue entry',
+    tab: 'queue',
+    // Its editor opens by itself, as the server adds it before it's written.
+    meeting: {
+      ...meeting,
+      queue: { ...meeting.queue, entries: { q1: { ...meeting.queue.entries.q1, pending: true } } },
+    },
+    open: () => {},
+    field: 'Topic description',
+    submit: 'Save',
+    sends: ['queue:edit', { id: 'q1', topic: TYPED }],
+  },
+  {
+    name: 'a queue entry that has been called',
+    tab: 'queue',
+    meeting: {
+      ...meeting,
+      queue: { ...meeting.queue, entries: {}, orderedIds: [] },
+      current: {
+        ...meeting.current,
+        speaker: {
+          id: 'q1',
+          userId: userKey(chair),
+          type: 'topic',
+          topic: 'New topic',
+          pending: true,
+          source: 'queue',
+          startTime: '2026-01-01T00:00:00.000Z',
+        },
+      },
+    },
+    open: () => {},
+    field: 'Topic description',
+    submit: 'Save',
+    sends: ['queue:edit', { id: 'q1', topic: TYPED }],
+  },
+];
 
 const forms: Form[] = [
   {
@@ -146,51 +198,8 @@ const forms: Form[] = [
     submit: 'Save',
     sends: ['agenda:setEpilogue', { epilogue: TYPED }],
   },
-  {
-    name: 'a queue entry being edited',
-    tab: 'queue',
-    open: () => chooseAction('Actions for: A point', 'Edit'),
-    field: 'Topic description',
-    submit: 'Save',
-    sends: ['queue:edit', { id: 'q1', topic: TYPED }],
-  },
-  {
-    name: 'a new queue entry',
-    tab: 'queue',
-    // Its editor opens by itself, as the server adds it before it's written.
-    meeting: {
-      ...meeting,
-      queue: { ...meeting.queue, entries: { q1: { ...meeting.queue.entries.q1, pending: true } } },
-    },
-    open: () => {},
-    field: 'Topic description',
-    submit: 'Save',
-    sends: ['queue:edit', { id: 'q1', topic: TYPED }],
-  },
-  {
-    name: 'a queue entry that has been called',
-    tab: 'queue',
-    meeting: {
-      ...meeting,
-      queue: { ...meeting.queue, entries: {}, orderedIds: [] },
-      current: {
-        ...meeting.current,
-        speaker: {
-          id: 'q1',
-          userId: userKey(chair),
-          type: 'topic',
-          topic: 'New topic',
-          pending: true,
-          source: 'queue',
-          startTime: '2026-01-01T00:00:00.000Z',
-        },
-      },
-    },
-    open: () => {},
-    field: 'Topic description',
-    submit: 'Save',
-    sends: ['queue:edit', { id: 'q1', topic: TYPED }],
-  },
+  ...topicForms,
+  ...topicForms.map((form) => ({ ...form, name: `${form.name}, on a phone`, phone: true })),
   {
     name: 'a conclusion',
     tab: 'queue',
@@ -241,14 +250,18 @@ describe('a form that sends what its user typed', () => {
     // closely. Only the clock is faked, for the tests to step past that.
     vi.useFakeTimers({ toFake: ['Date'] });
   });
+  let restorePhone: (() => void) | undefined;
   afterEach(() => {
     vi.useRealTimers();
+    restorePhone?.();
+    restorePhone = undefined;
   });
 
   /** Open `form`, type in it, and submit it. `answers` holds the server's answer to each submission. */
   async function submitForm(form: Form) {
     const emit = vi.fn();
     const answers: Answer[] = [];
+    if (form.phone) restorePhone = matchPhone(true);
     render(
       <TestMeetingProvider meeting={form.meeting ?? meeting} user={form.user ?? chair}>
         <PreferencesProvider>
