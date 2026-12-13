@@ -724,6 +724,9 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
     nameOrgCounts.set(key, (nameOrgCounts.get(key) ?? 0) + 1);
   }
 
+  // A login or name too long for the list wraps, anywhere if need be.
+  const identifier = 'min-w-0 wrap-anywhere';
+
   return (
     <ul
       id={id}
@@ -738,8 +741,8 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
         // `min-width` keeping it at least as wide as the input it's
         // attached to and `max-width` capping it at the viewport so it
         // never overflows the screen. When even the natural width
-        // exceeds the cap, individual rows truncate via the per-span
-        // `truncate` class.
+        // exceeds the cap, each row truncates its organisation, then wraps
+        // the rest.
         width: 'max-content',
         minWidth: pos.minWidth,
         maxWidth: pos.maxWidth,
@@ -791,14 +794,16 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
               // Provider with a handle (GitHub): handle is the primary label,
               // display name follows when it differs.
               <>
-                <span>{user.handle}</span>
-                {user.name && user.name !== user.handle && <span className={secondaryText}>{user.name}</span>}
+                <span className={identifier}>{user.handle}</span>
+                {user.name && user.name !== user.handle && (
+                  <span className={`${identifier} ${secondaryText}`}>{user.name}</span>
+                )}
               </>
             ) : (
               // Handle-less provider (ORCID): name is primary; the account id
               // (iD) appears only to disambiguate a duplicate (name, org) pair.
               <>
-                <span>{user.name}</span>
+                <span className={identifier}>{user.name}</span>
                 {ambiguous && user.name !== user.accountId && (
                   <span className={`${secondaryText} text-xs`}>{user.accountId}</span>
                 )}
@@ -807,12 +812,16 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
             {user.organisation && (
               // Organisation gets a fixed max-width and ellipsis so a long
               // company string doesn't blow out the dropdown's natural
-              // width. Login and display name stay un-truncated — they're
-              // the load-bearing identifiers for matching the right user.
-              // The parens stay outside the truncation so the closing `)`
-              // is always visible.
-              <span className="text-stone-600 dark:text-stone-300 text-xs" title={user.organisation}>
-                (<span className="inline-block max-w-[12rem] truncate align-bottom">{user.organisation}</span>)
+              // width, and gives way first in a list too narrow for the row.
+              // Login and display name stay un-truncated — they're the
+              // load-bearing identifiers for matching the right user. The
+              // parens stay outside the truncation so the closing `)` is
+              // always visible.
+              <span
+                className="flex min-w-0 shrink-999 text-stone-600 dark:text-stone-300 text-xs"
+                title={user.organisation}
+              >
+                (<span className="max-w-[12rem] min-w-0 truncate">{user.organisation}</span>)
               </span>
             )}
             {suggestion.badge && (

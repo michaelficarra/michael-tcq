@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js';
-import { createMeeting, drawn, goToAgendaTab } from './helpers.js';
+import { createMeeting, drawn, goToAgendaTab, openSecondContext } from './helpers.js';
 
 /**
  * The autocomplete dropdown is wired to the same /api/users/autocomplete
@@ -63,6 +63,27 @@ test.describe('Username autocomplete', () => {
     // The input clears, the suggestion appears as a chip in the row.
     await expect(presenters).toHaveValue('');
     await expect(page.getByText(optionLogin, { exact: true })).toBeVisible();
+  });
+
+  test('a long login, name, and organisation stay within the list on a phone, with the badge in view', async ({
+    page,
+    browser,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    const id = await createMeeting(page);
+    // Someone who is in the meeting is marked as such.
+    const { context } = await openSecondContext(browser, id, { asUser: 'DanielRosenwasser' });
+    await goToAgendaTab(page);
+    await page.getByRole('button', { name: 'Add item', exact: true }).click();
+    await page.getByLabel('Presenters').pressSequentially('daniel');
+    const option = page.getByRole('option').filter({ hasText: 'in meeting' });
+    await expect(option).toBeVisible();
+    const { shows, needs } = await page
+      .getByRole('listbox')
+      .evaluate((list) => ({ shows: list.clientWidth, needs: list.scrollWidth }));
+    expect(needs).toBeLessThanOrEqual(shows);
+    await expect(option.getByText('DanielRosenwasser', { exact: true })).toBeVisible();
+    await context.close();
   });
 
   test('Enter records the name as typed, though the suggestions open under the pointer', async ({ page }) => {
