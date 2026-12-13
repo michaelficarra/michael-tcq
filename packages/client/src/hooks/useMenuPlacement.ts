@@ -1,8 +1,9 @@
 /**
  * Places an open dropdown menu beside the button that opened it, inside the
  * window (see `menuPosition`). Used with {@link usePopover} by every menu
- * (through `useMenuButton`) and the home page's New meeting popover, and by
- * the bubble that says why a control can't be used (`ReasonHint`).
+ * (through `useMenuButton`) and the home page's New meeting popover, by the
+ * bubble that says why a control can't be used (`ReasonHint`), and by the
+ * "Copied" confirmation (`useCopyConfirmation`).
  *
  * The menu's size is only known once it is laid out, and a closed popover
  * isn't, so this shows the popover itself (usePopover's own later

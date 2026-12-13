@@ -54,8 +54,8 @@ describe('useCopyConfirmation', () => {
     expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument();
     const confirmation = screen.getByRole('status');
     expect(confirmation).toHaveTextContent('Copied');
-    // Top-centre of the anchor; CSS lifts the box above that point.
-    expect(confirmation).toHaveStyle({ top: '200px', left: '120px' });
+    // Centred on the anchor, and just above it, as the box has no size here.
+    expect(confirmation).toHaveStyle({ top: '194px', left: '120px' });
   });
 
   it('confirms below the anchor when asked to', async () => {
@@ -82,10 +82,7 @@ describe('useCopyConfirmation', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
     });
 
-    const confirmation = screen.getByRole('status');
-    // Bottom-centre of the anchor; CSS drops the box just below that point.
-    expect(confirmation).toHaveStyle({ top: '220px', left: '120px' });
-    expect(confirmation).toHaveAttribute('data-placement', 'below');
+    expect(screen.getByRole('status')).toHaveStyle({ top: '226px', left: '120px' });
   });
 
   it('moves inside the window when, centred on an anchor at its edge, it would overhang it', async () => {
@@ -107,19 +104,11 @@ describe('useCopyConfirmation', () => {
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
       });
-      // 1040 - (1024 - 8): it keeps 8px clear of the edge.
-      expect(screen.getByRole('status').style.translate).toBe('-24px');
+      // 1024 - 8 - 70: it keeps 8px clear of the edge.
+      expect(screen.getByRole('status')).toHaveStyle({ left: '946px' });
     } finally {
       measure.mockRestore();
     }
-  });
-
-  it('stays centred on an anchor away from the window’s edges', async () => {
-    render(<VanishingCopy />);
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
-    });
-    expect(screen.getByRole('status').style.translate).toBe('');
   });
 
   /** A copy button inside a scroll container, beside a text field. */

@@ -6,13 +6,14 @@
  */
 
 import { useRef, type ReactNode } from 'react';
-import { useCopyConfirmation, type CopyConfirmationPlacement } from '../hooks/useCopyConfirmation.js';
+import { useCopyConfirmation } from '../hooks/useCopyConfirmation.js';
+import type { MenuSide } from '../lib/menuPosition.js';
 
 interface CopyButtonProps {
   /** Produces the text to copy, evaluated at click time (from live state). */
   getText: () => string;
-  /** Which side of the button the confirmation appears on. Defaults to above. */
-  confirmationPlacement?: CopyConfirmationPlacement;
+  /** Which side of the button the confirmation appears on, if there is room. Defaults to above. */
+  confirmationPlacement?: MenuSide;
   /** Tailwind chrome for the button; varies per call site. */
   className?: string;
   /** The ID of what tells the button from others with the same label, where there are several. */

@@ -37,7 +37,7 @@ describe('ShareMeetingDialog', () => {
     });
     expect(writeText).toHaveBeenCalledWith(meetingLink());
     expect(screen.getByRole('status')).toHaveTextContent('Copied');
-    expect(screen.getByRole('status')).toHaveAttribute('data-placement', 'below');
+    expect(screen.getByRole('status')).toHaveAttribute('data-side', 'below');
   });
 
   it('shows the meeting ID and a QR code for the link', () => {
