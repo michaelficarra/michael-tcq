@@ -1,5 +1,5 @@
 import { test, expect, type BrowserContext, type Page } from './fixtures.js';
-import { expectAllReadable, expectReadable, expectVisible, focusFromKeyboard } from './contrast.js';
+import { expectAllReadable, expectOpaque, expectReadable, expectVisible, focusFromKeyboard } from './contrast.js';
 import {
   activePoll,
   addAgendaItem,
@@ -27,7 +27,7 @@ import {
   waitForHomePage,
   createStartedMeeting,
 } from './helpers.js';
-import { installFullscreenMock } from './mocks.js';
+import { installClipboardMock, installFullscreenMock } from './mocks.js';
 
 /** Have every page that the context opens use a theme. */
 const useTheme = (context: BrowserContext, theme: string) =>
@@ -330,6 +330,39 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       await expectReadable(undo.locator('kbd'));
     });
 
+    test('toasts, and the tip that confirms a copy, over what they cover', async ({ page, context }) => {
+      await installClipboardMock(page);
+      const id = await createStartedMeeting(page);
+      await goToAgendaTab(page);
+      await page.getByRole('button', { name: 'Add an agenda prologue' }).click();
+
+      // Another chair gets there first, which brings up a warning.
+      const other = await context.newPage();
+      await other.goto(`/meeting/${id}#agenda`);
+      await other.getByRole('button', { name: 'Add an agenda prologue' }).click();
+      await other.getByRole('textbox', { name: /agenda prologue/i }).fill('Welcome');
+      await other.getByRole('button', { name: 'Save', exact: true }).click();
+      const warning = page.getByRole('status').filter({ hasText: 'Another chair has updated the prologue' });
+      await expectReadable(warning.getByText('Another chair'));
+      await expectVisible(warning.getByRole('button', { name: 'Dismiss notification' }), 'text');
+      await expectOpaque(warning);
+
+      const home = await context.newPage();
+      await waitForHomePage(home);
+      await home.getByRole('textbox', { name: 'Meeting link or ID' }).fill('no-such-meeting');
+      await home.getByRole('button', { name: 'Join', exact: true }).click();
+      const error = home.getByRole('alert');
+      await expectReadable(error.locator('span').first());
+      await expectVisible(error.getByRole('button'), 'text');
+      await expectOpaque(error);
+
+      await chooseMenuAction(page, 'Open menu', 'Share');
+      await page.getByRole('button', { name: 'Copy link' }).click();
+      const copied = page.getByRole('status').filter({ hasText: 'Copied' });
+      await expectReadable(copied);
+      await expectOpaque(copied);
+    });
+
     test('the list of sessions beside the agenda', async ({ page }) => {
       await createMeeting(page);
       await importSessions(page, 2);
@@ -437,10 +470,6 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       await live.hover();
       await expectReadable(live.getByText('Now:'));
       await expectReadable(live.getByText('Rejoin'));
-
-      await home.getByRole('textbox', { name: 'Meeting link or ID' }).fill('no-such-meeting');
-      await home.getByRole('button', { name: 'Join', exact: true }).click();
-      await expectVisible(home.getByRole('alert').getByRole('button'), 'text');
     });
 
     test('the Preferences dialog', async ({ page }) => {
