@@ -364,9 +364,6 @@ export function introductionTopic(itemName: string): string {
  *
  * Unlike the queue-closed rule, this one has no chair exemption: the reason is
  * semantic (there's nothing to discuss), not a matter of permission.
- *
- * The two messages are phrased to compose with a trailing
- * ". You can still raise a Point of Order."
  */
 export function meetingNotRunningReason(current: CurrentContext): string | undefined {
   if (current.agendaItemId !== undefined) return undefined;

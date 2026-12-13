@@ -49,6 +49,13 @@ function turnOf(userId: string, source: CurrentSpeaker['source']): CurrentSpeake
   };
 }
 
+/** What is current while no agenda item is: before the meeting starts, and after it ends. */
+const NOT_STARTED: CurrentContext = { topicSpeakers: [] };
+const CONCLUDED: CurrentContext = { topicSpeakers: [], startedAt: RUNNING_CURRENT.startedAt };
+
+/** A Point of Order of Bob's, the only type of entry that can be queued while no item is current. */
+const pointOfOrder: QueueEntry = { ...bobsEntry('p1'), type: 'point-of-order' };
+
 /** A meeting under way, with `entries` queued. */
 function meetingWith(entries: QueueEntry[] = [], overrides: Partial<MeetingState> = {}): MeetingState {
   return makeMeeting(
@@ -70,7 +77,7 @@ function meetingWith(entries: QueueEntry[] = [], overrides: Partial<MeetingState
 }
 
 interface DockOptions {
-  advance?: { label: string; primary: boolean; onClick: () => void; disabled?: boolean } | null;
+  advance?: { label: string; onClick: () => void; disabled?: boolean } | null;
   onCreatePoll?: (() => void) | null;
   onNextSpeaker?: () => void;
   onOpenRestore?: () => void;
@@ -84,8 +91,7 @@ interface DockOptions {
 function renderDock(meeting: MeetingState, options: DockOptions = {}) {
   const props = {
     onNextSpeaker: options.onNextSpeaker ?? vi.fn(),
-    advance:
-      options.advance === undefined ? { label: 'Next Agenda Item', primary: false, onClick: vi.fn() } : options.advance,
+    advance: options.advance === undefined ? { label: 'Next Agenda Item', onClick: vi.fn() } : options.advance,
     onCreatePoll: options.onCreatePoll === undefined ? vi.fn() : options.onCreatePoll,
     onOpenRestore: options.onOpenRestore ?? vi.fn(),
   };
@@ -114,6 +120,12 @@ function openChairActions() {
   return screen.getByRole('menu', { name: 'Chair actions' });
 }
 
+/** The dock's buttons, by the name each gives itself or else the text it starts with. */
+const buttonNames = () =>
+  within(dock())
+    .getAllByRole('button')
+    .map((button) => button.getAttribute('aria-label') ?? button.firstChild?.textContent);
+
 const itemNames = (menu: HTMLElement) =>
   within(menu)
     .getAllByRole('menuitem')
@@ -125,11 +137,6 @@ afterEach(() => {
 });
 
 describe('ChairDock — shortened to fit', () => {
-  const buttonNames = () =>
-    within(dock())
-      .getAllByRole('button')
-      .map((button) => button.getAttribute('aria-label') ?? button.firstChild?.textContent);
-
   it('has a button for every action, and a Queue menu, while there is room', () => {
     renderDock(meetingWith([bobsEntry('q1')]), { compact: false });
     expect(buttonNames()).toEqual(['Next Speaker', 'Next Agenda Item', 'Create Poll', 'Queue: open']);
@@ -229,8 +236,8 @@ describe('ChairDock — compact', () => {
 
   it.each<[string, CurrentContext, string[]]>([
     ['the item has no presenters', RUNNING_CURRENT, []],
-    // Before the meeting starts, a Point of Order can still be called.
-    ['no item is current', { topicSpeakers: [] }, ['github:alice']],
+    // After the meeting ends, a Point of Order can still be called.
+    ['no item is current', CONCLUDED, ['github:alice']],
   ])(
     'says the queue is empty, still ending the turn of someone called from it, when %s',
     (_when, current, presenterIds) => {
@@ -239,6 +246,7 @@ describe('ChairDock — compact', () => {
           current: { ...current, speaker: turnOf('github:bob', 'queue') },
           agenda: [{ kind: 'item', id: 'item-1', name: 'First', presenterIds: presenterIds.map(asUserKey) }],
         }),
+        { advance: null, onCreatePoll: null },
       );
       const nextSpeaker = within(dock()).getByRole('button', { name: 'Next Speaker' });
       expect(nextSpeaker).toHaveAccessibleDescription('The queue is empty');
@@ -287,28 +295,10 @@ describe('ChairDock — compact', () => {
     expect(itemNames(openChairActions())).toEqual(['Close Queue', 'Copy Queue', 'Restore Queue']);
   });
 
-  it('makes Start Meeting the main action before the meeting starts, moving Next Speaker into the menu', () => {
-    const onClick = vi.fn();
-    renderDock(makeMeeting({}, { users: { 'github:alice': chair }, chairIds: [asUserKey('github:alice')] }), {
-      advance: { label: 'Start Meeting', primary: true, onClick },
-      onCreatePoll: null,
-    });
-    const start = within(dock()).getByRole('button', { name: 'Start Meeting' });
-    expect(within(dock()).queryByRole('button', { name: 'Next Speaker' })).not.toBeInTheDocument();
-    fireEvent.click(start);
-    expect(onClick).toHaveBeenCalledTimes(1);
-
-    const menu = openChairActions();
-    expect(itemNames(menu)).toEqual(['Next Speaker', 'Close Queue', 'Copy Queue', 'Restore Queue']);
-    const nextSpeaker = within(menu).getByRole('menuitem', { name: 'Next Speaker' });
-    expect(nextSpeaker).toBeDisabled();
-    expect(nextSpeaker).toHaveAttribute('title', 'The queue is empty');
-  });
-
   it('holds the agenda step’s button in the full dock while it is disabled', () => {
     const onClick = vi.fn();
     renderDock(meetingWith([bobsEntry('q1')]), {
-      advance: { label: 'Next Agenda Item', primary: false, onClick, disabled: true },
+      advance: { label: 'Next Agenda Item', onClick, disabled: true },
       compact: false,
     });
     const step = within(dock()).getByRole('button', { name: 'Next Agenda Item' });
@@ -320,22 +310,11 @@ describe('ChairDock — compact', () => {
   it('says why the agenda step in the menu is disabled', () => {
     const onClick = vi.fn();
     renderDock(meetingWith([bobsEntry('q1')]), {
-      advance: { label: 'Next Agenda Item', primary: false, onClick, disabled: true },
+      advance: { label: 'Next Agenda Item', onClick, disabled: true },
     });
     const step = within(openChairActions()).getByRole('menuitem', { name: 'Next Agenda Item' });
     expect(step).toBeDisabled();
     expect(step).toHaveAttribute('title', 'The queue just changed');
-  });
-
-  it('says why Next Speaker is held back for a moment after the queue changed', () => {
-    renderDock(meetingWith([bobsEntry('q1')], { current: { topicSpeakers: [] } }), {
-      advance: { label: 'Start Meeting', primary: true, onClick: vi.fn() },
-      nextSpeakerDisabled: true,
-    });
-
-    const nextSpeaker = within(openChairActions()).getByRole('menuitem', { name: 'Next Speaker' });
-    expect(nextSpeaker).toBeDisabled();
-    expect(nextSpeaker).toHaveAttribute('title', 'The queue just changed');
   });
 
   it('shows "Closed" on the button while the queue is closed, and reopens it from the menu', () => {
@@ -351,15 +330,6 @@ describe('ChairDock — compact', () => {
 
     fireEvent.click(within(openChairActions()).getByRole('menuitem', { name: 'Open Queue' }));
     expect(emit).toHaveBeenCalledWith('queue:setClosed', { closed: false });
-  });
-
-  it('says nothing of the queue’s state while the meeting isn’t running', () => {
-    renderDock(makeMeeting({}, { users: { 'github:alice': chair }, chairIds: [asUserKey('github:alice')] }), {
-      advance: null,
-      onCreatePoll: null,
-    });
-    expect(chairActions()).toHaveAccessibleName('Chair actions');
-    expect(chairActions()).toHaveTextContent(/^$/);
   });
 
   it('copies the queue, confirming above the button', async () => {
@@ -380,5 +350,95 @@ describe('ChairDock — compact', () => {
     fireEvent.click(within(openChairActions()).getByRole('menuitem', { name: 'Restore Queue' }));
     expect(onOpenRestore).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+});
+
+describe.each([
+  ['full', false],
+  ['compact', true],
+])('ChairDock — while no agenda item is current (%s)', (_layout, compact) => {
+  const start = () => ({ label: 'Start Meeting', onClick: vi.fn() });
+  const idle = (current: CurrentContext, entries: QueueEntry[] = [], options: DockOptions = {}) =>
+    renderDock(meetingWith(entries, { current }), { compact, advance: null, onCreatePoll: null, ...options });
+
+  it('leads with Start Meeting alone before the meeting starts, naming the item it starts on', () => {
+    const advance = start();
+    idle(NOT_STARTED, [], { advance });
+    expect(within(dock()).getAllByRole('button')).toHaveLength(1);
+
+    const button = within(dock()).getByRole('button', { name: 'Start Meeting' });
+    expect(button).toHaveAccessibleDescription('First up: 1 · First');
+    expect(button).not.toHaveAttribute('aria-keyshortcuts');
+    fireEvent.click(button);
+    expect(advance.onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the first item past any session, as plain text', () => {
+    renderDock(
+      meetingWith([], {
+        current: NOT_STARTED,
+        agenda: [
+          { kind: 'session', id: 's1', name: 'Morning', capacity: 60 },
+          { kind: 'item', id: 'item-1', name: '`Math.sumPrecise` for *Stage 4*', presenterIds: [] },
+        ],
+      }),
+      { compact, advance: start(), onCreatePoll: null },
+    );
+    expect(within(dock()).getByRole('button', { name: 'Start Meeting' })).toHaveAccessibleDescription(
+      'First up: 1 · Math.sumPrecise for Stage 4',
+    );
+  });
+
+  it('keeps Start Meeting in the lead while a Point of Order is queued, with Next Speaker after it', () => {
+    const onNextSpeaker = vi.fn();
+    const advance = start();
+    idle(NOT_STARTED, [pointOfOrder], { advance, onNextSpeaker });
+    expect(buttonNames()).toEqual(['Start Meeting', 'Next Speaker']);
+
+    const nextSpeaker = within(dock()).getByRole('button', { name: 'Next Speaker' });
+    expect(nextSpeaker).toHaveAccessibleDescription('Up next: Bob');
+    expect(nextSpeaker).toHaveAttribute('title', 'Up next: Bob');
+    expect(nextSpeaker).toHaveAttribute('aria-keyshortcuts', 's');
+    fireEvent.click(nextSpeaker);
+    expect(onNextSpeaker).toHaveBeenCalledTimes(1);
+    expect(advance.onClick).not.toHaveBeenCalled();
+  });
+
+  it('can end the turn of someone called before the meeting starts', () => {
+    const { onNextSpeaker } = idle({ ...NOT_STARTED, speaker: turnOf('github:bob', 'queue') }, [], {
+      advance: start(),
+    });
+    const nextSpeaker = within(dock()).getByRole('button', { name: 'Next Speaker' });
+    expect(nextSpeaker).toHaveAccessibleDescription('The queue is empty');
+    fireEvent.click(nextSpeaker);
+    expect(onNextSpeaker).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds Next Speaker, but not Start Meeting, for a moment after the queue changed', () => {
+    const advance = start();
+    const { onNextSpeaker } = idle(NOT_STARTED, [pointOfOrder], { advance, nextSpeakerDisabled: true });
+    const nextSpeaker = within(dock()).getByRole('button', { name: 'Next Speaker' });
+    expect(nextSpeaker).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(nextSpeaker);
+    expect(onNextSpeaker).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Start Meeting' }));
+    expect(advance.onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['before the agenda has an item', NOT_STARTED],
+    ['once the meeting has concluded', CONCLUDED],
+  ])('shows only while there is someone to call %s, led by Next Speaker', (_when, current) => {
+    idle(current);
+    expect(screen.queryByRole('region', { name: 'Chair controls' })).not.toBeInTheDocument();
+    cleanup();
+
+    const { onNextSpeaker } = idle(current, [pointOfOrder]);
+    expect(buttonNames()).toEqual(['Next Speaker']);
+    const nextSpeaker = within(dock()).getByRole('button', { name: 'Next Speaker' });
+    expect(nextSpeaker).toHaveAccessibleDescription('Up next: Bob');
+    fireEvent.click(nextSpeaker);
+    expect(onNextSpeaker).toHaveBeenCalledTimes(1);
   });
 });

@@ -333,8 +333,8 @@ const PARTS: GuidePart[] = [
             <p className={PARAGRAPH}>
               Sometimes you can add only a <strong>Point of Order</strong>: before the meeting starts and after it ends,
               when there's nothing to discuss, and while a chair has closed the queue, for example because time is
-              running out. A notice in place of the other buttons says which. A closed queue opens again when a chair
-              reopens it or moves on to the next item.
+              running out. A line in place of the other buttons says so. A closed queue opens again when a chair reopens
+              it or moves on to the next item.
             </p>
           </>
         ),
@@ -460,7 +460,8 @@ const PARTS: GuidePart[] = [
             </p>
             <p className={PARAGRAPH}>
               Until the agenda has an item, the Queue tab points you to the Agenda tab. After that,{' '}
-              <strong>Start Meeting</strong> appears along the bottom of the screen (see <SectionRef to="running" />
+              <strong>Start Meeting</strong> appears along the bottom of the screen, beside the name of the first item
+              (see <SectionRef to="running" />
               ).
             </p>
           </>
@@ -522,9 +523,9 @@ const PARTS: GuidePart[] = [
           <>
             <p className={PARAGRAPH}>
               You can run the meeting from any tab: every chair action is in the dock, which stays along the bottom of
-              the screen, below the entry buttons. In a narrow window, <strong>Create Poll</strong> and the{' '}
-              <strong>Queue</strong> menu fold into a <strong>⋯</strong> menu, and on a phone, so does everything but
-              the main action.
+              the screen, below the entry buttons, until the meeting ends. In a narrow window,{' '}
+              <strong>Create Poll</strong> and the <strong>Queue</strong> menu fold into a <strong>⋯</strong> menu, and
+              on a phone, so does everything but the main action.
             </p>
             <ol className={STEPS}>
               <li>

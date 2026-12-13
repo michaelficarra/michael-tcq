@@ -8,8 +8,8 @@
  *   it is a preview of what it will do (see `nextSpeakerOutcome`): whom it
  *   will call, so the chair doesn't have to read the head of the queue first,
  *   or, with nobody queued, to whom it will hand the floor back.
- * - The agenda step (Start Meeting / Next Agenda Item / Conclude meeting) and
- *   Create Poll sit apart from it on the far side.
+ * - The agenda step (Next Agenda Item / Conclude meeting) and Create Poll sit
+ *   apart from it on the far side.
  * - Close / Open, Copy, and Restore Queue, used a few times a meeting, are
  *   folded into a **Queue** menu whose button says whether the queue is open.
  *
@@ -18,12 +18,21 @@
  * Next Speaker and the agenda step, a chair's most frequent actions, as
  * buttons of their own.
  *
- * On a phone the dock is `compact`, a single row: the main action fills it,
- * with whom it will call shown inside it, and the ⋯ menu holds the rest —
- * the agenda step, Create Poll, and the Queue menu's items. The main action
- * is Next Speaker, except before the meeting starts, when it is Start Meeting
- * and Next Speaker moves into the menu. While the queue is closed, the ⋯
- * button, on any screen, says "Closed".
+ * On a phone the dock is `compact`, a single row: the leading button fills it,
+ * with its preview shown inside it, and the ⋯ menu holds the rest — the agenda
+ * step, Create Poll, and the Queue menu's items. While the queue is closed,
+ * the ⋯ button, on any screen, says "Closed".
+ *
+ * While no agenda item is current, the dock holds only what can be used:
+ *
+ * - Before the meeting starts, **Start Meeting** leads, where Next Speaker
+ *   will be, beside the item it will start on.
+ * - Someone who has raised a Point of Order can still be called, so while
+ *   Next Speaker has something to do, it is here too. It goes on the far side
+ *   from Start Meeting rather than taking its place, where a press meant for
+ *   one could land on the other.
+ * - With neither, as before the agenda has an item and after the meeting has
+ *   concluded, there is no dock.
  *
  * The dock is the last row of the meeting's footer (`MeetingFooter`), below
  * whichever tab is open, and the footer carries out its actions. Its menu
@@ -34,7 +43,7 @@
  */
 
 import { useId, type ReactNode } from 'react';
-import { currentAgendaItem, meetingNotRunningReason, type MeetingState } from '@tcq/shared';
+import { currentAgendaItem, meetingNotRunningReason, nextAgendaItem, type MeetingState } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
@@ -42,14 +51,16 @@ import { useCopyConfirmation } from '../hooks/useCopyConfirmation.js';
 import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
 import { useMenuButton } from '../hooks/useMenuButton.js';
 import { useStepsToFit } from '../hooks/useStepsToFit.js';
+import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { nextSpeakerOutcome } from '../lib/nextSpeakerOutcome.js';
 import { NEXT_SPEAKER_SHORTCUT_KEY } from '../lib/shortcutKeys.js';
 import { nameIn } from '../lib/userNames.js';
+import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { ChevronDownIcon, EllipsisHorizontalIcon } from './icons.js';
 import { KeyHint } from './KeyHint.js';
 import { MenuItem, MenuPanel, MenuSeparator } from './Menu.js';
 
-/** The teal primary-button chrome, shared by Next Speaker and Start Meeting. */
+/** The teal chrome of the leading button: Next Speaker, or Start Meeting until the meeting starts. */
 const PRIMARY_BUTTON =
   'inline-flex items-center gap-2 whitespace-nowrap rounded bg-teal-700 px-4 py-1.5 text-sm font-semibold text-white transition-colors ' +
   'cursor-pointer not-aria-disabled:hover:bg-teal-800 aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
@@ -57,7 +68,8 @@ const PRIMARY_BUTTON =
 /** The outlined chrome of the dock's secondary buttons, less their padding. */
 const SECONDARY_CHROME =
   'inline-flex items-center gap-1 whitespace-nowrap rounded border text-sm font-medium transition-colors ' +
-  'enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50';
+  'enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ' +
+  'aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
 
 /** The dock's secondary buttons. */
 const SECONDARY_BUTTON = `${SECONDARY_CHROME} px-3 py-1.5`;
@@ -78,6 +90,9 @@ const COMPACT_HEIGHT = 'h-9';
 /** Why a step in the ⋯ menu is held during its cooldown (see `useAdvanceAction`). */
 const QUEUE_JUST_CHANGED = 'The queue just changed';
 
+/** Why Next Speaker has nobody to call, and Copy Queue has nothing to copy. */
+const QUEUE_EMPTY = 'The queue is empty';
+
 interface ChairDockProps {
   /** Advance to the next speaker (the meeting page's `useNextSpeaker`). */
   onNextSpeaker: () => void;
@@ -90,13 +105,12 @@ interface ChairDockProps {
    */
   nextSpeakerDisabled: boolean;
   /**
-   * The agenda step for the current state — Start Meeting, Next Agenda Item,
-   * or Conclude meeting — or null when there is none to take. `primary` marks
-   * it as the main thing to do (before the meeting starts, when there is
-   * nobody to call). `disabled` holds Next Agenda Item or Conclude meeting
-   * during its cooldown.
+   * The agenda step for the current state, or null when there is none to
+   * take: Next Agenda Item or Conclude meeting while an item is current, and
+   * otherwise Start Meeting. `disabled` holds either of the first 2 during its
+   * cooldown.
    */
-  advance: { label: string; primary: boolean; onClick: () => void; disabled?: boolean } | null;
+  advance: { label: string; onClick: () => void; disabled?: boolean } | null;
   /** Open the poll setup form, or null while a poll can't be created. */
   onCreatePoll: (() => void) | null;
   /** Open the restore panel and focus its textarea. */
@@ -121,12 +135,15 @@ export function ChairDock({
   const { shortcutsEnabled } = usePreferences();
   const labelId = useId();
   const previewId = useId();
-  // The full dock has one step to take: folding its menu. What changes the
-  // width it needs is which buttons it holds and what they say, but not the
-  // preview, so the buttons don't move about as the queue does.
+  // Whether an agenda item is current, as the entry buttons' row has it.
+  const running = meeting !== null && meetingNotRunningReason(meeting.current) === undefined;
+  // The full dock has one step to take: folding its menu, which it has only
+  // while an item is current. What changes the width it needs is which buttons
+  // it holds and what they say, but not the preview, so the buttons don't move
+  // about as the queue does.
   const queueLabel = meeting ? queueMenuLabel(meeting) : '';
   const [rowRef, steps] = useStepsToFit(
-    compact ? 0 : 1,
+    compact || !running ? 0 : 1,
     `${advance?.label} ${onCreatePoll !== null} ${queueLabel} ${shortcutsEnabled}`,
   );
 
@@ -135,6 +152,11 @@ export function ChairDock({
   const outcome = nextSpeakerOutcome(meeting);
   const nothingToAdvance = outcome.kind === 'none';
 
+  // Start Meeting, until the meeting starts. It is the only agenda step there
+  // is while no item is current.
+  const start = running ? null : advance;
+  if (!running && !start && nothingToAdvance) return null;
+
   // Using Next Speaker disables it for a moment, and for longer once there is
   // nobody left to call. It is marked as disabled rather than made so, which
   // would take the keyboard focus from under whoever just pressed it.
@@ -142,7 +164,6 @@ export function ChairDock({
   const nextSpeakerProps = {
     onClick: nextSpeakerBlocked ? undefined : onNextSpeaker,
     'aria-disabled': nextSpeakerBlocked,
-    'aria-describedby': previewId,
     ...nextSpeakerShortcutProps,
   };
 
@@ -151,20 +172,19 @@ export function ChairDock({
   // current, as when a Point of Order is called before the meeting starts.
   const presenterIds = currentAgendaItem(meeting)?.presenterIds ?? [];
 
-  // What Next Speaker will do, read out as the button's description. With
-  // nobody queued and nobody to hand the floor back to, it says so, whether
-  // the button then ends a turn or is disabled.
+  // What the leading button will do, read out as its description. For Next
+  // Speaker, with nobody queued and nobody to hand the floor back to, it says
+  // so, whether the button then ends a turn or is disabled.
   let preview;
-  if (outcome.kind === 'call') {
-    // The space before the name is in the same text node as the name, where
-    // computing the description keeps it.
-    preview = (
-      <>
-        <span aria-hidden="true">→</span>
-        <span className="sr-only">Up next:</span>
-        {` ${nameIn(meeting.users, outcome.entry.userId)}`}
-      </>
+  if (start) {
+    const firstItem = nextAgendaItem(meeting);
+    preview = firstItem && (
+      <PreviewOf prefix="First up:">
+        {`${agendaItemNumbers(meeting.agenda).get(firstItem.id)} · ${plainDisplayText(firstItem.name)}`}
+      </PreviewOf>
     );
+  } else if (outcome.kind === 'call') {
+    preview = <PreviewOf prefix="Up next:">{nameIn(meeting.users, outcome.entry.userId)}</PreviewOf>;
   } else if (outcome.kind === 'end-turn' && presenterIds.length > 0) {
     preview = (
       <>
@@ -175,8 +195,34 @@ export function ChairDock({
       </>
     );
   } else {
-    preview = 'The queue is empty';
+    preview = QUEUE_EMPTY;
   }
+
+  // The leading button is one element, whichever action it has, so that it
+  // keeps the keyboard focus as Start Meeting gives way to Next Speaker.
+  // Pressing it again then does nothing, as starting the meeting empties the
+  // queue and gives the presenters the floor.
+  const leadLabel = start ? start.label : 'Next Speaker';
+  const leadProps = {
+    type: 'button',
+    'aria-describedby': previewId,
+    ...(start ? { onClick: start.onClick } : nextSpeakerProps),
+  } as const;
+
+  // Next Speaker, while Start Meeting has the lead.
+  const nextSpeakerAside = start && !nothingToAdvance && (
+    <button
+      type="button"
+      {...nextSpeakerProps}
+      // The preview is of the leading button, so this one's tooltip says whom
+      // it will call.
+      title={outcome.kind === 'call' ? `Up next: ${nameIn(meeting.users, outcome.entry.userId)}` : QUEUE_EMPTY}
+      className={`${SECONDARY_BUTTON} ${SECONDARY_NEUTRAL} ${compact ? COMPACT_HEIGHT : ''} shrink-0`}
+    >
+      Next Speaker
+      <KeyHint shortcut={NEXT_SPEAKER_SHORTCUT_KEY} />
+    </button>
+  );
 
   /** The dock's own box, around either layout. */
   const dock = (content: ReactNode) => (
@@ -189,16 +235,8 @@ export function ChairDock({
   );
 
   if (compact) {
-    // Before the meeting starts, Start Meeting is the one thing to do.
-    const startFirst = advance?.primary === true;
     const menuItems: DockMenuAction[] = [];
-    if (startFirst) {
-      menuItems.push({
-        label: 'Next Speaker',
-        onClick: onNextSpeaker,
-        disabledReason: nothingToAdvance ? 'The queue is empty' : nextSpeakerDisabled ? QUEUE_JUST_CHANGED : undefined,
-      });
-    } else if (advance) {
+    if (advance) {
       menuItems.push({
         label: advance.label,
         onClick: advance.onClick,
@@ -209,38 +247,30 @@ export function ChairDock({
 
     return dock(
       <div className="flex items-center gap-2 px-3 py-2">
-        {startFirst ? (
-          <button
-            type="button"
-            onClick={advance.onClick}
-            className={`${PRIMARY_BUTTON} ${COMPACT_HEIGHT} min-w-0 flex-1 justify-center`}
-          >
-            {advance.label}
-          </button>
-        ) : (
-          // Named by its label alone, and described by the preview inside it,
-          // as the full dock's button is by the preview beside it.
-          <button
-            type="button"
-            aria-labelledby={labelId}
-            {...nextSpeakerProps}
-            className={`${PRIMARY_BUTTON} ${COMPACT_HEIGHT} min-w-0 flex-1 justify-center`}
-          >
-            <span id={labelId} className="shrink-0">
-              Next Speaker
-            </span>
-            <span id={previewId} className="min-w-0 truncate font-normal">
-              {preview}
-            </span>
-          </button>
+        {/* Named by its label alone, and described by the preview inside it,
+            as the full dock's button is by the preview beside it. */}
+        <button
+          {...leadProps}
+          aria-labelledby={labelId}
+          className={`${PRIMARY_BUTTON} ${COMPACT_HEIGHT} min-w-0 flex-1 justify-center`}
+        >
+          <span id={labelId} className="shrink-0">
+            {leadLabel}
+          </span>
+          <span id={previewId} className="min-w-0 truncate font-normal">
+            {preview}
+          </span>
+        </button>
+        {nextSpeakerAside}
+        {running && (
+          <DockMenu
+            variant="chair"
+            compact
+            leadingItems={menuItems}
+            getQueueText={getQueueText}
+            onOpenRestore={onOpenRestore}
+          />
         )}
-        <DockMenu
-          variant="chair"
-          compact
-          leadingItems={menuItems}
-          getQueueText={getQueueText}
-          onOpenRestore={onOpenRestore}
-        />
       </div>,
     );
   }
@@ -250,17 +280,15 @@ export function ChairDock({
   return dock(
     <div className="px-6 py-2.5">
       {/* Until the menu is folded, nothing here wraps or shrinks, so that a
-          dock too narrow for it overflows, which useStepsToFit looks for. */}
-      <div ref={rowRef} className={`flex items-center gap-x-3 gap-y-2 ${folded ? 'flex-wrap' : ''}`}>
+          dock too narrow for it overflows, which useStepsToFit looks for.
+          The row is always as tall as the outlined buttons, so that nothing
+          shifts as they come and go. */}
+      <div ref={rowRef} className={`flex min-h-8.5 items-center gap-x-3 gap-y-2 ${folded ? 'flex-wrap' : ''}`}>
         <div className={`flex flex-1 items-center gap-3 ${folded ? 'min-w-0 basis-56' : ''}`}>
-          <button
-            type="button"
-            // The preview beside it says why when there is nothing to advance.
-            {...nextSpeakerProps}
-            className={`shrink-0 ${PRIMARY_BUTTON}`}
-          >
-            Next Speaker
-            <KeyHint shortcut={NEXT_SPEAKER_SHORTCUT_KEY} />
+          {/* The preview beside it says why when there is nothing to advance. */}
+          <button {...leadProps} className={`shrink-0 ${PRIMARY_BUTTON}`}>
+            {leadLabel}
+            {!start && <KeyHint shortcut={NEXT_SPEAKER_SHORTCUT_KEY} />}
           </button>
           {/* Asks for the same width whatever it says, room for most names,
               and truncates beyond the room it is given. */}
@@ -271,41 +299,55 @@ export function ChairDock({
             {preview}
           </span>
         </div>
-        <div className={`ml-auto flex items-center gap-2 ${folded ? 'flex-wrap' : 'shrink-0'}`}>
-          {advance && (
-            <button
-              type="button"
-              onClick={advance.onClick}
-              disabled={advance.disabled}
-              className={advance.primary ? PRIMARY_BUTTON : `${SECONDARY_BUTTON} ${SECONDARY_NEUTRAL}`}
-            >
-              {advance.label}
-            </button>
-          )}
-          {onCreatePoll && !folded && (
-            <button type="button" onClick={onCreatePoll} className={`${SECONDARY_BUTTON} ${SECONDARY_NEUTRAL}`}>
-              Create Poll
-            </button>
-          )}
-          <DockMenu
-            variant={folded ? 'chair' : 'queue'}
-            leadingItems={folded && onCreatePoll ? [{ label: 'Create Poll', onClick: onCreatePoll }] : []}
-            getQueueText={getQueueText}
-            onOpenRestore={onOpenRestore}
-          />
-        </div>
+        {nextSpeakerAside}
+        {running && (
+          <div className={`ml-auto flex items-center gap-2 ${folded ? 'flex-wrap' : 'shrink-0'}`}>
+            {advance && (
+              <button
+                type="button"
+                onClick={advance.onClick}
+                disabled={advance.disabled}
+                className={`${SECONDARY_BUTTON} ${SECONDARY_NEUTRAL}`}
+              >
+                {advance.label}
+              </button>
+            )}
+            {onCreatePoll && !folded && (
+              <button type="button" onClick={onCreatePoll} className={`${SECONDARY_BUTTON} ${SECONDARY_NEUTRAL}`}>
+                Create Poll
+              </button>
+            )}
+            <DockMenu
+              variant={folded ? 'chair' : 'queue'}
+              leadingItems={folded && onCreatePoll ? [{ label: 'Create Poll', onClick: onCreatePoll }] : []}
+              getQueueText={getQueueText}
+              onOpenRestore={onOpenRestore}
+            />
+          </div>
+        )}
       </div>
     </div>,
   );
 }
 
 /**
- * The Queue menu's button label: whether the queue is open, while that means
- * something. It doesn't while the meeting isn't running, when the queue is
- * closed by default and nothing can be added to it anyway.
+ * The preview of who or what comes next: an arrow before its name, which
+ * screen readers read as `prefix`.
  */
+function PreviewOf({ prefix, children }: { prefix: string; children: string }) {
+  return (
+    <>
+      <span aria-hidden="true">→</span>
+      <span className="sr-only">{prefix}</span>
+      {/* The space is in the same text node as the name, where computing the
+          button's description keeps it. */}
+      {` ${children}`}
+    </>
+  );
+}
+
+/** The Queue menu's button label, which says whether the queue is open. */
 function queueMenuLabel(meeting: MeetingState): string {
-  if (meetingNotRunningReason(meeting.current)) return 'Queue';
   return meeting.queue.closed ? 'Queue: closed' : 'Queue: open';
 }
 
@@ -334,10 +376,12 @@ interface DockMenuProps {
 
 /**
  * The dock's menu, holding Close / Open Queue, Copy Queue, and Restore Queue,
- * after any `leadingItems`. Placed by `useMenuButton` like the other
- * menus, lined up with its button's right edge; from the bottom of the screen
- * that puts it above the button. Items that can't be used right now stay
- * listed, disabled, with the reason as their tooltip.
+ * after any `leadingItems`. All of them act on the current item's queue, so
+ * the menu is rendered only while an item is current. Placed by
+ * `useMenuButton` like the other menus, lined up with its button's right edge;
+ * from the bottom of the screen that puts it above the button. Items that
+ * can't be used right now stay listed, disabled, with the reason as their
+ * tooltip.
  */
 function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, onOpenRestore }: DockMenuProps) {
   const { meeting } = useMeetingState();
@@ -349,16 +393,9 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
 
   if (!meeting) return null;
 
-  // Opening and closing the queue only mean something while an agenda item is
-  // current, and so does restoring one: a restored queue belongs to the item
-  // it was captured from.
-  const notRunningReason = meetingNotRunningReason(meeting.current);
   const closed = meeting.queue.closed;
   const empty = meeting.queue.orderedIds.length === 0;
-
-  // Whether the queue's being closed is worth saying (see queueMenuLabel).
-  const showClosed = closed && !notRunningReason;
-  const colours = showClosed ? SECONDARY_CLOSED : SECONDARY_NEUTRAL;
+  const colours = closed ? SECONDARY_CLOSED : SECONDARY_NEUTRAL;
   const menuName = variant === 'chair' ? 'Chair actions' : 'Queue';
 
   return (
@@ -367,12 +404,12 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
         <button
           {...buttonProps}
           // The state is in the name as well as in the colour and the word.
-          aria-label={showClosed ? 'Chair actions, queue closed' : 'Chair actions'}
+          aria-label={closed ? 'Chair actions, queue closed' : 'Chair actions'}
           className={`${SECONDARY_CHROME} ${compact ? COMPACT_HEIGHT : 'h-8.5'} shrink-0 justify-center ${
-            showClosed ? 'px-2' : compact ? 'w-9' : 'w-8.5'
+            closed ? 'px-2' : compact ? 'w-9' : 'w-8.5'
           } ${colours}`}
         >
-          {showClosed && 'Closed'}
+          {closed && 'Closed'}
           <EllipsisHorizontalIcon className="h-5 w-5" />
         </button>
       ) : (
@@ -400,7 +437,6 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
           ))}
           {leadingItems.length > 0 && <MenuSeparator />}
           <DockMenuItem
-            disabledReason={notRunningReason}
             onClick={() => {
               close();
               socket?.emit('queue:setClosed', { closed: !closed });
@@ -409,7 +445,7 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
             {closed ? 'Open Queue' : 'Close Queue'}
           </DockMenuItem>
           <DockMenuItem
-            disabledReason={empty ? 'The queue is empty' : undefined}
+            disabledReason={empty ? QUEUE_EMPTY : undefined}
             onClick={() => {
               copy(getQueueText(), buttonRef.current);
               close();
@@ -418,7 +454,6 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
             Copy Queue
           </DockMenuItem>
           <DockMenuItem
-            disabledReason={notRunningReason}
             onClick={() => {
               // The restore panel takes focus itself, so don't hand it back
               // to the menu button.
@@ -437,7 +472,7 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
 
 interface DockMenuItemProps {
   /** Why the item can't be used right now; it is enabled when undefined. */
-  disabledReason: string | undefined;
+  disabledReason?: string;
   onClick: () => void;
   children: string;
 }

@@ -1847,10 +1847,7 @@ describe('QueuePanel', () => {
   // look for them, rather than trailing the queue.
 
   /** The line in the entry buttons' row saying why the queue can't be joined, if any. */
-  const blockedNotice = () =>
-    within(screen.getByRole('group', { name: 'Queue entry types' })).queryByText(
-      /You can still raise a Point of Order/,
-    );
+  const blockedNotice = () => screen.getByRole('group', { name: 'Queue entry types' }).querySelector('p');
 
   // These run against a started meeting: with no agenda item current the
   // no-agenda-item notice takes precedence, so a pre-start fixture would
@@ -1876,35 +1873,34 @@ describe('QueuePanel', () => {
   //
   // Before the meeting starts and after it concludes there's nothing to
   // discuss, so only a Point of Order can be added — by anyone, chairs
-  // included — and Restore Queue disappears. See issue #54.
+  // included — and the chair dock's Queue menu goes. See issue #54.
 
-  it('shows the not-started message to a non-chair, superseding the queue-closed one', () => {
+  it('tells a non-chair what can be added until the meeting starts, superseding the queue-closed notice', () => {
     // Queue closed too, so this also pins the precedence between the two.
     renderQueue(makeMeeting({ queue: queueOf({}, [], true) }), otherUser);
-    expect(blockedNotice()).toHaveTextContent('The meeting has not started. You can still raise a Point of Order.');
+    expect(blockedNotice()).toHaveTextContent(/^Until the meeting starts, you can only raise a Point of Order\.$/);
     expect(screen.queryByText(/queue is closed/i)).not.toBeInTheDocument();
   });
 
-  it('shows the not-started message to a chair as well', () => {
+  it('tells a chair the same', () => {
     // Unlike the queue-closed notice, this rule binds chairs, so they see it.
     renderQueue(makeMeeting({ chairIds: ['github:alice'] }), chairUser);
-    expect(blockedNotice()).toHaveTextContent('The meeting has not started. You can still raise a Point of Order.');
+    expect(blockedNotice()).toHaveTextContent(/^Until the meeting starts, you can only raise a Point of Order\.$/);
   });
 
-  it('shows the concluded message once the meeting has been advanced past its last item', () => {
+  it('says what can still be added once the meeting has been advanced past its last item', () => {
     renderQueue(makeMeeting({ current: currentOf({ startedAt: TEST_TIME }) }), otherUser);
-    expect(blockedNotice()).toHaveTextContent('The meeting has concluded. You can still raise a Point of Order.');
+    expect(blockedNotice()).toHaveTextContent(/^You can still raise a Point of Order\.$/);
   });
 
-  it('shows neither message while an agenda item is current and the queue is open', () => {
+  it('shows no notice while an agenda item is current and the queue is open', () => {
     renderQueue(makeMeeting({ current: runningCurrent }), otherUser);
-    expect(screen.queryByText(/You can still raise a Point of Order/i)).not.toBeInTheDocument();
+    expect(blockedNotice()).toBeNull();
   });
 
-  it('disables Restore Queue for chairs while no agenda item is current', () => {
+  it('offers chairs no Queue menu while no agenda item is current', () => {
     renderQueue(makeMeeting({ chairIds: ['github:alice'] }), chairUser);
-    fireEvent.click(screen.getByRole('button', { name: 'Queue' }));
-    expect(screen.getByRole('menuitem', { name: 'Restore Queue' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /^Queue\b/ })).not.toBeInTheDocument();
   });
 
   it('offers Restore Queue to chairs once an agenda item is current', () => {
@@ -2883,15 +2879,15 @@ describe('QueuePanel chair dock', () => {
     ).toBeNull();
   });
 
-  it('offers Start Meeting before the meeting starts, and no agenda action once it has concluded', () => {
+  it('offers only Start Meeting before the meeting starts, and goes once it has concluded', () => {
     const { unmount } = renderQueue(chairMeeting({ current: currentOf() }), chairUser);
-    expect(within(dock()).getByRole('button', { name: 'Start Meeting' })).toBeInTheDocument();
+    expect(within(dock()).getAllByRole('button')).toEqual([
+      within(dock()).getByRole('button', { name: 'Start Meeting' }),
+    ]);
     unmount();
 
     renderQueue(chairMeeting({ current: currentOf({ startedAt: TEST_TIME }) }), chairUser);
-    expect(
-      within(dock()).queryByRole('button', { name: /Start Meeting|Next Agenda Item|Conclude meeting/ }),
-    ).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Chair controls' })).not.toBeInTheDocument();
   });
 
   // -- Next Speaker --
@@ -3061,17 +3057,15 @@ describe('QueuePanel chair dock', () => {
     expect(screen.queryByLabelText(/Paste queue items/)).not.toBeInTheDocument();
   });
 
-  it('disables the Queue menu items that are unavailable, saying why', () => {
-    renderQueue(chairMeeting({ current: currentOf() }), chairUser);
+  it('disables Copy Queue while the queue is empty, saying why', () => {
+    renderQueue(chairMeeting(), chairUser);
 
-    fireEvent.click(within(dock()).getByRole('button', { name: 'Queue' }));
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Queue: open' }));
     const item = (name: string) => screen.getByRole('menuitem', { name });
-    expect(item('Close Queue')).toBeDisabled();
-    expect(item('Close Queue')).toHaveAttribute('title', 'The meeting has not started');
     expect(item('Copy Queue')).toBeDisabled();
     expect(item('Copy Queue')).toHaveAttribute('title', 'The queue is empty');
-    expect(item('Restore Queue')).toBeDisabled();
-    expect(item('Restore Queue')).toHaveAttribute('title', 'The meeting has not started');
+    expect(item('Close Queue')).toBeEnabled();
+    expect(item('Restore Queue')).toBeEnabled();
   });
 });
 

@@ -319,15 +319,24 @@ test.describe('Phone layout', () => {
       await expect(page.getByRole('dialog', { name: /confirm agenda advancement/i })).toBeVisible();
     });
 
-    test('Start Meeting is the main action before the meeting starts', async ({ page }) => {
+    test('Start Meeting has the dock to itself before the meeting starts, until there is someone to call', async ({
+      page,
+    }) => {
       await createMeeting(page);
-      await addAgendaItem(page, 'Iterator helpers');
+      await addAgendaItem(page, 'Iterator helpers: a name too long to fit beside another button');
       await goToQueueTab(page);
-      const buttons = chairDock(page).getByRole('button');
-      await expect(buttons).toHaveCount(2);
-      await expect(buttons.first()).toHaveText('Start Meeting');
-      await buttons.first().click();
+      const start = chairDock(page).getByRole('button', { name: 'Start Meeting' });
+      await expect(chairDock(page).getByRole('button')).toHaveCount(1);
+      await expect(start).toContainText('1 · Iterator helpers');
+
+      await addQueueEntry(page, 'Point of Order', 'Nobody can hear the chair');
       await expect(chairDock(page).getByRole('button', { name: 'Next Speaker' })).toBeVisible();
+      await expectOneRow(chairDock(page));
+      await expectNoSidewaysOverflow(page);
+
+      await start.click();
+      await expect(chairActions(page)).toBeVisible();
+      await expect(start).toHaveCount(0);
     });
 
     test('a strip stands in for the now card once it scrolls away', async ({ page }) => {

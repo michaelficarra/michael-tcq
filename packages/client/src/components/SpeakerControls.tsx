@@ -23,9 +23,11 @@
  * enabled, each entry type shows its key (`KeyHint`).
  *
  * While the queue can't be joined at all (see `queueBlockReason`), a line
- * saying why takes the place of every button but Point of Order, the one
+ * saying so takes the place of every button but Point of Order, the one
  * thing that can still be done. A disabled button's tooltip would reach
- * neither touch nor keyboard users.
+ * neither touch nor keyboard users. A queue that a chair has closed is worth
+ * a notice that stands out. Before the meeting starts and after it ends,
+ * nothing is wrong, so the line is plain text.
  *
  * Each button has a short form, for a row short of room: New Topic and
  * Clarifying Question shorten their labels to the word that sets them apart,
@@ -48,7 +50,14 @@
 
 import type { MouseEvent } from 'react';
 import type { QueueEntryType } from '@tcq/shared';
-import { QUEUE_ENTRY_EMOJI, QUEUE_ENTRY_LABELS, queueBlockReason, splitEomMarker } from '@tcq/shared';
+import {
+  meetingConcluded,
+  meetingNotRunningReason,
+  QUEUE_ENTRY_EMOJI,
+  QUEUE_ENTRY_LABELS,
+  queueBlockReason,
+  splitEomMarker,
+} from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { EomPill } from './EomPill.js';
 import { ENTRY_TYPE_STYLES } from './entryTypes.js';
@@ -137,7 +146,7 @@ const SHORTENING_STEPS: readonly RowPart[] = [
   'point-of-order',
 ];
 
-/** The same beside the notice that the queue can't be joined, which leaves only Point of Order to shorten. */
+/** The same beside the line saying that the queue can't be joined, which leaves only Point of Order to shorten. */
 const BLOCKED_STEPS: readonly RowPart[] = ['key-hints', 'point-of-order'];
 
 /**
@@ -187,7 +196,8 @@ export function SpeakerControls({ onAddEntry, onSavedTopic, onRequestPoll, compa
   if (!meeting) return null;
 
   const blockReason = (type: QueueEntryType) => entryTypeBlockReason(type, meeting, user, isChair);
-  const topic = meeting.current.topic;
+  const { current } = meeting;
+  const { topic } = current;
 
   /** Whether part of the row takes its short form: on a phone, all but Reply do from the start. */
   const isShort = (part: RowPart) =>
@@ -196,6 +206,7 @@ export function SpeakerControls({ onAddEntry, onSavedTopic, onRequestPoll, compa
   const shortest = steps === available.length;
   const mayWrap = !compact && shortest;
   const entryButton = { onAdd: onAddEntry, keyHint: !isShort('key-hints'), compact, mayShrink: shortest };
+  const noticeLayout: NoticeLayout = { compact, mayWrap: compact || mayWrap };
 
   return (
     <div className={`${BAR_CLASSES} ${compact ? 'px-3' : 'px-6'}`} role="group" aria-label="Queue entry types">
@@ -203,8 +214,10 @@ export function SpeakerControls({ onAddEntry, onSavedTopic, onRequestPoll, compa
         ref={rowRef}
         className={`flex min-w-0 flex-1 items-center ${compact ? 'gap-1' : 'gap-2'} ${mayWrap ? 'flex-wrap' : ''}`}
       >
-        {blocked ? (
-          <BlockedNotice reason={blocked} compact={compact} mayWrap={compact || mayWrap} />
+        {meetingNotRunningReason(current) ? (
+          <IdleLine concluded={meetingConcluded(current)} {...noticeLayout} />
+        ) : blocked ? (
+          <BlockedNotice reason={blocked} {...noticeLayout} />
         ) : (
           <>
             <EntryTypeButton
@@ -253,13 +266,35 @@ export function SpeakerControls({ onAddEntry, onSavedTopic, onRequestPoll, compa
   );
 }
 
+/** How a line that takes the other buttons' place is laid out, up to the Point of Order button. */
+interface NoticeLayout {
+  /** Lay the line out for the compact row, where it wraps. */
+  compact: boolean;
+  /** Let the line wrap. Until it may, it stays on one line, and Point of Order shortens to make room. */
+  mayWrap: boolean;
+}
+
 /**
- * In place of the other buttons while the queue can't be joined: why, and
- * that a Point of Order still can be raised, filling the row up to the button
- * for one. Until it `mayWrap`, it stays on one line, and that button shortens
- * to make room.
+ * In place of the other buttons while no agenda item is current: that until
+ * the meeting starts, only a Point of Order can be raised, or that one still
+ * can be once the meeting has concluded.
  */
-function BlockedNotice({ reason, compact, mayWrap }: { reason: string; compact: boolean; mayWrap: boolean }) {
+function IdleLine({ concluded, compact, mayWrap }: NoticeLayout & { concluded: boolean }) {
+  return (
+    <p
+      className={`flex-1 text-sm text-stone-600 dark:text-stone-300
+                  ${mayWrap ? 'min-w-0' : 'whitespace-nowrap'} ${compact ? 'leading-snug' : ''}`}
+    >
+      {concluded ? 'You can still raise ' : 'Until the meeting starts, you can only raise '}a Point&nbsp;of&nbsp;Order.
+    </p>
+  );
+}
+
+/**
+ * In place of the other buttons while a chair has closed the queue: that it is
+ * closed, and that a Point of Order can still be raised.
+ */
+function BlockedNotice({ reason, compact, mayWrap }: NoticeLayout & { reason: string }) {
   return (
     <p
       className={`flex flex-1 items-center gap-2 rounded-md border border-amber-300 bg-amber-50 text-sm
