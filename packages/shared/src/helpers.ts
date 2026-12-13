@@ -519,6 +519,26 @@ export function passedEntries({ agenda, current }: AgendaPosition): number {
 }
 
 /**
+ * The IDs of the sessions that are over: the meeting has gone past every item
+ * in them. That leaves the one that the current item is in, and any to come. An
+ * import puts nothing in a session that is over, and the agenda no longer marks
+ * which of its items were beyond its capacity.
+ *
+ * `passed` is how many of `entries` are behind the meeting (see
+ * `passedEntries`).
+ */
+export function computePastSessions(entries: readonly AgendaEntry[], passed: number): Set<string> {
+  const reached = entries
+    .slice(0, passed)
+    .filter(isSession)
+    .map((session) => session.id);
+  // The last session reached is over only if the meeting stands at the end of
+  // its run: where the next session starts, or at the end of the agenda.
+  const runEnds = passed === entries.length || isSession(entries[passed]);
+  return new Set(runEnds ? reached : reached.slice(0, -1));
+}
+
+/**
  * The agenda item that comes next: the one after the current item, the first
  * before the meeting starts, or while it is paused, the one it resumes with.
  * Undefined on the last item, where advancing concludes the meeting instead,

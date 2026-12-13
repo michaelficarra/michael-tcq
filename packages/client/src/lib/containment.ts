@@ -110,28 +110,3 @@ export function computeContainment(entries: AgendaEntry[]): Containment {
 
   return { containedBy, overflowBy, runItems, runTotal };
 }
-
-/**
- * The set of session IDs whose entire run is in the past — the meeting has
- * advanced beyond every item the session contains. Used to suppress the
- * in-agenda overflow indicators (the "↓ overflow ↓" divider and the red
- * duration pills) for concluded sessions, whose overflow total is already
- * summarised in the session header. Sessions that are *current*
- * (the current item sits within their run) or *upcoming* (the current item
- * precedes their run, or the meeting hasn't started) keep their indicators.
- *
- * `passed` is how many of `entries` are behind the meeting (see
- * `passedEntries`).
- *
- * Pure, like `computeContainment` — the server doesn't model session status.
- */
-export function computePastSessions(entries: AgendaEntry[], passed: number): Set<string> {
-  const reached = entries
-    .slice(0, passed)
-    .filter(isSession)
-    .map((session) => session.id);
-  // The last session reached is over only if the meeting stands at the end of
-  // its run: where the next session starts, or at the end of the agenda.
-  const runEnds = passed === entries.length || isSession(entries[passed]);
-  return new Set(runEnds ? reached : reached.slice(0, -1));
-}

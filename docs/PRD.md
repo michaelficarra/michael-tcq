@@ -361,7 +361,7 @@ Chairs can import an agenda from a **TC39 agenda URL** (a markdown document on t
 
 The server fetches the document and parses its numbered list items and markdown tables to extract item names, presenters, and estimated durations (from the column TC39 agendas label "timebox").
 
-While the agenda has a session, the URL form also offers a **Slot into sessions with available capacity** checkbox. When it is ticked, each imported item, in source order, is inserted into the first existing session whose run still has enough remaining capacity, as the session's header counts it (see **Sessions**), without reordering any existing agenda entries; items that fit no session are added at the end.
+While the agenda has a session, the URL form also offers a **Slot into sessions with available capacity** checkbox. When it is ticked, each imported item, in source order, is inserted into the first existing session that isn't over and whose run still has enough remaining capacity, as the session's header counts it (see **Sessions**), without reordering any existing agenda entries; items that fit no such session are added at the end. A session is over once the meeting has moved past its run, or has concluded.
 
 The server only fetches public HTTP or HTTPS addresses on the standard ports. An address that is, or resolves to, a loopback, private-network, link-local, or other non-public address is refused, as is a redirect to one. Documents larger than 128 KB, or that take longer than 10 seconds to fetch or to parse, are refused too.
 

@@ -30,7 +30,15 @@ import { DndContext, closestCenter, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import type { AgendaEntry, AgendaItem } from '@tcq/shared';
-import { currentAgendaItem, isAgendaItem, isSession, passedEntries, userKey, MAX_AGENDA_ENTRIES } from '@tcq/shared';
+import {
+  computePastSessions,
+  currentAgendaItem,
+  isAgendaItem,
+  isSession,
+  passedEntries,
+  userKey,
+  MAX_AGENDA_ENTRIES,
+} from '@tcq/shared';
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
@@ -46,7 +54,7 @@ import { AT_START, agendaGroups, agendaMoves } from '../lib/agendaMoves.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { AGENDA_SECTION_ID_PREFIX, sessionSectionId } from '../lib/agendaSections.js';
 import { listAnnouncements } from '../lib/listAnnouncements.js';
-import { computeContainment, computePastSessions } from '../lib/containment.js';
+import { computeContainment } from '../lib/containment.js';
 import { downloadFile } from '../lib/download.js';
 import type { GroupEnd } from '../lib/moves.js';
 import { survivingPredecessor } from '../lib/survivingPredecessor.js';

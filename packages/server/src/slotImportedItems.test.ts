@@ -117,7 +117,42 @@ describe('applyUrlImport', () => {
     expect(stored.agenda[1]).toMatchObject({ durationMs: 10 * MS_PER_MINUTE });
   });
 
-  it('resumes a concluded meeting with the first item placed after all the others, not one among them', () => {
+  it.each([
+    ['in the next one', 3],
+    ['paused between the two', 2],
+  ])(
+    'places nothing in a session that is over, whatever room it had left, while the meeting is %s',
+    (_where, steps) => {
+      const manager = new MeetingManager(new InMemoryStore());
+      const meeting = manager.create([testUser]);
+      manager.addSession(meeting.id, 'Morning', 60);
+      manager.addAgendaItem(meeting.id, 'Discussed in the morning', [testUser], 10);
+      manager.addSession(meeting.id, 'Afternoon', 30);
+      manager.addAgendaItem(meeting.id, 'First of the afternoon', [testUser], 10);
+      for (let i = 0; i < steps; i++) manager.nextAgendaItem(meeting.id, CHAIR);
+
+      applyUrlImport(
+        manager,
+        meeting.id,
+        [
+          { name: 'Fits either', presenters: [], duration: 15 },
+          { name: 'Would have fitted the morning', presenters: [], duration: 20 },
+        ],
+        new Map(),
+        true,
+      );
+      expect(manager.get(meeting.id)!.agenda.map((entry) => entry.name)).toEqual([
+        'Morning',
+        'Discussed in the morning',
+        'Afternoon',
+        'First of the afternoon',
+        'Fits either',
+        'Would have fitted the morning',
+      ]);
+    },
+  );
+
+  it('resumes a concluded meeting, whose sessions are all over, with the first item imported', () => {
     const manager = new MeetingManager(new InMemoryStore());
     const meeting = manager.create([testUser]);
     manager.addSession(meeting.id, 'Morning', 60);
@@ -129,14 +164,11 @@ describe('applyUrlImport', () => {
     const currentItem = () => manager.get(meeting.id)!.current.agendaItemId;
     expect(currentItem()).toBeUndefined();
 
-    const morning = { name: 'Fits morning', presenters: [], duration: 5 };
-    applyUrlImport(manager, meeting.id, [morning], new Map(), true);
-    expect(currentItem()).toBeUndefined();
-
-    applyUrlImport(manager, meeting.id, [{ ...morning, name: 'Fits neither', duration: 90 }], new Map(), true);
+    const first = { name: 'Would have fitted the morning', presenters: [], duration: 5 };
+    applyUrlImport(manager, meeting.id, [first, { ...first, name: 'Next' }], new Map(), true);
     const { agenda } = manager.get(meeting.id)!;
-    expect(agenda.at(-1)!.name).toBe('Fits neither');
-    expect(currentItem()).toBe(agenda.at(-1)!.id);
+    expect(agenda.slice(-2).map((entry) => entry.name)).toEqual(['Would have fitted the morning', 'Next']);
+    expect(currentItem()).toBe(agenda.at(-2)!.id);
   });
 
   it('appends imported items to the tail when slotIntoSessions is false', () => {

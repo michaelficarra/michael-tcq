@@ -232,6 +232,7 @@ export {
   currentAgendaItem,
   mayEditConclusion,
   passedEntries,
+  computePastSessions,
   nextAgendaItem,
   sessionOf,
   endsSession,

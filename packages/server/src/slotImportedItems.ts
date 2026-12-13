@@ -1,5 +1,13 @@
 import type { AgendaEntry, DirectorySuggestion } from '@tcq/shared';
-import { agendaAsOf, exceedsCapacity, isAgendaItem, isSession, MS_PER_MINUTE } from '@tcq/shared';
+import {
+  agendaAsOf,
+  computePastSessions,
+  exceedsCapacity,
+  isAgendaItem,
+  isSession,
+  MS_PER_MINUTE,
+  passedEntries,
+} from '@tcq/shared';
 import { mapImportedPresenters } from './importAgendaEntries.js';
 import type { ParsedAgendaItem } from './parseAgenda.js';
 import type { MeetingManager } from './meetings.js';
@@ -59,10 +67,11 @@ export function findSessionSlotForDuration(slots: SessionSlotState[], durationMs
 /**
  * Add URL-parsed agenda items to a meeting. When `slotIntoSessions` is true,
  * each imported item is inserted into the first session (in agenda order)
- * whose run still has enough remaining capacity, as its header on the Agenda
- * tab has it, counting any time that the current item has run over its
- * estimate; otherwise it is appended after the current tail. Imported items
- * keep their source order and existing agenda entries are never moved.
+ * that isn't over and whose run still has enough remaining capacity, as its
+ * header on the Agenda tab has it, counting any time that the current item has
+ * run over its estimate; otherwise it is appended after the current tail.
+ * Imported items keep their source order and existing agenda entries are never
+ * moved.
  *
  * Items with no parsed presenters are created with an empty presenter list;
  * the chair can edit one in afterwards if desired.
@@ -77,7 +86,12 @@ export function applyUrlImport(
   const meeting = meetingManager.get(meetingId);
   if (!meeting) return 0;
 
-  const slots = slotIntoSessions ? buildSessionSlotStates(agendaAsOf(meeting.agenda, meeting.current, Date.now())) : [];
+  const { agenda, current } = meeting;
+  // The meeting would never reach an item placed in a session that is over.
+  const past = computePastSessions(agenda, passedEntries(meeting));
+  const slots = slotIntoSessions
+    ? buildSessionSlotStates(agendaAsOf(agenda, current, Date.now())).filter(({ sessionId }) => !past.has(sessionId))
+    : [];
 
   for (const item of items) {
     const presenters = mapImportedPresenters(item.presenters, resolvedPresenters);

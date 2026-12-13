@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  computePastSessions,
   endsSession,
   meetingConcluded,
   meetingNotRunningReason,
@@ -32,6 +33,26 @@ describe('a paused meeting', () => {
     expect(meetingNotRunningReason(pausedAfter('b'))).toBe('The meeting is paused');
     expect(meetingConcluded(pausedAfter('b'))).toBe(false);
     expect(meetingConcluded(concluded)).toBe(true);
+  });
+});
+
+describe('computePastSessions', () => {
+  it.each([
+    ['none before the meeting starts', agenda, 0, []],
+    ['not the one that the current item is in', agenda, 2, []],
+    ['the one before the one that the current item is in', agenda, 4, ['morning']],
+    ['the one at whose end the meeting has paused', agenda, 3, ['morning']],
+    ['all of them once the meeting has concluded', agenda, agenda.length, ['morning', 'afternoon']],
+    [
+      'those with no items that the meeting has passed',
+      [...morning, session('empty'), ...afternoon],
+      5,
+      ['morning', 'empty'],
+    ],
+    ['none of an agenda with none', [item('a'), item('b')], 1, []],
+    ['none of an empty agenda', [], 0, []],
+  ])('is %s', (_which, entries, passed, past) => {
+    expect([...computePastSessions(entries, passed)]).toEqual(past);
   });
 });
 

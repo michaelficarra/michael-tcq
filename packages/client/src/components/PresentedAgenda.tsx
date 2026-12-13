@@ -18,12 +18,12 @@
 
 import { useMemo, useRef } from 'react';
 import type { AgendaItem, MeetingState, Session } from '@tcq/shared';
-import { isAgendaItem, isSession, nextAgendaItem, passedEntries } from '@tcq/shared';
+import { computePastSessions, isAgendaItem, isSession, nextAgendaItem, passedEntries } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useAgendaAsOfNow } from '../hooks/useAgendaAsOfNow.js';
 import { useFollowAgenda, type AgendaRowPlace } from '../hooks/useFollowAgenda.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
-import { computeContainment, computePastSessions } from '../lib/containment.js';
+import { computeContainment } from '../lib/containment.js';
 import { comingSession, placeInAgenda } from '../lib/followAgenda.js';
 import { IDLE_STATUS_HEADINGS, idleStatus } from '../lib/idleStatus.js';
 import { currentRow } from '../lib/rowStyles.js';
