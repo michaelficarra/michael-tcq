@@ -58,7 +58,7 @@ function SpeakerLine({ meeting }: { meeting: MeetingState }) {
           />
           <span className="min-w-0 flex-1 truncate text-stone-700 dark:text-stone-200">
             {speaker.eom && <EomPill className="mr-1.5" />}
-            {speaker.pending ? <TypingDots /> : plainDisplayText(speaker.topic)}
+            {speaker.pending ? <TypingDots disconnected={speaker.disconnected} /> : plainDisplayText(speaker.topic)}
           </span>
           {speakerStartTime && (
             <CountUpTimer

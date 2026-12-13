@@ -310,7 +310,7 @@ describe('LogPanel', () => {
 
   describe('while the current speaker has yet to save a topic', () => {
     /** Bob has the floor for an unwritten turn of the given type, in or after a topic of Alice's. */
-    function renderUnwritten(type: 'question' | 'point-of-order') {
+    function renderUnwritten(type: 'question' | 'point-of-order', { disconnected = false } = {}) {
       const turns: TopicSpeaker[] = [
         { userId: 'github:alice', type: 'topic', topic: 'Raised by Alice', startTime: at(1), duration: 60_000 },
         { userId: 'github:bob', type: 'question', topic: 'Clarifying question', startTime: at(2) },
@@ -327,6 +327,7 @@ describe('LogPanel', () => {
               type,
               topic: 'Stand-in',
               pending: true,
+              ...(disconnected ? { disconnected } : {}),
               source: 'queue',
               startTime: at(2),
             },
@@ -343,6 +344,13 @@ describe('LogPanel', () => {
       expect(within(turn).queryByText('Clarifying question')).toBeNull();
       expect(screen.getByText('Raised by Alice')).toBeTruthy();
       expect(screen.getAllByRole('status', { name: 'Composing topic' })).toHaveLength(1);
+      expect(screen.queryByText('Disconnected')).toBeNull();
+    });
+
+    it('says so when they are disconnected', () => {
+      renderUnwritten('question', { disconnected: true });
+      const turn = screen.getByText('Clarifying Question').closest('li')!;
+      expect(within(turn).getByText('Disconnected')).toBeTruthy();
     });
 
     it('leaves the discussion as it is for a Point of Order', () => {

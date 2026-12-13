@@ -101,6 +101,27 @@ export function findCalledEntry(meeting: MeetingState, entryId: string): Current
   return speaker?.source === 'queue' && speaker.id === entryId ? speaker : undefined;
 }
 
+/** A queue entry, or the turn that it became once it was called, whose topic may still be being written. */
+type Writing = Pick<QueueEntry, 'userId' | 'pending' | 'disconnected'>;
+
+/** Stop waiting for the topic of `writing`, as its author has saved it or given up. */
+function stopWaiting(writing: Writing): void {
+  delete writing.pending;
+  delete writing.disconnected;
+}
+
+/**
+ * Note on `writing`, if `author` is still writing it, whether they are
+ * connected (see `QueueEntry.disconnected`). Returns whether that is news.
+ */
+function markConnected(writing: Writing | undefined, author: UserKey, connected: boolean): boolean {
+  if (!writing?.pending || writing.userId !== author) return false;
+  if (connected === !writing.disconnected) return false;
+  if (connected) delete writing.disconnected;
+  else writing.disconnected = true;
+  return true;
+}
+
 /** What a queue entry has in common with everything that copies its topic once it is called. */
 type TopicCopy = Pick<QueueEntry, 'topic' | 'eom' | 'supporters'>;
 
@@ -483,6 +504,10 @@ export class MeetingManager {
     if (!meeting.title) {
       meeting.title = meeting.id;
       this.markDirty(meeting.id);
+    }
+    // Nobody is connected yet, whoever was when the meeting was saved.
+    for (const writing of [...Object.values(meeting.queue.entries), meeting.current.speaker]) {
+      if (writing) markConnected(writing, writing.userId, false);
     }
     this.meetings.set(meeting.id, meeting);
     // Rebuild the known-users cache from the persisted participants, so a
@@ -1434,7 +1459,7 @@ export class MeetingManager {
       orderedIds.splice(to, 0, entryId);
       entry.type = updates.type;
     }
-    if (entry.pending) delete entry.pending;
+    stopWaiting(entry);
 
     this.markDirty(meetingId);
     return true;
@@ -1466,10 +1491,10 @@ export class MeetingManager {
     const returnable = this.speakerAdvances.get(meetingId)?.entry;
     if (returnable?.id === entryId) {
       copies.push(returnable);
-      delete returnable.pending;
+      stopWaiting(returnable);
     }
 
-    delete speaker.pending;
+    stopWaiting(speaker);
     if (topic !== undefined) for (const copy of copies) setTopic(copy, topic);
 
     this.markDirty(meetingId);
@@ -1498,18 +1523,46 @@ export class MeetingManager {
 
   /**
    * Stop waiting for the author of the entry `entryId` to write its topic, as
-   * they have given up or gone. An entry in the queue is removed. One that has
-   * been called keeps the default topic, since they may well be speaking. One
-   * with a saved topic is left alone. Returns which of the first 2 happened,
-   * for the caller to announce, or null if nothing that clients can see has
-   * changed.
+   * they have given up. An entry in the queue is removed. One that has been
+   * called keeps the default topic, since they may well be speaking. One with a
+   * saved topic is left alone. Returns which of the first 2 happened, for the
+   * caller to announce, or null if nothing that clients can see has changed.
    */
   abandonEntry(meetingId: string, entryId: string): 'removed' | 'called' | null {
     if (this.unwrittenBy(meetingId, entryId) === null) return null;
     if (this.removeQueueEntry(meetingId, entryId)) return 'removed';
     if (this.editCalledEntry(meetingId, entryId)) return 'called';
-    delete this.endedTurn(meetingId, entryId)?.pending;
+    const ended = this.endedTurn(meetingId, entryId);
+    if (ended) stopWaiting(ended);
     return null;
+  }
+
+  /**
+   * Note whether `author` is connected to the meeting on each entry that they
+   * are still writing, wherever it has got to: the queue, the floor, or the
+   * record of the last Next Speaker, from which an undo would bring it back.
+   * Returns what that changed, for the caller to announce: the entries in the
+   * queue, and whether the current turn is one.
+   *
+   * This isn't worth saving by itself, as `restoreMeeting` works it out afresh.
+   */
+  setAuthorConnected(
+    meetingId: string,
+    author: UserKey,
+    connected: boolean,
+  ): { queued: QueueEntry[]; called: boolean } {
+    const meeting = this.meetings.get(meetingId);
+    if (!meeting) return { queued: [], called: false };
+
+    const queued: QueueEntry[] = [];
+    for (const entry of Object.values(meeting.queue.entries)) {
+      if (markConnected(entry, author, connected)) queued.push(entry);
+    }
+    const called = markConnected(meeting.current.speaker, author, connected);
+    const advance = this.speakerAdvances.get(meetingId);
+    markConnected(advance?.entry, author, connected);
+    markConnected(advance?.before.speaker, author, connected);
+    return { queued, called };
   }
 
   /**
@@ -1591,6 +1644,7 @@ export class MeetingManager {
         // The topic is still the default one, and its author can finish writing
         // it from here (see `editCalledEntry`).
         ...(entry.pending ? { pending: true } : {}),
+        ...(entry.disconnected ? { disconnected: true } : {}),
       };
       if (entry.type === 'topic') current.topic = { ...called(), speakerId: entry.id };
       current.topicSpeakers.push(...turnInDiscussion(current.speaker, now));

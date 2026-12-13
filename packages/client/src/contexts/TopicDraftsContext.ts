@@ -56,12 +56,12 @@ export function useTopicDrafts(): TopicDrafts {
  *
  * An editor opens by itself on a new entry that was added in this window
  * (`composing`), even when the row or card is already on screen as it turns
- * out to be one. The author's other windows show the entry as everyone else's
- * do (see `MeetingContextState.addedHere`).
+ * out to be one, and again if the page is refreshed. The author's other windows
+ * show the entry as everyone else's do (see `MeetingContextState.addedHere`),
+ * until they choose to edit it there.
  *
- * The server stops waiting for the topic of an entry that has been called if it
- * loses the author's connection. The editor then closes, unless it has been
- * typed in, as they may have more to write once they are back.
+ * If they finish it there, the editor here closes, unless it has been typed
+ * in, as they may have more to say than they saved.
  */
 export function useTopicEditing(entryId: string, composing: boolean): [boolean, (editing: boolean) => void] {
   const drafts = useTopicDrafts();

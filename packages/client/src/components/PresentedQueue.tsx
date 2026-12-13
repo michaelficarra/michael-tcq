@@ -137,7 +137,7 @@ function PresentedRow({ entry, index, hidden, users, viewerKey }: PresentedRowPr
 
         <div className="flex min-w-0 flex-1 items-center gap-1.5 text-stone-800 dark:text-stone-200">
           {entry.pending ? (
-            <TypingDots />
+            <TypingDots disconnected={entry.disconnected} />
           ) : (
             <>
               <span className="min-w-0 truncate">

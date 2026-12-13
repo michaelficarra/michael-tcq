@@ -659,6 +659,23 @@ describe('Socket.IO integration', () => {
       expect(meeting.operational.lastActivityTime).toBe(PAST);
     });
 
+    it('does not count the author of an unfinished entry coming or going as activity', async () => {
+      const meeting = createRunningMeeting([chairUser]);
+      const chair = await joinMeeting(meeting.id, chairUser);
+      const client = await joinMeeting(meeting.id);
+      const { entryId } = await new Promise<AdvanceResponse>((resolve) =>
+        client.emit('queue:add', { type: 'topic', pending: true }, resolve),
+      );
+      meeting.operational.lastActivityTime = PAST;
+
+      const marked = waitForEvent<QueueEditedDelta>(chair, 'queue:edited');
+      client.disconnect();
+      expect((await marked).entry).toMatchObject({ id: entryId, disconnected: true });
+      await joinMeeting(meeting.id);
+      expect(meeting.queue.entries[entryId!]).not.toHaveProperty('disconnected');
+      expect(meeting.operational.lastActivityTime).toBe(PAST);
+    });
+
     it('counts an accepted change to the meeting as activity', async () => {
       const meeting = ctx.meetingManager.create([TEST_USER]);
       const client = await joinMeeting(meeting.id);
@@ -1706,69 +1723,6 @@ describe('Socket.IO integration', () => {
     });
   });
 
-  describe('queue:remove on pending entries', () => {
-    it('on author disconnect, pending entries are deleted', async () => {
-      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
-      const meeting = createRunningMeeting([owner]);
-
-      // Author opens a socket and adds a pending entry, then disconnects
-      // without finalising. A separate viewer socket observes the
-      // resulting `queue:removed` delta and the empty queue.
-      const viewer = await joinMeeting(meeting.id);
-      const author = await joinMeeting(meeting.id);
-
-      let entryId: string;
-      {
-        const statePromise = waitForChange(viewer, ctx.meetingManager, meeting.id);
-        author.emit('queue:add', { type: 'topic', pending: true });
-        const state = await statePromise;
-        entryId = state.queue.orderedIds[0];
-        expect(state.queue.entries[entryId].pending).toBe(true);
-      }
-
-      // Author drops; viewer should see the queue go empty.
-      const removedPromise = waitForChange(viewer, ctx.meetingManager, meeting.id);
-      author.disconnect();
-      const finalState = await removedPromise;
-      expect(finalState.queue.orderedIds).toHaveLength(0);
-      expect(finalState.queue.entries[entryId]).toBeUndefined();
-    });
-
-    it('on author disconnect, an already-finalised entry survives', async () => {
-      // The author adds a pending entry, edits it (clearing pending), then
-      // disconnects. The entry must stay in the queue — disconnect-delete
-      // only fires for entries that are still pending at the moment of
-      // disconnect.
-      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
-      const meeting = createRunningMeeting([owner]);
-
-      const viewer = await joinMeeting(meeting.id);
-      const author = await joinMeeting(meeting.id);
-
-      let entryId: string;
-      {
-        const statePromise = waitForChange(viewer, ctx.meetingManager, meeting.id);
-        author.emit('queue:add', { type: 'topic', pending: true });
-        const state = await statePromise;
-        entryId = state.queue.orderedIds[0];
-      }
-      {
-        const statePromise = waitForChange(viewer, ctx.meetingManager, meeting.id);
-        author.emit('queue:edit', { id: entryId, topic: 'Finalised topic' });
-        await statePromise;
-      }
-
-      author.disconnect();
-      // Wait briefly to let any disconnect work settle, then assert the
-      // entry is still present and finalised.
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      const finalState = ctx.meetingManager.get(meeting.id)!;
-      expect(finalState.queue.orderedIds).toContain(entryId);
-      expect(finalState.queue.entries[entryId].topic).toBe('Finalised topic');
-      expect(finalState.queue.entries[entryId].pending).toBeUndefined();
-    });
-  });
-
   describe('queue:remove', () => {
     it("lets a chair remove another user's entry", async () => {
       const meeting = createRunningMeeting([TEST_USER]);
@@ -2313,8 +2267,7 @@ describe('Socket.IO integration', () => {
 
     /**
      * The author's page adds an entry, as an entry button does, with its topic
-     * still to be written. Returns its ID. The server ties the entry to the
-     * page, so that it can tell when the author has left without writing it.
+     * still to be written. Returns its ID.
      */
     async function compose(meetingId: string, writer: TypedClientSocket, type: QueueEntryType) {
       const currentTopicSpeakerId = currentOf(meetingId).topic?.speakerId ?? null;
@@ -2491,57 +2444,123 @@ describe('Socket.IO integration', () => {
       });
     });
 
-    describe('when the author’s page goes', () => {
-      it('gives a turn still unwritten the default topic, leaving them the floor', async () => {
-        const { meeting, chair, writer, seen } = await openMeeting();
-        const id = await compose(meeting.id, writer, 'question');
-        await send(chair, 'queue:next', turnOf(meeting.id));
-        await seen.waitForVersion(meeting.operational.version);
+    describe('while the author of an unfinished entry is disconnected', () => {
+      /** Where the entry is when its author goes: in the queue, or on the floor, having been called. */
+      const PLACES = ['queued', 'called'] as const;
 
-        writer.disconnect();
-        await seen.waitForVersion(seen.lastSeenVersion! + 1);
-        expect(seen.state!.current.speaker).toMatchObject({ id, topic: 'Clarifying question' });
-        expect(seen.state!.current.speaker).not.toHaveProperty('pending');
+      /** What `state` holds of the entry `id`, in either place. */
+      const holderIn = (state: MeetingState | null, id: string) =>
+        state!.queue.entries[id] ?? (state!.current.speaker?.id === id ? state!.current.speaker : undefined);
+
+      /** A meeting whose author has begun a new entry, which is then `place`, and what can be done with it. */
+      async function beginWriting(place: (typeof PLACES)[number]) {
+        const opened = await openMeeting();
+        const { meeting, chair, seen } = opened;
+        const id = await compose(meeting.id, opened.writer, 'question');
+        if (place === 'called') await send(chair, 'queue:next', turnOf(meeting.id));
+
+        /** The entry as everyone else sees it, once they are up to date. */
+        const seenEntry = async () => {
+          await seen.waitForVersion(meeting.operational.version);
+          return holderIn(seen.state, id);
+        };
+        /** Close one of the author's connections, and wait until the server has dealt with that. */
+        const drop = async (client: TypedClientSocket) => {
+          const counted = waitForEvent(chair, 'activeConnections');
+          client.disconnect();
+          await counted;
+        };
+        return { ...opened, id, seenEntry, drop };
+      }
+
+      it.each(PLACES)('keeps it, marked for everyone else until they are back, when %s', async (place) => {
+        const { meeting, writer, id, seenEntry, drop } = await beginWriting(place);
+        expect(await seenEntry()).not.toHaveProperty('disconnected');
+
+        await drop(writer);
+        expect(await seenEntry()).toMatchObject({ id, pending: true, disconnected: true });
+
+        const { surrogate: back } = await joinWithSurrogate(meeting.id, author);
+        expect(holderIn(back.state, id)).toMatchObject({ pending: true });
+        expect(holderIn(back.state, id)).not.toHaveProperty('disconnected');
+        expect(await seenEntry()).toMatchObject({ pending: true });
+        expect(await seenEntry()).not.toHaveProperty('disconnected');
       });
 
-      it('lets them finish it once they are back', async () => {
-        const { meeting, chair, writer, seen } = await openMeeting();
-        const id = await compose(meeting.id, writer, 'question');
-        await send(chair, 'queue:next', turnOf(meeting.id));
-        await seen.waitForVersion(meeting.operational.version);
-        writer.disconnect();
-        await seen.waitForVersion(seen.lastSeenVersion! + 1);
-
+      it.each(PLACES)('lets them finish it from a new connection, when %s', async (place) => {
+        const { meeting, writer, id, seenEntry, drop } = await beginWriting(place);
+        await drop(writer);
         const back = await joinMeeting(meeting.id, author);
         expect(await send(back, 'queue:edit', { id, topic: 'What I was writing' })).toEqual({ ok: true });
-        expect(currentOf(meeting.id).speaker!.topic).toBe('What I was writing');
+        expect(await seenEntry()).toMatchObject({ topic: 'What I was writing' });
+
+        // Nothing is marked once it has been saved.
+        await drop(back);
+        const saved = await seenEntry();
+        expect(saved).not.toHaveProperty('pending');
+        expect(saved).not.toHaveProperty('disconnected');
       });
 
-      it('leaves a turn that only an undo could bring back written', async () => {
-        const { meeting, chair, writer } = await openMeeting();
-        const id = await compose(meeting.id, writer, 'question');
-        await send(chair, 'queue:next', turnOf(meeting.id));
-        await send(chair, 'queue:next', turnOf(meeting.id));
+      // As when a laptop changes networks, which the server can take most of a
+      // minute to notice, or when they have the meeting open on a phone too.
+      it.each(PLACES)('isn’t marked while they have another connection, when %s', async (place) => {
+        const { meeting, writer, seenEntry, drop } = await beginWriting(place);
+        const other = await joinMeeting(meeting.id, author);
+        await drop(writer);
+        expect(await seenEntry()).toMatchObject({ pending: true });
+        expect(await seenEntry()).not.toHaveProperty('disconnected');
 
-        const left = waitForEvent(chair, 'activeConnections');
-        writer.disconnect();
-        await left;
+        await drop(other);
+        expect(await seenEntry()).toMatchObject({ pending: true, disconnected: true });
+      });
+
+      it('leaves their saved entries, and other people’s, unmarked', async () => {
+        const { meeting, chair, writer, drop } = await beginWriting('queued');
+        const saved = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Saved', author)!;
+        const theirs = await compose(meeting.id, chair, 'topic');
+        await drop(writer);
+        expect(meeting.queue.entries[saved.id]).not.toHaveProperty('disconnected');
+        expect(meeting.queue.entries[theirs]).not.toHaveProperty('disconnected');
+      });
+
+      it('stays marked when it is called, and when that is undone', async () => {
+        const { meeting, chair, writer, id, seenEntry, drop } = await beginWriting('queued');
+        await drop(writer);
+        await send(chair, 'queue:next', turnOf(meeting.id));
+        expect(meeting.current.speaker).toMatchObject({ id, pending: true, disconnected: true });
+        expect(await seenEntry()).toMatchObject({ pending: true, disconnected: true });
         await send(chair, 'queue:undoNext', turnOf(meeting.id));
-        expect(currentOf(meeting.id).speaker).toMatchObject({ id, topic: 'Clarifying question' });
-        expect(currentOf(meeting.id).speaker).not.toHaveProperty('pending');
+        expect(meeting.queue.entries[id]).toMatchObject({ pending: true, disconnected: true });
       });
 
-      it('remembers a called entry when they have since added another', async () => {
-        const { meeting, chair, writer, seen } = await openMeeting();
-        await compose(meeting.id, writer, 'question');
-        await send(chair, 'queue:next', turnOf(meeting.id));
-        const second = await compose(meeting.id, writer, 'topic');
-        await seen.waitForVersion(meeting.operational.version);
+      // The entry that was called goes back to the queue, and a turn that was
+      // cut short to the floor, each as its author's connection now stands.
+      it.each([
+        { what: 'the entry that was called', advances: 1 },
+        { what: 'a turn that had ended', advances: 2 },
+      ])('is marked as it should be when an undo brings back $what', async ({ advances }) => {
+        const { meeting, chair, writer, id, seenEntry, drop } = await beginWriting('queued');
+        for (let i = 0; i < advances; i++) await send(chair, 'queue:next', turnOf(meeting.id));
+        await drop(writer);
+        await send(chair, 'queue:undoNext', turnOf(meeting.id));
+        expect(await seenEntry()).toMatchObject({ id, pending: true, disconnected: true });
 
-        writer.disconnect();
-        await seen.waitForVersion(seen.lastSeenVersion! + 2);
-        expect(seen.state!.current.speaker).not.toHaveProperty('pending');
-        expect(seen.state!.queue.entries).not.toHaveProperty(second);
+        // And the same once they have come back in the meantime.
+        if (advances === 1) await send(chair, 'queue:next', turnOf(meeting.id));
+        else ctx.meetingManager.nextSpeaker(meeting.id, CHAIR);
+        await joinMeeting(meeting.id, author);
+        await send(chair, 'queue:undoNext', turnOf(meeting.id));
+        expect(holderIn(meeting, id)).toMatchObject({ id, pending: true });
+        expect(holderIn(meeting, id)).not.toHaveProperty('disconnected');
+      });
+
+      it('is marked no longer once it is given up on', async () => {
+        const { meeting, writer, id, drop } = await beginWriting('called');
+        await drop(writer);
+        // Straight to the manager, as their page is connected again by the time it can ask.
+        expect(ctx.meetingManager.abandonEntry(meeting.id, id)).toBe('called');
+        expect(meeting.current.speaker).not.toHaveProperty('pending');
+        expect(meeting.current.speaker).not.toHaveProperty('disconnected');
       });
     });
 

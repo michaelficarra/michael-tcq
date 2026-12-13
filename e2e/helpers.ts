@@ -748,7 +748,8 @@ export async function interceptSocket(
   target: Page | BrowserContext,
   rewrite: (message: string | Buffer) => string | Buffer = (message) => message,
 ) {
-  const connections: WebSocketRoute[] = [];
+  /** The page's connections, each with its other half, from here to the server. */
+  const connections: { ws: WebSocketRoute; server: WebSocketRoute }[] = [];
   /** What the server has sent since `hold`, to pass on in order, or null when nothing is held. */
   let held: (() => void)[] | null = null;
   /** Settles once the page may connect, which it may unless cut off. */
@@ -761,8 +762,8 @@ export async function interceptSocket(
     // `error` event, which Socket.IO waits for before it tries again, and
     // Playwright has no way to send one.
     await mayConnect;
-    connections.push(ws);
     const server = ws.connectToServer();
+    connections.push({ ws, server });
     server.onMessage((message) => {
       const pass = () => ws.send(rewrite(message));
       if (held) held.push(pass);
@@ -771,7 +772,7 @@ export async function interceptSocket(
   });
 
   /** Close the page's connections. */
-  const close = () => Promise.all(connections.splice(0).map((ws) => ws.close()));
+  const close = () => Promise.all(connections.splice(0).map(({ ws }) => ws.close()));
   /** Wait until the page has connected again. */
   const connected = () => expect.poll(() => connections.length, { timeout: 15_000 }).toBeGreaterThan(0);
 
@@ -780,6 +781,21 @@ export async function interceptSocket(
     async drop() {
       await close();
       await connected();
+    },
+    /**
+     * Close the page's connection without the server finding out, as when a
+     * laptop changes networks, and wait until it has made another. Returns a
+     * function that lets the server find out, as it would in time.
+     */
+    async strand() {
+      const lost = connections.splice(0);
+      for (const { ws, server } of lost) {
+        ws.onClose(() => {});
+        server.onMessage(() => {});
+        await ws.close();
+      }
+      await connected();
+      return () => Promise.all(lost.map(({ server }) => server.close()));
     },
     /** Close the page's connection, and keep it from making another until `reconnect`. */
     async cut() {

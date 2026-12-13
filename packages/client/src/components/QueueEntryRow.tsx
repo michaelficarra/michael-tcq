@@ -87,7 +87,7 @@ export function QueueEntryRow({
               hidden from assistive technology; this reads it out instead. */}
           <span className="sr-only">{QUEUE_ENTRY_LABELS[entry.type]}: </span>
           {entry.pending ? (
-            <TypingDots />
+            <TypingDots disconnected={entry.disconnected} />
           ) : (
             <>
               {entry.eom && <EomPill className="mr-1.5" />}

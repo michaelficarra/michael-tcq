@@ -528,23 +528,25 @@ describe('NowCard', () => {
 describe('NowStrip', () => {
   /**
    * Render the strip as `viewer` sees it while Bob has the floor, for a
-   * question saved, still being written (`pending`), or marked EOM.
+   * question saved, still being written (`pending`), the same while Bob is
+   * `disconnected`, or marked EOM.
    */
-  function renderStrip(state: 'saved' | 'pending' | 'eom', viewer: User = alice) {
+  function renderStrip(state: 'saved' | 'pending' | 'disconnected' | 'eom', viewer: User = alice) {
     const question: QueueEntry = {
       id: 'turn',
       type: 'question',
       topic: 'Clarifying question',
       userId: 'github:bob',
       ...(state === 'saved' ? {} : { [state]: true }),
+      ...(state === 'disconnected' ? { pending: true } : {}),
     };
-    const { pending, eom } = question;
+    const { pending, disconnected, eom } = question;
     const { container } = render(
       <TestMeetingProvider
         meeting={runningMeeting({
           current: {
             ...RUNNING_CURRENT,
-            speaker: { ...speakerOf(question), pending, eom },
+            speaker: { ...speakerOf(question), pending, disconnected, eom },
             topicSpeakers: [{ ...question, startTime: TEST_TIME }],
           },
         })}
@@ -567,6 +569,11 @@ describe('NowStrip', () => {
     const strip = renderStrip('pending');
     expect(strip).not.toHaveTextContent('Clarifying question');
     expect(strip.querySelector('.tcq-typing-dots')).toBeInTheDocument();
+    expect(strip).not.toHaveTextContent('Disconnected');
+  });
+
+  it('says after them when the speaker is disconnected', () => {
+    expect(renderStrip('disconnected')).toHaveTextContent(/^Bob.*Disconnected/);
   });
 
   it('marks the viewer’s own turn, as the card does, and nobody else’s', () => {
