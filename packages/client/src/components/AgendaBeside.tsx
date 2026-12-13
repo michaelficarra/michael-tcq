@@ -25,9 +25,8 @@ import { memo, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'reac
 import type { AgendaEntry, AgendaItem, Session } from '@tcq/shared';
 import { currentAgendaItem, isAgendaItem, isSession, passedEntries, userKey } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
-import { useAgendaAsOfNow } from '../hooks/useAgendaAsOfNow.js';
+import { useContainment } from '../hooks/useContainment.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
-import { computeContainment } from '../lib/containment.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { prefersReducedMotion } from '../lib/reducedMotion.js';
 import { currentRow } from '../lib/rowStyles.js';
@@ -71,8 +70,7 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
   const itemNumbers = useMemo(() => agendaItemNumbers(agenda ?? []), [agenda]);
   // Counting any time that the current item has run over its estimate. The
   // rows draw the items of `entries` themselves, with their estimates.
-  const entriesAsOfNow = useAgendaAsOfNow(entries);
-  const containment = useMemo(() => computeContainment(entriesAsOfNow), [entriesAsOfNow]);
+  const { containment } = useContainment(entries);
 
   const currentItemId = meeting?.current.agendaItemId;
   // Before paint, so the list is never seen in the wrong place.
@@ -215,7 +213,7 @@ interface SessionRowProps {
   session: Session;
   /** The sum of the durations of `runItems`, in milliseconds. */
   runTotal: number;
-  /** The items of the session's run, in agenda order, as they stand now (see `useAgendaAsOfNow`). */
+  /** The items of the session's run, in agenda order, as they stand now (see `useContainment`). */
   runItems: readonly AgendaItem[];
   /** How many of the run's leading items are past. */
   pastCount: number;

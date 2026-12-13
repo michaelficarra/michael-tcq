@@ -6,7 +6,7 @@ import { meterTrack } from '../lib/meterStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 
 interface SessionCapacityBarProps {
-  /** The items of the session's run, in agenda order, as they stand now (see `useAgendaAsOfNow`). */
+  /** The items of the session's run, in agenda order, as they stand now (see `useContainment`). */
   runItems: readonly AgendaItem[];
   /** The session's capacity, in whole minutes. */
   capacity: number;

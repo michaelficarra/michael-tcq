@@ -44,7 +44,7 @@ import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useTabHidden } from '../contexts/TabDraftsContext.js';
 import { useToast } from '../contexts/ToastContext.js';
-import { useAgendaAsOfNow } from '../hooks/useAgendaAsOfNow.js';
+import { useContainment } from '../hooks/useContainment.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useDragHandles } from '../hooks/useDragHandles.js';
 import { useDragSensors } from '../hooks/useDragSensors.js';
@@ -54,7 +54,6 @@ import { AT_START, agendaGroups, agendaMoves } from '../lib/agendaMoves.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { AGENDA_SECTION_ID_PREFIX, sessionSectionId } from '../lib/agendaSections.js';
 import { listAnnouncements } from '../lib/listAnnouncements.js';
-import { computeContainment } from '../lib/containment.js';
 import { downloadFile } from '../lib/download.js';
 import type { GroupEnd } from '../lib/moves.js';
 import { closestPlace } from '../lib/keyboardPlaces.js';
@@ -170,17 +169,10 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   // state changes (e.g. a poll reaction or speaker advance) don't trigger the
   // linear walk.
   const agenda = meeting?.agenda;
-  const agendaAsOfNow = useAgendaAsOfNow(agenda ?? NO_ENTRIES);
-  const containment = useMemo(() => computeContainment(agendaAsOfNow), [agendaAsOfNow]);
+  const { containment, sessionItems } = useContainment(agenda ?? NO_ENTRIES);
 
   // Each item's display number. Memoised for the same reason as `containment`.
   const itemNumbers = useMemo(() => agendaItemNumbers(agenda ?? []), [agenda]);
-
-  // The items of each session by the agenda alone, for what depends only on
-  // which items those are. `containment` changes as the current item runs over,
-  // and drawing every row, or the list of sessions, again with it would be for
-  // nothing.
-  const sessionItems = useMemo(() => computeContainment(agenda ?? []).runItems, [agenda]);
 
   // The list of sessions beside the agenda, and the element that holds the
   // agenda, for the list to find which session is being read.

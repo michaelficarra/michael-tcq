@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished, type Mock } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
-import type { AgendaItem, MeetingState, SavedQueueEntry, Session, User } from '@tcq/shared';
+import type { AgendaEntry, AgendaItem, MeetingState, SavedQueueEntry, Session, User } from '@tcq/shared';
 import {
   MS_PER_MINUTE,
   MAX_AGENDA_ENTRIES,
@@ -21,6 +21,7 @@ import { TOUCH_ONLY_MEDIA_QUERY } from '../hooks/useDragHandles.js';
 import { formatClockTime, formatLocalDateTime } from '../lib/timeFormat.js';
 import { TabScroller, fakeReading } from '../test/fakeReading.js';
 import { answeringSocket } from '../test/mockSocket.js';
+import { countReads } from '../test/countReads.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { RUNNING_CURRENT, makeMeeting as buildMeeting, pausedAfter } from '../test/makeMeeting.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
@@ -2208,6 +2209,23 @@ describe('AgendaPanel', () => {
         expect(parseFloat(overrun.style.width)).toBeCloseTo((22 / 191) * 100);
         expect(parseFloat(screen.getByTitle('Third · 45m').style.left)).toBeCloseTo((71 / 191) * 100);
         expect(parseFloat(screen.getByTitle('Capacity · 2h').style.left)).toBeCloseTo((120 / 191) * 100);
+      });
+
+      it('redraws only the header of the session that has it', () => {
+        setMinutesIn(40);
+        const meeting = meetingAt('b', 30);
+        const morning = countReads(meeting.agenda[0], 'name');
+        const afternoon = countReads<AgendaEntry>(
+          { kind: 'session', id: 's2', name: 'Afternoon', capacity: 60 },
+          'name',
+        );
+        const agenda = [morning.counted, ...meeting.agenda.slice(1, 4), afternoon.counted, ...meeting.agenda.slice(4)];
+        renderAgenda({ ...meeting, agenda });
+        const before = { morning: morning.reads(), afternoon: afternoon.reads() };
+        act(() => vi.advanceTimersByTime(5 * MS_PER_MINUTE));
+        expect(header()).toHaveTextContent('11m remaining of 2h');
+        expect(morning.reads()).toBeGreaterThan(before.morning);
+        expect(afternoon.reads()).toBe(before.afternoon);
       });
 
       it('moves the overflow divider up to the first item that no longer fits', () => {

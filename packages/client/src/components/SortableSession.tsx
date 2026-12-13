@@ -37,7 +37,7 @@ interface SortableSessionProps {
   runTotal: number;
   /**
    * The items of that run, in agenda order, as they stand now (see
-   * `useAgendaAsOfNow`); drawn as the capacity bar.
+   * `useContainment`); drawn as the capacity bar.
    */
   runItems: AgendaItem[];
   /** How many of the run's leading items are past. */

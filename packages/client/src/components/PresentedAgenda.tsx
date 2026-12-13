@@ -20,10 +20,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { AgendaItem, MeetingState, Session } from '@tcq/shared';
 import { computePastSessions, isAgendaItem, isSession, nextAgendaItem, passedEntries } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
-import { useAgendaAsOfNow } from '../hooks/useAgendaAsOfNow.js';
+import { useContainment } from '../hooks/useContainment.js';
 import { useFollowAgenda, type AgendaRowPlace } from '../hooks/useFollowAgenda.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
-import { computeContainment } from '../lib/containment.js';
 import { isFocusFree } from '../lib/focusOnce.js';
 import { comingSession, placeInAgenda } from '../lib/followAgenda.js';
 import { IDLE_STATUS_HEADINGS, idleStatus } from '../lib/idleStatus.js';
@@ -91,8 +90,7 @@ function PresentedList({ meeting }: { meeting: MeetingState }) {
   const itemNumbers = useMemo(() => agendaItemNumbers(agenda), [agenda]);
   // Counting any time that the current item has run over its estimate, as the
   // Agenda tab does. The rows draw the items of `agenda`, with their estimates.
-  const agendaAsOfNow = useAgendaAsOfNow(agenda);
-  const containment = useMemo(() => computeContainment(agendaAsOfNow), [agendaAsOfNow]);
+  const { containment } = useContainment(agenda);
 
   const currentItemId = current.agendaItemId;
   const currentIndex = agenda.findIndex((entry) => entry.id === currentItemId);
