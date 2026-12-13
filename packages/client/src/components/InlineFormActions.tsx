@@ -1,5 +1,6 @@
+import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
-import { primaryButton, textButton } from '../lib/buttonStyles.js';
+import { neutralButton, primaryButton, textButton } from '../lib/buttonStyles.js';
 import { ActionButton } from './ActionButton.js';
 
 interface InlineFormActionsProps {
@@ -20,6 +21,7 @@ interface InlineFormActionsProps {
  * needs, and unequal, as they are side by side.
  */
 export function InlineFormActions({ submitLabel, multiline = false, onCancel }: InlineFormActionsProps) {
+  const inSheet = useFormsInSheet();
   const disconnected = useDisconnectedReason('save this');
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-3 max-sm:gap-2">
@@ -30,13 +32,7 @@ export function InlineFormActions({ submitLabel, multiline = false, onCancel }: 
       >
         {submitLabel}
       </ActionButton>
-      <button
-        type="button"
-        onClick={onCancel}
-        className={`${textButton} max-sm:h-11 max-sm:rounded max-sm:border max-sm:border-stone-300 max-sm:px-6
-                    max-sm:font-medium max-sm:text-stone-700 max-sm:hover:bg-stone-50 max-sm:dark:border-stone-600
-                    max-sm:dark:text-stone-200 max-sm:dark:hover:bg-stone-800`}
-      >
+      <button type="button" onClick={onCancel} className={inSheet ? `${neutralButton} h-11 px-6` : textButton}>
         Cancel
       </button>
       <span className="ml-auto text-xs text-stone-600 max-sm:hidden dark:text-stone-300">

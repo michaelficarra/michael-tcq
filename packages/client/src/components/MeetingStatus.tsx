@@ -26,6 +26,7 @@ import { nextAgendaItem, sessionOf } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
+import { neutralButton } from '../lib/buttonStyles.js';
 import { IDLE_STATUS_HEADINGS, type IdleStatus } from '../lib/idleStatus.js';
 import { exportLog } from '../lib/logMarkdown.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
@@ -202,10 +203,7 @@ function LogActions({ meeting, log }: { meeting: MeetingState; log: readonly Log
         onClick={() => exportLog(meeting, log)}
         unavailable={loaded ? undefined : 'The log hasn’t loaded yet'}
         title="Download the log as a Markdown file"
-        className="cursor-pointer rounded border border-stone-300 px-3 py-1.5 text-sm font-medium text-stone-700
-                   transition-colors not-aria-disabled:hover:bg-stone-100 aria-disabled:cursor-not-allowed
-                   aria-disabled:opacity-50 dark:border-stone-600 dark:text-stone-200
-                   dark:not-aria-disabled:hover:bg-stone-800"
+        className={`${neutralButton} px-3 py-1.5`}
       >
         Export
       </ActionButton>
