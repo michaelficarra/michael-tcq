@@ -136,6 +136,7 @@ test.describe('Presentation Mode', () => {
     ['a projector', 1920, 1080],
     ['an old projector', 1024, 768],
     ['a phone', 390, 844],
+    ['a phone on its side', 844, 390],
   ] as const) {
     test(`the longest name and topic leave room for the queue on ${screen}`, async ({ page }) => {
       await createMeeting(page);
@@ -326,6 +327,31 @@ test.describe('Presentation Mode', () => {
 
   test.describe('on a phone, which has no keys', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+    test('draws each tab, and a poll, in type that can be read', async ({ page }) => {
+      const textSize = (text: Locator) => text.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+      const room = page.locator('.tcq-stage');
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addAgendaItem(page, 'Alpha');
+      await addAgendaItem(page, 'Beta');
+      await startMeeting(page);
+      await addQueueEntry(page, 'New Topic', 'A point to discuss');
+      await page.locator('body').press('f');
+      expect(await textSize(room.getByText('A point to discuss'))).toBeGreaterThanOrEqual(12);
+
+      await page.locator('body').press('f');
+      await goToAgendaTab(page);
+      await page.locator('body').press('f');
+      expect(await textSize(room.getByText('Beta'))).toBeGreaterThanOrEqual(12);
+      await page.locator('body').press('f');
+
+      await startDefaultPoll(page);
+      await activePoll(page).getByRole('button', { name: 'Hide' }).click();
+      await page.locator('body').press('f');
+      await page.getByRole('button', { name: 'Vote' }).click();
+      expect(await textSize(activePoll(page).getByText('Strongly support'))).toBeGreaterThanOrEqual(10);
+    });
 
     test('presents from More, and stops from a button that a touch brings back', async ({ page }) => {
       await createMeeting(page);

@@ -721,16 +721,17 @@ abbr {
  * projector (see PresentedStage and MeetingBody). It is laid out as on a
  * 1024×576 screen and scaled to fill the real one, as a slide is: the
  * spacing, type, and radius scales below are Tailwind's, restated in a rem
- * that grows with the screen (30px on a 1920×1080 projector). Tailwind's
- * utilities read these variables (`p-4` is `calc(var(--spacing) * 4)`), so
- * everything drawn on the stage scales, the components it shares with the
- * rest of the app included, except lengths written in px, or in rem
- * directly, as arbitrary values and inline styles are. Avatars, which are
- * sized inline, are given sizes on the spacing scale to follow it (see
- * `spacing` in lib/spacing.ts).
+ * that grows with the screen (30px on a 1920×1080 projector). It never goes
+ * below 12px, as scaling to a phone's width would make the type too small to
+ * read, so the stage there has less room on it. Tailwind's utilities read
+ * these variables (`p-4` is `calc(var(--spacing) * 4)`), so everything drawn
+ * on the stage scales, the components it shares with the rest of the app
+ * included, except lengths written in px, or in rem directly, as arbitrary
+ * values and inline styles are. Avatars, which are sized inline, are given
+ * sizes on the spacing scale to follow it (see `spacing` in lib/spacing.ts).
  */
 .tcq-stage {
-  --tcq-stage-rem: min(calc(100vw * 16 / 1024), calc(100vh * 16 / 576));
+  --tcq-stage-rem: max(0.75rem, min(calc(100vw * 16 / 1024), calc(100vh * 16 / 576)));
   --spacing: calc(var(--tcq-stage-rem) * 0.25);
   --text-xs: calc(var(--tcq-stage-rem) * 0.75);
   --text-sm: calc(var(--tcq-stage-rem) * 0.875);
