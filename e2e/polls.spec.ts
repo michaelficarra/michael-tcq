@@ -51,6 +51,11 @@ async function bottomOf(locator: Locator): Promise<number> {
   return box.y + box.height;
 }
 
+/** Wait for `upper` to sit directly on top of `lower`, as the rows of the page's footer do once they are laid out. */
+async function expectStacked(upper: Locator, lower: Locator): Promise<void> {
+  await expect.poll(async () => (await topOf(lower)) - (await bottomOf(upper))).toBeCloseTo(0, 0);
+}
+
 test.describe('Poll Configuration', () => {
   test.beforeEach(async ({ page }) => {
     await createStartedMeeting(page);
@@ -452,9 +457,10 @@ test.describe('The running poll’s layout', () => {
     await startLongPoll(page, 'Which weeks?');
     for (const goToTab of [goToAgendaTab, goToLogTab, goToHelpTab]) {
       await goToTab(page);
-      const strip = (await page.locator('[data-speaker-strip]').boundingBox())!;
-      const poll = (await activePoll(page).boundingBox())!;
-      expect(poll.y).toBeGreaterThanOrEqual(strip.y + strip.height);
+      const strip = page.locator('[data-speaker-strip]');
+      await expect
+        .poll(async () => (await topOf(activePoll(page))) - (await bottomOf(strip)))
+        .toBeGreaterThanOrEqual(0);
     }
   });
 
@@ -872,11 +878,9 @@ test.describe('Polls on phones', () => {
     await expect(pollBar(page)).toContainText(/\d+:\d\d · 0 voted/);
     // Stacked at the foot of the page: the bar, the entry buttons, then the
     // chair dock.
-    const bar = (await pollBar(page).boundingBox())!;
-    const entries = (await page.getByRole('group', { name: 'Queue entry types' }).boundingBox())!;
-    const dock = (await chairDock(page).boundingBox())!;
-    expect(bar.y + bar.height).toBeCloseTo(entries.y, 0);
-    expect(entries.y + entries.height).toBeCloseTo(dock.y, 0);
+    const entries = page.getByRole('group', { name: 'Queue entry types' });
+    await expectStacked(pollBar(page), entries);
+    await expectStacked(entries, chairDock(page));
 
     await pollBar(page).getByRole('button', { name: 'Vote' }).click();
     await expect(poll).toBeVisible();
@@ -890,9 +894,7 @@ test.describe('Polls on phones', () => {
     await expect(poll).not.toBeVisible();
 
     await goToAgendaTab(page);
-    const bar = (await pollBar(page).boundingBox())!;
-    const entries = (await page.getByRole('group', { name: 'Queue entry types' }).boundingBox())!;
-    expect(bar.y + bar.height).toBeCloseTo(entries.y, 0);
+    await expectStacked(pollBar(page), page.getByRole('group', { name: 'Queue entry types' }));
     await pollBar(page).getByRole('button', { name: 'Vote' }).click();
     await expect(poll).toBeVisible();
     await expect(page).toHaveURL(/#agenda$/);
