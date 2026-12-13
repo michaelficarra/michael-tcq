@@ -12,8 +12,7 @@
  *   - network disruption: offline / reconnect behaviour
  */
 
-import type { Locator, Page } from '@playwright/test';
-import { expect, test } from './fixtures.js';
+import { expect, test, type Locator, type Page } from './fixtures.js';
 import {
   activePoll,
   addAgendaItem,

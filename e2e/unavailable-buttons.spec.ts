@@ -6,7 +6,7 @@
  * anything come of pressing one later, once a lost connection is back.
  */
 
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from './fixtures.js';
 import {
   addAgendaItem,
   addQueueEntry,
