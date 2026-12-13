@@ -1413,6 +1413,52 @@ test.describe('Poll requests', () => {
     }
   });
 
+  test('a press just as a request moves the page says so, in a bubble that keeps to what was pressed', async ({
+    browser,
+    page,
+  }) => {
+    // So short that the queue scrolls.
+    await page.setViewportSize({ width: 1280, height: 560 });
+    await createStartedMeeting(page);
+    for (const topic of ['Memory overhead', 'Error handling', 'Naming']) await addQueueEntry(page, 'New Topic', topic);
+    const second = await openSecondContext(browser, meetingIdOf(page), { asUser: 'bob' });
+    try {
+      await goToQueueTab(second.page);
+      // The controls are only held for a moment, so this makes it last.
+      await stopClock(page);
+      await requestPollAs(second.page, 'Ship it?');
+      await expect(page.getByRole('region', { name: 'Poll Requests' })).toBeVisible();
+
+      const bubble = page.locator('.tcq-reason-hint');
+      const reason = 'Poll requests just changed. Try again in a moment.';
+      const press = async (control: Locator) => {
+        const { x, y, width, height } = (await control.boundingBox())!;
+        await page.mouse.click(x + width / 2, y + height / 2);
+      };
+      const actions = page.getByRole('button', { name: 'Actions for: Memory overhead' });
+      await press(actions);
+      await expect(bubble).toHaveText(reason);
+      await expect(page.getByRole('menu')).toHaveCount(0);
+
+      const gap = async () => (await topOf(actions)) - (await bottomOf(bubble));
+      const before = { gap: await gap(), top: await topOf(actions) };
+      await page.mouse.wheel(0, 60);
+      await expect.poll(() => topOf(actions)).toBeLessThan(before.top - 30);
+      await expect.poll(gap).toBeCloseTo(before.gap, 0);
+
+      // The bars along the bottom of the page are held with the tab.
+      await press(chairDock(page).getByRole('button', { name: 'Next Speaker' }));
+      await expect(bubble).toHaveText(reason);
+      await expect(page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem')).toHaveCount(3);
+
+      await page.clock.runFor(5000);
+      await actions.click();
+      await expect(page.getByRole('menu', { name: 'Actions for: Memory overhead' })).toBeVisible();
+    } finally {
+      await second.context.close();
+    }
+  });
+
   test("other participants never receive someone else's request", async ({ browser, page }) => {
     await createStartedMeeting(page);
     const bob = await openSecondContext(browser, meetingIdOf(page), { asUser: 'bob' });
