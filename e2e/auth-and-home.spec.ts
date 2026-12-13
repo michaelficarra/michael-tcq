@@ -290,6 +290,32 @@ test.describe('Home Page', () => {
     expect(await main.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   });
 
+  // Hiding the user's name is enough for the first, but not for an admin, who
+  // has an extra tab, in the narrowest window.
+  for (const { width, user } of [
+    { width: 360, user: 'a-participant-with-a-long-github-login' },
+    { width: 320, user: 'admin' },
+  ]) {
+    test(`in a ${width}px window, the top bar fits, and its menu opens, for ${user}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 700 });
+      await waitForHomePage(page);
+      await switchUser(page, user);
+      const nav = page.getByRole('navigation', { name: 'Main navigation' });
+
+      // Checked before the menu, as a bar that can scroll sideways closes the
+      // menu only a moment after it opens, once its button has scrolled.
+      await expect.poll(() => nav.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+
+      await nav.getByRole('button', { name: 'Open menu' }).click();
+      await page.getByRole('menuitem', { name: 'Preferences' }).click();
+      await expect(page.getByRole('dialog', { name: 'Preferences' })).toBeVisible();
+
+      // Whatever is hidden, screen readers still get.
+      await expect(nav.getByRole('button', { name: user })).toHaveCount(1);
+      await expect(nav.getByText('TCQ', { exact: true })).toHaveCount(1);
+    });
+  }
+
   test('Join opens the meeting a pasted link points to', async ({ page, baseURL }) => {
     const id = await createMeeting(page);
     await waitForHomePage(page);
