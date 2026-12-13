@@ -313,16 +313,15 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
 
   const agendaFull = meeting.agenda.length >= MAX_AGENDA_ENTRIES;
 
-  /** Handle the end of a drag-and-drop reorder. */
-  function handleDragEnd(event: DragEndEvent) {
-    const { active, over } = event;
-    if (!over || active.id === over.id || !meeting) return;
-
-    // Find the item that was dragged and the item it was dropped on
-    const items = meeting.agenda;
-    const oldIndex = items.findIndex((i) => i.id === active.id);
-    const newIndex = items.findIndex((i) => i.id === over.id);
-    if (oldIndex === -1 || newIndex === -1) return;
+  /**
+   * Handle the end of a drag, which leaves an entry in the place of the one it
+   * was dropped on: after it if it was dragged down, or before it if up.
+   */
+  function handleDragEnd({ active, over }: DragEndEvent) {
+    if (!over || active.id === over.id) return;
+    const from = entryIds.indexOf(String(active.id));
+    const to = entryIds.indexOf(String(over.id));
+    if (from === -1 || to === -1) return;
 
     // No drag starts without a connection, but one may be under way as it
     // goes. The entry then goes back to where it was.
@@ -330,25 +329,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
       showToast({ message: disconnected });
       return;
     }
-
-    // Determine what item the dragged item should come after.
-    // If it was dropped at position 0, afterId is null (move to beginning).
-    // Otherwise, afterId is the item just before the new position.
-    let afterId: string | null;
-    if (newIndex === 0) {
-      // Moving to the beginning — but we need to check if the item moved up or down.
-      // If oldIndex > newIndex, the item is being moved to before the item at newIndex.
-      afterId = null;
-    } else if (oldIndex < newIndex) {
-      // Moving down: place after the item at newIndex
-      afterId = items[newIndex].id;
-    } else {
-      // Moving up: place after the item just before newIndex
-      afterId = items[newIndex - 1]?.id ?? null;
-    }
-
-    dispatch({ type: 'optimisticAgendaReorder', oldIndex, newIndex });
-    socket?.emit('agenda:reorder', { id: active.id as string, afterId });
+    moveEntry(entryIds[from], entryIds[from < to ? to : to - 1] ?? null);
   }
 
   // The list's children, flat and keyed, so that the inline form keeps its
