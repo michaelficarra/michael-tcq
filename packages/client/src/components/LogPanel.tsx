@@ -297,7 +297,7 @@ function TopicGroup({
  * A poll's results as a card: its topic and how many voted, then a row per
  * option with a bar for its count (see `PollResultBar`).
  */
-function PollCard({ entry, users }: { entry: PollRanLog; users: Record<string, User> }) {
+function PollResults({ entry, users }: { entry: PollRanLog; users: Record<string, User> }) {
   const mostVotes = Math.max(0, ...entry.results.map((result) => result.count));
   return (
     <li className="rounded-lg border border-stone-200 bg-white p-3 dark:border-stone-700 dark:bg-stone-900">
@@ -455,7 +455,7 @@ const LogSectionView = memo(function LogSectionView({
               case 'topic':
                 return <TopicGroup key={event.key} event={event} itemName={itemName} users={users} />;
               case 'poll':
-                return <PollCard key={event.key} entry={event.entry} users={users} />;
+                return <PollResults key={event.key} entry={event.entry} users={users} />;
               case 'undo':
                 return <UndoNote key={event.key} entry={event.entry} users={users} />;
             }
