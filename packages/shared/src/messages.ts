@@ -148,7 +148,11 @@ export type AgendaEpilogueSetDelta = DeltaEnvelope & { value: string | undefined
  */
 export type QueueAddedDelta = DeltaEnvelope & { entry: QueueEntry; position: number };
 
-/** Payload for `queue:edited` — replacement entry for an existing queue id. */
+/**
+ * Payload for `queue:edited` — replacement entry for an existing queue id. It
+ * is sent when the entry is edited, and when its author's connection goes or
+ * comes back while they are still writing its topic.
+ */
 export type QueueEditedDelta = DeltaEnvelope & {
   id: string;
   entry: QueueEntry;
@@ -197,9 +201,10 @@ export type SpeakerAdvancedDelta = DeltaEnvelope & {
 
 /**
  * Payload for `speaker:edited`, sent when a queue entry that has since been
- * called is edited, or its author leaves before writing its topic. The topic
- * is held in up to 3 places in `current` (the speaker, the topic under
- * discussion, and the turn in the topic group), so they travel together.
+ * called is edited, when its author gives up on writing its topic, and when
+ * their connection goes or comes back before they have. The topic is held in
+ * up to 3 places in `current` (the speaker, the topic under discussion, and the
+ * turn in the topic group), so they travel together.
  */
 export type SpeakerEditedDelta = DeltaEnvelope & { current: CurrentContext };
 

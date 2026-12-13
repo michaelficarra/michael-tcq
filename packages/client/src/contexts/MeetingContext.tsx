@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useMemo, useReducer, type Dispatch, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useReducer, type Dispatch, type ReactNode } from 'react';
 import type {
   MeetingDeltaAction,
   MeetingState,
@@ -9,6 +9,7 @@ import type {
   User,
 } from '@tcq/shared';
 import { applyDelta, applyPollRequested, applyPollRequestRemoved, userKey } from '@tcq/shared';
+import { readAddedHere, writeAddedHere } from '../lib/addedHere.js';
 import { useAuth } from './AuthContext.js';
 
 // -- State --
@@ -49,7 +50,8 @@ export interface MeetingContextState {
    * The ids of the queue entries added in this window, whose topics are
    * written here, and not in any other window that the user has open. Those
    * of entries that have gone are kept, as undoing Next Speaker can bring one
-   * back.
+   * back. They outlast a refresh of the page (see `lib/addedHere`), and so
+   * may include those of somebody who was signed in here before.
    */
   addedHere: ReadonlySet<string>;
 }
@@ -189,7 +191,11 @@ export function useIsChair(): boolean {
  * both in one place.
  */
 export function MeetingProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(meetingReducer, initialState);
+  const [state, dispatch] = useReducer(meetingReducer, initialState, (initial) => ({
+    ...initial,
+    addedHere: readAddedHere(),
+  }));
+  useEffect(() => writeAddedHere(state.addedHere), [state.addedHere]);
   const { user } = useAuth();
   const value = useMemo(() => ({ ...state, user }), [state, user]);
 

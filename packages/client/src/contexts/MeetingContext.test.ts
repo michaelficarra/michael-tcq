@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import {
   asUserKey,
   type MeetingState,
@@ -13,6 +13,7 @@ import {
 import {
   MeetingProvider,
   meetingReducer,
+  useMeetingDispatch,
   useMeetingState,
   type MeetingAction,
   type MeetingContextState,
@@ -457,5 +458,21 @@ describe('MeetingProvider', () => {
     auth.user = alice;
     const { result } = renderHook(() => useMeetingState(), { wrapper: MeetingProvider });
     expect(result.current.user).toBe(alice);
+  });
+
+  // As when the page is refreshed while the author is writing one of them.
+  it('still knows which entries were added in this window when it starts again', () => {
+    sessionStorage.clear();
+    const wrapper = MeetingProvider;
+    const useBoth = () => ({ state: useMeetingState(), dispatch: useMeetingDispatch() });
+    const first = renderHook(useBoth, { wrapper });
+    expect(first.result.current.state.addedHere).toEqual(new Set());
+    act(() => first.result.current.dispatch({ type: 'entryAddedHere', id: 'q1' }));
+    act(() => first.result.current.dispatch({ type: 'entryAddedHere', id: 'q2' }));
+    first.unmount();
+
+    const second = renderHook(useBoth, { wrapper });
+    expect(second.result.current.state.addedHere).toEqual(new Set(['q1', 'q2']));
+    sessionStorage.clear();
   });
 });

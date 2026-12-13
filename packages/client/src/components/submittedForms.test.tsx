@@ -99,8 +99,6 @@ interface Form {
 
 const SAVE_LATER = 'You’re disconnected. You can save this once the connection is back.';
 const DO_LATER = 'You’re disconnected. You can do this once the connection is back.';
-/** The server takes an unfinished entry out of the queue as its author's connection goes, so it can't be saved later. */
-const NOT_SAVED = 'You’re disconnected, so this can’t be saved.';
 
 /** What is typed in each form. */
 const TYPED = 'What I typed';
@@ -127,7 +125,6 @@ const topicForms: Form[] = [
     field: 'Topic description',
     submit: 'Save',
     sends: ['queue:edit', { id: 'q1', topic: TYPED }],
-    disconnected: NOT_SAVED,
   },
   {
     name: 'a queue entry that has been called',

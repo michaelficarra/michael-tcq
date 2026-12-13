@@ -328,6 +328,104 @@ test.describe('network disruption', () => {
       await second.context.close();
     }
   });
+
+  test('a topic being typed survives a change of network', async ({ browser, page }) => {
+    const meetingId = await createStartedMeeting(page);
+    let socket!: Awaited<ReturnType<typeof interceptSocket>>;
+    const second = await openSecondContext(browser, meetingId, {
+      init: async (context) => {
+        socket = await interceptSocket(context);
+      },
+    });
+    try {
+      const connections = (count: number) => page.getByTitle(`${count} active participant connections`);
+      const queue = page.getByRole('list', { name: 'Queued speakers' });
+      await goToQueueTab(second.page);
+      await second.page.getByRole('button', { name: 'New Topic' }).click();
+      const field = second.page.getByLabel('Topic description');
+      await field.fill('Half a thought');
+      await expect(connections(2)).toBeVisible();
+
+      // The server still counts the old connection beside the new one, until
+      // it notices that it has gone.
+      const timeOut = await socket.strand();
+      await expect(connections(3)).toBeVisible();
+      await timeOut();
+      await expect(connections(2)).toBeVisible();
+
+      await expect(queue.getByRole('status', { name: 'Composing topic' })).toBeVisible();
+      await expect(field).toHaveValue('Half a thought');
+      await field.press('Enter');
+      await expect(queue.getByText('Half a thought')).toBeVisible();
+    } finally {
+      await second.context.close();
+    }
+  });
+
+  test('a new entry waits for an author who loses their connection, and others can tell', async ({ browser, page }) => {
+    const meetingId = await createStartedMeeting(page);
+    await goToQueueTab(page);
+    let socket!: Awaited<ReturnType<typeof interceptSocket>>;
+    const { page: author, context } = await openSecondContext(browser, meetingId, {
+      asUser: 'alice',
+      init: async (context) => {
+        socket = await interceptSocket(context);
+      },
+    });
+    try {
+      await goToQueueTab(author);
+      await author.getByRole('button', { name: 'New Topic' }).click();
+      const field = author.getByLabel('Topic description');
+      await expect(field).toBeFocused();
+      await author.keyboard.type('Could we settle');
+      const entry = page
+        .getByRole('list', { name: 'Queued speakers' })
+        .getByRole('listitem')
+        .filter({ hasText: /alice/i });
+      const dots = entry.getByRole('status', { name: 'Composing topic' });
+      await expect(dots).toBeVisible();
+      await expect(entry).not.toContainText('Disconnected');
+
+      await socket.cut();
+      await expect(entry).toContainText('Disconnected');
+      await expect(dots).toBeVisible();
+
+      // Enter says why it can't save, and typing goes on.
+      const save = author.getByRole('button', { name: 'Save', exact: true });
+      await expect(save).toHaveAttribute('aria-disabled', 'true');
+      await author.keyboard.press('Enter');
+      await expect(author.locator('.tcq-reason-hint')).toContainText('You can save this once the connection is back');
+      await author.keyboard.type(' that');
+
+      await socket.reconnect();
+      await expect(entry).not.toContainText('Disconnected');
+      // The Enter pressed meanwhile hasn't saved anything.
+      await expect(dots).toBeVisible();
+      await author.keyboard.type(' first');
+      await expect(field).toHaveValue('Could we settle that first');
+      await expect(save).toHaveAttribute('aria-disabled', 'false');
+      await author.keyboard.press('Enter');
+      await expect(entry).toContainText('Could we settle that first');
+      await expect(field).toHaveCount(0);
+
+      // Cancelling without a connection takes effect once there is one again.
+      await author.getByRole('button', { name: 'Clarifying Question' }).click();
+      await expect(field).toBeFocused();
+      const question = page
+        .getByRole('list', { name: 'Queued speakers' })
+        .getByRole('status', { name: 'Composing topic' });
+      await expect(question).toBeVisible();
+      await socket.cut();
+      await expect(save).toHaveAttribute('aria-disabled', 'true');
+      await author.keyboard.press('Escape');
+      await expect(field).toHaveCount(0);
+      await expect(question).toBeVisible();
+      await socket.reconnect();
+      await expect(question).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------

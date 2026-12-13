@@ -44,6 +44,8 @@ export type SectionEvent =
        * still be writing one (see `CurrentSpeaker.pending`).
        */
       composing: boolean;
+      /** Whether they are disconnected while they do (see `CurrentSpeaker.disconnected`). */
+      disconnected: boolean;
     }
   | {
       kind: 'poll';
@@ -97,6 +99,7 @@ function topicEvent(entry: TopicDiscussedLog): SectionEvent {
     speakers: entry.speakers,
     ongoing: false,
     composing: false,
+    disconnected: false,
   };
 }
 
@@ -214,6 +217,7 @@ export function withCurrentItem(
       speakers,
       ongoing: true,
       composing,
+      disconnected: composing && speaker.disconnected === true,
     });
   }
   return [...sections.slice(0, -1), { ...last, events: sortEvents(events), live: true }];

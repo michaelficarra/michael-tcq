@@ -314,6 +314,44 @@ test.describe('Entering the Queue', () => {
     }
   });
 
+  test('refreshing the page opens the editor of a new entry again, in that window alone', async ({ page, browser }) => {
+    const meetingId = meetingIdOf(page);
+    const author = await openSecondContext(browser, meetingId, { asUser: 'alice' });
+    const elsewhere = await openSecondContext(browser, meetingId, { asUser: 'alice' });
+    try {
+      for (const window of [author.page, elsewhere.page]) await goToQueueTab(window);
+      await author.page.getByRole('button', { name: 'Clarifying Question' }).click();
+      const field = author.page.getByLabel('Topic description');
+      await expect(field).toBeFocused();
+
+      const expectReopened = async () => {
+        await Promise.all([author.page.reload(), elsewhere.page.reload()]);
+        await expect(field).toBeFocused();
+        await expect(field).toHaveValue('Clarifying question');
+        await expect(elsewhere.page.getByRole('status', { name: 'Composing topic' })).toBeVisible();
+        await expect(elsewhere.page.getByLabel('Topic description')).toHaveCount(0);
+      };
+      await expectReopened();
+
+      // It is in the now card once the entry has been called.
+      await page.getByRole('button', { name: 'Next Speaker' }).click();
+      const speaking = queueSection(author.page, 'You’re speaking');
+      await expect(speaking.getByLabel('Topic description')).toBeVisible();
+      await expectReopened();
+
+      // The topic is still selected, to type over.
+      await author.page.keyboard.type('Could we settle that first');
+      await author.page.keyboard.press('Enter');
+      await expect(speaking).toContainText('Could we settle that first');
+      await author.page.reload();
+      await expect(speaking).toContainText('Could we settle that first');
+      await expect(field).toHaveCount(0);
+    } finally {
+      await author.context.close();
+      await elsewhere.context.close();
+    }
+  });
+
   test('an author called while editing a saved entry finishes in the now card, and others see it as it was saved', async ({
     page,
     browser,

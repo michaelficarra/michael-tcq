@@ -176,6 +176,8 @@ interface TurnRowProps {
   live: boolean;
   /** Whether they have yet to save what it's about, so that its topic is only a stand-in. */
   composing: boolean;
+  /** Whether they are disconnected while they do. */
+  disconnected: boolean;
 }
 
 /**
@@ -184,7 +186,7 @@ interface TurnRowProps {
  * names are. The turn's type leads its topic, as no heading groups the turns
  * by type here, and how long it lasted is at the end of the first line.
  */
-function TurnRow({ speaker, users, introduction, live, composing }: TurnRowProps) {
+function TurnRow({ speaker, users, introduction, live, composing, disconnected }: TurnRowProps) {
   return (
     <div className="flex min-w-0 flex-1 items-baseline gap-3">
       <div className="min-w-0 flex-1">
@@ -199,7 +201,11 @@ function TurnRow({ speaker, users, introduction, live, composing }: TurnRowProps
                 <span className="sr-only">:</span>
               </span>{' '}
               {speaker.eom && <EomPill className="mr-1.5" />}
-              {composing ? <TypingDots /> : <InlineMarkdown>{speaker.topic}</InlineMarkdown>}
+              {composing ? (
+                <TypingDots disconnected={disconnected} />
+              ) : (
+                <InlineMarkdown>{speaker.topic}</InlineMarkdown>
+              )}
             </>
           )}
         </p>
@@ -237,7 +243,7 @@ function TopicGroup({
   // Only the current group's last speaker can still have the floor.
   const floorOf = (speaker: TopicSpeaker) => {
     const live = event.ongoing && speaker.duration === undefined;
-    return { live, composing: live && event.composing };
+    return { live, composing: live && event.composing, disconnected: live && event.disconnected };
   };
 
   return (

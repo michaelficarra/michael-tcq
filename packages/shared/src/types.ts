@@ -150,8 +150,8 @@ export interface QueueEntry {
    * just added the entry and have not yet saved or cancelled. While true,
    * clients render a typing-indicator (bouncing dots) in place of `topic`.
    * Cleared by any `queue:edit` of the entry; the entry itself is removed by
-   * `queue:abandon` or when its author's socket disconnects. If the entry is
-   * called first, the flag goes with it (see `CurrentSpeaker.pending`).
+   * `queue:abandon`. If the entry is called first, the flag goes with it (see
+   * `CurrentSpeaker.pending`).
    *
    * Says nothing of edits to an entry that has been saved: while its author
    * or a chair is making one, everyone else still sees the topic as it was.
@@ -160,6 +160,13 @@ export interface QueueEntry {
    * rehydrate as non-pending without migration.
    */
   pending?: boolean;
+  /**
+   * True while the entry is `pending` and its author has no connection to the
+   * meeting, on any device, so clients say so after the typing-indicator. The
+   * author keeps their place, and can finish the entry once they are back. Set
+   * only when true, and cleared along with `pending`.
+   */
+  disconnected?: boolean;
   /**
    * True when the author doesn't need to speak: the chair reads the topic
    * out and moves on. Never set by clients directly — the server infers it
@@ -386,10 +393,12 @@ export interface CurrentSpeaker {
    * Copied from the queue entry's `pending`: the speaker was called before
    * they had saved a topic for a new entry, and may still be writing it, so
    * clients go on showing a typing-indicator in place of `topic`. Cleared by
-   * any `queue:edit` of the entry, by `queue:abandon`, and when its author's
-   * socket disconnects, which all leave them the floor. Set only when true.
+   * any `queue:edit` of the entry, and by `queue:abandon`, which both leave
+   * them the floor. Set only when true.
    */
   pending?: boolean;
+  /** As the queue entry's `disconnected`, while the speaker is still writing. */
+  disconnected?: boolean;
   /** Copied from the queue entry's `eom`; set only when true. Never set on agenda-sourced turns. */
   eom?: boolean;
   /**

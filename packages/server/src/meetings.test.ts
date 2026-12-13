@@ -423,6 +423,34 @@ describe('MeetingManager', () => {
     });
   });
 
+  // -- Unfinished entries --
+
+  // Nobody is connected to a server that has only just started.
+  it('restore marks the authors of unfinished entries as disconnected, until they are back', async () => {
+    const store = new InMemoryStore();
+    const meeting = manager.create([testUser]);
+    manager.addAgendaItem(meeting.id, 'Item', []);
+    manager.nextAgendaItem(meeting.id, userKey(testUser));
+    const called = manager.addQueueEntry(meeting.id, 'question', 'Clarifying question', testUser, true)!;
+    manager.nextSpeaker(meeting.id, userKey(testUser));
+    const unfinished = manager.addQueueEntry(meeting.id, 'topic', 'New topic', testUser, true)!;
+    const saved = manager.addQueueEntry(meeting.id, 'topic', 'Saved', testUser)!;
+    await store.save(meeting);
+
+    const mgr = new MeetingManager(store);
+    await mgr.restore();
+    const { queue, current } = mgr.get(meeting.id)!;
+    expect(current.speaker).toMatchObject({ id: called.id, pending: true, disconnected: true });
+    expect(queue.entries[unfinished.id]).toMatchObject({ pending: true, disconnected: true });
+    expect(queue.entries[saved.id]).not.toHaveProperty('disconnected');
+
+    expect(mgr.setAuthorConnected(meeting.id, userKey(testUser), true)).toEqual({
+      queued: [unfinished],
+      called: true,
+    });
+    expect(current.speaker).not.toHaveProperty('disconnected');
+  });
+
   // -- Activity and expiry --
 
   describe('activity and expiry', () => {

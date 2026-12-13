@@ -1,8 +1,8 @@
 /**
  * Test-only mock for a Socket.IO client. Mirrors the surface area
- * `useSocketConnection` actually uses (`on`, `off`, `emit`,
+ * the hooks tested with it actually use (`on`, `once`, `off`, `emit`,
  * `disconnect`, plus the lifecycle events `connect` / `disconnect`)
- * via a Node EventEmitter, so tests can drive inbound events into the
+ * via a Node EventEmitter, so tests can drive inbound events into a
  * hook synchronously and assert on outbound emits.
  *
  * The harness is intentionally minimal — it does NOT model Socket.IO's
@@ -104,6 +104,14 @@ export function createMockSocket(): MockSocketHarness {
       ee.off(event, listener);
       return fakeSocket;
     },
+    once(event: string, listener: (...args: unknown[]) => void) {
+      const onFirst = (...args: unknown[]) => {
+        ee.off(event, onFirst);
+        listener(...args);
+      };
+      ee.on(event, onFirst);
+      return fakeSocket;
+    },
     emit(event: string, ...args: unknown[]) {
       emitted.push({ event, args });
       return fakeSocket;
@@ -186,6 +194,7 @@ export function answeringSocket(
   return {
     emit,
     on: () => {},
+    once: () => {},
     off: () => {},
     timeout: () => ({
       emit(event: string, payload: unknown, answer: Answer) {

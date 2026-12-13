@@ -321,7 +321,8 @@ export function broadcastPremiumChange(
  *
  * Every delta reports a change someone made to the meeting, so this is
  * also where those changes are recorded as activity for the retention
- * sweep (`MeetingManager.recordActivity`).
+ * sweep (`MeetingManager.recordActivity`), unless `isActivity` says that
+ * this one isn't, as when somebody has only come or gone.
  */
 function emitDelta<E extends DeltaEventName>(
   io: Server<ClientToServerEvents, ServerToClientEvents>,
@@ -330,12 +331,12 @@ function emitDelta<E extends DeltaEventName>(
   meetingId: string,
   event: E,
   payload: Omit<MeetingDeltas[E], 'version' | 'users'>,
+  { isActivity = true }: { isActivity?: boolean } = {},
 ): void {
   const meeting = meetingManager.get(meetingId);
   const version = meetingManager.bumpVersion(meetingId);
   if (!meeting || version === null) return;
-  // Opening a meeting isn't activity in it.
-  if (event !== 'participant:joined') meetingManager.recordActivity(meetingId);
+  if (isActivity) meetingManager.recordActivity(meetingId);
   const unsent = takeUnsentUsers(meeting);
   const users = unsent.length > 0 ? { users: usersRecordFor(unsent, appSettings) } : {};
   // Socket.IO's typed `emit` resolves to a per-event signature derived
@@ -646,22 +647,21 @@ export function registerSocketHandlers(
       if (meeting) socket.emit('state', decorateMeetingForClient(meeting, appSettings, user));
     };
 
-    // Queue entries this socket added via the interactive (pending) path
-    // and which haven't been finalised yet, including any that have been
-    // called since. On disconnect we stop waiting for their topics (see
-    // `MeetingManager.abandonEntry`), so that nobody is left looking at a
-    // bouncing-dots typing indicator. Entries are removed from this set when
-    // the socket finalises them or when they're noticed to be no longer
-    // pending (edit/remove from elsewhere clears the flag).
-    const pendingEntryIds = new Set<string>();
-
-    /** Stop waiting for the topic of a new entry (see `MeetingManager.abandonEntry`), and tell everyone what became of it. */
-    const abandonEntry = (meeting: MeetingState, id: string) => {
-      const outcome = meetingManager.abandonEntry(meeting.id, id);
-      if (outcome === 'removed') {
-        emitDelta(io, meetingManager, appSettings, meeting.id, 'queue:removed', { id });
-      } else if (outcome === 'called') {
-        emitDelta(io, meetingManager, appSettings, meeting.id, 'speaker:edited', { current: meeting.current });
+    /**
+     * Tell everyone whether this user is connected to the meeting, if they are
+     * still writing any new queue entries there. An entry keeps its place while
+     * its author is away, so this is how the others know why its typing
+     * indicator is going on for so long.
+     */
+    const announceConnected = (meeting: MeetingState, connected: boolean) => {
+      const { queued, called } = meetingManager.setAuthorConnected(meeting.id, userKey(user), connected);
+      const notActivity = { isActivity: false };
+      for (const entry of queued) {
+        emitDelta(io, meetingManager, appSettings, meeting.id, 'queue:edited', { id: entry.id, entry }, notActivity);
+      }
+      if (called) {
+        const { current } = meeting;
+        emitDelta(io, meetingManager, appSettings, meeting.id, 'speaker:edited', { current }, notActivity);
       }
     };
 
@@ -704,8 +704,18 @@ export function registerSocketHandlers(
       // Tell everyone else of them before joining the room, as this client's
       // own copy of the meeting, which follows, already has them in it.
       if (isNew || hasUnsentUsers(meeting)) {
-        emitDelta(io, meetingManager, appSettings, meetingId, 'participant:joined', { userId: joinerKey });
+        // Opening a meeting isn't activity in it.
+        emitDelta(
+          io,
+          meetingManager,
+          appSettings,
+          meetingId,
+          'participant:joined',
+          { userId: joinerKey },
+          { isActivity: false },
+        );
       }
+      announceConnected(meeting, true);
 
       joinedMeetingId = meetingId;
       socket.join(meetingId);
@@ -1205,20 +1215,6 @@ export function registerSocketHandlers(
         return;
       }
 
-      // Track for disconnect-finalise. Only the socket that created the
-      // pending entry tracks it, as the topic is being written in its window
-      // alone: losing any other that the user has open changes nothing.
-      // Entries that have since been finished or have gone some other way
-      // (removed, cleared by an agenda advance, or called for a turn that is
-      // now over) are forgotten first, so the set only ever holds live
-      // pending entries however many this socket creates.
-      if (isPendingAdd) {
-        for (const id of pendingEntryIds) {
-          if (meetingManager.unwrittenBy(joinedMeetingId, id) === null) pendingEntryIds.delete(id);
-        }
-        pendingEntryIds.add(entry.id);
-      }
-
       const meeting = meetingManager.get(joinedMeetingId);
       if (!meeting) return;
       const position = meeting.queue.orderedIds.indexOf(entry.id);
@@ -1325,11 +1321,8 @@ export function registerSocketHandlers(
         return;
       }
 
-      // Any edit finalises a pending entry, so there will be nothing to clean
-      // up when this socket disconnects.
       if (called) {
         meetingManager.editCalledEntry(joinedMeetingId, parsed.id, parsed.topic);
-        pendingEntryIds.delete(parsed.id);
         accept();
         emitDelta(io, meetingManager, appSettings, joinedMeetingId, 'speaker:edited', { current: meeting.current });
         return;
@@ -1359,8 +1352,6 @@ export function registerSocketHandlers(
         refuse('Queue entry not found');
         return;
       }
-
-      pendingEntryIds.delete(parsed.id);
 
       const updatedEntry = meetingManager.getQueueEntry(joinedMeetingId, parsed.id);
       if (!updatedEntry) return;
@@ -1464,7 +1455,12 @@ export function registerSocketHandlers(
         sendError('You can only give up on your own queue entries');
         return;
       }
-      abandonEntry(meeting, parsed.id);
+      const outcome = meetingManager.abandonEntry(meeting.id, parsed.id);
+      if (outcome === 'removed') {
+        emitDelta(io, meetingManager, appSettings, meeting.id, 'queue:removed', { id: parsed.id });
+      } else if (outcome === 'called') {
+        emitDelta(io, meetingManager, appSettings, meeting.id, 'speaker:edited', { current: meeting.current });
+      }
     });
 
     // --- queue:reorder ---
@@ -1866,14 +1862,16 @@ export function registerSocketHandlers(
         ...(joinedMeetingId ? { meetingId: joinedMeetingId } : {}),
       });
 
-      // Stop waiting for the topics this socket left in the initial-editing
-      // state. Without this, an author who closes their tab mid-compose
-      // would strand a typing-indicator on every participant's screen
-      // forever. This does what cancelling does (see `queue:abandon`).
+      // The user is still connected if they have the meeting open elsewhere, or
+      // if this is an old connection that their page has already replaced. By
+      // now, this socket has left the meeting's room.
       const meeting = joinedMeetingId && meetingManager.get(joinedMeetingId);
       if (meeting) {
-        for (const id of pendingEntryIds) abandonEntry(meeting, id);
-        pendingEntryIds.clear();
+        const connected = roomSockets(io, meeting.id).some((s) => {
+          const other = getSocketUser(s);
+          return other !== undefined && userKey(other) === userKey(user);
+        });
+        if (!connected) announceConnected(meeting, false);
       }
 
       if (joinedMeetingId) {

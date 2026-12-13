@@ -148,6 +148,13 @@ describe('PresentedQueue', () => {
     renderQueue([{ id: 'e-1', type: 'topic', topic: 'New Topic', userId: 'github:bob', pending: true }]);
     expect(within(list()).getByRole('status', { name: 'Composing topic' })).toBeInTheDocument();
     expect(within(list()).queryByText('New Topic')).toBeNull();
+    expect(within(list()).queryByText('Disconnected')).toBeNull();
+  });
+
+  it('says when the author of an entry still being written is disconnected', () => {
+    const entry: QueueEntry = { id: 'e-1', type: 'topic', topic: 'New Topic', userId: 'github:bob', pending: true };
+    renderQueue([{ ...entry, disconnected: true }]);
+    expect(within(list()).getByText('Disconnected')).toBeInTheDocument();
   });
 
   it('says when the queue is empty', () => {

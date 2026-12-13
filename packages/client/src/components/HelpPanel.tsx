@@ -332,7 +332,8 @@ const PARTS: GuidePart[] = [
               press <strong>Cancel</strong> or <Kbd>Escape</Kbd> before saving to leave the queue again. On a phone, you
               write it in a panel at the bottom of the screen, and swiping the panel down or tapping outside it also
               cancels. If you're called while you're still typing, you can finish what you're writing, which moves to
-              the top of the tab, or stays in the panel on a phone, or you can just start speaking.
+              the top of the tab, or stays in the panel on a phone, or you can just start speaking. If you lose your
+              connection, you keep your place, and can save what you've written once you're connected again.
             </p>
             <p className={PARAGRAPH}>
               <strong>Saved</strong>, beside the buttons, holds topics you raise often, each with its own type, and adds

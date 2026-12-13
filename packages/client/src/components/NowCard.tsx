@@ -59,10 +59,10 @@ import { useId, useRef } from 'react';
 import type { CurrentSpeaker, LogEntry } from '@tcq/shared';
 import { currentAgendaItem, userKey, userLabel } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
-import { useSocket } from '../contexts/SocketContext.js';
 import { useTopicEditing } from '../contexts/TopicDraftsContext.js';
 import { useTopicSheet } from '../contexts/TopicSheetContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
+import { useAbandonEntry } from '../hooks/useAbandonEntry.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { calledHint } from '../lib/calledHint.js';
 import { idleStatus } from '../lib/idleStatus.js';
@@ -334,7 +334,7 @@ function SavedTopic({ speaker }: { speaker: CurrentSpeaker }) {
   return (
     <p className="text-base text-stone-800 sm:text-xl dark:text-stone-100">
       {speaker.pending ? (
-        <TypingDots />
+        <TypingDots disconnected={speaker.disconnected} />
       ) : (
         <>
           {speaker.eom && <EomPill className="mr-1.5" />}
@@ -366,9 +366,10 @@ interface SpeakerTopicProps {
  * next.
  */
 function SpeakerTopic({ speaker, isOwnTurn }: SpeakerTopicProps) {
-  const socket = useSocket();
+  const abandonEntry = useAbandonEntry();
   const { addedHere } = useMeetingState();
-  const [editing, setEditing] = useTopicEditing(speaker.id, speaker.pending === true && addedHere.has(speaker.id));
+  const composing = speaker.pending === true && isOwnTurn && addedHere.has(speaker.id);
+  const [editing, setEditing] = useTopicEditing(speaker.id, composing);
   const editsInSheet = useTopicSheet() !== null;
   const placeRef = useRef<HTMLDivElement>(null);
   const hintId = useId();
@@ -379,7 +380,7 @@ function SpeakerTopic({ speaker, isOwnTurn }: SpeakerTopicProps) {
     entry: speaker,
     onSaved: () => setEditing(false),
     onCancel: () => {
-      if (speaker.pending) socket?.emit('queue:abandon', { id: speaker.id });
+      if (speaker.pending) abandonEntry(speaker.id);
       setEditing(false);
     },
   };

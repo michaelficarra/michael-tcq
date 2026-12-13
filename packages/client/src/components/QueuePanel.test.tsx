@@ -1228,6 +1228,27 @@ describe('QueuePanel', () => {
     expect(within(menu).queryByRole('menuitemradio')).not.toBeInTheDocument();
   });
 
+  // Such as one that they added in a tab they have since closed.
+  it('lets the author open the editor for an entry they began in another window', () => {
+    const emit = vi.fn();
+    const meeting = makeMeeting({
+      users: { 'github:alice': chairUser, 'github:bob': otherUser },
+      chairIds: ['github:bob'],
+      queue: queueOf({ q1: { id: 'q1', type: 'topic', topic: 'New topic', userId: 'github:alice', pending: true } }, [
+        'q1',
+      ]),
+    });
+    render(queueTree(meeting, chairUser, answeringSocket(emit), []));
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    fireEvent.click(within(openEntryMenu('New topic')).getByRole('menuitem', { name: 'Edit' }));
+    const field = screen.getByLabelText('Topic description');
+    expect(field).toHaveValue('New topic');
+
+    fireEvent.change(field, { target: { value: 'Picked up again' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(emit).toHaveBeenCalledWith('queue:edit', { id: 'q1', topic: 'Picked up again' });
+  });
+
   // -- Cancel/Escape on new entry --
 
   it('removes new entry when Cancel is clicked with unmodified text', () => {
@@ -1306,7 +1327,7 @@ describe('QueuePanel', () => {
 
     /** A meeting chaired by Bob, with `entry` in the queue, or on the floor once `called`. */
     const meetingWith = (entry: QueueEntry, { called = false } = {}) => {
-      const { id, type, topic, userId, pending } = entry;
+      const { id, type, topic, userId, pending, disconnected } = entry;
       const turn = { userId, type, topic, startTime: TEST_TIME };
       return makeMeeting({
         users: { 'github:alice': chairUser, 'github:bob': otherUser },
@@ -1315,7 +1336,7 @@ describe('QueuePanel', () => {
         current: called
           ? {
               ...RUNNING_CURRENT,
-              speaker: { ...turn, id, source: 'queue', ...(pending ? { pending } : {}) },
+              speaker: { ...turn, id, source: 'queue', pending, disconnected },
               topicSpeakers: [turn],
             }
           : RUNNING_CURRENT,
@@ -1503,7 +1524,7 @@ describe('QueuePanel', () => {
       expect(field()).toBeInTheDocument();
     });
 
-    it('stays open when the server stops waiting for it, as after losing the connection', () => {
+    it('stays open when it is finished in another window, if something has been typed', () => {
       const show = open(meetingWith(NEW_ENTRY));
       typeInto(NEW_ENTRY, 'Could we settle');
       show(meetingWith(NEW_ENTRY, { called: true }));
@@ -1512,7 +1533,7 @@ describe('QueuePanel', () => {
       expect(field()).toHaveValue('Could we settle');
     });
 
-    it('closes, for good, when the server stops waiting for it, if nothing has been typed', () => {
+    it('closes, for good, when it is finished in another window, if nothing has been typed', () => {
       const show = open(meetingWith(NEW_ENTRY));
       show(meetingWith(NEW_ENTRY, { called: true }));
       expect(field()).toBeInTheDocument();
@@ -1527,7 +1548,7 @@ describe('QueuePanel', () => {
     });
 
     // As when the window was disconnected for both.
-    it('doesn’t move to the now card if the server had stopped waiting for it by then', () => {
+    it('doesn’t move to the now card if it had been finished in another window by then', () => {
       const show = open(meetingWith(NEW_ENTRY));
       const { pending: _pending, ...finished } = NEW_ENTRY;
       show(meetingWith(finished, { called: true }));
@@ -1548,6 +1569,31 @@ describe('QueuePanel', () => {
       rerender(tree({ ...NEW_ENTRY, topic: 'Saved elsewhere', pending: undefined }));
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
       expect(screen.getByText('Saved elsewhere')).toBeInTheDocument();
+    });
+
+    // As when they have signed out, and somebody else has signed in there.
+    it.each([
+      ['in the queue', { called: false }],
+      ['in the now card', { called: true }],
+    ])('is only for the author, even in that window, %s', (_where, place) => {
+      render(queueTree(meetingWith(NEW_ENTRY, place), otherUser, null, [NEW_ENTRY.id]));
+      expect(screen.getByRole('status', { name: 'Composing topic' })).toBeInTheDocument();
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['in the queue', { called: false }],
+      ['in the now card', { called: true }],
+    ])('others are told when its author is disconnected, %s', (_where, place) => {
+      const tree = (entry: QueueEntry) => queueTree(meetingWith(entry, place), otherUser);
+      const { rerender } = render(tree(NEW_ENTRY));
+      expect(screen.queryByText('Disconnected')).not.toBeInTheDocument();
+
+      rerender(tree({ ...NEW_ENTRY, disconnected: true }));
+      const dots = screen.getByRole('status', { name: 'Composing topic' });
+      expect(dots.nextElementSibling).toHaveTextContent('Disconnected');
+      // Outside the live region, so that each blip isn't announced.
+      expect(dots).not.toHaveTextContent('Disconnected');
     });
 
     it('moves for an edit to a saved entry even before anything is typed', () => {

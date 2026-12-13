@@ -50,6 +50,7 @@ import { useSocket } from '../contexts/SocketContext.js';
 import { useTopicEditing } from '../contexts/TopicDraftsContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { useTopicSheet } from '../contexts/TopicSheetContext.js';
+import { useAbandonEntry } from '../hooks/useAbandonEntry.js';
 import { useQueueMoveHold } from '../hooks/useAdvanceAction.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useDragSensors } from '../hooks/useDragSensors.js';
@@ -560,6 +561,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   onDelete,
 }: SortableQueueEntryProps) {
   const socket = useSocket();
+  const abandonEntry = useAbandonEntry();
   const disconnected = useDisconnectedReason();
 
   // The entry is "pending" when the server has it in the initial-editing
@@ -567,14 +569,14 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   // a typing-indicator (bouncing dots) instead of the topic; in the window
   // that it was added in, the author sees the inline editor, or, on a phone,
   // has it in a sheet over a row like everyone else's. Save finalises the
-  // entry with a `queue:edit`; Cancel and Escape give up on it with a
-  // `queue:abandon`, which removes it, as does the author's disconnect. If the
-  // entry is called first, all of this carries on in the now card.
+  // entry with a `queue:edit`; Cancel and Escape give up on it, which removes
+  // it (see `useAbandonEntry`). The entry waits for an author who loses their
+  // connection. If it is called first, all of this carries on in the now card.
   const isPending = entry.pending === true;
 
   // Once closed (Save/Cancel), the editor doesn't open by itself again, as
   // the pending flag also clears via the server delta.
-  const [editing, setEditing] = useTopicEditing(entry.id, isPending && addedHere);
+  const [editing, setEditing] = useTopicEditing(entry.id, isPending && isOwnEntry && addedHere);
   const editsInSheet = useTopicSheet() !== null;
 
   // `canMoveUp`, `canMoveDown`, and `canMove` are computed once for the list
@@ -675,12 +677,13 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
     />
   ) : null;
 
-  // Edit and type changes are withheld while the entry is pending: its
-  // author's editor is open, and any `queue:edit` — a chair's included —
-  // would finalise the entry with its placeholder topic under them.
-  // Delete remains available so a chair can clean up an abandoned pending
-  // entry (e.g. the author's socket survived disconnect-finalise somehow).
-  const canEdit = (isOwnEntry || isChair) && !isPending;
+  // Edit and type changes are withheld from chairs while the entry is pending:
+  // its author's editor is open, and any `queue:edit` would finalise the entry
+  // with its placeholder topic under them. The author has Edit for when their
+  // editor isn't in this window, as when they have closed the one it was in.
+  // Delete remains available so a chair can clean up after an author who has
+  // left for good.
+  const canEdit = isOwnEntry || (isChair && !isPending);
   const canDelete = isOwnEntry || isChair;
   const changeableTypes = isChair && !isPending ? retypeTypes : NO_TYPES;
 
@@ -693,7 +696,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
    * accepted a save that this page has yet to hear about.
    */
   function cancelEditing() {
-    if (isPending) socket?.emit('queue:abandon', { id: entry.id });
+    if (isPending) abandonEntry(entry.id);
     finishEditing();
   }
 

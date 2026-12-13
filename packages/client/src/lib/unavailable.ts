@@ -23,13 +23,6 @@ export function disconnectedReason(action = 'do this'): string {
   return `You’re disconnected. You can ${action} once the connection is back.`;
 }
 
-/**
- * Why a new queue entry can't be saved while the connection is down. The server
- * takes an unfinished entry out of the queue as its author's connection goes,
- * so there will be nothing to save it to once the connection is back.
- */
-export const DISCONNECTED_FROM_NEW_ENTRY = 'You’re disconnected, so this can’t be saved.';
-
 /** Why there is nobody to call, and nothing to copy. */
 export const QUEUE_EMPTY = 'The queue is empty';
 
