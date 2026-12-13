@@ -11,7 +11,7 @@
 // first, so the log has a heading for each.
 //
 // Width 1100 is enough for the contents list beside the minutes. Height
-// ~980 fits all 3 sections, down to the line saying when the meeting
+// ~1080 fits all 3 sections, down to the line saying when the meeting
 // started, above the footer of entry buttons and chair dock that runs below
 // every tab.
 
@@ -72,7 +72,7 @@ const { meetingId, chair } = await populate(serverUrl, {
 });
 
 try {
-  await runScreenshot('meeting-log', { viewport: { width: 1100, height: 980 } }, async ({ page, switchUser }) => {
+  await runScreenshot('meeting-log', { viewport: { width: 1100, height: 1080 } }, async ({ page, switchUser }) => {
     await page.goto(`${clientUrl}/`);
     await switchUser('bakkot');
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#log`);
@@ -81,6 +81,8 @@ try {
     // entry — waiting on it confirms the log fetch via
     // /api/meetings/:id/log has completed.
     await page.getByRole('button', { name: 'Export' }).waitFor({ timeout: 10_000 });
+    // The speakers' avatars come from elsewhere, so they can be slower.
+    await page.waitForFunction(() => [...document.images].every((img) => img.complete));
   });
 } finally {
   chair.close();

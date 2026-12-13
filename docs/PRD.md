@@ -784,7 +784,7 @@ The following events are logged:
 
 ### Speaker Grouping
 
-Speaker changes are not logged as individual top-level events, except for one that is undone. Instead, they are grouped under the topic they relate to. Each **Topic discussed** log entry shows the turn that raised the topic, with the replies and clarifying questions it drew nested below it in the order they were given. Every turn shows the speaker's user badge, the turn's type ("Topic", "Reply", or "Clarifying Question"), what they queued to say, and how long they spoke.
+Speaker changes are not logged as individual top-level events, except for one that is undone. Instead, they are grouped under the topic they relate to. Each **Topic discussed** log entry shows the turn that raised the topic, with the replies and clarifying questions it drew nested below it in the order they were given. Every turn shows its type ("Topic", "Reply", or "Clarifying Question"), what the speaker queued to say, their user badge, and how long they spoke.
 
 The opening turn an item's first presenter is given when the item starts is shown as the item's **Introduction**, with no type, since its topic only restates the item's name.
 
