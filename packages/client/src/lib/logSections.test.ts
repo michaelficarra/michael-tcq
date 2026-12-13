@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import type { AgendaEntry, LogEntry, TopicSpeaker } from '@tcq/shared';
 import {
   buildLogSections,
+  conclusionHistory,
+  conclusionVersions,
   finishedItemIds,
   groupSectionsBySession,
   logSectionIds,
@@ -80,6 +82,17 @@ function poll(minutes: number, pollTopic: string): LogFixture {
   };
 }
 
+/** A chair's change to the conclusion of the item that the entry `finishedId` ended. */
+function edited(minutes: number, finishedId: string, conclusion?: string): LogFixture {
+  return {
+    type: 'conclusion-edited',
+    timestamp: at(minutes),
+    chairId: 'github:bob',
+    finishedId,
+    ...(conclusion !== undefined ? { conclusion } : {}),
+  };
+}
+
 function undone(minutes: number): LogFixture {
   return { type: 'next-speaker-undone', timestamp: at(minutes), chairId: 'github:alice' };
 }
@@ -97,6 +110,64 @@ function eventNames(section: ReturnType<typeof buildLogSections>['sections'][num
     }
   });
 }
+
+describe('conclusions', () => {
+  const concluded = (minutes: number, itemName: string, conclusion?: string): LogFixture => ({
+    ...(finished(minutes, itemName, 10) as LogFixture & { type: 'agenda-item-finished' }),
+    conclusion,
+  });
+
+  it('are kept in every version, with who wrote each, against the item they were edited for', () => {
+    const entries = log(
+      started(0, 'One'),
+      concluded(10, 'One', 'June'), // e1
+      started(10, 'Two'),
+      edited(12, 'e1', 'July'),
+      concluded(20, 'Two'), // e4
+      edited(21, 'e4', 'Stage 3'),
+      edited(22, 'e1', 'August'),
+    );
+    const versions = conclusionVersions(entries);
+    expect([...versions.keys()]).toEqual(['e1', 'e4']);
+    expect(versions.get('e1')).toEqual([
+      { id: 'e1', text: 'June', chairId: 'github:alice', timestamp: at(10) },
+      { id: 'e3', text: 'July', chairId: 'github:bob', timestamp: at(12) },
+      { id: 'e6', text: 'August', chairId: 'github:bob', timestamp: at(22) },
+    ]);
+    expect(versions.get('e4')!.map(({ text }) => text)).toEqual([undefined, 'Stage 3']);
+
+    // An edit changes its item's section, and neither adds nor ends one.
+    const { sections } = buildLogSections(entries);
+    expect(sections.map((section) => [section.started?.itemName, section.conclusions.at(-1)?.text])).toEqual([
+      ['One', 'August'],
+      ['Two', 'Stage 3'],
+    ]);
+    expect(sections.flatMap((section) => section.events)).toEqual([]);
+  });
+
+  it('are none for an item that is still running, and ignore an edit to an item that the log has lost', () => {
+    const { sections } = buildLogSections(log(edited(0, 'gone', 'July'), started(0, 'One')));
+    expect(sections.map((section) => section.conclusions)).toEqual([[]]);
+  });
+
+  it.each<[name: string, texts: (string | undefined)[], change: string | undefined, earlier: string[]]>([
+    ['never recorded', [undefined], undefined, []],
+    ['never changed', ['June'], undefined, []],
+    ['corrected', ['June', 'July'], 'corrected', ['June']],
+    ['corrected again', ['June', 'July', 'August'], 'corrected', ['June', 'July']],
+    ['added', [undefined, 'June'], 'added', []],
+    ['added, then corrected', [undefined, 'June', 'July'], 'corrected', ['June']],
+    ['removed', ['June', undefined], 'removed', ['June']],
+    ['removed, then put back', ['June', undefined, 'July'], 'corrected', ['June']],
+    ['added, then removed', [undefined, 'June', undefined], 'removed', ['June']],
+  ])('say what has become of one that was %s', (_name, texts, change, earlier) => {
+    const versions = texts.map((text, i) => ({ id: `v${i}`, text, chairId: 'github:bob' as const, timestamp: at(i) }));
+    const history = conclusionHistory(versions);
+    expect(history.latest).toBe(versions.at(-1));
+    expect(history.change).toBe(change);
+    expect(history.earlier.map(({ text }) => text)).toEqual(earlier);
+  });
+});
 
 describe('buildLogSections', () => {
   it('opens a section per started item, closes it on finish, and keeps sections oldest first', () => {

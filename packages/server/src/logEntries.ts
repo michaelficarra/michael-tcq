@@ -86,6 +86,47 @@ export function agendaItemFinished(
   };
 }
 
+/** The conclusion of one finished agenda item, as `log` has it. */
+export interface LoggedConclusion {
+  /** The conclusion as it stands, or undefined if there is none. */
+  text: string | undefined;
+  /** The `id` of the entry that has that version of it. */
+  latestId: string;
+  /**
+   * The item's `AgendaItem.id`, if this is the last time that it finished, so
+   * that this is the conclusion the agenda shows for it. Undefined if it has
+   * finished again since, and for items logged before the log recorded ids.
+   */
+  itemId: string | undefined;
+}
+
+/**
+ * Find the conclusion of the item that the `agenda-item-finished` entry
+ * `finishedId` ended, or undefined if the log has no such entry. A `finished`
+ * entry doesn't say which item it is for, so it is paired with the `started`
+ * entry before it.
+ */
+export function findConclusion(log: readonly LogEntry[], finishedId: string): LoggedConclusion | undefined {
+  let found: LoggedConclusion | undefined;
+  let openItemId: string | undefined;
+  for (const entry of log) {
+    if (entry.type === 'agenda-item-started') {
+      openItemId = entry.itemId;
+    } else if (entry.type === 'agenda-item-finished') {
+      if (entry.id === finishedId) {
+        found = { text: entry.conclusion, latestId: entry.id, itemId: openItemId };
+      } else if (found && found.itemId === openItemId) {
+        found.itemId = undefined;
+      }
+      openItemId = undefined;
+    } else if (entry.type === 'conclusion-edited' && found && entry.finishedId === finishedId) {
+      found.text = entry.conclusion;
+      found.latestId = entry.id;
+    }
+  }
+  return found;
+}
+
 /** Everyone who has spoken on a topic since `startTime`, once each, in the order they first spoke. */
 function speakersSince(log: readonly LogEntry[], startTime: string): UserKey[] {
   const seen = new Set<UserKey>();

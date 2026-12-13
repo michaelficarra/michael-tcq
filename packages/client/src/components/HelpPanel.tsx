@@ -415,9 +415,10 @@ const PARTS: GuidePart[] = [
           <p className={PARAGRAPH}>
             The <strong>Log</strong> tab holds the meeting's minutes, with the latest agenda item first, under the same
             sessions as the agenda. Each item gives the times it ran between, its conclusion, who spoke on each topic,
-            with replies and questions nested under the topic they responded to, and the results of any polls. In a wide
-            window, a list beside the minutes takes you straight to any item. <strong>Export</strong> downloads the
-            whole log as a Markdown file, ending with how long each person spoke.
+            with replies and questions nested under the topic they responded to, and the results of any polls. If a
+            chair has corrected a conclusion, you can see who did, and what it said before. In a wide window, a list
+            beside the minutes takes you straight to any item. <strong>Export</strong> downloads the whole log as a
+            Markdown file, ending with how long each person spoke.
           </p>
         ),
       },
@@ -566,7 +567,8 @@ const PARTS: GuidePart[] = [
               </li>
               <li>
                 When the discussion of an item is over, <strong>Next Agenda Item</strong> names the item ending and the
-                one starting, and asks for the ending item's conclusion, which the log and the agenda record. You can
+                one starting, and asks for the ending item's conclusion, which the log and the agenda record. It needn't
+                be perfect: you can add or change it later with <strong>Edit conclusion</strong> in the Log. You can
                 close the dialog to check the queue: what you've written is there when you open it again. Like Next
                 Speaker, the button waits a moment whenever someone different comes to the front of the queue. Click{' '}
                 <strong>Advance</strong>, or press <Kbd>Ctrl</Kbd>+<Kbd>Enter</Kbd> (<Kbd>Cmd</Kbd>+<Kbd>Enter</Kbd> on

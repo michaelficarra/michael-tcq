@@ -6,6 +6,8 @@
 import type { LogEntry, MeetingState, TopicSpeaker, User, UserKey } from '@tcq/shared';
 import { QUEUE_ENTRY_LABELS, withEomMarker } from '@tcq/shared';
 import { downloadFile } from './download.js';
+import { CONCLUSION_CHANGE_LABELS, conclusionHistory, conclusionVersions } from './logSections.js';
+import type { ConclusionVersion } from './logSections.js';
 import { formatDuration } from './timeFormat.js';
 import { nameIn } from './userNames.js';
 
@@ -51,10 +53,32 @@ function serialiseSpeakers(speakers: TopicSpeaker[], users: Record<UserKey, User
   return lines.join('\n');
 }
 
+/**
+ * A finished item's conclusion as it stands, then who changed it last, if
+ * anybody has, and what it said before. No lines if it has never had one.
+ */
+function serialiseConclusion(versions: readonly ConclusionVersion[], users: Record<UserKey, User>): string[] {
+  const { latest, earlier, change } = conclusionHistory(versions);
+  const byline = ({ chairId, timestamp }: ConclusionVersion) =>
+    `${userName(users, chairId)} (${formatTimestamp(timestamp)})`;
+  const lines: string[] = [];
+  if (latest.text !== undefined) lines.push('', `**Conclusion:** ${latest.text}`);
+  if (change !== undefined) {
+    const changed = `${CONCLUSION_CHANGE_LABELS[change]} ${byline(latest)}`;
+    lines.push('', earlier.length > 0 ? `${changed}. Earlier versions:` : changed);
+  }
+  if (earlier.length > 0) {
+    // Each on 1 line, so that its line breaks don't end the list.
+    lines.push('', ...earlier.map((version) => `- ${version.text?.replace(/\s*\n\s*/g, ' ')} — ${byline(version)}`));
+  }
+  return lines;
+}
+
 /** The whole of the meeting's log as a Markdown document, oldest first. */
 function serialiseLog(meeting: MeetingState, log: readonly LogEntry[]): string {
   const lines: string[] = ['# Meeting Log', ''];
   const users = meeting.users;
+  const conclusions = conclusionVersions(log);
 
   for (const entry of log) {
     switch (entry.type) {
@@ -89,10 +113,7 @@ function serialiseLog(meeting: MeetingState, log: readonly LogEntry[]): string {
         if (entry.participantIds.length > 0) {
           lines.push(`Participants: ${parts}`);
         }
-        if (entry.conclusion) {
-          lines.push('');
-          lines.push(`**Conclusion:** ${entry.conclusion}`);
-        }
+        lines.push(...serialiseConclusion(conclusions.get(entry.id)!, users));
         if (entry.remainingQueue) {
           lines.push('');
           lines.push('<details><summary>Remaining queue</summary>');
@@ -106,6 +127,10 @@ function serialiseLog(meeting: MeetingState, log: readonly LogEntry[]): string {
         lines.push('');
         break;
       }
+
+      case 'conclusion-edited':
+        // Given with the item that it is for.
+        break;
 
       case 'topic-discussed':
         lines.push(serialiseSpeakers(entry.speakers, users));

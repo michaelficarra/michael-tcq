@@ -739,6 +739,22 @@ export const NextAgendaItemPayloadSchema = z.object({
 });
 export type NextAgendaItemPayload = z.infer<typeof NextAgendaItemPayloadSchema>;
 
+/** Payload for changing the conclusion of an agenda item that has finished. */
+export const ConclusionEditPayloadSchema = z.object({
+  /** The ID of the `agenda-item-finished` log entry whose conclusion it is. */
+  finishedId: EntityIdSchema,
+  /**
+   * The ID of the log entry with the version of the conclusion that the chair
+   * last saw: `finishedId`, or the last `conclusion-edited` entry for it. The
+   * server refuses the edit if there has been another since, so that one
+   * chair can't replace what another wrote without knowing.
+   */
+  latestId: EntityIdSchema,
+  /** The whole of the new conclusion. An empty string removes it. */
+  conclusion: clearableMarkdownString('Conclusion', MAX_CONCLUSION_LENGTH).unwrap(),
+});
+export type ConclusionEditPayload = z.infer<typeof ConclusionEditPayloadSchema>;
+
 /**
  * The server's answer to a message sent with an `Ack`. On success, `ok` is
  * true. On rejection, `ok` is false with an error message.
@@ -1101,6 +1117,15 @@ export interface ClientToServerEvents {
    * Includes precondition (current agenda item ID) to prevent double-advancement.
    */
   'meeting:nextAgendaItem': (payload: NextAgendaItemPayload, ack: Ack) => void;
+
+  /**
+   * Correct, add, or remove the conclusion of an agenda item that has
+   * finished. Chair only. What it replaces stays in the log, which gains a
+   * `conclusion-edited` entry, and the item on the agenda changes to match,
+   * if this is the last time it finished. Sending the conclusion as it
+   * already is changes nothing, and is accepted.
+   */
+  'conclusion:edit': (payload: ConclusionEditPayload, ack?: Ack) => void;
 
   /**
    * Add the current user to the speaker queue. The entry is automatically

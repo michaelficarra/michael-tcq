@@ -174,6 +174,11 @@ export function MeetingFooter({
       setShowAdvanceConfirm(false);
     } else if (advanceItems.ending !== currentItem || advanceItems.starting !== nextItem) {
       setAdvanceItems({ ending: currentItem, starting: nextItem });
+      // An item that has finished before brings its conclusion from then,
+      // which a chair can correct in the Log while this is open.
+      if (conclusionDraft?.editedAt === null) {
+        setConclusionDraft({ ...conclusionDraft, text: currentItem.conclusion ?? '' });
+      }
     }
   }
 
@@ -188,13 +193,15 @@ export function MeetingFooter({
       onClick: () => {
         // Always show the dialog so the chair can record (or edit) a
         // conclusion for the outgoing item, regardless of whether the queue
-        // has entries that need clearing. Carry on from the draft if it was
-        // written since the item became current. Otherwise start from the
-        // item's saved conclusion, which it has if it was current before.
+        // has entries that need clearing. Carry on from the draft if the chair
+        // has written one since the item became current. Otherwise start from
+        // the item's saved conclusion, which it has if it was current before.
         const occurrence = `${currentItem.id}:${meeting.current.agendaItemStartTime ?? ''}`;
         const saved = currentItem.conclusion ?? '';
         const draft =
-          conclusionDraft?.occurrence === occurrence ? conclusionDraft : { occurrence, text: saved, editedAt: null };
+          conclusionDraft?.occurrence === occurrence && conclusionDraft.editedAt !== null
+            ? conclusionDraft
+            : { occurrence, text: saved, editedAt: null };
         setConclusionDraft({ ...draft, keptFrom: draft.text === saved ? null : draft.editedAt });
         setAdvanceItems({ ending: currentItem, starting: nextItem });
         setShowAdvanceConfirm(true);

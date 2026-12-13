@@ -35,6 +35,7 @@ import {
   ChairRemovePayloadSchema,
   MeetingSetTitlePayloadSchema,
   NextAgendaItemPayloadSchema,
+  ConclusionEditPayloadSchema,
   NextSpeakerPayloadSchema,
   PollApproveRequestPayloadSchema,
   PollReactPayloadSchema,
@@ -122,11 +123,12 @@ const NOT_IN_MEETING_MESSAGE = 'You are not in a meeting';
 
 /**
  * Whether an inbound event adds content to the meeting. Advancing the
- * agenda only does when it records a conclusion, and a `queue:support`
- * only when it gives a +1 rather than withdrawing one.
+ * agenda only does when it records a conclusion, editing a conclusion only
+ * when it isn't being removed, and a `queue:support` only when it gives a +1
+ * rather than withdrawing one.
  */
 function addsContent(event: string, payload: unknown): boolean {
-  if (event === 'meeting:nextAgendaItem') {
+  if (event === 'meeting:nextAgendaItem' || event === 'conclusion:edit') {
     const conclusion = (payload as { conclusion?: unknown } | null | undefined)?.conclusion;
     return typeof conclusion === 'string' && conclusion.trim().length > 0;
   }
@@ -1848,6 +1850,43 @@ export function registerSocketHandlers(
         logError('meeting_sync_failed', {
           meetingId: meetingId,
           trigger: 'agenda_advanced',
+          error: serialiseError(err),
+        });
+      });
+    });
+
+    // --- conclusion:edit ---
+    // Chair corrects, adds, or removes the conclusion of an item that has
+    // finished. The log keeps the one it replaces.
+    socket.on('conclusion:edit', (payload, ack?) => {
+      const { accept, refuse } = answerTo(socket, ack);
+      const meetingId = chairedMeeting('edit conclusions', refuse);
+      const meeting = meetingId && meetingManager.get(meetingId);
+      if (!meeting) return;
+
+      const parsed = parsePayload(ConclusionEditPayloadSchema, payload, refuse);
+      if (!parsed) return;
+
+      const result = meetingManager.editConclusion(meeting.id, parsed, ensureUser(meeting, user));
+      if (!result.ok) {
+        refuse(result.error);
+        return;
+      }
+      const { item, logged } = result;
+
+      accept();
+      if (logged.length === 0) return;
+      emitLogAppended(io, meetingManager, meeting.id, logged);
+      // Without an item to send, only the log has changed.
+      if (item) emitDelta(io, meetingManager, appSettings, meeting.id, 'agenda:edited', { id: item.id, entry: item });
+      else meetingManager.recordActivity(meeting.id);
+
+      // Persist immediately, as the log entry is, so that a restart can't
+      // leave the agenda with the old conclusion.
+      meetingManager.syncOne(meeting.id).catch((err) => {
+        logError('meeting_sync_failed', {
+          meetingId: meeting.id,
+          trigger: 'conclusion_edited',
           error: serialiseError(err),
         });
       });

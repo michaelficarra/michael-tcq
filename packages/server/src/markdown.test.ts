@@ -23,6 +23,7 @@ import {
   AgendaSetEpiloguePayloadSchema,
   QueueAddPayloadSchema,
   SessionAddPayloadSchema,
+  ConclusionEditPayloadSchema,
   NextAgendaItemPayloadSchema,
   MAX_MARKDOWN_DEPTH,
   MAX_MARKDOWN_FORMATTING,
@@ -386,6 +387,12 @@ describe('Zod schema integration', () => {
   it('NextAgendaItemPayloadSchema accepts an empty conclusion (used to clear)', () => {
     const r = NextAgendaItemPayloadSchema.safeParse({ currentAgendaItemId: 'x', conclusion: '' });
     expect(r.success).toBe(true);
+  });
+
+  it('ConclusionEditPayloadSchema takes an empty conclusion, to remove it, but not a missing one', () => {
+    const ids = { finishedId: 'x', latestId: 'x' };
+    expect(ConclusionEditPayloadSchema.safeParse({ ...ids, conclusion: ' ' }).data?.conclusion).toBe('');
+    expect(ConclusionEditPayloadSchema.safeParse(ids).success).toBe(false);
   });
 
   it('NextAgendaItemPayloadSchema sanitises a disallowed-HTML conclusion through to literal text', () => {

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type {
   AgendaEntry,
   AgendaItem,
+  ConclusionEditPayload,
   CurrentContext,
   CurrentSpeaker,
   LogEntry,
@@ -39,7 +40,14 @@ import { info, notice, warning, error as logError, serialiseError } from './logg
 import { recordUser } from './knownUsers.js';
 import { isPlainUser, toPlainUser } from './session.js';
 import type { LogEntryInput } from './logEntries.js';
-import { agendaItemFinished, agendaItemStarted, endLastTurn, pollRan, topicDiscussed } from './logEntries.js';
+import {
+  agendaItemFinished,
+  agendaItemStarted,
+  endLastTurn,
+  findConclusion,
+  pollRan,
+  topicDiscussed,
+} from './logEntries.js';
 
 /**
  * Whose records in each meeting are new, or have changed, since its clients
@@ -301,6 +309,21 @@ export type NextAgendaItemResult =
     }
   | { kind: 'concluded'; finished: AgendaItem | undefined; logged: LogEntry[] }
   | { kind: 'none' };
+
+/** Outcome of `MeetingManager.editConclusion`. */
+export type EditConclusionResult =
+  | {
+      ok: true;
+      /** The item whose conclusion changed on the agenda, or undefined if only the log changed, or nothing did. */
+      item: AgendaItem | undefined;
+      /** What was added to the log, for the caller to announce. Empty if nothing changed. */
+      logged: LogEntry[];
+    }
+  | {
+      ok: false;
+      /** Why not, for the chair who asked. */
+      error: string;
+    };
 
 /** Outcome of `MeetingManager.nextSpeaker`. */
 export interface NextSpeakerResult {
@@ -1352,6 +1375,56 @@ export class MeetingManager {
       ...this.log(meeting.id, agendaItemFinished(meeting, this.getLog(meeting.id), item, startTime, chairId, now)),
     );
     return logged;
+  }
+
+  /**
+   * Change the conclusion of an agenda item that has finished, as `chairId`,
+   * by adding the new one to the log (see `ConclusionEditedLog`). The log must
+   * be loaded (see `loadLog`).
+   *
+   * The agenda shows the conclusion from the last time an item finished, so
+   * the item there changes too if this is that one, and it is still on the
+   * agenda.
+   *
+   * An edit to the text that is already there changes nothing, whichever
+   * version it follows, so a chair who didn't hear that an edit was saved can
+   * save it again. Otherwise, it is refused if the conclusion has changed
+   * since the version in `latestId`, and once the log is full, as the log is
+   * the only record of what a conclusion used to be.
+   */
+  editConclusion(
+    meetingId: string,
+    { finishedId, latestId, conclusion }: ConclusionEditPayload,
+    chairId: UserKey,
+  ): EditConclusionResult {
+    const meeting = this.meetings.get(meetingId);
+    const current = meeting && findConclusion(this.getLog(meetingId), finishedId);
+    if (!current) return { ok: false, error: 'That agenda item isn’t in the log' };
+
+    const text = conclusion || undefined;
+    if (text === (current.text || undefined)) return { ok: true, item: undefined, logged: [] };
+    if (latestId !== current.latestId) {
+      return { ok: false, error: 'This conclusion has just been changed. Check it before saving yours.' };
+    }
+
+    const logged = this.log(meetingId, {
+      type: 'conclusion-edited',
+      timestamp: new Date().toISOString(),
+      chairId,
+      finishedId,
+      ...(text !== undefined ? { conclusion: text } : {}),
+    });
+    if (logged.length === 0) {
+      return { ok: false, error: 'This meeting’s log is full, so conclusions can no longer be changed' };
+    }
+
+    const item = meeting.agenda.filter(isAgendaItem).find((entry) => entry.id === current.itemId);
+    if (item) {
+      if (text === undefined) delete item.conclusion;
+      else item.conclusion = text;
+      this.markDirty(meetingId);
+    }
+    return { ok: true, item, logged };
   }
 
   /** End the current topic group at `now`, and log it. Does nothing if nobody has spoken in it. */

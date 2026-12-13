@@ -13,6 +13,7 @@ import {
   AgendaSetEpiloguePayloadSchema,
   AgendaSetProloguePayloadSchema,
   ChairRemovePayloadSchema,
+  ConclusionEditPayloadSchema,
   CreateMeetingBodySchema,
   ImportAgendaBodySchema,
   ImportAgendaFileBodySchema,
@@ -96,6 +97,7 @@ function expectArrayLimit<T>(schema: ZodType, build: (items: T[]) => unknown, it
 
 const handle = (i: number) => ({ handle: `user${i}` });
 const option = (i: number) => ({ emoji: '👍', label: `Option ${i}` });
+const editedConclusion = (conclusion: string) => ({ finishedId: 'e', latestId: 'e', conclusion });
 
 describe('text length limits', () => {
   it('caps agenda item names on add and edit', () => {
@@ -131,6 +133,8 @@ describe('text length limits', () => {
       [SessionEditPayloadSchema, (id) => ({ id })],
       [SessionDeletePayloadSchema, (id) => ({ id })],
       [NextAgendaItemPayloadSchema, (currentAgendaItemId) => ({ currentAgendaItemId })],
+      [ConclusionEditPayloadSchema, (finishedId) => ({ finishedId, latestId: 'e', conclusion: '' })],
+      [ConclusionEditPayloadSchema, (latestId) => ({ finishedId: 'e', latestId, conclusion: '' })],
       [QueueAddPayloadSchema, (currentTopicSpeakerId) => ({ type: 'reply', topic: 'a', currentTopicSpeakerId })],
       [QueueEditPayloadSchema, (id) => ({ id })],
       [QueueSupportPayloadSchema, (id) => ({ id, supported: true })],
@@ -181,6 +185,7 @@ describe('text length limits', () => {
       (conclusion) => ({ currentAgendaItemId: 'a', conclusion }),
       MAX_CONCLUSION_LENGTH,
     );
+    expectStringLimit(ConclusionEditPayloadSchema, editedConclusion, MAX_CONCLUSION_LENGTH);
   });
 
   it('caps the prologue and epilogue', () => {
@@ -202,6 +207,7 @@ describe('text length limits', () => {
       [PollRequestPayloadSchema, (topic) => ({ ...poll, topic })],
       [PollApproveRequestPayloadSchema, (topic) => ({ id: 'p', topic })],
       [NextAgendaItemPayloadSchema, (conclusion) => ({ currentAgendaItemId: 'a', conclusion })],
+      [ConclusionEditPayloadSchema, editedConclusion],
     ];
     const blockFields: Array<[ZodType, Build]> = [
       [AgendaSetProloguePayloadSchema, (prologue) => ({ prologue })],
@@ -229,6 +235,7 @@ describe('text length limits', () => {
       [AgendaAddPayloadSchema, (name) => ({ name, presenters: [] })],
       [AgendaEditPayloadSchema, (name) => ({ id: 'a', name })],
       [NextAgendaItemPayloadSchema, (conclusion) => ({ currentAgendaItemId: 'a', conclusion })],
+      [ConclusionEditPayloadSchema, editedConclusion],
       [AgendaSetProloguePayloadSchema, (prologue) => ({ prologue })],
       [AgendaSetEpiloguePayloadSchema, (epilogue) => ({ epilogue })],
     ];
@@ -386,6 +393,11 @@ describe('message sizes', () => {
       'meeting:nextAgendaItem',
       NextAgendaItemPayloadSchema,
       { currentAgendaItemId: id, conclusion: widest(MAX_CONCLUSION_LENGTH) },
+    ],
+    [
+      'conclusion:edit',
+      ConclusionEditPayloadSchema,
+      { finishedId: id, latestId: id, conclusion: widest(MAX_CONCLUSION_LENGTH) },
     ],
     [
       'queue:add',
