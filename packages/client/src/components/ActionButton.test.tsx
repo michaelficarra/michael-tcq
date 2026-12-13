@@ -151,6 +151,21 @@ describe('ActionButton', () => {
       expect(hint()).not.toBeInTheDocument();
     });
 
+    it('at once if the button is held again, as once it has been used', () => {
+      const { rerender } = renderOpen({ unavailable: 'The queue just changed' });
+      rerender(<Harness />);
+      expect(hint()).toBeInTheDocument();
+      // Held after being pressed, whether or not there is a reason to give.
+      rerender(<Harness unavailable />);
+      expect(hint()).not.toBeInTheDocument();
+
+      rerender(<Harness unavailable="The queue just changed" />);
+      fireEvent.click(button());
+      rerender(<Harness />);
+      rerender(<Harness unavailable="The queue just changed" />);
+      expect(hint()).not.toBeInTheDocument();
+    });
+
     it('but not on a timer while the button still can’t be used', () => {
       renderOpen();
       act(() => vi.advanceTimersByTime(60_000));

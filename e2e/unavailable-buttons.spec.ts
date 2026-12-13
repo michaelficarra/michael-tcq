@@ -18,6 +18,7 @@ import {
   dragAndDrop,
   goToQueueTab,
   interceptSocket,
+  queueSection,
   switchUser,
 } from './helpers.js';
 
@@ -138,6 +139,28 @@ test('a shortcut says why as its button does, and works again once the button ca
   await body.press('r');
   await expect(page.getByLabel('Topic description')).toBeFocused();
   await expect(bubble(page)).toHaveCount(0);
+});
+
+test('Next Speaker says to try again just after the queue has changed, until it is', async ({ page }) => {
+  await createStartedMeeting(page);
+  for (const topic of ['T1', 'T2', 'T3']) await addQueueEntry(page, 'New Topic', topic);
+  const speaking = queueSection(page, 'Speaking');
+  const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next Speaker' });
+  await nextSpeaker.click();
+  await expect(speaking).toContainText('T1');
+
+  // T2 has come to the front, which the chair may not have seen yet.
+  await page.mouse.click(...(await middleOf(nextSpeaker)));
+  await expect(bubble(page)).toHaveText('The queue just changed. Try again in a moment.');
+  await expect(speaking).toContainText('T1');
+
+  // The chair keeps pressing until it works. Then nothing is left to suggest
+  // pressing it once more, which would skip T2.
+  await expect(async () => {
+    await page.mouse.click(...(await middleOf(nextSpeaker)));
+    await expect(speaking).toContainText('T2', { timeout: 300 });
+  }).toPass({ intervals: [0] });
+  expect(await bubble(page).count()).toBe(0);
 });
 
 test.describe('without a connection', () => {

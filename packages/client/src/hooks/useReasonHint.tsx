@@ -30,12 +30,16 @@ interface Shown {
   reason: string;
   /** When it has shown for long enough to be read, in epoch ms. */
   readableUntil: number;
+  /** Whether the control has been usable since, so that it now only shows for long enough to be read. */
+  outdated: boolean;
 }
 
 /**
  * @param reason Why the control can't be used, if it can't. While the bubble is
- *   open, it follows this as it changes, and closes once the control can be
- *   used.
+ *   open, it follows this as it changes, and closes soon after the control can
+ *   be used, or at once if it stops being usable again by then. That may be
+ *   because it has just been used, and a bubble still saying to try again would
+ *   have somebody do it twice.
  */
 export function useReasonHint(reason: Unavailable): {
   /** Open the bubble, pointing at the control that was pressed. Does nothing without a reason to give. */
@@ -47,21 +51,27 @@ export function useReasonHint(reason: Unavailable): {
 
   const explain = useCallback(
     (anchor: HTMLElement) => {
-      if (typeof reason === 'string') setShown({ anchor, reason, readableUntil: Date.now() + MIN_SHOWN_MS });
+      if (typeof reason === 'string') {
+        setShown({ anchor, reason, readableUntil: Date.now() + MIN_SHOWN_MS, outdated: false });
+      }
     },
     [reason],
   );
   const close = useCallback(() => setShown(null), []);
 
   // Adjusted while rendering, so that an old reason is never drawn with a new one.
-  if (shown && typeof reason === 'string' && reason !== shown.reason) setShown({ ...shown, reason });
+  if (shown) {
+    if (reason === undefined) {
+      if (!shown.outdated) setShown({ ...shown, outdated: true });
+    } else if (shown.outdated) setShown(null);
+    else if (typeof reason === 'string' && reason !== shown.reason) setShown({ ...shown, reason });
+  }
 
-  const usable = reason === undefined;
   useEffect(() => {
-    if (!shown || !usable) return;
+    if (!shown?.outdated) return;
     const timer = setTimeout(close, Math.max(shown.readableUntil - Date.now(), 0));
     return () => clearTimeout(timer);
-  }, [shown, usable, close]);
+  }, [shown, close]);
 
   // Keyed by the reason, so that a new one is placed for its own size.
   const hint = shown && <ReasonHint key={shown.reason} anchor={shown.anchor} reason={shown.reason} onClose={close} />;
