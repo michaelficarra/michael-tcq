@@ -1,37 +1,36 @@
 /**
  * The speaker queue as presentation mode shows it, below the now card on the
- * presentation stage (see MeetingBody): the entries next to speak, drawn as
- * on the Queue tab but grown with the stage, with nothing to act on.
+ * presentation stage (see MeetingBody): the head of the queue, as many
+ * entries as there is room for, with nothing to act on.
  *
- * It shows the head of the queue rather than all of it, at most
- * {@link PRESENTED_ENTRY_LIMIT} entries, under the same group headers as the
- * Queue tab's list. Each header counts its whole group, shown or not, and a
- * line below the list says how many entries aren't shown ("+ 2 more").
+ * Each entry takes a single line, so that as many fit as can, and starts with
+ * its author's name, as people look here to see when they speak. Its type is
+ * an icon, in place of the Queue tab's group headers. A line below the list
+ * says how many entries aren't shown ("+ 2 more").
  *
  * While no agenda item is current, the now card says where the meeting
  * stands, so an empty queue goes unmentioned, as it does on the Queue tab.
  *
  * An entry is shown whole or not at all. The now card above takes as much
- * height as its content needs (a topic line, a topic over 2 lines), as do
- * the entries (a topic that wraps), so on a crowded screen not every shown
- * entry fits. Those that would be cut off by the bottom of the list are
- * measured out and hidden instead, and counted among those not shown.
+ * height as its content needs (a topic line, a topic over 2 lines), and
+ * screens differ in shape, so the entries are laid out and measured to see
+ * which fit. The rest are hidden, and counted among those not shown.
  */
 
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { QueueEntry, User, UserKey } from '@tcq/shared';
-import { meetingNotRunningReason, userKey } from '@tcq/shared';
+import { meetingNotRunningReason, QUEUE_ENTRY_LABELS, userKey } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
-import { groupRuns, queuedEntries } from '../lib/queueLayout.js';
-import { QueueGroupLabel } from './entryTypes.js';
+import { queuedEntries } from '../lib/queueLayout.js';
+import { ownQueueRow, queueRowColours } from '../lib/rowStyles.js';
+import { spacing } from '../lib/spacing.js';
+import { EomPill } from './EomPill.js';
+import { EomSupport } from './EomSupport.js';
+import { EntryTypeIcon } from './entryTypes.js';
+import { InlineMarkdown } from './InlineMarkdown.js';
 import { PresentedBottomLine } from './PresentedStage.js';
-import { QueueEntryRow } from './QueueEntryRow.js';
-
-/**
- * The most queue entries presentation mode shows: enough for the room to
- * see who comes next, few enough that each can be read from the back.
- */
-const PRESENTED_ENTRY_LIMIT = 5;
+import { TypingDots } from './TypingDots.js';
+import { UserAvatar, UserName } from './UserBadge.js';
 
 export function PresentedQueue() {
   const { meeting, user } = useMeetingState();
@@ -40,11 +39,7 @@ export function PresentedQueue() {
 
   const queue = meeting?.queue;
   const entries = useMemo(() => (queue ? queuedEntries(queue) : []), [queue]);
-  const shown = useMemo(() => entries.slice(0, PRESENTED_ENTRY_LIMIT), [entries]);
-  const fitting = useWholeRowsThatFit(listRef, shown);
-  // The runs are of the whole queue, so that each header counts its whole
-  // group; only those that start among the shown entries are drawn.
-  const runs = groupRuns(entries.map((entry) => entry.type)).filter((run) => run.start < shown.length);
+  const fitting = useWholeRowsThatFit(listRef, entries);
   const notShown = entries.length - fitting;
 
   const bottomLine = <PresentedBottomLine>{notShown > 0 && `+ ${notShown} more`}</PresentedBottomLine>;
@@ -62,30 +57,16 @@ export function PresentedQueue() {
         <p className="flex-1 text-sm text-stone-600 italic dark:text-stone-300">The queue is empty.</p>
       ) : (
         <ol ref={listRef} aria-label="Queued speakers" className="min-h-0 flex-1 overflow-hidden">
-          {runs.flatMap((run) => [
-            // Like the Queue tab's, hidden from assistive technology, which
-            // hears each entry's type with its topic instead.
-            <li
-              key={`${run.type}-${run.ordinal}`}
-              aria-hidden="true"
-              data-queue-group={run.type}
-              className={run.start >= fitting ? 'invisible' : ''}
-            >
-              <QueueGroupLabel type={run.type} count={run.count} />
-            </li>,
-            ...shown
-              .slice(run.start, run.start + run.count)
-              .map((entry, offset) => (
-                <PresentedRow
-                  key={entry.id}
-                  entry={entry}
-                  index={run.start + offset}
-                  hidden={run.start + offset >= fitting}
-                  users={meeting?.users ?? {}}
-                  viewerKey={viewerKey}
-                />
-              )),
-          ])}
+          {entries.map((entry, index) => (
+            <PresentedRow
+              key={entry.id}
+              entry={entry}
+              index={index}
+              hidden={index >= fitting}
+              users={meeting?.users ?? {}}
+              viewerKey={viewerKey}
+            />
+          ))}
         </ol>
       )}
       {bottomLine}
@@ -106,28 +87,76 @@ interface PresentedRowProps {
 }
 
 /**
- * A queue entry drawn as on the Queue tab (see QueueEntryRow), but without
- * its drag handle, actions menu, or +1 toggle, so that its +1s are only a
- * record.
+ * A queue entry on a single line: its position number, the icon of its type,
+ * its author's avatar and name, and its topic, with its EOM label and any +1s,
+ * which are only a record here. The row is as tall whatever it holds, and the
+ * topics of every row start at the same place. A name or topic that is too
+ * long for its place is cut short, and the author's organisation is left out.
+ *
+ * Coloured and marked as the same entry is on the Queue tab (see
+ * QueueEntryRow).
  */
 function PresentedRow({ entry, index, hidden, users, viewerKey }: PresentedRowProps) {
+  // Typed as always present, but a meeting may lack somebody it refers to.
+  const author: User | undefined = users[entry.userId];
+  const isPremium = !!author?.isPremium;
+  const isPointOfOrder = entry.type === 'point-of-order';
+  const isOwnEntry = viewerKey !== null && entry.userId === viewerKey;
+
   return (
     <li
       data-presented-row
       // Kept in the layout, so that measuring which rows fit still finds it
-      // where it would be. A `flow-root`, so that its height takes in the
-      // margins of the row inside it (a Point of Order's, a premium
-      // border's), which the measuring counts.
+      // where it would be.
       aria-hidden={hidden || undefined}
-      className={`flow-root ${hidden ? 'invisible' : ''}`}
+      className={`${hidden ? 'invisible' : ''} ${isPremium ? 'premium-border' : ''}`}
     >
-      <QueueEntryRow
-        entry={entry}
-        index={index}
-        users={users}
-        isOwnEntry={viewerKey !== null && entry.userId === viewerKey}
-        viewerKey={viewerKey}
-      />
+      <div
+        className={`flex h-9 items-center gap-3 rounded-sm px-2 ${queueRowColours(entry.type, index, isPremium)} ${
+          isPointOfOrder ? 'border' : 'border-b'
+        } ${
+          // Less the edge's 3px, so that the row stays in line with the others.
+          isOwnEntry && !isPointOfOrder ? `${ownQueueRow} pl-[calc(var(--spacing)*2-3px)]` : ''
+        }`}
+      >
+        <span className="min-w-6 text-center font-semibold text-stone-600 tabular-nums select-none dark:text-stone-300">
+          {index + 1}
+        </span>
+        <EntryTypeIcon type={entry.type} className="h-4 w-4" />
+        <span className="sr-only">{QUEUE_ENTRY_LABELS[entry.type]}: </span>
+
+        <div className="flex w-56 shrink-0 items-center gap-2">
+          <UserAvatar user={author} size={spacing(5)} />
+          <UserName
+            user={author}
+            markSize={spacing(5)}
+            showOrganisation={false}
+            className="min-w-0 truncate font-semibold text-stone-900 dark:text-stone-50"
+          />
+        </div>
+
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 text-stone-800 dark:text-stone-200">
+          {entry.pending ? (
+            <TypingDots />
+          ) : (
+            <>
+              <span className="min-w-0 truncate">
+                {entry.eom && <EomPill className="mr-1.5" />}
+                <InlineMarkdown>{entry.topic}</InlineMarkdown>
+              </span>
+              {entry.eom && (
+                <EomSupport
+                  className="shrink-0"
+                  supporters={entry.supporters}
+                  users={users}
+                  viewerKey={viewerKey}
+                  avatarSize={spacing(4.5)}
+                />
+              )}
+            </>
+          )}
+        </div>
+      </div>
     </li>
   );
 }

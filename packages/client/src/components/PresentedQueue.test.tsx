@@ -53,55 +53,38 @@ function renderQueue(entries: QueueEntry[], { connected = true, current = RUNNIN
 
 const list = () => screen.getByRole('list', { name: 'Queued speakers' });
 
-/** The group header for entries of `type`, if one is drawn. */
-const headerFor = (type: QueueEntryType) => document.querySelector<HTMLElement>(`[data-queue-group="${type}"]`);
-
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 describe('PresentedQueue', () => {
-  it('shows the first five entries, numbered, and how many more there are', () => {
-    renderQueue(entriesOf('reply', 'topic', 'topic', 'topic', 'topic', 'topic', 'topic'));
+  it('shows every entry that there is room for, numbered in order', () => {
+    renderQueue(entriesOf('question', 'reply', ...Array<QueueEntryType>(10).fill('topic')));
     const rows = within(list()).getAllByRole('listitem');
-    expect(rows).toHaveLength(5);
+    expect(rows).toHaveLength(12);
     rows.forEach((row, i) => {
-      expect(row).toHaveTextContent(String(i + 1));
+      expect(within(row).getByText(String(i + 1))).toBeInTheDocument();
       expect(within(row).getByText(`Topic ${i + 1}`)).toBeInTheDocument();
     });
-    expect(screen.queryByText('Topic 6')).toBeNull();
-    expect(screen.getByText('+ 2 more')).toBeInTheDocument();
-  });
-
-  it('says nothing more while every entry is shown', () => {
-    renderQueue(entriesOf('topic', 'topic'));
     expect(screen.queryByText(/more$/)).toBeNull();
   });
 
-  it('counts each group in full, even where only some of its entries are shown', () => {
-    renderQueue(entriesOf('reply', 'topic', 'topic', 'topic', 'topic', 'topic', 'topic'));
-    expect(headerFor('reply')).toHaveTextContent('Replies · 1');
-    expect(headerFor('topic')).toHaveTextContent('New Topics · 6');
+  it("gives each entry's type, author, and topic, in that order", () => {
+    renderQueue(entriesOf('question', 'reply', 'topic'));
+    const rows = within(list()).getAllByRole('listitem');
+    // The type is there as text for screen readers, as it shows only as an icon.
+    expect(rows.map((row) => row.textContent)).toEqual([
+      '1Clarifying Question: BobTopic 1',
+      '2Reply: BobTopic 2',
+      '3New Topic: BobTopic 3',
+    ]);
   });
 
-  it('heads only the groups that have an entry shown', () => {
-    renderQueue(entriesOf('question', 'question', 'reply', 'reply', 'reply', 'topic', 'topic'));
-    expect(headerFor('question')).toHaveTextContent('Clarifying Questions · 2');
-    expect(headerFor('reply')).toHaveTextContent('Replies · 3');
-    expect(headerFor('topic')).toBeNull();
-  });
-
-  it("reads each entry's type out to screen readers, as the headers are hidden from them", () => {
-    renderQueue(entriesOf('reply'));
-    expect(headerFor('reply')).toHaveAttribute('aria-hidden', 'true');
-    expect(within(list()).getByRole('listitem')).toHaveTextContent('Reply: Topic 1');
-  });
-
-  it("draws each entry's author under its topic, as the Queue tab does: avatar, name, and organisation", () => {
+  it('names the author without their organisation, beside their avatar', () => {
     renderQueue([{ id: 'e-1', type: 'topic', topic: 'Topic 1', userId: 'github:alice' }]);
     const row = within(list()).getByRole('listitem');
     expect(within(row).getByText('Alice')).toBeInTheDocument();
-    expect(within(row).getByText('ACME')).toBeInTheDocument();
+    expect(within(row).queryByText('ACME')).toBeNull();
     expect(row.querySelector(`img[src="${alice.avatarUrl}"]`)).not.toBeNull();
   });
 
@@ -118,8 +101,8 @@ describe('PresentedQueue', () => {
       </TestMeetingProvider>,
     );
     const [premium, regular] = within(list()).getAllByRole('listitem');
-    expect(premium.querySelector('.premium-border')).not.toBeNull();
-    expect(regular.querySelector('.premium-border')).toBeNull();
+    expect(premium).toHaveClass('premium-border');
+    expect(regular).not.toHaveClass('premium-border');
   });
 
   it('offers nothing to act on, even to a viewer who could edit, +1, or reorder an entry', () => {
@@ -196,7 +179,7 @@ describe('PresentedQueue', () => {
 
   it("hides rows that don't fit whole, and counts them among those not shown", () => {
     // The list ends 300px down, and each row is 100px tall, so only the
-    // first 3 rows fit; the 4th and 5th would be cut off.
+    // first 3 rows fit; the 4th would be cut off, and the rest are below it.
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       const rows = [...document.querySelectorAll('[data-presented-row]')];
       const bottom = this.tagName === 'OL' ? 300 : (rows.indexOf(this) + 1) * 100;
@@ -206,14 +189,11 @@ describe('PresentedQueue', () => {
 
     const rows = within(list()).getAllByRole('listitem');
     expect(rows.map((row) => within(row).getByText(/^Topic/).textContent)).toEqual(['Topic 1', 'Topic 2', 'Topic 3']);
-    for (const topic of ['Topic 4', 'Topic 5']) {
+    for (const topic of ['Topic 4', 'Topic 5', 'Topic 6', 'Topic 7']) {
       const row = screen.getByText(topic).closest('li');
       expect(row).toHaveAttribute('aria-hidden', 'true');
       expect(row?.className).toContain('invisible');
     }
-    // The New Topics group starts at the 4th row, so its header goes too.
-    expect(headerFor('topic')?.className).toContain('invisible');
-    expect(headerFor('question')?.className).not.toContain('invisible');
     expect(screen.getByText('+ 4 more')).toBeInTheDocument();
   });
 });

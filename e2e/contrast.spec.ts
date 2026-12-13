@@ -152,6 +152,26 @@ for (const theme of ['light', 'dark'] as const) {
       }
     });
 
+    test('queue entries as they are presented, where an icon alone shows the type', async ({ page }) => {
+      await installFullscreenMock(page);
+      await createStartedMeeting(page);
+      // Something to reply to.
+      await addQueueEntry(page, 'New Topic', 'The topic');
+      await chairDock(page)
+        .getByRole('button', { name: /^Next Speaker/ })
+        .click();
+      const types = ['Point of Order', 'Clarifying Question', 'Reply', 'New Topic'] as const;
+      for (const type of types) await addQueueEntry(page, type, `A ${type}`);
+
+      await page.locator('body').press('f');
+      for (const type of types) {
+        const row = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').filter({ hasText: type });
+        await expectVisible(row.locator('svg'), 'text');
+        await expectReadable(row.getByText('Admin', { exact: true }));
+        await expectReadable(row.getByText(`A ${type}`, { exact: true }));
+      }
+    });
+
     test('the now card during the viewer’s own turn', async ({ page }) => {
       await createStartedMeeting(page);
       const nextSpeaker = chairDock(page).getByRole('button', { name: /^Next Speaker/ });

@@ -89,6 +89,8 @@ interface UserNameProps {
   className?: string;
   /** Additional CSS classes for the organisation, as when the name is set larger than it. */
   organisationClassName?: string;
+  /** Whether to follow the name with the organisation, as by default, or leave it out for want of room. */
+  showOrganisation?: boolean;
 }
 
 /**
@@ -97,7 +99,13 @@ interface UserNameProps {
  * avatar is drawn apart from the name, as in the now card's speaker hero and
  * the now strip.
  */
-export function UserName({ user, markSize = 20, className = '', organisationClassName = '' }: UserNameProps) {
+export function UserName({
+  user,
+  markSize = 20,
+  className = '',
+  organisationClassName = '',
+  showOrganisation = true,
+}: UserNameProps) {
   if (!user) {
     return <span className={`text-stone-600 dark:text-stone-300 italic ${className}`}>unknown</span>;
   }
@@ -125,7 +133,7 @@ export function UserName({ user, markSize = 20, className = '', organisationClas
           className="premium-badge inline-block align-text-bottom ml-1 shrink-0"
         />
       )}
-      {user.organisation && (
+      {showOrganisation && user.organisation && (
         // Organisation gets a fixed max-width and ellipsis so a long
         // company string doesn't make the badge run off the row. The
         // username and display name stay un-truncated — those are the

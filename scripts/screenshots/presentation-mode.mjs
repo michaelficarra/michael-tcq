@@ -6,8 +6,9 @@
 // The viewport is 16:9, like a projector, at the 800px width of the other
 // shots, so the stage is drawn at the scale a 1920×1080 screen gives it,
 // shrunk. The third agenda item is running with Kevin Gibbons (`bakkot`)
-// speaking; a reply and 6 new topics wait, one of them an EOM with +1s, more
-// than fit below the now card, so the queue ends with "+ N more".
+// speaking. A clarifying question, 2 replies, and 8 new topics wait, one of
+// them an EOM with +1s. They are more than fit below the now card, so the
+// queue ends with "+ N more".
 //
 // Most scripts seed their meetings as `bakkot`; this one seeds it as
 // `ljharb`, to keep `bakkot`'s events under the per-user rate limit across
@@ -41,11 +42,14 @@ try {
   });
   // The item's presenter holds the floor as it starts; call Kevin after them.
   await advanceSpeaker(chair);
-  await addQueueEntryAs(chair, 'michaelficarra', {
-    type: 'reply',
-    topic: 'We measured this; overhead is one allocation per helper',
-    currentTopicSpeakerId: chair.getState().current.topic.speakerId,
-  });
+  const currentTopicSpeakerId = chair.getState().current.topic.speakerId;
+  await addQueueEntryAs(chair, 'hax', { type: 'question', topic: 'Is that per helper, or per item?' });
+  for (const [as, topic] of [
+    ['michaelficarra', 'We measured this; overhead is one allocation per helper'],
+    ['ptomato', 'Engines could fuse the common chains'],
+  ]) {
+    await addQueueEntryAs(chair, as, { type: 'reply', topic, currentTopicSpeakerId });
+  }
   for (const [as, topic] of [
     ['ljharb', 'Web compatibility risk with the proposed method names'],
     ['eemeli', '👍 I support this. <EOM>'],
@@ -53,6 +57,8 @@ try {
     ['rkirsling', 'Benchmark data from our engine prototype shows a 15% regression'],
     ['syg', 'Have we considered the interaction with async iterator helpers?'],
     ['littledan', 'How does this interact with the explicit resource management proposal?'],
+    ['michaelficarra', 'Naming of the new methods'],
+    ['hax', 'Teaching materials'],
   ]) {
     const added = await addQueueEntryAs(chair, as, { type: 'topic', topic });
     if (as === 'eemeli') {

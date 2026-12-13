@@ -5,17 +5,15 @@
  * red, with the viewer's own entries marked by a teal edge and a premium
  * author's by a glow.
  *
- * Shared by the Queue tab's sortable list, which adds the drag handle, the
- * actions menu, and the +1 toggle, and by presentation mode's list
- * (PresentedQueue), which draws the entries with nothing to act on. Its
- * avatars are sized on the spacing scale, so on the presentation stage the
- * whole row grows with the screen (see `.tcq-stage` in index.css).
+ * The Queue tab's sortable list adds the drag handle, the actions menu, and
+ * the +1 toggle. Presentation mode draws each entry on a single line instead
+ * (see PresentedQueue), in the same colours (see `queueRowColours`).
  */
 
 import type { ReactNode } from 'react';
 import type { QueueEntry, User, UserKey } from '@tcq/shared';
 import { QUEUE_ENTRY_LABELS } from '@tcq/shared';
-import { liftedRow } from '../lib/rowStyles.js';
+import { liftedRow, ownQueueRow, queueRowColours } from '../lib/rowStyles.js';
 import { spacing } from '../lib/spacing.js';
 import { EomPill } from './EomPill.js';
 import { EomSupport } from './EomSupport.js';
@@ -65,24 +63,17 @@ export function QueueEntryRow({
 }: QueueEntryRowProps) {
   const author = users[entry.userId];
 
-  // A premium author's entry has an animated glow, which `.premium-border`
-  // in index.css paints over the row's background. The Point of Order tint is
-  // solid in dark mode for premium entries, so that the glow is over an opaque
-  // background there too, as it is over the striped rows. The flag is
-  // server-stamped on the user record at broadcast time (omitted when
-  // false), so its absence means a regular user.
+  // The flag is server-stamped on the user record at broadcast time (omitted
+  // when false), so its absence means a regular user.
   const isPremium = !!author?.isPremium;
-  const pointOfOrderBg = isPremium ? 'bg-red-50 dark:bg-red-900' : 'bg-red-50 dark:bg-red-900/30';
 
   const row = (
     <div
       className={`flex items-center gap-2 pb-2 pt-1 px-2 rounded-sm ${
         lifted
           ? `bg-white dark:bg-stone-800 ${liftedRow}`
-          : entry.type === 'point-of-order'
-            ? `${pointOfOrderBg} border border-red-300 dark:border-red-700 mb-2`
-            : `border-b border-stone-100 dark:border-stone-700 ${index % 2 === 0 ? 'bg-white dark:bg-stone-900' : 'bg-stone-100 dark:bg-stone-800'}`
-      } ${entry.type !== 'point-of-order' && isOwnEntry ? 'border-l-3 border-l-teal-600 dark:border-l-teal-500' : ''}`}
+          : `${queueRowColours(entry.type, index, isPremium)} ${entry.type === 'point-of-order' ? 'border mb-2' : 'border-b'}`
+      } ${entry.type !== 'point-of-order' && isOwnEntry ? ownQueueRow : ''}`}
     >
       {leading}
 

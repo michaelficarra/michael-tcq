@@ -1,3 +1,5 @@
+import type { QueueEntryType } from '@tcq/shared';
+
 /**
  * Classes that raise a queue or agenda row above the list while it is
  * dragged: a shadow and an outline. The row stays at full strength, so that
@@ -23,3 +25,30 @@ export const slidesAside = 'motion-reduce:transition-none!';
  * begins.
  */
 export const ownTurn = 'border-l-3 border-l-teal-600 bg-teal-50 dark:border-l-teal-500 dark:bg-teal-950/40';
+
+/**
+ * The colours of a queue entry's row, on the Queue tab and in presentation
+ * mode alike: a Point of Order's red, or the list's alternating backgrounds,
+ * with a border to match. The caller says which edges have the border.
+ *
+ * A premium author's entry has an animated glow, which `.premium-border` in
+ * index.css paints over the row's background. A Point of Order's tint is solid
+ * in dark mode for premium entries, so that the glow is over an opaque
+ * background there too, as it is over the striped rows.
+ *
+ * `index` is the entry's place in the queue, from 0.
+ */
+export function queueRowColours(type: QueueEntryType, index: number, isPremium: boolean): string {
+  if (type === 'point-of-order') {
+    const tint = isPremium ? 'bg-red-50 dark:bg-red-900' : 'bg-red-50 dark:bg-red-900/30';
+    return `${tint} border-red-300 dark:border-red-700`;
+  }
+  const stripe = index % 2 === 0 ? 'bg-white dark:bg-stone-900' : 'bg-stone-100 dark:bg-stone-800';
+  return `${stripe} border-stone-100 dark:border-stone-700`;
+}
+
+/**
+ * The teal edge of a queue entry's row that marks it as the viewer's own. A
+ * Point of Order, which has a border of its own, goes without.
+ */
+export const ownQueueRow = 'border-l-3 border-l-teal-600 dark:border-l-teal-500';

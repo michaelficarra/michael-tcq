@@ -277,6 +277,23 @@ describe('NowCard', () => {
     expect(within(region('Up Next')).getByText('Carol')).toBeInTheDocument();
   });
 
+  it('leaves out Up Next while presenting, as the queue below the card starts with it', () => {
+    const question: QueueEntry = { id: 'q-1', type: 'question', topic: 'How?', userId: 'github:carol' };
+    const queue = { entries: { 'q-1': question }, orderedIds: ['q-1'], closed: false };
+    for (const meeting of [runningMeeting({ queue }), runningMeeting()]) {
+      const { unmount } = render(
+        <TestMeetingProvider meeting={meeting}>
+          <PreferencesProvider>
+            <NowCard log={[]} presenting />
+          </PreferencesProvider>
+        </TestMeetingProvider>,
+      );
+      expect(region('Agenda Item')).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Up Next' })).toBeNull();
+      unmount();
+    }
+  });
+
   // -- The agenda strip and the agenda beside the queue --
 
   const beside = (open: boolean, toggle = vi.fn()): AgendaBesideState => ({ entries: [], open, toggle });

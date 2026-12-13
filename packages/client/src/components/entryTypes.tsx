@@ -1,8 +1,10 @@
 /**
  * How each queue entry type looks wherever it appears: the entry buttons
  * (SpeakerControls), the queue's group headers, the type choices in an
- * entry's menu, the cue on a dragged entry, and the chips on the now card
- * (NowCard). Colour and icon are hints; every use also names the type.
+ * entry's menu, the cue on a dragged entry, the chips on the now card
+ * (NowCard), and the rows of the presented queue (PresentedQueue). Colour and
+ * icon are hints, and every use also names the type, except that a presented
+ * row has room for the icon alone, and names it only to screen readers.
  */
 
 import type { ComponentType } from 'react';
@@ -61,8 +63,7 @@ export function EntryTypeIcon({ type, className = 'w-4 h-4' }: { type: QueueEntr
 /**
  * What heads a group of queue entries of one type: the type's icon, its
  * plural name, and how many entries the group holds ("Replies · 2"), then a
- * rule to the edge of the list, all in the type's colour. Drawn by the
- * Queue tab's headers and by presentation mode's (PresentedQueue).
+ * rule to the edge of the list, all in the type's colour.
  */
 export function QueueGroupLabel({ type, count }: { type: QueueEntryType; count: number }) {
   const { Icon, text, plural } = ENTRY_TYPE_STYLES[type];
