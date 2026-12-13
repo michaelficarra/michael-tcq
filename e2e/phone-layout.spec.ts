@@ -665,12 +665,18 @@ test.describe('Phone layout', () => {
         await author.keyboard.type('Could we set');
         await startDefaultPoll(page);
         await expect(activePoll(author)).toBeVisible();
+        // The entry being called meanwhile makes no difference.
+        await activePoll(page).getByRole('button', { name: 'Hide' }).click();
+        await chairDock(page)
+          .getByRole('button', { name: /^Next Speaker/ })
+          .click();
+        await expect(queueSection(page, 'Speaking')).toContainText('alice');
         await activePoll(author).getByRole('button', { name: 'Hide' }).click();
         await expect(activePoll(author)).toBeHidden();
         await expect(field(author)).toBeFocused();
         await author.keyboard.type('tle that first');
         await expect(field(author)).toHaveValue('Could we settle that first');
-        await expect(sheet).toBeVisible();
+        await expect(sheet).toContainText('You’ve been called.');
       } finally {
         await context.close();
       }

@@ -9,10 +9,10 @@
  * here: the text, and the caret, if the user was typing. Undoing the call does
  * the reverse. Both editors change places in one React commit, so every key
  * that is pressed lands in one or the other, and none reaches the page, where
- * it would run as a shortcut. On phones, both are drawn in the same sheet (see
- * `FormSheet`), and the draft passes between them in the same way. So it does
- * between the card and the line that a point of order is written in, as one
- * tab gives way to another (see `PointsOfOrderContext`).
+ * it would run as a shortcut. On phones, both are drawn as the same form in the
+ * same sheet (see `FormSheet`), which just stays as it is. The draft passes in
+ * the same way between the card and the line that a point of order is written in,
+ * as one tab gives way to another (see `PointsOfOrderContext`).
  *
  * An entry has a draft from when its editor opens until its user saves or
  * gives up, whether or not anywhere is showing the editor. So one whose turn

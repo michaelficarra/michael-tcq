@@ -10,9 +10,9 @@ import { createContext, useContext, type ReactNode } from 'react';
 /** An open form, as whatever it belongs to hands it over. */
 export interface SheetedForm {
   /**
-   * What the form is for. The sheet stays as it is when one form takes over
-   * from another for the same thing, as when a queue entry whose topic is being
-   * written is called.
+   * What the form is for. The sheet, and the field in it, stay as they are when
+   * one form takes over from another for the same thing, as when a queue entry
+   * whose topic is being written is called.
    */
   id: string;
   /** Whether it is in a place that isn't showing. The sheet waits for that to come back (see `useTabHidden`). */

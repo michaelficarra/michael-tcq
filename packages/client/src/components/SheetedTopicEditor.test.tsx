@@ -18,7 +18,7 @@ import { SWIPE_THRESHOLD_PX } from '../hooks/useSheetSwipe.js';
 import type { Tab } from '../lib/meetingTabs.js';
 import { makeMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
 import { matchPhone } from '../test/matchPhone.js';
-import { answeringSocket } from '../test/mockSocket.js';
+import { answeringSocket, type Answer } from '../test/mockSocket.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 
 const person = (handle: string, name: string): User => ({
@@ -74,9 +74,14 @@ function meetingWith(entries: QueueEntry[], called?: QueueEntry): MeetingState {
 /** Render the meeting's tabs, and return a function that shows it another state of the meeting, or another tab. */
 function open(
   meeting: MeetingState,
-  { user = alice, emit = vi.fn(), addedHere = undefined as readonly string[] | undefined } = {},
+  {
+    user = alice,
+    emit = vi.fn(),
+    addedHere = undefined as readonly string[] | undefined,
+    onSubmission = undefined as ((answer: Answer) => void) | undefined,
+  } = {},
 ) {
-  const socket: TypedSocket = answeringSocket(emit);
+  const socket: TypedSocket = answeringSocket(emit, onSubmission);
   const tree = (shown: MeetingState, tab: Tab) => (
     <TestMeetingProvider meeting={shown} user={user} addedHere={addedHere}>
       <PreferencesProvider>
@@ -328,12 +333,14 @@ describe('the topic sheet, on phones', () => {
   describe('when the entry is called', () => {
     it('stays open, with the text, caret, and focus, and says so', () => {
       const { show } = open(meetingWith([NEW_ENTRY]));
-      const opened = sheet();
+      const [openedSheet, openedField] = [sheet(), field()];
       type('Could we settle');
       field().setSelectionRange(2, 5);
       show(meetingWith([], NEW_ENTRY));
 
-      expect(sheet()).toBe(opened);
+      expect(sheet()).toBe(openedSheet);
+      // A new field would cut short a word that was being composed.
+      expect(field()).toBe(openedField);
       expect(field()).toHaveValue('Could we settle');
       expect(field()).toHaveFocus();
       expect(selection()).toEqual([2, 5]);
@@ -343,6 +350,18 @@ describe('the topic sheet, on phones', () => {
       const card = within(screen.getByRole('region', { name: /speaking$/i }));
       expect(card.getByRole('status', { name: 'Composing topic' })).toBeInTheDocument();
       expect(card.queryByText(/You’ve been called/)).not.toBeInTheDocument();
+    });
+
+    it('closes once the server has accepted a topic sent before the call', () => {
+      const answers: Answer[] = [];
+      const { emit, show } = open(meetingWith([NEW_ENTRY]), { onSubmission: (answer) => answers.push(answer) });
+      type('Could we settle');
+      fireEvent.click(button('Save'));
+      show(meetingWith([], NEW_ENTRY));
+      expect(sheet()).toBeInTheDocument();
+      act(() => answers[0](null, { ok: true }));
+      expectClosed();
+      expect(emit.mock.calls).toEqual([['queue:edit', { id: 'new', topic: 'Could we settle' }]]);
     });
 
     it('stays open as the call is undone', () => {

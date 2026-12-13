@@ -38,10 +38,6 @@ interface SheetedTopicEditorProps {
 export function SheetedTopicEditor({ placeRef, entry, called, onSaved, onCancel }: SheetedTopicEditorProps) {
   const handToSheet = useContext(FormSheetContext);
   const { meeting, user } = useMeetingState();
-  // Which opening of the editor this is, and where. One that takes over from
-  // another, as when the entry is called, starts from the draft that the other
-  // left (see `TopicDraftsContext`).
-  const opening = useId();
   const noteId = useId();
   const hidden = useTabHidden();
   // The sheet closes while the tab is hidden, and its editor with it, but what
@@ -75,7 +71,6 @@ export function SheetedTopicEditor({ placeRef, entry, called, onSaved, onCancel 
         note: hint === null && <SheetNote id={noteId}>{note}</SheetNote>,
         render: (open) => (
           <TopicEditor
-            key={opening}
             entry={entry}
             place="sheet"
             open={open}
@@ -92,7 +87,7 @@ export function SheetedTopicEditor({ placeRef, entry, called, onSaved, onCancel 
         ),
         onCancel,
       }),
-    [handToSheet, opening, noteId, entry, type, isPointOfOrder, hint, note, hidden, onSaved, onCancel],
+    [handToSheet, noteId, entry, type, isPointOfOrder, hint, note, hidden, onSaved, onCancel],
   );
 
   // To be in sight once the sheet closes. An editor drawn in place is brought

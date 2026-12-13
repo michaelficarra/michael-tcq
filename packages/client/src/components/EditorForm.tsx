@@ -101,7 +101,6 @@ export function EditorForm({
       keepsText: multiline && changed,
       render: () => (
         <form
-          key={id}
           onSubmit={submit}
           onKeyDown={multiline ? submitOnModifiedEnter : undefined}
           className="flex min-h-0 flex-col gap-3 px-4 pb-4"

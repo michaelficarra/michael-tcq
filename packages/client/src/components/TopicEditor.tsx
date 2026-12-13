@@ -2,9 +2,9 @@
  * The form for writing a queue entry's topic in place: for its author to
  * finish a new entry, which is pending until they do, or for them or a chair
  * to edit one that has been saved. It is in the entry's row while the entry is
- * queued, and in the now card once it has been called, except on phones, where
- * it is in a sheet (see `FormSheet`). It carries on in one from where it was
- * in another (see `TopicDraftsContext`).
+ * queued, and in the now card once it has been called, and carries on in one
+ * from where it was in the other (see `TopicDraftsContext`). On phones, it is
+ * in a sheet for both (see `FormSheet`).
  *
  * The reason for a point of order is written with it too, in the card or the
  * line that the point of order is in.
@@ -13,7 +13,16 @@
  * connection. Without one, whoever is typing can carry on, and save it later.
  */
 
-import { useCallback, useEffect, useEffectEvent, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { MAX_QUEUE_TOPIC_LENGTH, withEomMarker, type QueueEntry } from '@tcq/shared';
 import { useTopicDrafts, type TopicDraft, type TopicSelection } from '../contexts/TopicDraftsContext.js';
 import { useKeepInView } from '../hooks/useKeepInView.js';
@@ -132,6 +141,15 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
   useEffect(() => resend(), []);
   useEffect(() => updateDraft({ sending }), [sending, updateDraft]);
 
+  // In the sheet, this editor stays as its entry is called, but is the now
+  // card's from then on, rather than the row's. The server can answer a save
+  // that was sent before that, and it is the card's editor that is then to close.
+  const onSavedRef = useRef(onSaved);
+  useLayoutEffect(() => {
+    onSavedRef.current = onSaved;
+  });
+  const saved = () => onSavedRef.current();
+
   /**
    * Send the topic, closing the form once the server accepts it.
    *
@@ -149,9 +167,9 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
     if (!trimmed) {
       if (isPending) onCancel();
     } else if (isPointOfOrder) {
-      submit('pointOfOrder:edit', { id, reason: trimmed }, onSaved);
+      submit('pointOfOrder:edit', { id, reason: trimmed }, saved);
     } else {
-      submit('queue:edit', { id, topic: trimmed }, onSaved);
+      submit('queue:edit', { id, topic: trimmed }, saved);
     }
   }
 

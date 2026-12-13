@@ -18,7 +18,7 @@
  * that only Cancel may discard (see `SheetedForm.keepsText`).
  */
 
-import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { FormSheetContext, type HandToSheet, type SheetedForm } from '../contexts/FormSheetContext.js';
 import { DEBOUNCE_MS } from '../hooks/useActionPause.js';
 import { useKeyboardInset } from '../hooks/useKeyboardInset.js';
@@ -80,6 +80,18 @@ function FormSheet({ forms }: { forms: readonly SheetedForm[] }) {
   const open = current !== undefined && !current.hidden;
   const keepsText = open && current.keepsText === true;
 
+  // Tells each opening of a form from the one before. It stays the same as one
+  // takes over from another for the same thing without a gap, so that the field
+  // does too. A new field in place of the one being typed in would cut short a
+  // word that an on-screen keyboard was composing, and couldn't have the focus
+  // back from a dialog that had opened over the sheet.
+  const [opening, setOpening] = useState({ count: 0, inUse: false });
+  if (current && (!opening.inUse || current.id !== shown?.id)) {
+    setOpening({ count: opening.count + 1, inUse: true });
+  } else if (!current && opening.inUse) {
+    setOpening({ ...opening, inUse: false });
+  }
+
   // Whether the sheet has been open on this form for long enough that a press
   // is meant for it. A queue entry is added by a button along the foot of the
   // page, which some will double-click, and the second click could land on a
@@ -122,6 +134,7 @@ function FormSheet({ forms }: { forms: readonly SheetedForm[] }) {
       {shown && (
         <SheetContents
           form={shown}
+          opening={opening.count}
           finished={current === undefined}
           takesPresses={open && settled}
           takesKeys={open}
@@ -135,6 +148,8 @@ function FormSheet({ forms }: { forms: readonly SheetedForm[] }) {
 
 interface SheetContentsProps {
   form: SheetedForm;
+  /** Tells each opening of a form from the one before (see `FormSheet`). */
+  opening: number;
   /** Whether the form has closed, and is only shown as the sheet animates away. */
   finished: boolean;
   /** Whether its buttons can be tapped yet, and whether they still can (see `FormSheet`). */
@@ -145,7 +160,7 @@ interface SheetContentsProps {
   onSwipe: () => void;
 }
 
-function SheetContents({ form, finished, takesPresses, takesKeys, onTyped, onSwipe }: SheetContentsProps) {
+function SheetContents({ form, opening, finished, takesPresses, takesKeys, onTyped, onSwipe }: SheetContentsProps) {
   const swipe = useSheetSwipe({ direction: 'down', onSwipe, follow: (header) => header.closest('dialog') });
   useKeyboardInset();
 
@@ -174,7 +189,7 @@ function SheetContents({ form, finished, takesPresses, takesKeys, onTyped, onSwi
           {form.note}
         </div>
       </div>
-      {form.render(!finished)}
+      <Fragment key={opening}>{form.render(!finished)}</Fragment>
     </div>
   );
 }
