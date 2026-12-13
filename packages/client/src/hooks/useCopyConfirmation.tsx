@@ -159,8 +159,8 @@ export function useCopyConfirmation(placement: CopyConfirmationPlacement = 'abov
       style={{ top: confirm.top, left: confirm.left }}
       className={`tcq-copied-tooltip pointer-events-none whitespace-nowrap rounded border px-2 py-1 text-xs font-medium shadow-lg ${
         confirm.ok
-          ? 'border-green-300 bg-green-50 text-green-800 dark:border-green-600/60 dark:bg-green-900/40 dark:text-green-200 contrast-more:dark:bg-green-900'
-          : 'border-red-300 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-900/40 dark:text-red-300 contrast-more:dark:bg-red-900'
+          ? 'border-green-300 bg-green-50 text-green-800 dark:border-green-600/60 dark:bg-green-950 dark:text-green-200'
+          : 'border-red-300 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300'
       }`}
     >
       <span aria-hidden="true">{confirm.ok ? '✓' : '⚠'}</span> {confirm.ok ? 'Copied' : 'Copy failed'}

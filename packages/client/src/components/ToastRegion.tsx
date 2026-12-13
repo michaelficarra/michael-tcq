@@ -36,17 +36,16 @@ import { KeyHint } from './KeyHint.js';
 const STACK_GAP = 12;
 
 /**
- * The colours of each variant's card, and of its close button. The dark high
- * contrast theme's tints are solid, so that the page doesn't show through them
- * and behind the text.
+ * The colours of each variant's card, and of its close button. A card's
+ * background is solid, since the page would show through it, behind the text.
  */
 const VARIANT_STYLES: Record<ToastVariant, { card: string; close: string }> = {
   error: {
-    card: 'bg-red-50 dark:bg-red-900/30 contrast-more:dark:bg-red-900 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300',
+    card: 'bg-red-50 dark:bg-red-950 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300',
     close: 'text-red-700 hover:text-red-900 dark:text-red-500 dark:hover:text-red-300',
   },
   warning: {
-    card: 'bg-amber-50 dark:bg-amber-900/30 contrast-more:dark:bg-amber-900 border-amber-300 dark:border-amber-500/60 text-amber-900 dark:text-amber-200',
+    card: 'bg-amber-50 dark:bg-amber-950 border-amber-300 dark:border-amber-500/60 text-amber-900 dark:text-amber-200',
     close: 'text-amber-700 hover:text-amber-900 dark:text-amber-400 dark:hover:text-amber-200',
   },
   // Dark on the light theme and raised on the dark one, to stand apart from

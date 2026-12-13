@@ -177,6 +177,23 @@ export async function expectAllReadable(root: Locator) {
   }).toPass({ timeout: 10_000 });
 }
 
+/**
+ * Expect the element's background to hide what is behind it. The contrast of
+ * what floats above the page, such as a toast, means little without this: it
+ * is measured against the element's ancestors, and not what it covers.
+ */
+export async function expectOpaque(element: Locator) {
+  const alpha = () =>
+    element.evaluate((el) => {
+      // A canvas converts any CSS colour, `oklch()` included, to sRGB.
+      const context = document.createElement('canvas').getContext('2d')!;
+      context.fillStyle = getComputedStyle(el).backgroundColor;
+      context.fillRect(0, 0, 1, 1);
+      return context.getImageData(0, 0, 1, 1).data[3] / 255;
+    });
+  await expect.poll(alpha, { message: `opacity of the background of ${element}` }).toBe(1);
+}
+
 /** Expect a part of the element to reach 3:1 against what surrounds it, waiting for it to be drawn so. */
 export async function expectVisible(element: Locator, part: Part) {
   await expect
