@@ -59,6 +59,9 @@ export function PollRequests({ requestGuard }: PollRequestsProps) {
   const reviewRevision =
     review && !liveReviewRequest ? visiblePollRequests.find((r) => r.requesterId === review.requesterId) : undefined;
   const reviewRequest = liveReviewRequest ?? reviewRevision;
+  // Closed for good, or a revision that its requester was sending meanwhile,
+  // which arrives as a new request, would open it again.
+  if (review && !reviewRequest) setReview(null);
   const openReview = useCallback((request: PollRequest) => setReview(request), []);
   const closeReview = useCallback(() => setReview(null), []);
 

@@ -2413,7 +2413,14 @@ describe('QueuePanel', () => {
       expect(dialog).toHaveAttribute('open');
 
       // Another chair dismisses r2 → nothing of Bob's remains → closes.
+      // Browsers say so in an event a moment later, held back here.
+      container.addEventListener('close', (e) => e.stopPropagation(), { capture: true });
       rerender(scene([]));
+      expect(dialog).not.toHaveAttribute('open');
+
+      // Bob had already pressed Update Request. As nothing of his remained,
+      // that is a new request, rather than a revision of r2.
+      rerender(scene([requestFrom('r3', 'github:bob', 'Another')]));
       expect(dialog).not.toHaveAttribute('open');
     });
 
