@@ -379,7 +379,7 @@ function SpeakerTopic({ speaker, isOwnTurn }: SpeakerTopicProps) {
     entry: speaker,
     onSaved: () => setEditing(false),
     onCancel: () => {
-      if (speaker.pending) socket?.emit('queue:edit', { id: speaker.id });
+      if (speaker.pending) socket?.emit('queue:abandon', { id: speaker.id });
       setEditing(false);
     },
   };

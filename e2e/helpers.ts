@@ -742,13 +742,15 @@ async function caughtUp(page: Page): Promise<void> {
 /**
  * Stand between a page, or every page of a context, and the server, so that a
  * test can break the connection as a restarting server or a failing network
- * would. `rewrite`, if given, can change what the server sends.
+ * would, or slow it down. `rewrite`, if given, can change what the server sends.
  */
 export async function interceptSocket(
   target: Page | BrowserContext,
   rewrite: (message: string | Buffer) => string | Buffer = (message) => message,
 ) {
   const connections: WebSocketRoute[] = [];
+  /** What the server has sent since `hold`, to pass on in order, or null when nothing is held. */
+  let held: (() => void)[] | null = null;
   /** Settles once the page may connect, which it may unless cut off. */
   let mayConnect = Promise.resolve();
   let allowConnecting = () => {};
@@ -761,7 +763,11 @@ export async function interceptSocket(
     await mayConnect;
     connections.push(ws);
     const server = ws.connectToServer();
-    server.onMessage((message) => ws.send(rewrite(message)));
+    server.onMessage((message) => {
+      const pass = () => ws.send(rewrite(message));
+      if (held) held.push(pass);
+      else pass();
+    });
   });
 
   /** Close the page's connections. */
@@ -786,6 +792,16 @@ export async function interceptSocket(
     async reconnect() {
       allowConnecting();
       await connected();
+    },
+    /** Keep back everything the server sends, as a slow connection would, until `release`. What the page sends still arrives. */
+    hold() {
+      held = [];
+    },
+    /** Let the page have what has been held back, in order. */
+    release() {
+      const passes = held ?? [];
+      held = null;
+      for (const pass of passes) pass();
     },
   };
 }

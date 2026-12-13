@@ -1477,16 +1477,17 @@ export class MeetingManager {
   }
 
   /**
-   * Whether the author of the entry `entryId` has yet to save a topic for it:
-   * one still in the queue, one that has been called, or one whose turn has
-   * ended but would carry on if a chair undid the advance.
+   * The author of the entry `entryId`, if they have yet to save a topic for
+   * it, and otherwise null. It may be one still in the queue, one that has been
+   * called, or one whose turn has ended but would carry on if a chair undid the
+   * advance.
    */
-  isUnwritten(meetingId: string, entryId: string): boolean {
+  unwrittenBy(meetingId: string, entryId: string): UserKey | null {
     const meeting = this.meetings.get(meetingId);
-    if (!meeting) return false;
+    if (!meeting) return null;
     const holder =
       findQueueEntry(meeting, entryId) ?? findCalledEntry(meeting, entryId) ?? this.endedTurn(meetingId, entryId);
-    return holder?.pending === true;
+    return holder?.pending ? holder.userId : null;
   }
 
   /** The turn that the last Next Speaker ended, if it began as the entry `entryId`. */
@@ -1497,13 +1498,14 @@ export class MeetingManager {
 
   /**
    * Stop waiting for the author of the entry `entryId` to write its topic, as
-   * they have gone. An entry in the queue is removed, as if they had cancelled
-   * it. One that has been called keeps the default topic, since they may well
-   * be speaking. Returns which of those happened, for the caller to announce,
-   * or null if nothing that clients can see has changed.
+   * they have given up or gone. An entry in the queue is removed. One that has
+   * been called keeps the default topic, since they may well be speaking. One
+   * with a saved topic is left alone. Returns which of the first 2 happened,
+   * for the caller to announce, or null if nothing that clients can see has
+   * changed.
    */
   abandonEntry(meetingId: string, entryId: string): 'removed' | 'called' | null {
-    if (!this.isUnwritten(meetingId, entryId)) return null;
+    if (this.unwrittenBy(meetingId, entryId) === null) return null;
     if (this.removeQueueEntry(meetingId, entryId)) return 'removed';
     if (this.editCalledEntry(meetingId, entryId)) return 'called';
     delete this.endedTurn(meetingId, entryId)?.pending;

@@ -101,10 +101,11 @@ describe('denormalisePayload', () => {
     });
   });
 
-  it('replaces a queue:edit id that names an entry since called with the current turn', () => {
+  it('replaces the id of an entry that is edited or given up on once called with the current turn', () => {
     const meeting = makeMeeting();
-    const out = denormalisePayload('queue:edit', { id: 'speaker-1', topic: 'Finished' }, meeting);
-    expect(out).toEqual({ id: meeting.current.speaker, topic: 'Finished' });
+    const edited = denormalisePayload('queue:edit', { id: 'speaker-1', topic: 'Finished' }, meeting);
+    expect(edited).toEqual({ id: meeting.current.speaker, topic: 'Finished' });
+    expect(denormalisePayload('queue:abandon', { id: 'speaker-1' }, meeting)).toEqual({ id: meeting.current.speaker });
   });
 
   it('leaves a queue entry ID that names something every object inherits as it was sent', () => {

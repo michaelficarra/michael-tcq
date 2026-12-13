@@ -69,10 +69,11 @@ export function denormalisePayload(event: string, payload: unknown, meeting: Mee
   }
 
   // Queue entry edits, removes, reorders, and +1s — id/afterId reference
-  // entries in meeting.queue.entries. An edit can also name one that has been
-  // called, which is now the current turn.
-  if (event === 'queue:edit' || event === 'queue:remove' || event === 'queue:reorder' || event === 'queue:support') {
-    const called = event === 'queue:edit' && typeof p.id === 'string' ? findCalledEntry(meeting, p.id) : undefined;
+  // entries in meeting.queue.entries. One that is edited or given up on can
+  // also have been called, and is then the current turn.
+  const mayBeCalled = event === 'queue:edit' || event === 'queue:abandon';
+  if (mayBeCalled || event === 'queue:remove' || event === 'queue:reorder' || event === 'queue:support') {
+    const called = mayBeCalled && typeof p.id === 'string' ? findCalledEntry(meeting, p.id) : undefined;
     if (typeof p.id === 'string') p.id = findQueueEntry(meeting, p.id) ?? called ?? p.id;
     if (typeof p.afterId === 'string') p.afterId = findQueueEntry(meeting, p.afterId) ?? p.afterId;
   }

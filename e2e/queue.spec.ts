@@ -14,6 +14,7 @@ import {
   dragAndDrop,
   drawn,
   deleteEntry,
+  interceptSocket,
   entryAction,
   openSecondContext,
   chairDock,
@@ -134,6 +135,33 @@ test.describe('Entering the Queue', () => {
     await page.getByRole('button', { name: 'Save', exact: true }).click();
 
     await expect(page.getByText('The queue is empty.')).toBeVisible();
+  });
+
+  test('cancelling before the server has answered a save keeps what was saved', async ({ page, browser }) => {
+    const { page: author, context } = await openSecondContext(browser, meetingIdOf(page), { asUser: 'bob' });
+    const socket = await interceptSocket(author);
+    await author.reload();
+    await goToQueueTab(author);
+    await author.getByRole('button', { name: 'New Topic' }).click();
+    const input = author.getByLabel('Topic description');
+    await input.fill('Worth keeping');
+
+    // On a slow connection, the editor stays open after Save, so its author
+    // may take it that nothing has happened, and close it.
+    socket.hold();
+    await author.getByRole('button', { name: 'Save', exact: true }).click();
+    const queue = page.getByRole('list', { name: 'Queued speakers' });
+    await expect(queue.getByText('Worth keeping')).toBeVisible();
+    await author.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(input).toBeHidden();
+    // Another entry of theirs, which can only arrive after whatever Cancel did.
+    await author.keyboard.press('c');
+    await expect(queue.getByRole('status', { name: 'Composing topic' })).toBeVisible();
+
+    await expect(queue.getByText('Worth keeping')).toBeVisible();
+    socket.release();
+    await expect(author.getByRole('list', { name: 'Queued speakers' }).getByText('Worth keeping')).toBeVisible();
+    await context.close();
   });
 
   test('clicking Save keeps the entry with the new topic text', async ({ page }) => {

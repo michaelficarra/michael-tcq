@@ -114,6 +114,7 @@ export {
   QueueRestorePayloadSchema,
   QueueEditPayloadSchema,
   QueueRemovePayloadSchema,
+  QueueAbandonPayloadSchema,
   QueueSupportPayloadSchema,
   QueueReorderPayloadSchema,
   QueueSetClosedPayloadSchema,
