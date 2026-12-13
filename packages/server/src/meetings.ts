@@ -1288,7 +1288,8 @@ export class MeetingManager {
   /**
    * Advance the agenda as `chairId`, ending the current item with
    * `conclusion`, if given, and logging what ended and began. A blank
-   * conclusion clears any the item had, and undefined leaves it. Three
+   * conclusion clears any the item had, and undefined leaves it. A running
+   * poll was about the item that is ending, so it ends with it. Three
    * possible outcomes:
    * - `advanced`: stepped forward (including starting the meeting on
    *   the first item). `meeting.current` is mutated to point at the
@@ -1312,6 +1313,9 @@ export class MeetingManager {
 
     const now = new Date().toISOString();
     const logged: LogEntry[] = [];
+    // Before the item's end is logged, as whatever comes after that isn't the
+    // item's. Mirrored by the client reducer's `agenda:advanced` case.
+    logged.push(...this.endPoll(meeting, chairId, now));
     const finished = currentAgendaItem(meeting);
     if (finished) logged.push(...this.finishAgendaItem(meeting, finished, chairId, now, conclusion));
 
@@ -1968,10 +1972,17 @@ export class MeetingManager {
     const meeting = this.meetings.get(meetingId);
     if (!meeting?.poll) return [];
 
-    const logged = this.log(meetingId, pollRan(meeting.poll, chairId, new Date().toISOString()));
-    meeting.poll = undefined;
+    const logged = this.endPoll(meeting, chairId, new Date().toISOString());
     this.markDirty(meetingId);
     return logged;
+  }
+
+  /** End the running poll, if there is one, at `now`, and log its results. */
+  private endPoll(meeting: MeetingState, chairId: UserKey, now: string): LogEntry[] {
+    if (!meeting.poll) return [];
+    const entry = pollRan(meeting.poll, chairId, now);
+    meeting.poll = undefined;
+    return this.log(meeting.id, entry);
   }
 
   /**

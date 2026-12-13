@@ -457,6 +457,12 @@ export function activePoll(page: Page): Locator {
   return page.getByRole('region', { name }).or(page.getByRole('dialog', { name }));
 }
 
+/** The same once the poll has closed, while it shows how it ended. */
+export function closedPoll(page: Page): Locator {
+  const name = 'Closed poll';
+  return page.getByRole('region', { name }).or(page.getByRole('dialog', { name }));
+}
+
 /** Start a poll with the setup form's defaults, and wait for it to open. */
 export async function startDefaultPoll(page: Page) {
   await chooseChairAction(page, 'Create Poll');

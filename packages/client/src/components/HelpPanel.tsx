@@ -391,13 +391,17 @@ const PARTS: GuidePart[] = [
               When a chair starts a poll, it opens for everyone in the corner of the page, whichever tab they're on.
               Click an option to choose it, and click it again to take your choice back. Depending on the poll, you may
               choose several options or just 1. Each option shows how many people chose it, and hovering over it shows
-              who.
+              who. You can't vote for the first 2 seconds, in case the poll opens just as you click something under it.
             </p>
             <p className={PARAGRAPH}>
               You can carry on with the rest of the meeting while the poll is open: follow the speaker, join the queue,
               or change tabs. If it's in your way, click <strong>Hide</strong>; a bar above the entry buttons, on every
               tab, then brings it back. On a phone, the poll rises from the bottom of the screen and covers the page,
               and you can swipe it down to hide it and swipe the bar up to bring it back.
+            </p>
+            <p className={PARAGRAPH}>
+              When the poll closes, you see its final counts for a few seconds, unless you'd hidden it. The log keeps
+              them.
             </p>
             <p className={PARAGRAPH}>
               To suggest a poll yourself, click <strong>Request Poll</strong>, beside the entry buttons, set up the
@@ -576,7 +580,8 @@ const PARTS: GuidePart[] = [
                 many, with a <strong>Copy Queue</strong> button, and the log keeps a copy, which{' '}
                 <strong>Restore Queue</strong> can bring back if the item is revisited (see{' '}
                 <SectionRef to="managing-queue" />
-                ).
+                ). A poll that's still running closes too: the dialog shows how it stands, and the log keeps its results
+                with the item ending.
               </li>
               <li>
                 On the last item, the button reads <strong>Conclude meeting</strong> and ends the meeting the same way.
@@ -635,7 +640,7 @@ const PARTS: GuidePart[] = [
               You can carry on calling speakers while a poll runs, and hide it, as anyone can (see{' '}
               <SectionRef to="polls" />
               ). <strong>Copy Results</strong> copies the counts, and <strong>Stop Poll</strong> ends the poll and
-              records its results in the log.
+              records its results in the log, as moving on to the next agenda item does.
             </p>
             <p className={PARAGRAPH}>
               Participants' poll requests are listed below the card at the top of the Queue tab. <strong>Review</strong>{' '}

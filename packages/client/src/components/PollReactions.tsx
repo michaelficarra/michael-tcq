@@ -1,8 +1,9 @@
 /**
- * The running poll, wherever it is drawn: `compact` in the card beside the
- * page's content on wider screens (see `PollCard`), and otherwise in the
- * active-poll dialog, which is a sheet risen from the bottom edge on phones
- * (see `.tcq-sheet` in index.css) and centred in presentation mode.
+ * The running poll, or the one that has just closed, wherever it is drawn:
+ * `compact` in the card beside the page's content on wider screens (see
+ * `PollCard`), and otherwise in the poll's dialog, which is a sheet risen from
+ * the bottom edge on phones (see `.tcq-sheet` in index.css) and centred in
+ * presentation mode.
  *
  * The poll's topic heads it ("Poll" if it has none), beside **Hide**, which
  * puts the poll away for this viewer until they bring it back with the Vote
@@ -29,20 +30,34 @@
  * has chosen is filled teal, ticked, and labelled in bold, so that it never
  * looks like a row that only has focus, which is drawn with the app's focus
  * ring alone. Hovering a row shows the names of the users who chose it.
- * Without a connection, the rows are greyed out, as is Stop Poll.
+ * Without a connection, the rows are greyed out, as is Stop Poll. The rows are
+ * greyed out for a moment as the poll opens, too (see `votesHeld`).
+ *
+ * Once the poll closes, the same rows give its final counts, but can't be
+ * pressed. Hide gives way to a ✕, and Stop Poll to a link to the Log, which
+ * everybody has, as it keeps the result. Then the poll goes by itself, after a
+ * countdown like that of the toast that offers to undo Next Speaker, which
+ * waits in the same way (see `useCountdown`), except that it doesn't wait for a
+ * pointer left where its user last voted. If the control that had the focus
+ * goes as the poll closes, the heading takes it, so that it isn't dropped.
  */
 
-import type { RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type FocusEvent, type RefObject } from 'react';
 import { userKey, type UserKey } from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
+import { useCountdown, useCountdownHold } from '../hooks/useCountdown.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
+import { UNDO_TOAST_MS } from '../hooks/useNextSpeaker.js';
 import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
-import { countVoters } from '../lib/poll.js';
+import { tabLinkClick } from '../lib/meetingTabs.js';
+import { countVoters, POLL_JUST_OPENED, pollResultsAsText } from '../lib/poll.js';
 import { ActionButton } from './ActionButton.js';
-import { CountUpTimer } from './CountUpTimer.js';
+import { CountdownBar } from './CountdownBar.js';
+import { CountUpTimer, formatElapsed } from './CountUpTimer.js';
 import { CopyButton } from './CopyButton.js';
+import { CHIP_CLASSES } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { LocalisedText } from './LocalisedText.js';
 import { PollResultBar } from './PollResultBar.js';
@@ -51,22 +66,43 @@ import { SheetHandle } from './SheetHandle.js';
 import { localiseDateTimes } from '../lib/zonedDateTime.js';
 import { nameIn } from '../lib/userNames.js';
 
-const SELECTED_ROW = 'border-teal-600 dark:border-teal-500 bg-teal-50 dark:bg-teal-900/30';
+/** A row of the options' grid, whether or not it can be pressed. Its border takes up room either way. */
+const ROW = 'col-span-full grid grid-cols-subgrid items-center rounded-lg border px-3 text-left text-sm';
+const SELECTED_TINT = 'bg-teal-50 dark:bg-teal-900/30';
+const SELECTED_ROW = `border-teal-600 dark:border-teal-500 ${SELECTED_TINT}`;
 const UNSELECTED_ROW =
   'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 ' +
   'not-aria-disabled:hover:bg-stone-50 dark:not-aria-disabled:hover:bg-stone-800';
 
+// Filled, and without an icon: an outline around a lone symbol would look like
+// a shortcut's keycap (see `KeyHint`).
+const HIDE_BUTTON =
+  'shrink-0 cursor-pointer rounded bg-stone-100 px-3 py-1 text-sm font-medium text-stone-700 transition-colors ' +
+  'hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700';
+/** As in `DialogHeader`. */
+const CLOSE_BUTTON =
+  '-mr-1.5 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-lg leading-none ' +
+  'text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-800 dark:text-stone-400 ' +
+  'dark:hover:bg-stone-800 dark:hover:text-stone-100';
+
 interface PollReactionsProps {
-  /** Hide the poll from this viewer. */
+  /** Put the poll away for this viewer: hide it while it runs, and close it once it has closed. */
   onHide: () => void;
+  /** Put a closed poll away, and open the Log, which has kept its result. */
+  onOpenLog: () => void;
+  /**
+   * Ignore votes for now, as the poll has only just opened. Whoever presses an
+   * option that soon may have meant to press what the poll has covered.
+   */
+  votesHeld?: boolean;
   /** Draw it for the card, which is narrower than the dialog and, unlike it, takes no focus as it opens. */
   compact?: boolean;
   /** Set to the heading when `compact`, for the card's owner to focus. */
   titleRef?: RefObject<HTMLHeadingElement | null>;
 }
 
-export function PollReactions({ onHide, compact = false, titleRef }: PollReactionsProps) {
-  const { meeting, user } = useMeetingState();
+export function PollReactions({ onHide, onOpenLog, votesHeld = false, compact = false, titleRef }: PollReactionsProps) {
+  const { meeting, user, closedPoll } = useMeetingState();
   const isChair = useIsChair();
   const socket = useSocket();
   const cannotVote = useDisconnectedReason('vote');
@@ -75,10 +111,21 @@ export function PollReactions({ onHide, compact = false, titleRef }: PollReactio
   // closes, rather than jumping back first.
   const swipe = useSheetSwipe({ direction: 'down', onSwipe: onHide, follow: (header) => header.closest('dialog') });
 
-  if (!meeting || !meeting.poll || meeting.poll.options.length === 0) {
-    return null;
-  }
-  const poll = meeting.poll;
+  const poll = meeting?.poll ?? closedPoll;
+  const closed = !meeting?.poll;
+
+  const { held, holdProps } = useCountdownHold(closed);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // Whether the focus was in here, even if what had it has since been removed,
+  // which React doesn't report as a blur.
+  const focusInsideRef = useRef(false);
+  useLayoutEffect(() => {
+    if (closed && focusInsideRef.current && document.activeElement === document.body) {
+      rootRef.current?.querySelector('h2')?.focus();
+    }
+  }, [closed]);
+
+  if (!meeting || !poll || poll.options.length === 0) return null;
   const viewerKey = user ? userKey(user) : undefined;
   // The same for the header, the options, and the footer, whose edges line up.
   const paddingX = compact ? 'px-4' : 'px-4 sm:px-6';
@@ -96,21 +143,31 @@ export function PollReactions({ onHide, compact = false, titleRef }: PollReactio
     socket?.emit('poll:react', { optionId, reacted });
   }
 
-  /**
-   * The poll results as text — each option on its own line with its emoji,
-   * label, and count, sorted by count descending. Fed to {@link CopyButton},
-   * which owns the clipboard write and the "Copied" confirmation.
-   */
-  function resultsAsText(): string {
-    return poll.options
-      .map((option) => ({ emoji: option.emoji, label: option.label, count: countOf(option.id) }))
-      .sort((a, b) => b.count - a.count)
-      .map((r) => `${r.emoji} ${r.label}: ${r.count}`)
-      .join('\n');
-  }
+  // What can be done with the poll as a whole, along the bottom.
+  const hasFooter = isChair || closed;
 
   return (
-    <div className="flex min-h-0 flex-col">
+    <div
+      ref={rootRef}
+      {...holdProps}
+      onFocus={(e: FocusEvent<HTMLElement>) => {
+        focusInsideRef.current = true;
+        holdProps.onFocus(e);
+      }}
+      onBlur={() => {
+        focusInsideRef.current = false;
+        holdProps.onBlur();
+      }}
+      className="relative flex min-h-0 flex-col"
+    >
+      {/* A dialog has to say so itself, as the rest of the page is inert. The
+          card's announcements are `PollCard`'s. */}
+      {!compact && (
+        <p role="status" className="sr-only">
+          {closed && 'Poll closed'}
+        </p>
+      )}
+
       {/* The sheet's top, which a swipe down lowers on phones. */}
       <div
         {...swipe}
@@ -131,25 +188,41 @@ export function PollReactions({ onHide, compact = false, titleRef }: PollReactio
               {poll.topic ? <InlineMarkdown>{poll.topic}</InlineMarkdown> : 'Poll'}
             </h2>
           </ScrollPane>
+          {/* One button, so that it keeps the focus as the poll closes. */}
           <button
             type="button"
             onClick={onHide}
-            // Filled, and without an icon: an outline around a lone symbol
-            // would look like a shortcut's keycap (see `KeyHint`).
-            className="shrink-0 cursor-pointer rounded bg-stone-100 px-3 py-1 text-sm font-medium text-stone-700
-                       transition-colors hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-200
-                       dark:hover:bg-stone-700"
+            aria-label={closed ? 'Close' : undefined}
+            className={closed ? CLOSE_BUTTON : HIDE_BUTTON}
           >
-            Hide
+            {closed ? '✕' : 'Hide'}
           </button>
         </div>
       </div>
 
-      <p className={`mt-1 mb-2 shrink-0 text-sm text-stone-600 dark:text-stone-300 ${paddingX}`}>
-        {/* An empty className drops the timer's own size and colour, so it
-            matches the voter count beside it. */}
-        <CountUpTimer since={poll.startTime} className="" /> · <span>{countVoters(poll)} voted</span>
-      </p>
+      {closed ? (
+        <p
+          className={`mt-1 mb-2 flex shrink-0 items-center gap-2 text-sm text-stone-600 dark:text-stone-300 ${paddingX}`}
+        >
+          <span
+            className={`${CHIP_CLASSES} border border-stone-300 bg-stone-100 text-stone-700 dark:border-stone-600
+                        dark:bg-stone-800 dark:text-stone-200`}
+          >
+            Closed
+          </span>
+          <span>
+            <OpenFor since={poll.startTime} /> · {countVoters(poll)} voted
+          </span>
+        </p>
+      ) : (
+        // On one line, so that the options don't move as its last part goes.
+        <p className={`mt-1 mb-2 shrink-0 truncate text-sm text-stone-600 dark:text-stone-300 ${paddingX}`}>
+          {/* An empty className drops the timer's own size and colour, so it
+              matches the voter count beside it. */}
+          <CountUpTimer since={poll.startTime} className="" /> · <span>{countVoters(poll)} voted</span>
+          {votesHeld && !cannotVote && <span className="font-medium"> · You can vote in a moment</span>}
+        </p>
+      )}
 
       {/* While the options scroll, a rule like the footer's marks the edge
           they scroll under. In a window too short for the rest of the poll
@@ -157,13 +230,13 @@ export function PollReactions({ onHide, compact = false, titleRef }: PollReactio
           scrolls. */}
       <ScrollPane
         className="min-h-24 border-stone-200 data-overflows:border-t dark:border-stone-700"
-        contentClassName={`pt-2 pb-4 ${paddingX} ${isChair || compact ? '' : 'sm:pb-6'}`}
+        contentClassName={`pt-2 pb-4 ${paddingX} ${hasFooter || compact ? '' : 'sm:pb-6'}`}
       >
         {/* Each row is a subgrid of this grid, so the bars all start where the
             longest label ends, which is at most 60% of the way across. */}
         <div
-          role="group"
-          aria-label="Poll reactions"
+          role={closed ? 'list' : 'group'}
+          aria-label={closed ? 'Poll results' : 'Poll reactions'}
           className="grid grid-cols-[fit-content(60%)_1fr_auto] gap-x-3 gap-y-1.5"
         >
           {poll.options.map((option) => {
@@ -173,20 +246,12 @@ export function PollReactions({ onHide, compact = false, titleRef }: PollReactio
             const names = reactors.map((key) => nameIn(meeting.users, key)).join(', ');
             const label = localiseDateTimes(option.label);
 
-            return (
-              <ActionButton
-                key={option.id}
-                onClick={() => handleReact(option.id, !isSelected)}
-                unavailable={cannotVote}
-                title={names || label}
-                aria-label={`${label}: ${count}`}
-                aria-pressed={isSelected}
-                // At least 44px tall on phones, to suit a thumb.
-                className={`col-span-full grid grid-cols-subgrid items-center rounded-lg border px-3 text-left text-sm
-                            transition-colors cursor-pointer aria-disabled:cursor-not-allowed
-                            aria-disabled:opacity-50 max-sm:min-h-11 ${compact ? 'py-1.5' : 'py-2'}
-                            ${isSelected ? SELECTED_ROW : UNSELECTED_ROW}`}
-              >
+            // At least 44px tall on phones, to suit a thumb, and no shorter
+            // once the poll closes, so that the rows stay where they were.
+            const size = `max-sm:min-h-11 ${compact ? 'py-1.5' : 'py-2'}`;
+
+            const contents = (
+              <>
                 <span className="flex gap-2 text-stone-800 dark:text-stone-100">
                   <span className="shrink-0">{option.emoji}</span>
                   {/* The hidden `::after`, a bold copy of the label, keeps the
@@ -198,6 +263,7 @@ export function PollReactions({ onHide, compact = false, titleRef }: PollReactio
                                 after:font-semibold after:content-[attr(data-label)] ${isSelected ? 'font-semibold' : ''}`}
                   >
                     <LocalisedText>{option.label}</LocalisedText>
+                    {closed && isSelected && <span className="sr-only"> (your choice)</span>}
                   </span>
                 </span>
                 <PollResultBar count={count} mostVotes={mostVotes} />
@@ -211,36 +277,102 @@ export function PollReactions({ onHide, compact = false, titleRef }: PollReactio
                   <span aria-hidden="true" className={isSelected ? undefined : 'invisible'}>
                     ✓
                   </span>
-                  <span className="min-w-[2ch] text-right">{count}</span>
+                  <span className="min-w-[2ch] text-right">
+                    {count}
+                    {closed && <span className="sr-only"> vote{count !== 1 ? 's' : ''}</span>}
+                  </span>
                 </span>
+              </>
+            );
+
+            return closed ? (
+              <div
+                key={option.id}
+                role="listitem"
+                title={names || label}
+                className={`${ROW} ${size} border-transparent ${isSelected ? SELECTED_TINT : ''}`}
+              >
+                {contents}
+              </div>
+            ) : (
+              <ActionButton
+                key={option.id}
+                onClick={() => handleReact(option.id, !isSelected)}
+                unavailable={cannotVote ?? (votesHeld ? POLL_JUST_OPENED : undefined)}
+                title={names || label}
+                aria-label={`${label}: ${count}`}
+                aria-pressed={isSelected}
+                className={`${ROW} ${size} transition-colors cursor-pointer aria-disabled:cursor-not-allowed
+                            aria-disabled:opacity-50 ${isSelected ? SELECTED_ROW : UNSELECTED_ROW}`}
+              >
+                {contents}
               </ActionButton>
             );
           })}
         </div>
       </ScrollPane>
 
-      {isChair && (
+      {hasFooter && (
         <div
-          className={`flex shrink-0 justify-end gap-2 border-t border-stone-200 py-3 dark:border-stone-700 ${paddingX}`}
+          className={`flex shrink-0 items-center justify-end gap-2 border-t border-stone-200 py-3 dark:border-stone-700
+                      ${paddingX}`}
         >
-          <CopyButton
-            getText={resultsAsText}
-            className="border border-stone-300 dark:border-stone-600 rounded px-3 py-1 text-sm
-                       text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
-          >
-            Copy Results
-          </CopyButton>
-          <ActionButton
-            onClick={() => socket?.emit('poll:stop')}
-            unavailable={disconnected}
-            className="bg-red-600 not-aria-disabled:hover:bg-red-700 dark:bg-red-700 dark:not-aria-disabled:hover:bg-red-800
-                       text-white rounded px-3 py-1 text-sm transition-colors cursor-pointer
-                       aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-          >
-            Stop Poll
-          </ActionButton>
+          {closed && <span className="mr-auto text-sm text-stone-600 dark:text-stone-300">Kept in the Log</span>}
+          {isChair && (
+            <CopyButton
+              getText={() => pollResultsAsText(poll)}
+              className="border border-stone-300 dark:border-stone-600 rounded px-3 py-1 text-sm
+                         text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
+            >
+              Copy Results
+            </CopyButton>
+          )}
+          {closed ? (
+            <a
+              href="#log"
+              onClick={(e) => {
+                // It comes up where Stop Poll was, so it ignores the later
+                // clicks of a double click.
+                if (e.detail > 1) e.preventDefault();
+                else tabLinkClick('log', onOpenLog)(e);
+              }}
+              // Presentation mode has no links between its tabs.
+              className="presentation-hidden ml-1 text-sm font-medium text-teal-700 transition-colors hover:text-teal-800
+                         dark:text-teal-400 dark:hover:text-teal-300"
+            >
+              Log <span aria-hidden="true">→</span>
+            </a>
+          ) : (
+            <ActionButton
+              onClick={() => socket?.emit('poll:stop')}
+              unavailable={disconnected}
+              className="bg-red-600 not-aria-disabled:hover:bg-red-700 dark:bg-red-700 dark:not-aria-disabled:hover:bg-red-800
+                         text-white rounded px-3 py-1 text-sm transition-colors cursor-pointer
+                         aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            >
+              Stop Poll
+            </ActionButton>
+          )}
         </div>
       )}
+
+      {closed && <ClosedPollCountdown paused={held} onEnd={onHide} />}
     </div>
   );
+}
+
+/** How long a poll that started at `since` was open. Mounted as it closes, which is when this is worked out. */
+function OpenFor({ since }: { since: string }) {
+  const [duration] = useState(() => formatElapsed(Date.now() - Date.parse(since)));
+  return <>open for {duration}</>;
+}
+
+/**
+ * Puts a closed poll away once everyone has had time to read it: as long as a
+ * chair has to undo Next Speaker from its toast. Mounted as the poll closes,
+ * which starts it.
+ */
+function ClosedPollCountdown({ paused, onEnd }: { paused: boolean; onEnd: () => void }) {
+  useCountdown(UNDO_TOAST_MS, paused, onEnd);
+  return <CountdownBar durationMs={UNDO_TOAST_MS} paused={paused} className="bg-teal-600 dark:bg-teal-400" />;
 }

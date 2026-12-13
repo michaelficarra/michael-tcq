@@ -1,6 +1,8 @@
 import { test, expect, type Locator, type Page } from './fixtures.js';
 import {
   activePoll,
+  addAgendaItem,
+  advanceAgenda,
   goToAgendaTab,
   goToQueueTab,
   goToLogTab,
@@ -10,6 +12,7 @@ import {
   chairDock,
   chooseChairAction,
   chooseFromQueueMenu,
+  closedPoll,
   meetingIdOf,
   createStartedMeeting,
   startDefaultPoll,
@@ -17,7 +20,7 @@ import {
   swipe,
 } from './helpers.js';
 
-import { installClipboardMock, getClipboard } from './mocks.js';
+import { installClipboardMock, getClipboard, stopClock } from './mocks.js';
 
 /** The running poll's bar, above the entry buttons on every tab. */
 function pollBar(page: Page): Locator {
@@ -217,6 +220,8 @@ test.describe('Reactions', () => {
     await expect(support).not.toHaveCSS('outline-style', 'none');
     expect(await background(support)).toBe(unchosen);
 
+    // The poll takes no votes just after it opens.
+    await expect(support).toBeEnabled();
     await page.keyboard.press('Space');
     await expect(support).toHaveAttribute('aria-pressed', 'true');
     // Polled, since the fill fades in.
@@ -281,14 +286,89 @@ test.describe('Termination', () => {
     await startDefaultPoll(page);
   });
 
-  test('clicking "Stop Poll" closes the running poll', async ({ page }) => {
-    const poll = activePoll(page);
-    await poll.getByRole('button', { name: 'Stop Poll' }).click();
+  test('"Stop Poll" closes the poll, leaving everyone its final counts for a while', async ({ browser, page }) => {
+    const second = await openSecondContext(browser, meetingIdOf(page), { asUser: 'bob' });
+    try {
+      await activePoll(second.page)
+        .getByRole('button', { name: /^Support:/ })
+        .click();
+      const poll = activePoll(page);
+      await poll.getByRole('button', { name: 'Support: 1', exact: true }).waitFor();
+      // Before the countdown begins, so that it is one that the test controls.
+      for (const viewer of [page, second.page]) await stopClock(viewer);
+      await poll.getByRole('button', { name: 'Stop Poll' }).click();
+      await expect(poll).not.toBeVisible();
+      // Another poll can be started straight away.
+      await expect(page.getByRole('button', { name: 'Create Poll' })).toBeVisible();
 
-    await expect(poll).not.toBeVisible();
+      for (const viewer of [page, second.page]) {
+        const result = closedPoll(viewer);
+        await expect(result.getByText(/^open for .* · 1 voted$/)).toBeVisible();
+        await expect(result.getByRole('listitem').filter({ hasText: '1 vote' })).toHaveText(/Support/);
+      }
+      await expect(closedPoll(page).getByRole('button', { name: 'Copy Results' })).toBeVisible();
+      // Each pointer is still where it last clicked, which doesn't hold it open.
+      for (const viewer of [page, second.page]) {
+        await viewer.clock.runFor(8_000);
+        await expect(closedPoll(viewer)).not.toBeVisible();
+      }
+    } finally {
+      await second.context.close();
+    }
+  });
 
-    // "Create Poll" button should reappear since there is no active poll
-    await expect(page.getByRole('button', { name: 'Create Poll' })).toBeVisible();
+  test('advancing the agenda closes the poll, keeping it with its own item, and leaves its counts up', async ({
+    page,
+  }) => {
+    await goToAgendaTab(page);
+    await addAgendaItem(page, 'Item 2');
+    await activePoll(page)
+      .getByRole('button', { name: /^Support:/ })
+      .click();
+    await page.getByRole('button', { name: 'Next Agenda Item' }).click();
+    const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
+    await expect(dialog.getByText('The running poll will close, and be kept with Item 1')).toBeVisible();
+    await expect(dialog.getByText('👍 1')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(activePoll(page)).toBeVisible();
+
+    await advanceAgenda(page);
+    await expect(activePoll(page)).not.toBeVisible();
+    const log = closedPoll(page).getByRole('link', { name: 'Log' });
+    await log.click();
+    await expect(closedPoll(page)).not.toBeVisible();
+    const section = (item: string) => page.getByRole('region', { name: item });
+    await expect(section('Item 1').getByText('1 voter')).toBeVisible();
+    await expect(section('Item 2')).toBeVisible();
+    await expect(section('Item 2').getByText('1 voter')).toHaveCount(0);
+  });
+});
+
+test.describe('A poll as it opens', () => {
+  test('a click meant for what it covers isn’t a vote, and says why', async ({ browser, page }) => {
+    await createStartedMeeting(page);
+    const second = await openSecondContext(browser, meetingIdOf(page), { asUser: 'bob' });
+    try {
+      // So that the click comes just after the poll opens, however slow the machine.
+      await stopClock(second.page);
+      await startDefaultPoll(page);
+
+      const oppose = activePoll(second.page).getByRole('button', { name: /^Oppose:/ });
+      await expect(oppose).toBeVisible();
+      const { x, y, width, height } = (await oppose.boundingBox())!;
+      // By position, as the poll may open just as somebody clicks there.
+      await second.page.mouse.click(x + width / 2, y + height / 2);
+      await expect(second.page.getByText('The poll just opened. You can vote in a moment.')).toBeVisible();
+      await expect(oppose).toHaveAttribute('aria-pressed', 'false');
+
+      await second.page.clock.runFor(2000);
+      await oppose.click();
+      await expect(oppose).toHaveAttribute('aria-pressed', 'true');
+      // The earlier click isn't counted late, which would take this vote back.
+      await expect(activePoll(page).getByRole('button', { name: 'Oppose: 1', exact: true })).toBeVisible();
+    } finally {
+      await second.context.close();
+    }
   });
 });
 
@@ -1373,7 +1453,7 @@ test.describe('Poll requests', () => {
       await pending.getByRole('button', { name: 'Close' }).click();
       await barVote(page).click();
       await active.getByRole('button', { name: 'Stop Poll' }).click();
-      await expect(active).not.toBeVisible();
+      await closedPoll(page).getByRole('button', { name: 'Close' }).click();
 
       // Still listed; review and approve now works.
       await expect(reviewButton).toBeVisible();

@@ -1,6 +1,6 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
-import { userKey, type ActivePoll, type MeetingState, type User, type PollOption } from '@tcq/shared';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
+import { asUserKey, userKey, type ActivePoll, type MeetingState, type User, type PollOption } from '@tcq/shared';
 import { PollReactions } from './PollReactions.js';
 import { formatLocalDateTime } from '../lib/timeFormat.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
@@ -57,8 +57,17 @@ function renderPoll(
   return render(
     <TestMeetingProvider meeting={meeting} user={user}>
       <SocketContext value={socket}>
-        <PollReactions onHide={onHide} />
+        <PollReactions onHide={onHide} onOpenLog={() => {}} />
       </SocketContext>
+    </TestMeetingProvider>,
+  );
+}
+
+/** `poll` once it has closed, as Alice sees it. */
+function renderClosedPoll(poll: ActivePoll, overrides?: Partial<MeetingState>) {
+  return render(
+    <TestMeetingProvider meeting={makeMeeting(overrides)} user={alice} closedPoll={poll}>
+      <PollReactions onHide={() => {}} onOpenLog={() => {}} />
     </TestMeetingProvider>,
   );
 }
@@ -261,6 +270,54 @@ describe('PollReactions', () => {
     const names = screen.getAllByRole('button').map((button) => button.textContent);
     expect(names.at(0)).toBe('Hide');
     expect(names.slice(-2)).toEqual(['Copy Results', 'Stop Poll']);
+  });
+
+  describe('once it has closed', () => {
+    const votes = [
+      { optionId: 'opt-1', userId: userKey(bob) },
+      { optionId: 'opt-2', userId: userKey(alice) },
+      { optionId: 'opt-2', userId: asUserKey('github:carol') },
+    ];
+    const users = { 'github:alice': alice, 'github:bob': bob };
+
+    it('gives the final counts, marking the viewer’s own choice, with nothing left to press', () => {
+      renderClosedPoll(makePoll({ topic: 'Ship it?', reactions: votes }), { users });
+
+      expect(screen.getByRole('heading', { name: 'Ship it?' })).toBeInTheDocument();
+      expect(screen.getByText('Closed')).toBeInTheDocument();
+      const options = within(screen.getByRole('list', { name: 'Poll results' })).getAllByRole('listitem');
+      expect(options.map((option) => /\d+ votes?$/.exec(option.textContent!)?.[0])).toEqual([
+        '1 vote',
+        '2 votes',
+        '0 votes',
+        '0 votes',
+      ]);
+      expect(options.filter((option) => /your choice/.test(option.textContent!))).toEqual([options[1]]);
+      // Who chose each is still there on hover.
+      expect(options[0]).toHaveAttribute('title', 'Bob');
+
+      const pressable = [...screen.getAllByRole('button'), ...screen.getAllByRole('link')];
+      expect(pressable.map((control) => control.getAttribute('aria-label') ?? control.textContent)).toEqual([
+        'Close',
+        'Log →',
+      ]);
+    });
+
+    it('says how long it was open, which no longer counts up', () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(2026, 4, 1, 9, 0, 0));
+      const startTime = new Date(Date.now() - 134_000).toISOString();
+      renderClosedPoll(makePoll({ startTime, reactions: votes }), { users });
+      expect(screen.getByText('open for 2:14 · 3 voted')).toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(3000));
+      expect(screen.getByText('open for 2:14 · 3 voted')).toBeInTheDocument();
+    });
+
+    it('leaves a chair Copy Results, in place of Stop Poll', () => {
+      renderClosedPoll(makePoll({ reactions: votes }), { users, chairIds: [userKey(alice)] });
+      expect(screen.getByRole('button', { name: 'Copy Results' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Stop Poll' })).not.toBeInTheDocument();
+    });
   });
 
   it('calls onHide when the header is swiped down on a phone', () => {

@@ -152,6 +152,7 @@ Each function but `populate` takes a `chair`: a client that is in the meeting, a
 - `switchUser(page, username)` — drives the dev user-switcher UI to change the mock-auth identity. Same as `e2e/helpers.ts`'s `switchUser`.
 - `runScreenshot(name, options, scenario)` — launches Chromium, applies the viewport, runs the scenario, takes the screenshot. Options: `viewport`, `theme` (`'dark'` writes the localStorage key before the first navigation), `locale` and `timezoneId` (forwarded to the browser context, so times in a shot don't depend on the machine), `isMobile` and `hasTouch` (forwarded to the browser context, for phone shots), `deviceScaleFactor` (forwarded to the browser context; `2` takes a shot at twice its size in CSS pixels), `outDir` (where to write `<name>.png`, in place of `docs/screenshots/`), `fixedTime` (freezes the browser's clock at that time before the first navigation, so that live timers read as if the seeded meeting had been running for a while; times the server recorded, such as the log's durations, don't change), `scenarioTakesShot`, `clip`.
 - `clipFor(locator, padding)` — returns a clip rectangle covering the locator's bounding box plus `padding` on each side.
+- `waitUntilVotable(poll)` — waits until a running poll takes votes. It holds them for its first moments on the page, with its options greyed out.
 - `HELP_PICTURES_DIR` — `packages/client/src/assets/help/`, where `help-pictures.mjs` writes.
 
 ## Keep in sync

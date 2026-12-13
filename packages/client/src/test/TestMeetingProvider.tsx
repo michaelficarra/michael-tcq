@@ -4,7 +4,7 @@
  */
 
 import type { ReactNode } from 'react';
-import { userKey, type MeetingState, type User } from '@tcq/shared';
+import { userKey, type ActivePoll, type MeetingState, type User } from '@tcq/shared';
 import {
   ConnectedContext,
   MeetingDispatchContext,
@@ -23,6 +23,8 @@ interface TestMeetingProviderProps {
    * All of the viewer's unless given, as if they have no other window.
    */
   addedHere?: readonly string[];
+  /** The poll that has just closed, if one has (see `MeetingContextState`). */
+  closedPoll?: ActivePoll | null;
   children: ReactNode;
 }
 
@@ -45,6 +47,7 @@ export function TestMeetingProvider({
   connected = true,
   activeConnections = 1,
   addedHere = entriesOf(user, meeting),
+  closedPoll = null,
   children,
 }: TestMeetingProviderProps) {
   const state: MeetingContextState = {
@@ -55,6 +58,7 @@ export function TestMeetingProvider({
     error: null,
     outdated: false,
     addedHere: new Set(addedHere),
+    closedPoll,
   };
 
   // ToastProvider is included so components that raise toasts (e.g. AgendaPanel's

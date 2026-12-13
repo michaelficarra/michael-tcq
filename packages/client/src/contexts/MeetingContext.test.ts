@@ -19,7 +19,7 @@ import {
   type MeetingContextState,
   type MeetingReducerState,
 } from './MeetingContext.js';
-import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
+import { makeMeeting as buildMeeting, makePoll } from '../test/makeMeeting.js';
 
 const auth = vi.hoisted(() => ({ user: null as unknown }));
 vi.mock('./AuthContext.js', () => ({ useAuth: () => ({ user: auth.user }) }));
@@ -38,6 +38,7 @@ function makeState(overrides?: Partial<MeetingContextState>): MeetingContextStat
     error: null,
     outdated: false,
     addedHere: new Set(),
+    closedPoll: null,
     ...overrides,
   };
 }
@@ -382,6 +383,54 @@ describe('meetingReducer', () => {
         },
       });
       expect('pollRequests' in next.meeting!).toBe(false);
+    });
+  });
+
+  describe('a poll that has closed', () => {
+    const poll = makePoll({ startTime: '2026-01-01T00:00:00.000Z' });
+    const reactions = [{ optionId: 'yes', userId: asUserKey('github:alice') }];
+    const after = (state: MeetingReducerState, ...actions: MeetingAction[]) => actions.reduce(meetingReducer, state);
+
+    const react: MeetingAction = { type: 'poll:reacted', delta: { version: 1, reactions } };
+    const stop: MeetingAction = { type: 'poll:stopped', delta: { version: 2 } };
+    const advance: MeetingAction = {
+      type: 'agenda:advanced',
+      delta: {
+        version: 3,
+        current: { topicSpeakers: [], agendaItemId: 'x', startedAt: 'x' },
+        queue: { entries: {}, orderedIds: [], closed: false },
+        lastAdvancementBy: 'github:alice',
+      },
+    };
+    const running = makeState({ meeting: makeMeeting({ poll }) });
+
+    it.each([
+      ['a chair stops it', stop],
+      ['the agenda moves on', advance],
+    ])('is kept, with the last votes it had, when %s', (_how, close) => {
+      expect(after(running, react).closedPoll).toBeNull();
+      const closed = after(running, react, close);
+      expect(closed.meeting!.poll).toBeUndefined();
+      expect(closed.closedPoll).toEqual({ ...poll, reactions });
+    });
+
+    it('stays as the agenda moves on', () => {
+      const stopped = after(running, react, stop);
+      expect(after(stopped, advance).closedPoll).toBe(stopped.closedPoll);
+    });
+
+    it('gives way to the next poll', () => {
+      const next = makePoll({ startTime: '2026-01-01T00:05:00.000Z' });
+      const started = after(running, stop, { type: 'poll:started', delta: { version: 3, poll: next } });
+      expect(started.closedPoll).toBeNull();
+    });
+
+    // The page was disconnected for a while, so it may have missed votes, or
+    // another poll altogether.
+    it('isn’t kept when the server replaces the whole meeting', () => {
+      const replace: MeetingAction = { type: 'state', meeting: makeMeeting() };
+      expect(after(running, replace).closedPoll).toBeNull();
+      expect(after(running, stop, replace).closedPoll).toBeNull();
     });
   });
 

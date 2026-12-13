@@ -14,7 +14,7 @@
 // the run.
 
 import { DEFAULT_POLL_OPTIONS } from '@tcq/shared';
-import { getUrls, runScreenshot } from './lib.mjs';
+import { getUrls, runScreenshot, waitUntilVotable } from './lib.mjs';
 import { populate } from './seed.mjs';
 
 const { serverUrl, clientUrl } = getUrls();
@@ -47,7 +47,9 @@ try {
     await switchUser('domenic');
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#queue`);
     await page.getByRole('region', { name: 'Speaking' }).waitFor();
-    await page.getByRole('dialog', { name: 'Active poll' }).waitFor();
+    const poll = page.getByRole('dialog', { name: 'Active poll' });
+    await poll.waitFor();
+    await waitUntilVotable(poll);
   });
 } finally {
   chair.close();

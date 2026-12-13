@@ -877,29 +877,29 @@ emoji-picker.light {
 }
 
 /*
- * The time left to take a toast's action, as a bar that shrinks to nothing
- * along its bottom edge. It only pictures the time: ToastRegion's timer closes
- * the toast, and sets `data-paused` while the timer is stopped.
+ * The time left before something goes by itself, such as a toast with an
+ * action, as a bar that shrinks to nothing along its bottom edge. It only
+ * pictures the time (see `CountdownBar`, which sets `data-paused` while the
+ * countdown is stopped).
  */
-.tcq-toast-time {
+.tcq-countdown {
   position: absolute;
   inset: auto 0 0;
   height: 3px;
-  background: var(--color-teal-400);
   transform-origin: left;
-  animation: tcq-toast-time var(--toast-duration) linear forwards;
+  animation: tcq-countdown var(--countdown-duration) linear forwards;
 
-  .tcq-toast[data-paused] & {
+  &[data-paused] {
     animation-play-state: paused;
   }
 
   /* Step once a second rather than moving all the time. */
   @media (prefers-reduced-motion: reduce) {
-    animation-timing-function: steps(var(--toast-seconds));
+    animation-timing-function: steps(var(--countdown-seconds));
   }
 }
 
-@keyframes tcq-toast-time {
+@keyframes tcq-countdown {
   to {
     scale: 0 1;
   }

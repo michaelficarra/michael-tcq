@@ -164,6 +164,14 @@ export async function runScreenshot(name, options, scenario) {
 }
 
 /**
+ * Wait until `poll`, the running poll's card or dialog, takes votes. It holds
+ * them for its first moments on the page, with its options greyed out.
+ */
+export async function waitUntilVotable(poll) {
+  await poll.locator('button[aria-pressed][aria-disabled="false"]').first().waitFor();
+}
+
+/**
  * Compute a clip rectangle for `locator` suitable for passing to
  * `page.screenshot`. Adds an optional padding (default 0) around the
  * element's bounding box so the captured PNG has a little breathing

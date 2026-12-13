@@ -9,7 +9,7 @@
 // tall as its 7 options and the chair's buttons, and the queue beside it.
 
 import { DEFAULT_POLL_OPTIONS } from '@tcq/shared';
-import { getUrls, runScreenshot } from './lib.mjs';
+import { getUrls, runScreenshot, waitUntilVotable } from './lib.mjs';
 import { populate } from './seed.mjs';
 
 const { serverUrl, clientUrl } = getUrls();
@@ -58,7 +58,9 @@ try {
     await page.goto(`${clientUrl}/meeting/${encodeURIComponent(meetingId)}#queue`);
     // Bumped from Playwright's default 30s: under spawn-mode load the
     // active-poll state can take a moment longer to land than usual.
-    await page.getByRole('region', { name: 'Active poll' }).waitFor({ timeout: 60_000 });
+    const poll = page.getByRole('region', { name: 'Active poll' });
+    await poll.waitFor({ timeout: 60_000 });
+    await waitUntilVotable(poll);
   });
 } finally {
   chair.close();

@@ -269,7 +269,7 @@ for (const theme of ['light', 'dark'] as const) {
       await focusFromKeyboard(undo);
       await expectVisible(undo, 'focus ring');
       await expectVisible(toast.getByRole('button', { name: 'Dismiss notification' }), 'text');
-      await expectVisible(toast.locator('.tcq-toast-time'), 'background');
+      await expectVisible(toast.locator('.tcq-countdown'), 'background');
       await undo.hover();
       await expectReadable(undo);
       await expectReadable(undo.locator('kbd'));

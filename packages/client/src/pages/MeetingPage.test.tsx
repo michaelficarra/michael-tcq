@@ -73,6 +73,7 @@ const mockMeetingState = {
   activeConnections: 1,
   error: null as string | null,
   addedHere: new Set<string>(),
+  closedPoll: null,
 };
 /** Takes note of the entries added in this window, as the real one does, and of nothing else. */
 const mockDispatch = (action: MeetingAction) => {
