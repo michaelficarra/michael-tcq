@@ -14,10 +14,12 @@ import { MAX_CHAIRS, userKey } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
 import { textField } from '../lib/inputStyles.js';
 import { spacing } from '../lib/spacing.js';
 import { nameIn } from '../lib/userNames.js';
+import { ActionButton } from './ActionButton.js';
 import { Dialog } from './Dialog.js';
 import { AvatarStack } from './AvatarStack.js';
 import { UserBadge } from './UserBadge.js';
@@ -81,16 +83,20 @@ interface ManageChairsDialogProps {
  * Regular chairs can't remove themselves, and the server keeps at least one
  * chair; admins may remove anyone, themselves included, even leaving no
  * chairs.
+ *
+ * Without a connection, the dialog still lists the chairs, but changes none.
  */
 function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
   const { meeting } = useMeetingState();
   const { user, isAdmin } = useAuth();
   const socket = useSocket();
+  const disconnected = useDisconnectedReason();
   // The chair whose removal awaits confirmation.
   const [confirming, setConfirming] = useState<UserKey | null>(null);
 
   if (!meeting) return null;
   const chairsFull = meeting.chairIds.length >= MAX_CHAIRS;
+  const addUnavailable = disconnected ?? (chairsFull ? CHAIRS_FULL_MESSAGE : undefined);
 
   function canRemove(chairId: UserKey): boolean {
     return isAdmin || !user || userKey(user) !== chairId;
@@ -120,13 +126,14 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
                   <span className="flex-1 text-stone-700 dark:text-stone-300">
                     Remove {nameIn(meeting.users, chairId)} as a chair?
                   </span>
-                  <button
-                    type="button"
+                  <ActionButton
                     onClick={() => remove(chair)}
-                    className="bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded font-medium cursor-pointer"
+                    unavailable={disconnected}
+                    className="bg-red-600 not-aria-disabled:hover:bg-red-700 text-white px-3 py-1 rounded font-medium
+                               cursor-pointer aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                   >
                     Remove
-                  </button>
+                  </ActionButton>
                   <button
                     type="button"
                     onClick={() => setConfirming(null)}
@@ -139,14 +146,16 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
                 <>
                   <UserBadge user={chair} size={24} className="flex-1 min-w-0" />
                   {canRemove(chairId) && (
-                    <button
-                      type="button"
+                    <ActionButton
                       onClick={() => setConfirming(chairId)}
+                      unavailable={disconnected}
                       aria-label={`Remove chair ${chair?.handle ?? nameIn(meeting.users, chairId)}`}
-                      className="text-stone-600 dark:text-stone-300 hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
+                      className="text-stone-600 dark:text-stone-300 not-aria-disabled:hover:text-red-700
+                                 dark:not-aria-disabled:hover:text-red-400 cursor-pointer
+                                 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                     >
                       Remove
-                    </button>
+                    </ActionButton>
                   )}
                 </>
               )}
@@ -162,11 +171,11 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
         placeholder="username"
         ariaLabel="New chair username"
         onCommit={add}
-        disabled={chairsFull}
+        disabled={addUnavailable !== undefined}
         wrapperClassName="w-full"
         inputClassName={`${textField} w-full px-2 py-1 disabled:opacity-50`}
       />
-      {chairsFull && <p className="text-xs text-stone-600 dark:text-stone-300 mt-1">{CHAIRS_FULL_MESSAGE}</p>}
+      {addUnavailable && <p className="text-xs text-stone-600 dark:text-stone-300 mt-1">{addUnavailable}</p>}
 
       <div className="flex justify-end mt-5">
         <button type="button" onClick={onClose} className={`${primaryButton} px-4 py-1.5`}>

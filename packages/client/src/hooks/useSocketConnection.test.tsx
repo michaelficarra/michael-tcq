@@ -299,6 +299,24 @@ describe('useSocketConnection — connection lifecycle', () => {
     expect(h.emitted.filter((e) => e.event === 'join')).toEqual([]);
   });
 
+  it('H.7b: what is waiting to be sent is dropped as the connection goes, and before it is back', () => {
+    renderHookInProvider();
+    const h = harnesses[0];
+    const waiting = { type: 2, data: ['queue:setClosed', { closed: true }] } as (typeof h.socket.sendBuffer)[number];
+    act(() => h.simulateConnect());
+
+    // Sent just before the socket noticed that the connection had gone.
+    h.socket.sendBuffer = [waiting];
+    act(() => h.simulateDisconnect());
+    expect(h.socket.sendBuffer).toEqual([]);
+
+    // Sent while there was none. Socket.IO sends what is waiting ahead of its
+    // `connect` event, so it must have gone by then.
+    h.socket.sendBuffer = [waiting];
+    act(() => h.simulateOpen());
+    expect(h.socket.sendBuffer).toEqual([]);
+  });
+
   it('H.8: unmount disconnects the socket and removes the window listeners it added', () => {
     const addSpy = vi.spyOn(window, 'addEventListener');
     const removeSpy = vi.spyOn(window, 'removeEventListener');

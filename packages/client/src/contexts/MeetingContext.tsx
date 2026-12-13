@@ -148,10 +148,22 @@ export function meetingReducer(state: MeetingReducerState, action: MeetingAction
 // Exported so that TestMeetingProvider can inject state directly.
 export const MeetingStateContext = createContext<MeetingContextState>({ ...initialState, user: null });
 export const MeetingDispatchContext = createContext<Dispatch<MeetingAction>>(() => {});
+/**
+ * `MeetingContextState.connected` by itself, for what needs to know that and
+ * nothing else, such as a row of the queue, which would otherwise be drawn
+ * again at every change to the meeting. Outside a meeting there is no
+ * connection to lose, so it is true.
+ */
+export const ConnectedContext = createContext(true);
 
 /** Read the current meeting state from context. */
 export function useMeetingState(): MeetingContextState {
   return useContext(MeetingStateContext);
+}
+
+/** Whether the socket is connected to the server (see `ConnectedContext`). */
+export function useConnected(): boolean {
+  return useContext(ConnectedContext);
 }
 
 /** Get the dispatch function for meeting actions. */
@@ -183,7 +195,9 @@ export function MeetingProvider({ children }: { children: ReactNode }) {
 
   return (
     <MeetingStateContext.Provider value={value}>
-      <MeetingDispatchContext.Provider value={dispatch}>{children}</MeetingDispatchContext.Provider>
+      <MeetingDispatchContext.Provider value={dispatch}>
+        <ConnectedContext.Provider value={state.connected}>{children}</ConnectedContext.Provider>
+      </MeetingDispatchContext.Provider>
     </MeetingStateContext.Provider>
   );
 }

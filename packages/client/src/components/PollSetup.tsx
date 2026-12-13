@@ -28,6 +28,7 @@ import {
   MAX_POLL_TOPIC_LENGTH,
 } from '@tcq/shared';
 import type { PollRequest, User } from '@tcq/shared';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { usePopover } from '../hooks/usePopover.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { ActionButton } from './ActionButton.js';
@@ -152,6 +153,7 @@ export function PollSetup({
   const isApprove = mode === 'approve';
 
   const { submit, error } = useSubmission({ inDialog: true });
+  const disconnected = useDisconnectedReason();
   const [topic, setTopic] = useState(initial?.topic ?? '');
   const [multiSelect, setMultiSelect] = useState(initial?.multiSelect ?? true);
   const [options, setOptions] = useState<DraftOption[]>(() => (initial ? draftsFrom(initial) : createDefaults()));
@@ -412,6 +414,7 @@ export function PollSetup({
         <ActionButton
           type="submit"
           unavailable={
+            disconnected ??
             submitDisabledReason ??
             (validOptions.length < MIN_POLL_OPTIONS ? `Give at least ${MIN_POLL_OPTIONS} options a label` : undefined)
           }

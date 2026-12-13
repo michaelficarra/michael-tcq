@@ -26,13 +26,15 @@
  * opens it, and chooses the items this names (its `advanceItems`).
  */
 
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import type { AgendaItem, User, UserKey } from '@tcq/shared';
 import { MAX_CONCLUSION_LENGTH } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
 import { textField } from '../lib/inputStyles.js';
 import { nameIn } from '../lib/userNames.js';
+import { ActionButton } from './ActionButton.js';
 import { ClockTime } from './ClockTime.js';
 import { CopyButton } from './CopyButton.js';
 import { DialogError } from './DialogError.js';
@@ -75,6 +77,8 @@ export function AdvanceAgendaConfirm({
   const { meeting } = useMeetingState();
   const draftNoteId = useId();
   const warningId = useId();
+  const disconnected = useDisconnectedReason();
+  const confirmRef = useRef<HTMLButtonElement>(null);
   const users = meeting?.users ?? {};
   const action = starting ? 'Next Agenda Item' : 'Conclude meeting';
 
@@ -115,10 +119,11 @@ export function AdvanceAgendaConfirm({
         onKeyDown={(e) => {
           // Ctrl/Cmd+Enter submits the dialog — the chair can advance
           // without leaving the keyboard. A bare Enter keeps inserting
-          // newlines so multi-line conclusions still work.
+          // newlines so multi-line conclusions still work. It presses the
+          // button, which says why if it can't be used.
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
-            onConfirm();
+            confirmRef.current?.click();
           }
         }}
         placeholder="What was decided or concluded for this item?"
@@ -153,15 +158,16 @@ export function AdvanceAgendaConfirm({
         <button type="button" onClick={onCancel} className={textButton}>
           Cancel
         </button>
-        <button
-          type="button"
+        <ActionButton
+          ref={confirmRef}
           onClick={onConfirm}
+          unavailable={disconnected}
           // A screen reader hears what confirming clears with the button.
           aria-describedby={queueCount > 0 ? warningId : undefined}
           className={`${primaryButton} px-4 py-1.5`}
         >
           {starting ? 'Advance' : action}
-        </button>
+        </ActionButton>
       </div>
     </>
   );

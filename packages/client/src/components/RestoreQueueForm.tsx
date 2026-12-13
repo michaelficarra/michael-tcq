@@ -9,6 +9,7 @@ import { utf8ByteLength, MAX_QUEUE_ENTRIES, MAX_SENT_MESSAGE_BYTES, type QueueRe
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useToast } from '../contexts/ToastContext.js';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { textField } from '../lib/inputStyles.js';
 import { parseRestoreText } from '../lib/queueText.js';
@@ -31,6 +32,7 @@ interface RestoreQueueFormProps {
 export function RestoreQueueForm({ text: restoreText, onTextChange, textareaRef, onClose }: RestoreQueueFormProps) {
   const { meeting } = useMeetingState();
   const socket = useSocket();
+  const disconnected = useDisconnectedReason();
   // Set while a restore awaits the server's answer.
   const { submit: submitRestore, sending: restoring } = useSubmission();
   const { showToast } = useToast();
@@ -99,7 +101,12 @@ export function RestoreQueueForm({ text: restoreText, onTextChange, textareaRef,
         <ActionButton
           onClick={handleRestoreQueue}
           unavailable={
-            restoring ? 'The queue is being restored' : restoreText.trim() ? undefined : 'Paste at least 1 entry to add'
+            disconnected ??
+            (restoring
+              ? 'The queue is being restored'
+              : restoreText.trim()
+                ? undefined
+                : 'Paste at least 1 entry to add')
           }
           className={`${primaryButton} px-4 py-1.5`}
         >

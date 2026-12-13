@@ -4,6 +4,7 @@
  * below it, and moving it.
  */
 
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { AGENDA_FULL_MESSAGE } from './AgendaAddBar.js';
 import { DropdownMenu, type DropdownMenuEntry } from './DropdownMenu.js';
 import { EllipsisHorizontalIcon } from './icons.js';
@@ -49,6 +50,8 @@ export function RowMenu({
   onDelete,
   confirmsDelete,
 }: RowMenuProps) {
+  // Everything here changes the agenda, so without a connection, none of it can be used.
+  const disconnected = useDisconnectedReason();
   const unavailable = agendaFull ? AGENDA_FULL_MESSAGE : undefined;
   const items: DropdownMenuEntry[] = [
     { label: 'Edit', onSelect: onEdit },
@@ -60,7 +63,7 @@ export function RowMenu({
     items.push('separator', { label: confirmsDelete ? 'Delete…' : 'Delete', variant: 'danger', onSelect: onDelete });
   }
   return (
-    <DropdownMenu label={label} items={items} triggerClassName={ROW_ACTIONS_TRIGGER_CLASSES}>
+    <DropdownMenu label={label} items={items} unavailable={disconnected} triggerClassName={ROW_ACTIONS_TRIGGER_CLASSES}>
       <EllipsisHorizontalIcon />
     </DropdownMenu>
   );

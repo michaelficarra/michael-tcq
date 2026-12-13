@@ -20,6 +20,7 @@ import { useSocketConnection } from '../hooks/useSocketConnection.js';
 import { type Shortcut } from '../hooks/useKeyboardShortcuts.js';
 import { useMeetingNotifications } from '../hooks/useMeetingNotifications.js';
 import { useAgendaBeside } from '../hooks/useAgendaBeside.js';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useFragmentTab } from '../hooks/useFragmentTab.js';
 import { useNextSpeaker } from '../hooks/useNextSpeaker.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
@@ -78,6 +79,7 @@ function MeetingPageInner() {
   // --- Adding to the queue (from keyboard shortcuts and SpeakerControls) ---
 
   const isChair = useIsChair();
+  const disconnected = useDisconnectedReason('add this');
 
   /**
    * Add a queue entry in the "pending initial-edit" state. The server stamps
@@ -97,7 +99,7 @@ function MeetingPageInner() {
       // The button says why, if it is on the page, whether it was pressed or
       // its shortcut was (see useKeyboardShortcuts). Elsewhere, as while
       // presenting, the shortcut does nothing.
-      if (entryTypeBlockReason(type, meeting, user, isChair)) return;
+      if (disconnected || entryTypeBlockReason(type, meeting, user, isChair)) return;
       // The new entry's editor opens in its row of the queue, so the Queue
       // tab must be showing, whichever tab the entry was added from.
       setActiveTab('queue');
@@ -112,7 +114,7 @@ function MeetingPageInner() {
         if (error) showToast({ message: error });
       });
     },
-    [socket, meeting, user, isChair, setActiveTab, dispatch, showToast],
+    [socket, meeting, user, isChair, disconnected, setActiveTab, dispatch, showToast],
   );
 
   /**
@@ -123,18 +125,18 @@ function MeetingPageInner() {
    * where the user left it.
    *
    * The menu goes while the queue can't be joined, and says why when a saved
-   * topic that can't be added is chosen, so the guard below only matters on a race (state
-   * changed between render and click). When it fires, we surface the reason in a
-   * toast and don't enqueue anything, just as happens when the server rejects
-   * the add. With nothing to edit, the user stays on whichever tab they
-   * added it from.
+   * topic that can't be added is chosen, so the guard below only matters on a
+   * race (state changed between render and click). When it fires, we surface the
+   * reason in a toast and don't enqueue anything, just as happens when the
+   * server rejects the add. With nothing to edit, the user stays on whichever
+   * tab they added it from.
    */
   const addSavedTopic = useCallback(
     (topic: string, type: import('@tcq/shared').QueueEntryType) => {
       if (!socket || !meeting) return;
       const trimmed = topic.trim();
       if (!trimmed) return;
-      const blocked = entryTypeBlockReason(type, meeting, user, isChair);
+      const blocked = disconnected ?? entryTypeBlockReason(type, meeting, user, isChair);
       if (blocked) {
         showToast({ message: blocked });
         return;
@@ -143,7 +145,7 @@ function MeetingPageInner() {
       const currentTopicSpeakerId = type === 'reply' ? (meeting.current.topic?.speakerId ?? null) : undefined;
       socket.emit('queue:add', { type, topic: trimmed, pending: false, currentTopicSpeakerId });
     },
-    [socket, meeting, user, isChair, showToast],
+    [socket, meeting, user, isChair, disconnected, showToast],
   );
 
   // --- Keyboard shortcuts ---

@@ -44,6 +44,7 @@ import { currentAgendaItem, nextAgendaItem } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import type { NextSpeaker } from '../hooks/useNextSpeaker.js';
 import { useAgendaStepHold } from '../hooks/useAdvanceAction.js';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useInteractionLock } from '../hooks/useInteractionLock.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { usePublishedHeight } from '../hooks/usePublishedHeight.js';
@@ -118,6 +119,7 @@ export function MeetingFooter({
   // The button that opens the advance dialog is held for a moment whenever a
   // different entry comes to the front of the queue (see useAgendaStepHold).
   const agendaStepHeld = useAgendaStepHold();
+  const disconnected = useDisconnectedReason();
 
   // Whether the "advance agenda item" confirmation modal is open
   const [showAdvanceConfirm, setShowAdvanceConfirm] = useState(false);
@@ -197,11 +199,11 @@ export function MeetingFooter({
         setAdvanceItems({ ending: currentItem, starting: nextItem });
         setShowAdvanceConfirm(true);
       },
-      unavailable: agendaStepHeld ? QUEUE_JUST_CHANGED : undefined,
+      unavailable: disconnected ?? (agendaStepHeld ? QUEUE_JUST_CHANGED : undefined),
     };
   } else if (nextItem) {
     // Starting needs at least one actual item (sessions don't count).
-    chairAdvance = { label: 'Start Meeting', onClick: () => advanceAgenda() };
+    chairAdvance = { label: 'Start Meeting', onClick: () => advanceAgenda(), unavailable: disconnected };
   }
 
   return (

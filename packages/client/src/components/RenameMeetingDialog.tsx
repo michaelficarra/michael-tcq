@@ -7,9 +7,11 @@
 
 import { useId, useState } from 'react';
 import { MAX_MEETING_TITLE_LENGTH } from '@tcq/shared';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogAutoFocus } from '../hooks/useNativeDialog.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { textField } from '../lib/inputStyles.js';
+import { ActionButton } from './ActionButton.js';
 import { Dialog } from './Dialog.js';
 import { DialogHeader } from './DialogHeader.js';
 import { DialogError } from './DialogError.js';
@@ -26,6 +28,7 @@ interface RenameMeetingDialogProps {
 
 export function RenameMeetingDialog({ open, meetingId, currentTitle, onClose }: RenameMeetingDialogProps) {
   const { submit, error } = useSubmission({ open, inDialog: true });
+  const disconnected = useDisconnectedReason('save this');
   const inputId = useId();
 
   // Each opening starts from the meeting's current title, not from whatever
@@ -71,9 +74,9 @@ export function RenameMeetingDialog({ open, meetingId, currentTitle, onClose }: 
           <button type="button" onClick={onClose} className={textButton}>
             Cancel
           </button>
-          <button type="submit" className={`${primaryButton} px-4 py-1.5`}>
+          <ActionButton type="submit" unavailable={disconnected} className={`${primaryButton} px-4 py-1.5`}>
             Save
-          </button>
+          </ActionButton>
         </div>
       </form>
     </Dialog>

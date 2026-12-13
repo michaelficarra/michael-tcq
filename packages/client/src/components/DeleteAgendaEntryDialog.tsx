@@ -8,6 +8,7 @@
 
 import { useState } from 'react';
 import { isSession, type AgendaEntry } from '@tcq/shared';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 
@@ -20,6 +21,8 @@ interface DeleteAgendaEntryDialogProps {
 }
 
 export function DeleteAgendaEntryDialog({ entry, onConfirm, onCancel }: DeleteAgendaEntryDialogProps) {
+  const disconnected = useDisconnectedReason();
+
   // The last entry asked about, which the dialog goes on naming through its
   // closing animation. Adjusted while rendering.
   const [shown, setShown] = useState(entry);
@@ -32,6 +35,7 @@ export function DeleteAgendaEntryDialog({ entry, onConfirm, onCancel }: DeleteAg
       body={shown && question(shown)}
       confirmLabel="Delete"
       confirmVariant="red"
+      unavailable={disconnected}
       onCancel={onCancel}
       onConfirm={onConfirm}
     />

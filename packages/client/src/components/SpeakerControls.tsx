@@ -19,7 +19,8 @@
  * queue — is set apart at the end, in red. While the queue can be joined,
  * every button keeps its place, greyed out when it can't be used, so the row
  * never shifts under the pointer. Pressing one then says why (see
- * ActionButton). Reply's tooltip otherwise names the topic it replies to.
+ * ActionButton). Without a connection, that is all of them, Saved and Request
+ * Poll included. Reply's tooltip otherwise names the topic it replies to.
  * While shortcuts are enabled, each entry type shows its key (`KeyHint`).
  *
  * While the queue can't be joined at all (see `queueBlockReason`), a line
@@ -66,6 +67,7 @@ import { ChartBarIcon, ChevronDownIcon, LockClosedIcon, StarIcon } from './icons
 import { KeyHint } from './KeyHint.js';
 import { MenuItem, MenuPanel, MenuSeparator } from './Menu.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
 import { useMenuButton } from '../hooks/useMenuButton.js';
 import { useSavedTopics, type SavedTopic } from '../hooks/useSavedTopics.js';
@@ -183,6 +185,8 @@ export function SpeakerControls({ onAddEntry, onSavedTopic, onRequestPoll, compa
   const { meeting, user } = useMeetingState();
   const isChair = useIsChair();
   const { shortcutsEnabled } = usePreferences();
+  const cannotAdd = useDisconnectedReason('add this');
+  const disconnected = useDisconnectedReason();
   const blocked = meeting ? queueBlockReason(meeting, isChair) : undefined;
   // Participants can't start a poll, but they can propose one for a chair to
   // approve.
@@ -205,6 +209,7 @@ export function SpeakerControls({ onAddEntry, onSavedTopic, onRequestPoll, compa
   /** The label that the button for `type` shows. */
   const shownLabel = (type: 'topic' | 'question') => (isShort(type) && SHORT_LABELS[type]) || QUEUE_ENTRY_LABELS[type];
   const blockReason = (type: QueueEntryType) =>
+    cannotAdd ??
     entryTypeBlockReason(type, meeting, user, isChair, {
       topic: shownLabel('topic'),
       question: shownLabel('question'),
@@ -248,6 +253,7 @@ export function SpeakerControls({ onAddEntry, onSavedTopic, onRequestPoll, compa
             />
             <SavedTopicButton
               onSelect={onSavedTopic}
+              unavailable={cannotAdd}
               blockReason={blockReason}
               iconOnly={isShort('saved')}
               compact={compact}
@@ -255,7 +261,7 @@ export function SpeakerControls({ onAddEntry, onSavedTopic, onRequestPoll, compa
             {hasRequestPoll && (
               <RequestPollButton
                 onClick={onRequestPoll}
-                unavailable={meeting.poll ? 'A poll is already running' : undefined}
+                unavailable={disconnected ?? (meeting.poll ? 'A poll is already running' : undefined)}
                 iconOnly={isShort('request-poll')}
                 compact={compact}
               />
@@ -433,6 +439,8 @@ function RequestPollButton({ onClick, unavailable, iconOnly, compact }: RequestP
  *  same file so it can sit naturally inside the entry-types flex row. */
 interface SavedTopicButtonProps {
   onSelect: (text: string, type: QueueEntryType) => void;
+  /** Why no saved topic can be added right now, whatever its type, if none can. */
+  unavailable: string | undefined;
   /** Why a saved topic of the given type can't be added right now, if it can't. */
   blockReason: (type: QueueEntryType) => string | undefined;
   /** Show the button as a star alone. */
@@ -441,7 +449,7 @@ interface SavedTopicButtonProps {
   compact: boolean;
 }
 
-function SavedTopicButton({ onSelect, blockReason, iconOnly, compact }: SavedTopicButtonProps) {
+function SavedTopicButton({ onSelect, unavailable, blockReason, iconOnly, compact }: SavedTopicButtonProps) {
   const { topics } = useSavedTopics();
   const { openPreferences } = usePreferences();
   const { open, close, buttonProps, menuProps } = useMenuButton('start');
@@ -460,8 +468,9 @@ function SavedTopicButton({ onSelect, blockReason, iconOnly, compact }: SavedTop
 
   return (
     <>
-      <button
+      <ActionButton
         {...buttonProps}
+        unavailable={unavailable}
         aria-label="Saved topics"
         title={iconOnly ? 'Saved topics' : undefined}
         // A meta control rather than an entry type, so its icon is neutral.
@@ -483,7 +492,7 @@ function SavedTopicButton({ onSelect, blockReason, iconOnly, compact }: SavedTop
             <ChevronDownIcon className="h-4 w-4 text-stone-500 dark:text-stone-400" />
           </>
         )}
-      </button>
+      </ActionButton>
       {open && (
         <MenuPanel menuProps={menuProps} label="Saved topics" className="min-w-48 max-w-64">
           {topics.length === 0 ? (

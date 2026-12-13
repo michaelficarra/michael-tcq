@@ -16,6 +16,7 @@ import { SocketContext } from '../contexts/SocketContext.js';
 import type { Tab } from '../lib/meetingTabs.js';
 import { makeMeeting as buildMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
 import { matchPhone } from '../test/matchPhone.js';
+import { expectAvailable, expectExplained, expectUnavailable } from '../test/availability.js';
 import { answeringSocket, type Answer } from '../test/mockSocket.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 
@@ -92,7 +93,14 @@ interface Form {
   submit: string;
   /** The message it sends, with `TYPED` where the field's text goes. */
   sends: [event: string, payload: object];
+  /** Why it can't be sent without a connection, if not that it can be saved later. */
+  disconnected?: string;
 }
+
+const SAVE_LATER = 'You’re disconnected. You can save this once the connection is back.';
+const DO_LATER = 'You’re disconnected. You can do this once the connection is back.';
+/** The server takes an unfinished entry out of the queue as its author's connection goes, so it can't be saved later. */
+const NOT_SAVED = 'You’re disconnected, so this can’t be saved.';
 
 /** What is typed in each form. */
 const TYPED = 'What I typed';
@@ -119,6 +127,7 @@ const topicForms: Form[] = [
     field: 'Topic description',
     submit: 'Save',
     sends: ['queue:edit', { id: 'q1', topic: TYPED }],
+    disconnected: NOT_SAVED,
   },
   {
     name: 'a queue entry that has been called',
@@ -207,6 +216,7 @@ const forms: Form[] = [
     field: 'Conclusion (optional)',
     submit: 'Advance',
     sends: ['meeting:nextAgendaItem', { currentAgendaItemId: 'item-1', conclusion: TYPED }],
+    disconnected: DO_LATER,
   },
   {
     name: 'a new poll',
@@ -215,6 +225,7 @@ const forms: Form[] = [
     field: 'Poll topic',
     submit: 'Start Poll',
     sends: ['poll:start', { topic: TYPED }],
+    disconnected: DO_LATER,
   },
   {
     name: 'a poll request',
@@ -225,6 +236,7 @@ const forms: Form[] = [
     field: 'Poll topic',
     submit: 'Request Poll',
     sends: ['poll:request', { topic: TYPED }],
+    disconnected: DO_LATER,
   },
   {
     name: 'a poll request being reviewed',
@@ -233,6 +245,7 @@ const forms: Form[] = [
     field: 'Poll topic',
     submit: 'Approve & Start Poll',
     sends: ['poll:approveRequest', { id: 'request', topic: TYPED }],
+    disconnected: DO_LATER,
   },
   {
     name: 'the meeting’s title',
@@ -257,15 +270,16 @@ describe('a form that sends what its user typed', () => {
     restorePhone = undefined;
   });
 
-  /** Open `form`, type in it, and submit it. `answers` holds the server's answer to each submission. */
-  async function submitForm(form: Form) {
+  /** Open `form`, and type in it. `answers` holds the server's answer to each submission. */
+  async function fillInForm(form: Form) {
     const emit = vi.fn();
     const answers: Answer[] = [];
     if (form.phone) restorePhone = matchPhone(true);
-    render(
-      <TestMeetingProvider meeting={form.meeting ?? meeting} user={form.user ?? chair}>
+    const socket = answeringSocket(emit, (answer) => answers.push(answer));
+    const tree = (connected: boolean) => (
+      <TestMeetingProvider meeting={form.meeting ?? meeting} user={form.user ?? chair} connected={connected}>
         <PreferencesProvider>
-          <SocketContext value={answeringSocket(emit, (answer) => answers.push(answer))}>
+          <SocketContext value={socket}>
             <MeetingTitle />
             <MeetingBody
               activeTab={form.tab}
@@ -277,20 +291,29 @@ describe('a form that sends what its user typed', () => {
             />
           </SocketContext>
         </PreferencesProvider>
-      </TestMeetingProvider>,
+      </TestMeetingProvider>
     );
+    const { rerender } = render(tree(true));
     form.open();
     // The poll form loads when first opened.
     const field = await screen.findByRole('textbox', { name: form.field });
     fireEvent.change(field, { target: { value: TYPED } });
     const container = field.closest('dialog') ?? field.closest('form')!;
+    const submitButton = within(container).getByRole('button', { name: form.submit });
     const submit = () => {
       vi.setSystemTime(Date.now() + 1000);
-      fireEvent.click(within(container).getByRole('button', { name: form.submit }));
+      fireEvent.click(submitButton);
     };
-    submit();
     const findField = () => screen.getByRole('textbox', { name: form.field });
-    return { emit, answers, findField, submit };
+    const setConnected = (connected: boolean) => rerender(tree(connected));
+    return { emit, answers, findField, submit, submitButton, setConnected };
+  }
+
+  /** Open `form`, type in it, and submit it. */
+  async function submitForm(form: Form) {
+    const filledIn = await fillInForm(form);
+    filledIn.submit();
+    return filledIn;
   }
 
   it.each(forms)('$name: keeps it until the server accepts it', async (form) => {
@@ -325,4 +348,37 @@ describe('a form that sends what its user typed', () => {
     expect(findField()).toHaveValue(TYPED);
     expect(screen.getByRole('alert')).toHaveTextContent(/didn’t answer/);
   });
+
+  it.each(forms)('$name: says why it can’t be sent without a connection, and keeps it', async (form) => {
+    const { emit, findField, submit, submitButton, setConnected } = await fillInForm(form);
+    setConnected(false);
+    const reason = form.disconnected ?? SAVE_LATER;
+    expectUnavailable(submitButton, reason);
+    submit();
+    expectExplained(reason);
+    expect(emit).not.toHaveBeenCalled();
+    expect(findField()).toHaveValue(TYPED);
+
+    // Nothing was waiting for the connection, and it can now be sent.
+    setConnected(true);
+    expect(emit).not.toHaveBeenCalled();
+    expectAvailable(submitButton);
+    submit();
+    expect(emit).toHaveBeenCalledExactlyOnceWith(form.sends[0], expect.objectContaining(form.sends[1]));
+  });
+
+  it.each(forms.filter(({ field }) => ['Conclusion (optional)', 'Agenda prologue'].includes(field)))(
+    '$name: says why when it is sent with Ctrl+Enter too',
+    async (form) => {
+      const { emit, findField, setConnected } = await fillInForm(form);
+      setConnected(false);
+      fireEvent.keyDown(findField(), { key: 'Enter', ctrlKey: true });
+      expectExplained(form.disconnected ?? SAVE_LATER);
+      expect(emit).not.toHaveBeenCalled();
+
+      setConnected(true);
+      fireEvent.keyDown(findField(), { key: 'Enter', ctrlKey: true });
+      expect(emit).toHaveBeenCalledExactlyOnceWith(form.sends[0], expect.objectContaining(form.sends[1]));
+    },
+  );
 });

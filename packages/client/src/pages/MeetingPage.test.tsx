@@ -19,6 +19,7 @@ import type { TypedSocket } from '../contexts/SocketContext.js';
 import { ToastProvider } from '../contexts/ToastContext.js';
 import { createMockSocket, type MockSocketHarness } from '../test/mockSocket.js';
 import { __resetSavedTopicsCacheForTests } from '../hooks/useSavedTopics.js';
+import { expectExplained } from '../test/availability.js';
 import { matchPhone } from '../test/matchPhone.js';
 
 // -- Mocks --
@@ -82,6 +83,7 @@ vi.mock('../contexts/MeetingContext.js', async () => {
   return {
     ...actual,
     useMeetingState: () => mockMeetingState,
+    useConnected: () => mockMeetingState.connected,
     useMeetingDispatch: () => mockDispatch,
     useIsChair: () => true,
   };
@@ -500,6 +502,44 @@ describe('MeetingPage shortcuts that talk to the server', () => {
       fireEvent.keyDown(document, { key: 's' });
     });
     expect(harness.emitted.map((e) => e.event)).not.toContain('queue:next');
+  });
+
+  describe('without a connection', () => {
+    beforeEach(() => {
+      mockMeetingState.connected = false;
+      mockMeetingState.meeting = makeMeeting({
+        agenda: [{ kind: 'item', id: 'item-1', name: 'First', presenterIds: [] }],
+        current: RUNNING_CURRENT,
+        queue: ONE_QUEUED,
+      });
+    });
+    afterEach(() => {
+      mockMeetingState.connected = true;
+    });
+
+    it.each([...Object.values(QUEUE_ENTRY_SHORTCUT_KEYS).map((key) => [key, 'add'] as const), ['s', 'do'] as const])(
+      'pressing %j sends nothing, and says why, on any tab',
+      (key, action) => {
+        const harness = createMockSocket();
+        mockSocket = harness.socket;
+        renderMeetingPage('#log');
+
+        act(() => void fireEvent.keyDown(document, { key }));
+        expectExplained(`You’re disconnected. You can ${action} this once the connection is back.`);
+        expect(harness.emitted).toEqual([]);
+        expect(screen.getByRole('tab', { name: 'Log' })).toHaveAttribute('aria-selected', 'true');
+      },
+    );
+
+    it('sends nothing from a shortcut whose button isn’t on the page, as while presenting', () => {
+      const harness = createMockSocket();
+      mockSocket = harness.socket;
+      renderMeetingPage('#queue');
+      act(() => void fireEvent.keyDown(document, { key: 'f' }));
+      expect(screen.queryByRole('button', { name: 'New Topic' })).not.toBeInTheDocument();
+      for (const key of ['n', 'p', 's']) act(() => void fireEvent.keyDown(document, { key }));
+      expect(harness.emitted).toEqual([]);
+    });
   });
 
   it('pressing "u" asks the server to undo the last advance, on any tab', () => {

@@ -7,6 +7,7 @@ import { memo, useMemo, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { AgendaItem, User, UserKey } from '@tcq/shared';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { agendaGroupEnds, type AgendaGroup } from '../lib/agendaMoves.js';
 import { itemSectionId } from '../lib/logSections.js';
 import type { GroupEnd } from '../lib/moves.js';
@@ -124,6 +125,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
 }: SortableAgendaItemProps) {
   const [editing, setEditing] = useState(false);
   const startEditing = () => setEditing(true);
+  const disconnected = useDisconnectedReason();
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: item.id,
@@ -131,7 +133,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
     // and the in-progress form state survives because the component is keyed
     // by item.id in the parent list, so React keeps the instance across the
     // reorder.
-    disabled: !isChair || !reorderable,
+    disabled: !isChair || !reorderable || disconnected !== undefined,
   });
 
   const style = {
@@ -145,7 +147,13 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
   // Used in both display and editing modes.
   const dragHandle =
     isChair && reorderable ? (
-      <DragHandle label={`Drag to reorder item ${displayNumber}`} attributes={attributes} listeners={listeners} />
+      <DragHandle
+        label={`Drag to reorder item ${displayNumber}`}
+        // While the item is dragged, letting it go is what says why.
+        unavailable={isDragging ? undefined : disconnected}
+        attributes={attributes}
+        listeners={listeners}
+      />
     ) : null;
 
   // Background for the row: the current item's highlight, in the now card's

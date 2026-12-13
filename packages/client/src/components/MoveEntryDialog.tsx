@@ -5,6 +5,7 @@
  */
 
 import { useId, useMemo, useState, type FormEvent } from 'react';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogAutoFocus } from '../hooks/useNativeDialog.js';
 import type { EntryMoves, MovePlace } from '../lib/moves.js';
 import { survivingPredecessor } from '../lib/survivingPredecessor.js';
@@ -31,6 +32,7 @@ interface MoveEntryDialogProps {
 
 export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose }: MoveEntryDialogProps) {
   const noteId = useId();
+  const disconnected = useDisconnectedReason();
   const moves = useMemo(() => (entryId === null ? null : movesOf(entryId)), [entryId, movesOf]);
 
   // What the dialog last showed while it was open, which it goes on showing
@@ -98,7 +100,11 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
           <button type="button" onClick={onClose} className={textButton}>
             Cancel
           </button>
-          <ActionButton type="submit" unavailable={holdReason} className={`${primaryButton} px-4 py-1.5`}>
+          <ActionButton
+            type="submit"
+            unavailable={disconnected ?? holdReason}
+            className={`${primaryButton} px-4 py-1.5`}
+          >
             Move
           </ActionButton>
         </div>

@@ -4,13 +4,31 @@
  *
  * - a string is the reason, written to whoever wants to use it. When there are
  *   several, it is the one that will last longest, so that nobody waits out
- *   one reason only to be given another.
+ *   one reason only to be given another. A lost connection comes before them
+ *   all, as they are worked out from a meeting that may have changed since.
  * - `true` is for a control that is only ignoring presses for an instant after
  *   its user's last one, so that a double press acts once. Pressing it again
  *   then says nothing, as whoever does so has just used it.
  * - `undefined` means that it can be used.
  */
 export type Unavailable = string | true | undefined;
+
+/**
+ * Why a control that changes the meeting can't be used while the connection is
+ * down (see `useDisconnectedReason`).
+ *
+ * @param action What its user can do once the connection is back.
+ */
+export function disconnectedReason(action = 'do this'): string {
+  return `You’re disconnected. You can ${action} once the connection is back.`;
+}
+
+/**
+ * Why a new queue entry can't be saved while the connection is down. The server
+ * takes an unfinished entry out of the queue as its author's connection goes,
+ * so there will be nothing to save it to once the connection is back.
+ */
+export const DISCONNECTED_FROM_NEW_ENTRY = 'You’re disconnected, so this can’t be saved.';
 
 /** Why there is nobody to call, and nothing to copy. */
 export const QUEUE_EMPTY = 'The queue is empty';

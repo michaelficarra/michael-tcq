@@ -214,7 +214,8 @@ const PARTS: GuidePart[] = [
             <p className={PARAGRAPH}>
               The navigation bar says <strong>Live</strong> while you're connected, with the number of connections to
               the meeting in parentheses. In a narrow window, it may show only a green dot and that number. If it says{' '}
-              <strong>Disconnected</strong>, what you see may be out of date until the connection returns.
+              <strong>Disconnected</strong>, what you see may be out of date, and you can't change anything in the
+              meeting until the connection returns.
             </p>
           </>
         ),

@@ -9,11 +9,14 @@
 
 import { useState } from 'react';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
+import { ActionButton } from './ActionButton.js';
 import { RenameMeetingDialog } from './RenameMeetingDialog.js';
 
 export function MeetingTitle() {
   const { meeting } = useMeetingState();
   const isChair = useIsChair();
+  const disconnected = useDisconnectedReason();
   const [renaming, setRenaming] = useState(false);
 
   // A chair who loses chair status mid-rename can no longer save, so the
@@ -33,9 +36,9 @@ export function MeetingTitle() {
 
   return (
     <>
-      <button
-        type="button"
+      <ActionButton
         onClick={() => setRenaming(true)}
+        unavailable={disconnected}
         title={title}
         // Named explicitly rather than with visually hidden text: Chromium
         // puts a space between flex items when it computes a name, which
@@ -44,14 +47,16 @@ export function MeetingTitle() {
         aria-label={`${title}, rename meeting`}
         // The title takes exactly the room a participant's does, so the tabs
         // after it don't move for chairs: the negative margins cancel the
-        // padding that holds the hover background.
+        // padding that holds the hover background. It isn't greyed out while
+        // it can't be used, as it is still the title.
         className="inline-flex min-w-0 items-center rounded px-1.5 py-1 -mx-1.5
                    text-base font-semibold text-stone-800 dark:text-stone-200
-                   cursor-pointer transition-colors hover:bg-stone-100 dark:hover:bg-stone-800
+                   cursor-pointer transition-colors not-aria-disabled:hover:bg-stone-100
+                   dark:not-aria-disabled:hover:bg-stone-800 aria-disabled:cursor-not-allowed
                    focus-visible:bg-stone-100 dark:focus-visible:bg-stone-800"
       >
         <span className="truncate">{title}</span>
-      </button>
+      </ActionButton>
       <RenameMeetingDialog
         open={renaming}
         meetingId={meeting.id}

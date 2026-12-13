@@ -48,6 +48,7 @@ import { useMeetingState } from '../contexts/MeetingContext.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useCopyConfirmation } from '../hooks/useCopyConfirmation.js';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
 import { useMenuButton } from '../hooks/useMenuButton.js';
 import { useStepsToFit } from '../hooks/useStepsToFit.js';
@@ -77,8 +78,8 @@ const SECONDARY_BUTTON = `${SECONDARY_CHROME} px-3 py-1.5`;
 
 /** Neutral colours for a secondary button. */
 const SECONDARY_NEUTRAL =
-  'border-stone-300 bg-white text-stone-700 hover:bg-stone-100 ' +
-  'dark:border-stone-600 dark:bg-stone-900 dark:text-stone-200 dark:hover:bg-stone-800';
+  'border-stone-300 bg-white text-stone-700 not-aria-disabled:hover:bg-stone-100 ' +
+  'dark:border-stone-600 dark:bg-stone-900 dark:text-stone-200 dark:not-aria-disabled:hover:bg-stone-800';
 
 /** Amber colours for the button of the menu holding Open Queue, while the queue is closed. */
 const SECONDARY_CLOSED =
@@ -92,7 +93,10 @@ const COMPACT_HEIGHT = 'h-9';
 export interface ChairAdvance {
   label: string;
   onClick: () => void;
-  /** Why it is held, during its cooldown (see `useAgendaStepHold`). Start Meeting never is. */
+  /**
+   * Why it can't be taken at the moment: without a connection, or, for all but
+   * Start Meeting, during its cooldown (see `useAgendaStepHold`).
+   */
   unavailable?: string;
 }
 
@@ -100,11 +104,11 @@ interface ChairDockProps {
   /** Advance to the next speaker (the meeting page's `useNextSpeaker`). */
   onNextSpeaker: () => void;
   /**
-   * Why that action would ignore a click, if it would: while it has nothing
-   * to do, and during its cooldown and debounce. Comes from the same instance
-   * of the hook as `onNextSpeaker`, so the dock greys out exactly when the
-   * action would ignore a click. The dock also works out for itself when there
-   * is nothing to do, to say so in its preview.
+   * Why that action would ignore a click, if it would: without a connection,
+   * while it has nothing to do, and during its cooldown and debounce. Comes
+   * from the same instance of the hook as `onNextSpeaker`, so the dock greys
+   * out exactly when the action would ignore a click. The dock also works out
+   * for itself when there is nothing to do, to say so in its preview.
    */
   nextSpeakerUnavailable: Unavailable;
   /** The agenda step for the current state, or null when there is none to take. */
@@ -129,6 +133,7 @@ export function ChairDock({
   compact = false,
 }: ChairDockProps) {
   const { meeting } = useMeetingState();
+  const disconnected = useDisconnectedReason();
   const nextSpeakerShortcutProps = useKeyShortcutProps(NEXT_SPEAKER_SHORTCUT_KEY);
   const { shortcutsEnabled } = usePreferences();
   const labelId = useId();
@@ -157,7 +162,7 @@ export function ChairDock({
 
   const nextSpeakerProps = {
     onClick: onNextSpeaker,
-    unavailable: nothingToAdvance ? QUEUE_EMPTY : nextSpeakerUnavailable,
+    unavailable: disconnected ?? (nothingToAdvance ? QUEUE_EMPTY : nextSpeakerUnavailable),
     ...nextSpeakerShortcutProps,
   };
 
@@ -199,7 +204,7 @@ export function ChairDock({
   const leadLabel = start ? start.label : 'Next Speaker';
   const leadProps = {
     'aria-describedby': previewId,
-    ...(start ? { onClick: start.onClick } : nextSpeakerProps),
+    ...(start ? { onClick: start.onClick, unavailable: start.unavailable } : nextSpeakerProps),
   } as const;
 
   // Next Speaker, while Start Meeting has the lead.
@@ -216,6 +221,12 @@ export function ChairDock({
     </ActionButton>
   );
 
+  const createPoll: DockMenuAction | null = onCreatePoll && {
+    label: 'Create Poll',
+    onClick: onCreatePoll,
+    unavailable: disconnected,
+  };
+
   /** The dock's own box, around either layout. */
   const dock = (content: ReactNode) => (
     <section
@@ -229,7 +240,7 @@ export function ChairDock({
   if (compact) {
     const menuItems: DockMenuAction[] = [];
     if (advance) menuItems.push(advance);
-    if (onCreatePoll) menuItems.push({ label: 'Create Poll', onClick: onCreatePoll });
+    if (createPoll) menuItems.push(createPoll);
 
     return dock(
       <div className="flex items-center gap-2 px-3 py-2">
@@ -296,14 +307,18 @@ export function ChairDock({
                 {advance.label}
               </ActionButton>
             )}
-            {onCreatePoll && !folded && (
-              <button type="button" onClick={onCreatePoll} className={`${SECONDARY_BUTTON} ${SECONDARY_NEUTRAL}`}>
-                Create Poll
-              </button>
+            {createPoll && !folded && (
+              <ActionButton
+                onClick={createPoll.onClick}
+                unavailable={createPoll.unavailable}
+                className={`${SECONDARY_BUTTON} ${SECONDARY_NEUTRAL}`}
+              >
+                {createPoll.label}
+              </ActionButton>
             )}
             <DockMenu
               variant={folded ? 'chair' : 'queue'}
-              leadingItems={folded && onCreatePoll ? [{ label: 'Create Poll', onClick: onCreatePoll }] : []}
+              leadingItems={folded && createPoll ? [createPoll] : []}
               getQueueText={getQueueText}
               onOpenRestore={onOpenRestore}
             />
@@ -369,6 +384,7 @@ interface DockMenuProps {
 function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, onOpenRestore }: DockMenuProps) {
   const { meeting } = useMeetingState();
   const socket = useSocket();
+  const disconnected = useDisconnectedReason();
   const { open, close, buttonRef, buttonProps, menuProps } = useMenuButton('end');
   // Owned here rather than by the Copy Queue item, which unmounts with the
   // menu the moment it is chosen; the confirmation shows above the button.
@@ -420,6 +436,7 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
           ))}
           {leadingItems.length > 0 && <MenuSeparator />}
           <MenuItem
+            unavailable={disconnected}
             onClick={() => {
               close();
               socket?.emit('queue:setClosed', { closed: !closed });
@@ -437,6 +454,7 @@ function DockMenu({ variant, compact = false, leadingItems = [], getQueueText, o
             Copy Queue
           </MenuItem>
           <MenuItem
+            unavailable={disconnected}
             onClick={() => {
               // The restore panel takes focus itself, so don't hand it back
               // to the menu button.

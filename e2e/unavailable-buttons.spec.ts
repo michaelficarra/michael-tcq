@@ -2,16 +2,22 @@
  * Buttons that can't be used at the moment, which say why when they are
  * pressed, in a bubble that points at them. What each button says is covered
  * where that button is; these are the ways to press one, and what closes the
- * bubble, which need a browser's focus, top layer, and layout.
+ * bubble, which need a browser's focus, top layer, and layout. Nor does
+ * anything come of pressing one later, once a lost connection is back.
  */
 
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import {
+  addAgendaItem,
   addQueueEntry,
+  agendaRows,
   chairDock,
   chooseChairAction,
+  createMeeting,
   createStartedMeeting,
+  dragAndDrop,
   goToQueueTab,
+  interceptSocket,
   switchUser,
 } from './helpers.js';
 
@@ -132,4 +138,81 @@ test('a shortcut says why as its button does, and works again once the button ca
   await body.press('r');
   await expect(page.getByLabel('Topic description')).toBeFocused();
   await expect(bubble(page)).toHaveCount(0);
+});
+
+test.describe('without a connection', () => {
+  const REASON = 'You’re disconnected. You can add this once the connection is back.';
+  const status = (page: Page) => page.getByRole('navigation', { name: 'Main navigation' }).getByRole('status');
+
+  test('pressing a button says why, and nothing comes of it once the connection is back', async ({ page }) => {
+    const socket = await interceptSocket(page);
+    await createStartedMeeting(page);
+    await addQueueEntry(page, 'New Topic', 'T1');
+    const entries = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+    await expect(entries).toHaveCount(1);
+    const newTopic = page.getByRole('button', { name: 'New Topic', exact: true });
+
+    await socket.cut();
+    await expect(status(page)).toHaveText('Disconnected');
+    for (let i = 0; i < 3; i++) await page.mouse.click(...(await middleOf(newTopic)));
+    await expect(bubble(page)).toHaveText(REASON);
+    await page.keyboard.press('Escape');
+    await expect(bubble(page)).toHaveCount(0);
+    await page.locator('body').press('n');
+    await expect(bubble(page)).toHaveText(REASON);
+    await page.mouse.click(...(await middleOf(chairDock(page).getByRole('button', { name: 'Next Speaker' }))));
+    await expect(bubble(page)).toHaveText('You’re disconnected. You can do this once the connection is back.');
+
+    await socket.reconnect();
+    await expect(status(page)).toHaveText(/^Live/);
+    await expect(bubble(page)).toHaveCount(0);
+
+    // A press made now arrives after anything that had been waiting to be
+    // sent, so once its entry is here, so would the others' be.
+    await newTopic.click();
+    await page.getByLabel('Topic description').fill('T2');
+    await page.getByLabel('Topic description').press('Enter');
+    await expect(entries).toHaveCount(2);
+    await expect(entries.first()).toContainText('T1');
+    await expect(entries.last()).toContainText('T2');
+  });
+
+  test('an entry that is being dragged as the connection goes returns to its place', async ({ page }) => {
+    const socket = await interceptSocket(page);
+    await createStartedMeeting(page);
+    await addQueueEntry(page, 'New Topic', 'T1');
+    await addQueueEntry(page, 'New Topic', 'T2');
+    const list = page.getByRole('list', { name: 'Queued speakers' });
+    const entries = list.getByRole('listitem');
+
+    await dragAndDrop(page, list.getByLabel('Drag to reorder: T1'), entries.last(), async () => {
+      await socket.cut();
+      await expect(status(page)).toHaveText('Disconnected');
+    });
+    await expect(page.getByRole('alert')).toContainText('You’re disconnected.');
+    await expect(entries).toContainText(['T1', 'T2']);
+
+    await socket.reconnect();
+    await expect(status(page)).toHaveText(/^Live/);
+    await expect(entries).toContainText(['T1', 'T2']);
+  });
+
+  test('an agenda item that is being dragged as the connection goes returns to its place', async ({ page }) => {
+    const socket = await interceptSocket(page);
+    await createMeeting(page);
+    await addAgendaItem(page, 'First');
+    await addAgendaItem(page, 'Second');
+    const items = agendaRows(page);
+
+    await dragAndDrop(page, page.getByLabel('Drag to reorder item 1'), items.last(), async () => {
+      await socket.cut();
+      await expect(status(page)).toHaveText('Disconnected');
+    });
+    await expect(page.getByRole('alert')).toContainText('You’re disconnected.');
+    await expect(items).toContainText(['First', 'Second']);
+
+    await socket.reconnect();
+    await expect(status(page)).toHaveText(/^Live/);
+    await expect(items).toContainText(['First', 'Second']);
+  });
 });

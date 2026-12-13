@@ -48,8 +48,10 @@ import {
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useTopicEditing } from '../contexts/TopicDraftsContext.js';
+import { useToast } from '../contexts/ToastContext.js';
 import { useTopicSheet } from '../contexts/TopicSheetContext.js';
 import { useQueueMoveHold } from '../hooks/useAdvanceAction.js';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useDragSensors } from '../hooks/useDragSensors.js';
 import { DeleteQueueEntryDialog } from './DeleteQueueEntryDialog.js';
 import { DragHandle } from './DragHandle.js';
@@ -140,6 +142,8 @@ export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: Speak
   const dispatch = useMeetingDispatch();
   const isChair = useIsChair();
   const socket = useSocket();
+  const { showToast } = useToast();
+  const disconnected = useDisconnectedReason();
   // Set while no agenda item is current, when only a Point of Order may be queued.
   const notRunningReason = meeting && meetingNotRunningReason(meeting.current);
   const queue = meeting?.queue;
@@ -252,17 +256,24 @@ export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: Speak
    * viewer chose it. The move names the entry it lands after, rather than an
    * index, so the server receives race-condition-safe reorder commands, and
    * the type, which says which side of a group header it lands on.
+   *
+   * Without a connection, the entry stays where it is. Nothing that moves one
+   * can be used then, but a drag may be under way as the connection goes.
    */
   const moveEntry = useCallback(
     (from: number, to: Pick<DropSlot, 'index' | 'type'>) => {
       const entry = queuedSpeakers[from];
       if (to.index === from && to.type === entry.type) return;
+      if (disconnected) {
+        showToast({ message: disconnected });
+        return;
+      }
       const others = order.ids.filter((id) => id !== entry.id);
       const afterId = to.index === 0 ? null : others[to.index - 1];
       dispatch({ type: 'optimisticQueueReorder', oldIndex: from, newIndex: to.index, entryType: to.type });
       socket?.emit('queue:reorder', { id: entry.id, afterId, type: to.type });
     },
-    [order, queuedSpeakers, dispatch, socket],
+    [order, queuedSpeakers, disconnected, dispatch, showToast, socket],
   );
 
   /** Move the entry at `index` to an end of its group, from its menu. */
@@ -549,6 +560,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   onDelete,
 }: SortableQueueEntryProps) {
   const socket = useSocket();
+  const disconnected = useDisconnectedReason();
 
   // The entry is "pending" when the server has it in the initial-editing
   // state — the author just added it and hasn't finalised. All viewers see
@@ -592,7 +604,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
     // the in-progress form state survives because the component is keyed by
     // entry.id in the parent list. The position/ownership rules in canMove
     // still apply unchanged.
-    disabled: !draggable,
+    disabled: !draggable || disconnected !== undefined,
   });
   const preview = useContext(QueueDragPreviewContext);
   const projection = isDragging ? preview.projection : null;
@@ -656,6 +668,8 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
     <DragHandle
       label={`Drag to reorder: ${plainTopic}`}
       directions={canMoveUp && canMoveDown ? 'both' : canMoveUp ? 'up' : 'down'}
+      // While the entry is dragged, letting it go is what says why.
+      unavailable={isDragging ? undefined : disconnected}
       attributes={attributes}
       listeners={listeners}
     />
