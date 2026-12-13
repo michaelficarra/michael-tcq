@@ -17,7 +17,10 @@
  * scroller grows into its room, or entries arrive above what is on screen,
  * the browser moves the scroll position itself. Taking that for the reader's
  * scrolling would bring a just-stowed bar back, which would shrink the
- * scroller again, back and forth.
+ * scroller again, back and forth. It counts only once it leaves the reader at
+ * the very top, where there may be nothing left to scroll to bring the bar
+ * back, as when the queue empties. Stowing the bar can't do that itself, as it
+ * moves the position by no more than the bar's height.
  *
  * No CSS can do this here. A scroll-state container query (`scrolled`) would
  * track the direction, but it styles only the scroller's descendants, and
@@ -97,6 +100,7 @@ export function useStowOnScroll(view: string, barRef: RefObject<HTMLElement | nu
       const now = stateOf(scroller);
       const last = scrollers.get(scroller);
       scrollers.set(scroller, now);
+      if (now.y === 0) setStowed(false);
       if (!last || heightsDiffer(last, now)) return;
       if (now.y < last.y) setStowed(false);
       else if (now.y > last.y && now.y > (barRef.current?.offsetHeight ?? 0)) setStowed(true);

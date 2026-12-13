@@ -19,6 +19,7 @@ import {
   advanceAgenda,
   agendaRows,
   chairDock,
+  chooseChairAction,
   chooseMenuAction,
   createMeeting,
   entryAction,
@@ -981,6 +982,23 @@ test.describe('Phone layout', () => {
           return Math.round(bar.y + bar.height);
         })
         .toBe(844);
+    });
+
+    test('a stowed tab bar comes back once the tab has nothing left to scroll', async ({ page, browser }) => {
+      const meetingId = await createStartedMeeting(page);
+      await fillQueue(page, 15);
+      await scrollQueue(page, 400);
+      await expect(tabBar(page)).not.toBeInViewport();
+
+      // The queue is cleared from another window, after which there is no scrolling up
+      // to bring the bar back.
+      const { page: other, context } = await openSecondContext(browser, meetingId, { asUser: 'admin' });
+      await chooseChairAction(other, 'Conclude meeting');
+      const dialog = other.getByRole('dialog', { name: /confirm agenda advancement/i });
+      await dialog.getByRole('button', { name: 'Conclude meeting' }).click();
+      await expect(page.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
+      await expect(tabBar(page)).toBeInViewport();
+      await context.close();
     });
 
     test('a stowed tab bar comes back while it holds keyboard focus, and on a switch of tab', async ({ page }) => {
