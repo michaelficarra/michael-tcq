@@ -30,7 +30,7 @@ interface DialogProps {
   onClose: () => void;
   /** The dialog's accessible name. */
   label: string;
-  /** The ID of an element in it that says more about it. */
+  /** The ID of an element in it that says what it is about, for screen readers to read out with its name as it opens. */
   describedBy?: string;
   size: keyof typeof WIDTHS;
   /** Padding around the contents; pass an empty string for contents that pad themselves. */

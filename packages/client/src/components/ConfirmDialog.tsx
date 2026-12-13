@@ -1,10 +1,11 @@
 /**
  * A dialog that asks for confirmation of an action that deletes or overwrites
  * something. It opens with its title focused (see `dialogTitleFocus`), so a
- * stray Enter doesn't confirm it.
+ * stray Enter doesn't confirm it. As focus is then past nothing that says what
+ * it asks, the question describes the dialog, for screen readers to read out.
  */
 
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
 import { ActionButton } from './ActionButton.js';
 import { Dialog } from './Dialog.js';
@@ -36,17 +37,20 @@ export function ConfirmDialog({
   onCancel,
   onConfirm,
 }: ConfirmDialogProps) {
+  const bodyId = useId();
   const confirmClasses =
     confirmVariant === 'red'
       ? 'bg-red-600 not-aria-disabled:hover:bg-red-700'
       : // The high contrast dark theme's amber-800 is a tint, for text to be read on.
         'bg-amber-700 not-aria-disabled:hover:bg-amber-800 contrast-more:dark:not-aria-disabled:hover:bg-amber-100';
   return (
-    <Dialog open={open} onClose={onCancel} label={title} size="sm">
+    <Dialog open={open} onClose={onCancel} label={title} describedBy={bodyId} size="sm">
       <h3 {...dialogTitleFocus} className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-2 outline-none">
         {title}
       </h3>
-      <p className="text-sm text-stone-600 dark:text-stone-400 mb-4 wrap-anywhere">{body}</p>
+      <p id={bodyId} className="text-sm text-stone-600 dark:text-stone-400 mb-4 wrap-anywhere">
+        {body}
+      </p>
       <div className="flex gap-3 justify-end">
         <button type="button" onClick={onCancel} className={textButton}>
           Cancel

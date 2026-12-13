@@ -3802,7 +3802,8 @@ describe('QueuePanel deleting entries', () => {
     const { rerender } = renderQueue(meetingOf([{ ...THEIRS, pending: true }]), chairUser);
     const dialog = openDelete('New Topic (still being written)');
     rerender(queueTree(meetingOf([{ ...THEIRS, topic: 'Finished' }]), chairUser));
-    expect(dialog).toHaveTextContent('Delete Bob’s entry, “Finished”?');
+    // As a description, so that screen readers read it out as the dialog opens.
+    expect(dialog).toHaveAccessibleDescription(/^Delete Bob’s entry, “Finished”\?/);
   });
 
   it('closes when its entry leaves the queue, still naming it as it fades, and stays closed if it returns', () => {
