@@ -28,10 +28,11 @@
 // Sessions are added (server appends to end) and then reordered into
 // position via agenda:reorder. `afterIndex` is an index into the
 // `agenda` array above; -1 places the session at position 0.
-// Height ~815 fits the chairs, 2 sessions, and their items (including the
-// conclusions and the overflow tail) snugly, above the entry buttons that
-// run below every tab. Any shorter, and the tab, which centres the running
-// item as it opens, would scroll.
+// Height ~859 fits the chairs, 2 sessions, and their items (including the
+// conclusions and the overflow tail) snugly, below the line saying who is
+// speaking, and above the entry buttons that run below every tab. Any
+// shorter, and the tab, which centres the running item as it opens, would
+// scroll.
 //
 // The session names carry zoned date-times, which the Agenda shows in the
 // viewer's time zone. The locale and zone are pinned (a London viewer of a
@@ -75,7 +76,7 @@ const itemStart = Date.parse(chair.getState().current.agendaItemStartTime);
 
 try {
   const options = {
-    viewport: { width: 1100, height: 815 },
+    viewport: { width: 1100, height: 859 },
     locale: 'en-GB',
     timezoneId: 'Europe/London',
     fixedTime: itemStart + (8 * 60 + 20) * 1000,

@@ -62,6 +62,7 @@ import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { idleStatus } from '../lib/idleStatus.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
+import { ownTurn } from '../lib/rowStyles.js';
 import { spacing } from '../lib/spacing.js';
 import { speakerTimerStart } from '../lib/speakerTimer.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
@@ -179,10 +180,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
       {(speaker || !status) && (
         <div
           className={`space-y-3 p-4 ${status ? 'border-t border-stone-200 dark:border-stone-700' : ''} ${
-            // The padding makes room for the edge, so that nothing shifts as a turn begins.
-            isOwnTurn
-              ? 'border-l-3 border-l-teal-600 bg-teal-50 pl-3.25 dark:border-l-teal-500 dark:bg-teal-950/40'
-              : ''
+            isOwnTurn ? `${ownTurn} pl-3.25` : ''
           }`}
         >
           {/* --- Speaker hero --- */}

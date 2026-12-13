@@ -1,7 +1,8 @@
 /**
  * The meeting page below its top bar, once the meeting has loaded: the four
- * tab panels in the page's scroller, the footer below whichever tab is open
- * (see MeetingFooter), and the dialogs the two share.
+ * tab panels in the page's scroller, who is speaking above every tab but Queue
+ * (see SpeakerStrip), the footer below whichever tab is open (see
+ * MeetingFooter), and the dialogs the panels and the footer share.
  *
  * The footer — the running poll's bar, the entry type buttons, and the chair
  * dock — is on every tab, so a participant can queue and a chair can run the
@@ -52,6 +53,7 @@ import { LogPanel } from './LogPanel.js';
 import { MeetingFooter } from './MeetingFooter.js';
 import { MeetingTab } from './MeetingTab.js';
 import { NowCard } from './NowCard.js';
+import { SpeakerStrip } from './NowStrip.js';
 import { PollCard } from './PollCard.js';
 import { PollReactions } from './PollReactions.js';
 import { PresentedAgenda } from './PresentedAgenda.js';
@@ -158,6 +160,9 @@ export function MeetingBody({
 
   return (
     <>
+      {/* The Queue tab has the now card. */}
+      {activeTab !== 'queue' && !presenting && <SpeakerStrip />}
+
       {/*
         Every tab but Queue, which scrolls within its panel, scrolls here.
         Scrolling either down stows the phone's tab bar (see useStowOnScroll).

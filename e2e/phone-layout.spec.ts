@@ -1,12 +1,12 @@
 /**
  * The meeting page on a phone, below Tailwind's `sm` breakpoint (40rem): a
  * one-row header and a tab bar along the bottom (UI review 7A); the entry
- * buttons docked in one row above a one-row chair dock, and a strip that
- * stands in for the now card once it scrolls away (7B); and agenda rows that
- * fit the width (7C); and a tab bar that slides away while a tab scrolls
- * down (8B). See the PRD's Navigation, Entering the Queue, Chair Dock, and
- * Agenda sections. Also what a tablet, whose layout is the wide one, has in
- * common with a phone: no drag handles.
+ * buttons docked in one row above a one-row chair dock, and the strips that
+ * stand in for the now card once it scrolls away, and on the other tabs (7B);
+ * and agenda rows that fit the width (7C); and a tab bar that slides away
+ * while a tab scrolls down (8B). See the PRD's Navigation, Entering the Queue,
+ * Chair Dock, and Agenda sections. Also what a tablet, whose layout is the
+ * wide one, has in common with a phone: no drag handles.
  */
 
 import { test, expect, type Locator, type Page } from './fixtures.js';
@@ -359,6 +359,38 @@ test.describe('Phone layout', () => {
 
       await page.getByRole('region', { name: 'Agenda Item' }).scrollIntoViewIfNeeded();
       await expect(strip).toHaveCount(0);
+    });
+
+    test('a line under the header says who is speaking on every tab but Queue', async ({ page }) => {
+      await createStartedMeeting(page);
+      await addQueueEntry(
+        page,
+        'New Topic',
+        'A point that is much too long to fit on the single line that the strip has',
+      );
+      await chairDock(page)
+        .getByRole('button', { name: /^Next Speaker/ })
+        .click();
+      await expect(queueSection(page, 'Speaking')).toContainText('A point that is');
+
+      const header = page.getByRole('navigation', { name: 'Main navigation' });
+      const strip = page.locator('[data-speaker-strip]');
+      await expect(strip).toHaveCount(0);
+      const goToHelp = async () => {
+        await tabBar(page).getByRole('button', { name: 'More' }).click();
+        await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: 'Help' }).click();
+        await expect(page.getByRole('tabpanel', { name: 'Help' })).toBeVisible();
+      };
+      for (const goToTab of [goToAgendaTab, goToLogTab, goToHelp]) {
+        await goToTab(page);
+        await expect(strip).toContainText('A point that is');
+        await expectDirectlyAbove(header, strip);
+        await expectDirectlyAbove(strip, page.getByRole('main'));
+        // The topic is cut short, rather than pushing the timer off the line.
+        const timer = await box(strip.getByText(/^\d+:\d\d$/));
+        expect(timer.x + timer.width).toBeLessThanOrEqual(390);
+        await expectNoSidewaysOverflow(page);
+      }
     });
 
     test('an entry opened for editing at the top of a scrolled queue sits below the strip', async ({ page }) => {

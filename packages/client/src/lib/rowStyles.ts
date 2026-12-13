@@ -13,3 +13,13 @@ export const liftedRow = 'shadow-lg ring-1 ring-stone-300 dark:ring-stone-600';
  * prefer reduced motion.
  */
 export const slidesAside = 'motion-reduce:transition-none!';
+
+/**
+ * Marks what says who is speaking, the now card and the strips that stand in
+ * for it, during the viewer's own turn: the teal edge that marks their entries
+ * in the queue, over a teal tint. The tint is translucent in dark mode, so it
+ * goes on an element inside the one with the background. The caller takes the
+ * edge's 3px off the padding beside it, so that nothing shifts as a turn
+ * begins.
+ */
+export const ownTurn = 'border-l-3 border-l-teal-600 bg-teal-50 dark:border-l-teal-500 dark:bg-teal-950/40';

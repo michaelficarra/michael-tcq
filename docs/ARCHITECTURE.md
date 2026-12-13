@@ -242,6 +242,15 @@ The card is a `<section>` rather than a non-modal `<dialog>`. Both `show()` and 
 
 It hangs from an element of no height between the tabs' scroller and the footer, so it rests on the footer however tall that is. The poll's bar gives way to it, which also keeps the footer the same height as a poll starts. Being over the tab, it covers rows' menus and editors' buttons, so it publishes the height it takes up as `--tcq-poll-card-height`, as the footer does its own. Each tab's content ends in that much space (`.tcq-poll-card-room`), so its last rows can be scrolled clear, and the scrollers have as much `scroll-padding-bottom`, so that the editor of a new queue entry opens above the card. The objection to scroll padding for the footer, above, doesn't arise here, as the card is outside the scrollers.
 
+### The speaker strip
+
+The footer's controls act on whoever is speaking, but only the Queue tab has the now card to say who that is. So above every other tab, at every width, `SpeakerStrip` (in `components/NowStrip`) does. It shares its line about the speaker with the now strip, which stands in for the card on a phone's Queue tab (see **Phone layout**), but differs from it in 2 ways:
+
+- **It is a row, not an overlay.** It doesn't come and go as the tab scrolls, so, like the footer, it is an ordinary row of the page's flex column, between the top bar and the scroller. The scroller is shorter by its height, so centring the current item, or following a link to a section of the log or the guide, needs no scroll padding to allow for it.
+- **Assistive technology reads it.** The now strip repeats a card on the same tab, so it is `aria-hidden`. The Agenda and Help tabs have nothing else that says who is speaking, and the Log only its newest section, so the speaker strip is a region with the name that the now card's has: "Speaking", or "You’re speaking" during the viewer's own turn.
+
+The contents lists beside those tabs (see **The contents lists**) and the running poll's card work out their maximum heights from the viewport's, so the strip publishes its own height, as the footer does, for them to subtract: `--tcq-speaker-strip-height`.
+
 ### The agenda beside the queue
 
 In a wide window, the Queue tab can show an abbreviated agenda (`components/AgendaBeside`) beside the queue. The tabpanel is a row of 2 elements of its own height, each with its own scroller, so neither scrolls the other or the page.

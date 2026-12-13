@@ -172,6 +172,29 @@ for (const theme of ['light', 'dark'] as const) {
       await expectReadable(topic.getByText('The topic'));
     });
 
+    test('the strips that stand in for the now card during the viewer’s own turn', async ({ page }) => {
+      await createStartedMeeting(page);
+      for (let i = 1; i <= 6; i++) await addQueueEntry(page, 'New Topic', `Point ${i}`);
+      await chairDock(page)
+        .getByRole('button', { name: /^Next Speaker/ })
+        .click();
+      await expect(queueSection(page, 'You’re speaking')).toContainText('Point 1');
+
+      await goToAgendaTab(page);
+      const speakerStrip = queueSection(page, 'You’re speaking');
+      await expectVisible(speakerStrip.locator('[data-own-turn]'), 'left border');
+      await expectReadable(speakerStrip.getByText('Point 1'));
+
+      // A phone's, once the card has scrolled away.
+      await page.setViewportSize({ width: 390, height: 600 });
+      await goToQueueTab(page);
+      await page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').last().scrollIntoViewIfNeeded();
+      const nowStrip = page.locator('[data-now-strip]');
+      await expectVisible(nowStrip.locator('[data-own-turn]'), 'left border');
+      await expectReadable(nowStrip.getByText('Point 1'));
+      await expectReadable(nowStrip.getByText('1', { exact: true }));
+    });
+
     test('the toast that offers to undo Next Speaker', async ({ page }) => {
       await createStartedMeeting(page);
       await addQueueEntry(page, 'New Topic', 'First point');

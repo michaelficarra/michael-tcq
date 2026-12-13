@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
-import type { AgendaItem, MeetingState, PollRequest, QueueEntryType, User } from '@tcq/shared';
+import type { AgendaItem, CurrentContext, MeetingState, PollRequest, QueueEntryType, User } from '@tcq/shared';
 import { asUserKey } from '@tcq/shared';
 import { MeetingBody } from './MeetingBody.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
@@ -268,6 +268,93 @@ describe('MeetingBody footer', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Restore Queue' }));
     expect(openTab()).toHaveAccessibleName('Queue');
     expect(screen.getByLabelText(/Paste queue items/)).toHaveFocus();
+  });
+});
+
+describe('MeetingBody speaker strip', () => {
+  /** `current` while Bob has the floor, 95 seconds into a turn. */
+  const bobSpeaking = (current: CurrentContext = RUNNING_CURRENT, type: QueueEntryType = 'topic'): CurrentContext => {
+    const turn = {
+      type,
+      topic: 'Bob’s [point](https://example.com)',
+      userId: asUserKey('github:bob'),
+      startTime: new Date(Date.now() - 95_000).toISOString(),
+    };
+    return { ...current, speaker: { ...turn, id: 'q1', source: 'queue' }, topicSpeakers: [turn] };
+  };
+  const noQueue = { entries: {}, orderedIds: [], closed: false };
+  const strip = () => screen.queryByRole('region', { name: 'Speaking' });
+  /** Matches what marks a strip as about the viewer's own turn, whose colours e2e/contrast.spec.ts checks. */
+  const OWN_TURN = '[data-own-turn]';
+
+  describe.each(['agenda', 'log', 'help'] as const)('on the %s tab', (tab) => {
+    it('says who is speaking, on what, and for how long, above the tab', () => {
+      render(scene(makeMeeting({ current: bobSpeaking() }), { tab }));
+      // The page's clock ticks once a second, so it may be a second behind.
+      expect(strip()).toHaveTextContent(/^Bob \(Corp\)\s*Bob’s point\s*1:3\d$/);
+      expect(follows(strip()!, openTab())).toBe(true);
+      // Outside the page's scroller, so that it stays as the tab scrolls.
+      expect(screen.getByRole('main')).not.toContainElement(strip());
+      expect(strip()!.querySelector('a, button, [tabindex]')).toBeNull();
+    });
+
+    it('shows that the speaker’s topic is still being typed, in place of its default text', () => {
+      const current = bobSpeaking();
+      render(scene(makeMeeting({ current: { ...current, speaker: { ...current.speaker!, pending: true } } }), { tab }));
+      expect(within(strip()!).getByRole('status', { name: 'Composing topic' })).toBeInTheDocument();
+      expect(strip()).not.toHaveTextContent('Bob’s point');
+    });
+
+    it('tells the speaker that it is their turn, and only them', () => {
+      const { unmount } = render(scene(makeMeeting({ current: bobSpeaking() }), { tab, user: otherUser }));
+      const ownStrip = screen.getByRole('region', { name: 'You’re speaking' });
+      expect(ownStrip).toHaveTextContent(/^Bob \(Corp\)\s*Bob’s point/);
+      expect(ownStrip.querySelector(OWN_TURN)).toBeInTheDocument();
+      expect(strip()).toBeNull();
+      unmount();
+
+      render(scene(makeMeeting({ current: bobSpeaking() }), { tab }));
+      expect(strip()!.querySelector(OWN_TURN)).toBeNull();
+    });
+
+    it('stays between speakers, saying that nobody is', () => {
+      render(scene(makeMeeting(), { tab }));
+      expect(strip()).toHaveTextContent(/^Nobody speaking$/);
+    });
+
+    it('isn’t there before the meeting starts or after it concludes, unless somebody has the floor', () => {
+      const notStarted = { topicSpeakers: [] };
+      const { rerender } = render(scene(makeMeeting({ current: notStarted, queue: noQueue }), { tab }));
+      expect(strip()).toBeNull();
+
+      const concluded = { topicSpeakers: [], startedAt: '2026-01-01T00:00:00.000Z' };
+      rerender(scene(makeMeeting({ current: concluded, queue: noQueue }), { tab }));
+      expect(strip()).toBeNull();
+
+      const current = bobSpeaking(concluded, 'point-of-order');
+      rerender(scene(makeMeeting({ current, queue: noQueue }), { tab }));
+      expect(strip()).toHaveTextContent('Bob’s point');
+    });
+
+    it('is there on a phone too', () => {
+      const restorePhone = matchPhone(true);
+      try {
+        render(scene(makeMeeting({ current: bobSpeaking() }), { tab }));
+        expect(strip()).toHaveTextContent('Bob’s point');
+      } finally {
+        restorePhone();
+      }
+    });
+
+    it('is left out of presentation mode', () => {
+      render(scene(makeMeeting({ current: bobSpeaking() }), { tab, presenting: true }));
+      expect(strip()).toBeNull();
+    });
+  });
+
+  it('is left to the now card on the Queue tab', () => {
+    render(scene(makeMeeting({ current: bobSpeaking() }), { tab: 'queue' }));
+    expect(openTab()).toContainElement(strip());
   });
 });
 
