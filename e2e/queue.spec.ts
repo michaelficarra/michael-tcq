@@ -951,10 +951,11 @@ test.describe('Queue Close / Open', () => {
     await switchUser(page, 'bob');
     await goToQueueTab(page);
 
-    // Before starting: the entry buttons give way to the reason, the
-    // no-agenda-item one, which supersedes the closed-queue message.
+    // Before starting: the entry buttons give way to the no-agenda-item
+    // line, which supersedes the closed-queue notice.
+    const untilStart = page.getByText('Until the meeting starts, you can only raise a Point of Order.');
     await expect(page.getByRole('button', { name: 'New Topic' })).toHaveCount(0);
-    await expect(page.getByText('The meeting has not started.')).toBeVisible();
+    await expect(untilStart).toBeVisible();
     await expect(page.getByText('The queue is closed.')).not.toBeVisible();
 
     // Switch back to chair and start the meeting
@@ -967,7 +968,7 @@ test.describe('Queue Close / Open', () => {
     await goToQueueTab(page);
     await expect(page.getByRole('button', { name: 'New Topic' })).toBeEnabled();
     await expect(page.getByText('The queue is closed.')).not.toBeVisible();
-    await expect(page.getByText('The meeting has not started.')).not.toBeVisible();
+    await expect(untilStart).not.toBeVisible();
   });
 
   test('non-chair sees why in place of the entry buttons when the queue is closed', async ({ page }) => {
@@ -1042,15 +1043,12 @@ test.describe('Point of Order only when no agenda item is current', () => {
     await expect(page.getByRole('button', { name: 'New Topic' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Clarifying Question' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
-    await expect(page.getByText('The meeting has not started. You can still raise a Point of Order.')).toBeVisible();
+    await expect(page.getByText('Until the meeting starts, you can only raise a Point of Order.')).toBeVisible();
 
-    // Opening and closing the queue is disabled before the meeting starts, so
-    // the queue-closed default can't be lifted to work around the rule — the
-    // pre-start hole reported in #54.
-    const toggle = (await openQueueMenu(page)).getByRole('menuitem', { name: /^(Open|Close) Queue$/ });
-    await expect(toggle).toBeDisabled();
-    await expect(toggle).toHaveAttribute('title', 'The meeting has not started');
-    await page.keyboard.press('Escape');
+    // There is no Queue menu to open the queue from before the meeting
+    // starts, so the queue-closed default can't be lifted to work around the
+    // rule — the pre-start hole reported in #54.
+    await expect(chairDock(page).getByRole('button')).toHaveText(['Start Meeting']);
 
     // The `n` shortcut is a no-op too, so the buttons aren't the only guard.
     // The server adds entries in the order it is asked to, so once it has
@@ -1078,7 +1076,37 @@ test.describe('Point of Order only when no agenda item is current', () => {
     await expect(page.getByRole('region', { name: 'Up Next' })).toContainText('Point of Order');
   });
 
-  test('the rule applies again once the meeting has concluded', async ({ page }) => {
+  test('a chair can call and dismiss a Point of Order before starting the meeting in the same place', async ({
+    page,
+  }) => {
+    await createMeeting(page);
+    await addAgendaItem(page, 'Opening remarks');
+    await goToQueueTab(page);
+    const start = chairDock(page).getByRole('button', { name: 'Start Meeting' });
+    await expect(start).toHaveAccessibleDescription('First up: 1 · Opening remarks');
+    const place = (await start.boundingBox())!;
+
+    // Next Speaker comes for as long as there is a turn to begin or end,
+    // without moving Start Meeting.
+    await addQueueEntry(page, 'Point of Order', 'Nobody can hear the chair');
+    const nextSpeaker = chairDock(page).getByRole('button', { name: 'Next Speaker' });
+    await nextSpeaker.click();
+    await expect(queueSection(page, 'Speaking')).toContainText('Nobody can hear the chair');
+    expect(await start.boundingBox()).toEqual(place);
+    await nextSpeaker.click();
+    await expect(queueSection(page, 'Speaking')).toHaveCount(0);
+    await expect(nextSpeaker).toHaveCount(0);
+
+    // It then takes Start Meeting's place, and its keyboard focus.
+    await start.press('Enter');
+    await expect(nextSpeaker).toBeFocused();
+    const { x, y } = (await nextSpeaker.boundingBox())!;
+    expect({ x, y }).toEqual({ x: place.x, y: place.y });
+  });
+
+  test('the rule applies again once the meeting has concluded, when the chair dock goes until it has someone to call', async ({
+    page,
+  }) => {
     await createStartedMeeting(page);
 
     // Entries are addable while the single item is current…
@@ -1090,10 +1118,13 @@ test.describe('Point of Order only when no agenda item is current', () => {
 
     await expect(page.getByRole('button', { name: 'New Topic' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
-    await expect(page.getByText('The meeting has concluded. You can still raise a Point of Order.')).toBeVisible();
-    const restore = (await openQueueMenu(page)).getByRole('menuitem', { name: 'Restore Queue' });
-    await expect(restore).toBeDisabled();
-    await expect(restore).toHaveAttribute('title', 'The meeting has concluded');
+    await expect(page.getByText('You can still raise a Point of Order.')).toBeVisible();
+    await expect(chairDock(page)).toHaveCount(0);
+
+    await addQueueEntry(page, 'Point of Order', 'The notes are still locked');
+    const nextSpeaker = chairDock(page).getByRole('button');
+    await expect(nextSpeaker).toHaveAccessibleName('Next Speaker');
+    await expect(nextSpeaker).toHaveAccessibleDescription('Up next: Admin');
   });
 });
 

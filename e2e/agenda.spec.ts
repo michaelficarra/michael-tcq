@@ -110,10 +110,11 @@ test.describe('Agenda tab', () => {
 
       await addAgendaItem(page, 'Timed item', undefined, 15);
 
-      await expect(page.getByText('Timed item')).toBeVisible();
-      await expect(page.getByText('15m', { exact: true })).toBeVisible();
+      const row = agendaRows(page).first();
+      await expect(row.getByText('Timed item')).toBeVisible();
+      await expect(row.getByText('15m', { exact: true })).toBeVisible();
       // Presenter avatar (an img element) should be present
-      await expect(agendaRows(page).first().locator('img')).toBeVisible();
+      await expect(row.locator('img')).toBeVisible();
     });
 
     test('adding an item with multiple comma-separated presenters renders a badge each', async ({ page }) => {

@@ -6,7 +6,8 @@
  * - the running poll's bar (`PollBar`), except while the poll is open as a
  *   card just above the footer (`PollCard`);
  * - the entry type buttons (`SpeakerControls`), `compact` on a phone;
- * - for chairs, the chair dock (`ChairDock`), likewise `compact` on a phone.
+ * - for chairs, while there is something for them to do, the chair dock
+ *   (`ChairDock`), likewise `compact` on a phone.
  *
  * MeetingBody renders it as a row of the page below the tabs' scroller, so
  * every tab scrolls above it and nothing ever scrolls behind it. The poll's
@@ -21,8 +22,8 @@
  * The footer publishes its height as `--tcq-dock-height` (see
  * `usePublishedHeight`), which the toasts, fixed to the bottom of the
  * viewport, read to sit above it rather than on it. It is measured rather
- * than fixed because the bar shows only while a poll runs, and presentation
- * mode leaves the rest out.
+ * than fixed because the poll's bar and the dock come and go, and presentation
+ * mode leaves all but the poll's bar out.
  *
  * The entry buttons and the dock each keep to one line, shortening themselves
  * as the window narrows (see `useStepsToFit`).
@@ -174,14 +175,13 @@ export function MeetingFooter({
   }
 
   // The chair dock's agenda step for the current state, if there is one.
-  let chairAdvance: { label: string; primary: boolean; onClick: () => void; disabled?: boolean } | null = null;
+  let chairAdvance: { label: string; onClick: () => void; disabled?: boolean } | null = null;
   if (currentItem) {
     chairAdvance = {
       // On the last item the same dialog is reused to record the final
       // item's conclusion; the label says so, since the action ends the
       // meeting rather than stepping to a next item.
       label: nextItem ? 'Next Agenda Item' : 'Conclude meeting',
-      primary: false,
       onClick: () => {
         // Always show the dialog so the chair can record (or edit) a
         // conclusion for the outgoing item, regardless of whether the queue
@@ -199,10 +199,8 @@ export function MeetingFooter({
       disabled: agendaStepDisabled,
     };
   } else if (nextItem) {
-    // Starting needs at least one actual item (sessions don't count). It is
-    // the one thing to do before the meeting starts, so it takes the
-    // primary style.
-    chairAdvance = { label: 'Start Meeting', primary: true, onClick: () => advanceAgenda() };
+    // Starting needs at least one actual item (sessions don't count).
+    chairAdvance = { label: 'Start Meeting', onClick: () => advanceAgenda() };
   }
 
   return (

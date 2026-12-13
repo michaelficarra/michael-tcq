@@ -49,18 +49,30 @@ function renderControls(meeting: MeetingState, onAddEntry = vi.fn(), onSavedTopi
   };
 }
 
-/** Expect the row to hold nothing but a notice giving `reason`, and Point of Order, which still works. */
-function expectBlocked(reason: string) {
+/** Expect the row to hold nothing but a line reading `notice`, and Point of Order, which works. Returns the line. */
+function expectOnlyPointOfOrder(notice: string): HTMLElement {
   const group = screen.getByRole('group', { name: 'Queue entry types' });
-  expect(within(group).getByText(/You can still raise a Point of Order/)).toHaveTextContent(
-    `${reason}. You can still raise a Point of Order.`,
-  );
+  const line = group.querySelector('p')!;
+  // The whole line, as one notice ends with another.
+  expect(line.textContent?.replace(/\s+/g, ' ')).toBe(notice);
   expect(
     within(group)
       .getAllByRole('button')
       .map((b) => b.getAttribute('aria-label') ?? b.textContent),
   ).toEqual(['Point of Order']);
   expect(within(group).getByRole('button', { name: 'Point of Order' })).toBeEnabled();
+  return line;
+}
+
+/** The same, for the notice of a closed queue, whose padlock marks it as somebody's decision. */
+function expectClosed() {
+  const line = expectOnlyPointOfOrder('The queue is closed. You can still raise a Point of Order.');
+  expect(line.querySelector('svg')).toBeInTheDocument();
+}
+
+/** The same, for the plain line that stands in the row while no agenda item is current. */
+function expectIdle(notice: string) {
+  expect(expectOnlyPointOfOrder(notice).querySelector('svg')).not.toBeInTheDocument();
 }
 
 beforeEach(() => {
@@ -203,7 +215,7 @@ describe('SpeakerControls', () => {
   it('says the queue is closed to a non-chair in place of every button but Point of Order', () => {
     const meeting = makeMeeting({ queue: { entries: {}, orderedIds: [], closed: true } });
     renderControls(meeting);
-    expectBlocked('The queue is closed');
+    expectClosed();
   });
 
   it('keeps the entry types for a chair while the queue is closed', () => {
@@ -249,22 +261,22 @@ describe('SpeakerControls', () => {
   // `buildMeeting` (rather than the local `makeMeeting`) is used here so the
   // fixture keeps its pre-start `current`.
 
-  it('says the meeting has not started in place of the entry types', () => {
+  it('says what can be added until the meeting starts, in place of the entry types', () => {
     // Queue explicitly open, so this can only be the no-agenda-item rule.
     renderControls(buildMeeting({ queue: { entries: {}, orderedIds: [], closed: false } }));
-    expectBlocked('The meeting has not started');
+    expectIdle('Until the meeting starts, you can only raise a Point of Order.');
   });
 
   it('says so to a chair too — unlike the closed-queue rule', () => {
     // Queue closed too, so this also pins which reason wins.
     renderControls(buildMeeting({ chairIds: ['github:alice'], queue: { entries: {}, orderedIds: [], closed: true } }));
-    expectBlocked('The meeting has not started');
+    expectIdle('Until the meeting starts, you can only raise a Point of Order.');
   });
 
-  it('says the meeting has concluded in place of the entry types', () => {
+  it('says what can still be added once the meeting has concluded', () => {
     // Past-final: `startedAt` set, no agenda item current.
     renderControls(buildMeeting({ current: { topicSpeakers: [], startedAt: '2026-01-01T00:00:00.000Z' } }));
-    expectBlocked('The meeting has concluded');
+    expectIdle('You can still raise a Point of Order.');
   });
 });
 
@@ -657,6 +669,11 @@ describe('SpeakerControls — compact', () => {
 
   it('says why the queue can’t be joined in place of every button but Point of Order, as the full row does', () => {
     renderCompact(makeMeeting({ queue: { entries: {}, orderedIds: [], closed: true } }));
-    expectBlocked('The queue is closed');
+    expectClosed();
+  });
+
+  it('says what can be added until the meeting starts, as the full row does', () => {
+    renderCompact(buildMeeting());
+    expectIdle('Until the meeting starts, you can only raise a Point of Order.');
   });
 });

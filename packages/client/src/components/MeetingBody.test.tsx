@@ -225,6 +225,26 @@ describe('MeetingBody footer', () => {
     expect(emit.mock.calls.filter(([event]) => event === 'meeting:nextAgendaItem')).toHaveLength(1);
   });
 
+  it('keeps keyboard focus in the lead of the chair dock as the meeting starts, where a second press does nothing', () => {
+    const emit = vi.fn();
+    const socket = answeringSocket(emit);
+    const empty = { entries: {}, orderedIds: [], closed: false };
+    const { rerender } = render(
+      scene(makeMeeting({ current: { topicSpeakers: [] }, queue: empty }), { tab: 'queue', socket }),
+    );
+    const start = within(chairDock()).getByRole('button', { name: 'Start Meeting' });
+    start.focus();
+    fireEvent.click(start);
+    expect(emit.mock.calls.map(([event]) => event)).toContain('meeting:nextAgendaItem');
+
+    // The server starts the meeting with an empty queue.
+    rerender(scene(makeMeeting({ queue: empty }), { tab: 'queue', socket }));
+    const nextSpeaker = within(chairDock()).getByRole('button', { name: 'Next Speaker' });
+    expect(nextSpeaker).toHaveFocus();
+    fireEvent.click(nextSpeaker);
+    expect(emit.mock.calls.map(([event]) => event)).not.toContain('queue:next');
+  });
+
   it('opens Create Poll over the Agenda tab, without leaving it', async () => {
     render(scene(makeMeeting(), { tab: 'agenda' }));
 
