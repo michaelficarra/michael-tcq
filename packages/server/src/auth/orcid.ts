@@ -11,7 +11,7 @@
  * shown) and the avatar is synthesised via Gravatar (`orcidUser`).
  */
 
-import type { MeetingState, User, DirectorySuggestion } from '@tcq/shared';
+import type { User, DirectorySuggestion } from '@tcq/shared';
 import type { AuthenticationProvider, OAuthProfile } from './provider.js';
 import {
   ORCID_PROVIDER_ID,
@@ -23,6 +23,7 @@ import {
 } from './orcidUser.js';
 import { orcidBase, fetchOrcidPublic, orcidExpandedSearch, primeOrcidToken } from '../orcidApi.js';
 import { warning, serialiseError } from '../logger.js';
+import { matchMeetingUsers, meetingDirectory } from './meetingDirectory.js';
 import { PROVIDER_TIMEOUT_MS } from './provider.js';
 
 const ORCID_CLIENT_ID = process.env.ORCID_CLIENT_ID ?? '';
@@ -36,27 +37,6 @@ async function resolveById(id: string): Promise<User | null> {
   const normalised = normaliseOrcidId(id);
   const profile = await fetchOrcidPublic(normalised);
   return orcidUser({ id: normalised, name: profile.name, email: profile.email, organisation: profile.organisation });
-}
-
-/** Case-insensitive substring match of a query against an ORCID meeting
- *  participant's name / organisation / iD. Empty query matches all. */
-function meetingOrcidMatches(meeting: MeetingState | undefined, query: string, limit: number): DirectorySuggestion[] {
-  if (!meeting) return [];
-  const q = query.trim().toLowerCase();
-  const out: DirectorySuggestion[] = [];
-  for (const user of Object.values(meeting.users)) {
-    if (user.provider !== ORCID_PROVIDER_ID) continue;
-    if (
-      q.length === 0 ||
-      user.name.toLowerCase().includes(q) ||
-      user.organisation.toLowerCase().includes(q) ||
-      user.accountId.toLowerCase().includes(q)
-    ) {
-      out.push({ user, badge: 'meeting' });
-      if (out.length >= limit) break;
-    }
-  }
-  return out;
 }
 
 export const orcidProvider: AuthenticationProvider = {
@@ -137,8 +117,10 @@ export const orcidProvider: AuthenticationProvider = {
   },
 
   directory: {
+    ...meetingDirectory(ORCID_PROVIDER_ID),
+
     async searchUsers(_searcher, query, meeting, limit) {
-      const tier1 = meetingOrcidMatches(meeting, query, limit);
+      const tier1 = matchMeetingUsers(ORCID_PROVIDER_ID, meeting, query, limit);
 
       // A pasted iD resolves directly; otherwise search the registry by
       // name/affiliation. Registry results carry no email, so their avatar is
@@ -162,16 +144,6 @@ export const orcidProvider: AuthenticationProvider = {
         if (merged.length >= limit) break;
       }
       return merged;
-    },
-
-    searchUsersLocal(_searcher, query, meeting, limit) {
-      // Synchronous tier-1 only (meeting participants); no registry call.
-      return meetingOrcidMatches(meeting, query, limit);
-    },
-
-    resolvePresenterFromDirectory(_searcher, query, meeting) {
-      const matches = meetingOrcidMatches(meeting, query, 2);
-      return matches.length === 1 ? matches[0] : null;
     },
 
     async warmDirectory() {

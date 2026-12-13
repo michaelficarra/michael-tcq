@@ -42,6 +42,7 @@ import type { MeetingState, User, UserKey, DirectorySuggestion } from '@tcq/shar
 import { DEV_USERS, asUserKey } from '@tcq/shared';
 import { isGitHubConfigured, GITHUB_PROVIDER_ID } from './auth/githubUser.js';
 import { warning, info, serialiseError } from './logger.js';
+import { normaliseForMatch } from './matchText.js';
 import { PROVIDER_TIMEOUT_MS, type Searcher } from './auth/provider.js';
 
 /** Map an internal (GitHub-shaped) DirectoryUser to the provider-neutral
@@ -510,34 +511,6 @@ function scoreMatch(query: string, login: string, name: string, organisation: st
     scoreField(q, normaliseForMatch(name), FIELD_WEIGHT_NAME),
     scoreField(q, normaliseForMatch(organisation), FIELD_WEIGHT_ORG),
   );
-}
-
-/**
- * Normalise a string for fuzzy matching: NFD-decompose, strip
- * diacritics, lowercase, then drop whitespace. Applied to both sides of
- * every comparison so that "José Pérez", "Jose Perez", and "joseperez"
- * all collapse to the same key.
- *
- * The diacritic step uses Unicode Normalization Form D (UAX #15) to
- * split precomposed letters like "é" into "e" + combining acute, then
- * strips characters with the Unicode `Diacritic` binary property
- * (UAX #44). UTS #10 §11 ("Searching and Matching") describes the
- * theoretically correct mechanism — primary-strength UCA comparison
- * via `Intl.Collator({ sensitivity: 'base' })` — but ECMAScript
- * exposes no UCA-aware substring search (no `usearch`), so it is
- * unusable for our prefix/substring/subsequence pipeline. NFD plus
- * `\p{Diacritic}` is the closest standards-grounded approximation that
- * yields a plain string the existing matcher can run on directly.
- *
- * Known limits: doesn't apply locale-specific equivalences like ß↔ss,
- * Æ↔AE, or Turkish ı↔i — those would need full collation tailoring.
- */
-function normaliseForMatch(s: string): string {
-  return s
-    .normalize('NFD')
-    .replaceAll(/\p{Diacritic}/gu, '')
-    .toLowerCase()
-    .replaceAll(/\s+/g, '');
 }
 
 /** Return true iff every character of `q` appears in `s` in order. */

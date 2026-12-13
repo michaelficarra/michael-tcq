@@ -607,7 +607,7 @@ The `/api/users/autocomplete` endpoint backs the user selector. It dispatches to
 
 ORCID's directory (in `auth/orcid.ts`) instead searches the **global ORCID registry**: a query is matched first against ORCID participants already in the meeting, then — if it is a bare ORCID iD — resolved directly, otherwise passed to ORCID's `expanded-search` public-API endpoint (name/affiliation). Results dedupe by iD; the client shows an ORCID suggestion's iD only to disambiguate a duplicate (name, organisation) pair (since the iD is opaque). Registry results carry an identicon avatar; the real-email Gravatar is fetched when the pick is re-resolved via `resolveByAccountId`.
 
-The directory is each provider's optional `directory` capability (`DirectoryCapability` in `auth/provider.ts`), so a provider could omit it entirely. Google, Microsoft, and Discord expose no directory TCQ can search with the scopes it requests, so theirs match only that provider's users already in the meeting.
+The directory is each provider's optional `directory` capability (`DirectoryCapability` in `auth/provider.ts`), so a provider could omit it entirely. Google, Microsoft, and Discord expose no directory TCQ can search with the scopes it requests, so theirs (`meetingDirectory` in `auth/meetingDirectory.ts`) matches only that provider's users already in the meeting. ORCID's uses the same matching for those.
 
 ### Markdown Subsystem
 

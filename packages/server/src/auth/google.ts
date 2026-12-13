@@ -19,11 +19,12 @@
  * (the `sub` is shown) and the avatar is the `picture` claim captured at login.
  */
 
-import type { MeetingState, User, DirectorySuggestion } from '@tcq/shared';
+import type { User } from '@tcq/shared';
 import type { AuthenticationProvider, OAuthProfile } from './provider.js';
 import { GOOGLE_PROVIDER_ID, isGoogleConfigured, googleUser } from './googleUser.js';
 import { decodeIdTokenPayload } from './idToken.js';
 import { warning, serialiseError } from '../logger.js';
+import { meetingDirectory } from './meetingDirectory.js';
 import { PROVIDER_TIMEOUT_MS } from './provider.js';
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID ?? '';
@@ -60,27 +61,6 @@ function googleClaims(jwt: string): GoogleIdTokenClaims | null {
     picture: strClaim(claims.picture),
     hd: strClaim(claims.hd),
   };
-}
-
-/** Case-insensitive substring match of a query against a Google meeting
- *  participant's name / organisation / sub. Empty query matches all. */
-function meetingGoogleMatches(meeting: MeetingState | undefined, query: string, limit: number): DirectorySuggestion[] {
-  if (!meeting) return [];
-  const q = query.trim().toLowerCase();
-  const out: DirectorySuggestion[] = [];
-  for (const user of Object.values(meeting.users)) {
-    if (user.provider !== GOOGLE_PROVIDER_ID) continue;
-    if (
-      q.length === 0 ||
-      user.name.toLowerCase().includes(q) ||
-      user.organisation.toLowerCase().includes(q) ||
-      user.accountId.toLowerCase().includes(q)
-    ) {
-      out.push({ user, badge: 'meeting' });
-      if (out.length >= limit) break;
-    }
-  }
-  return out;
 }
 
 export const googleProvider: AuthenticationProvider = {
@@ -165,25 +145,6 @@ export const googleProvider: AuthenticationProvider = {
     return '';
   },
 
-  directory: {
-    // Meeting-tier only: Google's directory API needs admin/Workspace scopes we
-    // don't request, so we only ever surface Google users already in the
-    // meeting. Mirrors ORCID's local-only design.
-    async searchUsers(_searcher, query, meeting, limit) {
-      return meetingGoogleMatches(meeting, query, limit);
-    },
-
-    searchUsersLocal(_searcher, query, meeting, limit) {
-      return meetingGoogleMatches(meeting, query, limit);
-    },
-
-    resolvePresenterFromDirectory(_searcher, query, meeting) {
-      const matches = meetingGoogleMatches(meeting, query, 2);
-      return matches.length === 1 ? matches[0] : null;
-    },
-
-    async warmDirectory() {
-      // No external directory to prime.
-    },
-  },
+  // Google's directory API needs admin or Workspace scopes that we don't request.
+  directory: meetingDirectory(GOOGLE_PROVIDER_ID),
 };

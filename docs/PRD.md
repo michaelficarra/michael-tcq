@@ -415,6 +415,8 @@ For an **ORCID**-authenticated searcher the same dropdown instead searches the O
 
 **Discord**, **Google**, and **Microsoft** offer no directory TCQ can search, so for their users the dropdown suggests only users of the same provider already known to the current meeting (tier 1 above).
 
+For every provider but GitHub, the users already known to the meeting are matched by their name, affiliation, and account ID, and by their Discord username. Case, whitespace, and diacritics don't matter here either, but what was typed must be found together, not spread through a name.
+
 In local development with mock auth, the dropdown is backed by a hardcoded seed list of TC39 public members (no network access), so the feature works offline.
 
 **Interaction.** The dropdown is a _suggestion_ layer, not a constraint:

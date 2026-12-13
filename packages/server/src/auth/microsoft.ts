@@ -21,12 +21,13 @@
  * or `consumers` to restrict it.
  */
 
-import type { MeetingState, User, DirectorySuggestion } from '@tcq/shared';
+import type { User } from '@tcq/shared';
 import type { AuthenticationProvider, OAuthProfile } from './provider.js';
 import { MICROSOFT_PROVIDER_ID, isMicrosoftConfigured, microsoftUser } from './microsoftUser.js';
 import { decodeIdTokenPayload } from './idToken.js';
 import { gravatarUrl } from './gravatar.js';
 import { warning, serialiseError } from '../logger.js';
+import { meetingDirectory } from './meetingDirectory.js';
 import { PROVIDER_TIMEOUT_MS } from './provider.js';
 
 const MICROSOFT_CLIENT_ID = process.env.MICROSOFT_CLIENT_ID ?? '';
@@ -65,31 +66,6 @@ function microsoftClaims(jwt: string): MicrosoftIdTokenClaims | null {
     email: strClaim(claims.email),
     preferred_username: strClaim(claims.preferred_username),
   };
-}
-
-/** Case-insensitive substring match of a query against a Microsoft meeting
- *  participant's name / organisation / sub. Empty query matches all. */
-function meetingMicrosoftMatches(
-  meeting: MeetingState | undefined,
-  query: string,
-  limit: number,
-): DirectorySuggestion[] {
-  if (!meeting) return [];
-  const q = query.trim().toLowerCase();
-  const out: DirectorySuggestion[] = [];
-  for (const user of Object.values(meeting.users)) {
-    if (user.provider !== MICROSOFT_PROVIDER_ID) continue;
-    if (
-      q.length === 0 ||
-      user.name.toLowerCase().includes(q) ||
-      user.organisation.toLowerCase().includes(q) ||
-      user.accountId.toLowerCase().includes(q)
-    ) {
-      out.push({ user, badge: 'meeting' });
-      if (out.length >= limit) break;
-    }
-  }
-  return out;
 }
 
 export const microsoftProvider: AuthenticationProvider = {
@@ -174,25 +150,7 @@ export const microsoftProvider: AuthenticationProvider = {
     return gravatarUrl(user.accountId);
   },
 
-  directory: {
-    // Meeting-tier only: Microsoft exposes no public directory we can query
-    // without admin-consented Graph scopes, so we only surface Microsoft users
-    // already in the meeting. Mirrors ORCID's / Google's local-only design.
-    async searchUsers(_searcher, query, meeting, limit) {
-      return meetingMicrosoftMatches(meeting, query, limit);
-    },
-
-    searchUsersLocal(_searcher, query, meeting, limit) {
-      return meetingMicrosoftMatches(meeting, query, limit);
-    },
-
-    resolvePresenterFromDirectory(_searcher, query, meeting) {
-      const matches = meetingMicrosoftMatches(meeting, query, 2);
-      return matches.length === 1 ? matches[0] : null;
-    },
-
-    async warmDirectory() {
-      // No external directory to prime.
-    },
-  },
+  // Microsoft exposes no public directory that we can query without
+  // admin-consented Graph scopes.
+  directory: meetingDirectory(MICROSOFT_PROVIDER_ID),
 };

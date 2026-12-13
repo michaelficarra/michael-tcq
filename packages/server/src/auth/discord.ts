@@ -16,10 +16,11 @@
  * avatar hash captured at login (see `./discordUser.ts`).
  */
 
-import type { MeetingState, User, DirectorySuggestion } from '@tcq/shared';
+import type { User } from '@tcq/shared';
 import type { AuthenticationProvider, OAuthProfile } from './provider.js';
 import { DISCORD_PROVIDER_ID, isDiscordConfigured, discordUser } from './discordUser.js';
 import { warning, serialiseError } from '../logger.js';
+import { meetingDirectory } from './meetingDirectory.js';
 import { PROVIDER_TIMEOUT_MS } from './provider.js';
 
 const DISCORD_CLIENT_ID = process.env.DISCORD_CLIENT_ID ?? '';
@@ -28,28 +29,6 @@ const DISCORD_CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET ?? '';
 const DISCORD_AUTH_URL = 'https://discord.com/oauth2/authorize';
 const DISCORD_TOKEN_URL = 'https://discord.com/api/oauth2/token';
 const DISCORD_USER_URL = 'https://discord.com/api/users/@me';
-
-/** Case-insensitive substring match of a query against a Discord meeting
- *  participant's name / organisation / id / username. Empty query matches all. */
-function meetingDiscordMatches(meeting: MeetingState | undefined, query: string, limit: number): DirectorySuggestion[] {
-  if (!meeting) return [];
-  const q = query.trim().toLowerCase();
-  const out: DirectorySuggestion[] = [];
-  for (const user of Object.values(meeting.users)) {
-    if (user.provider !== DISCORD_PROVIDER_ID) continue;
-    if (
-      q.length === 0 ||
-      user.name.toLowerCase().includes(q) ||
-      user.organisation.toLowerCase().includes(q) ||
-      user.accountId.toLowerCase().includes(q) ||
-      (user.handle?.toLowerCase().includes(q) ?? false)
-    ) {
-      out.push({ user, badge: 'meeting' });
-      if (out.length >= limit) break;
-    }
-  }
-  return out;
-}
 
 export const discordProvider: AuthenticationProvider = {
   id: DISCORD_PROVIDER_ID,
@@ -157,25 +136,6 @@ export const discordProvider: AuthenticationProvider = {
     return '';
   },
 
-  directory: {
-    // Meeting-tier only: Discord exposes no public directory API for the scopes
-    // we request, so we only ever surface Discord users already in the meeting.
-    // Mirrors Google's and ORCID's local-only design.
-    async searchUsers(_searcher, query, meeting, limit) {
-      return meetingDiscordMatches(meeting, query, limit);
-    },
-
-    searchUsersLocal(_searcher, query, meeting, limit) {
-      return meetingDiscordMatches(meeting, query, limit);
-    },
-
-    resolvePresenterFromDirectory(_searcher, query, meeting) {
-      const matches = meetingDiscordMatches(meeting, query, 2);
-      return matches.length === 1 ? matches[0] : null;
-    },
-
-    async warmDirectory() {
-      // No external directory to prime.
-    },
-  },
+  // Discord exposes no public directory API for the scopes that we request.
+  directory: meetingDirectory(DISCORD_PROVIDER_ID),
 };
