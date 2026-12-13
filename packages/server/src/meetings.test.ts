@@ -131,6 +131,26 @@ describe('MeetingManager', () => {
       expect(manager.get(meeting.id)!.deletedAt).toBeUndefined();
     });
 
+    it('leaves the meeting as it was when the change can’t be saved, to be tried again', async () => {
+      const store = new InMemoryStore();
+      const mgr = new MeetingManager(store);
+      const { id } = mgr.create([testUser]);
+      const save = vi.spyOn(store, 'save');
+      const failing = async (change: () => Promise<boolean>) => {
+        save.mockRejectedValueOnce(new Error('the store is unavailable'));
+        await expect(change()).rejects.toThrow('the store is unavailable');
+      };
+
+      await failing(() => mgr.softDelete(id));
+      expect(mgr.isDeleted(id)).toBe(false);
+      expect(await mgr.softDelete(id)).toBe(true);
+
+      await failing(() => mgr.undelete(id));
+      expect(mgr.isDeleted(id)).toBe(true);
+      expect(await mgr.undelete(id)).toBe(true);
+      expect((await store.load(id))?.deletedAt).toBeUndefined();
+    });
+
     it('undelete returns false for a live (never-deleted) meeting', async () => {
       const meeting = manager.create([testUser]);
       expect(await manager.undelete(meeting.id)).toBe(false);

@@ -782,16 +782,13 @@ export class MeetingManager {
    *
    * Returns true on success; false when the meeting doesn't exist or
    * was already soft-deleted (no-op rather than a stamp refresh, so
-   * `deletedAt` reflects the *first* deletion).
+   * `deletedAt` reflects the *first* deletion). Throws, leaving the
+   * meeting as it was, if the change can't be saved.
    */
   async softDelete(id: string): Promise<boolean> {
     const meeting = this.meetings.get(id);
     if (!meeting || meeting.deletedAt !== undefined) return false;
-    meeting.deletedAt = new Date().toISOString();
-    this.markDirty(id);
-    // High-value mutation — persist now rather than waiting for the
-    // periodic sweep, mirroring the agenda-advance / speaker-advance path.
-    await this.syncOne(id);
+    await this.saveDeletedAt(meeting, new Date().toISOString());
     return true;
   }
 
@@ -801,14 +798,34 @@ export class MeetingManager {
    * existing zero-arg `restore()` used at server startup to rehydrate
    * the manager from the persistent store. Returns true on success;
    * false when the meeting doesn't exist or isn't currently soft-deleted.
+   * Throws, leaving the meeting as it was, if the change can't be saved.
    */
   async undelete(id: string): Promise<boolean> {
     const meeting = this.meetings.get(id);
     if (!meeting || meeting.deletedAt === undefined) return false;
-    delete meeting.deletedAt;
-    this.markDirty(id);
-    await this.syncOne(id);
+    await this.saveDeletedAt(meeting, undefined);
     return true;
+  }
+
+  /**
+   * Change a meeting's `deletedAt`, and save it now rather than waiting for
+   * the periodic sweep. If that fails, the change is taken back, so that
+   * whoever asked for it, who is told that it failed, can ask again.
+   */
+  private async saveDeletedAt(meeting: MeetingState, deletedAt: string | undefined): Promise<void> {
+    const change = (to: string | undefined) => {
+      if (to === undefined) delete meeting.deletedAt;
+      else meeting.deletedAt = to;
+      this.markDirty(meeting.id);
+    };
+    const before = meeting.deletedAt;
+    change(deletedAt);
+    try {
+      await this.syncOne(meeting.id);
+    } catch (err) {
+      change(before);
+      throw err;
+    }
   }
 
   /** Check whether a meeting has been soft-deleted. */
