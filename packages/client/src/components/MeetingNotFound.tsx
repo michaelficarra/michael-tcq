@@ -13,6 +13,7 @@ import { JoinMeetingForm } from './JoinMeetingForm.js';
 import { KeyboardShortcuts } from './KeyboardShortcuts.js';
 import { Logo } from './Logo.js';
 import { MyMeetingsPanel } from './MyMeetingsPanel.js';
+import { TopBar } from './TopBar.js';
 import { UserMenu } from './UserMenu.js';
 import { useAuth } from '../contexts/AuthContext.js';
 import { useStepsToFit } from '../hooks/useStepsToFit.js';
@@ -26,24 +27,15 @@ export function MeetingNotFound({ meetingId }: { meetingId: string }) {
 
   return (
     <div className="h-dvh flex flex-col bg-stone-50 dark:bg-stone-900 text-stone-900 dark:text-stone-100">
-      <nav
-        className="shrink-0 z-50 border-b border-stone-200 bg-white px-3 shadow-md sm:px-6 dark:border-stone-700
-                   dark:bg-stone-900"
-        aria-label="Main navigation"
-      >
-        {/* The row that is measured, apart from the nav, whose padding would
-            count in the measurement. Nothing in it shrinks, so that a bar too
-            narrow for it overflows, which `useStepsToFit` looks for. */}
-        <div ref={rowRef} className="flex items-stretch justify-between gap-3">
-          {/* The link's padding makes the bar as tall as the other pages', and the logo draws its focus ring. */}
-          <Link to="/" className="group flex shrink-0 items-center py-3 focus-visible:outline-none">
-            <Logo className="rounded text-xl group-focus-visible:focus-ring sm:text-2xl" />
-          </Link>
-          <div className="flex shrink-0 items-stretch">
-            <UserMenu avatarOnly={steps > 0} />
-          </div>
+      <TopBar rowRef={rowRef} className="justify-between gap-3">
+        {/* The link's padding makes the bar as tall as the other pages', and the logo draws its focus ring. */}
+        <Link to="/" className="group flex shrink-0 items-center py-3 focus-visible:outline-none">
+          <Logo className="rounded text-xl group-focus-visible:focus-ring sm:text-2xl" />
+        </Link>
+        <div className="flex shrink-0 items-stretch">
+          <UserMenu avatarOnly={steps > 0} />
         </div>
-      </nav>
+      </TopBar>
 
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-3xl p-6 sm:pt-12">

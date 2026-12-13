@@ -22,6 +22,7 @@ import { UserMenu } from './UserMenu.js';
 import { Logo } from './Logo.js';
 import { MeetingTitle } from './MeetingTitle.js';
 import { TabLink } from './TabLink.js';
+import { TopBar } from './TopBar.js';
 import { useSlidingTabUnderline } from '../hooks/useSlidingTabUnderline.js';
 import { useStepsToFit } from '../hooks/useStepsToFit.js';
 import { TABS, TAB_LABELS, type Tab } from '../lib/meetingTabs.js';
@@ -116,13 +117,8 @@ export function NavBar({ activeTab, onTabChange, onShare, onPresent, compact = f
   const gap = compact ? 'gap-3' : tight ? 'gap-3.5' : 'gap-6';
 
   return (
-    <nav
-      className="scrollbar-hide shrink-0 z-50 flex border-b border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 sm:px-6 overflow-x-auto shadow-md"
-      aria-label="Main navigation"
-    >
-      {/* The row that is measured, apart from the nav, whose padding would count in the measurement. */}
-      <div ref={rowRef} className={`group/row flex min-w-0 flex-1 items-stretch ${gap}`}>
-        {/* The logo's icon, then the meeting title. The title is the one item
+    <TopBar rowRef={rowRef} className={`group/row ${gap}`}>
+      {/* The logo's icon, then the meeting title. The title is the one item
             that truncates when the nav runs out of room, and it can shrink to
             nothing, but the logo can't. This is a grid because the title's
             `minmax(0,auto)` column says exactly that. Were this box a flex
@@ -135,46 +131,45 @@ export function NavBar({ activeTab, onTabChange, onShare, onPresent, compact = f
             dev user-switcher's form is the exception: it is wider than the
             badge it replaces, and opens without the bar being measured
             afresh, so the title gives way to it at once. */}
-        <div
-          className={`grid grid-cols-[auto_minmax(0,auto)] items-center gap-2 sm:gap-3 ${
-            titleYields ? '' : 'shrink-0 group-has-[[role=combobox]]/row:shrink'
-          }`}
-        >
-          {/* As with the tabs, the logo draws the link's focus ring, which the
-              nav would otherwise clip. */}
-          <Link to="/" className="group flex items-center py-3 focus-visible:outline-none">
-            <Logo hideText className="text-xl sm:text-2xl rounded group-focus-visible:focus-ring" />
-          </Link>
-          <MeetingTitle />
-        </div>
+      <div
+        className={`grid grid-cols-[auto_minmax(0,auto)] items-center gap-2 sm:gap-3 ${
+          titleYields ? '' : 'shrink-0 group-has-[[role=combobox]]/row:shrink'
+        }`}
+      >
+        {/* As with the tabs, the logo draws the link's focus ring, which the
+              bar would otherwise clip. */}
+        <Link to="/" className="group flex items-center py-3 focus-visible:outline-none">
+          <Logo hideText className="text-xl sm:text-2xl rounded group-focus-visible:focus-ring" />
+        </Link>
+        <MeetingTitle />
+      </div>
 
-        {!compact && <NavTabs activeTab={activeTab} onTabChange={onTabChange} tight={tight} />}
+      {!compact && <NavTabs activeTab={activeTab} onTabChange={onTabChange} tight={tight} />}
 
-        {/* Spacer */}
-        <div className="flex-1" />
+      {/* Spacer */}
+      <div className="flex-1" />
 
-        {/* A span, not a button: the e2e and screenshot `switchUser` helpers
+      {/* A span, not a button: the e2e and screenshot `switchUser` helpers
             click this nav's last button with text, which must stay the user
             badge. */}
-        <div className="shrink-0 flex items-center">
-          <ConnectionStatus
-            connected={connected}
-            activeConnections={activeConnections}
-            connecting={meeting === null}
-            short={isShort('status')}
-          />
-        </div>
-
-        {/* User menu: Log out in real OAuth, user-switcher in dev mode. */}
-        <div className="shrink-0 flex items-stretch">
-          <UserMenu
-            onShare={onShare}
-            onPresent={onPresent}
-            compact={compact}
-            avatarOnly={compact || isShort('user-name')}
-          />
-        </div>
+      <div className="shrink-0 flex items-center">
+        <ConnectionStatus
+          connected={connected}
+          activeConnections={activeConnections}
+          connecting={meeting === null}
+          short={isShort('status')}
+        />
       </div>
-    </nav>
+
+      {/* User menu: Log out in real OAuth, user-switcher in dev mode. */}
+      <div className="shrink-0 flex items-stretch">
+        <UserMenu
+          onShare={onShare}
+          onPresent={onPresent}
+          compact={compact}
+          avatarOnly={compact || isShort('user-name')}
+        />
+      </div>
+    </TopBar>
   );
 }

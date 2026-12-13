@@ -27,6 +27,7 @@ import { KeyboardShortcuts } from '../components/KeyboardShortcuts.js';
 import { JoinMeetingForm } from '../components/JoinMeetingForm.js';
 import { PlusIcon } from '../components/icons.js';
 import { TabLink } from '../components/TabLink.js';
+import { TopBar } from '../components/TopBar.js';
 import { Logo } from '../components/Logo.js';
 import { MyMeetingsPanel } from '../components/MyMeetingsPanel.js';
 import { UserMenu } from '../components/UserMenu.js';
@@ -114,55 +115,43 @@ export function HomePage() {
 
   return (
     <div className="h-dvh flex flex-col bg-stone-50 dark:bg-stone-900 text-stone-900 dark:text-stone-100">
-      {/* The bar has to fit: one that can scroll sideways does so as its ≡
-          takes focus, which closes the menu that ≡ has just opened. Scrolling
-          is the last resort, for what is left once every part is shortened,
-          as with much enlarged text or the dev user-switcher's form. */}
-      <nav
-        className="scrollbar-hide shrink-0 z-50 flex border-b border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 sm:px-6 overflow-x-auto shadow-md"
-        aria-label="Main navigation"
-      >
-        {/* The row that is measured, apart from the nav, whose padding would
-            count in the measurement. Nothing in it shrinks, so that a bar too
-            narrow for it overflows, which `useStepsToFit` looks for. */}
-        <div ref={rowRef} className="flex min-w-0 flex-1 items-stretch gap-3 sm:gap-6">
-          {/* Branding */}
-          <span className="shrink-0 flex items-center py-3">
-            <Logo hideText={isShort('wordmark')} />
-          </span>
+      <TopBar rowRef={rowRef} className="gap-3 sm:gap-6">
+        {/* Branding */}
+        <span className="shrink-0 flex items-center py-3">
+          <Logo hideText={isShort('wordmark')} />
+        </span>
 
-          {/* Tab toggles. Rendered as <a> so middle/modifier-click open in a new
+        {/* Tab toggles. Rendered as <a> so middle/modifier-click open in a new
               tab; left-click is intercepted to drive the SPA tab state. The active
               tab has a teal underline that slides between tabs. */}
-          <div
-            ref={tablistRef}
-            className="relative flex shrink-0 items-stretch gap-4"
-            role="tablist"
-            aria-label="Home views"
-          >
-            {availableTabs.map((tab) => (
-              <TabLink
-                key={tab}
-                tab={tab}
-                label={HOME_TAB_LABELS[tab]}
-                selected={visibleTab === tab}
-                onSelect={selectTab}
-                onLabelRef={registerTab(tab)}
-              />
-            ))}
-            {/* Decorative sliding underline tracking the active tab. */}
-            {indicator}
-          </div>
-
-          {/* Spacer */}
-          <div className="flex-1" />
-
-          {/* User menu */}
-          <div className="shrink-0 flex items-stretch">
-            <UserMenu avatarOnly={isShort('user-name')} />
-          </div>
+        <div
+          ref={tablistRef}
+          className="relative flex shrink-0 items-stretch gap-4"
+          role="tablist"
+          aria-label="Home views"
+        >
+          {availableTabs.map((tab) => (
+            <TabLink
+              key={tab}
+              tab={tab}
+              label={HOME_TAB_LABELS[tab]}
+              selected={visibleTab === tab}
+              onSelect={selectTab}
+              onLabelRef={registerTab(tab)}
+            />
+          ))}
+          {/* Decorative sliding underline tracking the active tab. */}
+          {indicator}
         </div>
-      </nav>
+
+        {/* Spacer */}
+        <div className="flex-1" />
+
+        {/* User menu */}
+        <div className="shrink-0 flex items-stretch">
+          <UserMenu avatarOnly={isShort('user-name')} />
+        </div>
+      </TopBar>
 
       <main className="flex-1 overflow-y-auto min-h-0">
         {visibleTab === 'home' && <HomeTabContent />}
