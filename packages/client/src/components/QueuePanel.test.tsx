@@ -1279,7 +1279,7 @@ describe('QueuePanel', () => {
       ]),
     });
     renderQueue(meeting, chairUser);
-    const menu = openEntryMenu('New topic');
+    const menu = openEntryMenu('New Topic (still being written)');
     expect(
       within(menu)
         .getAllByRole('menuitem')
@@ -1300,7 +1300,7 @@ describe('QueuePanel', () => {
     });
     render(queueTree(meeting, chairUser, answeringSocket(emit), []));
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-    fireEvent.click(within(openEntryMenu('New topic')).getByRole('menuitem', { name: 'Edit' }));
+    fireEvent.click(within(openEntryMenu('New Topic (still being written)')).getByRole('menuitem', { name: 'Edit' }));
     const field = screen.getByLabelText('Topic description');
     expect(field).toHaveValue('New topic');
 
@@ -3573,7 +3573,7 @@ describe('QueuePanel moving entries', () => {
 
     it('lets a chair move an entry still being composed, as well as delete it', () => {
       renderQueue(meetingOf([T1, entryOf('p', 'topic', otherUser, { pending: true })]), chairUser);
-      expect(actions(openEntryMenu('Topic p'))).toEqual([
+      expect(actions(openEntryMenu('New Topic (still being written)'))).toEqual([
         'Move to…',
         'To the top of New Topics',
         'To the bottom of New Topics',
@@ -3800,7 +3800,7 @@ describe('QueuePanel deleting entries', () => {
 
   it('follows the entry as it changes, so that it always names what it would delete', () => {
     const { rerender } = renderQueue(meetingOf([{ ...THEIRS, pending: true }]), chairUser);
-    const dialog = openDelete('Topic b1');
+    const dialog = openDelete('New Topic (still being written)');
     rerender(queueTree(meetingOf([{ ...THEIRS, topic: 'Finished' }]), chairUser));
     expect(dialog).toHaveTextContent('Delete Bob’s entry, “Finished”?');
   });

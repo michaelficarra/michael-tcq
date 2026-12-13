@@ -8,6 +8,7 @@
 
 import type { Active, Announcements, UniqueIdentifier } from '@dnd-kit/core';
 import { QUEUE_ENTRY_LABELS, type QueueEntry } from '@tcq/shared';
+import { entryTitle } from './entryTitle.js';
 import type { DropSlot } from './queueLayout.js';
 import { plainDisplayText } from './zonedDateTime.js';
 
@@ -37,7 +38,9 @@ export function queueAnnouncements(
       if (from === -1) return undefined;
       justPickedUp = true;
       const entry = entries[from];
-      return `Picked up entry ${from + 1} of ${entries.length}, ${QUEUE_ENTRY_LABELS[entry.type]}: ${plainDisplayText(entry.topic)}.`;
+      const title = plainDisplayText(entryTitle(entry));
+      const type = entry.pending ? '' : `${QUEUE_ENTRY_LABELS[entry.type]}: `;
+      return `Picked up entry ${from + 1} of ${entries.length}, ${type}${title}.`;
     },
     onDragOver({ active, over }) {
       const first = justPickedUp;

@@ -7,6 +7,7 @@
 
 import { QUEUE_ENTRY_LABELS, type QueueEntry, type QueueEntryType } from '@tcq/shared';
 import { ENTRY_TYPE_STYLES } from '../components/entryTypes.js';
+import { entryTitle } from './entryTitle.js';
 import { placeName, type EntryMoves, type GroupEnd, type GroupEnds, type MovePlace } from './moves.js';
 import type { DropSlot, QueueDrag, QueueRun } from './queueLayout.js';
 
@@ -29,7 +30,7 @@ export function queueMoves(
       item.id,
       item.kind === 'header'
         ? `At the top of ${ENTRY_TYPE_STYLES[item.type].plural}`
-        : `After ${item.index + 1}. ${placeName(entries[item.index].topic)}`,
+        : `After ${item.index + 1}. ${placeName(entryTitle(entries[item.index]))}`,
     ]),
   );
   const places = slots.map(({ afterId, type }): MovePlace => ({
@@ -46,7 +47,7 @@ export function queueMoves(
   }));
   // In such a queue, the entry can also be somewhere that no slot allows.
   const current = slots.find((slot) => slot.index === activeIndex && slot.type === entry.type) ?? slots[0];
-  return { name: entry.topic, places, current: current.afterId };
+  return { name: entryTitle(entry), places, current: current.afterId };
 }
 
 /** Where the entry at `index` lands at `end` of its group, one of `runs`, keeping its type. */

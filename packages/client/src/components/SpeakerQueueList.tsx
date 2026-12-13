@@ -64,6 +64,7 @@ import { QueueEntryMenu } from './QueueEntryMenu.js';
 import { QueueEntryRow } from './QueueEntryRow.js';
 import { TopicEditor } from './TopicEditor.js';
 import { SheetedTopicEditor } from './SheetedTopicEditor.js';
+import { entryTitle } from '../lib/entryTitle.js';
 import type { GroupEnd, GroupEnds } from '../lib/moves.js';
 import { queueAnnouncements } from '../lib/queueAnnouncements.js';
 import {
@@ -655,7 +656,8 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   const dropType = projection?.types[index] ?? entry.type;
 
   // For labels that repeat the topic. Memoised because it parses markdown.
-  const plainTopic = useMemo(() => plainDisplayText(entry.topic), [entry.topic]);
+  const title = entryTitle(entry);
+  const plainTopic = useMemo(() => plainDisplayText(title), [title]);
 
   // Shared drag handle used in both display and editing modes. Cursor
   // direction reflects the legal moves for this entry's current position;

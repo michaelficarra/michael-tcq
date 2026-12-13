@@ -76,6 +76,7 @@ import { useSavedTopics, type SavedTopic } from '../hooks/useSavedTopics.js';
 import { useStepsToFit } from '../hooks/useStepsToFit.js';
 import { ADDABLE_EMOJI, type AddableType } from '../lib/addable.js';
 import { entryTypeBlockReason } from '../lib/entryTypeBlock.js';
+import { entryTitle } from '../lib/entryTitle.js';
 import { POINT_OF_ORDER_SHORTCUT_KEY, QUEUE_ENTRY_SHORTCUT_KEYS } from '../lib/shortcutKeys.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 
@@ -209,7 +210,13 @@ export function SpeakerControls({
   if (!meeting) return null;
 
   const { current } = meeting;
-  const { topic } = current;
+  const { topic, speaker } = current;
+  // What Reply replies to. It may still be being written by whoever raised it.
+  const replyTitle =
+    topic &&
+    `Reply to: ${plainDisplayText(
+      entryTitle({ type: 'topic', topic: topic.topic, pending: topic.speakerId === speaker?.id && speaker.pending }),
+    )}`;
 
   /** Whether part of the row takes its short form: on a phone, all but Reply do from the start. */
   const isShort = (part: RowPart) =>
@@ -254,7 +261,7 @@ export function SpeakerControls({
             <EntryTypeButton
               type="reply"
               blockReason={blockReason('reply')}
-              title={topic ? `Reply to: ${plainDisplayText(topic.topic)}` : undefined}
+              title={replyTitle}
               short={isShort('reply')}
               {...entryButton}
             />

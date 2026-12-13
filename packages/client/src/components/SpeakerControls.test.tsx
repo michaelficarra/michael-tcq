@@ -198,6 +198,23 @@ describe('SpeakerControls', () => {
     expect(onAddEntry).toHaveBeenCalledWith('reply');
   });
 
+  it('doesn’t take the placeholder of a topic that is still being written for what Reply replies to', () => {
+    const turn = { userId: 'github:alice' as const, topic: 'New topic', startTime: '2026-01-01T00:00:00.000Z' };
+    renderControls(
+      makeMeeting({
+        current: {
+          ...RUNNING_CURRENT,
+          speaker: { ...turn, id: 'turn', type: 'topic', source: 'queue', pending: true },
+          topic: { ...turn, speakerId: 'turn' },
+        },
+      }),
+    );
+    expect(screen.getByRole('button', { name: 'Reply' })).toHaveAttribute(
+      'title',
+      'Reply to: New Topic (still being written)',
+    );
+  });
+
   it('orders the buttons by how often they are used, with Point of Order last', () => {
     renderControls(makeMeeting());
     const group = screen.getByRole('group', { name: 'Queue entry types' });

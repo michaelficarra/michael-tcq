@@ -10,9 +10,22 @@ const BOB: UserKey = 'github:bob';
 const CHAIR = { isChair: true, key: ALICE };
 const BOB_PARTICIPATING = { isChair: false, key: BOB };
 
-/** A queue of entries written as `[type, topic, author]`, with the topic as each one's id, as `mover` may move them. */
-function queueOf(rows: [QueueEntryType, string, UserKey?][], mover: { isChair: boolean; key: UserKey | null }) {
-  const entries = rows.map(([type, topic, userId = ALICE]): QueueEntry => ({ id: topic, type, topic, userId }));
+/**
+ * A queue of entries written as `[type, topic, author]`, with the topic as each one's id, as `mover` may move them.
+ * Those in `pending` are still being written.
+ */
+function queueOf(
+  rows: [QueueEntryType, string, UserKey?][],
+  mover: { isChair: boolean; key: UserKey | null },
+  pending: string[] = [],
+) {
+  const entries = rows.map(([type, topic, userId = ALICE]): QueueEntry => ({
+    id: topic,
+    type,
+    topic,
+    userId,
+    ...(pending.includes(topic) ? { pending: true } : {}),
+  }));
   const types = entries.map((entry) => entry.type);
   const owners = entries.map((entry) => entry.userId);
   const runs = groupRuns(types);
@@ -130,6 +143,19 @@ describe('queueMoves', () => {
     const { label } = queue.moves('T2')!.places[1];
     expect(label).toMatch(/^After 1\. Bold a+…$/);
     expect(label).toHaveLength('After 1. '.length + 80);
+  });
+
+  it('names an entry that is still being written by its type', () => {
+    const queue = queueOf(
+      [
+        ['topic', 'New topic'],
+        ['topic', 'T2'],
+      ],
+      CHAIR,
+      ['New topic'],
+    );
+    expect(queue.moves('T2')!.places[1].label).toBe('After 1. New Topic (still being written)');
+    expect(queue.moves('New topic')!.name).toBe('New Topic (still being written)');
   });
 });
 
