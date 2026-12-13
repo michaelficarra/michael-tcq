@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js';
-import { createMeeting, goToAgendaTab } from './helpers.js';
+import { createMeeting, drawn, goToAgendaTab } from './helpers.js';
 
 /**
  * The autocomplete dropdown is wired to the same /api/users/autocomplete
@@ -63,5 +63,37 @@ test.describe('Username autocomplete', () => {
     // The input clears, the suggestion appears as a chip in the row.
     await expect(presenters).toHaveValue('');
     await expect(page.getByText(optionLogin, { exact: true })).toBeVisible();
+  });
+
+  test('Enter records the name as typed, though the suggestions open under the pointer', async ({ page }) => {
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    await page.getByRole('button', { name: 'Add item', exact: true }).click();
+    const presenters = page.getByLabel('Presenters');
+    const options = page.getByRole('listbox').getByRole('option');
+
+    // Leave the pointer where the 2nd suggestion will be.
+    await presenters.fill('mich');
+    const { x, y, width, height } = (await options.nth(1).boundingBox())!;
+    await presenters.fill('');
+    await expect(options).toHaveCount(0);
+    await page.mouse.move(x + width / 2, y + height / 2);
+
+    await presenters.pressSequentially('mich');
+    await expect(options.nth(1)).toBeVisible();
+    await drawn(page);
+    await expect(page.getByRole('option', { selected: true })).toHaveCount(0);
+    await presenters.press('Enter');
+    await expect(page.getByRole('button', { name: 'Remove mich', exact: true })).toBeVisible();
+
+    // Once it moves, the pointer highlights what it is over, for Enter to take.
+    await presenters.pressSequentially('mich');
+    await expect(options.nth(1)).toBeVisible();
+    await page.mouse.move(x + width / 2 + 5, y + height / 2);
+    const highlighted = page.getByRole('option', { selected: true });
+    await expect(highlighted).toHaveCount(1);
+    const login = (await highlighted.locator('span').first().textContent())!;
+    await presenters.press('Enter');
+    await expect(page.getByRole('button', { name: `Remove ${login}`, exact: true })).toBeVisible();
   });
 });

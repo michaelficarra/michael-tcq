@@ -33,6 +33,7 @@ import {
   useState,
   type ChangeEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type RefObject,
 } from 'react';
 import { normaliseGithubUsername, userDisplayName, userKey, MAX_USER_HANDLE_LENGTH } from '@tcq/shared';
@@ -696,6 +697,20 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
     };
   }, []);
 
+  // Where the pointer was when a row last heard from it.
+  const pointerRef = useRef<{ x: number; y: number } | null>(null);
+  /**
+   * Whether the user has moved the pointer. When something appears or scrolls
+   * beneath a pointer that is still, browsers report it there too, and that
+   * says nothing of what the user wants: they may be typing a name, for Enter
+   * to commit as it is.
+   */
+  function hasMoved({ screenX: x, screenY: y, movementX, movementY }: MouseEvent) {
+    const last = pointerRef.current;
+    pointerRef.current = { x, y };
+    return movementX !== 0 || movementY !== 0 || (last !== null && (last.x !== x || last.y !== y));
+  }
+
   if (!pos) return null;
 
   // For handle-less providers (e.g. ORCID) we show name + organisation and
@@ -758,7 +773,9 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
               e.preventDefault();
               onPick(suggestion);
             }}
-            onMouseEnter={() => onHover(i)}
+            onMouseMove={(e) => {
+              if (hasMoved(e)) onHover(i);
+            }}
             // The same teal as the current agenda item's row in AgendaPanel,
             // so the "selected" affordance is consistent across the app,
             // including the dimmed dark-mode variant. Text colour matches
