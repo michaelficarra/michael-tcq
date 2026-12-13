@@ -1075,6 +1075,52 @@ describe('MeetingManager', () => {
       expect(meeting.queue.orderedIds).toHaveLength(0);
       expect(meeting.current.topic).toBeUndefined();
     });
+
+    it.each([
+      ['advancing to another item', ['First', 'Second'], 'advanced'],
+      ['concluding the meeting', ['First'], 'concluded'],
+    ])('closes a running poll when %s, logging it under the item it was about', (_step, names, kind) => {
+      const meeting = manager.create([testUser]);
+      for (const name of names) manager.addAgendaItem(meeting.id, name, [testUser]);
+      manager.nextAgendaItem(meeting.id, CHAIR);
+      // Someone else starts the poll, so that the entry shows who closed it.
+      const starter = ensureUser(meeting, otherUser);
+      manager.startPoll(
+        meeting.id,
+        [
+          { emoji: '👍', label: 'Yes' },
+          { emoji: '👎', label: 'No' },
+        ],
+        starter,
+        'Stage 3?',
+        true,
+      );
+      manager.setReaction(meeting.id, meeting.poll!.options[0].id, testUser, true);
+
+      const result = manager.nextAgendaItem(meeting.id, CHAIR);
+      expect(result.kind).toBe(kind);
+      expect(meeting.poll).toBeUndefined();
+
+      // Anything logged before the item's end is the item's.
+      const logged = result.kind === 'none' ? [] : result.logged;
+      const types = logged.map((entry) => entry.type);
+      expect(types.indexOf('poll-ran')).toBeGreaterThanOrEqual(0);
+      expect(types.indexOf('poll-ran')).toBeLessThan(types.indexOf('agenda-item-finished'));
+      expect(types.filter((type) => type === 'poll-ran')).toHaveLength(1);
+      expect(logged.find((entry) => entry.type === 'poll-ran')).toMatchObject({
+        topic: 'Stage 3?',
+        startChairId: starter,
+        endChairId: CHAIR,
+        totalVoters: 1,
+        results: [
+          { label: 'Yes', count: 1 },
+          { label: 'No', count: 0 },
+        ],
+      });
+      // They end together.
+      const [ran, finished] = ['poll-ran', 'agenda-item-finished'].map((type) => logged.find((e) => e.type === type)!);
+      expect(Date.parse(ran.timestamp) + ('duration' in ran ? ran.duration : NaN)).toBe(Date.parse(finished.timestamp));
+    });
   });
 
   // -- Queue mutations --

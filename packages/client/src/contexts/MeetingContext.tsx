@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useEffect, useMemo, useReducer, type Dispatch, type ReactNode } from 'react';
 import type {
+  ActivePoll,
   MeetingDeltaAction,
   MeetingState,
   PollRequestedEvent,
@@ -54,6 +55,14 @@ export interface MeetingContextState {
    * may include those of somebody who was signed in here before.
    */
   addedHere: ReadonlySet<string>;
+
+  /**
+   * The last poll, as it was when it closed, or null while one is running, and
+   * until one has closed while this page was connected. The meeting itself
+   * drops a poll as it closes, with its votes, just when people want to see
+   * how it ended. `MeetingBody` decides for how long they do.
+   */
+  closedPoll: ActivePoll | null;
 }
 
 /** What `meetingReducer` keeps: everything but the user, which `AuthContext` keeps. */
@@ -66,6 +75,7 @@ const initialState: MeetingReducerState = {
   error: null,
   outdated: false,
   addedHere: new Set(),
+  closedPoll: null,
 };
 
 // -- Actions --
@@ -96,8 +106,10 @@ export function meetingReducer(state: MeetingReducerState, action: MeetingAction
     case 'state':
       // Full state replacement from the server — clears any terminal load
       // error. Used for initial join, automatic reconnect, and
-      // `state:resync` replies.
-      return { ...state, meeting: action.meeting, error: null };
+      // `state:resync` replies. It can have skipped over anything, such as a
+      // poll's last votes, so a poll that is gone isn't known to have ended as
+      // this page last saw it.
+      return { ...state, meeting: action.meeting, error: null, closedPoll: null };
     case 'setConnected':
       return { ...state, connected: action.connected };
     case 'setActiveConnections':
@@ -139,9 +151,14 @@ export function meetingReducer(state: MeetingReducerState, action: MeetingAction
     case 'pollRequestRemoved':
       return state.meeting ? { ...state, meeting: applyPollRequestRemoved(state.meeting, action.event) } : state;
     // Every other action is a change to the meeting, named after its event.
-    default:
+    default: {
       if (!state.meeting) return state;
-      return { ...state, meeting: applyDelta(state.meeting, action) };
+      const meeting = applyDelta(state.meeting, action);
+      // Here rather than in a component, which might be drawn only once for
+      // both the last vote and the close, and so never have seen that vote.
+      const closedPoll = meeting.poll ? null : (state.meeting.poll ?? state.closedPoll);
+      return { ...state, meeting, closedPoll };
+    }
   }
 }
 

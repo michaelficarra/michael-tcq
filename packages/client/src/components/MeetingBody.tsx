@@ -17,7 +17,9 @@
  *   is open, and which the footer's bar brings back once hidden. On wider
  *   screens it is a card beside the tab's content, which stays in use (see
  *   PollCard). A phone has no room beside the content, and a room watching a
- *   projector needs the poll large, so there it is a modal dialog.
+ *   projector needs the poll large, so there it is a modal dialog. Either
+ *   stays for a while once the poll closes, with its results, for whoever
+ *   still had it open.
  * - The meeting's one poll-request guard (`usePollRequestGuard`), whose
  *   cooldown locks the Queue tab while its Poll Requests section shifts the
  *   layout, and the footer with it while that tab is open (on another tab,
@@ -36,6 +38,7 @@ import { Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState, type
 import { flushSync } from 'react-dom';
 import { queueBlockReason, type QueueEntryType } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
+import { useActionPause } from '../hooks/useActionPause.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { useInteractionLock } from '../hooks/useInteractionLock.js';
 import { useMeetingLog } from '../hooks/useMeetingLog.js';
@@ -43,7 +46,7 @@ import type { NextSpeaker } from '../hooks/useNextSpeaker.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { POLL_REQUEST_COOLDOWN_REASON, usePollRequestGuard } from '../hooks/usePollRequestGuard.js';
 import { finishedItemIds } from '../lib/logSections.js';
-import type { Tab } from '../lib/meetingTabs.js';
+import { focusPanel, type Tab } from '../lib/meetingTabs.js';
 import { STOP_RUNNING_POLL_REASON } from '../lib/poll.js';
 import { Dialog } from './Dialog.js';
 import { AgendaPanel } from './AgendaPanel.js';
@@ -87,7 +90,7 @@ export function MeetingBody({
   onAddEntry,
   onSavedTopic,
 }: MeetingBodyProps) {
-  const { meeting } = useMeetingState();
+  const { meeting, closedPoll } = useMeetingState();
   const isChair = useIsChair();
   const pollRequestGuard = usePollRequestGuard();
   // Single action-taking cooldown for the whole Queue tab. When the Poll
@@ -124,29 +127,54 @@ export function MeetingBody({
   const startBlockReason = meeting?.poll && STOP_RUNNING_POLL_REASON;
   const requestBlockReason = meeting ? queueBlockReason(meeting, isChair) : undefined;
 
-  // The start time of the running poll if this viewer has hidden it. Each
-  // poll has its own start time, so the next poll opens for everyone, even
-  // for someone who hid the last one.
+  // The start time of the latest poll if this viewer has put it away: hidden
+  // it while it ran, or closed its results, which its countdown does for them
+  // if they don't. Each poll has its own start time, so the next poll opens
+  // for everyone, even for someone who hid the last one.
   const [hiddenPollStart, setHiddenPollStart] = useState<string | null>(null);
   const runningPoll = meeting?.poll;
-  const pollShown = runningPoll !== undefined && runningPoll.startTime !== hiddenPollStart;
+  const latestPoll = runningPoll ?? closedPoll;
+  const pollShown = latestPoll !== null && latestPoll.startTime !== hiddenPollStart;
   const showPoll = () => setHiddenPollStart(null);
-  // The dialog closes when the server stops the poll as well as when the
-  // viewer hides it, so hiding notes the poll that is still running, if any.
-  const hidePoll = () => setHiddenPollStart(runningPoll?.startTime ?? null);
+  const hidePoll = () => setHiddenPollStart(latestPoll?.startTime ?? null);
+
+  // A poll opens by itself, over whatever this viewer may be about to press, so
+  // it takes no votes until they have had a moment to see it. One that they
+  // bring back themselves takes them at once.
+  const { coolingDown: votesHeld, coolDown: holdVotes } = useActionPause();
+  const runningPollStart = runningPoll?.startTime;
+  useLayoutEffect(() => {
+    if (runningPollStart !== undefined) holdVotes();
+  }, [runningPollStart, holdVotes]);
 
   const phone = usePhoneLayout();
   const pollAsCard = !phone && !presenting;
   const pollTitleRef = useRef<HTMLHeadingElement>(null);
   const voteRef = useRef<HTMLButtonElement>(null);
+  const beforePollRef = useRef<HTMLElement>(null);
   /**
    * Show or hide the poll's card, which its bar gives way to and replaces.
    * Either takes away the button that was pressed, so if focus goes with it,
-   * what arrives in its place takes it over.
+   * what arrives in its place takes it over. Nothing replaces the card of a
+   * poll that has closed, so focus goes back to where it was before the card,
+   * unless it had already left: that card also goes by itself, when its viewer
+   * may be doing something else.
    */
   const swapCardAndBar = (showOrHide: () => void, arrivingRef: RefObject<HTMLElement | null>) => {
+    const hadFocus = document.activeElement !== document.body;
     flushSync(showOrHide);
-    if (document.activeElement === document.body) arrivingRef.current?.focus();
+    if (document.activeElement !== document.body) return;
+    if (arrivingRef.current) arrivingRef.current.focus();
+    else if (hadFocus) beforePollRef.current?.focus({ preventScroll: true });
+  };
+
+  /** Open the Log in place of a closed poll, whose link to it goes with the poll, and take the focus there. */
+  const openLogFromPoll = () => {
+    flushSync(() => {
+      hidePoll();
+      onTabChange('log');
+    });
+    focusPanel('log');
   };
 
   /**
@@ -219,7 +247,14 @@ export function MeetingBody({
       </main>
 
       {pollAsCard && (
-        <PollCard open={pollShown} onHide={() => swapCardAndBar(hidePoll, voteRef)} titleRef={pollTitleRef} />
+        <PollCard
+          open={pollShown}
+          onHide={() => swapCardAndBar(hidePoll, voteRef)}
+          onOpenLog={openLogFromPoll}
+          votesHeld={votesHeld}
+          titleRef={pollTitleRef}
+          cameFromRef={beforePollRef}
+        />
       )}
 
       <MeetingFooter
@@ -254,7 +289,7 @@ export function MeetingBody({
         </Suspense>
       </Dialog>
 
-      {/* Active poll modal, in place of the card: a sheet along the bottom
+      {/* The poll's modal, in place of the card: a sheet along the bottom
           edge on phones (.tcq-sheet), and centred in presentation mode.
           While open it is a flex column of limited height, in which
           PollReactions scrolls its options. The dialog scrolls as a whole
@@ -263,14 +298,14 @@ export function MeetingBody({
         <Dialog
           open={pollShown}
           onClose={hidePoll}
-          label="Active poll"
+          label={runningPoll ? 'Active poll' : 'Closed poll'}
           size="xl"
           padding=""
           // In presentation mode the poll is a stage of its own, drawn at the
           // scale of the presented tabs so the room can read it.
           className={`tcq-sheet flex-col open:flex ${presenting ? 'tcq-stage' : ''}`}
         >
-          <PollReactions onHide={hidePoll} />
+          <PollReactions onHide={hidePoll} onOpenLog={openLogFromPoll} votesHeld={votesHeld} />
         </Dialog>
       )}
     </>

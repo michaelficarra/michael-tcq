@@ -14,6 +14,10 @@
  *   dialog again says when it was last changed. A line beneath says that it
  *   can be changed later, in the Log (see `LogConclusion`), so that nobody
  *   has to wait for the wording to be right.
+ * - **The poll it closes**: while a poll is running, an amber notice says
+ *   that it will close, and that the log will keep it with the ending item.
+ *   It gives the votes so far, as they come in, for the chair to go by as
+ *   they write the conclusion, and has Copy Results beside it.
  * - **The queue it clears**: while entries are queued, an amber warning
  *   says how many will go, with a Copy Queue button beside it, so that a
  *   chair who wants to keep them can copy them in the dock's Copy Queue
@@ -28,18 +32,21 @@
  * opens it, and chooses the items this names (its `advanceItems`).
  */
 
-import { useId, useRef } from 'react';
-import type { AgendaItem, User, UserKey } from '@tcq/shared';
+import { useId, useRef, type ReactNode } from 'react';
+import type { ActivePoll, AgendaItem, User, UserKey } from '@tcq/shared';
 import { MAX_CONCLUSION_LENGTH } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
 import { textField } from '../lib/inputStyles.js';
+import { pollResults, pollResultsAsText } from '../lib/poll.js';
 import { nameIn } from '../lib/userNames.js';
+import { localiseDateTimes } from '../lib/zonedDateTime.js';
 import { ActionButton } from './ActionButton.js';
 import { ClockTime } from './ClockTime.js';
 import { CopyButton } from './CopyButton.js';
 import { DialogError } from './DialogError.js';
+import { ChartBarIcon } from './icons.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { primaryButton, textButton } from '../lib/buttonStyles.js';
 
@@ -79,10 +86,12 @@ export function AdvanceAgendaConfirm({
   const { meeting } = useMeetingState();
   const draftNoteId = useId();
   const laterNoteId = useId();
+  const pollNoticeId = useId();
   const warningId = useId();
   const disconnected = useDisconnectedReason();
   const confirmRef = useRef<HTMLButtonElement>(null);
   const users = meeting?.users ?? {};
+  const poll = meeting?.poll;
   const action = starting ? 'Next Agenda Item' : 'Conclude meeting';
 
   return (
@@ -137,24 +146,23 @@ export function AdvanceAgendaConfirm({
         You can add or change this later, in the Log.
       </p>
 
-      {queueCount > 0 && (
-        // The chrome of PollSetup's notice, the other amber warning that
-        // carries its own way out.
-        <div
-          className="flex flex-wrap items-center gap-x-3 gap-y-2 mb-4 rounded border border-amber-300 dark:border-amber-700
-                     bg-amber-50 dark:bg-amber-900/30 px-3 py-2 text-sm text-amber-900 dark:text-amber-200"
-        >
-          <span aria-hidden="true">⚠</span>
-          <span id={warningId} className="min-w-0 flex-1">
-            {queueCount} {queueCount === 1 ? 'entry' : 'entries'} will be cleared from the queue
-          </span>
-          <CopyButton
-            getText={getQueueText}
-            className="text-sm font-medium border border-amber-400 dark:border-amber-600 rounded px-2 py-0.5
-                       hover:bg-amber-100 dark:hover:bg-amber-800/50 transition-colors cursor-pointer"
-          >
-            Copy Queue
-          </CopyButton>
+      {(poll || queueCount > 0) && (
+        <div className="mb-4 flex flex-col gap-2">
+          {poll && (
+            <Consequence
+              id={pollNoticeId}
+              icon={<ChartBarIcon className="h-4 w-4" />}
+              getCopyText={() => pollResultsAsText(poll)}
+              copyLabel="Copy Results"
+            >
+              <PollToClose poll={poll} ending={ending} />
+            </Consequence>
+          )}
+          {queueCount > 0 && (
+            <Consequence id={warningId} icon="⚠" getCopyText={getQueueText} copyLabel="Copy Queue">
+              {queueCount} {queueCount === 1 ? 'entry' : 'entries'} will be cleared from the queue
+            </Consequence>
+          )}
         </div>
       )}
 
@@ -168,13 +176,90 @@ export function AdvanceAgendaConfirm({
           ref={confirmRef}
           onClick={onConfirm}
           unavailable={disconnected}
-          // A screen reader hears what confirming clears with the button.
-          aria-describedby={queueCount > 0 ? warningId : undefined}
+          // A screen reader hears what confirming closes and clears with the button.
+          aria-describedby={[poll && pollNoticeId, queueCount > 0 && warningId].filter(Boolean).join(' ') || undefined}
           className={`${primaryButton} px-4 py-1.5`}
         >
           {starting ? 'Advance' : action}
         </ActionButton>
       </div>
+    </>
+  );
+}
+
+interface ConsequenceProps {
+  /** For the confirm button to be described by what this says. */
+  id: string;
+  icon: ReactNode;
+  /** What confirming does. */
+  children: ReactNode;
+  /** What the button beside it copies, read at copy time. */
+  getCopyText: () => string;
+  copyLabel: string;
+}
+
+/**
+ * Something else that confirming does, with a button that copies what it takes
+ * away. In the chrome of PollSetup's notice, the other amber warning that
+ * carries its own way out.
+ */
+function Consequence({ id, icon, children, getCopyText, copyLabel }: ConsequenceProps) {
+  return (
+    <div
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded border border-amber-300 dark:border-amber-700
+                 bg-amber-50 dark:bg-amber-900/30 px-3 py-2 text-sm text-amber-900 dark:text-amber-200"
+    >
+      <span aria-hidden="true">{icon}</span>
+      <div id={id} className="min-w-0 flex-1 wrap-break-word">
+        {children}
+      </div>
+      <CopyButton
+        getText={getCopyText}
+        className="text-sm font-medium border border-amber-400 dark:border-amber-600 rounded px-2 py-0.5
+                   hover:bg-amber-100 dark:hover:bg-amber-800/50 transition-colors cursor-pointer"
+      >
+        {copyLabel}
+      </CopyButton>
+    </div>
+  );
+}
+
+/** Says that the running poll will close with the item it was about, and how it stands, leaving out options without votes. */
+function PollToClose({ poll, ending }: { poll: ActivePoll; ending: AgendaItem }) {
+  const results = pollResults(poll).filter(({ count }) => count > 0);
+  return (
+    <>
+      <p>
+        {poll.topic ? (
+          <>
+            The poll “<InlineMarkdown>{poll.topic}</InlineMarkdown>”
+          </>
+        ) : (
+          'The running poll'
+        )}{' '}
+        will close, and be kept with <InlineMarkdown className="font-semibold">{ending.name}</InlineMarkdown>
+        <span className="sr-only">.</span>
+      </p>{' '}
+      {results.length === 0 ? (
+        <p>
+          Nobody has voted<span className="sr-only">.</span>
+        </p>
+      ) : (
+        <p>
+          <span aria-hidden="true" className="flex flex-wrap gap-x-3 tabular-nums">
+            {results.map(({ option, count }) => (
+              <span key={option.id} title={localiseDateTimes(option.label)}>
+                {option.emoji} {count}
+              </span>
+            ))}
+          </span>
+          {/* In a sentence, as the confirm button's description runs it into what follows. */}
+          <span className="sr-only">
+            Votes so far: {results.map(({ option, count }) => `${localiseDateTimes(option.label)} ${count}`).join(', ')}
+            .
+          </span>
+        </p>
+      )}
     </>
   );
 }

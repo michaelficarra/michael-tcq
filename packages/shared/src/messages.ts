@@ -212,8 +212,9 @@ export type SpeakerEditedDelta = DeltaEnvelope & { current: CurrentContext };
  * Payload for `agenda:advanced`. Bundles every field the agenda-advance
  * handler mutates: a fresh `current`, a reset `queue`, and, as `finished`,
  * the item it ended, if any, which now has its exact realised `durationMs`
- * and its conclusion. `log:appended` goes alongside this with the
- * accompanying log entries.
+ * and its conclusion. It also means that any running poll is closed, and any
+ * pending poll requests are gone, as they were about that item.
+ * `log:appended` goes alongside this with the accompanying log entries.
  */
 export type AgendaAdvancedDelta = DeltaEnvelope & {
   current: CurrentContext;

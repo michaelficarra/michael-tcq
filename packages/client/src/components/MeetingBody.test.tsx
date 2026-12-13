@@ -1,11 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
-import type { AgendaItem, CurrentContext, MeetingState, PollRequest, QueueEntryType, User } from '@tcq/shared';
+import type {
+  ActivePoll,
+  AgendaItem,
+  CurrentContext,
+  MeetingState,
+  PollRequest,
+  QueueEntryType,
+  User,
+} from '@tcq/shared';
 import { asUserKey } from '@tcq/shared';
 import { MeetingBody } from './MeetingBody.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
-import { useNextSpeaker } from '../hooks/useNextSpeaker.js';
+import { UNDO_TOAST_MS, useNextSpeaker } from '../hooks/useNextSpeaker.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 import { TABS, TAB_LABELS, type Tab } from '../lib/meetingTabs.js';
@@ -13,7 +21,7 @@ import { makeMeeting as buildMeeting, makePoll, RUNNING_CURRENT } from '../test/
 import { matchPhone } from '../test/matchPhone.js';
 import { answeringSocket, createMockSocket } from '../test/mockSocket.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
-import { expectAvailable, expectUnavailable } from '../test/availability.js';
+import { expectAvailable, expectExplained, expectUnavailable } from '../test/availability.js';
 
 const chairUser: User = {
   provider: 'github',
@@ -102,10 +110,15 @@ function Body({ tab, presenting = false, agendaBeside, onAddEntry = () => {} }: 
 /** `meeting` as `user` sees it, as an element that `rerender` can update. */
 function scene(
   meeting: MeetingState,
-  { user = chairUser, socket = null, ...body }: BodyProps & { user?: User; socket?: TypedSocket | null },
+  {
+    user = chairUser,
+    socket = null,
+    closedPoll,
+    ...body
+  }: BodyProps & { user?: User; socket?: TypedSocket | null; closedPoll?: ActivePoll },
 ) {
   return (
-    <TestMeetingProvider meeting={meeting} user={user}>
+    <TestMeetingProvider meeting={meeting} user={user} closedPoll={closedPoll}>
       <PreferencesProvider>
         <SocketContext value={socket}>
           <Body {...body} />
@@ -619,6 +632,264 @@ describe('MeetingBody running poll', () => {
     rerender(scene(makeMeeting({ poll }), { tab: 'queue' }));
     expect(card()).toBeInTheDocument();
     expect(pollDialog()).not.toBeInTheDocument();
+  });
+});
+
+describe('MeetingBody poll as it opens', () => {
+  const JUST_OPENED = 'The poll just opened. You can vote in a moment.';
+  const option = () => screen.getByRole('button', { name: 'Yes: 0' });
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  const votes = (emit: ReturnType<typeof vi.fn>) => emit.mock.calls.filter(([event]) => event === 'poll:react');
+
+  let emit: ReturnType<typeof vi.fn>;
+  let body: { tab: Tab; user: User; socket: TypedSocket };
+  beforeEach(() => {
+    vi.useFakeTimers();
+    emit = vi.fn();
+    body = { tab: 'queue', user: otherUser, socket: { emit, on: vi.fn(), off: vi.fn() } as unknown as TypedSocket };
+  });
+
+  it('ignores votes for a moment, saying why, as they may have been meant for what it covers', () => {
+    const { rerender } = render(scene(makeMeeting(), body));
+    rerender(scene(makeMeeting({ poll }), body));
+    expectUnavailable(option(), JUST_OPENED);
+    expect(screen.getByText(/You can vote in a moment$/)).toBeVisible();
+    fireEvent.click(option());
+    expectExplained(JUST_OPENED);
+    expect(votes(emit)).toEqual([]);
+
+    wait(1999);
+    expectUnavailable(option());
+    wait(1);
+    expectAvailable(option());
+    expect(screen.queryByText(/You can vote in a moment$/)).not.toBeInTheDocument();
+    fireEvent.click(option());
+    expect(votes(emit)).toEqual([['poll:react', { optionId: 'yes', reacted: true }]]);
+  });
+
+  it('does so as the page loads during a poll, and for each new poll, but not as votes arrive', () => {
+    const { rerender } = render(scene(makeMeeting({ poll }), body));
+    expectUnavailable(option());
+    wait(2000);
+    expectAvailable(option());
+
+    const reactions = [{ optionId: 'no', userId: asUserKey('github:alice') }];
+    rerender(scene(makeMeeting({ poll: { ...poll, reactions } }), body));
+    expectAvailable(option());
+
+    rerender(scene(makeMeeting({ poll: { ...poll, startTime: '2026-01-01T00:05:00.000Z' } }), body));
+    expectUnavailable(option());
+  });
+
+  it('can be hidden at once, and takes votes at once when its own viewer brings it back', () => {
+    render(scene(makeMeeting({ poll }), body));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    expect(screen.queryByRole('region', { name: 'Active poll' })).not.toBeInTheDocument();
+    wait(2000);
+    fireEvent.click(screen.getByRole('button', { name: 'Vote' }));
+    expectAvailable(option());
+  });
+});
+
+describe('MeetingBody poll once it has closed', () => {
+  let restorePhone: (() => void) | undefined;
+  afterEach(() => {
+    restorePhone?.();
+    restorePhone = undefined;
+  });
+
+  const result = () => screen.queryByRole('region', { name: 'Closed poll' });
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  const body = { tab: 'queue' as Tab, user: otherUser };
+  const closed = { ...body, closedPoll: poll };
+
+  /** A meeting whose poll Bob had open when it closed. */
+  function closeOpenPoll(options = body) {
+    vi.useFakeTimers();
+    const view = render(scene(makeMeeting({ poll }), options));
+    wait(3000);
+    view.rerender(scene(makeMeeting(), { ...options, closedPoll: poll }));
+    return view;
+  }
+
+  it('stays, with its results, for as long as the chair’s undo toast would, then goes by itself', () => {
+    closeOpenPoll();
+    expect(screen.queryByRole('region', { name: 'Active poll' })).not.toBeInTheDocument();
+    expect(result()).toBeVisible();
+    expect(screen.getByText('Poll closed')).toBeInTheDocument();
+    expect(result()!.querySelector('.tcq-countdown')).toBeInTheDocument();
+    wait(UNDO_TOAST_MS - 1);
+    expect(result()).toBeInTheDocument();
+    wait(1);
+    expect(result()).not.toBeInTheDocument();
+  });
+
+  describe('under the pointer', () => {
+    const contents = () => screen.getByRole('heading', { name: 'Poll' }).closest('section')!.firstElementChild!;
+
+    it('waits while the pointer moves over it and stays there, then runs out the time it had left', () => {
+      closeOpenPoll();
+      wait(3000);
+      fireEvent.pointerMove(contents());
+      expect(result()!.querySelector('.tcq-countdown')).toHaveAttribute('data-paused');
+      wait(60_000);
+      expect(result()).toBeInTheDocument();
+
+      fireEvent.pointerLeave(contents());
+      wait(UNDO_TOAST_MS - 3001);
+      expect(result()).toBeInTheDocument();
+      wait(1);
+      expect(result()).not.toBeInTheDocument();
+    });
+
+    // Nearly everyone who votes with a mouse leaves it where they clicked.
+    it('doesn’t wait for a pointer that has rested where it was since before the poll closed', () => {
+      vi.useFakeTimers();
+      const { rerender } = render(scene(makeMeeting({ poll }), body));
+      fireEvent.pointerEnter(contents());
+      fireEvent.pointerMove(contents());
+      rerender(scene(makeMeeting(), closed));
+      wait(UNDO_TOAST_MS);
+      expect(result()).not.toBeInTheDocument();
+    });
+  });
+
+  it('counts down undisturbed as the agenda moves on', () => {
+    const { rerender } = closeOpenPoll();
+    wait(5000);
+    const current = { ...RUNNING_CURRENT, agendaItemId: 'item-2' };
+    rerender(scene(makeMeeting({ current, queue: { entries: {}, orderedIds: [], closed: false } }), closed));
+    expect(result()).toBeVisible();
+    wait(UNDO_TOAST_MS - 5001);
+    expect(result()).toBeInTheDocument();
+    wait(1);
+    expect(result()).not.toBeInTheDocument();
+  });
+
+  it('can be closed sooner, and gives way to the next poll', () => {
+    const { rerender } = closeOpenPoll();
+    fireEvent.click(within(result()!).getByRole('button', { name: 'Close' }));
+    expect(result()).not.toBeInTheDocument();
+
+    rerender(scene(makeMeeting({ poll: { ...poll, startTime: '2026-01-01T00:05:00.000Z' } }), body));
+    expect(screen.getByRole('region', { name: 'Active poll' })).toBeVisible();
+  });
+
+  it('isn’t shown to somebody who had hidden the poll', () => {
+    const { rerender } = render(scene(makeMeeting({ poll }), body));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    rerender(scene(makeMeeting(), closed));
+    expect(result()).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Poll' })).not.toBeInTheDocument();
+  });
+
+  it('keeps focus in the poll when the button that had it goes, and gives it back as the poll does', () => {
+    const chair = { tab: 'queue' as Tab, user: chairUser };
+    vi.useFakeTimers();
+    const { rerender } = render(scene(makeMeeting({ poll }), chair));
+    const topicButton = within(entryButtons()).getByRole('button', { name: 'New Topic' });
+    topicButton.focus();
+    screen.getByRole('button', { name: 'Stop Poll' }).focus();
+
+    rerender(scene(makeMeeting(), { ...chair, closedPoll: poll }));
+    expect(within(result()!).getByRole('heading', { name: 'Poll' })).toHaveFocus();
+    // Focus that the page put there doesn't hold the poll open.
+    wait(UNDO_TOAST_MS);
+    expect(result()).not.toBeInTheDocument();
+    expect(topicButton).toHaveFocus();
+  });
+
+  it('doesn’t give the focus back once the viewer has taken it out of the poll', () => {
+    const chair = { tab: 'queue' as Tab, user: chairUser };
+    vi.useFakeTimers();
+    const { rerender } = render(scene(makeMeeting({ poll }), chair));
+    within(entryButtons()).getByRole('button', { name: 'New Topic' }).focus();
+    const stop = screen.getByRole('button', { name: 'Stop Poll' });
+    stop.focus();
+    // As by clicking on an empty part of the page.
+    stop.blur();
+    rerender(scene(makeMeeting(), { ...chair, closedPoll: poll }));
+    wait(UNDO_TOAST_MS);
+    expect(result()).not.toBeInTheDocument();
+    expect(document.body).toHaveFocus();
+  });
+
+  it('leaves the focus alone when it was elsewhere', () => {
+    vi.useFakeTimers();
+    const { rerender } = render(scene(makeMeeting({ poll }), body));
+    const topicButton = within(entryButtons()).getByRole('button', { name: 'New Topic' });
+    topicButton.focus();
+    rerender(scene(makeMeeting(), closed));
+    expect(topicButton).toHaveFocus();
+    wait(UNDO_TOAST_MS);
+    expect(topicButton).toHaveFocus();
+  });
+
+  it('opens the Log from its link, closing as it does', () => {
+    closeOpenPoll();
+    fireEvent.click(within(result()!).getByRole('link', { name: /Log/ }));
+    expect(openTab()).toHaveAccessibleName('Log');
+    expect(openTab()).toHaveFocus();
+    expect(result()).not.toBeInTheDocument();
+  });
+
+  it('doesn’t take a double click on Stop Poll for one on the Log’s link, which comes up in its place', () => {
+    closeOpenPoll();
+    fireEvent.click(within(result()!).getByRole('link', { name: /Log/ }), { detail: 2 });
+    expect(openTab()).toHaveAccessibleName('Queue');
+    expect(result()).toBeInTheDocument();
+  });
+
+  it.each([
+    ['on a phone', true, false],
+    ['in presentation mode', false, true],
+  ])('%s, is the same dialog, which goes by itself too', (_layout, phone, presenting) => {
+    restorePhone = matchPhone(phone);
+    closeOpenPoll({ ...body, presenting } as typeof body);
+    const dialog = screen.getByRole<HTMLDialogElement>('dialog', { name: 'Closed poll' });
+    expect(dialog.open).toBe(true);
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Poll closed');
+    wait(UNDO_TOAST_MS);
+    expect(dialog.open).toBe(false);
+  });
+});
+
+describe('MeetingBody next agenda item during a poll', () => {
+  const votes = [
+    { optionId: 'no', userId: asUserKey('github:bob') },
+    { optionId: 'yes', userId: asUserKey('github:alice') },
+    { optionId: 'yes', userId: asUserKey('github:carol') },
+  ];
+  /** Open the dialog, and return it. */
+  function openDialog(meeting: MeetingState) {
+    const view = render(scene(meeting, { tab: 'queue' }));
+    fireEvent.click(within(chairDock()).getByRole('button', { name: 'Next Agenda Item' }));
+    return { ...view, dialog: within(screen.getByRole('dialog', { name: 'Confirm agenda advancement' })) };
+  }
+
+  it('says that the poll will close, and how it stands, as votes arrive', () => {
+    const topical = { ...poll, topic: 'Stage **3**?' };
+    const { dialog, rerender } = openDialog(makeMeeting({ poll: { ...topical, reactions: votes.slice(0, 1) } }));
+    const advance = dialog.getByRole('button', { name: 'Advance' });
+    expect(advance).toHaveAccessibleDescription(
+      'The poll “Stage 3?” will close, and be kept with First. Votes so far: No 1. 1 entry will be cleared from the queue',
+    );
+    expect(dialog.getByRole('button', { name: 'Copy Results' })).toBeEnabled();
+
+    // The most popular first.
+    rerender(scene(makeMeeting({ poll: { ...topical, reactions: votes } }), { tab: 'queue' }));
+    expect(advance).toHaveAccessibleDescription(/Votes so far: Yes 2, No 1\./);
+
+    // Another chair stops it.
+    rerender(scene(makeMeeting(), { tab: 'queue', closedPoll: topical }));
+    expect(advance).toHaveAccessibleDescription('1 entry will be cleared from the queue');
+  });
+
+  it('says so of a poll with no question and no votes', () => {
+    const { dialog } = openDialog(makeMeeting({ poll, queue: { entries: {}, orderedIds: [], closed: false } }));
+    expect(dialog.getByRole('button', { name: 'Advance' })).toHaveAccessibleDescription(
+      'The running poll will close, and be kept with First. Nobody has voted.',
+    );
   });
 });
 

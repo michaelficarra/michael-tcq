@@ -14,7 +14,8 @@
  *
  * A toast with an action, such as Undo, shows how long is left to take it, as
  * a bar that shrinks along its bottom edge. While the user is pointing at such
- * a toast, or has keyboard focus in it, the time stops, and the bar with it.
+ * a toast, or has keyboard focus in it, the time stops, and the bar with it
+ * (see `useCountdown`).
  *
  * Stacking: top-layer popovers ignore their DOM parent, so we can't lay them
  * out with a flex container. Each toast reports its measured height (via a
@@ -26,7 +27,9 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefCallback } from 'react';
 import type { Toast, ToastAction, ToastVariant } from '../contexts/ToastContext.js';
+import { useCountdown, useCountdownHold } from '../hooks/useCountdown.js';
 import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
+import { CountdownBar } from './CountdownBar.js';
 import { KeyHint } from './KeyHint.js';
 
 /** Vertical gap between stacked toasts, in px. */
@@ -159,31 +162,19 @@ function ToastItem({ toast, offset, onDismiss, onMeasure }: ToastItemProps) {
     };
   }, [el]);
 
-  // Whether the user is on the toast, which holds one with an action open.
-  const [pointerOver, setPointerOver] = useState(false);
-  const [focusInside, setFocusInside] = useState(false);
-  const paused = toast.action !== undefined && (pointerOver || focusInside);
+  // The user being on the toast holds one with an action open.
+  const { held, holdProps } = useCountdownHold();
+  const paused = toast.action !== undefined && held;
 
-  // Auto-dismiss timer. Hiding the popover fires `toggle` → onDismiss, so
-  // removal flows through the same path as a manual close. Pausing clears the
-  // timer and keeps what was left of it for when it resumes.
-  const remainingMsRef = useRef(toast.durationMs);
-  useEffect(() => {
-    const remainingMs = remainingMsRef.current;
-    if (!el || remainingMs === null || paused) return;
-    const startedAt = Date.now();
-    const timer = window.setTimeout(() => {
-      try {
-        el.hidePopover();
-      } catch {
-        /* already hidden */
-      }
-    }, remainingMs);
-    return () => {
-      window.clearTimeout(timer);
-      remainingMsRef.current = Math.max(remainingMs - (Date.now() - startedAt), 0);
-    };
-  }, [el, paused]);
+  // Auto-dismissal. Hiding the popover fires `toggle` → onDismiss, so removal
+  // flows through the same path as a manual close.
+  useCountdown(toast.durationMs, paused, () => {
+    try {
+      el?.hidePopover();
+    } catch {
+      /* already hidden */
+    }
+  });
 
   // Report height to the region so it can lay out the stack. useLayoutEffect so
   // the offset is set before paint (no first-frame overlap), plus a
@@ -208,16 +199,13 @@ function ToastItem({ toast, offset, onDismiss, onMeasure }: ToastItemProps) {
       popover="manual"
       // role="alert" (assertive) for errors, "status" (polite) otherwise.
       role={toast.variant === 'error' ? 'alert' : 'status'}
-      data-paused={paused || undefined}
-      onPointerEnter={() => setPointerOver(true)}
-      onPointerLeave={() => setPointerOver(false)}
+      {...holdProps}
+      // A toast waits for a pointer that it has come up under, too.
+      onPointerEnter={holdProps.onPointerMove}
       onFocus={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) cameFromRef.current = e.relatedTarget as HTMLElement | null;
-        // Only keyboard focus counts: a click also leaves focus on the button it
-        // pressed, which would hold the toast open after the pointer has gone.
-        setFocusInside(e.target.matches(':focus-visible'));
+        holdProps.onFocus(e);
       }}
-      onBlur={() => setFocusInside(false)}
       style={{ '--toast-offset': `${offset}px` } as React.CSSProperties}
       // Wider with an action, whose button would otherwise leave too little
       // room for a message naming someone to stay on one line.
@@ -238,16 +226,7 @@ function ToastItem({ toast, offset, onDismiss, onMeasure }: ToastItemProps) {
         ✕
       </button>
       {toast.action && toast.durationMs !== null && (
-        <span
-          aria-hidden="true"
-          className="tcq-toast-time"
-          style={
-            {
-              '--toast-duration': `${toast.durationMs}ms`,
-              '--toast-seconds': Math.ceil(toast.durationMs / 1000),
-            } as React.CSSProperties
-          }
-        />
+        <CountdownBar durationMs={toast.durationMs} paused={paused} className="bg-teal-400" />
       )}
     </div>
   );

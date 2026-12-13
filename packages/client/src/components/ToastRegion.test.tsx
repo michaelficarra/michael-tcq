@@ -182,19 +182,20 @@ describe('ToastRegion', () => {
 
     it('shows the time left, which an error toast does not', () => {
       showUndoToast();
-      expect(toastElement('Moved').querySelector('.tcq-toast-time')).toBeInTheDocument();
+      expect(toastElement('Moved').querySelector('.tcq-countdown')).toBeInTheDocument();
     });
 
     it('waits while the pointer is over it, then runs out the time it had left', () => {
       showUndoToast();
       wait(2000);
       fireEvent.pointerEnter(toastElement('Moved'));
-      expect(toastElement('Moved')).toHaveAttribute('data-paused');
+      const timeLeft = toastElement('Moved').querySelector('.tcq-countdown');
+      expect(timeLeft).toHaveAttribute('data-paused');
       wait(60_000);
       expect(screen.getByText('Moved')).toBeInTheDocument();
 
       fireEvent.pointerLeave(toastElement('Moved'));
-      expect(toastElement('Moved')).not.toHaveAttribute('data-paused');
+      expect(timeLeft).not.toHaveAttribute('data-paused');
       wait(999);
       expect(screen.getByText('Moved')).toBeInTheDocument();
       wait(1);
@@ -220,7 +221,7 @@ describe('ToastRegion', () => {
     act(() => {
       api.showToast({ message: 'Transient', durationMs: 3000 });
     });
-    expect(toastElement('Transient').querySelector('.tcq-toast-time')).toBeNull();
+    expect(toastElement('Transient').querySelector('.tcq-countdown')).toBeNull();
     fireEvent.pointerEnter(toastElement('Transient'));
     act(() => vi.advanceTimersByTime(3000));
     expect(screen.queryByText('Transient')).not.toBeInTheDocument();

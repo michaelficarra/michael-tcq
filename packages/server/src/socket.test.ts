@@ -6411,12 +6411,23 @@ describe('Socket.IO integration', () => {
         });
       });
 
+      // --- poll:started (left running so agenda:advanced closes it) ---
+      await runStep('poll:started (running across advance)', driver, surrogate, meeting.id, () => {
+        driver.emit('poll:start', {
+          options: [
+            { emoji: '👍', label: 'Yes' },
+            { emoji: '👎', label: 'No' },
+          ],
+        });
+      });
+
       // --- agenda:advanced (advance past first → second item) ---
       await runStep('agenda:advanced (advance)', driver, surrogate, meeting.id, () => {
         const currentAgendaItemId = ctx.meetingManager.get(meeting.id)!.current.agendaItemId ?? null;
         driver.emit('meeting:nextAgendaItem', { currentAgendaItemId }, () => {});
       });
       expect(ctx.meetingManager.get(meeting.id)!.pollRequests).toBeUndefined();
+      expect(ctx.meetingManager.get(meeting.id)!.poll).toBeUndefined();
 
       // --- agenda:deleted (item) ---
       // Add a third item then delete it, as the current item can't be.
@@ -6456,12 +6467,13 @@ describe('Socket.IO integration', () => {
       observerSocket.disconnect();
 
       // Final sanity: the version cursor advanced exactly once per
-      // versioned mutation step. 33 were emitted above (23 original + the
+      // versioned mutation step. 34 were emitted above (23 original + the
       // retype that moves its entry + the called entry's edit + 2 prologue +
-      // 2 epilogue + 2 title + the approved poll's start/stop); the 5
-      // poll-request steps are unversioned, and the bootstrap `state` doesn't
-      // bump the counter, so the surrogate ends at 33.
-      expect(surrogate.lastSeenVersion).toBe(33);
+      // 2 epilogue + 2 title + the approved poll's start/stop + the start of
+      // the poll that the advance closes); the 5 poll-request steps are
+      // unversioned, and the bootstrap `state` doesn't bump the counter, so
+      // the surrogate ends at 34.
+      expect(surrogate.lastSeenVersion).toBe(34);
     });
   });
 

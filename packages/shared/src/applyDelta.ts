@@ -246,15 +246,16 @@ const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingD
   'agenda:advanced'(meeting, delta) {
     const { finished } = delta;
     const agenda = finished ? meeting.agenda.map((e) => (e.id === finished.id ? finished : e)) : meeting.agenda;
-    // Pending poll requests are temperature checks on the outgoing
-    // item, so advancing the agenda discards them (the server does the
-    // same in `nextAgendaItem`).
+    // Polls are temperature checks on the outgoing item, so advancing the
+    // agenda closes the running one and discards any pending requests (the
+    // server does the same in `nextAgendaItem`).
     return withPollRequests(
       {
         ...meeting,
         agenda,
         current: delta.current,
         queue: delta.queue,
+        poll: undefined,
         operational: { ...meeting.operational, lastAdvancementBy: delta.lastAdvancementBy },
       },
       [],
