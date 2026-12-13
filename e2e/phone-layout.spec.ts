@@ -11,6 +11,7 @@
  */
 
 import { test, expect, type Locator, type Page } from './fixtures.js';
+import { stopClock } from './mocks.js';
 import {
   activePoll,
   addAgendaItem,
@@ -391,7 +392,11 @@ test.describe('Phone layout', () => {
         await expect(strip).toContainText('A point that is');
         await expectDirectlyAbove(header, strip);
         await expectDirectlyAbove(strip, page.getByRole('main'));
-        // The topic is cut short, rather than pushing the timer off the line.
+        // The topic is cut short, rather than taking another line, or pushing the timer off this one.
+        const topicLines = await strip
+          .getByText(/^A point that is/)
+          .evaluate((el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
+        expect(topicLines).toBeLessThan(1.5);
         const timer = await box(strip.getByText(/^\d+:\d\d$/));
         expect(timer.x + timer.width).toBeLessThanOrEqual(390);
         await expectNoSidewaysOverflow(page);
@@ -566,6 +571,11 @@ test.describe('Phone layout', () => {
       await field(page).fill('All of this is 1 topic. '.repeat(60));
       await expect(sheet.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
       expect((await box(sheet)).y).toBeGreaterThanOrEqual(844 * 0.35 - 1);
+      const scrolled = () => field(page).evaluate((el) => el.scrollTop);
+      await field(page).evaluate((el) => (el.scrollTop = 0));
+      await field(page).hover();
+      await page.mouse.wheel(0, 200);
+      await expect.poll(scrolled).toBeGreaterThan(50);
 
       await field(page).fill(LONG_TOPIC);
       await sheet.getByRole('button', { name: 'Save' }).click();
@@ -628,6 +638,23 @@ test.describe('Phone layout', () => {
       await expectRisen(sheetFor(page, 'New Topic'));
       await expect(field(page)).toHaveValue('New topic');
       await expect(queued(page).filter({ hasText: 'Admin' })).toHaveCount(1);
+    });
+
+    test('its buttons do nothing until it has been open for long enough to be meant', async ({ page }) => {
+      await stopClock(page);
+      const sheet = await startEntry(page, 'New Topic');
+      const press = async (name: string) => {
+        const { x, y, width, height } = await box(sheet.getByRole('button', { name }));
+        await page.mouse.click(x + width / 2, y + height / 2);
+      };
+      for (const name of ['Save', 'Cancel']) await press(name);
+      await expect(sheet).toBeVisible();
+      await expect(field(page)).toHaveValue('New topic');
+
+      await page.clock.runFor(1000);
+      await press('Save');
+      await expect(sheet).toBeHidden();
+      await expect(queued(page)).toContainText(['New topic']);
     });
 
     test('it stays open, mid-word, when the entry is called', async ({ page, browser }) => {

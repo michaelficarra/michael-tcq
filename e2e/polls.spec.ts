@@ -860,6 +860,34 @@ test.describe('Polls on phones', () => {
     await expect(poll.getByRole('button', { pressed: true })).toHaveCount(1);
   });
 
+  test('a poll that starts as a chair fills in the form opens over it, and gives it back once hidden', async ({
+    browser,
+    page,
+  }) => {
+    await activePoll(page).getByRole('button', { name: 'Stop Poll' }).click();
+    await expect(activePoll(page)).toBeHidden();
+    const second = await openSecondContext(browser, meetingIdOf(page));
+    try {
+      await goToQueueTab(second.page);
+      await chooseChairAction(page, 'Create Poll');
+      const setup = page.getByRole('dialog', { name: 'Create poll' });
+      const topic = setup.getByRole('textbox', { name: 'Poll topic' });
+      await topic.fill('The second poll');
+
+      await startDefaultPoll(second.page);
+      await activePoll(page)
+        .getByRole('button', { name: /^Support:/ })
+        .click();
+      await expect(activePoll(page).getByText('1 voted')).toBeVisible();
+      await activePoll(page).getByRole('button', { name: 'Hide' }).click();
+      await expect(activePoll(page)).toBeHidden();
+      await expect(setup.getByRole('button', { name: 'Start Poll' })).toBeDisabled();
+      await expect(topic).toHaveValue('The second poll');
+    } finally {
+      await second.context.close();
+    }
+  });
+
   test('Esc and a tap outside hide the sheet, as they close other dialogs', async ({ page }) => {
     const poll = activePoll(page);
     await page.keyboard.press('Escape');
