@@ -16,7 +16,7 @@
  * says where the meeting stands while no item is current.
  */
 
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { AgendaItem, MeetingState, Session } from '@tcq/shared';
 import { computePastSessions, isAgendaItem, isSession, nextAgendaItem, passedEntries } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
@@ -27,6 +27,7 @@ import { computeContainment } from '../lib/containment.js';
 import { isFocusFree } from '../lib/focusOnce.js';
 import { comingSession, placeInAgenda } from '../lib/followAgenda.js';
 import { IDLE_STATUS_HEADINGS, idleStatus } from '../lib/idleStatus.js';
+import { tabOfFragment } from '../lib/meetingTabs.js';
 import { currentRow } from '../lib/rowStyles.js';
 import { nameIn } from '../lib/userNames.js';
 import { AgendaEstimateBar, AgendaTimeLeft, AgendaTimeUsed } from './AgendaProgress.js';
@@ -40,6 +41,14 @@ import { SessionTime } from './SessionTime.js';
 
 export function PresentedAgenda() {
   const { meeting } = useMeetingState();
+
+  // The list follows the meeting, wherever the tab was. So if the URL still
+  // names a session whose link was followed, it no longer should, or the tab
+  // would go back there, rather than to the current item, once this ends.
+  useEffect(() => {
+    if (tabOfFragment(window.location.hash) === 'agenda') window.history.replaceState(null, '', '#agenda');
+  }, []);
+
   if (!meeting) return null;
   return (
     <PresentedStage>

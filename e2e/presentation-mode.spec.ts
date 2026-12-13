@@ -418,6 +418,26 @@ test.describe('Presentation Mode', () => {
     await expect(pointsOfOrder(page)).toHaveCount(0);
   });
 
+  test('the Agenda opens at the current item afterwards, though a session’s link was followed before', async ({
+    page,
+  }) => {
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    await importSessions(page, 10);
+    await startMeeting(page);
+    await goToAgendaTab(page);
+    const current = page.locator('.tcq-agenda-current-item');
+    await page.getByRole('navigation', { name: 'Contents' }).getByRole('link').last().click();
+    await expect(page).toHaveURL(/#agenda\/.+$/);
+    await expect(current).not.toBeInViewport();
+
+    await page.locator('body').press('f');
+    await expect(page.getByRole('group', { name: 'Agenda' })).toBeVisible();
+    await page.keyboard.press('f');
+    await expect(current).toBeInViewport();
+    await expect(page).toHaveURL(/#agenda$/);
+  });
+
   test('the keys that scroll a page scroll the agenda at once, without a ring around it', async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);
