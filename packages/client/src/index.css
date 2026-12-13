@@ -754,9 +754,7 @@ abbr {
  * Room for the running poll's card (see PollCard), which lies over the
  * bottom-right corner of whichever tab is open, where rows have their menus
  * and editors their buttons. A tab's content ends in as much space as the card
- * takes up, so that its last rows can be scrolled clear of the card, and
- * whatever is scrolled into view, such as a new queue entry's editor, stops
- * above it.
+ * takes up, so that its last rows can be scrolled clear of the card.
  *
  * The space goes in the tabs' contents, not in `<main>`, as the Queue tab
  * fills `<main>` and scrolls within it.
@@ -766,8 +764,22 @@ abbr {
   display: block;
   height: var(--tcq-poll-card-height, 0px);
 }
-[data-tab-scroller] {
+
+/*
+ * Whatever is scrolled into view, such as a new queue entry's editor, stops
+ * above the card too. Padding on the scroller would be enough for that, but
+ * Page Down and Space move by only as much as the padding leaves of it, which
+ * in a short window is a line or 2. So the scroller has it only while the
+ * viewer is typing in it, when those keys don't scroll, and the browser needs
+ * it to keep the text cursor in view. Otherwise, the elements have a margin
+ * instead. Those of a contents list don't, as it scrolls by itself beside the
+ * card.
+ */
+[data-tab-scroller]:has(input:focus, textarea:focus) {
   scroll-padding-bottom: var(--tcq-poll-card-height, 0px);
+}
+[data-tab-scroller]:not(:has(input:focus, textarea:focus)) :not(nav, nav *) {
+  scroll-margin-bottom: var(--tcq-poll-card-height, 0px);
 }
 
 /*

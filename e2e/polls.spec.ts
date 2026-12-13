@@ -15,6 +15,8 @@ import {
   closedPoll,
   meetingIdOf,
   createStartedMeeting,
+  importAgenda,
+  importedItems,
   startDefaultPoll,
   interceptSocket,
   swipe,
@@ -35,6 +37,17 @@ function barVote(page: Page): Locator {
 /** The bar in one row of the running poll. */
 function barOf(row: Locator): Locator {
   return row.locator('[data-poll-bar]');
+}
+
+/** Where the top of `locator` is on the screen, in pixels from the top of the window. */
+async function topOf(locator: Locator): Promise<number> {
+  return (await locator.boundingBox())!.y;
+}
+
+/** Where the bottom of `locator` is on the screen, in pixels from the top of the window. */
+async function bottomOf(locator: Locator): Promise<number> {
+  const box = (await locator.boundingBox())!;
+  return box.y + box.height;
 }
 
 test.describe('Poll Configuration', () => {
@@ -538,11 +551,6 @@ test.describe('Reloading during a poll', () => {
 test.describe('Carrying on while a poll is open', () => {
   const queued = (page: Page) => page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
   const editor = (page: Page) => page.getByLabel('Topic description');
-  const bottomOf = async (locator: Locator) => {
-    const box = (await locator.boundingBox())!;
-    return box.y + box.height;
-  };
-  const topOf = async (locator: Locator) => (await locator.boundingBox())!.y;
 
   test.beforeEach(async ({ page }) => {
     await createStartedMeeting(page);
@@ -635,6 +643,37 @@ test.describe('Carrying on while a poll is open', () => {
     await expect(editor(page)).toBeFocused();
     await expect(queued(page)).toHaveCount(16);
     await expect.poll(async () => (await bottomOf(editor(page))) - (await pollTop())).toBeLessThanOrEqual(0);
+  });
+});
+
+test.describe('Scrolling with a poll open', () => {
+  // So short that the card is nearly as tall as the tab.
+  test.use({ viewport: { width: 1280, height: 720 } });
+
+  test('Page Down moves by nearly the whole tab, though what is scrolled to stops above the poll', async ({ page }) => {
+    await createStartedMeeting(page);
+    await importAgenda(page, importedItems(60));
+    await startDefaultPoll(page);
+    await goToAgendaTab(page);
+    const scroller = page.getByRole('main');
+    await scroller.evaluate((el) => (el.scrollTop = 0));
+
+    const scrolled = () => scroller.evaluate((el) => el.scrollTop / el.clientHeight);
+    await scroller.click({ position: { x: 400, y: 200 } });
+    await page.keyboard.press('PageDown');
+    await expect.poll(scrolled).toBeGreaterThan(0.8);
+
+    const pollTop = await topOf(activePoll(page));
+    const actions = page.getByRole('button', { name: 'Actions for Item 50', exact: true });
+    await actions.focus();
+    await expect.poll(async () => (await bottomOf(actions)) - pollTop).toBeLessThanOrEqual(0);
+
+    // Typing keeps the text cursor above the poll, which here, once it is on the
+    // last line in view of the field, brings the whole field above it.
+    await page.getByRole('button', { name: 'Add an agenda epilogue' }).click();
+    const epilogue = page.getByRole('textbox', { name: /agenda epilogue/i });
+    for (let line = 0; line < 8; line++) await epilogue.press('Enter');
+    await expect.poll(async () => (await bottomOf(epilogue)) - pollTop).toBeLessThanOrEqual(0);
   });
 });
 
