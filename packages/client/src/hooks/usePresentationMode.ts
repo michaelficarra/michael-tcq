@@ -23,11 +23,7 @@ export interface PresentationMode {
 export function usePresentationMode(ready: boolean): PresentationMode {
   const [on, setOn] = useState(false);
 
-  const stop = useCallback(() => {
-    setOn(false);
-    // Refused when the page isn't in fullscreen.
-    document.exitFullscreen?.().catch(() => {});
-  }, []);
+  const stop = useCallback(() => setOn(false), []);
 
   const toggle = useCallback(() => {
     if (on) {
@@ -52,6 +48,9 @@ export function usePresentationMode(ready: boolean): PresentationMode {
     return () => {
       document.removeEventListener('fullscreenchange', onFullscreenChange);
       window.removeEventListener('keydown', onKeyDown);
+      // However presenting ends, as when Back leaves the meeting's page.
+      // Refused when the page isn't in fullscreen.
+      document.exitFullscreen?.().catch(() => {});
     };
   }, [on, stop]);
 

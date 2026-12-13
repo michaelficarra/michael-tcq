@@ -462,7 +462,7 @@ describe('MeetingPage tab–hash sync', () => {
       document.documentElement.requestFullscreen = request;
       document.exitFullscreen = exit;
       try {
-        renderMeetingPage();
+        const { unmount } = renderMeetingPage();
         press('f');
         expect(request).toHaveBeenCalledOnce();
         press('f');
@@ -472,6 +472,12 @@ describe('MeetingPage tab–hash sync', () => {
         press('f');
         act(() => void document.dispatchEvent(new Event('fullscreenchange')));
         expect(nav()).toBeInTheDocument();
+
+        // And going to another page, as by Back, leaves both.
+        press('f');
+        exit.mockClear();
+        unmount();
+        expect(exit).toHaveBeenCalledOnce();
       } finally {
         delete (document.documentElement as Partial<HTMLElement>).requestFullscreen;
         delete (document as Partial<Document>).exitFullscreen;
