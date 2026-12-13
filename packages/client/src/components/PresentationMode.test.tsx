@@ -1,13 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { MeetingState, User } from '@tcq/shared';
-import { MS_PER_MINUTE } from '@tcq/shared';
 import { MeetingBody } from './MeetingBody.js';
-import { AgendaPanel } from './AgendaPanel.js';
 import { PollReactions } from './PollReactions.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
-import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
+import { makeMeeting as buildMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 
 const chairUser: User = {
@@ -306,49 +304,51 @@ describe('Presentation mode', () => {
     });
   });
 
-  describe('AgendaPanel', () => {
-    it('hides the controls for adding to and exporting the agenda', () => {
-      const meeting = makeMeeting({
-        agenda: [{ kind: 'item', id: '1', name: 'Test Item', presenterIds: ['github:alice'] }],
-      });
-      renderInPresentationMode(wrapWithProviders(<AgendaPanel />, meeting));
-
-      for (const name of ['Add item', 'Add an agenda prologue', 'Add an agenda epilogue', 'Export']) {
-        expect(screen.getByRole('button', { name }).closest('.presentation-hidden')).not.toBeNull();
-      }
+  describe('an open form', () => {
+    const meeting = makeMeeting({
+      agenda: [
+        { kind: 'item', id: 'item-1', name: 'First', presenterIds: [] },
+        { kind: 'item', id: 'item-2', name: 'Second', presenterIds: [] },
+      ],
+      current: RUNNING_CURRENT,
+      queue: {
+        entries: { q1: { id: 'q1', type: 'topic', topic: 'My topic', userId: 'github:alice' } },
+        orderedIds: ['q1'],
+        closed: false,
+      },
     });
 
-    it('hides the menus on agenda items', () => {
-      const meeting = makeMeeting({
-        agenda: [{ kind: 'item', id: '1', name: 'Test Item', presenterIds: ['github:alice'] }],
-      });
-      renderInPresentationMode(wrapWithProviders(<AgendaPanel />, meeting));
+    /** The tab with everything around it that a presenting page has. */
+    const scene = (activeTab: 'agenda' | 'queue', presenting: boolean) => (
+      <div className={presenting ? 'presentation-mode' : ''}>
+        {wrapWithProviders(
+          <MeetingBody
+            activeTab={activeTab}
+            onTabChange={() => {}}
+            presenting={presenting}
+            nextSpeaker={{ advance: () => {}, disabled: false, undo: () => {} }}
+            onAddEntry={() => {}}
+            onSavedTopic={() => {}}
+          />,
+          meeting,
+        )}
+      </div>
+    );
 
-      const menu = screen.getByRole('button', { name: 'Actions for Test Item' });
-      expect(menu.closest('.presentation-hidden')).not.toBeNull();
-    });
+    it.each([
+      ['agenda', 'Actions for First', 'Agenda item name'],
+      ['queue', 'Actions for: My topic', 'Topic description'],
+    ] as const)('on the %s tab is still there, as it was, after presenting', (tab, menu, field) => {
+      const { rerender } = render(scene(tab, false));
+      fireEvent.click(screen.getByRole('button', { name: menu }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+      fireEvent.change(screen.getByRole('textbox', { name: field }), { target: { value: 'An unfinished thought' } });
 
-    it('keeps agenda item content visible', () => {
-      const meeting = makeMeeting({
-        users: { 'github:alice': chairUser, 'github:bob': otherUser },
-        agenda: [
-          { kind: 'item', id: '1', name: 'Visible Item', presenterIds: ['github:bob'], durationMs: 15 * MS_PER_MINUTE },
-        ],
-      });
-      renderInPresentationMode(wrapWithProviders(<AgendaPanel />, meeting));
+      rerender(scene(tab, true));
+      expect(screen.queryByRole('textbox', { name: field })).not.toBeInTheDocument();
 
-      expect(screen.getByText('Visible Item')).toBeInTheDocument();
-      expect(screen.getByText('Bob')).toBeInTheDocument();
-      expect(screen.getByText('15m')).toBeInTheDocument();
-    });
-
-    it('keeps the chairs list visible', () => {
-      const meeting = makeMeeting();
-      renderInPresentationMode(wrapWithProviders(<AgendaPanel />, meeting));
-
-      const chairs = screen.getByRole('group', { name: 'Chairs' });
-      expect(chairs.closest('.presentation-hidden')).toBeNull();
-      expect(within(chairs).getByAltText('Alice')).toBeInTheDocument();
+      rerender(scene(tab, false));
+      expect(screen.getByRole('textbox', { name: field })).toHaveValue('An unfinished thought');
     });
   });
 

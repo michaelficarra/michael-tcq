@@ -1,14 +1,12 @@
 /**
  * The speaker queue as presentation mode shows it, below the now card on the
- * presentation stage (see QueuePanel): the entries next to speak, drawn as
+ * presentation stage (see MeetingBody): the entries next to speak, drawn as
  * on the Queue tab but grown with the stage, with nothing to act on.
  *
  * It shows the head of the queue rather than all of it, at most
  * {@link PRESENTED_ENTRY_LIMIT} entries, under the same group headers as the
  * Queue tab's list. Each header counts its whole group, shown or not, and a
- * line below the list says how many entries aren't shown ("+ 2 more"), with
- * the connection status, which the hidden nav would otherwise carry, at its
- * other end.
+ * line below the list says how many entries aren't shown ("+ 2 more").
  *
  * While no agenda item is current, the now card says where the meeting
  * stands, so an empty queue goes unmentioned, as it does on the Queue tab.
@@ -24,9 +22,9 @@ import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'reac
 import type { QueueEntry, User, UserKey } from '@tcq/shared';
 import { meetingNotRunningReason, userKey } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
-import { groupRuns } from '../lib/queueLayout.js';
-import { ConnectionStatus } from './ConnectionStatus.js';
+import { groupRuns, queuedEntries } from '../lib/queueLayout.js';
 import { QueueGroupLabel } from './entryTypes.js';
+import { PresentedBottomLine } from './PresentedStage.js';
 import { QueueEntryRow } from './QueueEntryRow.js';
 
 /**
@@ -35,16 +33,13 @@ import { QueueEntryRow } from './QueueEntryRow.js';
  */
 const PRESENTED_ENTRY_LIMIT = 5;
 
-interface PresentedQueueProps {
-  /** The whole queue, in order. */
-  entries: readonly QueueEntry[];
-}
-
-export function PresentedQueue({ entries }: PresentedQueueProps) {
-  const { meeting, user, connected, activeConnections } = useMeetingState();
+export function PresentedQueue() {
+  const { meeting, user } = useMeetingState();
   const listRef = useRef<HTMLOListElement>(null);
   const viewerKey = user ? userKey(user) : null;
 
+  const queue = meeting?.queue;
+  const entries = useMemo(() => (queue ? queuedEntries(queue) : []), [queue]);
   const shown = useMemo(() => entries.slice(0, PRESENTED_ENTRY_LIMIT), [entries]);
   const fitting = useWholeRowsThatFit(listRef, shown);
   // The runs are of the whole queue, so that each header counts its whole
@@ -52,12 +47,7 @@ export function PresentedQueue({ entries }: PresentedQueueProps) {
   const runs = groupRuns(entries.map((entry) => entry.type)).filter((run) => run.start < shown.length);
   const notShown = entries.length - fitting;
 
-  const bottomLine = (
-    <div className="flex shrink-0 items-center justify-between gap-4 pt-1 text-stone-600 dark:text-stone-300">
-      <span>{notShown > 0 && `+ ${notShown} more`}</span>
-      <ConnectionStatus connected={connected} activeConnections={activeConnections} />
-    </div>
-  );
+  const bottomLine = <PresentedBottomLine>{notShown > 0 && `+ ${notShown} more`}</PresentedBottomLine>;
 
   if (entries.length === 0 && meeting && meetingNotRunningReason(meeting.current)) {
     return <div className="flex min-h-0 flex-1 flex-col justify-end">{bottomLine}</div>;

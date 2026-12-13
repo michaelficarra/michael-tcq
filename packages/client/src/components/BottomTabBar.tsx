@@ -57,9 +57,11 @@ interface BottomTabBarProps {
   onTabChange: (tab: Tab) => void;
   /** Opens the meeting's Share dialog, offered under More. Omitted until the meeting loads. */
   onShare?: () => void;
+  /** Starts presentation mode, offered under More. Omitted until the meeting loads. */
+  onPresent?: () => void;
 }
 
-export function BottomTabBar({ activeTab, onTabChange, onShare }: BottomTabBarProps) {
+export function BottomTabBar({ activeTab, onTabChange, onShare, onPresent }: BottomTabBarProps) {
   const barRef = useRef<HTMLElement>(null);
   const shownRef = useRef<HTMLDivElement>(null);
   usePublishedHeight(shownRef, '--tcq-tab-bar-height');
@@ -97,7 +99,12 @@ export function BottomTabBar({ activeTab, onTabChange, onShare }: BottomTabBarPr
               </a>
             ))}
           </div>
-          <MoreMenu helpOpen={activeTab === 'help'} onHelp={() => onTabChange('help')} onShare={onShare} />
+          <MoreMenu
+            helpOpen={activeTab === 'help'}
+            onHelp={() => onTabChange('help')}
+            onShare={onShare}
+            onPresent={onPresent}
+          />
         </nav>
       </div>
     </div>
@@ -109,10 +116,11 @@ interface MoreMenuProps {
   helpOpen: boolean;
   onHelp: () => void;
   onShare?: () => void;
+  onPresent?: () => void;
 }
 
 /** More, and the menu it opens upwards. */
-function MoreMenu({ helpOpen, onHelp, onShare }: MoreMenuProps) {
+function MoreMenu({ helpOpen, onHelp, onShare, onPresent }: MoreMenuProps) {
   // There is no room below the bar, so the menu flips above it.
   const { open, close, buttonProps, menuProps } = useMenuButton('end');
 
@@ -124,7 +132,7 @@ function MoreMenu({ helpOpen, onHelp, onShare }: MoreMenuProps) {
       </button>
       {open && (
         <MenuPanel menuProps={menuProps} label="More" className="min-w-44">
-          <AppMenuItems onHelp={onHelp} onShare={onShare} close={close} />
+          <AppMenuItems onHelp={onHelp} onShare={onShare} onPresent={onPresent} close={close} />
         </MenuPanel>
       )}
     </>

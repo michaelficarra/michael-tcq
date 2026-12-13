@@ -1,4 +1,4 @@
-import { test, expect, type Locator } from './fixtures.js';
+import { test, expect, type Locator, type Page } from './fixtures.js';
 import {
   activePoll,
   createMeeting,
@@ -6,22 +6,32 @@ import {
   goToLogTab,
   addAgendaItem,
   importSessions,
+  addSession,
+  advanceAgenda,
+  chooseMenuAction,
   startMeeting,
   addQueueEntry,
   chairDock,
   createStartedMeeting,
+  openMeeting,
   startDefaultPoll,
 } from './helpers.js';
 import { installFullscreenMock, triggerFullscreenExit } from './mocks.js';
 
 /**
- * Presentation mode (`f` shortcut) hides the navigation bar and every
- * `.presentation-hidden` chrome element while leaving meeting content
- * visible, and lays the Queue tab out for a projector: the now card and
- * the head of the queue, with no controls. The implementation enters/exits the browser's fullscreen API,
- * which is unreliable to drive across the three Playwright engines, so we
- * stub the API and synthesise the change event from `mocks.installFullscreenMock`.
+ * Presentation mode (Present in the menu, or the `f` shortcut) hides the
+ * navigation bar and every `.presentation-hidden` chrome element while leaving
+ * meeting content visible, and lays 2 tabs out for a projector, with no
+ * controls: the Queue, as the now card and the head of the queue, and the
+ * Agenda, as a list that follows the meeting. The implementation enters/exits
+ * the browser's fullscreen API, which is unreliable to drive across the three
+ * Playwright engines, so we stub the API and synthesise the change event from
+ * `mocks.installFullscreenMock`.
  */
+
+/** What says how to stop presenting, for a few seconds. */
+const keysHint = (page: Page) => page.getByText('Press F or Esc to stop presenting');
+const stopButton = (page: Page) => page.getByRole('button', { name: 'Stop presenting' });
 
 test.describe('Presentation Mode', () => {
   test.beforeEach(async ({ page }) => {
@@ -206,9 +216,14 @@ test.describe('Presentation Mode', () => {
     await expect(status).toBeVisible();
     await below(page.getByRole('list', { name: 'Queued speakers' }));
 
-    // Elsewhere it sits in a strip of its own below the tab.
     await page.locator('body').press('1');
     await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toBeVisible();
+    await expect(status).toBeVisible();
+    await below(page.getByRole('group', { name: 'Agenda' }));
+
+    // On a tab without a stage, it sits in a strip of its own below the tab.
+    await page.locator('body').press('3');
+    await expect(page.getByRole('tabpanel', { name: 'Log' })).toBeVisible();
     await expect(status).toBeVisible();
     await below(page.locator('main'));
   });
@@ -258,6 +273,114 @@ test.describe('Presentation Mode', () => {
     await page.locator('body').press('f');
     await expect(contents).toHaveCount(0);
     await expect(page.getByRole('list', { name: 'Agenda items' }).getByText('Session 2')).toBeVisible();
+  });
+
+  test('starts from Present in the menu, says how to leave, and leaves by Esc without fullscreen', async ({ page }) => {
+    await createStartedMeeting(page);
+    // As where the browser refuses fullscreen, or has none.
+    await page.evaluate(() => {
+      Element.prototype.requestFullscreen = () => Promise.reject(new Error('Refused'));
+    });
+
+    await chooseMenuAction(page, 'Open menu', 'Present');
+    await expect(page.getByLabel('Open menu')).not.toBeVisible();
+    await expect(keysHint(page)).toBeVisible();
+    await expect(keysHint(page)).toBeHidden({ timeout: 10_000 });
+
+    await page.locator('body').press('Escape');
+    await expect(page.getByLabel('Open menu')).toBeVisible();
+  });
+
+  test.describe('on a phone, which has no keys', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+    test('presents from More, and stops from a button that a touch brings back', async ({ page }) => {
+      await createMeeting(page);
+      await chooseMenuAction(page, 'More', 'Present');
+      await expect(page.getByRole('navigation')).toHaveCount(0);
+      await expect(stopButton(page)).toBeInViewport();
+      await expect(stopButton(page)).toBeHidden({ timeout: 10_000 });
+
+      await page.dispatchEvent('body', 'pointerdown', { pointerType: 'touch' });
+      await stopButton(page).click();
+      await expect(page.getByRole('navigation', { name: 'Meeting sections' })).toBeVisible();
+    });
+  });
+
+  test('keeps an agenda item that is being edited', async ({ page }) => {
+    await createMeeting(page);
+    await goToAgendaTab(page);
+    await addAgendaItem(page, 'Alpha');
+    await chooseMenuAction(page, 'Actions for Alpha', 'Edit');
+    const name = page.getByRole('textbox', { name: 'Agenda item name' });
+    await name.fill('Alpha, with changes');
+
+    await chooseMenuAction(page, 'Open menu', 'Present');
+    await expect(name).toBeHidden();
+    await expect(page.getByRole('group', { name: 'Agenda' })).toContainText('Alpha');
+
+    await page.locator('body').press('Escape');
+    await expect(name).toHaveValue('Alpha, with changes');
+  });
+
+  test('the agenda keeps the previous, current, and next items on-screen as the meeting moves on', async ({
+    page,
+    context,
+  }) => {
+    const meetingId = await createMeeting(page);
+    await goToAgendaTab(page);
+    // 2 sessions, the first too long to show whole. Each name takes 3 lines.
+    const details = ', with a discussion of its motivation, its history, and its use'.repeat(4);
+    const items = [1, 2, 3, 4, 5, 6, 7].map((n) => `Point ${n}${details}`);
+    await addSession(page, 'Morning', 60);
+    for (const item of items.slice(0, 5)) await addAgendaItem(page, item);
+    await addSession(page, 'Afternoon', 60);
+    for (const item of items.slice(5)) await addAgendaItem(page, item);
+
+    const room = await context.newPage();
+    await installFullscreenMock(room);
+    await openMeeting(room, meetingId);
+    await goToAgendaTab(room);
+    await room.locator('body').press('f');
+    const list = room.getByRole('group', { name: 'Agenda' });
+
+    /** The numbers of the items that are wholly on-screen, above where the list fades out. */
+    const onScreen = () =>
+      list.evaluate((el) => {
+        const { top, bottom } = el.getBoundingClientRect();
+        const end = bottom - parseFloat(getComputedStyle(el).paddingBottom);
+        return [...el.querySelectorAll('li')]
+          .filter((row) => {
+            const box = row.getBoundingClientRect();
+            // A pixel of slack for subpixel layout.
+            return box.top >= top - 1 && box.bottom <= end + 1;
+          })
+          .flatMap((row) => row.textContent?.match(/Point (\d)/)?.[1] ?? [])
+          .map(Number);
+      });
+
+    await startMeeting(page);
+    for (let current = 1; current <= items.length; current++) {
+      if (current > 1) await advanceAgenda(page);
+      await expect(list.locator('[aria-current]')).toContainText(`Point ${current}`);
+      const neighbours = [current - 1, current, current + 1].filter((n) => n >= 1 && n <= items.length);
+      await expect.poll(onScreen).toEqual(expect.arrayContaining(neighbours));
+    }
+
+    // A finished item keeps to 1 line, however long its name, which shortens
+    // the rows above the current one.
+    const { finished, lineHeight } = await list.evaluate((el) => {
+      const name = [...el.querySelectorAll('li')].find((row) => row.textContent?.includes('Point 1'))!.children[1];
+      return { finished: name.clientHeight, lineHeight: parseFloat(getComputedStyle(name).lineHeight) };
+    });
+    expect(finished).toBeLessThan(lineHeight * 1.5);
+
+    // Scrolled by hand, it stays there until the agenda moves on.
+    await list.evaluate((el) => void (el.scrollTop = 0));
+    await expect.poll(onScreen).not.toContain(7);
+    await advanceAgenda(page);
+    await expect(room.getByText('This meeting has concluded')).toBeVisible();
+    await expect.poll(onScreen).toEqual(expect.arrayContaining([6, 7]));
   });
 
   test('pressing "f" again exits presentation mode', async ({ page }) => {

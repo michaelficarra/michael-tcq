@@ -16,6 +16,7 @@ import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
 import { textField } from '../lib/inputStyles.js';
+import { spacing } from '../lib/spacing.js';
 import { nameIn } from '../lib/userNames.js';
 import { Dialog } from './Dialog.js';
 import { AvatarStack } from './AvatarStack.js';
@@ -48,7 +49,7 @@ export function ChairsSection() {
         users={meeting.users}
         viewerKey={user ? userKey(user) : null}
         ariaLabel="Chairs"
-        size={24}
+        size={spacing(6)}
         maxVisible={8}
       />
       {canEditChairs && (

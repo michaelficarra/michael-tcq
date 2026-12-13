@@ -18,9 +18,8 @@
  * On a phone (see `usePhoneLayout`), once the now card has scrolled away, a
  * strip summarising it (`NowStrip`) is pinned over the top of the content.
  *
- * In presentation mode the tab is drawn for a projector instead: the now
- * card and the head of the queue (see PresentedQueue), large, with no
- * controls.
+ * Presentation mode shows the now card and the head of the queue instead,
+ * drawn for a projector (see MeetingBody).
  */
 
 import { useState, useCallback, useImperativeHandle, useMemo, useRef, type Ref } from 'react';
@@ -34,11 +33,11 @@ import { useDragHandles } from '../hooks/useDragHandles.js';
 import { useOutOfView } from '../hooks/useOutOfView.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import type { PollRequestGuard } from '../hooks/usePollRequestGuard.js';
+import { queuedEntries } from '../lib/queueLayout.js';
 import { AgendaBeside } from './AgendaBeside.js';
 import { NowCard } from './NowCard.js';
 import { NOW_STRIP_HEIGHT_PX, NowStrip } from './NowStrip.js';
 import { PollRequests } from './PollRequests.js';
-import { PresentedQueue } from './PresentedQueue.js';
 import { RestoreQueueForm } from './RestoreQueueForm.js';
 import { SpeakerQueueList } from './SpeakerQueueList.js';
 
@@ -58,22 +57,14 @@ interface QueuePanelProps {
   agendaBeside?: AgendaBesideState | null;
   /** The meeting's log, oldest first (see `useMeetingLog`), which the now card exports. */
   log: readonly LogEntry[];
-  /**
-   * Lay the tab out for a room to read off a projector, as presentation
-   * mode does: the now card and the head of the queue, large, with no
-   * controls.
-   */
-  presenting?: boolean;
   /** Receives the panel's handle (see `QueuePanelHandle`). */
   ref?: Ref<QueuePanelHandle>;
 }
 
-export function QueuePanel({ pollRequestGuard, agendaBeside = null, log, presenting = false, ref }: QueuePanelProps) {
+export function QueuePanel({ pollRequestGuard, agendaBeside = null, log, ref }: QueuePanelProps) {
   const { meeting } = useMeetingState();
   const isChair = useIsChair();
-  // The tab laid out for a phone, which presentation mode replaces with its
-  // stage, as it does the wider layout.
-  const phoneTab = usePhoneLayout() && !presenting;
+  const phoneTab = usePhoneLayout();
   const reorderable = useDragHandles();
 
   // The scrolling content, in which a phone watches for the now card to
@@ -91,10 +82,7 @@ export function QueuePanel({ pollRequestGuard, agendaBeside = null, log, present
   // passed to memo'd SortableQueueEntry children. The reference only changes
   // when the queue itself changes (entry add/remove/edit/reorder).
   const queue = meeting?.queue;
-  const queuedSpeakers = useMemo(
-    () => (queue ? queue.orderedIds.map((id) => queue.entries[id]).filter(Boolean) : []),
-    [queue],
-  );
+  const queuedSpeakers = useMemo(() => (queue ? queuedEntries(queue) : []), [queue]);
 
   // Whether the restore queue textarea is open, and what has been pasted into
   // it, which is kept here, as the form may not be shown (see below).
@@ -146,65 +134,47 @@ export function QueuePanel({ pollRequestGuard, agendaBeside = null, log, present
       <div
         ref={setScroller}
         data-tab-scroller=""
-        className={
-          presenting
-            ? 'relative flex-1 min-w-0 overflow-hidden'
-            : 'tcq-poll-card-room relative flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 space-y-6 max-sm:scroll-pt-16'
-        }
+        className="tcq-poll-card-room relative flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 space-y-6 max-sm:scroll-pt-16"
       >
-        {presenting ? (
-          // --- Presentation mode: the stage ---
-          // What a room needs from a projector, at a size it can read: the
-          // now card over the head of the queue, filling the screen (see
-          // `.tcq-stage` in index.css). The running poll's dialog (see
-          // MeetingBody) is drawn at the same scale.
-          <div className="tcq-stage flex h-full flex-col gap-3 px-6 pt-4 pb-3">
-            <NowCard log={log} presenting />
-            <PresentedQueue entries={queuedSpeakers} />
-          </div>
-        ) : (
-          <>
-            <NowCard agendaBeside={agendaBeside} log={log} />
+        <NowCard agendaBeside={agendaBeside} log={log} />
 
-            <PollRequests requestGuard={pollRequestGuard} />
+        <PollRequests requestGuard={pollRequestGuard} />
 
-            {/* --- Speaker Queue Section --- */}
-            {(queuedSpeakers.length > 0 || !notRunningReason) && (
-              <section aria-labelledby="queue-heading">
-                {/* Wraps on narrow screens rather than squeezing the buttons. */}
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
-                  <h2
-                    id="queue-heading"
-                    className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none whitespace-nowrap"
-                  >
-                    Speaker Queue
-                  </h2>
-                  {queuedSpeakers.length > 0 && (
-                    <span className="text-sm text-stone-500 dark:text-stone-400 tabular-nums whitespace-nowrap">
-                      {queuedSpeakers.length} {queuedSpeakers.length === 1 ? 'entry' : 'entries'}
-                    </span>
-                  )}
-                </div>
+        {/* --- Speaker Queue Section --- */}
+        {(queuedSpeakers.length > 0 || !notRunningReason) && (
+          <section aria-labelledby="queue-heading">
+            {/* Wraps on narrow screens rather than squeezing the buttons. */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
+              <h2
+                id="queue-heading"
+                className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none whitespace-nowrap"
+              >
+                Speaker Queue
+              </h2>
+              {queuedSpeakers.length > 0 && (
+                <span className="text-sm text-stone-500 dark:text-stone-400 tabular-nums whitespace-nowrap">
+                  {queuedSpeakers.length} {queuedSpeakers.length === 1 ? 'entry' : 'entries'}
+                </span>
+              )}
+            </div>
 
-                {/* Restore queue textarea — chairs only, opened from the chair dock's
-                    Queue menu. */}
-                {restoreOpen && (
-                  <RestoreQueueForm
-                    text={restoreText}
-                    onTextChange={setRestoreText}
-                    textareaRef={restoreTextareaRef}
-                    onClose={() => setShowRestore(false)}
-                  />
-                )}
-
-                {queuedSpeakers.length === 0 && !restoreOpen ? (
-                  <p className="text-stone-600 dark:text-stone-300 italic text-sm">The queue is empty.</p>
-                ) : (
-                  <SpeakerQueueList entries={queuedSpeakers} reorderable={reorderable} />
-                )}
-              </section>
+            {/* Restore queue textarea — chairs only, opened from the chair dock's
+                Queue menu. */}
+            {restoreOpen && (
+              <RestoreQueueForm
+                text={restoreText}
+                onTextChange={setRestoreText}
+                textareaRef={restoreTextareaRef}
+                onClose={() => setShowRestore(false)}
+              />
             )}
-          </>
+
+            {queuedSpeakers.length === 0 && !restoreOpen ? (
+              <p className="text-stone-600 dark:text-stone-300 italic text-sm">The queue is empty.</p>
+            ) : (
+              <SpeakerQueueList entries={queuedSpeakers} reorderable={reorderable} />
+            )}
+          </section>
         )}
       </div>
     </TopicDraftsContext>

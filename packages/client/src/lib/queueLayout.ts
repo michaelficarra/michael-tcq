@@ -26,7 +26,12 @@
 
 import type { Active, ClientRect, Collision, CollisionDetection, KeyboardCoordinateGetter } from '@dnd-kit/core';
 import { arrayMove, type SortingStrategy } from '@dnd-kit/sortable';
-import { queueTypeFits, type QueueEntryType } from '@tcq/shared';
+import { queueTypeFits, type MeetingState, type QueueEntry, type QueueEntryType } from '@tcq/shared';
+
+/** The queue's entries, in order. */
+export function queuedEntries({ entries, orderedIds }: MeetingState['queue']): QueueEntry[] {
+  return orderedIds.map((id) => entries[id]).filter(Boolean);
+}
 
 /** A maximal run of consecutive queue entries of one type: a header and the rows under it. */
 export interface QueueRun {

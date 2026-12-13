@@ -3,19 +3,22 @@
  * username that opens a user-switcher input (dev mock auth mode).
  *
  * Used in the NavBar (meeting page) and in the HomePage and MeetingNotFound
- * headers. Only the meeting page passes `onShare`, so only its menu offers
- * Share. On a phone the meeting page passes `compact`: the user shows as their
- * avatar alone, and the ≡ menu's items move to the bottom tab bar's More (see
- * `AppMenuItems`). In a wider window that is still short of room it passes
- * `avatarOnly`, which hides just the name.
+ * headers. Only the meeting page passes `onShare` and `onPresent`, so only its
+ * menu offers Share and Present. On a phone the meeting page passes `compact`:
+ * the user shows as their avatar alone, and the ≡ menu's items move to the
+ * bottom tab bar's More (see `AppMenuItems`). In a wider window that is still
+ * short of room it passes `avatarOnly`, which hides just the name.
  */
 
 import { useRef, useState } from 'react';
 import { userDisplayName, userLabel } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
+import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
 import { useMenuButton } from '../hooks/useMenuButton.js';
 import { textField } from '../lib/inputStyles.js';
+import { PRESENT_SHORTCUT_KEY } from '../lib/shortcutKeys.js';
+import { KeyHint } from './KeyHint.js';
 import { UserBadge } from './UserBadge.js';
 import { UserCombobox, type SelectedUser } from './UserCombobox.js';
 import { MenuItem, MenuPanel } from './Menu.js';
@@ -24,6 +27,8 @@ import { textButton } from '../lib/buttonStyles.js';
 interface UserMenuProps {
   /** Opens the meeting's Share dialog. When omitted, the menu has no Share item. */
   onShare?: () => void;
+  /** Starts presentation mode. When omitted, the menu has no Present item. */
+  onPresent?: () => void;
   /**
    * Show the user by their avatar alone, with their name left to screen
    * readers, and leave out the ≡ menu, whose items the phone layout's bottom
@@ -34,7 +39,7 @@ interface UserMenuProps {
   avatarOnly?: boolean;
 }
 
-export function UserMenu({ onShare, compact = false, avatarOnly = compact }: UserMenuProps) {
+export function UserMenu({ onShare, onPresent, compact = false, avatarOnly = compact }: UserMenuProps) {
   const { user, mockAuth, switchUser } = useAuth();
 
   if (mockAuth && user) {
@@ -43,6 +48,7 @@ export function UserMenu({ onShare, compact = false, avatarOnly = compact }: Use
         user={user}
         switchUser={switchUser}
         onShare={onShare}
+        onPresent={onPresent}
         compact={compact}
         avatarOnly={avatarOnly}
       />
@@ -61,7 +67,7 @@ export function UserMenu({ onShare, compact = false, avatarOnly = compact }: Use
           <UserBadge user={user} size={20} nameClassName={avatarOnly ? 'sr-only' : ''} />
         </span>
       )}
-      {!compact && <HamburgerMenu onShare={onShare} />}
+      {!compact && <HamburgerMenu onShare={onShare} onPresent={onPresent} />}
     </span>
   );
 }
@@ -76,6 +82,8 @@ interface AppMenuItemsProps {
   onHelp?: () => void;
   /** Opens the meeting's Share dialog. When omitted, there is no Share item. */
   onShare?: () => void;
+  /** Starts presentation mode. When omitted, there is no Present item. */
+  onPresent?: () => void;
   /**
    * Closes the menu the items are in and focuses its button. Each item that
    * acts within the page calls it first: the item is removed with the menu,
@@ -87,30 +95,29 @@ interface AppMenuItemsProps {
 /**
  * The items of the app's menu, in the ≡ menu at the end of the top bar and,
  * on a phone, under More in the bottom tab bar: Help (in More only), Share
- * (inside a meeting), Preferences, Report an issue, and Log out.
+ * and Present (inside a meeting), Preferences, Report an issue, and Log out.
  */
-export function AppMenuItems({ onHelp, onShare, close }: AppMenuItemsProps) {
+export function AppMenuItems({ onHelp, onShare, onPresent, close }: AppMenuItemsProps) {
   const { openPreferences } = usePreferences();
+  const presentShortcutProps = useKeyShortcutProps(PRESENT_SHORTCUT_KEY);
 
-  /** An item that closes the menu, then acts within the page. */
-  function actionItem(label: string, act: () => void) {
-    return (
-      <MenuItem
-        onClick={() => {
-          close();
-          act();
-        }}
-      >
-        {label}
-      </MenuItem>
-    );
-  }
+  /** Closes the menu, then acts within the page. */
+  const closeThen = (act: () => void) => () => {
+    close();
+    act();
+  };
 
   return (
     <>
-      {onHelp && actionItem('Help', onHelp)}
-      {onShare && actionItem('Share', onShare)}
-      {actionItem('Preferences', openPreferences)}
+      {onHelp && <MenuItem onClick={closeThen(onHelp)}>Help</MenuItem>}
+      {onShare && <MenuItem onClick={closeThen(onShare)}>Share</MenuItem>}
+      {onPresent && (
+        <MenuItem onClick={closeThen(onPresent)} {...presentShortcutProps}>
+          <span className="flex-1">Present</span>
+          <KeyHint shortcut={PRESENT_SHORTCUT_KEY} />
+        </MenuItem>
+      )}
+      <MenuItem onClick={closeThen(openPreferences)}>Preferences</MenuItem>
       <MenuItem href="https://github.com/michaelficarra/michael-tcq" target="_blank" rel="noopener noreferrer">
         {/* `external-link` appends the NE arrow indicator (see index.css),
             which follows the label only within it, as the item is a flex box. */}
@@ -125,10 +132,10 @@ export function AppMenuItems({ onHelp, onShare, close }: AppMenuItemsProps) {
 
 /**
  * Renders a hamburger icon button that opens a small dropdown anchored
- * beneath it, holding Share (on the meeting page), Preferences, Report an
- * issue, and Log out.
+ * beneath it, holding Share and Present (on the meeting page), Preferences,
+ * Report an issue, and Log out.
  */
-function HamburgerMenu({ onShare }: Pick<UserMenuProps, 'onShare'>) {
+function HamburgerMenu({ onShare, onPresent }: Pick<UserMenuProps, 'onShare' | 'onPresent'>) {
   // Dev (mock-auth) and production (real OAuth) get different icons: a playful
   // 🍔 emoji for local hacking, a conventional three-line SVG for real users.
   const { mockAuth } = useAuth();
@@ -185,7 +192,7 @@ function HamburgerMenu({ onShare }: Pick<UserMenuProps, 'onShare'>) {
       </button>
       {open && (
         <MenuPanel menuProps={menuProps} className="min-w-32">
-          <AppMenuItems onShare={onShare} close={close} />
+          <AppMenuItems onShare={onShare} onPresent={onPresent} close={close} />
         </MenuPanel>
       )}
     </>
@@ -203,7 +210,7 @@ interface DevUserSwitcherProps extends UserMenuProps {
  * In dev mode, shows the current user's avatar and name as a clickable
  * button. Clicking it reveals an input to switch to a different mock user.
  */
-function DevUserSwitcher({ user, switchUser, onShare, compact, avatarOnly }: DevUserSwitcherProps) {
+function DevUserSwitcher({ user, switchUser, onShare, onPresent, compact, avatarOnly }: DevUserSwitcherProps) {
   const [open, setOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
 
@@ -229,7 +236,7 @@ function DevUserSwitcher({ user, switchUser, onShare, compact, avatarOnly }: Dev
         >
           <UserBadge user={user} size={20} nameClassName={avatarOnly ? 'sr-only' : ''} />
         </button>
-        {!compact && <HamburgerMenu onShare={onShare} />}
+        {!compact && <HamburgerMenu onShare={onShare} onPresent={onPresent} />}
       </span>
     );
   }

@@ -355,6 +355,81 @@ describe('MeetingPage tab–hash sync', () => {
       // By role, which leaves out the hidden Queue tab's own status.
       expect(screen.getAllByRole('status').filter((status) => status.textContent === 'Live')).toHaveLength(1);
     });
+
+    /** The page presents whenever its nav isn't there. */
+    const nav = () => screen.queryByRole('navigation', { name: 'Main navigation' });
+    const press = (key: string) => act(() => void fireEvent.keyDown(document, { key }));
+
+    it('starts from Present in the menu, which is there once the meeting has loaded', () => {
+      mockMeetingState.meeting = null;
+      const { rerender } = renderMeetingPage('#agenda');
+      fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+      expect(screen.queryByRole('menuitem', { name: 'Present' })).not.toBeInTheDocument();
+
+      mockMeetingState.meeting = makeMeeting();
+      rerender(meetingPageTree('#agenda'));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Present' }));
+      expect(nav()).not.toBeInTheDocument();
+      expect(screen.getByRole('tabpanel', { name: 'Agenda' })).toBeVisible();
+    });
+
+    it('says how to leave as it starts, and leaves by either key', () => {
+      renderMeetingPage();
+      for (const key of ['f', 'Escape']) {
+        press('f');
+        expect(screen.getByText(/to stop presenting$/)).toHaveTextContent('Press F or Esc to stop presenting');
+        press(key);
+        expect(nav()).toBeInTheDocument();
+        expect(screen.queryByText(/to stop presenting$/)).not.toBeInTheDocument();
+      }
+    });
+
+    it('leaves by Esc with shortcuts off, and where the browser gave no fullscreen to leave', () => {
+      localStorage.setItem('tcq-keyboard-shortcuts-enabled', 'false');
+      try {
+        renderMeetingPage();
+        fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Present' }));
+        expect(nav()).not.toBeInTheDocument();
+        press('f');
+        expect(nav()).not.toBeInTheDocument();
+        press('Escape');
+        expect(nav()).toBeInTheDocument();
+      } finally {
+        localStorage.removeItem('tcq-keyboard-shortcuts-enabled');
+      }
+    });
+
+    it('leaves Esc to a dialog while one is open', () => {
+      renderMeetingPage();
+      press('f');
+      press('?');
+      expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveAttribute('open');
+      press('Escape');
+      expect(nav()).not.toBeInTheDocument();
+    });
+
+    it('enters and leaves the browser’s fullscreen with it', () => {
+      const request = vi.fn(() => Promise.resolve());
+      const exit = vi.fn(() => Promise.resolve());
+      document.documentElement.requestFullscreen = request;
+      document.exitFullscreen = exit;
+      try {
+        renderMeetingPage();
+        press('f');
+        expect(request).toHaveBeenCalledOnce();
+        press('f');
+        expect(exit).toHaveBeenCalledOnce();
+
+        // Leaving fullscreen by the browser's own means stops presenting too.
+        press('f');
+        act(() => void document.dispatchEvent(new Event('fullscreenchange')));
+        expect(nav()).toBeInTheDocument();
+      } finally {
+        delete (document.documentElement as Partial<HTMLElement>).requestFullscreen;
+        delete (document as Partial<Document>).exitFullscreen;
+      }
+    });
   });
 });
 
@@ -737,11 +812,10 @@ describe('MeetingPage on a phone', () => {
     expect(screen.getByRole('button', { name: 'More' })).toHaveAttribute('data-active');
   });
 
-  it('hides the bottom bar in presentation mode', () => {
+  it('presents from More, without the bottom bar', () => {
     renderMeetingPage();
-    act(() => {
-      fireEvent.keyDown(document, { key: 'f' });
-    });
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Present' }));
     expect(screen.queryByRole('navigation', { name: 'Meeting sections' })).not.toBeInTheDocument();
   });
 

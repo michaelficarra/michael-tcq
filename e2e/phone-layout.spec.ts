@@ -169,13 +169,11 @@ test.describe('Phone layout', () => {
       expect(await colours(more)).not.toEqual(active);
       await more.click();
       const menu = page.getByRole('menu', { name: 'More' });
-      await expect(menu.getByRole('menuitem')).toHaveText([
-        'Help',
-        'Share',
-        'Preferences',
-        'Report an issue',
-        'Log out',
-      ]);
+      // As it is drawn, which on a phone is without Present's keycap.
+      await expect(menu.getByRole('menuitem')).toHaveText(
+        ['Help', 'Share', 'Present', 'Preferences', 'Report an issue', 'Log out'],
+        { useInnerText: true },
+      );
       const menuBox = await box(menu);
       expect(menuBox.y + menuBox.height).toBeLessThanOrEqual((await box(tabBar(page))).y);
 

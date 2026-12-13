@@ -8,7 +8,7 @@
  * On a phone the bar leaves out the question, for room, and has a grab
  * handle: a swipe up raises the poll too, as the handle suggests, since the
  * poll is a sheet there. In presentation mode it is drawn at the scale of the
- * Queue tab's stage, as the poll is, so that the room can read it.
+ * presented tabs, as the poll is, so that the room can read it.
  *
  * On wider screens the open poll is a card that leaves the page in view (see
  * `PollCard`), so the footer leaves the bar out until the card is hidden,

@@ -5,9 +5,8 @@
  * Everyone sees the chairs, the prologue and epilogue, and a numbered list
  * of items with the current item highlighted, past items dimmed, and each
  * session's capacity bar. Items that have been discussed link to their
- * sections of the Log tab. In a wide window, except in presentation mode, a
- * list of the sessions beside the agenda links to each of them
- * (`AgendaContents`).
+ * sections of the Log tab. In a wide window, a list of the sessions beside
+ * the agenda links to each of them (`AgendaContents`).
  *
  * Chairs also get:
  * - an Export button beside the chairs;
@@ -19,6 +18,8 @@
  * - a ⋯ menu on each row to edit, move, or delete it, or to add an item or
  *   session just below it, whose form opens in place;
  * - drag-and-drop reordering, where dragging works (see `useDragHandles`).
+ *
+ * Presentation mode shows PresentedAgenda instead (see MeetingBody).
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -88,11 +89,9 @@ interface AgendaPanelProps {
    * none, as when a chair added it there after the meeting had moved on.
    */
   loggedItemIds?: ReadonlySet<string>;
-  /** Whether the meeting is in presentation mode, which leaves out the list of sessions. */
-  presenting?: boolean;
 }
 
-export function AgendaPanel({ loggedItemIds = NO_ITEMS, presenting = false }: AgendaPanelProps) {
+export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   const { meeting, user } = useMeetingState();
   const dispatch = useMeetingDispatch();
   const isChair = useIsChair();
@@ -149,7 +148,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS, presenting = false }: Ag
   // The list of sessions beside the agenda, and the element that holds the
   // agenda, for the list to find which session is being read.
   const roomForContents = useMediaQuery(CONTENTS_MEDIA_QUERY);
-  const showContents = roomForContents && !presenting && sessionItems.size >= MIN_SESSIONS_TO_LIST;
+  const showContents = roomForContents && sessionItems.size >= MIN_SESSIONS_TO_LIST;
   const [body, setBody] = useState<HTMLElement | null>(null);
 
   // The group that each item's menu can send it to an end of.
@@ -455,15 +454,8 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS, presenting = false }: Ag
           />
 
           {rows.length === 0 ? (
-            // Chairs see AgendaAddBar's ways to begin instead, except while
-            // presenting, which hides them.
-            <p
-              className={`text-stone-600 dark:text-stone-300 italic mb-4 ${
-                isChair ? 'hidden [.presentation-mode_&]:block' : ''
-              }`}
-            >
-              No agenda items yet.
-            </p>
+            // Chairs see AgendaAddBar's ways to begin instead.
+            !isChair && <p className="text-stone-600 dark:text-stone-300 italic mb-4">No agenda items yet.</p>
           ) : (
             <DndContext
               sensors={sensors}

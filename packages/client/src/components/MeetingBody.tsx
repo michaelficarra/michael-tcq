@@ -26,6 +26,9 @@
  *   has concluded. It is fetched here so that it is fetched once.
  * - Restore Queue: the dock's menu item opens the Queue tab, then its
  *   restore panel (see `QueuePanelHandle`).
+ *
+ * In presentation mode, the Agenda and Queue tabs show stages drawn for a
+ * projector in place of their usual contents (see PresentedStage).
  */
 
 import { Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
@@ -48,8 +51,12 @@ import { LazyPollSetup } from './LazyPollSetup.js';
 import { LogPanel } from './LogPanel.js';
 import { MeetingFooter } from './MeetingFooter.js';
 import { MeetingTab } from './MeetingTab.js';
+import { NowCard } from './NowCard.js';
 import { PollCard } from './PollCard.js';
 import { PollReactions } from './PollReactions.js';
+import { PresentedAgenda } from './PresentedAgenda.js';
+import { PresentedQueue } from './PresentedQueue.js';
+import { PresentedStage } from './PresentedStage.js';
 import { QueuePanel, type QueuePanelHandle } from './QueuePanel.js';
 
 interface MeetingBodyProps {
@@ -156,12 +163,28 @@ export function MeetingBody({
         Scrolling either down stows the phone's tab bar (see useStowOnScroll).
       */}
       <main ref={mainRef} data-tab-scroller="" className="flex-1 overflow-y-auto min-h-0">
-        <MeetingTab tab="agenda" hidden={activeTab !== 'agenda'} className="tcq-poll-card-room p-4 sm:p-6">
-          <AgendaPanel loggedItemIds={loggedItemIds} presenting={presenting} />
+        <MeetingTab
+          tab="agenda"
+          hidden={activeTab !== 'agenda'}
+          stage={presenting ? <PresentedAgenda /> : undefined}
+          // The stage fills the page's scroller, and scrolls within itself.
+          className={presenting ? 'h-full' : 'tcq-poll-card-room p-4 sm:p-6'}
+        >
+          <AgendaPanel loggedItemIds={loggedItemIds} />
         </MeetingTab>
         <MeetingTab
           tab="queue"
           hidden={activeTab !== 'queue'}
+          // What a room needs of the queue: what is happening now, and who is
+          // to come.
+          stage={
+            presenting ? (
+              <PresentedStage>
+                <NowCard log={log} presenting />
+                <PresentedQueue />
+              </PresentedStage>
+            ) : undefined
+          }
           // Exactly as tall as the page's scroller, so the panel scrolls its
           // own content in an inner element, beside which the agenda scrolls
           // on its own, and over the top of which the now strip is positioned
@@ -169,13 +192,7 @@ export function MeetingBody({
           className="relative h-full flex"
           {...queueLock}
         >
-          <QueuePanel
-            ref={queuePanelRef}
-            presenting={presenting}
-            agendaBeside={agendaBeside}
-            log={log}
-            pollRequestGuard={pollRequestGuard}
-          />
+          <QueuePanel ref={queuePanelRef} agendaBeside={agendaBeside} log={log} pollRequestGuard={pollRequestGuard} />
         </MeetingTab>
         {/* As wide as the minutes, and with the contents list, as wide as both, the gap between them, and the padding. */}
         <MeetingTab
@@ -243,7 +260,7 @@ export function MeetingBody({
           size="xl"
           padding=""
           // In presentation mode the poll is a stage of its own, drawn at the
-          // scale of the Queue tab's stage so the room can read it.
+          // scale of the presented tabs so the room can read it.
           className={`tcq-sheet flex-col open:flex ${presenting ? 'tcq-stage' : ''}`}
         >
           <PollReactions onHide={hidePoll} />

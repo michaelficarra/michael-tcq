@@ -2933,16 +2933,6 @@ describe('AgendaPanel sessions list', () => {
     expect(screen.queryByRole('navigation')).toBeNull();
   });
 
-  it('is left out while the meeting is presented, leaving the agenda', () => {
-    render(
-      <TestMeetingProvider meeting={meeting()}>
-        <AgendaPanel presenting />
-      </TestMeetingProvider>,
-    );
-    expect(screen.queryByRole('navigation')).toBeNull();
-    expect(row('Proposal A')).toBeInTheDocument();
-  });
-
   it('keeps an open form, with its draft, as the list arrives', () => {
     const panel = (agenda: MeetingState['agenda']) => (
       <TestMeetingProvider meeting={meeting({ agenda })} user={chairUser}>

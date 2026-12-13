@@ -324,16 +324,16 @@ test.describe('Focus indicators', () => {
   test('the arrow keys highlight the menu item they move to, and only that one', async ({ page }) => {
     await createMeeting(page);
     await page.getByLabel('Open menu').click();
-    const preferences = page.getByRole('menuitem', { name: 'Preferences' });
-    await expect(preferences).toBeVisible();
+    const present = page.getByRole('menuitem', { name: 'Present' });
+    await expect(present).toBeVisible();
 
     // Opening the menu focused Share, its first item. Neither item is under
     // the pointer, which is on the menu's button.
     await page.keyboard.press('ArrowDown');
-    await expect(preferences).toBeFocused();
+    await expect(present).toBeFocused();
     // A background of its own sets the item apart from the menu, which an item
     // without one matches exactly.
-    expect(await contrast(preferences, 'background')).toBeGreaterThan(1.05);
+    expect(await contrast(present, 'background')).toBeGreaterThan(1.05);
     expect(await contrast(page.getByRole('menuitem', { name: 'Share' }), 'background')).toBe(1);
   });
 });

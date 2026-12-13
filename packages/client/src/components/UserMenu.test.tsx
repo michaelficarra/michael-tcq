@@ -158,6 +158,21 @@ describe('UserMenu (logout hamburger dropdown)', () => {
     expect(hamburger).toHaveFocus();
   });
 
+  it('offers Present after Share, with its key, only when the page provides it', () => {
+    const onPresent = vi.fn();
+    renderWithPrefs(<UserMenu onShare={() => {}} onPresent={onPresent} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    const items = screen.getAllByRole('menuitem');
+    expect(items.map((el) => el.textContent.trim()).slice(0, 3)).toEqual(['Share', 'PresentF', 'Preferences']);
+
+    const present = screen.getByRole('menuitem', { name: 'Present' });
+    expect(present).toHaveAttribute('aria-keyshortcuts', 'f');
+    expect(present.querySelector('kbd')).toHaveTextContent('F');
+    fireEvent.click(present);
+    expect(onPresent).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
   it('clicking Preferences focuses the hamburger button, for the modal to return focus to', () => {
     renderWithPrefs(<UserMenu />);
     const hamburger = screen.getByRole('button', { name: 'Open menu' });
