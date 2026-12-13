@@ -5,6 +5,7 @@
 
 import type { ComponentProps, ReactNode } from 'react';
 import type { useMenuButton } from '../hooks/useMenuButton.js';
+import { ActionButton, type ActionButtonProps } from './ActionButton.js';
 
 interface MenuPanelProps {
   /** The menu's props, from `useMenuButton`. */
@@ -44,28 +45,28 @@ const TONE_CLASSES: Record<MenuItemTone, string> = {
 
 /**
  * Every item's look: highlighted while hovered or focused from the keyboard,
- * and dimmed while disabled. `not-disabled:` applies to links, as `enabled:`
- * would not.
+ * and dimmed while it can't be used.
  */
 const ITEM_CLASSES =
   'flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors ' +
-  'not-disabled:cursor-pointer not-disabled:hover:bg-stone-100 dark:not-disabled:hover:bg-stone-700 ' +
-  'focus-visible:bg-stone-100 dark:focus-visible:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-50';
+  'cursor-pointer not-aria-disabled:hover:bg-stone-100 dark:not-aria-disabled:hover:bg-stone-700 ' +
+  'focus-visible:bg-stone-100 dark:focus-visible:bg-stone-700 ' +
+  'aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
 
 type MenuItemProps = {
   tone?: MenuItemTone;
   /** One of a group of choices (`menuitemradio`), rather than an action. */
   role?: 'menuitem' | 'menuitemradio';
 } & (
-  | ({ href?: undefined } & Omit<ComponentProps<'button'>, 'role' | 'type'>)
+  | ({ href?: undefined } & Omit<ActionButtonProps, 'role' | 'type'>)
   | ({ href: string } & Omit<ComponentProps<'a'>, 'role'>)
 );
 
-/** An item of a menu: a button, or a link when given an `href`. */
+/** An item of a menu: an `ActionButton`, or a link when given an `href`. */
 export function MenuItem({ tone = 'default', role = 'menuitem', className = '', ...props }: MenuItemProps) {
   const classes = `${ITEM_CLASSES} ${TONE_CLASSES[tone]} ${className}`;
   if (props.href !== undefined) return <a {...props} role={role} className={classes} />;
-  return <button {...props} type="button" role={role} className={classes} />;
+  return <ActionButton {...props} role={role} className={classes} />;
 }
 
 /** A rule between groups of a menu's items. */

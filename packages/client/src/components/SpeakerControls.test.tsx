@@ -7,6 +7,7 @@ import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import { AuthProvider } from '../contexts/AuthContext.js';
 import { makeMeeting as buildMeeting, makePoll, RUNNING_CURRENT } from '../test/makeMeeting.js';
 import { __resetSavedTopicsCacheForTests } from '../hooks/useSavedTopics.js';
+import { expectAvailable, expectExplained, expectUnavailable } from '../test/availability.js';
 
 // jsdom has no layout, so every row fits in it. Tests of a row that doesn't
 // say here how many steps it takes to fit; the measuring is covered in
@@ -60,7 +61,7 @@ function expectOnlyPointOfOrder(notice: string): HTMLElement {
       .getAllByRole('button')
       .map((b) => b.getAttribute('aria-label') ?? b.textContent),
   ).toEqual(['Point of Order']);
-  expect(within(group).getByRole('button', { name: 'Point of Order' })).toBeEnabled();
+  expectAvailable(within(group).getByRole('button', { name: 'Point of Order' }));
   return line;
 }
 
@@ -91,13 +92,18 @@ describe('SpeakerControls', () => {
     expect(screen.getByRole('button', { name: 'Point of Order' })).toBeInTheDocument();
   });
 
-  it('disables the Reply button, with the reason, when there is no current topic', () => {
+  it('can’t reply while there is no current topic, and says what to do instead', () => {
     // Reply keeps its place in the row so the buttons after it don't shift
     // as topics come and go.
-    renderControls(makeMeeting());
+    const { onAddEntry } = renderControls(makeMeeting());
     const reply = screen.getByRole('button', { name: 'Reply' });
-    expect(reply).toBeDisabled();
-    expect(reply).toHaveAttribute('title', 'No active topic to reply to');
+    const reason =
+      'You can reply once someone has raised a New Topic. For now, add a New Topic or ask a Clarifying Question.';
+    expectUnavailable(reply, reason);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    fireEvent.click(reply);
+    expectExplained(reason);
+    expect(onAddEntry).not.toHaveBeenCalled();
   });
 
   it('adds 1 entry for a double click', () => {
@@ -124,17 +130,25 @@ describe('SpeakerControls', () => {
     it('disables every entry type, with the reason, for a participant with as many entries as they may have', () => {
       renderControls(makeMeeting({ queue: queueOf(MAX_QUEUE_ENTRIES_PER_USER, testUser) }));
       for (const name of buttons()) {
-        expect(screen.getByRole('button', { name })).toBeDisabled();
-        expect(screen.getByRole('button', { name })).toHaveAttribute(
-          'title',
+        expectUnavailable(
+          screen.getByRole('button', { name }),
           `You can have at most ${MAX_QUEUE_ENTRIES_PER_USER} entries in the queue`,
         );
       }
     });
 
+    // Or Reply would suggest types that can't be added either.
+    it('says that the queue is full rather than that there is nothing to reply to', () => {
+      renderControls(makeMeeting({ queue: queueOf(MAX_QUEUE_ENTRIES, testUser) }));
+      expectUnavailable(
+        screen.getByRole('button', { name: 'Reply' }),
+        `The queue can have at most ${MAX_QUEUE_ENTRIES} entries`,
+      );
+    });
+
     it('leaves the entry types enabled with 1 entry fewer', () => {
       renderControls(makeMeeting({ queue: queueOf(MAX_QUEUE_ENTRIES_PER_USER - 1, testUser) }));
-      for (const name of buttons()) expect(screen.getByRole('button', { name })).toBeEnabled();
+      for (const name of buttons()) expectAvailable(screen.getByRole('button', { name }));
     });
 
     it('lets a chair add more than that, until the queue is full', () => {
@@ -142,14 +156,13 @@ describe('SpeakerControls', () => {
       const { unmount } = renderControls(
         makeMeeting({ ...chairing, queue: queueOf(MAX_QUEUE_ENTRIES_PER_USER, testUser) }),
       );
-      for (const name of buttons()) expect(screen.getByRole('button', { name })).toBeEnabled();
+      for (const name of buttons()) expectAvailable(screen.getByRole('button', { name }));
       unmount();
 
       renderControls(makeMeeting({ ...chairing, queue: queueOf(MAX_QUEUE_ENTRIES, testUser) }));
       for (const name of buttons()) {
-        expect(screen.getByRole('button', { name })).toBeDisabled();
-        expect(screen.getByRole('button', { name })).toHaveAttribute(
-          'title',
+        expectUnavailable(
+          screen.getByRole('button', { name }),
           `The queue can have at most ${MAX_QUEUE_ENTRIES} entries`,
         );
       }
@@ -171,7 +184,7 @@ describe('SpeakerControls', () => {
     });
     const { onAddEntry } = renderControls(meeting);
     const reply = screen.getByRole('button', { name: 'Reply' });
-    expect(reply).toBeEnabled();
+    expectAvailable(reply);
     // The tooltip repeats the topic as plain text, not its Markdown source.
     expect(reply).toHaveAttribute('title', 'Reply to: An active topic');
     fireEvent.click(reply);
@@ -222,9 +235,9 @@ describe('SpeakerControls', () => {
     const meeting = makeMeeting({ queue: { entries: {}, orderedIds: [], closed: true }, chairIds: ['github:alice'] });
     renderControls(meeting);
 
-    expect(screen.getByRole('button', { name: 'New Topic' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Clarifying Question' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Point of Order' })).toBeEnabled();
+    expectAvailable(screen.getByRole('button', { name: 'New Topic' }));
+    expectAvailable(screen.getByRole('button', { name: 'Clarifying Question' }));
+    expectAvailable(screen.getByRole('button', { name: 'Point of Order' }));
     expect(screen.queryByText(/You can still raise a Point of Order/)).not.toBeInTheDocument();
   });
 
@@ -252,8 +265,7 @@ describe('SpeakerControls', () => {
   it('keeps Request Poll in its place while a poll runs, disabled, with the reason', () => {
     renderControls(makeMeeting({ poll: makePoll() }));
     const button = screen.getByRole('button', { name: 'Request Poll' });
-    expect(button).toBeDisabled();
-    expect(button).toHaveAttribute('title', 'A poll is already running');
+    expectUnavailable(button, 'A poll is already running');
   });
 
   // -- No current agenda item: Point of Order only (issue #54) --
@@ -417,12 +429,13 @@ describe('SpeakerControls — saved topics dropdown', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Saved topics' }));
 
     const item = screen.getByRole('menuitem', { name: /Good point/ });
-    expect(item).toBeDisabled();
-    expect(item).toHaveAttribute('title', 'No active topic to reply to');
+    expectUnavailable(item, expect.stringMatching(/^You can reply once someone has raised a New Topic/));
 
-    // Clicking the disabled item does nothing.
+    // Choosing it says why, and leaves the menu open to choose another.
     fireEvent.click(item);
     expect(onSavedTopic).not.toHaveBeenCalled();
+    expectExplained('You can reply once someone has raised a New Topic.');
+    expect(item).toBeInTheDocument();
   });
 
   it('enables a Reply-typed saved topic when a topic is active', async () => {
@@ -447,7 +460,7 @@ describe('SpeakerControls — saved topics dropdown', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Saved topics' }));
 
     const item = screen.getByRole('menuitem', { name: /Good point/ });
-    expect(item).toBeEnabled();
+    expectAvailable(item);
     fireEvent.click(item);
     expect(onSavedTopic).toHaveBeenCalledWith('Good point', 'reply');
   });
@@ -660,11 +673,12 @@ describe('SpeakerControls — compact', () => {
     expect(onAddEntry).toHaveBeenCalledWith('question');
   });
 
-  it('disables what can’t be added, with the reason, as the full row does', () => {
+  it('says what to add instead of a Reply, by the labels that the row shows', () => {
     renderCompact(makeMeeting());
-    const reply = screen.getByRole('button', { name: 'Reply' });
-    expect(reply).toBeDisabled();
-    expect(reply).toHaveAttribute('title', 'No active topic to reply to');
+    expectUnavailable(
+      screen.getByRole('button', { name: 'Reply' }),
+      'You can reply once someone has raised a New Topic. For now, add a Topic or ask a Question.',
+    );
   });
 
   it('says why the queue can’t be joined in place of every button but Point of Order, as the full row does', () => {

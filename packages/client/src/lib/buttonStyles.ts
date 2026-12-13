@@ -6,11 +6,11 @@
 
 /**
  * The teal button of a form's or dialog's main action, such as Save, Create,
- * or Join, dimmed while disabled.
+ * or Join, dimmed while it can't be used (see ActionButton).
  */
 export const primaryButton =
   'rounded bg-teal-700 text-sm font-medium text-white transition-colors ' +
-  'enabled:cursor-pointer enabled:hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50';
+  'cursor-pointer not-aria-disabled:hover:bg-teal-800 aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
 
 /** A button drawn as text alone, such as a form's or dialog's Cancel. */
 export const textButton =

@@ -13,6 +13,7 @@ import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
+import { expectAvailable, expectExplained, expectUnavailable } from '../test/availability.js';
 
 const chairUser: User = {
   provider: 'github',
@@ -169,7 +170,7 @@ describe('PollSetup', () => {
     // Remove options one at a time until only 2 remain
     while (screen.getAllByLabelText('Choose emoji').length > 2) {
       // Find the first enabled remove button and click it
-      const btn = screen.getAllByLabelText('Remove option').find((b) => !(b as HTMLButtonElement).disabled);
+      const btn = screen.getAllByLabelText('Remove option').find((b) => b.getAttribute('aria-disabled') !== 'true');
       if (!btn) break;
       fireEvent.click(btn);
     }
@@ -178,7 +179,7 @@ describe('PollSetup', () => {
     const remaining = screen.getAllByLabelText('Remove option');
     expect(remaining).toHaveLength(2);
     remaining.forEach((btn) => {
-      expect(btn).toBeDisabled();
+      expectUnavailable(btn, 'A poll needs at least 2 options');
     });
   });
 
@@ -227,20 +228,25 @@ describe('PollSetup', () => {
     expect(buttons).toEqual(['Dismiss request', 'Approve & Start Poll']);
   });
 
-  it('disables Start button when fewer than 2 valid options', () => {
-    renderSetup();
+  it('can’t start a poll with fewer than 2 labelled options, and says so', () => {
+    const emit = vi.fn();
+    renderSetup(answeringSocket(emit));
 
     // Remove until only 2 remain, then clear one label to leave 1 valid option.
     while (screen.getAllByLabelText('Choose emoji').length > 2) {
-      const btn = screen.getAllByLabelText('Remove option').find((b) => !(b as HTMLButtonElement).disabled);
+      const btn = screen.getAllByLabelText('Remove option').find((b) => b.getAttribute('aria-disabled') !== 'true');
       if (!btn) break;
       fireEvent.click(btn);
     }
-    expect(screen.getByText('Start Poll')).toBeEnabled();
+    expectAvailable(screen.getByText('Start Poll'));
 
     fireEvent.change(screen.getAllByLabelText('Option label')[0], { target: { value: '' } });
 
-    expect(screen.getByText('Start Poll')).toBeDisabled();
+    const start = screen.getByText('Start Poll');
+    expectUnavailable(start, 'Give at least 2 options a label');
+    fireEvent.click(start);
+    expectExplained('Give at least 2 options a label');
+    expect(emit).not.toHaveBeenCalled();
   });
 
   it('includes the poll topic in the emitted payload when provided', () => {
@@ -344,7 +350,7 @@ describe('PollSetup', () => {
       const labels = screen.getAllByLabelText('Option label') as HTMLInputElement[];
       expect(labels.map((l) => l.value)).toEqual(['Yes', 'No', 'Abstain']);
       expect(screen.getAllByLabelText('Choose emoji').map((b) => b.textContent)).toEqual(['👍', '👎', '🤷']);
-      expect(screen.getByRole('button', { name: 'Approve & Start Poll' })).toBeEnabled();
+      expectAvailable(screen.getByRole('button', { name: 'Approve & Start Poll' }));
     });
 
     it('emits poll:approveRequest with the request id and the (edited) configuration', () => {
@@ -385,7 +391,7 @@ describe('PollSetup', () => {
         },
       );
       const submit = screen.getByRole('button', { name: 'Approve & Start Poll' });
-      expect(submit).toBeDisabled();
+      expectUnavailable(submit, 'Stop the running poll before approving another.');
       expect(screen.getByText('Stop the running poll before approving another.')).toBeInTheDocument();
     });
 
@@ -445,7 +451,7 @@ describe('PollSetup', () => {
         },
       );
       const approve = screen.getByRole('button', { name: 'Approve & Start Poll' });
-      expect(approve).toBeEnabled();
+      expectAvailable(approve);
       fireEvent.click(approve);
       expect(emit).toHaveBeenCalledWith(
         'poll:approveRequest',
@@ -484,11 +490,11 @@ describe('PollSetup', () => {
         'approve',
         {
           initial: pendingRequest,
-          secondaryAction: { label: 'Dismiss request', onClick, disabled: true },
+          secondaryAction: { label: 'Dismiss request', onClick, unavailable: 'Not now' },
         },
       );
       const btn = screen.getByRole('button', { name: 'Dismiss request' });
-      expect(btn).toBeDisabled();
+      expectUnavailable(btn);
       fireEvent.click(btn);
       expect(onClick).not.toHaveBeenCalled();
     });
@@ -532,7 +538,6 @@ describe('PollSetup limits', () => {
     for (let i = DEFAULT_POLL_OPTIONS.length; i < MAX_POLL_OPTIONS; i++) fireEvent.click(add);
 
     expect(screen.getAllByLabelText('Option label')).toHaveLength(MAX_POLL_OPTIONS);
-    expect(add).toBeDisabled();
-    expect(add).toHaveAttribute('title', `A poll can have at most ${MAX_POLL_OPTIONS} options`);
+    expectUnavailable(add, `A poll can have at most ${MAX_POLL_OPTIONS} options`);
   });
 });

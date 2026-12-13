@@ -24,6 +24,7 @@ import { isSession, MAX_AGENDA_ENTRIES, MAX_AGENDA_FILE_BYTES, MAX_IMPORT_URL_LE
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useTabDraft } from '../contexts/TabDraftsContext.js';
 import { inputValidation, textField } from '../lib/inputStyles.js';
+import { ActionButton } from './ActionButton.js';
 import { DropdownMenu } from './DropdownMenu.js';
 import { ChevronDownIcon, DocumentTextIcon, LinkIcon, PlusIcon } from './icons.js';
 import { primaryButton, textButton } from '../lib/buttonStyles.js';
@@ -134,6 +135,9 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
     }
   }
 
+  const fullReason = agendaFull ? AGENDA_FULL_MESSAGE : undefined;
+  const importingReason = importing ? 'An import is under way' : undefined;
+
   const controls = (
     <div
       role="group"
@@ -154,33 +158,26 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
       ) : (
         // Split button: the common case on the left, the rest behind ▾.
         <div className="inline-flex rounded shadow-sm">
-          <button
-            type="button"
+          <ActionButton
             onClick={() => onAdd('item')}
-            disabled={agendaFull}
-            title={agendaFull ? AGENDA_FULL_MESSAGE : undefined}
+            unavailable={fullReason}
             // Raised while focused, so that its ring isn't painted over by
             // the ▾ beside it, which comes later.
             className="inline-flex items-center gap-1.5 bg-teal-700 text-white pl-3 pr-3.5 py-1.5 rounded-l text-sm font-medium
-                       enabled:hover:bg-teal-800 transition-colors cursor-pointer
-                       disabled:opacity-50 disabled:cursor-not-allowed focus-visible:relative focus-visible:z-10"
+                       not-aria-disabled:hover:bg-teal-800 transition-colors cursor-pointer
+                       aria-disabled:opacity-50 aria-disabled:cursor-not-allowed focus-visible:relative focus-visible:z-10"
           >
             <PlusIcon className="w-4 h-4" />
             Add item
-          </button>
+          </ActionButton>
           <DropdownMenu
             label="More ways to add"
             align="start"
             items={[
-              {
-                label: 'Add session',
-                onSelect: () => onAdd('session'),
-                disabled: agendaFull,
-                title: agendaFull ? AGENDA_FULL_MESSAGE : undefined,
-              },
+              { label: 'Add session', onSelect: () => onAdd('session'), unavailable: fullReason },
               'separator',
-              { label: 'Import from URL…', onSelect: openUrlImport, disabled: importing },
-              { label: 'Import from file…', onSelect: chooseImportFile, disabled: importing },
+              { label: 'Import from URL…', onSelect: openUrlImport, unavailable: importingReason },
+              { label: 'Import from file…', onSelect: chooseImportFile, unavailable: importingReason },
             ]}
             triggerClassName="inline-flex items-center bg-teal-700 text-white px-1.5 rounded-r border-l border-teal-900/40
                               hover:bg-teal-800 transition-colors cursor-pointer"
@@ -231,9 +228,9 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
             aria-label="Agenda markdown URL"
             className={`${textField} px-2 py-1 flex-1 min-w-[200px] ${inputValidation}`}
           />
-          <button type="submit" disabled={importing} className={`${primaryButton} px-3 py-1`}>
+          <ActionButton type="submit" unavailable={importingReason} className={`${primaryButton} px-3 py-1`}>
             {importing ? 'Importing…' : 'Import'}
-          </button>
+          </ActionButton>
           <button
             type="button"
             onClick={() => {
@@ -273,7 +270,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
       {showStartOptions ? (
         <>
           <StartOptions
-            importing={importing}
+            importUnavailable={importingReason}
             urlImportOpen={showImport}
             onAddItem={() => onAdd('item')}
             onImportUrl={openUrlImport}
@@ -293,8 +290,8 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
 }
 
 interface StartOptionsProps {
-  /** Whether an import is under way, which disables starting another. */
-  importing: boolean;
+  /** Why an import can't be started, while another is under way. */
+  importUnavailable: string | undefined;
   /** Whether the URL import form is open. */
   urlImportOpen: boolean;
   onAddItem: () => void;
@@ -303,7 +300,7 @@ interface StartOptionsProps {
 }
 
 /** "Start the agenda": an empty agenda's 3 ways to begin, side by side, or stacked on a phone. */
-function StartOptions({ importing, urlImportOpen, onAddItem, onImportUrl, onImportFile }: StartOptionsProps) {
+function StartOptions({ importUnavailable, urlImportOpen, onAddItem, onImportUrl, onImportFile }: StartOptionsProps) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId}>
@@ -327,7 +324,7 @@ function StartOptions({ importing, urlImportOpen, onAddItem, onImportUrl, onImpo
           description="Paste the link to a meeting's agenda on GitHub."
           action="Import from URL"
           onClick={onImportUrl}
-          disabled={importing}
+          unavailable={importUnavailable}
           expanded={urlImportOpen}
         />
         <StartOption
@@ -336,7 +333,7 @@ function StartOptions({ importing, urlImportOpen, onAddItem, onImportUrl, onImpo
           description="Load an agenda exported from another TCQ meeting."
           action="Choose file"
           onClick={onImportFile}
-          disabled={importing}
+          unavailable={importUnavailable}
         />
       </ul>
     </section>
@@ -351,7 +348,8 @@ interface StartOptionProps {
   /** The button's label. */
   action: string;
   onClick: () => void;
-  disabled?: boolean;
+  /** Why the option can't be chosen at the moment, if it can't. */
+  unavailable?: string;
   /** For an option that opens a form in place: whether that form is open. */
   expanded?: boolean;
 }
@@ -362,13 +360,13 @@ interface StartOptionProps {
  * it, so that the card's title can stay a heading rather than become part of
  * the button's name. The card draws the button's focus ring.
  */
-function StartOption({ icon, title, description, action, onClick, disabled, expanded }: StartOptionProps) {
+function StartOption({ icon, title, description, action, onClick, unavailable, expanded }: StartOptionProps) {
   const descriptionId = useId();
   return (
     <li
       className="relative flex flex-col rounded-lg border border-stone-200 bg-white p-4 shadow-sm transition-colors
-                 has-enabled:hover:border-teal-600 has-focus-visible:focus-ring has-disabled:opacity-50
-                 dark:border-stone-700 dark:bg-stone-900 dark:has-enabled:hover:border-teal-500"
+                 not-has-aria-disabled:hover:border-teal-600 has-focus-visible:focus-ring has-aria-disabled:opacity-50
+                 dark:border-stone-700 dark:bg-stone-900 dark:not-has-aria-disabled:hover:border-teal-500"
     >
       <span
         aria-hidden="true"
@@ -381,18 +379,18 @@ function StartOption({ icon, title, description, action, onClick, disabled, expa
       <p id={descriptionId} className="mt-1 mb-4 text-sm text-stone-600 dark:text-stone-300">
         {description}
       </p>
-      <button
-        type="button"
+      <ActionButton
         onClick={onClick}
-        disabled={disabled}
+        unavailable={unavailable}
         aria-describedby={descriptionId}
         aria-expanded={expanded}
-        className="mt-auto self-start text-sm font-medium text-teal-700 enabled:hover:text-teal-800 dark:text-teal-400
-                   dark:enabled:hover:text-teal-300 cursor-pointer disabled:cursor-not-allowed focus-visible:outline-none
+        className="mt-auto self-start text-sm font-medium text-teal-700 not-aria-disabled:hover:text-teal-800
+                   dark:text-teal-400 dark:not-aria-disabled:hover:text-teal-300 cursor-pointer
+                   aria-disabled:cursor-not-allowed focus-visible:outline-none
                    after:absolute after:inset-0 after:rounded-lg"
       >
         {action} <span aria-hidden="true">→</span>
-      </button>
+      </ActionButton>
     </li>
   );
 }

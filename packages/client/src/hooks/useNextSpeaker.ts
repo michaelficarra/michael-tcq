@@ -22,6 +22,7 @@ import { useSocket } from '../contexts/SocketContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { nextSpeakerOutcome } from '../lib/nextSpeakerOutcome.js';
 import { UNDO_NEXT_SPEAKER_SHORTCUT_KEY } from '../lib/shortcutKeys.js';
+import { QUEUE_EMPTY, QUEUE_JUST_CHANGED, type Unavailable } from '../lib/unavailable.js';
 import { nameIn } from '../lib/userNames.js';
 import { DEBOUNCE_MS } from './useActionPause.js';
 import { useAdvanceAction } from './useAdvanceAction.js';
@@ -37,8 +38,8 @@ export const UNDO_TOAST_MS = 8000;
 export interface NextSpeaker {
   /** Advance to the next speaker. Does nothing for non-chairs. */
   advance: () => void;
-  /** Whether `advance` is being ignored: during its debounce and cooldown, and while it has nothing to do. */
-  disabled: boolean;
+  /** Why `advance` is being ignored, if it is: while it has nothing to do, and during its cooldown and debounce. */
+  unavailable: Unavailable;
   /** Undo the meeting's last advance to a next speaker. Does nothing for non-chairs. */
   undo: () => void;
 }
@@ -111,7 +112,7 @@ export function useNextSpeaker(): NextSpeaker {
     [sendUndo],
   );
 
-  const { fire, disabled: coolingDown } = useAdvanceAction(handleSent);
+  const { fire, disabled: held, coolingDown } = useAdvanceAction(handleSent);
   // While the presenters have the floor and nobody is queued, there is nobody
   // to call, and ending the presenters' turn would leave them the floor.
   const nothingToDo = meeting !== null && nextSpeakerOutcome(meeting).kind === 'none';
@@ -165,5 +166,7 @@ export function useNextSpeaker(): NextSpeaker {
     return () => dismissToast(id);
   }, [showing, ownAdvance, dismissToast]);
 
-  return { advance, disabled: coolingDown || nothingToDo, undo };
+  // Having nobody to call outlasts the cooldown, and the debounce needs no explaining.
+  const unavailable = nothingToDo ? QUEUE_EMPTY : coolingDown ? QUEUE_JUST_CHANGED : held || undefined;
+  return { advance, unavailable, undo };
 }

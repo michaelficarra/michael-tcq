@@ -30,6 +30,7 @@ import {
 import type { PollRequest, User } from '@tcq/shared';
 import { usePopover } from '../hooks/usePopover.js';
 import { useSubmission } from '../hooks/useSubmission.js';
+import { ActionButton } from './ActionButton.js';
 import { DialogError } from './DialogError.js';
 import { DialogHeader } from './DialogHeader.js';
 import { EMOJI_PICKER_HEIGHT, EmojiPicker } from './EmojiPicker.js';
@@ -38,6 +39,7 @@ import { RelativeTime } from '../lib/RelativeTime.js';
 import { randomEmoji } from '../lib/randomEmoji.js';
 import { textField } from '../lib/inputStyles.js';
 import { primaryButton } from '../lib/buttonStyles.js';
+import type { Unavailable } from '../lib/unavailable.js';
 
 /** A draft option being configured before the poll starts. */
 interface DraftOption {
@@ -58,6 +60,9 @@ const OPTION_ROW_BOX = 'border py-1 leading-5';
 
 /** Counter for generating unique keys for draft options. */
 let nextKey = 0;
+
+/** The fewest options a poll can have, as the server requires. */
+const MIN_POLL_OPTIONS = 2;
 
 /** Rapid repeated submits (double-click, Enter twice) within this window are ignored. */
 const SUBMIT_DEBOUNCE_MS = 400;
@@ -102,7 +107,9 @@ function AutoGrowTextarea({
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      e.currentTarget.form?.requestSubmit();
+      // Through its button, as in a single-line field, so that the button says
+      // why if it can't be.
+      e.currentTarget.form?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
     }
   }
 
@@ -143,15 +150,16 @@ interface PollSetupProps {
    */
   approveRequestId?: string;
   /**
-   * Disable the submit button with an explanation — e.g. while another
-   * poll is already running, so a second can't be started or approved.
+   * Why the form can't be submitted at the moment, whatever is in it — e.g.
+   * while another poll is already running, so a second can't be started or
+   * approved. Shown beside the submit button.
    */
   submitDisabledReason?: string;
   /**
    * Optional destructive secondary action rendered next to Cancel —
    * "Dismiss request" for a reviewing chair, "Withdraw" for the requester.
    */
-  secondaryAction?: { label: string; onClick: () => void; disabled?: boolean };
+  secondaryAction?: { label: string; onClick: () => void; unavailable?: Unavailable };
   /**
    * Called just before sending; return `false` to swallow the submit
    * (used by the review dialog's debounce/cooldown guard). The form's
@@ -249,17 +257,12 @@ export function PollSetup({
     );
   }
 
+  /** The options that the poll would have: those with both an emoji and a label. */
+  const validOptions = options.filter((opt) => opt.emoji.trim() && opt.label.trim());
+
   /** Start (or request) the poll with the configured options. */
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    // Enter in a text field submits the form even while its button is disabled.
-    if (submitDisabledReason !== undefined) return;
-
-    // Filter to valid options (non-empty emoji and label)
-    const validOptions = options.filter((opt) => opt.emoji.trim() && opt.label.trim());
-
-    if (validOptions.length < 2) return;
-
     const now = Date.now();
     if (now - lastSubmitRef.current < SUBMIT_DEBOUNCE_MS) return;
     if (beforeSubmit && !beforeSubmit()) return;
@@ -299,9 +302,6 @@ export function PollSetup({
         ? 'Update Request'
         : 'Request Poll'
       : 'Start Poll';
-
-  // Count valid options for the minimum-2 check
-  const validCount = options.filter((opt) => opt.emoji.trim() && opt.label.trim()).length;
 
   return (
     <form onSubmit={handleSubmit} className="p-6">
@@ -378,17 +378,18 @@ export function PollSetup({
                          dark:bg-stone-700 dark:text-stone-100`}
             />
 
-            {/* Remove button — disabled if we'd go below 2 */}
-            <button
-              type="button"
+            {/* Remove button — greyed out if we'd go below the minimum */}
+            <ActionButton
               onClick={() => removeOption(opt.key)}
-              disabled={options.length <= 2}
-              className={`${OPTION_ROW_BOX} border-transparent text-xs text-stone-600 dark:text-stone-300 enabled:hover:text-red-600 dark:enabled:hover:text-red-400 transition-colors
-                         cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed`}
+              unavailable={
+                options.length <= MIN_POLL_OPTIONS ? `A poll needs at least ${MIN_POLL_OPTIONS} options` : undefined
+              }
+              className={`${OPTION_ROW_BOX} border-transparent text-xs text-stone-600 dark:text-stone-300 not-aria-disabled:hover:text-red-600 dark:not-aria-disabled:hover:text-red-400 transition-colors
+                         cursor-pointer aria-disabled:opacity-30 aria-disabled:cursor-not-allowed`}
               aria-label="Remove option"
             >
               ✕
-            </button>
+            </ActionButton>
           </div>
         ))}
       </div>
@@ -425,16 +426,17 @@ export function PollSetup({
       )}
 
       {/* Add option button */}
-      <button
-        type="button"
+      <ActionButton
         onClick={addOption}
-        disabled={options.length >= MAX_POLL_OPTIONS}
-        title={options.length >= MAX_POLL_OPTIONS ? `A poll can have at most ${MAX_POLL_OPTIONS} options` : undefined}
-        className="text-sm text-teal-700 dark:text-teal-400 enabled:hover:text-teal-800 dark:enabled:hover:text-teal-300 transition-colors cursor-pointer mb-3
-                   disabled:opacity-50 disabled:cursor-not-allowed"
+        unavailable={
+          options.length >= MAX_POLL_OPTIONS ? `A poll can have at most ${MAX_POLL_OPTIONS} options` : undefined
+        }
+        className="text-sm text-teal-700 dark:text-teal-400 not-aria-disabled:hover:text-teal-800
+                   dark:not-aria-disabled:hover:text-teal-300 transition-colors cursor-pointer mb-3
+                   aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
       >
         + Add Option
-      </button>
+      </ActionButton>
 
       <DialogError error={error} />
 
@@ -443,27 +445,29 @@ export function PollSetup({
           note sits between them. */}
       <div className="flex items-center gap-3 border-t border-stone-100 dark:border-stone-700 pt-3">
         {secondaryAction && (
-          <button
-            type="button"
+          <ActionButton
             onClick={secondaryAction.onClick}
-            disabled={secondaryAction.disabled}
-            className="text-sm text-stone-600 dark:text-stone-300 enabled:hover:text-red-600 dark:enabled:hover:text-red-400 transition-colors cursor-pointer
-                       disabled:opacity-50 disabled:cursor-not-allowed"
+            unavailable={secondaryAction.unavailable}
+            className="text-sm text-stone-600 dark:text-stone-300 not-aria-disabled:hover:text-red-600
+                       dark:not-aria-disabled:hover:text-red-400 transition-colors cursor-pointer
+                       aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
           >
             {secondaryAction.label}
-          </button>
+          </ActionButton>
         )}
         {submitDisabledReason && (
           <p className="ml-auto text-xs text-right text-stone-500 dark:text-stone-400">{submitDisabledReason}</p>
         )}
-        <button
+        <ActionButton
           type="submit"
-          disabled={validCount < 2 || submitDisabledReason !== undefined}
-          title={submitDisabledReason}
+          unavailable={
+            submitDisabledReason ??
+            (validOptions.length < MIN_POLL_OPTIONS ? `Give at least ${MIN_POLL_OPTIONS} options a label` : undefined)
+          }
           className={`${primaryButton} px-4 py-1.5 ${submitDisabledReason ? '' : 'ml-auto'}`}
         >
           {submitLabel}
-        </button>
+        </ActionButton>
       </div>
     </form>
   );

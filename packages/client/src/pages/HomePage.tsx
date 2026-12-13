@@ -13,6 +13,7 @@ import { useNavigate } from 'react-router-dom';
 import { MAX_MEETING_TITLE_LENGTH } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
 import { useToast } from '../contexts/ToastContext.js';
+import { ActionButton } from '../components/ActionButton.js';
 import { AdminPanel } from '../components/AdminPanel.js';
 import { DiagnosticsPanel } from '../components/DiagnosticsPanel.js';
 import { PremiumUsersPanel } from '../components/PremiumUsersPanel.js';
@@ -337,9 +338,13 @@ function NewMeetingButton() {
               >
                 Cancel
               </button>
-              <button type="submit" disabled={loading || !user} className={`${primaryButton} px-4 py-1.5`}>
+              <ActionButton
+                type="submit"
+                unavailable={loading ? 'Your meeting is being created' : undefined}
+                className={`${primaryButton} px-4 py-1.5`}
+              >
                 {loading ? 'Creating…' : 'Start meeting'}
-              </button>
+              </ActionButton>
             </div>
           </form>
         </div>

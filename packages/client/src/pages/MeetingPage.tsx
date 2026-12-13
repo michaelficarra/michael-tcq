@@ -93,7 +93,9 @@ function MeetingPageInner() {
   const addQueueEntry = useCallback(
     (type: 'topic' | 'reply' | 'question' | 'point-of-order') => {
       if (!socket || !meeting) return;
-      // The shortcut does nothing when its button is disabled.
+      // The button says why, if it is on the page, whether it was pressed or
+      // its shortcut was (see useKeyboardShortcuts). Elsewhere, as while
+      // presenting, the shortcut does nothing.
       if (entryTypeBlockReason(type, meeting, user, isChair)) return;
       // The new entry's editor opens in its row of the queue, so the Queue
       // tab must be showing, whichever tab the entry was added from.
@@ -114,8 +116,8 @@ function MeetingPageInner() {
    * user doesn't need to edit. The entry lands finished, so the focus stays
    * where the user left it.
    *
-   * The menu goes while the queue can't be joined, and disables a saved topic
-   * that can't be added, so the guard below only matters on a race (state
+   * The menu goes while the queue can't be joined, and says why when a saved
+   * topic that can't be added is chosen, so the guard below only matters on a race (state
    * changed between render and click). When it fires, we surface the reason in a
    * toast and don't enqueue anything, just as happens when the server rejects
    * the add. With nothing to edit, the user stays on whichever tab they

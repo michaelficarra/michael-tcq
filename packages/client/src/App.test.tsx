@@ -8,6 +8,7 @@ import { ToastProvider } from './contexts/ToastContext.js';
 import { LoginPage } from './pages/LoginPage.js';
 import { HomePage } from './pages/HomePage.js';
 import App from './App.js';
+import { expectExplained, expectUnavailable } from './test/availability.js';
 
 // Mock fetch globally for these tests. URL-routed rather than FIFO so the
 // HomePage's background `<MyMeetingsPanel/>` fetch can't accidentally consume
@@ -311,18 +312,15 @@ describe('LoginPage', () => {
 });
 
 describe('HomePage', () => {
-  /** Opens the New meeting popover once the page has rendered, and returns it. */
+  /** Opens the New meeting popover once the signed-in user, who will chair the meeting, has loaded, and returns it. */
   async function openNewMeeting() {
+    await screen.findByText('Alice');
     fireEvent.click(await screen.findByRole('button', { name: 'New meeting' }));
     return screen.getByRole('dialog', { name: 'New meeting' });
   }
 
-  /** The popover's submit button, once the signed-in user has loaded and enabled it. */
-  async function startMeetingButton() {
-    const button = screen.getByRole('button', { name: 'Start meeting' });
-    await waitFor(() => expect(button).toBeEnabled());
-    return button;
-  }
+  /** The popover's submit button. */
+  const startMeetingButton = () => screen.getByRole('button', { name: 'Start meeting' });
 
   it('joins or starts a meeting from one row, without cards', async () => {
     renderHomePage();
@@ -430,7 +428,7 @@ describe('HomePage', () => {
       json: () => Promise.resolve({ id: 'calm-wave-fox' }),
     });
 
-    fireEvent.click(await startMeetingButton());
+    fireEvent.click(startMeetingButton());
 
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledWith('/api/meetings', {
@@ -452,7 +450,7 @@ describe('HomePage', () => {
     });
 
     fireEvent.change(screen.getByLabelText(/Title/), { target: { value: '  TC39 plenary ' } });
-    fireEvent.click(await startMeetingButton());
+    fireEvent.click(startMeetingButton());
 
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledWith('/api/meetings', {
@@ -466,7 +464,6 @@ describe('HomePage', () => {
   it('creates the meeting when the title field submits its form, as Enter does', async () => {
     renderHomePage();
     await openNewMeeting();
-    await startMeetingButton();
 
     queueResponse('/api/meetings', {
       ok: true,
@@ -480,6 +477,20 @@ describe('HomePage', () => {
     await waitFor(() => {
       expect(mockNavigate).toHaveBeenCalledWith('/meeting/calm-wave-fox#agenda');
     });
+  });
+
+  it('creates 1 meeting however often its button is pressed, and says so', async () => {
+    renderHomePage();
+    await openNewMeeting();
+    // The request isn't answered.
+    queueResponse('/api/meetings', new Promise(() => {}));
+
+    fireEvent.click(startMeetingButton());
+    const creating = await screen.findByRole('button', { name: 'Creating…' });
+    expectUnavailable(creating, 'Your meeting is being created');
+    fireEvent.click(creating);
+    expectExplained('Your meeting is being created');
+    expect(mockFetch.mock.calls.filter(([url]) => url === '/api/meetings')).toHaveLength(1);
   });
 
   it('closes on Cancel and returns focus to New meeting', async () => {
@@ -523,7 +534,7 @@ describe('HomePage', () => {
     });
 
     fireEvent.change(screen.getByLabelText(/Title/), { target: { value: 'TC39 plenary' } });
-    fireEvent.click(await startMeetingButton());
+    fireEvent.click(startMeetingButton());
 
     await waitFor(() => {
       expect(screen.getByText('Something went wrong')).toBeInTheDocument();

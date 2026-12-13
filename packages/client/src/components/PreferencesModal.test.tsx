@@ -2,9 +2,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { PreferencesModal } from './PreferencesModal.js';
 import { PreferencesProvider, usePreferences } from '../contexts/PreferencesContext.js';
-import { __resetSavedTopicsCacheForTests } from '../hooks/useSavedTopics.js';
+import { __resetSavedTopicsCacheForTests, SAVED_TOPICS_MAX } from '../hooks/useSavedTopics.js';
 import { registerNotificationWorker } from '../lib/notifications.js';
 import { matchMediaQuery } from '../test/matchMediaQuery.js';
+import { expectAvailable, expectExplained, expectUnavailable } from '../test/availability.js';
 
 // Saved topics are kept for whoever is signed in.
 vi.mock('../contexts/AuthContext.js', () => ({
@@ -275,6 +276,23 @@ describe('PreferencesModal — saved topics', () => {
     expect(storedTexts()).toEqual([DEFAULT_TEXT]);
   });
 
+  it(`can’t be added past ${SAVED_TOPICS_MAX}, and says so`, () => {
+    localStorage.setItem(
+      'tcq:saved-topics:github:alice',
+      JSON.stringify(
+        Array.from({ length: SAVED_TOPICS_MAX }, (_, i) => ({ id: `t${i}`, text: `T${i}`, type: 'topic' })),
+      ),
+    );
+    renderWithModal();
+    fireEvent.click(screen.getByText('open'));
+    const add = screen.getByRole('button', { name: 'Add saved topic' });
+    const reason = `You can have at most ${SAVED_TOPICS_MAX} saved topics`;
+    expectUnavailable(add, reason);
+    fireEvent.click(add);
+    expectExplained(reason);
+    expect(fields()).toHaveLength(SAVED_TOPICS_MAX);
+  });
+
   describe('a new one', () => {
     /** Open the preferences and add a row, whose field then has the focus. */
     function addRow() {
@@ -352,13 +370,18 @@ describe('PreferencesModal — notifications section', () => {
     expect(toggle).not.toBeChecked();
   });
 
-  it('shows sub-toggles as disabled when Notifications is off', () => {
+  it('says to turn on Notifications before choosing which you get', () => {
     stubNotification('default');
     renderWithModal();
     fireEvent.click(screen.getByText('open'));
     const subToggle = screen.getByRole('checkbox', { name: 'When your queue entry is next' });
     expect(subToggle).toBeInTheDocument();
-    expect(subToggle).toBeDisabled();
+    expectUnavailable(subToggle);
+
+    const wasChecked = (subToggle as HTMLInputElement).checked;
+    fireEvent.click(subToggle);
+    expectExplained('Turn on Notifications to choose which you get');
+    expect((subToggle as HTMLInputElement).checked).toBe(wasChecked);
   });
 
   it('enabling Notifications when permission is granted persists and activates sub-toggles', async () => {
@@ -372,8 +395,8 @@ describe('PreferencesModal — notifications section', () => {
     await waitFor(() => expect(toggle).toBeChecked());
     expect(localStorage.getItem('tcq-notifications-enabled')).toBe('true');
     const subToggle = screen.getByRole('checkbox', { name: 'When your queue entry is next' });
-    expect(subToggle).not.toBeDisabled();
-    expect(screen.getByRole('checkbox', { name: 'When a point of order is raised' })).not.toBeDisabled();
+    expectAvailable(subToggle);
+    expectAvailable(screen.getByRole('checkbox', { name: 'When a point of order is raised' }));
   });
 
   it('registers the notification service worker once Notifications is enabled', async () => {
@@ -443,7 +466,7 @@ describe('PreferencesModal — notifications section', () => {
     fireEvent.click(screen.getByText('open'));
 
     const toggle = screen.getByRole('switch', { name: 'Notifications' });
-    expect(toggle).not.toBeDisabled();
+    expectAvailable(toggle);
     // Clicking tries to enable, but permission is already denied, so it stays off.
     fireEvent.click(toggle);
     await waitFor(() => expect(toggle).not.toBeChecked());
@@ -466,7 +489,10 @@ describe('PreferencesModal — notifications section', () => {
     fireEvent.click(screen.getByText('open'));
 
     const toggle = screen.getByRole('switch', { name: 'Notifications' });
-    expect(toggle).toBeDisabled();
+    expectUnavailable(toggle);
     expect(toggle).toHaveAccessibleDescription('Your browser doesn’t support notifications.');
+    fireEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+    expectExplained('Your browser doesn’t support notifications.');
   });
 });

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { DropdownMenu, type DropdownMenuEntry } from './DropdownMenu.js';
+import { expectExplained, expectUnavailable } from '../test/availability.js';
 
 function renderMenu(items: DropdownMenuEntry[], onParentKeyDown = vi.fn(), onParentPointerDown = vi.fn()) {
   render(
@@ -17,7 +18,7 @@ function renderMenu(items: DropdownMenuEntry[], onParentKeyDown = vi.fn(), onPar
 
 const items = (onEdit = vi.fn(), onDelete = vi.fn()): DropdownMenuEntry[] => [
   { label: 'Edit', onSelect: onEdit },
-  { label: 'Move to…', onSelect: vi.fn(), disabled: true, title: 'Not now' },
+  { label: 'Move to…', onSelect: vi.fn(), unavailable: 'Not now' },
   'separator',
   { label: 'Delete', onSelect: onDelete, variant: 'danger' },
 ];
@@ -43,13 +44,16 @@ describe('DropdownMenu', () => {
     expect(screen.getByRole('menuitem', { name: 'Edit' })).toHaveFocus();
   });
 
-  it('moves focus between enabled items with the arrow keys, Home, and End, wrapping at the ends', () => {
+  it('moves focus between items with the arrow keys, Home, and End, wrapping at the ends', () => {
     fireEvent.click(renderMenu(items()));
     const edit = screen.getByRole('menuitem', { name: 'Edit' });
+    const move = screen.getByRole('menuitem', { name: 'Move to…' });
     const del = screen.getByRole('menuitem', { name: 'Delete' });
 
-    // The disabled "Move to…" is skipped.
+    // "Move to…" can't be used, but can still say why.
     fireEvent.keyDown(edit, { key: 'ArrowDown' });
+    expect(move).toHaveFocus();
+    fireEvent.keyDown(move, { key: 'ArrowDown' });
     expect(del).toHaveFocus();
     fireEvent.keyDown(del, { key: 'ArrowDown' });
     expect(edit).toHaveFocus();
@@ -61,11 +65,19 @@ describe('DropdownMenu', () => {
     expect(del).toHaveFocus();
   });
 
-  it('keeps disabled items disabled, with their explanation', () => {
-    fireEvent.click(renderMenu(items()));
+  it('stays open, and says why, when an item that can’t be used is chosen', () => {
+    const onMove = vi.fn();
+    fireEvent.click(renderMenu([{ label: 'Move to…', onSelect: onMove, unavailable: 'Not now' }]));
     const move = screen.getByRole('menuitem', { name: 'Move to…' });
-    expect(move).toBeDisabled();
-    expect(move).toHaveAttribute('title', 'Not now');
+    expectUnavailable(move, 'Not now');
+    fireEvent.click(move);
+    expectExplained('Not now');
+    expect(onMove).not.toHaveBeenCalled();
+
+    // Escape closes what opened last first.
+    fireEvent.keyDown(move, { key: 'Escape' });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('menu')).toBeInTheDocument();
   });
 
   it('closes on Escape and returns focus to the trigger', () => {

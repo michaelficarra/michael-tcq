@@ -35,7 +35,7 @@ function moveTrigger(top: number) {
   triggerRect = new DOMRect(100, top, 80, 30);
 }
 
-function renderPlacement(open: boolean, options?: { follow?: boolean }) {
+function renderPlacement(open: boolean, options?: Parameters<typeof useMenuPlacement>[4]) {
   return renderHook(({ open }) => useMenuPlacement(open, { current: menu }, { current: trigger }, 'start', options), {
     initialProps: { open },
   });
@@ -54,6 +54,21 @@ describe('useMenuPlacement', () => {
     scroller.dispatchEvent(new Event('scroll'));
     window.dispatchEvent(new Event('resize'));
     expect(placed()).toEqual({ top: 76, left: 100 });
+  });
+
+  it('says which side it is on, and where along it the trigger’s centre is, for a menu that points at it', () => {
+    renderPlacement(true);
+    expect(menu).toHaveAttribute('data-side', 'below');
+    // The trigger is 80px wide, and lined up with the menu's start.
+    expect(menu.style.getPropertyValue('--tcq-anchor-x')).toBe('40px');
+  });
+
+  it('goes above its trigger when that is preferred', () => {
+    moveTrigger(300);
+    renderPlacement(true, { prefer: 'above' });
+    // 6px above the trigger's top edge, less the menu's 60px height.
+    expect(placed().top).toBe(234);
+    expect(menu).toHaveAttribute('data-side', 'above');
   });
 
   describe('with follow', () => {

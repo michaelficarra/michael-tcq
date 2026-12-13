@@ -13,6 +13,7 @@ import { makeMeeting as buildMeeting, makePoll, RUNNING_CURRENT } from '../test/
 import { matchPhone } from '../test/matchPhone.js';
 import { answeringSocket, createMockSocket } from '../test/mockSocket.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
+import { expectAvailable, expectUnavailable } from '../test/availability.js';
 
 const chairUser: User = {
   provider: 'github',
@@ -182,9 +183,9 @@ describe('MeetingBody footer', () => {
     const asked = { ...queue, entries: { ...queue.entries, q2: question }, orderedIds: ['q2', 'q1'] };
     rerender(scene(makeMeeting({ queue: asked }), { tab: 'log', socket }));
     act(() => vi.advanceTimersByTime(0));
-    expect(step).toBeDisabled();
+    expectUnavailable(step, 'The queue just changed. Try again in a moment.');
     act(() => vi.advanceTimersByTime(2000));
-    expect(step).toBeEnabled();
+    expectAvailable(step);
 
     // The dialog shows the queue as it stands, so a change behind it, here
     // Bob withdrawing the question, doesn't hold its confirmation.
@@ -192,7 +193,7 @@ describe('MeetingBody footer', () => {
     const dialog = container.querySelector<HTMLDialogElement>('dialog[aria-label="Confirm agenda advancement"]')!;
     rerender(scene(makeMeeting(), { tab: 'log', socket }));
     act(() => vi.advanceTimersByTime(0));
-    expect(step).toBeDisabled();
+    expectUnavailable(step);
     expect(within(dialog).getByRole('button', { name: 'Advance' })).toBeEnabled();
     fireEvent.keyDown(within(dialog).getByLabelText('Conclusion (optional)'), { key: 'Enter', ctrlKey: true });
     expect(emit.mock.calls.filter(([event]) => event === 'meeting:nextAgendaItem')).toHaveLength(1);
@@ -220,7 +221,7 @@ describe('MeetingBody footer', () => {
 
     rerender(scene(notStarted(['p2']), { tab: 'queue', socket }));
     act(() => vi.advanceTimersByTime(0));
-    expect(start).toBeEnabled();
+    expectAvailable(start);
     fireEvent.click(start);
     expect(emit.mock.calls.filter(([event]) => event === 'meeting:nextAgendaItem')).toHaveLength(1);
   });
@@ -588,14 +589,14 @@ describe('MeetingBody poll setup', () => {
     const setup = within(await screen.findByRole('dialog', { name: 'Create poll' }));
     const topic = await setup.findByRole('textbox', { name: /topic/i });
     fireEvent.change(topic, { target: { value: 'Ship it?' } });
-    expect(setup.getByRole('button', { name: 'Start Poll' })).toBeEnabled();
+    expectAvailable(setup.getByRole('button', { name: 'Start Poll' }));
 
     rerender(scene(makeMeeting({ poll }), body));
-    expect(setup.getByRole('button', { name: 'Start Poll' })).toBeDisabled();
+    expectUnavailable(setup.getByRole('button', { name: 'Start Poll' }));
     expect(setup.getByText('Stop the running poll first')).toBeVisible();
 
     rerender(scene(makeMeeting(), body));
-    expect(setup.getByRole('button', { name: 'Start Poll' })).toBeEnabled();
+    expectAvailable(setup.getByRole('button', { name: 'Start Poll' }));
     expect(topic).toHaveValue('Ship it?');
   });
 });

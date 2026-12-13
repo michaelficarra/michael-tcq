@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { useLayoutEffect } from 'react';
 import { renderHook } from '@testing-library/react';
 import {
@@ -42,6 +42,40 @@ describe('useKeyboardShortcuts', () => {
     pressKey('s', { repeat: true });
     pressKey('s', { repeat: true });
     expect(action).toHaveBeenCalledTimes(1);
+  });
+
+  describe('with the button that does the same on the page', () => {
+    /** Adds the button for `key`, which is marked as unavailable or not. Returns a spy on its clicks. */
+    function addButton(key: string, unavailable: boolean) {
+      const button = document.createElement('button');
+      button.setAttribute('aria-keyshortcuts', key);
+      button.setAttribute('aria-disabled', String(unavailable));
+      const onClick = vi.fn();
+      button.addEventListener('click', onClick);
+      document.body.append(button);
+      return onClick;
+    }
+    afterEach(() => document.body.replaceChildren());
+
+    it('presses the button instead of acting while it can’t be used, so that it says why', () => {
+      const action = vi.fn();
+      const onClick = addButton('r', true);
+      renderHook(() => useKeyboardShortcuts([{ key: 'r', description: 'Reply', action }], true));
+      pressKey('r');
+      expect(onClick).toHaveBeenCalledOnce();
+      expect(action).not.toHaveBeenCalled();
+    });
+
+    it('acts while it can be used, whatever another key’s button says', () => {
+      const action = vi.fn();
+      const onClick = addButton('r', false);
+      const onOtherClick = addButton('n', true);
+      renderHook(() => useKeyboardShortcuts([{ key: 'r', description: 'Reply', action }], true));
+      pressKey('r');
+      expect(action).toHaveBeenCalledOnce();
+      expect(onClick).not.toHaveBeenCalled();
+      expect(onOtherClick).not.toHaveBeenCalled();
+    });
   });
 
   it('ignores shortcuts when Ctrl is held', () => {

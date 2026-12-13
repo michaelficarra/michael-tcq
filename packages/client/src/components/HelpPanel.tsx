@@ -181,8 +181,9 @@ const PARTS: GuidePart[] = [
               The queue isn't first come, first served. Each entry has a type, and the more urgent types go first: a
               Point of Order before a Clarifying Question, a Clarifying Question before a Reply, and a Reply before a
               New Topic (see <SectionRef to="entering-queue" />
-              ). Whatever a presenter introduces, or a speaker raises as a new topic, becomes the current topic, and
-              replies respond to it until the next new topic is called.
+              ). When a speaker raises a new topic, it becomes the current topic, and replies respond to it until the
+              next new topic is called. While a presenter introduces an item, there's nothing to reply to yet, so raise
+              a New Topic or ask a Clarifying Question.
             </p>
             <p className={PARAGRAPH}>
               When the discussion of an item is over, a chair records its conclusion and moves on to the next item,
@@ -321,7 +322,8 @@ const PARTS: GuidePart[] = [
               shortcut if there's room. Where there isn't, as on a phone, the buttons get shorter:{' '}
               <strong>Clarifying Question</strong> reads <strong>Question</strong>, <strong>Reply</strong> may be an
               arrow, <strong>Saved</strong> is a star, <strong>Request Poll</strong> is a bar chart, and{' '}
-              <strong>Point of Order</strong> is a flag.
+              <strong>Point of Order</strong> is a flag. If a button is faint, press it to see why you can't use it at
+              the moment.
             </p>
             <p className={PARAGRAPH}>
               Your entry joins the queue as soon as you press the button, and the <strong>Queue</strong> tab opens with

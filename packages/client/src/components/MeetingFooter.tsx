@@ -28,7 +28,7 @@
  * The entry buttons and the dock each keep to one line, shortening themselves
  * as the window narrows (see `useStepsToFit`).
  *
- * While the Queue tab's interaction lock holds, MeetingBody sets `locked`,
+ * While the Queue tab's interaction lock holds, MeetingBody gives `lockReason`,
  * and the lock holds the footer too (see `useInteractionLock`). The footer's
  * menus are rendered in place, inside it, for the lock to reach them.
  *
@@ -49,9 +49,10 @@ import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { usePublishedHeight } from '../hooks/usePublishedHeight.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { queueAsText } from '../lib/queueText.js';
+import { QUEUE_JUST_CHANGED } from '../lib/unavailable.js';
 import { Dialog } from './Dialog.js';
 import { AdvanceAgendaConfirm } from './AdvanceAgendaConfirm.js';
-import { ChairDock } from './ChairDock.js';
+import { ChairDock, type ChairAdvance } from './ChairDock.js';
 import { PollBar } from './PollSummary.js';
 import { SpeakerControls } from './SpeakerControls.js';
 
@@ -75,8 +76,8 @@ interface ConclusionDraft {
 interface MeetingFooterProps {
   /** Lay the page out for a projector, which leaves out the entry buttons and the chair dock. */
   presenting: boolean;
-  /** Hold every control in the footer, while the Queue tab's interaction lock holds. */
-  locked: boolean;
+  /** Why to hold every control in the footer, while the Queue tab's interaction lock holds. */
+  lockReason: string | undefined;
   /** Advancing to the next speaker, for the chair dock. */
   nextSpeaker: NextSpeaker;
   /** Add a queue entry, in the pending initial-edit state (see SpeakerControls). */
@@ -97,7 +98,7 @@ interface MeetingFooterProps {
 
 export function MeetingFooter({
   presenting,
-  locked,
+  lockReason,
   nextSpeaker,
   onAddEntry,
   onSavedTopic,
@@ -112,11 +113,11 @@ export function MeetingFooter({
   const phone = usePhoneLayout();
   const footerRef = useRef<HTMLDivElement>(null);
   usePublishedHeight(footerRef, '--tcq-dock-height');
-  const lockProps = useInteractionLock(locked);
+  const { lockProps, hint: lockHint } = useInteractionLock(lockReason);
 
   // The button that opens the advance dialog is held for a moment whenever a
   // different entry comes to the front of the queue (see useAgendaStepHold).
-  const agendaStepDisabled = useAgendaStepHold();
+  const agendaStepHeld = useAgendaStepHold();
 
   // Whether the "advance agenda item" confirmation modal is open
   const [showAdvanceConfirm, setShowAdvanceConfirm] = useState(false);
@@ -175,7 +176,7 @@ export function MeetingFooter({
   }
 
   // The chair dock's agenda step for the current state, if there is one.
-  let chairAdvance: { label: string; onClick: () => void; disabled?: boolean } | null = null;
+  let chairAdvance: ChairAdvance | null = null;
   if (currentItem) {
     chairAdvance = {
       // On the last item the same dialog is reused to record the final
@@ -196,7 +197,7 @@ export function MeetingFooter({
         setAdvanceItems({ ending: currentItem, starting: nextItem });
         setShowAdvanceConfirm(true);
       },
-      disabled: agendaStepDisabled,
+      unavailable: agendaStepHeld ? QUEUE_JUST_CHANGED : undefined,
     };
   } else if (nextItem) {
     // Starting needs at least one actual item (sessions don't count).
@@ -219,7 +220,7 @@ export function MeetingFooter({
           <ChairDock
             compact={phone}
             onNextSpeaker={nextSpeaker.advance}
-            nextSpeakerDisabled={nextSpeaker.disabled}
+            nextSpeakerUnavailable={nextSpeaker.unavailable}
             advance={chairAdvance}
             onCreatePoll={currentItem && !meeting.poll ? onSetUpPoll : null}
             onOpenRestore={onOpenRestore}
@@ -227,6 +228,7 @@ export function MeetingFooter({
           />
         )}
       </div>
+      {lockHint}
 
       {/* The agenda step's confirmation modal: names the item ending and the
           one starting, gives the chair somewhere to record the ending item's

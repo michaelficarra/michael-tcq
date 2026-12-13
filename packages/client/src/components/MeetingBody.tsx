@@ -41,7 +41,7 @@ import { useInteractionLock } from '../hooks/useInteractionLock.js';
 import { useMeetingLog } from '../hooks/useMeetingLog.js';
 import type { NextSpeaker } from '../hooks/useNextSpeaker.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
-import { usePollRequestGuard } from '../hooks/usePollRequestGuard.js';
+import { POLL_REQUEST_COOLDOWN_REASON, usePollRequestGuard } from '../hooks/usePollRequestGuard.js';
 import { finishedItemIds } from '../lib/logSections.js';
 import type { Tab } from '../lib/meetingTabs.js';
 import { STOP_RUNNING_POLL_REASON } from '../lib/poll.js';
@@ -95,7 +95,8 @@ export function MeetingBody({
   // moves, and any interactive element could end up under the cursor — so
   // rather than locking a hand-picked set of controls, swallow every
   // activation on the panel for the cooldown (see `useInteractionLock`).
-  const queueLock = useInteractionLock(pollRequestGuard.coolingDown);
+  const lockReason = pollRequestGuard.coolingDown ? POLL_REQUEST_COOLDOWN_REASON : undefined;
+  const { lockProps: queueLock, hint: queueLockHint } = useInteractionLock(lockReason);
   const queuePanelRef = useRef<QueuePanelHandle>(null);
   // The log is fetched separately from the realtime state to keep broadcasts
   // small, and refetched whenever the server says it has grown.
@@ -198,6 +199,7 @@ export function MeetingBody({
           {...queueLock}
         >
           <QueuePanel ref={queuePanelRef} agendaBeside={agendaBeside} log={log} pollRequestGuard={pollRequestGuard} />
+          {queueLockHint}
         </MeetingTab>
         {/* As wide as the minutes, and with the contents list, as wide as both, the gap between them, and the padding. */}
         <MeetingTab
@@ -222,7 +224,7 @@ export function MeetingBody({
 
       <MeetingFooter
         presenting={presenting}
-        locked={activeTab === 'queue' && pollRequestGuard.coolingDown}
+        lockReason={activeTab === 'queue' ? lockReason : undefined}
         nextSpeaker={nextSpeaker}
         onAddEntry={onAddEntry}
         onSavedTopic={onSavedTopic}

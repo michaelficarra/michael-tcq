@@ -9,11 +9,13 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, cleanup, render, screen, fireEvent, within } from '@testing-library/react';
 import type { CurrentContext, CurrentSpeaker, MeetingState, QueueEntry, User } from '@tcq/shared';
 import { asUserKey } from '@tcq/shared';
-import { ChairDock } from './ChairDock.js';
+import { ChairDock, type ChairAdvance } from './ChairDock.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 import { makeMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
+import { expectExplained, expectUnavailable } from '../test/availability.js';
+import { QUEUE_JUST_CHANGED, type Unavailable } from '../lib/unavailable.js';
 
 // jsdom has no layout, so every row fits in it. Tests of a row that doesn't
 // say here how many steps it takes to fit; the measuring is covered in
@@ -77,13 +79,13 @@ function meetingWith(entries: QueueEntry[] = [], overrides: Partial<MeetingState
 }
 
 interface DockOptions {
-  advance?: { label: string; onClick: () => void; disabled?: boolean } | null;
+  advance?: ChairAdvance | null;
   onCreatePoll?: (() => void) | null;
   onNextSpeaker?: () => void;
   onOpenRestore?: () => void;
   socket?: TypedSocket | null;
-  /** Whether Next Speaker is held back for a moment, as after someone else's change to the queue. */
-  nextSpeakerDisabled?: boolean;
+  /** Why Next Speaker is held back for a moment, as after someone else's change to the queue. */
+  nextSpeakerUnavailable?: Unavailable;
   /** Render the phone's dock, which most tests here are about. */
   compact?: boolean;
 }
@@ -101,7 +103,7 @@ function renderDock(meeting: MeetingState, options: DockOptions = {}) {
         <SocketContext value={options.socket ?? null}>
           <ChairDock
             {...props}
-            nextSpeakerDisabled={options.nextSpeakerDisabled ?? false}
+            nextSpeakerUnavailable={options.nextSpeakerUnavailable}
             getQueueText={() => 'New Topic: Topic q1 (bob)'}
             compact={options.compact ?? true}
           />
@@ -153,11 +155,14 @@ describe('ChairDock — shortened to fit', () => {
     expect(onCreatePoll).toHaveBeenCalledTimes(1);
   });
 
-  it('works either menu by key, from its first item that can be used', () => {
+  it('works either menu by key, from its first item, those that can’t be used included', () => {
     renderDock(meetingWith(), { compact: false });
     const queueButton = screen.getByRole('button', { name: 'Queue: open' });
     fireEvent.click(queueButton);
     expect(screen.getByRole('menuitem', { name: 'Close Queue' })).toHaveFocus();
+    // Nobody is queued, so there is nothing to copy.
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(screen.getByRole('menuitem', { name: 'Copy Queue' })).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
     expect(screen.getByRole('menuitem', { name: 'Restore Queue' })).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
@@ -210,7 +215,7 @@ describe('ChairDock — compact', () => {
     const nextSpeaker = within(dock()).getByRole('button', { name: 'Next Speaker' });
     expect(nextSpeaker).toHaveAccessibleDescription('The queue is empty');
 
-    expect(nextSpeaker).toHaveAttribute('aria-disabled', 'true');
+    expectUnavailable(nextSpeaker);
     fireEvent.click(nextSpeaker);
     expect(onNextSpeaker).not.toHaveBeenCalled();
   });
@@ -298,11 +303,11 @@ describe('ChairDock — compact', () => {
   it('holds the agenda step’s button in the full dock while it is disabled', () => {
     const onClick = vi.fn();
     renderDock(meetingWith([bobsEntry('q1')]), {
-      advance: { label: 'Next Agenda Item', onClick, disabled: true },
+      advance: { label: 'Next Agenda Item', onClick, unavailable: QUEUE_JUST_CHANGED },
       compact: false,
     });
     const step = within(dock()).getByRole('button', { name: 'Next Agenda Item' });
-    expect(step).toBeDisabled();
+    expectUnavailable(step);
     fireEvent.click(step);
     expect(onClick).not.toHaveBeenCalled();
   });
@@ -310,11 +315,13 @@ describe('ChairDock — compact', () => {
   it('says why the agenda step in the menu is disabled', () => {
     const onClick = vi.fn();
     renderDock(meetingWith([bobsEntry('q1')]), {
-      advance: { label: 'Next Agenda Item', onClick, disabled: true },
+      advance: { label: 'Next Agenda Item', onClick, unavailable: QUEUE_JUST_CHANGED },
     });
     const step = within(openChairActions()).getByRole('menuitem', { name: 'Next Agenda Item' });
-    expect(step).toBeDisabled();
-    expect(step).toHaveAttribute('title', 'The queue just changed');
+    expectUnavailable(step, QUEUE_JUST_CHANGED);
+    fireEvent.click(step);
+    expect(onClick).not.toHaveBeenCalled();
+    expectExplained(QUEUE_JUST_CHANGED);
   });
 
   it('shows "Closed" on the button while the queue is closed, and reopens it from the menu', () => {
@@ -416,9 +423,12 @@ describe.each([
 
   it('holds Next Speaker, but not Start Meeting, for a moment after the queue changed', () => {
     const advance = start();
-    const { onNextSpeaker } = idle(NOT_STARTED, [pointOfOrder], { advance, nextSpeakerDisabled: true });
+    const { onNextSpeaker } = idle(NOT_STARTED, [pointOfOrder], {
+      advance,
+      nextSpeakerUnavailable: QUEUE_JUST_CHANGED,
+    });
     const nextSpeaker = within(dock()).getByRole('button', { name: 'Next Speaker' });
-    expect(nextSpeaker).toHaveAttribute('aria-disabled', 'true');
+    expectUnavailable(nextSpeaker);
     fireEvent.click(nextSpeaker);
     expect(onNextSpeaker).not.toHaveBeenCalled();
 

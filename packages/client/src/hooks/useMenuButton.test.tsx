@@ -12,7 +12,7 @@ function Harness({ onAncestorKeyDown }: { onAncestorKeyDown?: () => void }) {
         <button {...buttonProps}>Actions</button>
         {open && (
           <div {...menuProps}>
-            <button role="menuitemradio" aria-checked disabled>
+            <button role="menuitemradio" aria-checked aria-disabled>
               Reply
             </button>
             <button role="menuitemradio" aria-checked={false} onClick={() => close()}>
@@ -34,18 +34,21 @@ function Harness({ onAncestorKeyDown }: { onAncestorKeyDown?: () => void }) {
 describe('useMenuButton', () => {
   const button = () => screen.getByRole('button', { name: 'Actions' });
 
-  it('focuses the first item that can be used, and moves between items of every kind by key', () => {
+  it('focuses the first item, and moves between items of every kind by key, even one that can’t be used', () => {
     render(<Harness />);
     fireEvent.click(button());
+    const reply = screen.getByRole('menuitemradio', { name: 'Reply' });
+    expect(reply).toHaveFocus();
+
+    fireEvent.keyDown(reply, { key: 'ArrowDown' });
     const topic = screen.getByRole('menuitemradio', { name: 'New Topic' });
     expect(topic).toHaveFocus();
-
     fireEvent.keyDown(topic, { key: 'ArrowDown' });
     expect(screen.getByRole('menuitem', { name: 'Help' })).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: 'End' });
     expect(screen.getByRole('menuitem', { name: 'Edit' })).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
-    expect(topic).toHaveFocus();
+    expect(reply).toHaveFocus();
   });
 
   it('keeps the keys typed in an open menu from its ancestors, as the shortcuts among them would fire', () => {

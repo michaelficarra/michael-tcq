@@ -49,11 +49,11 @@ export function RowMenu({
   onDelete,
   confirmsDelete,
 }: RowMenuProps) {
-  const addTitle = agendaFull ? AGENDA_FULL_MESSAGE : undefined;
+  const unavailable = agendaFull ? AGENDA_FULL_MESSAGE : undefined;
   const items: DropdownMenuEntry[] = [
     { label: 'Edit', onSelect: onEdit },
-    { label: 'Add item below', onSelect: () => onInsert('item', entryId), disabled: agendaFull, title: addTitle },
-    { label: 'Add session below', onSelect: () => onInsert('session', entryId), disabled: agendaFull, title: addTitle },
+    { label: 'Add item below', onSelect: () => onInsert('item', entryId), unavailable },
+    { label: 'Add session below', onSelect: () => onInsert('session', entryId), unavailable },
     ...moveMenuEntries({ onMoveTo: () => onMove(entryId), toEnd }),
   ];
   if (onDelete) {

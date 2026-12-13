@@ -18,9 +18,8 @@ interface DropdownMenuItem {
   onSelect: () => void;
   /** Destructive actions are drawn in red. */
   variant?: 'danger';
-  disabled?: boolean;
-  /** Hover text; says why a disabled item is disabled. */
-  title?: string;
+  /** Why the action can't be taken at the moment; it can while this is undefined. */
+  unavailable?: string;
 }
 
 /** A menu entry: an action, or a rule between groups of actions. */
@@ -56,8 +55,7 @@ export function DropdownMenuItems({ items, close }: DropdownMenuItemsProps) {
           close();
           item.onSelect();
         }}
-        disabled={item.disabled}
-        title={item.title}
+        unavailable={item.unavailable}
       >
         {item.icon}
         {item.label}

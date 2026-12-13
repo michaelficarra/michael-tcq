@@ -21,12 +21,14 @@ import { QUEUE_ENTRY_TYPES, QUEUE_ENTRY_LABELS, QUEUE_ENTRY_EMOJI, MAX_QUEUE_TOP
 import { usePreferences, type NotificationPrefs } from '../contexts/PreferencesContext.js';
 import { THEMES, type Theme } from '../lib/theme.js';
 import { notificationsSupported } from '../lib/notifications.js';
+import { useReasonHint } from '../hooks/useReasonHint.js';
 import { useSavedTopics, type SavedTopic } from '../hooks/useSavedTopics.js';
 import { useDragSensors } from '../hooks/useDragSensors.js';
 import { listAnnouncements } from '../lib/listAnnouncements.js';
 import { prefersReducedMotion } from '../lib/reducedMotion.js';
 import { slidesAside } from '../lib/rowStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
+import { ActionButton } from './ActionButton.js';
 import { Dialog } from './Dialog.js';
 import { DragHandle } from './DragHandle.js';
 import { DialogHeader } from './DialogHeader.js';
@@ -72,7 +74,12 @@ export function PreferencesModal() {
     focusSection,
   } = usePreferences();
 
-  const supported = notificationsSupported();
+  const notificationsUnavailable = notificationsSupported() ? undefined : 'Your browser doesn’t support notifications.';
+  // Why the kinds of notification can't be chosen. One bubble does for all of
+  // their checkboxes, as only one can be pressed at a time.
+  const notificationChoiceUnavailable =
+    notificationsUnavailable ?? (notificationsEnabled ? undefined : 'Turn on Notifications to choose which you get');
+  const { explain: explainChoice, hint: choiceHint } = useReasonHint(notificationChoiceUnavailable);
 
   // Section refs so we can scroll a deep-linked section into view on open.
   const savedTopicsSectionRef = useRef<HTMLElement | null>(null);
@@ -122,14 +129,10 @@ export function PreferencesModal() {
         <section className="py-4">
           <SettingSwitch
             label="Notifications"
-            description={
-              supported
-                ? 'Alerts from this browser while the meeting is open in a tab.'
-                : 'Your browser doesn’t support notifications.'
-            }
+            description={notificationsUnavailable ?? 'Alerts from this browser while the meeting is open in a tab.'}
             checked={notificationsEnabled}
             onChange={setNotificationsEnabled}
-            disabled={!supported}
+            unavailable={notificationsUnavailable}
           />
           <div className="mt-3 ml-1 flex flex-col gap-1.5">
             {NOTIFICATION_OPTIONS.map((option) => (
@@ -140,14 +143,19 @@ export function PreferencesModal() {
                 <input
                   type="checkbox"
                   checked={notificationPrefs[option.key]}
-                  onChange={(e) => setNotificationPrefs({ ...notificationPrefs, [option.key]: e.target.checked })}
-                  disabled={!notificationsEnabled}
+                  onChange={(e) =>
+                    notificationsEnabled
+                      ? setNotificationPrefs({ ...notificationPrefs, [option.key]: e.target.checked })
+                      : explainChoice(e.currentTarget)
+                  }
+                  aria-disabled={!notificationsEnabled}
                   className={`mt-0.5 ${notificationsEnabled ? 'cursor-pointer' : 'cursor-not-allowed'}`}
                 />
                 {option.label}
               </label>
             ))}
           </div>
+          {choiceHint}
         </section>
 
         <SavedTopicsSection sectionRef={savedTopicsSectionRef} />
@@ -164,7 +172,6 @@ interface SavedTopicsSectionProps {
 
 function SavedTopicsSection({ sectionRef }: SavedTopicsSectionProps) {
   const { topics, add, update, setType, remove, reorder, max } = useSavedTopics();
-  const atCap = topics.length >= max;
   // When the user adds a new row, focus its input so they can type
   // immediately. Tracked here rather than inside the row component so
   // the focus survives the re-render that adding a row triggers.
@@ -219,16 +226,16 @@ function SavedTopicsSection({ sectionRef }: SavedTopicsSectionProps) {
           </ul>
         </SortableContext>
       </DndContext>
-      <button
-        type="button"
+      <ActionButton
         onClick={handleAdd}
-        disabled={atCap}
-        className={`mt-2 border border-stone-300 dark:border-stone-600 rounded px-3 py-1 text-xs font-medium
-                    text-stone-600 dark:text-stone-400 transition-colors
-                    ${atCap ? 'opacity-50 cursor-not-allowed' : 'hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer'}`}
+        unavailable={topics.length >= max ? `You can have at most ${max} saved topics` : undefined}
+        className="mt-2 border border-stone-300 dark:border-stone-600 rounded px-3 py-1 text-xs font-medium
+                   text-stone-600 dark:text-stone-400 transition-colors cursor-pointer
+                   not-aria-disabled:hover:bg-stone-100 dark:not-aria-disabled:hover:bg-stone-800
+                   aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
       >
         Add saved topic
-      </button>
+      </ActionButton>
     </section>
   );
 }
