@@ -686,10 +686,12 @@ test.describe('Scrolling with a poll open', () => {
       const scroller = page.getByRole('main');
       await scroller.evaluate((el) => (el.scrollTop = el.scrollHeight));
       expect(await scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-      const end = await panel
-        // Not the list of contents, which stays put beside them.
-        .locator('p')
-        .evaluateAll((all) => Math.max(...all.map((el) => el.getBoundingClientRect().bottom)));
+      // Of the paragraphs, as the list of contents stays put beside them. In 1
+      // `evaluate` on the panel, not `evaluateAll` on them, after which the next
+      // query can crash the page in Playwright's Firefox.
+      const end = await panel.evaluate((el) =>
+        Math.max(...Array.from(el.querySelectorAll('p'), (p) => p.getBoundingClientRect().bottom)),
+      );
       expect(end).toBeLessThanOrEqual(await topOf(activePoll(page)));
     }
   });
