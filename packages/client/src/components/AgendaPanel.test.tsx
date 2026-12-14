@@ -2789,6 +2789,21 @@ describe('AgendaPanel', () => {
       expect(fetchMock).toHaveBeenCalledOnce();
     });
 
+    it('waits for a dialog that was opened as the document was read to close', async () => {
+      let answer!: (res: Response) => void;
+      stubFetch(() => new Promise<Response>((resolve) => (answer = resolve)));
+      renderAgenda(chairedMeeting(agenda), chairUser);
+      await chooseFile([late]);
+      chooseRowAction('Welcome', 'Move to…');
+      await act(async () => answer(Response.json({ entries: [late] })));
+
+      const moving = screen.getByRole('dialog', { name: 'Move Welcome' });
+      expect(screen.queryByRole('dialog', { name: 'Import agenda' })).not.toBeInTheDocument();
+      fireEvent.click(within(moving).getByRole('button', { name: 'Cancel' }));
+      expect(moving).not.toHaveAttribute('open');
+      expect(rows()).toEqual(['x Late additionBob, Carol · 1h 30m']);
+    });
+
     it('gives up on adding once cancelled, so that the server does too', async () => {
       const { fetchMock } = await openDialog([welcome], chairedMeeting(), () => new Promise<Response>(() => {}));
       await add('Add 1 item');

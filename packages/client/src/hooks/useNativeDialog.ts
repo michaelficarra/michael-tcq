@@ -26,16 +26,16 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type RefCallback } from 'react';
 
 /**
- * The dialogs that are open, except any that gives way to the rest, and what to
- * call as that changes. The browser has no event for a dialog opening, or for
- * an open one being taken off the page.
+ * The dialogs that are open, each with whether it gives way to the rest, and
+ * what to call as that changes. The browser has no event for a dialog opening,
+ * or for an open one being taken off the page.
  */
-const openDialogs = new Set<HTMLDialogElement>();
+const openDialogs = new Map<HTMLDialogElement, { givesWay: boolean }>();
 const watchers = new Set<() => void>();
 
 /** Count `dialog` as open, and return a function that stops that. */
-function countAsOpen(dialog: HTMLDialogElement): () => void {
-  openDialogs.add(dialog);
+function countAsOpen(dialog: HTMLDialogElement, givesWay: boolean): () => void {
+  openDialogs.set(dialog, { givesWay });
   watchers.forEach((changed) => changed());
   return () => {
     openDialogs.delete(dialog);
@@ -50,7 +50,22 @@ function watchDialogs(changed: () => void): () => void {
 
 /** Whether any dialog is open, for one that gives way to others (see `NativeDialogOptions.givesWay`) to wait for. */
 export function useDialogOpen(): boolean {
-  return useSyncExternalStore(watchDialogs, () => openDialogs.size > 0);
+  return useSyncExternalStore(watchDialogs, () => [...openDialogs.values()].some(({ givesWay }) => !givesWay));
+}
+
+/**
+ * Whether a dialog that is wanted `open` can be, for one that opens by itself,
+ * rather than as something is pressed. It waits until no other is open, so as
+ * not to take the focus from whoever is typing in that one, then stays open
+ * whatever else opens.
+ */
+export function useOpenInTurn(open: boolean): boolean {
+  const anyOpen = useSyncExternalStore(watchDialogs, () => openDialogs.size > 0);
+  // Adjusted while rendering.
+  const [isOpen, setIsOpen] = useState(false);
+  const canOpen = open && (isOpen || !anyOpen);
+  if (canOpen !== isOpen) setIsOpen(canOpen);
+  return canOpen;
 }
 
 /**
@@ -177,7 +192,7 @@ export function useNativeDialog(
   }, [open, dialog]);
 
   useEffect(() => {
-    if (dialog && open && !givesWay) return countAsOpen(dialog);
+    if (dialog && open) return countAsOpen(dialog, givesWay);
   }, [open, dialog, givesWay]);
 
   // Once the exit transition finishes, drop the contents from the DOM. The
