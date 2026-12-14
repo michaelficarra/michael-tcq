@@ -241,8 +241,9 @@ const PARTS: GuidePart[] = [
             <p className={PARAGRAPH}>
               Chairs may group items into sessions, such as a morning or an afternoon, each with a header saying how
               much of its time is left or, as a warning, by how much its items run over, counting any extra time the
-              current item is taking. Notes from the chairs, such as links to the meeting's documents, can appear above
-              and below the list.
+              current item is taking. The meeting pauses at the end of each session, and a line on the agenda shows
+              where, until a chair resumes it with the next item. Notes from the chairs, such as links to the meeting's
+              documents, can appear above and below the list.
             </p>
           </>
         ),
@@ -342,9 +343,10 @@ const PARTS: GuidePart[] = [
               ).
             </p>
             <p className={PARAGRAPH}>
-              Sometimes you can't join the queue: before the meeting starts and after it ends, when there's nothing to
-              discuss, and while a chair has closed the queue, for example because time is running out. A line in place
-              of the buttons says so. A closed queue opens again when a chair reopens it or moves on to the next item.
+              Sometimes you can't join the queue: before the meeting starts, while it's paused between sessions, and
+              after it ends, when there's nothing to discuss, and while a chair has closed the queue, for example
+              because time is running out. A line in place of the buttons says so. A closed queue opens again when a
+              chair reopens it or moves on to the next item.
             </p>
           </>
         ),
@@ -563,6 +565,10 @@ const PARTS: GuidePart[] = [
               Deleting or moving a session's header leaves its items where they are: they belong to whichever session
               comes before them.
             </p>
+            <p className={PARAGRAPH}>
+              The meeting pauses at the end of each session (see <SectionRef to="running" />
+              ), so start a new one wherever you'll take a break.
+            </p>
           </>
         ),
       },
@@ -607,8 +613,14 @@ const PARTS: GuidePart[] = [
                 with the item ending.
               </li>
               <li>
-                On the last item, the button reads <strong>Conclude meeting</strong> and ends the meeting the same way.
-                To carry on afterwards, add an item at the end of the agenda, and it starts at once.
+                On the last item of a session, the button reads <strong>Conclude session</strong>. It ends the item the
+                same way, but the next one doesn't start: the meeting pauses, so that lunch, or the night, doesn't count
+                towards anyone's time. You can still change the agenda, for example to put off an unfinished item until
+                a later session. When everyone's back, <strong>Resume Meeting</strong> starts the next item.
+              </li>
+              <li>
+                On the last item of all, the button reads <strong>Conclude meeting</strong> and ends the meeting the
+                same way. To carry on afterwards, add an item at the end of the agenda, and it starts at once.
               </li>
             </ol>
             <p className={PARAGRAPH}>

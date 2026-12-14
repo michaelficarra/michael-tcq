@@ -8,8 +8,9 @@
  *   it is a preview of what it will do (see `nextSpeakerOutcome`): whom it
  *   will call, so the chair doesn't have to read the head of the queue first,
  *   or, with nobody queued, to whom it will hand the floor back.
- * - The agenda step (Next Agenda Item / Conclude meeting) and Create Poll sit
- *   apart from it on the far side.
+ * - The agenda step (Next Agenda Item, or Conclude session or Conclude meeting
+ *   on the last item of either) and Create Poll sit apart from it on the far
+ *   side.
  * - Close / Open, Copy, and Restore Queue, used a few times a meeting, are
  *   folded into a **Queue** menu whose button says whether the queue is open.
  *
@@ -24,8 +25,10 @@
  * the ⋯ button, on any screen, says "Closed".
  *
  * Before the meeting starts, the dock holds only **Start Meeting**, where Next
- * Speaker will be, beside the item it will start on. There is no dock before
- * the agenda has an item to start on, or after the meeting has concluded.
+ * Speaker will be, beside the item it will start on, and while the meeting is
+ * paused, only **Resume Meeting**, likewise, or **Conclude meeting** if there is
+ * nothing left to resume with. There is no dock before the agenda has an item to
+ * start on, or after the meeting has concluded.
  *
  * The dock is the last row of the meeting's footer (`MeetingFooter`), below
  * whichever tab is open, and the footer carries out its actions. Its menu
@@ -56,7 +59,7 @@ import { ChevronDownIcon, EllipsisHorizontalIcon } from './icons.js';
 import { KeyHint } from './KeyHint.js';
 import { MenuItem, MenuPanel, MenuSeparator } from './Menu.js';
 
-/** The teal chrome of the leading button: Next Speaker, or Start Meeting until the meeting starts. */
+/** The teal chrome of the leading button: Next Speaker, or Start or Resume Meeting while no item is current. */
 const PRIMARY_BUTTON =
   'inline-flex items-center gap-2 whitespace-nowrap rounded bg-teal-700 px-4 py-1.5 text-sm font-semibold text-on-accent transition-colors ' +
   'cursor-pointer not-aria-disabled:hover:bg-teal-800 aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
@@ -82,7 +85,10 @@ const SECONDARY_CLOSED =
 /** The size of the compact dock's two buttons, fit for a fingertip. */
 const COMPACT_HEIGHT = 'h-9';
 
-/** The agenda step for the current state: Next Agenda Item, Conclude meeting, or Start Meeting. */
+/**
+ * The agenda step for the current state (see `agendaStepLabel`), or Start or
+ * Resume Meeting while no item is current.
+ */
 export interface ChairAdvance {
   label: string;
   onClick: () => void;
@@ -145,8 +151,8 @@ export function ChairDock({
 
   if (!meeting) return null;
 
-  // Start Meeting, until the meeting starts. It is the only agenda step there
-  // is while no item is current.
+  // Start Meeting, until the meeting starts, and Resume Meeting while it is
+  // paused. It is the only agenda step there is while no item is current.
   const start = running ? null : advance;
   if (!running && !start) return null;
 
@@ -168,10 +174,10 @@ export function ChairDock({
   // so, whether the button then ends a turn or is disabled.
   let preview;
   if (start) {
-    const firstItem = nextAgendaItem(meeting);
-    preview = firstItem && (
-      <PreviewOf prefix="First up:">
-        {`${agendaItemNumbers(meeting.agenda).get(firstItem.id)} · ${plainDisplayText(firstItem.name)}`}
+    const itemToCome = nextAgendaItem(meeting);
+    preview = itemToCome && (
+      <PreviewOf prefix={meeting.current.paused ? 'Next up:' : 'First up:'}>
+        {`${agendaItemNumbers(meeting.agenda).get(itemToCome.id)} · ${plainDisplayText(itemToCome.name)}`}
       </PreviewOf>
     );
   } else if (outcome.kind === 'call') {
@@ -190,7 +196,7 @@ export function ChairDock({
   }
 
   // The leading button is one element, whichever action it has, so that it
-  // keeps the keyboard focus as Start Meeting gives way to Next Speaker.
+  // keeps the keyboard focus as Start or Resume Meeting gives way to Next Speaker.
   // Pressing it again then only says that the queue is empty, as it is when the
   // meeting starts, with the presenters given the floor.
   const leadLabel = start ? start.label : 'Next Speaker';

@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import type { MeetingState, User } from '@tcq/shared';
 import { MS_PER_MINUTE } from '@tcq/shared';
 import { PresentedAgenda } from './PresentedAgenda.js';
-import { makeMeeting, type MakeMeetingOverrides } from '../test/makeMeeting.js';
+import { makeMeeting, pausedAfter, type MakeMeetingOverrides } from '../test/makeMeeting.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 
 vi.mock('../contexts/AuthContext.js', () => ({
@@ -164,6 +164,13 @@ describe('PresentedAgenda', () => {
       expect(screen.getByText('This meeting hasn’t started')).toBeInTheDocument();
       expect(rows().some((row) => row.hasAttribute('aria-current'))).toBe(false);
 
+      rerender(scene({ current: pausedAfter('decimal') }));
+      expect(screen.getByText('This meeting is paused')).toBeInTheDocument();
+      expect(rows().some((row) => row.hasAttribute('aria-current'))).toBe(false);
+      expect(rowOf('Morning')).toHaveTextContent('1h 15m used');
+      expect(within(rowOf('Decimal')).getByLabelText('Duration: 20m')).toBeInTheDocument();
+      expect(within(rowOf('Structs')).getByLabelText('Estimate: 45m')).toBeInTheDocument();
+
       rerender(scene({ current: CONCLUDED }));
       expect(screen.getByText('This meeting has concluded')).toBeInTheDocument();
       expect(within(rowOf('Structs')).getByLabelText('Duration: 45m')).toBeInTheDocument();
@@ -228,6 +235,13 @@ describe('PresentedAgenda', () => {
       const extra: MeetingState['agenda'][number] = { kind: 'item', id: 'extra', name: 'Extra', presenterIds: [] };
       rerender(scene({ current: on('amount'), agenda: [AGENDA[0], extra, ...AGENDA.slice(1)] }));
       expect(scroller().scrollTop).toBe(3 * ROW);
+    });
+
+    it('follows the item that a paused meeting will resume with', () => {
+      const { rerender } = render(scene({ current: on('decimal') }));
+      rerender(scene({ current: pausedAfter('decimal') }));
+      // The coming session shows from its header, with its first 2 items.
+      expect(scroller().scrollTop).toBe(5 * ROW);
     });
 
     it('opens at the top before the meeting starts, and stays with the last item once it concludes', () => {

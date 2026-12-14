@@ -7,6 +7,7 @@ import {
   addAgendaItem,
   addQueueEntry,
   advanceAgenda,
+  advancePastItems,
   createMeeting,
   drawn,
   goToAgendaTab,
@@ -40,7 +41,7 @@ async function startLongMeeting(page: Page) {
 
 /** Advance the agenda from item number `from` to item number `to`. */
 async function advanceTo(page: Page, from: number, to: number) {
-  for (let n = from; n < to; n++) await advanceAgenda(page);
+  await advancePastItems(page, to - from);
   await expect(current(page)).toContainText(`Item ${to}`);
 }
 

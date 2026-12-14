@@ -5,7 +5,7 @@ import { SpeakerControls } from './SpeakerControls.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import { AuthProvider } from '../contexts/AuthContext.js';
-import { makeMeeting as buildMeeting, makePoll, RUNNING_CURRENT } from '../test/makeMeeting.js';
+import { makeMeeting as buildMeeting, makePoll, pausedAfter, RUNNING_CURRENT } from '../test/makeMeeting.js';
 import { __resetSavedTopicsCacheForTests } from '../hooks/useSavedTopics.js';
 import { expectAvailable, expectExplained, expectUnavailable } from '../test/availability.js';
 
@@ -290,6 +290,11 @@ describe('SpeakerControls', () => {
     // Queue closed too, so this also pins which reason wins.
     renderControls(buildMeeting({ chairIds: ['github:alice'], queue: { entries: {}, orderedIds: [], closed: true } }));
     expectIdle('Until the meeting starts, you can only raise a Point of Order.');
+  });
+
+  it('says what can be added until a paused meeting resumes', () => {
+    renderControls(buildMeeting({ current: pausedAfter('item-1') }));
+    expectIdle('Until the meeting resumes, you can only raise a Point of Order.');
   });
 
   it('says what can still be added once the meeting has concluded', () => {

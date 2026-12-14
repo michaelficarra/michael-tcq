@@ -124,7 +124,8 @@ describe('applyUrlImport', () => {
     manager.addAgendaItem(meeting.id, 'Discussed in the morning', [testUser], 10);
     manager.addSession(meeting.id, 'Afternoon', 30);
     manager.addAgendaItem(meeting.id, 'Discussed in the afternoon', [testUser], 30);
-    for (let i = 0; i < 3; i++) manager.nextAgendaItem(meeting.id, CHAIR);
+    // Start, end the morning, resume, and conclude.
+    for (let i = 0; i < 4; i++) manager.nextAgendaItem(meeting.id, CHAIR);
     const currentItem = () => manager.get(meeting.id)!.current.agendaItemId;
     expect(currentItem()).toBeUndefined();
 

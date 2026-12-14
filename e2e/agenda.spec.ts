@@ -14,6 +14,7 @@ import {
   goToQueueTab,
   goToLogTab,
   advanceAgenda,
+  advancePastItems,
   dragAndDrop,
   readDownloadedFile,
   createStartedMeeting,
@@ -985,7 +986,7 @@ test.describe('Agenda tab', () => {
       await createMeeting(page);
       await importSessions(page, 5);
       await startMeeting(page);
-      for (let i = 2; i <= 6; i++) await advanceAgenda(page);
+      await advancePastItems(page, 5);
 
       // The tab opens with the current item, the second session's second, in the middle.
       await goToAgendaTab(page);

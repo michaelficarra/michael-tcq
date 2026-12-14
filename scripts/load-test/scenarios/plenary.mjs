@@ -124,6 +124,12 @@ export function startChairBehavior(chair, opts, metrics) {
       { currentAgendaItemId: currentItemId, conclusion: 'Moving on.' },
       reportRefusal('meeting:nextAgendaItem'),
     );
+    // That pauses the meeting at the end of a session, where nobody can join
+    // the queue. Resume it soon after, so that the load doesn't let up.
+    schedule(() => {
+      if (!chair.getState()?.current?.paused) return;
+      chair.emit('meeting:nextAgendaItem', { currentAgendaItemId: null }, reportRefusal('meeting:nextAgendaItem'));
+    }, SEC);
   }, cfg.agendaAdvanceIntervalMs);
 
   // Poll storm — chair just emits start/stop. Participants react

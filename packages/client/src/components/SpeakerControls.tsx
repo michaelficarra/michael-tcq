@@ -29,8 +29,8 @@
  * saying so takes the place of every button but Point of Order, the one
  * thing that can still be done, so that nobody has to press a button to find
  * out. A queue that a chair has closed is worth a notice that stands out.
- * Before the meeting starts and after it ends, nothing is wrong, so the line
- * is plain text.
+ * Before the meeting starts, while it is paused, and after it ends, nothing is
+ * wrong, so the line is plain text.
  *
  * Each button has a short form, for a row short of room: New Topic and
  * Clarifying Question shorten their labels to the word that sets them apart,
@@ -52,7 +52,7 @@
  */
 
 import type { MouseEvent } from 'react';
-import type { QueueEntryType } from '@tcq/shared';
+import type { CurrentContext, QueueEntryType } from '@tcq/shared';
 import {
   meetingConcluded,
   meetingNotRunningReason,
@@ -235,7 +235,7 @@ export function SpeakerControls({
         className={`flex min-w-0 flex-1 items-center ${compact ? 'gap-1' : 'gap-2'} ${mayWrap ? 'flex-wrap' : ''}`}
       >
         {meetingNotRunningReason(current) ? (
-          <IdleLine concluded={meetingConcluded(current)} {...noticeLayout} />
+          <IdleLine current={current} {...noticeLayout} />
         ) : blocked ? (
           <BlockedNotice reason={blocked} {...noticeLayout} />
         ) : (
@@ -298,16 +298,19 @@ interface NoticeLayout {
 
 /**
  * In place of the other buttons while no agenda item is current: that until
- * the meeting starts, only a Point of Order can be raised, or that one still
- * can be once the meeting has concluded.
+ * the meeting starts or resumes, only a Point of Order can be raised, or that
+ * one still can be once the meeting has concluded.
  */
-function IdleLine({ concluded, compact, mayWrap }: NoticeLayout & { concluded: boolean }) {
+function IdleLine({ current, compact, mayWrap }: NoticeLayout & { current: CurrentContext }) {
   return (
     <p
       className={`flex-1 text-sm text-stone-600 dark:text-stone-300
                   ${mayWrap ? 'min-w-0' : 'whitespace-nowrap'} ${compact ? 'leading-snug' : ''}`}
     >
-      {concluded ? 'You can still raise ' : 'Until the meeting starts, you can only raise '}a Point&nbsp;of&nbsp;Order.
+      {meetingConcluded(current)
+        ? 'You can still raise '
+        : `Until the meeting ${current.paused ? 'resumes' : 'starts'}, you can only raise `}
+      a Point&nbsp;of&nbsp;Order.
     </p>
   );
 }

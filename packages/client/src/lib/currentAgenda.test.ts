@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { AgendaEntry, MeetingState } from '@tcq/shared';
 import { currentAgenda } from './currentAgenda.js';
+import { pausedAfter } from '../test/makeMeeting.js';
 
 function item(id: string): AgendaEntry {
   return { kind: 'item', id, name: id, presenterIds: [] };
@@ -40,6 +41,24 @@ describe('currentAgenda', () => {
 
   it('is the whole agenda before the meeting starts', () => {
     expect(currentAgenda({ agenda: sessions, current: notStarted })).toBe(sessions);
+  });
+
+  describe('while the meeting is paused', () => {
+    const idsPausedAfter = (afterId: string, agenda = sessions) =>
+      currentAgenda({ agenda, current: pausedAfter(afterId) })?.map((e) => e.id);
+
+    it('starts at the session it will resume with', () => {
+      expect(idsPausedAfter('b')).toEqual(['day-2', 'c', 'd', 'day-3']);
+    });
+
+    it('starts at the session that has ended, if an item was added to it', () => {
+      const agenda = [...sessions.slice(0, 3), item('late'), ...sessions.slice(3)];
+      expect(idsPausedAfter('b', agenda)).toEqual(agenda.map((e) => e.id));
+    });
+
+    it('starts at the last session, if there is nothing left to resume with', () => {
+      expect(idsPausedAfter('b', [session('day-0'), item('z'), ...sessions.slice(0, 3)])).toEqual(['day-1', 'a', 'b']);
+    });
   });
 
   it('is nothing while the agenda has no items, even if it has sessions', () => {

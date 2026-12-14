@@ -59,6 +59,14 @@ export const RUNNING_CURRENT: MeetingState['current'] = {
   agendaItemId: 'item-1',
 };
 
+/**
+ * A `current` context for a meeting that has paused after the agenda entry with
+ * `afterId`, or at the top of the agenda if that is null.
+ */
+export function pausedAfter(afterId: string | null, since = '2026-01-01T12:00:00.000Z'): MeetingState['current'] {
+  return { topicSpeakers: [], startedAt: RUNNING_CURRENT.startedAt, paused: { afterId, since } };
+}
+
 /** Convenience: construct an ActivePoll with sensible defaults. */
 export function makePoll(overrides?: Partial<ActivePoll>): ActivePoll {
   return {

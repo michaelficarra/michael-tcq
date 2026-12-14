@@ -16,11 +16,11 @@ import { AgendaPanel } from './AgendaPanel.js';
 import { CONTENTS_MEDIA_QUERY } from './ContentsList.js';
 import { MeetingTab } from './MeetingTab.js';
 import { TOUCH_ONLY_MEDIA_QUERY } from '../hooks/useDragHandles.js';
-import { formatLocalDateTime } from '../lib/timeFormat.js';
+import { formatClockTime, formatLocalDateTime } from '../lib/timeFormat.js';
 import { TabScroller, fakeReading } from '../test/fakeReading.js';
 import { answeringSocket } from '../test/mockSocket.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
-import { RUNNING_CURRENT, makeMeeting as buildMeeting } from '../test/makeMeeting.js';
+import { RUNNING_CURRENT, makeMeeting as buildMeeting, pausedAfter } from '../test/makeMeeting.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 import { matchMediaQuery } from '../test/matchMediaQuery.js';
 import { matchPhone } from '../test/matchPhone.js';
@@ -984,6 +984,73 @@ describe('AgendaPanel', () => {
 
       expect(screen.queryByText('should be hidden — current')).not.toBeInTheDocument();
       expect(screen.queryByText('should be hidden — upcoming')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('while the meeting is paused', () => {
+    const LUNCH = new Date(2026, 0, 1, 12, 0).toISOString();
+    const agenda: MeetingState['agenda'] = [
+      { kind: 'session', id: 'morning', name: 'Morning', capacity: 10 },
+      { kind: 'item', id: 'a', name: 'Alpha', presenterIds: [], durationMs: 15 * MS_PER_MINUTE, conclusion: 'Agreed' },
+      { kind: 'session', id: 'afternoon', name: 'Afternoon', capacity: 60 },
+      { kind: 'item', id: 'b', name: 'Bravo', presenterIds: [], durationMs: 15 * MS_PER_MINUTE, conclusion: 'Hidden' },
+    ];
+    const paused = (overrides: Partial<MeetingState> = {}) =>
+      makeMeeting({
+        users: { 'github:alice': chairUser },
+        chairIds: ['github:alice'],
+        agenda,
+        current: pausedAfter('a', LUNCH),
+        ...overrides,
+      });
+    const rowNames = () =>
+      within(screen.getByRole('list', { name: 'Agenda items' }))
+        .getAllByRole('listitem')
+        .map((row) => row.textContent?.match(/Morning|Alpha|Paused since|Afternoon|Bravo|Charlie/)?.[0] ?? 'form');
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(2026, 0, 1, 12, 30));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('has a line where the meeting stopped, saying since when', () => {
+      renderAgenda(paused());
+      expect(rowNames()).toEqual(['Morning', 'Alpha', 'Paused since', 'Afternoon', 'Bravo']);
+      expect(screen.getByText(/^Paused since/)).toHaveTextContent(`Paused since ${formatClockTime(LUNCH)}`);
+      expect(screen.queryByText('Now')).toBeNull();
+    });
+
+    it('treats what is above the line as finished, and what is below it as still to come', () => {
+      renderAgenda(paused());
+      expect(screen.getByText('Agreed')).toBeInTheDocument();
+      expect(screen.queryByText('Hidden')).toBeNull();
+      // Over its capacity, which no longer matters.
+      expect(screen.getByText('15m used')).toBeInTheDocument();
+      expect(screen.queryByText(/overflow/i)).toBeNull();
+      expect(screen.getByText('45m remaining')).toBeInTheDocument();
+    });
+
+    it('keeps the line above an item being added there, as that will come next', () => {
+      renderAgenda(paused(), chairUser);
+      chooseRowAction('Alpha', 'Add item below');
+      expect(rowNames()).toEqual(['Morning', 'Alpha', 'Paused since', 'form', 'Afternoon', 'Bravo']);
+    });
+
+    it('has the line at the top once everything before it has gone', () => {
+      renderAgenda(paused({ agenda: agenda.slice(2), current: pausedAfter(null, LUNCH) }));
+      expect(rowNames()).toEqual(['Paused since', 'Afternoon', 'Bravo']);
+    });
+
+    it('opens at the line', () => {
+      const scrolled: Element[] = [];
+      Element.prototype.scrollIntoView = function (this: Element) {
+        scrolled.push(this);
+      };
+      renderAgenda(paused());
+      expect(scrolled).toEqual([screen.getByText(/^Paused since/).closest('li')]);
     });
   });
 

@@ -27,7 +27,7 @@ import { useNextSpeaker } from '../hooks/useNextSpeaker.js';
 import { formatClockTime, formatLocalDateTime } from '../lib/timeFormat.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
-import { makeMeeting as buildMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
+import { makeMeeting as buildMeeting, pausedAfter, RUNNING_CURRENT } from '../test/makeMeeting.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 import { matchMediaQuery } from '../test/matchMediaQuery.js';
 import { matchPhone } from '../test/matchPhone.js';
@@ -317,6 +317,83 @@ describe('QueuePanel', () => {
     // since there is no next item to step to.
     expect(screen.queryByRole('button', { name: 'Next Agenda Item' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Conclude meeting' })).toBeInTheDocument();
+  });
+
+  // -- Pausing at the end of a session --
+
+  /** A chair's view of a meeting with 2 sessions of 1 item each. */
+  const twoSessions = (current: CurrentContext, afternoon = ['2']) =>
+    makeMeeting({
+      users: { 'github:alice': chairUser },
+      chairIds: ['github:alice'],
+      agenda: [
+        { kind: 'session', id: 'morning', name: 'Morning', capacity: 60 },
+        { kind: 'item', id: '1', name: 'First', presenterIds: [] },
+        { kind: 'session', id: 'afternoon', name: 'Afternoon', capacity: 60 },
+        ...afternoon.map((id) => ({ kind: 'item' as const, id, name: 'Second', presenterIds: [] })),
+      ],
+      current,
+    });
+
+  it('titles the dialog and its buttons "Conclude session" on the last item of a session, saying that the meeting will pause', () => {
+    const emit = vi.fn();
+    const running = twoSessions(currentOf({ agendaItemId: '1' }));
+    const { rerender } = renderQueue(running, chairUser, answeringSocket(emit));
+    expect(screen.queryByRole('button', { name: 'Next Agenda Item' })).not.toBeInTheDocument();
+
+    const dialog = openAdvanceDialog('Conclude session');
+    expect(within(dialog).getByRole('heading', { name: 'Conclude session' })).toBeInTheDocument();
+    const terms = () =>
+      within(dialog)
+        .getAllByRole('term', { hidden: true })
+        .map((t) => t.textContent);
+    expect(terms()).toEqual(['Ending', 'Next']);
+    expect(dialog).toHaveTextContent('The meeting will pause until you resume it.');
+
+    fireEvent.change(within(dialog).getByLabelText(/conclusion/i), { target: { value: 'agreed' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Conclude session' }));
+    expect(emit).toHaveBeenCalledWith('meeting:nextAgendaItem', { currentAgendaItemId: '1', conclusion: 'agreed' });
+
+    // It still says what it did while it animates closed.
+    rerender(queueTree(twoSessions(pausedAfter('1')), chairUser, answeringSocket(emit)));
+    expect(dialog).not.toHaveAttribute('open');
+    expect(terms()).toEqual(['Ending', 'Next']);
+    expect(dialog).toHaveTextContent('The meeting will pause until you resume it.');
+  });
+
+  it('resumes a paused meeting without a dialog', () => {
+    const emit = vi.fn();
+    renderQueue(twoSessions(pausedAfter('1')), chairUser, answeringSocket(emit));
+    fireEvent.click(screen.getByRole('button', { name: 'Resume Meeting' }));
+    expect(emit).toHaveBeenCalledWith('meeting:nextAgendaItem', { currentAgendaItemId: null });
+  });
+
+  it('holds Resume Meeting for a moment as the meeting pauses, in case of a press meant for Next Speaker', () => {
+    vi.useFakeTimers();
+    try {
+      const emit = vi.fn();
+      const socket = answeringSocket(emit);
+      const { rerender } = renderQueue(twoSessions(currentOf({ agendaItemId: '1' })), chairUser, socket);
+      rerender(queueTree(twoSessions(pausedAfter('1')), chairUser, socket));
+
+      const resume = screen.getByRole('button', { name: 'Resume Meeting' });
+      expectUnavailable(resume, 'The meeting has just paused. Try again in a moment.');
+      fireEvent.click(resume);
+      expect(emit).not.toHaveBeenCalled();
+
+      act(() => vi.advanceTimersByTime(2000));
+      expectAvailable(resume);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('offers to conclude a paused meeting that has nothing left to resume with', () => {
+    const emit = vi.fn();
+    renderQueue(twoSessions(pausedAfter('1'), []), chairUser, answeringSocket(emit));
+    expect(screen.queryByRole('button', { name: 'Resume Meeting' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Conclude meeting' }));
+    expect(emit).toHaveBeenCalledWith('meeting:nextAgendaItem', { currentAgendaItemId: null });
   });
 
   it('hides "Next Agenda Item" button for non-chairs', () => {

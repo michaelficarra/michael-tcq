@@ -121,6 +121,16 @@ function BarArrowIcon({ path, className }: { path: string; className: string }) 
   );
 }
 
+/** Two upright bars, as on a pause button, on the line showing where the meeting is paused (`PauseLine`). */
+export function PauseIcon({ className = 'w-5 h-5' }: IconProps) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" fill="currentColor" className={className}>
+      <rect x="1.5" y="1" width="3" height="10" rx="1" />
+      <rect x="7.5" y="1" width="3" height="10" rx="1" />
+    </svg>
+  );
+}
+
 /** A closed padlock, beside the reason the queue can't be joined (`SpeakerControls`). */
 export function LockClosedIcon({ className = 'w-5 h-5' }: IconProps) {
   return (

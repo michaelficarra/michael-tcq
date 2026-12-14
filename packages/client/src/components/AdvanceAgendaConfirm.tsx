@@ -1,6 +1,7 @@
 /**
  * The contents of the dialog that the chair dock's agenda step opens:
- * **Next Agenda Item**, or **Conclude meeting** on the last item. It is the
+ * **Next Agenda Item**, **Conclude session** on the last item of a session with
+ * more to come after it, or **Conclude meeting** on the last item. It is the
  * chair's last look before the meeting moves on, so it says what the step
  * does before asking them to take it:
  *
@@ -8,6 +9,10 @@
  *   makes current, each with its presenters. On the last item nothing
  *   starts, so only the ending item is named, and the dialog and its button
  *   read "Conclude meeting" instead.
+ * - **The pause**: at the end of a session, nothing starts until a chair
+ *   resumes the meeting. So the second item is labelled "Next", a line below
+ *   it says that the meeting will pause, and the dialog and its button read
+ *   "Conclude session".
  * - **Conclusion**: a field, focused on open, for what the ending item
  *   decided. Ctrl/Cmd+Enter in it confirms, as the button does. However the
  *   dialog closes, the text is kept until the item ends, and opening the
@@ -38,6 +43,7 @@ import { MAX_CONCLUSION_LENGTH } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
+import { agendaStepLabel } from '../lib/agendaStepLabel.js';
 import { textField } from '../lib/inputStyles.js';
 import { pollResults, pollResultsAsText } from '../lib/poll.js';
 import { nameIn } from '../lib/userNames.js';
@@ -55,6 +61,8 @@ interface AdvanceAgendaConfirmProps {
   ending: AgendaItem;
   /** The item confirming makes current, or undefined on the last item, where confirming concludes the meeting. */
   starting: AgendaItem | undefined;
+  /** Whether confirming pauses the meeting instead, for `starting` to become current once a chair resumes it. */
+  pauses: boolean;
   /** The conclusion being written for the ending item. */
   conclusion: string;
   onConclusionChange: (conclusion: string) => void;
@@ -74,6 +82,7 @@ interface AdvanceAgendaConfirmProps {
 export function AdvanceAgendaConfirm({
   ending,
   starting,
+  pauses,
   conclusion,
   onConclusionChange,
   draftKeptFrom,
@@ -86,13 +95,16 @@ export function AdvanceAgendaConfirm({
   const { meeting } = useMeetingState();
   const draftNoteId = useId();
   const laterNoteId = useId();
+  const pauseNoteId = useId();
   const pollNoticeId = useId();
   const warningId = useId();
   const disconnected = useDisconnectedReason();
   const confirmRef = useRef<HTMLButtonElement>(null);
   const users = meeting?.users ?? {};
   const poll = meeting?.poll;
-  const action = starting ? 'Next Agenda Item' : 'Conclude meeting';
+  const action = agendaStepLabel(starting, pauses);
+  // A screen reader hears what confirming does besides with the button.
+  const consequenceIds = [pauses && pauseNoteId, poll && pollNoticeId, queueCount > 0 && warningId].filter(Boolean);
 
   return (
     <>
@@ -100,13 +112,20 @@ export function AdvanceAgendaConfirm({
 
       {/* The tinted band and small uppercase labels are the now card's, which
           names the current item the same way. */}
-      <dl
-        className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-3 mb-4 rounded-lg border
-                   border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 px-4 py-3 text-sm"
+      <div
+        className="mb-4 flex flex-col gap-3 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50
+                   dark:bg-stone-800/60 px-4 py-3 text-sm"
       >
-        <ItemSummary label="Ending" item={ending} users={users} />
-        {starting && <ItemSummary label="Starting" item={starting} users={users} />}
-      </dl>
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-3">
+          <ItemSummary label="Ending" item={ending} users={users} />
+          {starting && <ItemSummary label={pauses ? 'Next' : 'Starting'} item={starting} users={users} />}
+        </dl>
+        {pauses && (
+          <p id={pauseNoteId} className="text-stone-700 dark:text-stone-200">
+            The meeting will pause until you resume it.
+          </p>
+        )}
+      </div>
 
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 mb-1 text-xs font-medium">
         <label htmlFor="agenda-conclusion" className="text-stone-600 dark:text-stone-400">
@@ -176,11 +195,10 @@ export function AdvanceAgendaConfirm({
           ref={confirmRef}
           onClick={onConfirm}
           unavailable={disconnected}
-          // A screen reader hears what confirming closes and clears with the button.
-          aria-describedby={[poll && pollNoticeId, queueCount > 0 && warningId].filter(Boolean).join(' ') || undefined}
+          aria-describedby={consequenceIds.join(' ') || undefined}
           className={`${primaryButton} px-4 py-1.5`}
         >
-          {starting ? 'Advance' : action}
+          {starting && !pauses ? 'Advance' : action}
         </ActionButton>
       </div>
     </>

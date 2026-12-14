@@ -2367,6 +2367,189 @@ describe('MeetingManager', () => {
     });
   });
 
+  // -- Pausing between sessions --
+
+  describe('a pause between sessions', () => {
+    const START = new Date('2026-01-01T11:00:00.000Z');
+    const LUNCH = new Date('2026-01-01T12:00:00.000Z');
+    const RETURN = new Date('2026-01-01T13:00:00.000Z');
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(START);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** A meeting on the last item of its morning, with an afternoon of 2 items to come. */
+    function beforeLunch(mgr = manager) {
+      const meeting = mgr.create([testUser]);
+      const morning = mgr.addSession(meeting.id, 'Morning', 60)!;
+      const a = mgr.addAgendaItem(meeting.id, 'A', [testUser])!;
+      const b = mgr.addAgendaItem(meeting.id, 'B', [testUser])!;
+      const afternoon = mgr.addSession(meeting.id, 'Afternoon', 60)!;
+      const c = mgr.addAgendaItem(meeting.id, 'C', [otherUser])!;
+      const d = mgr.addAgendaItem(meeting.id, 'D', [testUser])!;
+      mgr.nextAgendaItem(meeting.id, CHAIR);
+      mgr.nextAgendaItem(meeting.id, CHAIR);
+      expect(meeting.current.agendaItemId).toBe(b.id);
+      return { meeting, morning, a, b, afternoon, c, d };
+    }
+
+    /** The same meeting, paused for lunch. */
+    function atLunch(mgr = manager) {
+      const before = beforeLunch(mgr);
+      vi.setSystemTime(LUNCH);
+      expect(mgr.nextAgendaItem(before.meeting.id, CHAIR).kind).toBe('paused');
+      return before;
+    }
+
+    /** Resume the meeting, returning the name of the item that starts. */
+    function resume(meeting: MeetingState): string {
+      vi.setSystemTime(RETURN);
+      const result = manager.nextAgendaItem(meeting.id, CHAIR);
+      if (result.kind !== 'advanced') throw new Error(`expected an item to start, but got "${result.kind}"`);
+      return result.item.name;
+    }
+
+    it('begins when a session’s last item ends, with nobody speaking and nothing queued', () => {
+      const { meeting, b } = beforeLunch();
+      manager.addQueueEntry(meeting.id, 'topic', 'Too late', otherUser);
+      manager.setQueueClosed(meeting.id, true);
+      manager.startPoll(meeting.id, [{ emoji: '👍', label: 'Yes' }], CHAIR, undefined, true);
+      vi.setSystemTime(LUNCH);
+
+      const result = manager.nextAgendaItem(meeting.id, CHAIR, 'Agreed');
+      expect(result).toMatchObject({
+        kind: 'paused',
+        finished: { id: b.id, conclusion: 'Agreed', durationMs: 3_600_000 },
+      });
+      expect(meeting.current).toEqual({
+        topicSpeakers: [],
+        startedAt: START.toISOString(),
+        paused: { afterId: b.id, since: LUNCH.toISOString() },
+      });
+      expect(meeting.queue).toEqual({ entries: {}, orderedIds: [], closed: false });
+      expect(meeting.poll).toBeUndefined();
+    });
+
+    it('ends with the next session’s first item starting afresh', () => {
+      const { meeting, c } = atLunch();
+
+      expect(resume(meeting)).toBe('C');
+      expect(meeting.current).toMatchObject({
+        agendaItemId: c.id,
+        agendaItemStartTime: RETURN.toISOString(),
+        startedAt: START.toISOString(),
+        speaker: { userId: userKey(otherUser), startTime: RETURN.toISOString() },
+      });
+      expect(meeting.current.paused).toBeUndefined();
+      // Their last item still concludes it.
+      expect(manager.nextAgendaItem(meeting.id, CHAIR).kind).toBe('advanced');
+      expect(manager.nextAgendaItem(meeting.id, CHAIR).kind).toBe('concluded');
+    });
+
+    it('is not logged', () => {
+      const { meeting, b, c } = atLunch();
+      resume(meeting);
+      expect(manager.getLog(meeting.id).slice(-3)).toMatchObject([
+        { type: 'topic-discussed' },
+        { type: 'agenda-item-finished', itemName: b.name, timestamp: LUNCH.toISOString() },
+        { type: 'agenda-item-started', itemName: c.name, timestamp: RETURN.toISOString() },
+      ]);
+    });
+
+    it('does not come after an item above the first session, or on an agenda without sessions', () => {
+      const meeting = manager.create([testUser]);
+      manager.addAgendaItem(meeting.id, 'A', [testUser]);
+      manager.addAgendaItem(meeting.id, 'B', [testUser]);
+      manager.addSession(meeting.id, 'Morning', 60);
+      manager.addAgendaItem(meeting.id, 'C', [testUser]);
+
+      const kinds = Array.from({ length: 4 }, () => manager.nextAgendaItem(meeting.id, CHAIR).kind);
+      expect(kinds).toEqual(['advanced', 'advanced', 'advanced', 'concluded']);
+    });
+
+    it('rules out undoing the last Next Speaker', () => {
+      const { meeting } = beforeLunch();
+      manager.addQueueEntry(meeting.id, 'topic', 'Mine', otherUser);
+      manager.nextSpeaker(meeting.id, CHAIR);
+      manager.nextAgendaItem(meeting.id, CHAIR);
+      expect(manager.undoNextSpeaker(meeting.id, null, CHAIR).ok).toBe(false);
+      expect(meeting.current.paused).toBeDefined();
+    });
+
+    it('starts no item that is added during it, and resumes with whichever comes next', () => {
+      const { meeting, b } = atLunch();
+      manager.addAgendaItem(meeting.id, 'Last', [testUser]);
+      expect(meeting.current.agendaItemId).toBeUndefined();
+      manager.addAgendaItem(meeting.id, 'More of the morning', [testUser], undefined, b.id);
+      expect(meeting.current.agendaItemId).toBeUndefined();
+
+      expect(resume(meeting)).toBe('More of the morning');
+    });
+
+    it('resumes after the same place once the item it stopped at is put off until later', () => {
+      const { meeting, b, c } = atLunch();
+      manager.reorderAgendaItem(meeting.id, b.id, c.id);
+      expect(resume(meeting)).toBe('C');
+      manager.nextAgendaItem(meeting.id, CHAIR);
+      expect(meeting.current.agendaItemId).toBe(b.id);
+    });
+
+    it('resumes after the same place once that item is moved among those that have finished', () => {
+      const { meeting, morning, b } = atLunch();
+      manager.reorderAgendaItem(meeting.id, b.id, morning.id);
+      expect(resume(meeting)).toBe('C');
+    });
+
+    it('resumes after the same place once that item is moved to where it already is', () => {
+      const { meeting, a, b } = atLunch();
+      manager.reorderAgendaItem(meeting.id, b.id, a.id);
+      expect(meeting.current.paused?.afterId).toBe(b.id);
+      expect(resume(meeting)).toBe('C');
+    });
+
+    it('leaves the place alone when a move of that item is refused', () => {
+      const { meeting, b } = atLunch();
+      expect(manager.reorderAgendaItem(meeting.id, b.id, 'no-such-id')).toBe(false);
+      expect(meeting.current.paused?.afterId).toBe(b.id);
+    });
+
+    it('resumes after the same place once everything before it is deleted', () => {
+      const { meeting, morning, a, b } = atLunch();
+      manager.deleteAgendaItem(meeting.id, b.id);
+      manager.deleteAgendaItem(meeting.id, a.id);
+      expect(meeting.current.paused?.afterId).toBe(morning.id);
+      manager.deleteSession(meeting.id, morning.id);
+      expect(meeting.current.paused?.afterId).toBeNull();
+      expect(resume(meeting)).toBe('C');
+    });
+
+    it('can end with the meeting concluding, if nothing is left to resume with', () => {
+      const { meeting, c, d } = atLunch();
+      manager.deleteAgendaItem(meeting.id, c.id);
+      manager.deleteAgendaItem(meeting.id, d.id);
+      expect(meeting.current.paused).toBeDefined();
+
+      const result = manager.nextAgendaItem(meeting.id, CHAIR);
+      expect(result).toEqual({ kind: 'concluded', finished: undefined, logged: [] });
+      expect(meeting.current).toEqual({ topicSpeakers: [], startedAt: START.toISOString() });
+    });
+
+    it('survives a restart', async () => {
+      const store = new InMemoryStore();
+      const before = new MeetingManager(store);
+      const { meeting } = atLunch(before);
+      await before.syncOne(meeting.id);
+
+      const after = new MeetingManager(store);
+      await after.restore();
+      expect(after.get(meeting.id)!.current).toEqual(meeting.current);
+    });
+  });
+
   describe('nextAgendaItem (skipping sessions)', () => {
     it('skips over session headers when advancing', () => {
       const meeting = manager.create([testUser]);

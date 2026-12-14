@@ -40,7 +40,7 @@
 
 import { useRef, useState, type RefObject } from 'react';
 import type { AgendaItem, QueueEntryType } from '@tcq/shared';
-import { currentAgendaItem, nextAgendaItem } from '@tcq/shared';
+import { currentAgendaItem, endsSession, nextAgendaItem } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import type { NextSpeaker } from '../hooks/useNextSpeaker.js';
 import { useAgendaStepHold } from '../hooks/useAdvanceAction.js';
@@ -50,8 +50,9 @@ import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { usePublishedHeight } from '../hooks/usePublishedHeight.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import type { AddableType } from '../lib/addable.js';
+import { agendaStepLabel } from '../lib/agendaStepLabel.js';
 import { queueAsText } from '../lib/queueText.js';
-import { QUEUE_JUST_CHANGED } from '../lib/unavailable.js';
+import { MEETING_JUST_PAUSED, QUEUE_JUST_CHANGED } from '../lib/unavailable.js';
 import { Dialog } from './Dialog.js';
 import { AdvanceAgendaConfirm } from './AdvanceAgendaConfirm.js';
 import { ChairDock, type ChairAdvance } from './ChairDock.js';
@@ -73,6 +74,16 @@ interface ConclusionDraft {
    * null if it opened on the item's saved conclusion, or on nothing.
    */
   keptFrom: string | null;
+}
+
+/** What the advance dialog says that confirming it does. */
+interface AdvanceStep {
+  /** The current item, which it finishes. */
+  ending: AgendaItem;
+  /** The item that comes next, if any. */
+  starting: AgendaItem | undefined;
+  /** Whether the meeting pauses in between (see `endsSession`). */
+  pauses: boolean;
 }
 
 interface MeetingFooterProps {
@@ -121,7 +132,8 @@ export function MeetingFooter({
   const { lockProps, hint: lockHint } = useInteractionLock(lockReason);
 
   // The button that opens the advance dialog is held for a moment whenever a
-  // different entry comes to the front of the queue (see useAgendaStepHold).
+  // different entry comes to the front of the queue, and Resume Meeting as the
+  // meeting pauses (see useAgendaStepHold).
   const agendaStepHeld = useAgendaStepHold();
   const disconnected = useDisconnectedReason();
 
@@ -129,14 +141,11 @@ export function MeetingFooter({
   const [showAdvanceConfirm, setShowAdvanceConfirm] = useState(false);
   const { submit: submitAdvance, error: advanceError } = useSubmission({ open: showAdvanceConfirm, inDialog: true });
 
-  // The items the advance dialog names: the current item, which confirming
-  // finishes, and the one confirming makes current, if any. Captured as the
-  // dialog opens and kept in step with the agenda while it is open (see
-  // below), but held as it animates closed, by which time a confirmed step
-  // has already made the next item current.
-  const [advanceItems, setAdvanceItems] = useState<{ ending: AgendaItem; starting: AgendaItem | undefined } | null>(
-    null,
-  );
+  // What the advance dialog says. Captured as the dialog opens and kept in step
+  // with the agenda while it is open (see below), but held as it animates
+  // closed, by which time a confirmed step has already made the next item
+  // current, or paused the meeting.
+  const [advanceStep, setAdvanceStep] = useState<AdvanceStep | null>(null);
 
   // The conclusion the chair is writing in the dialog. It outlives the dialog,
   // which a stray click outside closes, so that opening it again carries on
@@ -147,8 +156,9 @@ export function MeetingFooter({
   if (!meeting) return null;
 
   /**
-   * Start the meeting, or advance it past the current agenda item, recording
-   * the item's `conclusion`, which the server trims and, if blank, clears.
+   * Start or resume the meeting, or advance it past the current agenda item,
+   * recording the item's `conclusion`, which the server trims and, if blank,
+   * clears.
    * The current item goes along as a precondition, so that the server refuses
    * the step if another chair has taken it first.
    */
@@ -162,22 +172,28 @@ export function MeetingFooter({
   const currentItem = currentAgendaItem(meeting);
   const getQueueText = () => queueAsText(meeting);
 
-  // The first item before the meeting starts, and undefined on the last one,
-  // where advancing concludes the meeting instead.
+  // The first item before the meeting starts, the one it resumes with while it
+  // is paused, and undefined on the last one, where advancing concludes the
+  // meeting instead.
   const nextItem = nextAgendaItem(meeting);
+  const pauses = endsSession(meeting);
 
-  // While the advance dialog is open, keep the items it names in step with
-  // the agenda, so that it still names the item confirming makes current if
-  // the agenda is edited or rearranged meanwhile. If the item it finishes
-  // stops being current (another chair advanced past it, or concluded the
+  // While the advance dialog is open, keep what it says in step with the
+  // agenda, so that it still names the item that comes next if the agenda is
+  // edited or rearranged meanwhile. If the item it finishes stops being
+  // current (another chair advanced past it, or concluded the session or the
   // meeting), close it instead: confirming would act on an item the
   // conclusion wasn't written for. Adjusted during render, as
   // RenameMeetingDialog resets its draft, so no stale pair is ever drawn.
   if (showAdvanceConfirm) {
-    if (!currentItem || currentItem.id !== advanceItems?.ending.id) {
+    if (!currentItem || currentItem.id !== advanceStep?.ending.id) {
       setShowAdvanceConfirm(false);
-    } else if (advanceItems.ending !== currentItem || advanceItems.starting !== nextItem) {
-      setAdvanceItems({ ending: currentItem, starting: nextItem });
+    } else if (
+      advanceStep.ending !== currentItem ||
+      advanceStep.starting !== nextItem ||
+      advanceStep.pauses !== pauses
+    ) {
+      setAdvanceStep({ ending: currentItem, starting: nextItem, pauses });
       // An item that has finished before brings its conclusion from then,
       // which a chair can correct in the Log while this is open.
       if (conclusionDraft?.editedAt === null) {
@@ -190,10 +206,10 @@ export function MeetingFooter({
   let chairAdvance: ChairAdvance | null = null;
   if (currentItem) {
     chairAdvance = {
-      // On the last item the same dialog is reused to record the final
-      // item's conclusion; the label says so, since the action ends the
-      // meeting rather than stepping to a next item.
-      label: nextItem ? 'Next Agenda Item' : 'Conclude meeting',
+      // On the last item, of a session or of the meeting, the same dialog is
+      // reused to record the item's conclusion; the label says so, since the
+      // action doesn't step to a next item.
+      label: agendaStepLabel(nextItem, pauses),
       onClick: () => {
         // Always show the dialog so the chair can record (or edit) a
         // conclusion for the outgoing item, regardless of whether the queue
@@ -207,10 +223,18 @@ export function MeetingFooter({
             ? conclusionDraft
             : { occurrence, text: saved, editedAt: null };
         setConclusionDraft({ ...draft, keptFrom: draft.text === saved ? null : draft.editedAt });
-        setAdvanceItems({ ending: currentItem, starting: nextItem });
+        setAdvanceStep({ ending: currentItem, starting: nextItem, pauses });
         setShowAdvanceConfirm(true);
       },
       unavailable: disconnected ?? (agendaStepHeld ? QUEUE_JUST_CHANGED : undefined),
+    };
+  } else if (meeting.current.paused) {
+    chairAdvance = {
+      // Without this, a paused meeting that chairs had left nothing to resume
+      // with could never conclude.
+      label: nextItem ? 'Resume Meeting' : 'Conclude meeting',
+      onClick: () => advanceAgenda(),
+      unavailable: disconnected ?? (agendaStepHeld ? MEETING_JUST_PAUSED : undefined),
     };
   } else if (nextItem) {
     // Starting needs at least one actual item (sessions don't count).
@@ -245,8 +269,8 @@ export function MeetingFooter({
       {lockHint}
 
       {/* The agenda step's confirmation modal: names the item ending and the
-          one starting, gives the chair somewhere to record the ending item's
-          conclusion, and warns of the queue it clears (see
+          one that comes next, gives the chair somewhere to record the ending
+          item's conclusion, and warns of the queue it clears (see
           AdvanceAgendaConfirm). */}
       <Dialog
         open={showAdvanceConfirm}
@@ -254,10 +278,9 @@ export function MeetingFooter({
         label="Confirm agenda advancement"
         size="md"
       >
-        {advanceItems && conclusionDraft && (
+        {advanceStep && conclusionDraft && (
           <AdvanceAgendaConfirm
-            ending={advanceItems.ending}
-            starting={advanceItems.starting}
+            {...advanceStep}
             conclusion={conclusionDraft.text}
             onConclusionChange={(text) =>
               setConclusionDraft({ ...conclusionDraft, text, editedAt: new Date().toISOString() })

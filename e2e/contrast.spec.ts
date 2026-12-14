@@ -377,6 +377,25 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       for (const text of ['Session 2', '5–8']) await expectReadable(link('Session 2').getByText(text));
     });
 
+    test('where a paused meeting stands, on the now card and across the agenda', async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addSession(page, 'Morning', 60);
+      await addAgendaItem(page, 'Alpha');
+      await addSession(page, 'Afternoon', 60);
+      await addAgendaItem(page, 'Bravo', undefined, 30);
+      await startMeeting(page);
+      await advanceAgenda(page);
+      await goToAgendaTab(page);
+      await expectReadable(page.getByText(/^Paused since/));
+
+      await goToQueueTab(page);
+      const card = page.getByRole('region', { name: 'This meeting is paused' });
+      for (const text of [/^Morning ended at/, /^Next up/, 'Afternoon', 'Bravo']) {
+        await expectReadable(card.getByText(text).first());
+      }
+    });
+
     test('the agenda beside the queue', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);

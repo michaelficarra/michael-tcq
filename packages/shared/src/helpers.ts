@@ -361,14 +361,15 @@ export function introductionTopic(itemName: string): string {
  * Why the queue is not accepting discussion entries right now, or `undefined`
  * when it is. New Topic / Clarifying Question / Reply all presuppose an agenda
  * item to discuss, so none of them are addable while no item is current —
- * before the meeting starts, or after the chair has advanced past the final
- * item.
+ * before the meeting starts, while it is paused between sessions, or after the
+ * chair has advanced past the final item.
  *
  * Unlike the queue-closed rule, this one has no chair exemption: the reason is
  * semantic (there's nothing to discuss), not a matter of permission.
  */
 export function meetingNotRunningReason(current: CurrentContext): string | undefined {
   if (current.agendaItemId !== undefined) return undefined;
+  if (current.paused) return 'The meeting is paused';
   return meetingConcluded(current) ? 'The meeting has concluded' : 'The meeting has not started';
 }
 
@@ -432,35 +433,94 @@ export function canonicalMeetingId(id: string): string {
 
 /**
  * Whether the chair has advanced past the final agenda item, leaving no item
- * current after the meeting started. Adding an agenda item resumes it.
+ * current after the meeting started. Adding an agenda item resumes it. A paused
+ * meeting has no current item either, but hasn't concluded.
  */
 export function meetingConcluded(current: CurrentContext): boolean {
   // `startedAt` is never cleared once stamped, so it's what separates the
   // concluded (past-final) state from the pre-start one.
-  return current.agendaItemId === undefined && current.startedAt !== undefined;
+  return current.agendaItemId === undefined && current.startedAt !== undefined && current.paused === undefined;
 }
 
-/** What finding the current or the next agenda item needs of a meeting. */
+/** What finding a meeting's place in its agenda needs of the meeting. */
 type AgendaPosition = Pick<MeetingState, 'agenda' | 'current'>;
 
-/** The agenda item being discussed, or undefined before the meeting starts and once it has concluded. */
+/** The agenda item being discussed, or undefined while none is: before the meeting starts, for one. */
 export function currentAgendaItem({ agenda, current }: AgendaPosition): AgendaItem | undefined {
   return agenda.find((entry): entry is AgendaItem => isAgendaItem(entry) && entry.id === current.agendaItemId);
 }
 
+/** Where the entry with `id` is in `agenda`, or -1 if it isn't there. */
+function indexOfEntry(agenda: readonly AgendaEntry[], id: string | null | undefined): number {
+  return agenda.findIndex((entry) => entry.id === id);
+}
+
 /**
- * The agenda item that advancing the agenda makes current: the one after the
- * current item, or the first before the meeting starts. Undefined on the last
- * item, where advancing concludes the meeting instead, and once the meeting has
- * concluded. Session headers are skipped, as they are never current.
+ * How many of the agenda's entries are behind the meeting: those before the
+ * current item, or before the place where the meeting paused. That is none of
+ * them before it starts, and all of them once it has concluded.
+ */
+export function passedEntries({ agenda, current }: AgendaPosition): number {
+  const { agendaItemId, paused } = current;
+  if (agendaItemId !== undefined) return Math.max(0, indexOfEntry(agenda, agendaItemId));
+  if (paused) return indexOfEntry(agenda, paused.afterId) + 1;
+  return meetingConcluded(current) ? agenda.length : 0;
+}
+
+/**
+ * The agenda item that comes next: the one after the current item, the first
+ * before the meeting starts, or while it is paused, the one it resumes with.
+ * Undefined on the last item, where advancing concludes the meeting instead,
+ * and once the meeting has concluded. Session headers are skipped, as they are
+ * never current.
+ *
+ * Advancing the agenda makes this item current, unless the current item ends a
+ * session (see `endsSession`).
  */
 export function nextAgendaItem(meeting: AgendaPosition): AgendaItem | undefined {
-  const { agenda, current } = meeting;
-  if (current.agendaItemId === undefined) {
-    return meetingConcluded(current) ? undefined : agenda.find(isAgendaItem);
-  }
-  const currentIndex = agenda.findIndex((entry) => entry.id === current.agendaItemId);
-  return currentIndex === -1 ? undefined : agenda.slice(currentIndex + 1).find(isAgendaItem);
+  return meeting.agenda
+    .slice(passedEntries(meeting))
+    .filter(isAgendaItem)
+    .find((item) => item.id !== meeting.current.agendaItemId);
+}
+
+/**
+ * The session that the agenda entry with `id` is in, which for a session's
+ * header is that session. Undefined above the first session, and if there is
+ * no such entry.
+ */
+export function sessionOf(agenda: readonly AgendaEntry[], id: string | null | undefined): Session | undefined {
+  return agenda
+    .slice(0, indexOfEntry(agenda, id) + 1)
+    .filter(isSession)
+    .at(-1);
+}
+
+/**
+ * Whether the current item is the last of its session, with more items to come
+ * in a later one. Advancing the agenda then pauses the meeting rather than
+ * starting the next item, whose clock would otherwise run through the break.
+ *
+ * Items above the first session aren't in one, so the meeting carries straight
+ * on from them.
+ */
+export function endsSession(meeting: AgendaPosition): boolean {
+  const session = sessionOf(meeting.agenda, meeting.current.agendaItemId);
+  const next = nextAgendaItem(meeting);
+  return session !== undefined && next !== undefined && sessionOf(meeting.agenda, next.id) !== session;
+}
+
+/**
+ * `current` for when the entry with `id` leaves its place in `agenda`, whether
+ * to move elsewhere or to be deleted. A paused meeting stays where it is: if it
+ * paused after that entry, it is now paused after the one before. So a chair
+ * can put the item that has just ended off until later without the meeting
+ * losing its place.
+ */
+export function placeWithout(agenda: readonly AgendaEntry[], current: CurrentContext, id: string): CurrentContext {
+  const { paused } = current;
+  if (paused?.afterId !== id) return current;
+  return { ...current, paused: { ...paused, afterId: agenda[indexOfEntry(agenda, id) - 1]?.id ?? null } };
 }
 
 export type DurationStyle = 'long' | 'short' | 'narrow';

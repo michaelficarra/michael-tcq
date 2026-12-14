@@ -165,8 +165,9 @@ export function NowStrip() {
  * current agenda item, which the Agenda and the Log mark themselves.
  *
  * It stays while an item is current, whether or not anybody holds the floor,
- * so that the tab doesn't shift between speakers. Before the meeting starts
- * and after it concludes there is no speaker to expect, so it isn't there.
+ * so that the tab doesn't shift between speakers. Before the meeting starts,
+ * while it is paused, and after it concludes there is no speaker to expect, so
+ * it isn't there.
  *
  * MeetingBody puts it in a row above the page's scroller, below any points of
  * order, so unlike the now strip it covers nothing. Nor does it repeat a card

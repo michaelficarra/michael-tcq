@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import type { CurrentContext, CurrentSpeaker, LogEntry, MeetingState, QueueEntry, User } from '@tcq/shared';
@@ -7,7 +7,8 @@ import { NowStrip } from './NowStrip.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
-import { makeMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
+import { makeMeeting, pausedAfter, RUNNING_CURRENT } from '../test/makeMeeting.js';
+import { formatClockTime } from '../lib/timeFormat.js';
 
 // Capture the Markdown export instead of downloading it.
 vi.mock('../lib/download.js', () => ({ downloadFile: vi.fn() }));
@@ -71,11 +72,12 @@ function renderCard(
   user: User | null = null,
   agendaBeside: AgendaBesideState | null = null,
   log: LogEntry[] = [],
+  presenting = false,
 ) {
   return render(
     <TestMeetingProvider meeting={meeting} user={user}>
       <PreferencesProvider>
-        <NowCard agendaBeside={agendaBeside} log={log} />
+        <NowCard agendaBeside={agendaBeside} log={log} presenting={presenting} />
       </PreferencesProvider>
     </TestMeetingProvider>,
   );
@@ -282,13 +284,7 @@ describe('NowCard', () => {
     const question: QueueEntry = { id: 'q-1', type: 'question', topic: 'How?', userId: 'github:carol' };
     const queue = { entries: { 'q-1': question }, orderedIds: ['q-1'], closed: false };
     for (const meeting of [runningMeeting({ queue }), runningMeeting()]) {
-      const { unmount } = render(
-        <TestMeetingProvider meeting={meeting}>
-          <PreferencesProvider>
-            <NowCard log={[]} presenting />
-          </PreferencesProvider>
-        </TestMeetingProvider>,
-      );
+      const { unmount } = renderCard(meeting, null, null, [], true);
       expect(region('Agenda Item')).toBeInTheDocument();
       expect(screen.queryByRole('region', { name: 'Up Next' })).toBeNull();
       unmount();
@@ -396,6 +392,11 @@ describe('NowCard', () => {
       expect(within(status).queryByText('A chair will start it.')).toBeNull();
     });
 
+    it('speaks to the whole room while a chair presents it', () => {
+      renderCard(readyMeeting(), alice, null, [], true);
+      expect(region('This meeting hasn’t started')).toHaveTextContent('A chair will start it.');
+    });
+
     it('names the first item, with its presenters and estimate, passing over sessions', () => {
       renderCard(readyMeeting(), bob);
       const status = within(region('This meeting hasn’t started'));
@@ -425,6 +426,84 @@ describe('NowCard', () => {
       renderCard(readyMeeting(), bob, beside(true));
       expect(region('This meeting hasn’t started')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Show the agenda' })).toBeNull();
+    });
+  });
+
+  describe('while the meeting is paused between sessions', () => {
+    const LUNCH = new Date(2026, 0, 1, 12, 0).toISOString();
+    const pausedMeeting = (overrides: Partial<MeetingState> = {}) =>
+      makeMeeting({
+        users: USERS,
+        chairIds: ['github:alice'],
+        agenda: [
+          { kind: 'session', id: 's-1', name: '*Morning*', capacity: 120 },
+          { kind: 'item', id: 'item-1', name: 'Opening', presenterIds: [] },
+          { kind: 'session', id: 's-2', name: '*Afternoon*', capacity: 120 },
+          {
+            kind: 'item',
+            id: 'item-2',
+            name: 'Iterator helpers',
+            presenterIds: ['github:carol'],
+            durationMs: 45 * 60_000,
+          },
+        ],
+        current: pausedAfter('item-1', LUNCH),
+        ...overrides,
+      });
+    const status = () => region('This meeting is paused');
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(2026, 0, 1, 12, 30));
+    });
+
+    it('says which session ended and when, and that a chair will resume it, in place of an empty queue', () => {
+      renderCard(pausedMeeting(), bob);
+      expect(status()).toHaveTextContent(
+        `Morning ended at ${formatClockTime(LUNCH)}. A chair will resume the meeting.`,
+      );
+      expect(screen.queryByRole('region', { name: 'Agenda Item' })).toBeNull();
+      expectNothingOfTheQueue();
+    });
+
+    it('tells a chair that resuming it is up to them, but not while presenting to the room', () => {
+      const { unmount } = renderCard(pausedMeeting(), alice);
+      expect(status()).toHaveTextContent('Resume when you’re ready.');
+      unmount();
+
+      renderCard(pausedMeeting(), alice, null, [], true);
+      expect(status()).toHaveTextContent('A chair will resume the meeting.');
+    });
+
+    it('names the item it will resume with, and its session', () => {
+      renderCard(pausedMeeting(), bob);
+      expect(within(status()).getByRole('heading', { name: 'Next up · Afternoon' })).toBeInTheDocument();
+      expect(status()).toHaveTextContent('Item 2Iterator helpers');
+      expect(within(status()).getByText('Carol')).toBeInTheDocument();
+      expect(within(status()).getByLabelText('Estimate: 45m')).toBeInTheDocument();
+    });
+
+    it('says so if it paused on an earlier day', () => {
+      vi.setSystemTime(new Date(2026, 0, 2, 9, 0));
+      renderCard(pausedMeeting(), bob);
+      expect(status()).toHaveTextContent(`Morning ended at ${formatClockTime(LUNCH)} yesterday.`);
+    });
+
+    it('says only when it paused once the session that ended is no longer on the agenda', () => {
+      renderCard(pausedMeeting({ agenda: pausedMeeting().agenda.slice(2), current: pausedAfter(null, LUNCH) }), bob);
+      expect(status()).toHaveTextContent(`It paused at ${formatClockTime(LUNCH)}.`);
+      expect(status()).toHaveTextContent('Item 1Iterator helpers');
+    });
+
+    it('tells chairs what they can do once there is nothing left to resume with', () => {
+      const agenda = pausedMeeting().agenda.slice(0, 2);
+      const { unmount } = renderCard(pausedMeeting({ agenda }), alice);
+      expect(status()).toHaveTextContent('There’s nothing left on the agenda. Add an item, or conclude the meeting.');
+      expect(within(status()).queryByText(/^Next up/)).toBeNull();
+      unmount();
+
+      renderCard(pausedMeeting({ agenda }), bob);
+      expect(status()).toHaveTextContent(/ended at [^.]+\.$/);
     });
   });
 

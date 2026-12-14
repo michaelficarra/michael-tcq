@@ -16,11 +16,14 @@
  *
  * It opens with the current item in view, and returns to it when the agenda
  * moves on. Other changes to the agenda leave it where it was scrolled to.
+ *
+ * Until the meeting starts, and while it is paused, a line above the list says
+ * what it is waiting for.
  */
 
 import { memo, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import type { AgendaEntry, AgendaItem, Session } from '@tcq/shared';
-import { currentAgendaItem, isAgendaItem, isSession, userKey } from '@tcq/shared';
+import { currentAgendaItem, isAgendaItem, isSession, passedEntries, userKey } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useAgendaAsOfNow } from '../hooks/useAgendaAsOfNow.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
@@ -85,6 +88,9 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
 
   const viewerKey = user ? userKey(user) : null;
   const currentIndex = entries.findIndex((entry) => entry.id === currentItemId);
+  // How many of `entries`, which run to the end of the agenda, are behind the
+  // meeting, not counting the earlier ones left out of them.
+  const passed = passedEntries(meeting) - (meeting.agenda.length - entries.length);
   const currentItem = currentAgendaItem(meeting);
 
   function backToTop() {
@@ -152,9 +158,9 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
             className="tcq-fade-end scrollbar-hide relative min-w-0 flex-1 overflow-y-auto overscroll-contain scroll-pt-11
                        px-2 outline-none"
           >
-            {meeting.current.startedAt === undefined && (
+            {(meeting.current.startedAt === undefined || meeting.current.paused) && (
               <p className="px-2 pt-2.5 pb-1 text-sm text-stone-500 dark:text-stone-400">
-                Waiting for the meeting to start&hellip;
+                Waiting for the meeting to {meeting.current.paused ? 'resume' : 'start'}&hellip;
               </p>
             )}
             <ol aria-label="Agenda items">
@@ -168,7 +174,7 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
                       session={entry}
                       runTotal={containment.runTotal.get(entry.id) ?? 0}
                       runItems={runItems}
-                      pastCount={Math.min(runItems.length, Math.max(0, currentIndex - index - 1))}
+                      pastCount={Math.min(runItems.length, Math.max(0, passed - index - 1))}
                       currentItemId={hasCurrent ? currentItemId : undefined}
                       currentEstimateMs={hasCurrent ? currentItem?.durationMs : undefined}
                     />
@@ -185,7 +191,7 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
                     item={entry}
                     number={number}
                     isOwn={isOwn}
-                    isPast={index < currentIndex}
+                    isPast={index < passed}
                     pastCapacity={containment.overflowBy.has(entry.id)}
                   />
                 );

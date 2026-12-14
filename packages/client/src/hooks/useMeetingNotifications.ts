@@ -19,7 +19,7 @@
 
 import { useEffect, useRef } from 'react';
 import type { MeetingState, QueueEntry } from '@tcq/shared';
-import { currentAgendaItem, meetingConcluded, nextAgendaItem, roundToMinutes, userKey } from '@tcq/shared';
+import { currentAgendaItem, nextAgendaItem, roundToMinutes, userKey } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { usePreferences } from '../contexts/PreferencesContext.js';
 import { showNotification } from '../lib/notifications.js';
@@ -126,13 +126,13 @@ export function useMeetingNotifications(): void {
     if (notificationPrefs.onMyAgendaItemNext) {
       const prevNext = nextAgendaItem(prev);
       const next = nextAgendaItem(meeting);
-      // Likewise, the current agenda item's start time tells occurrences
-      // apart, and can't change while this item stays next: only advancing
-      // the agenda changes it, which makes this item current.
+      // Likewise, when the current agenda item started, or the meeting
+      // paused, tells occurrences apart. An item that stays next as the
+      // meeting pauses isn't a new occurrence, so nothing is said then.
       if (next && next.id !== prevNext?.id && next.presenterIds.includes(me)) {
         notify(
           meeting.id,
-          `agenda-next:${next.id}:${meeting.current.agendaItemStartTime ?? ''}`,
+          `agenda-next:${next.id}:${meeting.current.agendaItemStartTime ?? meeting.current.paused?.since ?? ''}`,
           'Your agenda item is next',
           next.name,
         );
@@ -141,14 +141,14 @@ export function useMeetingNotifications(): void {
 
     // 3. Meeting started / agenda advanced. Both are current.agendaItemId
     //    transitions, but the first one is treated as "meeting started" and
-    //    subsequent changes, including the item that resumes a concluded
-    //    meeting, are "agenda advanced" — they are mutually exclusive so the
-    //    user never gets both for one event.
+    //    subsequent changes, including the item that resumes a paused or
+    //    concluded meeting, are "agenda advanced" — they are mutually exclusive
+    //    so the user never gets both for one event.
     if (prev.current.agendaItemId !== meeting.current.agendaItemId && meeting.current.agendaItemId) {
       const current = currentAgendaItem(meeting);
       if (current) {
         const occurrence = `${current.id}:${meeting.current.agendaItemStartTime ?? ''}`;
-        if (!prev.current.agendaItemId && !meetingConcluded(prev.current)) {
+        if (!prev.current.agendaItemId && prev.current.startedAt === undefined) {
           if (notificationPrefs.onMeetingStarted) {
             notify(meeting.id, `meeting-started:${occurrence}`, 'Meeting started', `First item: ${current.name}`);
           }

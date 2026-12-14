@@ -1,7 +1,7 @@
 import { formatShortDuration, roundToMinutes } from '@tcq/shared';
 import { useNow } from '../lib/clock.js';
 import { meterTrack } from '../lib/meterStyles.js';
-import { formatDeadline } from '../lib/timeFormat.js';
+import { formatTimeAndDay } from '../lib/timeFormat.js';
 import { CountUpTimer } from './CountUpTimer.js';
 
 interface AgendaTime {
@@ -141,7 +141,7 @@ export function AgendaProgress({ since, estimateMs, layout = 'card', className =
         // The deadline's wall-clock time, with a day suffix when it falls on
         // another day.
         <span className="max-sm:hidden">
-          expected to end by {formatDeadline(new Date(startMs + estimate).toISOString(), now)}
+          expected to end by {formatTimeAndDay(new Date(startMs + estimate).toISOString(), now)}
         </span>
       )}
     </div>

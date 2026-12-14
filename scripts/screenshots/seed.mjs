@@ -43,10 +43,17 @@ export function advanceSpeaker(chair) {
   return chair.act('queue:next', { currentSpeakerEntryId }, 'speaker:advanced');
 }
 
-/** Move on to the next agenda item, or start the meeting on its first. */
-export function advanceAgenda(chair, conclusion = '') {
-  const currentAgendaItemId = chair.getState().current.agendaItemId ?? null;
-  return chair.act('meeting:nextAgendaItem', { currentAgendaItemId, conclusion }, 'agenda:advanced');
+/**
+ * Move on to the next agenda item, or start the meeting on its first. From the
+ * last item of a session that takes 2 steps, as the first pauses the meeting.
+ */
+export async function advanceAgenda(chair, conclusion = '') {
+  const step = () => {
+    const currentAgendaItemId = chair.getState().current.agendaItemId ?? null;
+    return chair.act('meeting:nextAgendaItem', { currentAgendaItemId, conclusion }, 'agenda:advanced');
+  };
+  const advanced = await step();
+  return advanced.current.paused ? step() : advanced;
 }
 
 /**
