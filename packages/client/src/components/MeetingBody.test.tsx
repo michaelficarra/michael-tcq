@@ -757,6 +757,30 @@ describe('MeetingBody poll once it has closed', () => {
     });
   });
 
+  it('counts down undisturbed as the meeting is presented, and as the window narrows to a phone’s width', () => {
+    // It opened as its poll did, on 1 January, so this says when it closed.
+    const openFor = () => screen.getByText(/^open for/).textContent;
+    const dialog = () => screen.queryByRole('dialog', { name: 'Closed poll' });
+    const { rerender } = closeOpenPoll();
+    const before = openFor();
+    wait(2000);
+    // Presented while the pointer holds it.
+    fireEvent.pointerMove(screen.getByRole('heading', { name: 'Poll' }));
+    wait(5000);
+    rerender(scene(makeMeeting(), { ...closed, presenting: true }));
+    expect(dialog()).toBeVisible();
+    expect(openFor()).toBe(before);
+    expect(dialog()!.querySelector('.tcq-countdown')).toHaveStyle({ '--countdown-elapsed': '2000ms' });
+    wait(3000);
+    restorePhone = matchPhone(true);
+    rerender(scene(makeMeeting(), closed));
+    expect(openFor()).toBe(before);
+    wait(UNDO_TOAST_MS - 5001);
+    expect(dialog()).toBeVisible();
+    wait(1);
+    expect(dialog()).not.toBeInTheDocument();
+  });
+
   it('goes by itself even if the focus was on the link of the one before as it was replaced', () => {
     const { rerender } = closeOpenPoll();
     act(() => within(result()!).getByRole('link', { name: 'Log' }).focus());

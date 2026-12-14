@@ -1384,7 +1384,7 @@ emoji-picker.light {
   inset: auto 0 0;
   height: 3px;
   transform-origin: left;
-  animation: tcq-countdown var(--countdown-duration) linear forwards;
+  animation: tcq-countdown var(--countdown-duration) calc(-1 * var(--countdown-elapsed)) linear forwards;
 
   &[data-paused] {
     animation-play-state: paused;

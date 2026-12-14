@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { MeetingState, User } from '@tcq/shared';
 import { MeetingBody } from './MeetingBody.js';
+import { Countdown } from '../hooks/useCountdown.js';
 import { PollReactions } from './PollReactions.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
@@ -372,7 +373,12 @@ describe('Presentation mode', () => {
           multiSelect: true,
         },
       });
-      renderInPresentationMode(wrapWithProviders(<PollReactions onHide={() => {}} onOpenLog={() => {}} />, meeting));
+      renderInPresentationMode(
+        wrapWithProviders(
+          <PollReactions onHide={() => {}} onOpenLog={() => {}} countdown={new Countdown(8000)} />,
+          meeting,
+        ),
+      );
 
       // Reaction buttons should be visible
       expect(screen.getByLabelText(/positive/i)).toBeInTheDocument();
@@ -394,7 +400,11 @@ describe('Presentation mode', () => {
         },
       });
       renderInPresentationMode(
-        wrapWithProviders(<PollReactions onHide={() => {}} onOpenLog={() => {}} />, meeting, chairUser),
+        wrapWithProviders(
+          <PollReactions onHide={() => {}} onOpenLog={() => {}} countdown={new Countdown(8000)} />,
+          meeting,
+          chairUser,
+        ),
       );
 
       expect(screen.getByText('Copy Results')).toBeInTheDocument();

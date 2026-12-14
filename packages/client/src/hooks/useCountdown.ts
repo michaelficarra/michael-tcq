@@ -11,29 +11,59 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent } from 'react';
 
 /**
- * Call `onEnd` once the component has been mounted for `durationMs`, leaving
- * out whatever time it spends `paused`, or never if that is null. The duration
- * is the one given as it mounts.
+ * The time left of a countdown. Keep it somewhere that lasts for as long as the
+ * countdown does, so that what is drawn of it can be drawn afresh meanwhile
+ * without starting it again. Reading it causes no renders.
  */
-export function useCountdown(durationMs: number | null, paused: boolean, onEnd: () => void): void {
+export class Countdown {
+  readonly durationMs: number;
+  /** When it was made, in epoch ms. */
+  readonly madeAt = Date.now();
+  /** The time left as it last started or stopped, in ms. */
+  private leftMs: number;
+  /** When it last started, in epoch ms, or null while it is stopped. */
+  private startedAt: number | null = null;
+
+  constructor(durationMs: number) {
+    this.durationMs = durationMs;
+    this.leftMs = durationMs;
+  }
+
+  get remainingMs(): number {
+    return this.startedAt === null ? this.leftMs : Math.max(this.leftMs - (Date.now() - this.startedAt), 0);
+  }
+
+  start(): void {
+    this.stop();
+    this.startedAt = Date.now();
+  }
+
+  stop(): void {
+    this.leftMs = this.remainingMs;
+    this.startedAt = null;
+  }
+}
+
+/**
+ * Run `countdown`, if there is one, while the component is mounted and it isn't
+ * `paused`, and call `onEnd` once it has none left.
+ */
+export function useCountdown(countdown: Countdown | null, paused: boolean, onEnd: () => void): void {
   // The latest callback, so that a new one doesn't restart the timer.
   const onEndRef = useRef(onEnd);
   useEffect(() => {
     onEndRef.current = onEnd;
   });
 
-  // Pausing clears the timer, and keeps what was left of it for when it resumes.
-  const remainingMsRef = useRef(durationMs);
   useEffect(() => {
-    const remainingMs = remainingMsRef.current;
-    if (remainingMs === null || paused) return;
-    const startedAt = Date.now();
-    const timer = window.setTimeout(() => onEndRef.current(), remainingMs);
+    if (countdown === null || paused) return;
+    countdown.start();
+    const timer = window.setTimeout(() => onEndRef.current(), countdown.remainingMs);
     return () => {
       window.clearTimeout(timer);
-      remainingMsRef.current = Math.max(remainingMs - (Date.now() - startedAt), 0);
+      countdown.stop();
     };
-  }, [paused]);
+  }, [countdown, paused]);
 }
 
 /** The props, for the element that the user may be on, by which `useCountdownHold` finds out. */

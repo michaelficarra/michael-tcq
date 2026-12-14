@@ -27,7 +27,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefCallback } from 'react';
 import type { Toast, ToastAction, ToastVariant } from '../contexts/ToastContext.js';
-import { useCountdown, useCountdownHold } from '../hooks/useCountdown.js';
+import { Countdown, useCountdown, useCountdownHold } from '../hooks/useCountdown.js';
 import { useKeyShortcutProps } from '../hooks/useKeyShortcutProps.js';
 import { CountdownBar } from './CountdownBar.js';
 import { KeyHint } from './KeyHint.js';
@@ -171,7 +171,8 @@ function ToastItem({ toast, offset, onDismiss, onMeasure }: ToastItemProps) {
 
   // Auto-dismissal. Hiding the popover fires `toggle` → onDismiss, so removal
   // flows through the same path as a manual close.
-  useCountdown(toast.durationMs, paused, () => {
+  const [countdown] = useState(() => (toast.durationMs === null ? null : new Countdown(toast.durationMs)));
+  useCountdown(countdown, paused, () => {
     try {
       el?.hidePopover();
     } catch {
@@ -228,9 +229,7 @@ function ToastItem({ toast, offset, onDismiss, onMeasure }: ToastItemProps) {
       >
         ✕
       </button>
-      {toast.action && toast.durationMs !== null && (
-        <CountdownBar durationMs={toast.durationMs} paused={paused} className="bg-teal-400" />
-      )}
+      {toast.action && countdown && <CountdownBar countdown={countdown} paused={paused} className="bg-teal-400" />}
     </div>
   );
 }

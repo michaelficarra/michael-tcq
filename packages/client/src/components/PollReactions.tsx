@@ -42,14 +42,13 @@
  * goes as the poll closes, the heading takes it, so that it isn't dropped.
  */
 
-import { useLayoutEffect, useRef, useState, type FocusEvent, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type FocusEvent, type RefObject } from 'react';
 import { userKey, type UserKey } from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
-import { useCountdown, useCountdownHold } from '../hooks/useCountdown.js';
+import { useCountdown, useCountdownHold, type Countdown } from '../hooks/useCountdown.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
-import { UNDO_TOAST_MS } from '../hooks/useNextSpeaker.js';
 import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
 import { tabLinkClick } from '../lib/meetingTabs.js';
 import { countVoters, POLL_JUST_OPENED, pollResultsAsText } from '../lib/poll.js';
@@ -98,6 +97,8 @@ interface PollReactionsProps {
   onHide: () => void;
   /** Put a closed poll away, and open the Log, which has kept its result. */
   onOpenLog: () => void;
+  /** How long a closed poll has left, made as it closed. */
+  countdown: Countdown;
   /**
    * Ignore votes for now, as the poll has only just opened. Whoever presses an
    * option that soon may have meant to press what the poll has covered.
@@ -109,7 +110,14 @@ interface PollReactionsProps {
   titleRef?: RefObject<HTMLHeadingElement | null>;
 }
 
-export function PollReactions({ onHide, onOpenLog, votesHeld = false, compact = false, titleRef }: PollReactionsProps) {
+export function PollReactions({
+  onHide,
+  onOpenLog,
+  countdown,
+  votesHeld = false,
+  compact = false,
+  titleRef,
+}: PollReactionsProps) {
   const { meeting, user, closedPoll } = useMeetingState();
   const isChair = useIsChair();
   const socket = useSocket();
@@ -219,7 +227,7 @@ export function PollReactions({ onHide, onOpenLog, votesHeld = false, compact = 
             Closed
           </span>
           <span>
-            <OpenFor since={poll.startTime} /> · {countVoters(poll)} voted
+            open for {formatElapsed(countdown.madeAt - Date.parse(poll.startTime))} · {countVoters(poll)} voted
           </span>
         </p>
       ) : (
@@ -365,23 +373,24 @@ export function PollReactions({ onHide, onOpenLog, votesHeld = false, compact = 
         </div>
       )}
 
-      {closed && <ClosedPollCountdown paused={held} onEnd={onHide} />}
+      {closed && <ClosedPollCountdown countdown={countdown} paused={held} onEnd={onHide} />}
     </div>
   );
 }
 
-/** How long a poll that started at `since` was open. Mounted as it closes, which is when this is worked out. */
-function OpenFor({ since }: { since: string }) {
-  const [duration] = useState(() => formatElapsed(Date.now() - Date.parse(since)));
-  return <>open for {duration}</>;
-}
-
 /**
- * Puts a closed poll away once everyone has had time to read it: as long as a
- * chair has to undo Next Speaker from its toast. Mounted as the poll closes,
- * which starts it.
+ * Puts a closed poll away once everyone has had time to read it, and pictures
+ * how long they have left.
  */
-function ClosedPollCountdown({ paused, onEnd }: { paused: boolean; onEnd: () => void }) {
-  useCountdown(UNDO_TOAST_MS, paused, onEnd);
-  return <CountdownBar durationMs={UNDO_TOAST_MS} paused={paused} className="bg-teal-600 dark:bg-teal-400" />;
+function ClosedPollCountdown({
+  countdown,
+  paused,
+  onEnd,
+}: {
+  countdown: Countdown;
+  paused: boolean;
+  onEnd: () => void;
+}) {
+  useCountdown(countdown, paused, onEnd);
+  return <CountdownBar countdown={countdown} paused={paused} className="bg-teal-600 dark:bg-teal-400" />;
 }

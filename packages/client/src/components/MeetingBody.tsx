@@ -59,9 +59,10 @@ import { PointsOfOrderProvider, usePointsOfOrder } from '../contexts/PointsOfOrd
 import { TopicDraftsContext, type TopicDraft, type TopicDrafts } from '../contexts/TopicDraftsContext.js';
 import { useActionPause } from '../hooks/useActionPause.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
+import { Countdown } from '../hooks/useCountdown.js';
 import { useInteractionLock } from '../hooks/useInteractionLock.js';
 import { useMeetingLog } from '../hooks/useMeetingLog.js';
-import type { NextSpeaker } from '../hooks/useNextSpeaker.js';
+import { UNDO_TOAST_MS, type NextSpeaker } from '../hooks/useNextSpeaker.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { POLL_REQUEST_COOLDOWN_REASON, usePollRequestGuard } from '../hooks/usePollRequestGuard.js';
 import { usePublishedHeight } from '../hooks/usePublishedHeight.js';
@@ -196,6 +197,13 @@ function MeetingBodyContents({
   const showPoll = () => setHiddenPollStart(null);
   const hidePoll = () => setHiddenPollStart(latestPoll?.startTime ?? null);
 
+  // A closed poll stays for as long as a chair has to undo Next Speaker from its
+  // toast. The time is kept here, as the poll is drawn afresh if the meeting is
+  // presented, or the window narrows to a phone's width, meanwhile.
+  const [closing, setClosing] = useState(() => ({ poll: closedPoll, countdown: new Countdown(UNDO_TOAST_MS) }));
+  // Adjusted while rendering.
+  if (closing.poll !== closedPoll) setClosing({ poll: closedPoll, countdown: new Countdown(UNDO_TOAST_MS) });
+
   // A poll opens by itself, over whatever this viewer may be about to press, so
   // it takes no votes until they have had a moment to see it. One that they
   // bring back themselves takes them at once.
@@ -317,6 +325,7 @@ function MeetingBodyContents({
           open={pollShown}
           onHide={() => swapCardAndBar(hidePoll, voteRef)}
           onOpenLog={openLogFromPoll}
+          countdown={closing.countdown}
           votesHeld={votesHeld}
           titleRef={pollTitleRef}
           cameFromRef={beforePollRef}
@@ -372,7 +381,12 @@ function MeetingBodyContents({
           // scale of the presented tabs so the room can read it.
           className={`tcq-sheet flex-col open:flex ${presenting ? 'tcq-stage' : ''}`}
         >
-          <PollReactions onHide={hidePoll} onOpenLog={openLogFromPoll} votesHeld={votesHeld} />
+          <PollReactions
+            onHide={hidePoll}
+            onOpenLog={openLogFromPoll}
+            countdown={closing.countdown}
+            votesHeld={votesHeld}
+          />
         </Dialog>
       )}
     </>

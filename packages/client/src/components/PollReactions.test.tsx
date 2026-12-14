@@ -1,6 +1,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import { asUserKey, userKey, type ActivePoll, type MeetingState, type User, type PollOption } from '@tcq/shared';
+import { Countdown } from '../hooks/useCountdown.js';
 import { PollReactions } from './PollReactions.js';
 import { formatLocalDateTime } from '../lib/timeFormat.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
@@ -57,7 +58,7 @@ function renderPoll(
   return render(
     <TestMeetingProvider meeting={meeting} user={user}>
       <SocketContext value={socket}>
-        <PollReactions onHide={onHide} onOpenLog={() => {}} />
+        <PollReactions onHide={onHide} onOpenLog={() => {}} countdown={new Countdown(8000)} />
       </SocketContext>
     </TestMeetingProvider>,
   );
@@ -67,7 +68,7 @@ function renderPoll(
 function renderClosedPoll(poll: ActivePoll, overrides?: Partial<MeetingState>) {
   return render(
     <TestMeetingProvider meeting={makeMeeting(overrides)} user={alice} closedPoll={poll}>
-      <PollReactions onHide={() => {}} onOpenLog={() => {}} />
+      <PollReactions onHide={() => {}} onOpenLog={() => {}} countdown={new Countdown(8000)} />
     </TestMeetingProvider>,
   );
 }

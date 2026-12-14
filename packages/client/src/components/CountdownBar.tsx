@@ -5,16 +5,21 @@
  * time, and the 2 stay together by being mounted, and paused, together.
  */
 
+import { useState } from 'react';
+import type { Countdown } from '../hooks/useCountdown.js';
+
 interface CountdownBarProps {
-  /** How long the whole countdown lasts. */
-  durationMs: number;
+  countdown: Countdown;
   /** Whether the countdown is stopped for now. */
   paused: boolean;
   /** Classes for the bar's colour. */
   className: string;
 }
 
-export function CountdownBar({ durationMs, paused, className }: CountdownBarProps) {
+export function CountdownBar({ countdown, paused, className }: CountdownBarProps) {
+  const { durationMs } = countdown;
+  // How far it had got as the bar was first drawn.
+  const [elapsedMs] = useState(() => durationMs - countdown.remainingMs);
   return (
     <span
       aria-hidden="true"
@@ -24,6 +29,7 @@ export function CountdownBar({ durationMs, paused, className }: CountdownBarProp
         {
           '--countdown-duration': `${durationMs}ms`,
           '--countdown-seconds': Math.ceil(durationMs / 1000),
+          '--countdown-elapsed': `${elapsedMs}ms`,
         } as React.CSSProperties
       }
     />
