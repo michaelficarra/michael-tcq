@@ -296,7 +296,13 @@ export async function importAgenda(page: Page, agenda: object[]) {
  * clicking it does.
  */
 export async function chooseMenuAction(page: Page, menuLabel: string, action: string) {
-  await page.getByRole('button', { name: menuLabel, exact: true }).click();
+  const button = page.getByRole('button', { name: menuLabel, exact: true });
+  // Scrolling closes a menu, and the page hears of a scroll only as it is next
+  // drawn. So a click that had to scroll to the button first could have its
+  // menu closed again by that scroll.
+  await button.scrollIntoViewIfNeeded();
+  await drawn(page);
+  await button.click();
   await page.getByRole('menuitem', { name: action, exact: true }).click();
 }
 

@@ -1,12 +1,14 @@
 /**
  * A row of the agenda for a session header, with the capacity of the run of
- * items it holds, which chairs can drag to reorder, and edit in place.
+ * items it holds, which chairs can drag to reorder, and edit in place, or on
+ * phones, in a sheet over the row (see `EditorForm`).
  */
 
 import { memo, useMemo, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { AgendaItem, Session } from '@tcq/shared';
+import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useReasonOnPress } from '../hooks/useReasonHint.js';
 import { sessionSectionId } from '../lib/agendaSections.js';
@@ -71,6 +73,7 @@ export const SortableSession = memo(function SortableSession({
   confirmsDelete,
 }: SortableSessionProps) {
   const [editing, setEditing] = useState(false);
+  const inSheet = useFormsInSheet();
 
   // For the tooltip and labels that repeat the name. Memoised because it
   // parses markdown.
@@ -118,7 +121,10 @@ export const SortableSession = memo(function SortableSession({
   // the gap between rows, so that none of the row before is left in view.
   const baseClasses = `scroll-mt-0.5 outline-none border-y border-stone-300 dark:border-stone-600 px-2 py-1.5 bg-stone-100 dark:bg-stone-800 ${slidesAside}`;
 
-  if (editing) {
+  // Keyed for the same reason as an agenda item's editor (see `SortableAgendaItem`).
+  const editor = editing && <SessionEditor key="editor" session={session} onClose={() => setEditing(false)} />;
+
+  if (editing && !inSheet) {
     return (
       <li
         ref={setNodeRef}
@@ -126,7 +132,7 @@ export const SortableSession = memo(function SortableSession({
         style={style}
         className={`flex flex-wrap items-center gap-3 ${baseClasses}`}
       >
-        <SessionEditor session={session} onClose={() => setEditing(false)} />
+        {editor}
       </li>
     );
   }
@@ -181,6 +187,7 @@ export const SortableSession = memo(function SortableSession({
         currentItemId={currentItemId}
         currentEstimateMs={currentEstimateMs}
       />
+      {editor}
     </li>
   );
 });

@@ -1,12 +1,14 @@
 /**
  * A row of the agenda for one of its items, which chairs can move, by
- * dragging it or from its ⋯ menu, and edit in place.
+ * dragging it or from its ⋯ menu, and edit in place, or on phones, in a sheet
+ * over the row (see `EditorForm`).
  */
 
 import { memo, useMemo, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { AgendaItem, User, UserKey } from '@tcq/shared';
+import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { agendaGroupEnds, type AgendaGroup } from '../lib/agendaMoves.js';
 import { itemSectionId } from '../lib/logSections.js';
@@ -125,6 +127,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
 }: SortableAgendaItemProps) {
   const [editing, setEditing] = useState(false);
   const startEditing = () => setEditing(true);
+  const inSheet = useFormsInSheet();
   const disconnected = useDisconnectedReason();
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -143,6 +146,20 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
 
   // For labels that repeat the name. Memoised because it parses markdown.
   const plainName = useMemo(() => plainDisplayText(item.name), [item.name]);
+
+  // Keyed, so that it stays as it is if the row takes to its other form, as
+  // when a phone is turned on its side with the editor open.
+  const editor = editing && (
+    <AgendaItemEditor
+      key="editor"
+      item={item}
+      users={users}
+      meetingId={meetingId}
+      isPast={isPast}
+      onClose={() => setEditing(false)}
+    />
+  );
+  const editingInPlace = editing && !inSheet;
 
   // Used in both display and editing modes.
   const dragHandle =
@@ -176,7 +193,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
   // The left border that marks the viewer's own items, dimmed to match.
   const ownBorder = !isOwnItem
     ? ''
-    : isPast && !isDragging && !editing
+    : isPast && !isDragging && !editingInPlace
       ? 'border-l-3 border-l-teal-600/60 dark:border-l-teal-500/70'
       : 'border-l-3 border-l-teal-600 dark:border-l-teal-500';
   // Items belonging to a session run (contained or overflow) are indented
@@ -191,7 +208,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
   const currentMarker = isCurrent ? 'tcq-agenda-current-item' : '';
 
   // --- Editing mode: inline form ---
-  if (editing) {
+  if (editingInPlace) {
     return (
       <li
         ref={setNodeRef}
@@ -203,13 +220,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
         <span className="text-lg font-semibold text-stone-600 dark:text-stone-300 tabular-nums min-w-[1.5rem] text-right select-none">
           {displayNumber}
         </span>
-        <AgendaItemEditor
-          item={item}
-          users={users}
-          meetingId={meetingId}
-          isPast={isPast}
-          onClose={() => setEditing(false)}
-        />
+        {editor}
       </li>
     );
   }
@@ -322,6 +333,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
           confirmsDelete={confirmsDelete}
         />
       )}
+      {editor}
     </li>
   );
 });

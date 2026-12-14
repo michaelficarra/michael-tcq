@@ -34,8 +34,9 @@
  *   those as they change tab (see `PointsOfOrderContext`). When somebody else's
  *   comes or goes, every tab moves, so a cooldown holds whichever is open, but
  *   not the footer, which stays where it is.
- * - The drafts of the queue topics and reasons being written, and the sheet
- *   that phones write them in (see `TopicDraftsContext` and `TopicSheet`).
+ * - The drafts of the queue topics and reasons being written (see
+ *   `TopicDraftsContext`), and the sheet that phones write those in, and
+ *   whatever else is edited on a tab (see `FormSheet`).
  *
  * In presentation mode, the Agenda and Queue tabs show stages drawn for a
  * projector in place of their usual contents (see PresentedStage).
@@ -70,6 +71,7 @@ import { focusPanel, type Tab } from '../lib/meetingTabs.js';
 import { STOP_RUNNING_POLL_REASON } from '../lib/poll.js';
 import { Dialog } from './Dialog.js';
 import { AgendaPanel } from './AgendaPanel.js';
+import { FormSheetProvider } from './FormSheet.js';
 import { HelpPanel } from './HelpPanel.js';
 import { LazyPollSetup } from './LazyPollSetup.js';
 import { LogPanel } from './LogPanel.js';
@@ -84,7 +86,6 @@ import { PresentedAgenda } from './PresentedAgenda.js';
 import { PresentedQueue } from './PresentedQueue.js';
 import { PresentedStage } from './PresentedStage.js';
 import { QueuePanel, type QueuePanelHandle } from './QueuePanel.js';
-import { TopicSheetProvider } from './TopicSheet.js';
 
 interface MeetingBodyProps {
   /** The tab on show. */
@@ -110,11 +111,11 @@ export function MeetingBody(props: MeetingBodyProps) {
   const [topicDrafts] = useState<TopicDrafts>(() => new Map<string, TopicDraft>());
   return (
     <TopicDraftsContext value={topicDrafts}>
-      <TopicSheetProvider enabled={phone}>
+      <FormSheetProvider enabled={phone}>
         <PointsOfOrderProvider presenting={props.presenting}>
           <MeetingBodyContents {...props} phone={phone} />
         </PointsOfOrderProvider>
-      </TopicSheetProvider>
+      </FormSheetProvider>
     </TopicDraftsContext>
   );
 }

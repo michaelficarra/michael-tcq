@@ -18,7 +18,8 @@
  *   begin instead of "No agenda items yet.";
  * - a ⋯ menu on each row to edit, move, or delete it, which asks first once
  *   the meeting has started (`DeleteAgendaEntryDialog`), or to add an item or
- *   session just below it, whose form opens in place;
+ *   session just below it, whose form opens in place, or on phones, in a sheet
+ *   over the agenda (see `EditorForm`);
  * - drag-and-drop reordering, where dragging works (see `useDragHandles`).
  *
  * Presentation mode shows PresentedAgenda instead (see MeetingBody).
@@ -31,6 +32,7 @@ import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifi
 import type { AgendaEntry, AgendaItem } from '@tcq/shared';
 import { currentAgendaItem, isAgendaItem, isSession, passedEntries, userKey, MAX_AGENDA_ENTRIES } from '@tcq/shared';
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
+import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useTabHidden } from '../contexts/TabDraftsContext.js';
 import { useToast } from '../contexts/ToastContext.js';
@@ -48,6 +50,7 @@ import { computeContainment, computePastSessions } from '../lib/containment.js';
 import { downloadFile } from '../lib/download.js';
 import type { GroupEnd } from '../lib/moves.js';
 import { survivingPredecessor } from '../lib/survivingPredecessor.js';
+import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { AgendaForm } from './AgendaForm.js';
 import { AgendaAddBar } from './AgendaAddBar.js';
 import { AgendaContents } from './AgendaContents.js';
@@ -105,6 +108,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   const { showToast } = useToast();
   const disconnected = useDisconnectedReason();
   const reorderable = useDragHandles();
+  const formsInSheet = useFormsInSheet();
   const [insertion, setInsertion] = useState<Insertion | null>(null);
   // The entry the Move dialog is open for.
   const [movingId, setMovingId] = useState<string | null>(null);
@@ -229,10 +233,10 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
     setDeletingId(null);
   }
 
-  // Scroll the current agenda item, or a form that was left open, into view
-  // whenever the tab is shown: as this mounts, including when the user lands
-  // directly on `#agenda`, and when a form kept it mounted while hidden. The
-  // trigger is the tab being shown, not the current item changing.
+  // Scroll the current agenda item, or a form that was left open in place, into
+  // view whenever the tab is shown: as this mounts, including when the user
+  // lands directly on `#agenda`, and when a form kept it mounted while hidden.
+  // The trigger is the tab being shown, not the current item changing.
   //
   // A URL that names a session (`#agenda/<session id>`) opens the tab at that
   // session instead of the current item. The browser looks for the session
@@ -338,7 +342,9 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   // overflow divider where a session's overflow begins, with the form
   // wherever it is anchored, and the line where a paused meeting stopped.
   const rows: ReactNode[] = [];
-  const pushInsertionAt = (afterId: string | null | undefined) => {
+  // On phones, the form is in the sheet, so its row holds only the form's state,
+  // and isn't shown.
+  const pushInsertionAt = (afterId: string | null | undefined, after?: AgendaEntry) => {
     if (!isChair || !insertion || insertion.afterId !== afterId) return;
     // A new item placed after a session header or an item of its run
     // joins the run, so its form is indented like the run.
@@ -348,18 +354,22 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
       (containment.runTotal.has(afterId) ||
         containment.containedBy.has(afterId) ||
         containment.overflowBy.has(afterId));
+    const Form = insertion.kind === 'item' ? AgendaForm : SessionForm;
     rows.push(
       <li
         key="insert-form"
+        hidden={formsInSheet}
         className={`my-1 rounded border-l-4 border-teal-500 bg-white dark:bg-stone-900 pl-3 pr-2 py-2 ${
           joinsRun ? 'sm:ml-4 md:ml-6' : ''
         }`}
       >
-        {insertion.kind === 'item' ? (
-          <AgendaForm key={insertion.key} afterId={afterId} onCancel={closeInsertion} onSubmit={closeInsertion} />
-        ) : (
-          <SessionForm key={insertion.key} afterId={afterId} onCancel={closeInsertion} onSubmit={closeInsertion} />
-        )}
+        <Form
+          key={insertion.key}
+          afterId={afterId}
+          below={after && plainDisplayText(after.name)}
+          onCancel={closeInsertion}
+          onSubmit={closeInsertion}
+        />
       </li>,
     );
   };
@@ -444,7 +454,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
     }
     // Above the form, as whatever is added there comes next.
     pushPauseAfter(index + 1);
-    pushInsertionAt(entry.id);
+    pushInsertionAt(entry.id, entry);
   });
   pushInsertionAt(undefined);
 
@@ -515,7 +525,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
           {isChair && (
             <AgendaAddBar
               onAdd={(kind) => openInsertion(kind, undefined)}
-              appendFormOpen={insertion !== null && insertion.afterId === undefined}
+              appendFormOpen={insertion !== null && insertion.afterId === undefined && !formsInSheet}
             />
           )}
 

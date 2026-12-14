@@ -167,6 +167,26 @@ test.describe('Agenda tab', () => {
       await expect(agendaPanel.getByText('Original name')).not.toBeVisible();
     });
 
+    for (const [action, submit] of [
+      ['Edit', 'Save'],
+      ['Add item below', 'Create'],
+    ]) {
+      test(`${action} on the lowest row in view leaves the whole form in view, buttons and all`, async ({ page }) => {
+        await createMeeting(page);
+        await importSessions(page, 4);
+        // Scrolled so that the row is the last above the rows along the foot of the page.
+        await agendaRows(page)
+          .filter({ hasText: 'Item 7' })
+          .evaluate((row) => {
+            const scroller = document.querySelector('main')!;
+            scroller.scrollTop += row.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
+          });
+        await chooseMenuAction(page, 'Actions for Item 7', action);
+        await expect(page.getByRole('button', { name: submit, exact: true })).toBeInViewport({ ratio: 1 });
+        await expect(page.getByRole('textbox', { name: 'Agenda item name' })).toBeInViewport({ ratio: 1 });
+      });
+    }
+
     test("choosing Delete from an item's menu removes the item", async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);

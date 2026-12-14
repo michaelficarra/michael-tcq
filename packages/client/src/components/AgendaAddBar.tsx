@@ -37,7 +37,7 @@ export const AGENDA_FULL_MESSAGE = `The agenda can have at most ${MAX_AGENDA_ENT
 interface AgendaAddBarProps {
   /** Opens the form for a new item or session at the end of the agenda. */
   onAdd: (kind: 'item' | 'session') => void;
-  /** Whether that form is open. */
+  /** Whether that form is open there, rather than in the phone's sheet. */
   appendFormOpen: boolean;
 }
 

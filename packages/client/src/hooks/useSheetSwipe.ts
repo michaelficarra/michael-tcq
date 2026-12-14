@@ -3,8 +3,8 @@
  * `.tcq-sheet` in index.css), and on the bar at the foot of the page that a
  * hidden poll leaves (see `PollBar`). Each shows a grab handle, and the handle
  * works: a swipe down on the top of a sheet puts it away, which lowers the
- * running poll to its bar, and cancels a queue topic that is being written (see
- * `TopicSheet`), and a swipe up on the bar raises the poll.
+ * running poll to its bar, and cancels what is being written (see `FormSheet`),
+ * and a swipe up on the bar raises the poll.
  *
  * Put the returned `onPointerDown` on the element to swipe, and give it
  * `touch-action: none` on phones, so that the browser leaves the gesture to

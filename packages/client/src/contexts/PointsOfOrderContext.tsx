@@ -12,14 +12,14 @@
  * than 1 up, there is only ever 1 field.
  *
  * On phones, the field is in the sheet that a queue entry's topic is written in,
- * over whichever tab is open (see `TopicSheet`).
+ * over whichever tab is open (see `FormSheet`).
  */
 /* eslint-disable react-refresh/only-export-components */
 
 import { createContext, useContext, type ReactNode } from 'react';
 import type { PointOfOrder } from '@tcq/shared';
 import { countSupporters, MAX_SUPPORTERS, userKey } from '@tcq/shared';
-import { SheetedTopicEditor } from '../components/TopicSheet.js';
+import { SheetedTopicEditor } from '../components/SheetedTopicEditor.js';
 import type { TopicEditorEntry } from '../components/TopicEditor.js';
 import { useAbandonEntry } from '../hooks/useAbandonEntry.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
@@ -28,7 +28,7 @@ import type { Unavailable } from '../lib/unavailable.js';
 import { useMeetingState } from './MeetingContext.js';
 import { useSocket } from './SocketContext.js';
 import { useTopicEditing } from './TopicDraftsContext.js';
-import { useTopicSheet } from './TopicSheetContext.js';
+import { useFormsInSheet } from './FormSheetContext.js';
 
 interface PointsOfOrderValue extends Pick<PointOfOrderGuard, 'cooldownReason'> {
   /** Why the buttons on them can't be used, if they can't: without a connection, or while the guard holds them. */
@@ -92,7 +92,7 @@ interface PointsOfOrderProviderProps {
 export function PointsOfOrderProvider({ presenting, children }: PointsOfOrderProviderProps) {
   const { meeting, user, addedHere } = useMeetingState();
   const socket = useSocket();
-  const writesInSheet = useTopicSheet() !== null;
+  const writesInSheet = useFormsInSheet();
   const abandon = useAbandonEntry('pointOfOrder:abandon');
   const disconnected = useDisconnectedReason();
   const { cooldownReason, unavailable, attempt, expectRemoval } = usePointOfOrderGuard();

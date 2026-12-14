@@ -61,7 +61,7 @@ import type { CurrentSpeaker, LogEntry } from '@tcq/shared';
 import { currentAgendaItem, userKey, userLabel } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useTopicEditing } from '../contexts/TopicDraftsContext.js';
-import { useTopicSheet } from '../contexts/TopicSheetContext.js';
+import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { useAbandonEntry } from '../hooks/useAbandonEntry.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
@@ -83,7 +83,7 @@ import { CHIP_CLASSES, EntryTypeChip } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { MeetingStatus } from './MeetingStatus.js';
 import { TopicEditor } from './TopicEditor.js';
-import { SheetedTopicEditor } from './TopicSheet.js';
+import { SheetedTopicEditor } from './SheetedTopicEditor.js';
 import { TypingDots } from './TypingDots.js';
 import { UserAvatar, UserBadge, UserName } from './UserBadge.js';
 
@@ -356,7 +356,7 @@ interface SpeakerTopicProps {
  * Only a chair can end the turn, so a speaker who gives up on a new entry
  * keeps the floor, with the default topic for its type.
  *
- * On a phone the editor is in a sheet instead (see `TopicSheet`), over a card
+ * On a phone the editor is in a sheet instead (see `FormSheet`), over a card
  * that shows the topic as everyone else has it.
  *
  * Keyed by the turn, so that whether one is being edited says nothing of the
@@ -367,7 +367,7 @@ function SpeakerTopic({ speaker, isOwnTurn }: SpeakerTopicProps) {
   const { addedHere } = useMeetingState();
   const composing = speaker.pending === true && isOwnTurn && addedHere.has(speaker.id);
   const [editing, setEditing] = useTopicEditing(speaker.id, composing);
-  const editsInSheet = useTopicSheet() !== null;
+  const editsInSheet = useFormsInSheet();
   const placeRef = useRef<HTMLDivElement>(null);
   const hintId = useId();
 

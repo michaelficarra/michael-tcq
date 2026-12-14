@@ -1,8 +1,9 @@
 /**
- * The phone's sheet for writing a queue entry's topic, in the Queue tab it
- * belongs to. What the editor does wherever it is drawn is tested with the tab
- * (see `QueuePanel.test.tsx`), and what needs a real browser, such as taps
- * outside the sheet, in `e2e/phone-layout.spec.ts`.
+ * The phone's sheet with a queue entry's topic to write in it, in the Queue tab
+ * that the entry belongs to. What the editor does wherever it is drawn is tested
+ * with the tab (see `QueuePanel.test.tsx`), what the sheet does for the other
+ * tabs' editors in `FormSheet.test.tsx`, and what needs a real browser, such as
+ * taps outside the sheet, in `e2e/phone-layout.spec.ts`.
  */
 
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';

@@ -1,27 +1,30 @@
 /**
  * The conclusion of a finished agenda item, below its heading in the Log tab.
- * Chairs can correct it, remove it, or add one that is missing, in place.
+ * Chairs can correct it, remove it, or add one that is missing, in place, or on
+ * phones, in a sheet over it (see `EditorForm`).
  *
  * The log keeps every version, so beneath one that has been changed is who
  * changed it last, and, for anybody who asks, what it said before.
  */
 
-import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
 import type { User, UserKey } from '@tcq/shared';
 import { MAX_CONCLUSION_LENGTH } from '@tcq/shared';
+import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
+import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
 import { useSubmission } from '../hooks/useSubmission.js';
-import { textField } from '../lib/inputStyles.js';
+import { phoneField, textField } from '../lib/inputStyles.js';
 import { CONCLUSION_CHANGE_LABELS, conclusionHistory, type ConclusionVersion } from '../lib/logSections.js';
 import { nameIn } from '../lib/userNames.js';
 import { ActionButton } from './ActionButton.js';
 import { ClockTime } from './ClockTime.js';
-import { EditActions } from './EditActions.js';
+import { EditorForm } from './EditorForm.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 
 /** The callout that a conclusion is in, and its editor. */
 const CALLOUT =
-  'mt-2 flex gap-x-3 rounded-r-md border-l-4 border-teal-600 bg-teal-50 px-3 py-2 dark:border-teal-400 dark:bg-teal-950/50';
+  'mt-2 rounded-r-md border-l-4 border-teal-600 bg-teal-50 px-3 py-2 dark:border-teal-400 dark:bg-teal-950/50';
 
 /** Muted text on the callout's tint, for who wrote what. */
 const MUTED = 'text-xs text-stone-600 dark:text-stone-300';
@@ -42,9 +45,12 @@ interface LogConclusionProps {
   presenting: boolean;
   /** The ID of the item's heading, which tells its controls from those of every other item. */
   headingId: string;
+  /** The same in words, for the sheet that it is edited in on phones, which covers the heading. */
+  item: string;
 }
 
-export function LogConclusion({ versions, users, isChair, presenting, headingId }: LogConclusionProps) {
+export function LogConclusion({ versions, users, isChair, presenting, headingId, item }: LogConclusionProps) {
+  const inSheet = useFormsInSheet();
   const [editing, setEditing] = useState(false);
   // Whether the button that opens the editor should have the focus as it
   // comes back, because the editor had it.
@@ -64,25 +70,29 @@ export function LogConclusion({ versions, users, isChair, presenting, headingId 
     setEditing(false);
   };
 
-  const editButton = isChair && !editing && (
+  const editButton = isChair && (!editing || inSheet) && (
     <EditButton
       label={latest.text ? 'Edit conclusion' : 'Add conclusion'}
       headingId={headingId}
-      autoFocus={returnFocus}
+      // It appears with the editor open only as the window narrows, which moves
+      // the editor to the sheet. The sheet, which has yet to open, gives the
+      // focus back to whatever had it then.
+      autoFocus={returnFocus || editing}
       onClick={() => setEditing(true)}
     />
   );
 
   return (
     <>
-      {/* The editor takes the conclusion's place, except in presentation mode,
-          which hides the editor, but keeps it for afterwards. */}
-      {(!editing || presenting) && (inCallout || editButton) && (
+      {/* The editor takes the conclusion's place, except on phones, which have
+          it in a sheet, and in presentation mode, which hides the editor, but
+          keeps it for afterwards. */}
+      {(!editing || inSheet || presenting) && (inCallout || editButton) && (
         // The same element with and without a conclusion, so that the button
         // stays as it is, and keeps the focus if it has it, when the first one
         // arrives. The callout wraps only where it must: a short conclusion
         // shares its line with the button, and a long one has the whole width.
-        <div className={inCallout ? `${CALLOUT} flex-wrap items-baseline gap-y-1` : 'mt-1 flex'}>
+        <div className={inCallout ? `${CALLOUT} flex flex-wrap items-baseline gap-x-3 gap-y-1` : 'mt-1 flex'}>
           {latest.text && (
             <p className={`min-w-0 text-sm text-stone-800 dark:text-stone-100 ${change ? 'basis-full' : ''}`}>
               <span className="sr-only">Conclusion: </span>
@@ -105,6 +115,8 @@ export function LogConclusion({ versions, users, isChair, presenting, headingId 
           latest={latest}
           users={users}
           headingId={headingId}
+          item={item}
+          presenting={presenting}
           onClose={closeEditor}
         />
       )}
@@ -192,64 +204,73 @@ interface ConclusionEditorProps {
   latest: ConclusionVersion;
   users: Record<UserKey, User>;
   headingId: string;
+  item: string;
+  presenting: boolean;
   /**
    * Close the editor: once the server has accepted the conclusion, or on
-   * Cancel. `hadFocus` is whether the focus was still in it.
+   * Cancel. `hadFocus` is whether the focus was still in it, and so is to go
+   * back to what opened it. The sheet gives it back by itself.
    */
   onClose: (hadFocus: boolean) => void;
 }
 
 /**
  * The field for a conclusion, with Save and Cancel. Ctrl/Cmd+Enter saves, and
- * Enter starts a new line, as in the dialog that first asks for it. Escape
- * does nothing, as a conclusion can be long.
+ * Enter starts a new line, as in the dialog that first asks for it.
  *
  * If another chair changes the conclusion meanwhile, the editor keeps what was
  * typed, and says so, with what theirs says. Saving then replaces it without
  * asking again, as the log keeps theirs too.
  */
-function ConclusionEditor({ finishedId, latest, users, headingId, onClose }: ConclusionEditorProps) {
-  const { submit } = useSubmission();
-  const formRef = useRef<HTMLFormElement>(null);
-  const [draft, setDraft] = useState(latest.text ?? '');
-  const [openedOn] = useState(latest.id);
+function ConclusionEditor({ finishedId, latest, users, headingId, item, presenting, onClose }: ConclusionEditorProps) {
+  const inSheet = useFormsInSheet();
+  const { submit, error } = useSubmission({ inDialog: inSheet });
+  const [openedOn] = useState(latest);
+  const [draft, setDraft] = useState(openedOn.text ?? '');
+  const fieldRef = useRef<HTMLTextAreaElement | null>(null);
+  const setField = useCallback((field: HTMLTextAreaElement | null) => {
+    fieldRef.current = field;
+    dialogAutoFocusAtEnd(field);
+  }, []);
 
   // A change to the same text as the draft leaves nothing to replace: it may
   // be this editor's own, saved as the connection dropped.
-  const overtaken = latest.id !== openedOn && (latest.text ?? '') !== draft.trim();
+  const overtaken = latest.id !== openedOn.id && (latest.text ?? '') !== draft.trim();
 
-  const close = () => onClose(formRef.current?.contains(document.activeElement) ?? false);
-
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    submit('conclusion:edit', { finishedId, latestId: latest.id, conclusion: draft.trim() }, close);
-  }
-
-  function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-      e.preventDefault();
-      // Presses Save, which says why if it can't be used.
-      e.currentTarget.form?.querySelector<HTMLButtonElement>('[type="submit"]')?.click();
-    }
-  }
+  const close = () => onClose(!inSheet && (fieldRef.current?.form?.contains(document.activeElement) ?? false));
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit} className={`${CALLOUT} presentation-hidden flex-col gap-y-2`}>
+    <EditorForm
+      title="Conclusion"
+      note={item}
+      submitLabel="Save"
+      multiline
+      changed={draft !== (openedOn.text ?? '')}
+      error={error}
+      grownBy={draft}
+      hidden={presenting}
+      className={`${CALLOUT} presentation-hidden`}
+      onSubmit={() => submit('conclusion:edit', { finishedId, latestId: latest.id, conclusion: draft.trim() }, close)}
+      onCancel={close}
+    >
       <textarea
-        ref={focusAtEnd}
+        ref={setField}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={handleKeyDown}
         maxLength={MAX_CONCLUSION_LENGTH}
         aria-label="Conclusion"
-        aria-describedby={headingId}
+        // The sheet is described by the item itself.
+        aria-describedby={inSheet ? undefined : headingId}
         placeholder="What was decided or concluded for this item?"
         rows={3}
         // Grows with its text, where the browser can do that by itself.
-        className={`${textField} field-sizing-content max-h-96 min-h-18 w-full bg-white px-3 py-2`}
+        className={`${textField} ${phoneField} field-sizing-content max-h-96 min-h-18 w-full bg-white px-3 py-2
+                    max-sm:resize-none`}
       />
       {overtaken && (
-        <p role="alert" className="text-sm text-amber-900 dark:text-amber-200">
+        // It has all of their version, so in the sheet, which is only so tall,
+        // it scrolls.
+        <p role="alert" className="text-sm text-amber-900 max-sm:min-h-10 max-sm:overflow-y-auto dark:text-amber-200">
           {nameIn(users, latest.chairId)} has {latest.text ? 'changed' : 'removed'} this conclusion since you started.{' '}
           {latest.text ? (
             <>
@@ -260,16 +281,6 @@ function ConclusionEditor({ finishedId, latest, users, headingId, onClose }: Con
           )}
         </p>
       )}
-      <div className="flex items-center gap-3">
-        <EditActions onCancel={close} />
-        <span className={MUTED}>Ctrl/Cmd+Enter to save</span>
-      </div>
-    </form>
+    </EditorForm>
   );
-}
-
-/** Focus a field as it appears, with the caret after its text, to carry on from there. */
-function focusAtEnd(field: HTMLTextAreaElement | null): void {
-  field?.focus();
-  field?.setSelectionRange(field.value.length, field.value.length);
 }
