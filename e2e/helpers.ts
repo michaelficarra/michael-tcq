@@ -828,6 +828,13 @@ export async function interceptSocket(
       else pass();
     });
   });
+  // A page that has waited long enough for a WebSocket tries long-polling, whose
+  // requests are kept waiting in the same way. It may have given up on one by
+  // the time that it could go through.
+  await target.route(/\/socket\.io\/.*transport=polling/, async (route) => {
+    await mayConnect;
+    await route.continue().catch(() => {});
+  });
 
   /** Close the page's connections. */
   const close = () => Promise.all(connections.splice(0).map(({ ws }) => ws.close()));
