@@ -38,6 +38,20 @@ function fitHeight(field: HTMLTextAreaElement): void {
   if (field.scrollHeight > 0) field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`;
 }
 
+/**
+ * Put the field's text on 1 line. This is done in the field, with the selection
+ * kept where it was in the text: if React were left to put the new text there,
+ * the caret would go to the end.
+ */
+function joinLines(field: HTMLTextAreaElement): void {
+  const { value, selectionStart, selectionEnd } = field;
+  const join = (text: string) => text.replace(/[\r\n]+/g, ' ');
+  if (join(value) === value) return;
+  field.value = join(value);
+  const [start, end] = [selectionStart, selectionEnd].map((at) => join(value.slice(0, at)).length);
+  field.setSelectionRange(start, end);
+}
+
 export function AutoGrowTextarea({
   value,
   onChange,
@@ -92,7 +106,10 @@ export function AutoGrowTextarea({
       ref={setField}
       rows={rows}
       value={value}
-      onChange={(e) => onChange(e.target.value.replace(/[\r\n]+/g, ' '))}
+      onChange={(e) => {
+        joinLines(e.target);
+        onChange(e.target.value);
+      }}
       onKeyDown={handleKeyDown}
       className={`resize-none ${scrolls ? 'overflow-y-auto' : 'overflow-hidden'} ${className}`}
       {...rest}

@@ -143,6 +143,19 @@ test.describe('Entering the Queue', () => {
     await expect(page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem')).toContainText([LONG_TOPIC]);
   });
 
+  test('text pasted into a topic loses its line breaks, and leaves the caret after it', async ({ page }) => {
+    await page.getByRole('button', { name: 'New Topic' }).click();
+    const field = page.getByLabel('Topic description');
+    await field.fill('Start end');
+    await field.evaluate((input: HTMLTextAreaElement) => {
+      input.setSelectionRange(6, 6);
+      // As pasting it does, but without the clipboard, which needs permission.
+      document.execCommand('insertText', false, 'one\r\n\r\ntwo\n');
+    });
+    await page.keyboard.type('three ');
+    await expect(field).toHaveValue('Start one two three end');
+  });
+
   test('at the end of a long queue, the whole editor is in view as it opens and as it grows', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 600 });
     for (let i = 1; i <= 5; i++) await addQueueEntry(page, 'New Topic', `Topic ${i}`);
