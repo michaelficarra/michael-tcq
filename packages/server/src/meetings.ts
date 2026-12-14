@@ -35,6 +35,7 @@ import {
   continuationNameError,
   currentAgendaItem,
   nextAgendaItem,
+  passedEntries,
   endsSession,
   mayEditConclusion,
   meetingConcluded,
@@ -1585,10 +1586,11 @@ export class MeetingManager {
   private continuationError(meeting: MeetingState, item: AgendaItem, { afterId }: ContinuationRequest): string | null {
     const full = this.capacityError(meeting.id, { agendaEntries: 1 }) ?? continuationNameError(item.name);
     if (full) return full;
-    // Another chair has moved or deleted what it was to follow.
-    return canInsertAfter(meeting, afterId)
-      ? null
-      : 'The agenda has just changed. Check where the continuation will go, and try again.';
+    // Another chair may have deleted what it was to follow, or moved it to before
+    // the item that is ending, where the meeting would never come to it.
+    return meeting.agenda.findIndex((entry) => entry.id === afterId) < passedEntries(meeting)
+      ? 'The agenda has just changed. Check where the continuation will go, and try again.'
+      : null;
   }
 
   /** Add an item to the agenda for coming back to `item`, the current one, and save what is left of the queue with it. */

@@ -2741,6 +2741,18 @@ describe('MeetingManager', () => {
       expect(asItem(meeting.agenda[2]).durationMs).toBeUndefined();
     });
 
+    it('is refused where the meeting wouldn’t reach it, as what it was to follow has just moved up', () => {
+      const { meeting, a, c } = withQueue();
+      manager.reorderAgendaItem(meeting.id, c.id, null);
+      expect(manager.nextAgendaItem(meeting.id, CHAIR, undefined, { afterId: c.id })).toEqual({
+        kind: 'refused',
+        error: expect.stringContaining('agenda has just changed'),
+      });
+      expect(meeting.current.agendaItemId).toBe(a.id);
+
+      expect(manager.nextAgendaItem(meeting.id, CHAIR, undefined, { afterId: a.id }).kind).toBe('advanced');
+    });
+
     it('is refused whole, without advancing, when there is nowhere to put the continuation', () => {
       const { meeting, b } = withQueue();
       const refused = (afterId: string) => {

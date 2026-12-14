@@ -204,7 +204,7 @@ The continuation is a new agenda item. It is called "Continuation: " followed by
 
 On the last item, there is nowhere later to come back to it, so there is no **Add continuation…**, unless sessions without items follow it. Its second step then has **Conclude session** rather than **Conclude meeting**, as something is left to come.
 
-**Add continuation…** is disabled, and says why, when the agenda is full or the item's name is too long to add the prefix to (see **Limits**). If the continuation can't be added after all, for example because another chair has just deleted the entry that it was to follow, the dialog says why and the item doesn't end, so that its queue isn't lost.
+**Add continuation…** is disabled, and says why, when the agenda is full or the item's name is too long to add the prefix to (see **Limits**). If the continuation can't be added after all, for example because another chair has just deleted the entry that it was to follow, or moved it to before the current item, the dialog says why and the item doesn't end, so that its queue isn't lost.
 
 ### Pausing Between Sessions
 
