@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures.js';
-import { createMeeting, waitForHomePage } from './helpers.js';
+import { createMeeting, expectDismissed, waitForHomePage } from './helpers.js';
 import { installMatchMediaMock, setSystemDark } from './mocks.js';
 
 /**
@@ -51,7 +51,7 @@ test.describe('Preferences modal', () => {
       await page.locator('body').press(',');
       await expect(prefs).toBeVisible();
       await dismiss();
-      await expect(prefs).not.toBeVisible();
+      await expectDismissed(page, 'Preferences');
     }
   });
 

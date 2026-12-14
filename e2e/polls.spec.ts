@@ -16,6 +16,7 @@ import {
   meetingIdOf,
   createStartedMeeting,
   drawn,
+  expectDismissed,
   importAgenda,
   importedItems,
   startDefaultPoll,
@@ -893,7 +894,7 @@ test.describe('Polls on phones', () => {
   test('Esc and a tap outside hide the sheet, as they close other dialogs', async ({ page }) => {
     const poll = activePoll(page);
     await page.keyboard.press('Escape');
-    await expect(poll).not.toBeVisible();
+    await expectDismissed(page, 'Active poll');
     await barVote(page).click();
     await expect(poll).toBeVisible();
     await page.mouse.click(195, 80);
@@ -1373,7 +1374,7 @@ test.describe('Poll requests', () => {
       const dialog = page.getByRole('dialog', { name: 'Review poll request' });
       await expect(dialog).toBeVisible();
       await page.keyboard.press('Escape');
-      await expect(dialog).not.toBeVisible();
+      await expectDismissed(page, 'Review poll request');
 
       // Nothing covers the requester's tooltip, as hovering it here checks.
       const requester = chairList.getByTitle('@bob · github');

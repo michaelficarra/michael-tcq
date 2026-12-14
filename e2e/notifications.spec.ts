@@ -10,6 +10,7 @@ import {
   advanceAgenda,
   openSecondContext,
   createStartedMeeting,
+  expectDismissed,
   startDefaultPoll,
 } from './helpers.js';
 import { installNotificationMock, getNotifications, clearNotifications, setNotificationPermission } from './mocks.js';
@@ -94,6 +95,7 @@ test.describe('Notifications — permission flow', () => {
     await toggle.check();
     await expect(toggle).toBeChecked();
     await page.locator('body').press('Escape');
+    await expectDismissed(page, 'Preferences');
 
     // Now revoke at the browser level and trigger a state change in-page.
     await setNotificationPermission(page, 'denied');
