@@ -375,6 +375,25 @@ describe('the sheet, on phones, for editors other than a topic’s', () => {
     });
   });
 
+  it('says why it was refused in a toast while its tab is hidden, and in the sheet once that is shown', async () => {
+    const [editor] = shortEditors;
+    const { answers, show } = await openEditor(editor);
+    typeIn(editor);
+    fireEvent.click(inSheet('Create'));
+    show(MEETING, 'queue');
+    act(() => answers[0](null, { ok: false, error: 'The agenda is full' }));
+    const toasts = () => screen.queryAllByText('The agenda is full').filter((text) => !text.closest('dialog'));
+    expectClosed();
+    expect(toasts()).toHaveLength(1);
+
+    show(MEETING, 'agenda');
+    expect(within(sheet()).getByText('The agenda is full')).toBeInTheDocument();
+    expect(fieldOf(editor)).toHaveValue(TYPED);
+    // It isn't announced a second time for a look at another tab.
+    show(MEETING, 'queue');
+    expect(toasts()).toHaveLength(1);
+  });
+
   it('doesn’t add an item twice when Create is pressed again as the sheet closes', async () => {
     const [editor] = shortEditors;
     const { emit, answers } = await openEditor(editor);

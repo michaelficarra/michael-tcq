@@ -6,7 +6,8 @@
  * is sent: the form's submit button says why (see `useDisconnectedReason`).
  *
  * The reason for a refusal is shown as a toast, or, for a form in a modal
- * dialog, handed back as `error` for the dialog to show (see `DialogError`).
+ * dialog that is open, handed back as `error` for the dialog to show (see
+ * `DialogError`).
  * Everything outside an open modal is inert: assistive technology couldn't
  * reach a toast there, and clicking its close button would count as clicking
  * outside the dialog, closing it and losing the text.
@@ -16,7 +17,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AdvanceResponse, ClientToServerEvents } from '@tcq/shared';
 import { useConnected } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
-import { useTabDraft } from '../contexts/TabDraftsContext.js';
+import { useTabDraft, useTabHidden } from '../contexts/TabDraftsContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { ask, type AnsweredEvent } from '../lib/ask.js';
 
@@ -60,8 +61,9 @@ export function useSubmission({ open = true, inDialog = false }: SubmissionOptio
   // before the next render don't both see none.
   const pendingRef = useRef<symbol | null>(null);
 
-  // Whether the dialog has had the chance to show `error`.
+  // Whether the user has been shown `error`, by the dialog or a toast.
   const errorShownRef = useRef(false);
+  const tabHidden = useTabHidden();
 
   // Forget the submission once the form closes or unmounts.
   useEffect(
@@ -73,19 +75,16 @@ export function useSubmission({ open = true, inDialog = false }: SubmissionOptio
   );
 
   // A refusal can arrive together with whatever closes the dialog, as when
-  // another chair moves the meeting on first. The dialog then never showed
-  // the error, so it becomes a toast instead.
+  // another chair moves the meeting on first, or while the user looks at
+  // another tab, which closes a phone's sheet until they come back. The dialog
+  // can't show the error then, so a toast does.
   useEffect(() => {
     if (error === null) return;
-    if (open) {
-      errorShownRef.current = true;
-      return;
-    }
-    if (!errorShownRef.current) showToast({ message: error });
-    errorShownRef.current = false;
+    if (!errorShownRef.current && (!open || tabHidden)) showToast({ message: error });
+    errorShownRef.current = true;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setError(null);
-  }, [open, error, showToast]);
+    if (!open) setError(null);
+  }, [open, tabHidden, error, showToast]);
 
   const submit = useCallback<Submission['submit']>(
     (event, payload, onAccepted) => {
