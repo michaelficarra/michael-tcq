@@ -124,8 +124,8 @@ function Support({ point, readOnly, ...props }: SupportProps) {
   const { writingId, support, atSupportLimit, unavailable } = usePointsOfOrder();
   if (!meeting || point.pending || point.id === writingId) return null;
 
-  const viewerKey = user && !readOnly ? userKey(user) : null;
-  const canSupport = viewerKey !== null && point.userId !== viewerKey;
+  const viewerKey = user ? userKey(user) : null;
+  const canSupport = !readOnly && viewerKey !== null && point.userId !== viewerKey;
   return (
     <EomSupport
       {...props}

@@ -566,6 +566,13 @@ describe('while the meeting is presented', () => {
     expect(buttonsIn()).toEqual([]);
   });
 
+  it.each(['queue', 'log'] as const)('draws the viewer’s own +1 first, on the %s tab', (tab) => {
+    open([{ ...NO_SOUND, supporters: [userKey(bob), userKey(chair)] }], { tab, presenting: true, user: chair });
+    const [first, second] = within(within(region()).getByRole('group', { name: '+1s' })).getAllByRole('img');
+    expect(first).toHaveAccessibleName(/^Carol/);
+    expect(second).toHaveAccessibleName(/^Bob/);
+  });
+
   it.each(['log', 'help'] as const)('has a line above the %s tab, with nothing to press', (tab) => {
     open([NO_SOUND], { tab, presenting: true, user: chair });
     expect(rows()[0]).toHaveTextContent('No sound');
