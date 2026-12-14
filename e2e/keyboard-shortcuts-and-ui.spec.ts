@@ -5,8 +5,11 @@ import {
   goToQueueTab,
   goToLogTab,
   addAgendaItem,
+  addChair,
   startMeeting,
   addQueueEntry,
+  entryAction,
+  openSecondContext,
   switchUser,
   queueSection,
   chairDock,
@@ -16,6 +19,7 @@ import {
   reasonField,
 } from './helpers.js';
 import { contrast } from './contrast.js';
+import { stopClock } from './mocks.js';
 
 test.describe('Keyboard Shortcuts', () => {
   // These tests dispatch keys via `page.locator('body').press(...)` instead of
@@ -268,6 +272,100 @@ test.describe('Keyboard Shortcuts', () => {
     await expect(prefs).toBeVisible();
     await expect(prefs.getByLabel('Keyboard shortcuts')).not.toBeChecked();
   });
+});
+
+// The typist's clock is stopped in each of these, so that the pause that ends
+// their typing comes only when the test says so, however slow the computer is.
+test.describe('Keyboard Shortcuts after typing in a text field', () => {
+  // With no spaces, as a space would press the button that a closing dialog
+  // gives the focus back to. Most of its letters are shortcuts: P raises a
+  // point of order, R, N, and C add entries, F starts presentation mode, and a
+  // comma opens Preferences.
+  const REST_OF_SENTENCE = 'profiling,then,caching';
+
+  /** Check that nothing on the page came of typing on, then that shortcuts work again after a pause. */
+  async function expectNothingThenShortcuts(page: Page) {
+    const queue = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+    await page.clock.runFor(2000);
+    await page.keyboard.press('n');
+    await expect(page.getByLabel('Topic description')).toBeFocused();
+    // The server deals with what it is sent in order, so anything that the
+    // typing did would be on the page by now.
+    await expect(queue).toHaveCount(1);
+    await expect(pointsOfOrder(page)).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
+  }
+
+  test('the rest of a topic does nothing when a chair deletes its entry halfway through', async ({ page, browser }) => {
+    const meetingId = await createStartedMeeting(page);
+    const { context, page: author } = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await goToQueueTab(author);
+      await addQueueEntry(author, 'New Topic');
+      const field = author.getByLabel('Topic description');
+      await expect(field).toBeFocused();
+      await entryAction(page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').first(), 'Delete…');
+
+      await stopClock(author);
+      await author.keyboard.type('Could we do some ');
+      await page.getByRole('dialog', { name: 'Delete Queue Entry' }).getByRole('button', { name: 'Delete' }).click();
+      await expect(field).toHaveCount(0);
+      await author.keyboard.type(REST_OF_SENTENCE);
+      await expectNothingThenShortcuts(author);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('the rest of a conclusion does nothing when another chair advances the agenda first', async ({
+    page,
+    browser,
+  }) => {
+    const meetingId = await createMeeting(page);
+    await addAgendaItem(page, 'Item 1');
+    await addAgendaItem(page, 'Item 2');
+    const { context, page: otherChair } = await openSecondContext(browser, meetingId, { asUser: 'alice' });
+    try {
+      await addChair(page, 'alice');
+      await startMeeting(page);
+      const dialogIn = (chair: Page) => chair.getByRole('dialog', { name: 'Confirm agenda advancement' });
+      for (const chair of [page, otherChair]) {
+        await chairDock(chair).getByRole('button', { name: 'Next Agenda Item' }).click();
+        await expect(dialogIn(chair).getByLabel('Conclusion')).toBeFocused();
+      }
+
+      await stopClock(page);
+      // Enter starts a new line here, so it doesn't say that the chair has finished.
+      await page.keyboard.type('Agreed to do some\n');
+      await dialogIn(otherChair).getByRole('button', { name: 'Advance' }).click();
+      await expect(dialogIn(page)).toHaveCount(0);
+      await page.keyboard.type(REST_OF_SENTENCE);
+      await expectNothingThenShortcuts(page);
+    } finally {
+      await context.close();
+    }
+  });
+
+  for (const [key, entries] of [
+    ['Enter', 2],
+    ['Escape', 1],
+  ] as const) {
+    test(`a shortcut works straight after ${key} closes the editor`, async ({ page }) => {
+      await createStartedMeeting(page);
+      await stopClock(page);
+      await page.locator('body').press('n');
+      const field = page.getByLabel('Topic description');
+      await expect(field).toBeFocused();
+      await page.keyboard.type('A topic');
+      await page.keyboard.press(key);
+      await expect(field).toHaveCount(0);
+
+      await page.keyboard.press('n');
+      await expect(field).toBeFocused();
+      await expect(page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem')).toHaveCount(entries);
+    });
+  }
 });
 
 test.describe('Keyboard Shortcuts outside a meeting', () => {
