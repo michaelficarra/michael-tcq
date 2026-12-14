@@ -155,6 +155,8 @@ describe('meetingReducer', () => {
       expect(move(1, 0)).toEqual(pausedAfter('a'));
       expect(move(1, 1)).toEqual(pausedAfter('b'));
       expect(move(0, 2)).toEqual(pausedAfter('b'));
+      // What the meeting has passed stays behind it.
+      expect(move(0, 1)).toEqual(pausedAfter('a'));
     });
 
     it('does not mutate the original state', () => {

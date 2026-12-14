@@ -237,6 +237,7 @@ export {
   nextAgendaItem,
   sessionOf,
   endsSession,
+  placeOnceMoved,
   placeWithout,
   formatDuration,
   formatShortDuration,

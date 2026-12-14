@@ -478,7 +478,7 @@ export function meetingConcluded(current: CurrentContext): boolean {
 }
 
 /** What finding a meeting's place in its agenda needs of the meeting. */
-type AgendaPosition = Pick<MeetingState, 'agenda' | 'current'>;
+type AgendaPosition = { agenda: readonly AgendaEntry[]; current: CurrentContext };
 
 /** The agenda item being discussed, or undefined while none is: before the meeting starts, for one. */
 export function currentAgendaItem({ agenda, current }: AgendaPosition): AgendaItem | undefined {
@@ -597,6 +597,25 @@ export function placeWithout(agenda: readonly AgendaEntry[], current: CurrentCon
   const { paused } = current;
   if (paused?.afterId !== id) return current;
   return { ...current, paused: { ...paused, afterId: agenda[indexOfEntry(agenda, id) - 1]?.id ?? null } };
+}
+
+/**
+ * `current` for when the entry at `oldIndex` in `agenda` moves to `newIndex`,
+ * counted without it. A paused meeting stays where it is, as in `placeWithout`.
+ * An entry that the meeting has passed, moved to just before that place, as to
+ * the bottom of the session that has ended, stays behind the meeting.
+ */
+export function placeOnceMoved(
+  agenda: readonly AgendaEntry[],
+  current: CurrentContext,
+  oldIndex: number,
+  newIndex: number,
+): CurrentContext {
+  const { paused } = current;
+  const { id } = agenda[oldIndex];
+  const passed = passedEntries({ agenda, current });
+  if (paused && oldIndex < passed && newIndex === passed - 1) return { ...current, paused: { ...paused, afterId: id } };
+  return placeWithout(agenda, current, id);
 }
 
 export type DurationStyle = 'long' | 'short' | 'narrow';

@@ -38,6 +38,7 @@ import {
   endsSession,
   mayEditConclusion,
   meetingConcluded,
+  placeOnceMoved,
   placeWithout,
   userKey,
   splitEomMarker,
@@ -1292,7 +1293,7 @@ export class MeetingManager {
    * is moved to the beginning of the agenda.
    *
    * A paused meeting stays at the same place in the agenda, even if the entry
-   * that it paused after is the one that moves (see `placeWithout`).
+   * that it paused after is the one that moves (see `placeOnceMoved`).
    *
    * Returns true if the reorder was valid and applied.
    */
@@ -1300,31 +1301,17 @@ export class MeetingManager {
     const meeting = this.meetings.get(meetingId);
     if (!meeting) return false;
 
-    // Find and remove the entry being moved
     const itemIndex = meeting.agenda.findIndex((e) => e.id === itemId);
     if (itemIndex === -1) return false;
 
-    const placeOnceMoved = placeWithout(meeting.agenda, meeting.current, itemId);
-    const [entry] = meeting.agenda.splice(itemIndex, 1);
+    const others = meeting.agenda.filter((e) => e.id !== itemId);
+    const afterIndex = others.findIndex((e) => e.id === afterId);
+    if (afterId !== null && afterIndex === -1) return false;
 
-    if (afterId === null) {
-      // Move to the beginning
-      meeting.agenda.unshift(entry);
-    } else {
-      // Find the "after" entry in the (now shorter) array
-      const afterIndex = meeting.agenda.findIndex((e) => e.id === afterId);
-      if (afterIndex === -1) {
-        // afterId not found — put the entry back and report failure
-        meeting.agenda.splice(itemIndex, 0, entry);
-        return false;
-      }
-      // Insert immediately after the "after" entry
-      meeting.agenda.splice(afterIndex + 1, 0, entry);
-    }
-
-    // An entry put back where it was is still the one that the meeting paused
-    // after.
-    if (meeting.agenda[itemIndex] !== entry) meeting.current = placeOnceMoved;
+    // Just after that entry, or first of all.
+    const newIndex = afterIndex + 1;
+    meeting.current = placeOnceMoved(meeting.agenda, meeting.current, itemIndex, newIndex);
+    meeting.agenda.splice(newIndex, 0, ...meeting.agenda.splice(itemIndex, 1));
 
     this.markDirty(meetingId);
     return true;

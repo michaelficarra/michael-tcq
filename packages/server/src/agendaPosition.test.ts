@@ -6,6 +6,7 @@ import {
   meetingNotRunningReason,
   nextAgendaItem,
   passedEntries,
+  placeOnceMoved,
   placeWithout,
   sessionOf,
   type AgendaEntry,
@@ -133,6 +134,35 @@ describe('endsSession', () => {
     expect(endsSession({ agenda, current: notStarted })).toBe(false);
     expect(endsSession({ agenda, current: pausedAfter('b') })).toBe(false);
     expect(endsSession({ agenda, current: concluded })).toBe(false);
+  });
+});
+
+describe('placeOnceMoved', () => {
+  /** Where the meeting is paused once the entry at `oldIndex` has moved to `newIndex`. */
+  const moved = (afterId: string, oldIndex: number, newIndex: number) =>
+    placeOnceMoved(agenda, pausedAfter(afterId), oldIndex, newIndex).paused?.afterId;
+
+  it('leaves behind the meeting what is moved to just before the place', () => {
+    // To the bottom of the session that has ended.
+    expect(moved('b', 1, 2)).toBe('a');
+    expect(moved('b', 0, 2)).toBe('morning');
+    // Back to where it was.
+    expect(moved('b', 2, 2)).toBe('b');
+  });
+
+  it('moves the place to the entry before one that leaves it', () => {
+    expect(moved('b', 2, 4)).toBe('a');
+    expect(moved('b', 2, 0)).toBe('a');
+  });
+
+  it('keeps the place as anything else moves', () => {
+    expect(moved('b', 1, 0)).toBe('b');
+    expect(moved('b', 1, 4)).toBe('b');
+    // Still to come, even as the first that is.
+    expect(moved('b', 4, 3)).toBe('b');
+    expect(moved('b', 4, 0)).toBe('b');
+    const running = at('b');
+    expect(placeOnceMoved(agenda, running, 1, 2)).toBe(running);
   });
 });
 

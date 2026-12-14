@@ -2572,6 +2572,12 @@ describe('MeetingManager', () => {
       expect(resume(meeting)).toBe('C');
     });
 
+    it('doesn’t resume with a finished item that is moved to the end of the session that has ended', () => {
+      const { meeting, a, b } = atLunch();
+      manager.reorderAgendaItem(meeting.id, a.id, b.id);
+      expect(resume(meeting)).toBe('C');
+    });
+
     it('resumes after the same place once that item is moved to where it already is', () => {
       const { meeting, a, b } = atLunch();
       manager.reorderAgendaItem(meeting.id, b.id, a.id);

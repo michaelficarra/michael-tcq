@@ -537,7 +537,7 @@ export interface MeetingPause {
    * ID of the agenda entry that the meeting paused after, or null for the top
    * of the agenda. It resumes with the first item after that. As a place rather
    * than a record of what was last discussed, this stays where it is when the
-   * entry there is moved or deleted (see `placeWithout`).
+   * entry there is moved or deleted (see `placeOnceMoved`).
    */
   afterId: string | null;
   /** ISO timestamp of when the meeting paused. */
