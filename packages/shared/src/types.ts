@@ -507,6 +507,23 @@ export interface MeetingQueueState {
 }
 
 /**
+ * Where a meeting paused between sessions, and when. While an item is current,
+ * its id also says how far through the agenda the meeting is; this says so
+ * while none is.
+ */
+export interface MeetingPause {
+  /**
+   * ID of the agenda entry that the meeting paused after, or null for the top
+   * of the agenda. It resumes with the first item after that. As a place rather
+   * than a record of what was last discussed, this stays where it is when the
+   * entry there is moved or deleted (see `placeWithout`).
+   */
+  afterId: string | null;
+  /** ISO timestamp of when the meeting paused. */
+  since: string;
+}
+
+/**
  * Current context for the in-progress agenda item. Present fields depend
  * on progress: none of them are set before the meeting starts; agendaItemId
  * is set once the first agenda item is advanced to; speaker is set while
@@ -525,6 +542,8 @@ export interface CurrentContext {
    * Absent only when the meeting has never been started.
    */
   startedAt?: string;
+  /** Set only while the meeting is paused, when no agenda item is current. */
+  paused?: MeetingPause;
   /** Who is currently holding the floor, if anyone. */
   speaker?: CurrentSpeaker;
   /** What topic is being discussed, if any. */
@@ -650,7 +669,7 @@ export interface MeetingState {
    * Points of order that have yet to be dealt with, oldest first. Absent (never
    * an empty array) when there are none, like `pollRequests`. Unlike those, they
    * outlast the agenda item that they were raised in, and can be raised before
-   * the meeting starts and after it concludes.
+   * the meeting starts, while it is paused, and after it concludes.
    */
   pointsOfOrder?: PointOfOrder[];
   /** Operational plumbing (advancement attribution, last-connection tracking). */

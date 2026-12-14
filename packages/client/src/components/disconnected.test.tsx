@@ -17,7 +17,7 @@ import { SocketContext } from '../contexts/SocketContext.js';
 import { useNextSpeaker } from '../hooks/useNextSpeaker.js';
 import type { Tab } from '../lib/meetingTabs.js';
 import { expectAvailable, expectExplained, expectUnavailable } from '../test/availability.js';
-import { makeMeeting as buildMeeting, makePoll, RUNNING_CURRENT } from '../test/makeMeeting.js';
+import { makeMeeting as buildMeeting, makePoll, pausedAfter, RUNNING_CURRENT } from '../test/makeMeeting.js';
 import { answeringSocket } from '../test/mockSocket.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 
@@ -84,6 +84,11 @@ const notStarted: MeetingState = {
   ...meeting,
   current: { topicSpeakers: [] },
   queue: { entries: {}, orderedIds: [], closed: false },
+};
+const paused: MeetingState = {
+  ...notStarted,
+  agenda: [{ kind: 'item', id: 'ended', name: 'Ended', presenterIds: [] }, ...meeting.agenda],
+  current: pausedAfter('ended'),
 };
 const emptyAgenda: MeetingState = { ...notStarted, agenda: [] };
 const emptyQueue: MeetingState = { ...meeting, queue: { entries: {}, orderedIds: [], closed: false } };
@@ -201,6 +206,7 @@ const controls: [scene: string, Scene, Control[]][] = [
   ],
   ['an empty queue', { meeting: emptyQueue }, [['Next Speaker', () => button('Next Speaker')]]],
   ['a meeting that hasn’t started', { meeting: notStarted }, [['Start Meeting', () => button('Start Meeting')]]],
+  ['a paused meeting', { meeting: paused }, [['Resume Meeting', () => button('Resume Meeting')]]],
   [
     'a poll',
     { meeting: polling },

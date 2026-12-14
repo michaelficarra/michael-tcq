@@ -124,13 +124,20 @@ export type AgendaEditedDelta = DeltaEnvelope & {
 };
 
 /**
+ * What goes with a change that takes an entry from its place on the agenda:
+ * `current`, but only while the meeting is paused, as the place it is paused at
+ * can be given by that entry (see `placeWithout`).
+ */
+type PausedPlace = { current?: CurrentContext };
+
+/**
  * Payload for `agenda:deleted`: the deleted entry, which is never the current
  * agenda item, as that can't be deleted.
  */
-export type AgendaDeletedDelta = DeltaEnvelope & { id: string };
+export type AgendaDeletedDelta = DeltaEnvelope & PausedPlace & { id: string };
 
 /** Payload for `agenda:reordered` — full new ordering of agenda entry ids. */
-export type AgendaReorderedDelta = DeltaEnvelope & { orderedIds: string[] };
+export type AgendaReorderedDelta = DeltaEnvelope & PausedPlace & { orderedIds: string[] };
 
 /**
  * Payload for `agenda:prologueSet` — full replacement of the agenda's

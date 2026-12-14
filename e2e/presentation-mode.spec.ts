@@ -8,6 +8,7 @@ import {
   importSessions,
   addSession,
   advanceAgenda,
+  resumeMeeting,
   chooseFromQueueMenu,
   chooseMenuAction,
   startMeeting,
@@ -364,6 +365,14 @@ test.describe('Presentation Mode', () => {
     await startMeeting(page);
     for (let current = 1; current <= items.length; current++) {
       if (current > 1) await advanceAgenda(page);
+      if (current === 6) {
+        // The end of the morning pauses the meeting, and the list moves on to
+        // what it will resume with.
+        await expect(room.getByText('This meeting is paused')).toBeVisible();
+        await expect(list.locator('[aria-current]')).toHaveCount(0);
+        await expect.poll(onScreen).toEqual(expect.arrayContaining([5, 6, 7]));
+        await resumeMeeting(page);
+      }
       await expect(list.locator('[aria-current]')).toContainText(`Point ${current}`);
       const neighbours = [current - 1, current, current + 1].filter((n) => n >= 1 && n <= items.length);
       await expect.poll(onScreen).toEqual(expect.arrayContaining(neighbours));

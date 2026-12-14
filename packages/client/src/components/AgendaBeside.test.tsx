@@ -6,7 +6,7 @@ import { AgendaBeside } from './AgendaBeside.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import { currentAgenda } from '../lib/currentAgenda.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
-import { makeMeeting } from '../test/makeMeeting.js';
+import { makeMeeting, pausedAfter } from '../test/makeMeeting.js';
 
 const person = (handle: string, name: string): User => ({
   provider: 'github',
@@ -120,6 +120,22 @@ describe('AgendaBeside', () => {
     expect(row('Day 2')).toHaveTextContent('47m over 1h');
     // The hour ends during the overrun, which takes a piece on either side.
     expect(screen.getAllByTitle('Item c · 12m over')).toHaveLength(2);
+  });
+
+  it('lists the agenda from the session a paused meeting will resume with, saying that it is yet to', () => {
+    render(panelOf(runningMeeting({ current: pausedAfter('a') })));
+    expect(screen.getByText(/waiting for the meeting to resume/i)).toBeInTheDocument();
+    expect(rows()[0]).toHaveTextContent('Day 2');
+    expect(screen.queryByText('Now')).not.toBeInTheDocument();
+    expect(within(row('Item b')).getByLabelText('Estimate: 20m')).toBeInTheDocument();
+  });
+
+  it('shows what has finished in that session, if a chair has added to the one that ended', () => {
+    const agenda = [...AGENDA.slice(0, 6), item('late', 10), ...AGENDA.slice(6)];
+    render(panelOf(runningMeeting({ agenda, current: pausedAfter('d') })));
+    expect(rows()[0]).toHaveTextContent('Day 2');
+    expect(within(row('Item d')).getByLabelText(/^Duration: 45m/)).toBeInTheDocument();
+    expect(within(row('Item late')).getByLabelText(/^Estimate: 10m/)).toBeInTheDocument();
   });
 
   it('lists the whole agenda before the meeting starts, saying that it is yet to', () => {

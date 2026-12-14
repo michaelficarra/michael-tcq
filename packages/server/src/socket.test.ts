@@ -4973,6 +4973,31 @@ describe('Socket.IO integration', () => {
       expect(meeting.current.agendaItemId).toBeUndefined();
     });
 
+    it('lets only the first of 2 chairs resume a paused meeting, and nobody queue until then', async () => {
+      const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
+      const meeting = ctx.meetingManager.create([owner]);
+      ctx.meetingManager.addSession(meeting.id, 'Morning', 60);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'First', [owner]);
+      ctx.meetingManager.addSession(meeting.id, 'Afternoon', 60);
+      const second = ctx.meetingManager.addAgendaItem(meeting.id, 'Second', [owner])!;
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Third', [owner]);
+      const client = await joinMeeting(meeting.id);
+      const otherChair = await joinMeeting(meeting.id);
+      ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
+      ctx.meetingManager.nextAgendaItem(meeting.id, CHAIR);
+      expect(meeting.current.paused).toBeDefined();
+
+      const refused = await client.emitWithAck('queue:add', { type: 'topic', topic: 'Over lunch' });
+      expect(refused).toMatchObject({ ok: false, error: 'The meeting is paused' });
+
+      const responses = await Promise.all(
+        [client, otherChair].map((chair) => chair.emitWithAck('meeting:nextAgendaItem', { currentAgendaItemId: null })),
+      );
+      expect(responses.map(({ ok }) => ok).sort()).toEqual([false, true]);
+      expect(responses.find(({ ok }) => !ok)?.error).toBe('Another chair already advanced the agenda');
+      expect(meeting.current.agendaItemId).toBe(second.id);
+    });
+
     it('rejects when another chair already advanced the agenda item', async () => {
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
       const meeting = ctx.meetingManager.create([owner]);
@@ -6408,6 +6433,43 @@ describe('Socket.IO integration', () => {
         await joinWithSurrogate(meeting.id, late);
         expect(ctx.meetingManager.get(meeting.id)!.operational.version).toBe(version);
       });
+    });
+
+    it('surrogate state matches server state through a pause between sessions', async () => {
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
+      const addItem = (name: string) => ctx.meetingManager.addAgendaItem(meeting.id, name, [owner])!.id;
+      const morning = ctx.meetingManager.addSession(meeting.id, 'Morning', 60)!.id;
+      const a = addItem('A');
+      const b = addItem('B');
+      ctx.meetingManager.addSession(meeting.id, 'Afternoon', 60);
+      const c = addItem('C');
+      ctx.meetingManager.nextAgendaItem(meeting.id, userKey(owner));
+      ctx.meetingManager.nextAgendaItem(meeting.id, userKey(owner));
+      const { socket: driver, surrogate } = await joinWithSurrogate(meeting.id);
+      await surrogate.waitForVersion(ctx.meetingManager.get(meeting.id)!.operational.version);
+      const step = (label: string, emit: () => void) => runStep(label, driver, surrogate, meeting.id, emit);
+      const place = () => surrogate.state!.current.paused?.afterId;
+
+      await step('agenda:advanced (pauses)', () => {
+        driver.emit('meeting:nextAgendaItem', { currentAgendaItemId: b, conclusion: 'Agreed' }, () => {});
+      });
+      expect(place()).toBe(b);
+      await step('agenda:reordered (the place stays put)', () => {
+        driver.emit('agenda:reorder', { id: b, afterId: c });
+      });
+      expect(place()).toBe(a);
+      await step('agenda:added (starts nothing)', () => {
+        driver.emit('agenda:add', { name: 'Last', presenters: [] });
+      });
+      await step('agenda:deleted (the place stays put)', () => driver.emit('agenda:delete', { id: a }));
+      expect(place()).toBe(morning);
+      await step('agenda:deleted (session)', () => driver.emit('session:delete', { id: morning }));
+      expect(place()).toBeNull();
+      await step('agenda:advanced (resumes)', () => {
+        driver.emit('meeting:nextAgendaItem', { currentAgendaItemId: null }, () => {});
+      });
+      expect(surrogate.state!.current).toMatchObject({ agendaItemId: c });
+      expect(surrogate.state!.current.paused).toBeUndefined();
     });
 
     // A poll that was started by approving a request, for example, is in the

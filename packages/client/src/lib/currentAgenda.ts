@@ -1,5 +1,5 @@
 import type { AgendaEntry, MeetingState } from '@tcq/shared';
-import { isAgendaItem, isSession } from '@tcq/shared';
+import { isAgendaItem, isSession, meetingConcluded, nextAgendaItem } from '@tcq/shared';
 
 /**
  * The part of the agenda worth seeing beside the queue, or `null` when there
@@ -11,12 +11,17 @@ import { isAgendaItem, isSession } from '@tcq/shared';
  * earlier sessions are left to the Agenda tab. Where there is no current
  * session to start at, it is the whole agenda: before the meeting starts, and
  * while the current item comes before any session.
+ *
+ * While the meeting is paused, it runs from the session that it will resume
+ * with, or if there is nothing left to resume with, from the last one.
  */
 export function currentAgenda({ agenda, current }: Pick<MeetingState, 'agenda' | 'current'>): AgendaEntry[] | null {
   if (!agenda.some(isAgendaItem)) return null;
-  if (current.agendaItemId === undefined) return current.startedAt === undefined ? agenda : null;
+  if (meetingConcluded(current)) return null;
+  if (current.agendaItemId === undefined && !current.paused) return agenda;
 
-  const currentIndex = agenda.findIndex((entry) => entry.id === current.agendaItemId);
-  const sessionIndex = agenda.findLastIndex((entry, index) => index < currentIndex && isSession(entry));
+  const itemId = current.agendaItemId ?? nextAgendaItem({ agenda, current })?.id;
+  const itemIndex = itemId === undefined ? agenda.length : agenda.findIndex((entry) => entry.id === itemId);
+  const sessionIndex = agenda.findLastIndex((entry, index) => index < itemIndex && isSession(entry));
   return sessionIndex <= 0 ? agenda : agenda.slice(sessionIndex);
 }

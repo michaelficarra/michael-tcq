@@ -31,21 +31,22 @@
  *
  * Presentation mode draws the card as it is, scaled up with the rest of the
  * tab on the presentation stage (see `.tcq-stage` in index.css), with 3
- * exceptions. It never holds an editor, as the stage has nothing to act on. It
- * doesn't mark a turn as the viewer's own, as a whole room is reading it. And
- * it leaves out Up Next, as the presented queue, which never scrolls away,
- * starts with the same entry just below. Its avatars are sized on the spacing
- * scale, as the stage scales that but not lengths in pixels.
+ * exceptions. It never holds an editor, as the stage has nothing to act on. As
+ * a whole room is reading it, it doesn't mark a turn as the viewer's own, or
+ * tell a chair what to do while no item is current. And it leaves out Up Next,
+ * as the presented queue, which never scrolls away, starts with the same entry
+ * just below. Its avatars are sized on the spacing scale, as the stage scales
+ * that but not lengths in pixels.
  *
  * Each part is a region labelled by its own heading, so assistive technology
  * (and the tests) find "Agenda Item", "Speaking" (or one of the headings that
  * `speakerHeading` gives in its place), "Topic", and "Up Next". The agenda
  * strip's heading is visually hidden, as the item's name heads it.
  *
- * While no agenda item is current, before the meeting starts and after it
- * concludes, the card says where the meeting stands instead (see
- * `MeetingStatus`). Nobody can then speak or be queued, so Speaking and Up Next
- * are left out.
+ * While no agenda item is current, before the meeting starts, while it is
+ * paused, and after it concludes, the card says where the meeting stands
+ * instead (see `MeetingStatus`). Nobody can then speak or be queued, so
+ * Speaking and Up Next are left out.
  *
  * On a phone the card condenses, so that the queue starts higher up: the
  * item's name truncates to one line, its presenters and expected end are
@@ -137,7 +138,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
                  dark:border-stone-700 dark:bg-stone-900"
     >
       {/* --- Agenda strip, or where the meeting stands without a current item --- */}
-      {status && <MeetingStatus status={status} agendaBeside={agendaBeside} log={log} />}
+      {status && <MeetingStatus status={status} agendaBeside={agendaBeside} log={log} presenting={presenting} />}
       {agendaItem && !agendaBeside?.open && (
         <section
           aria-labelledby="agenda-item-heading"

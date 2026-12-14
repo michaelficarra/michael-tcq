@@ -10,7 +10,7 @@ import { TabScroller, fakeReading } from '../test/fakeReading.js';
 import { matchMediaQuery } from '../test/matchMediaQuery.js';
 import { answeringSocket, type Answer } from '../test/mockSocket.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
-import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
+import { makeMeeting as buildMeeting, pausedAfter } from '../test/makeMeeting.js';
 
 // Capture the Markdown export instead of downloading it.
 vi.mock('../lib/download.js', () => ({ downloadFile: vi.fn() }));
@@ -193,6 +193,16 @@ describe('LogPanel', () => {
     const section = itemSection(/Running item/);
     expect(within(section).getByText(formatClockTime(start))).toBeTruthy();
     expect(section.textContent).toMatch(/–now\s*·\s*13m/);
+  });
+
+  it('shows a paused meeting as no more than the items before the pause', () => {
+    const agenda = [agendaSession('s-1', 'Morning'), agendaItem('item-a', 'Proposal A')];
+    renderLog(makeMeeting({ agenda, current: pausedAfter('item-a', at(5)) }), [
+      started(at(0), 'Proposal A', 'item-a'),
+      finished(at(5), 'Proposal A', 5 * 60_000),
+    ]);
+    expect(itemSection(/Proposal A/)).toBeInTheDocument();
+    expect(screen.queryByText(/paused/i)).toBeNull();
   });
 
   it("labels the running item's heading Now, and sets its times in the now card's teal", () => {

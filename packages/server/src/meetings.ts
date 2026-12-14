@@ -30,6 +30,9 @@ import {
   introductionTopic,
   currentAgendaItem,
   nextAgendaItem,
+  endsSession,
+  meetingConcluded,
+  placeWithout,
   userKey,
   splitEomMarker,
   indexAfterTypeChange,
@@ -376,7 +379,7 @@ export type NextAgendaItemResult =
       /** What was added to the log, for the caller to announce. */
       logged: LogEntry[];
     }
-  | { kind: 'concluded'; finished: AgendaItem | undefined; logged: LogEntry[] }
+  | { kind: 'paused' | 'concluded'; finished: AgendaItem | undefined; logged: LogEntry[] }
   | { kind: 'none' };
 
 /** Outcome of `MeetingManager.editConclusion`. */
@@ -1035,9 +1038,10 @@ export class MeetingManager {
    * (`current.startedAt` is set, `current.agendaItemId` is undefined) —
    * and no agenda item follows it. An item inserted before others stays
    * inactive, since activating it would turn every item after it, all
-   * already discussed, into upcoming ones. Callers can detect
-   * auto-activation by comparing `meeting.current.agendaItemId` against
-   * the returned item id.
+   * already discussed, into upcoming ones. Nor does one added while the
+   * meeting is paused start, as a chair has yet to resume it. Callers can
+   * detect auto-activation by comparing `meeting.current.agendaItemId`
+   * against the returned item id.
    *
    * `durationMinutes` is the item's estimate in minutes, stored as
    * `durationMs`. It is a whole number for anything a chair enters; only a
@@ -1070,15 +1074,10 @@ export class MeetingManager {
 
     const index = insertAgendaEntry(meeting, item, afterId);
 
-    // Past-final auto-activation: if the meeting has been started
-    // (`startedAt` set) but no item is current, adding an agenda item
-    // after every other one immediately makes it the current item so the
-    // chair doesn't have to click an advance button afterwards.
-    if (
-      meeting.current.startedAt !== undefined &&
-      meeting.current.agendaItemId === undefined &&
-      !meeting.agenda.slice(index + 1).some(isAgendaItem)
-    ) {
+    // Past-final auto-activation: if the meeting has concluded, adding an
+    // agenda item after every other one immediately makes it the current item
+    // so the chair doesn't have to click an advance button afterwards.
+    if (meetingConcluded(meeting.current) && !meeting.agenda.slice(index + 1).some(isAgendaItem)) {
       const now = new Date().toISOString();
       this.activateAgendaItem(meeting, item, now);
     }
@@ -1122,7 +1121,8 @@ export class MeetingManager {
   }
 
   /**
-   * Delete an agenda item by ID from a meeting.
+   * Delete an agenda item by ID from a meeting. One that the meeting is paused
+   * after can go, and the meeting stays at the same place (see `placeWithout`).
    * Returns true if the item was found and removed. Returns false if the
    * item is the meeting's current agenda item — the chair must advance off
    * it (Next Agenda Item) before it can be deleted.
@@ -1138,6 +1138,7 @@ export class MeetingManager {
     const index = meeting.agenda.findIndex((entry) => isAgendaItem(entry) && entry.id === itemId);
     if (index === -1) return false;
 
+    meeting.current = placeWithout(meeting.agenda, meeting.current, itemId);
     meeting.agenda.splice(index, 1);
 
     this.markDirty(meetingId);
@@ -1154,6 +1155,9 @@ export class MeetingManager {
    * two chairs reorder simultaneously. If `afterId` is null, the entry
    * is moved to the beginning of the agenda.
    *
+   * A paused meeting stays at the same place in the agenda, even if the entry
+   * that it paused after is the one that moves (see `placeWithout`).
+   *
    * Returns true if the reorder was valid and applied.
    */
   reorderAgendaItem(meetingId: string, itemId: string, afterId: string | null): boolean {
@@ -1164,6 +1168,7 @@ export class MeetingManager {
     const itemIndex = meeting.agenda.findIndex((e) => e.id === itemId);
     if (itemIndex === -1) return false;
 
+    const placeOnceMoved = placeWithout(meeting.agenda, meeting.current, itemId);
     const [entry] = meeting.agenda.splice(itemIndex, 1);
 
     if (afterId === null) {
@@ -1180,6 +1185,10 @@ export class MeetingManager {
       // Insert immediately after the "after" entry
       meeting.agenda.splice(afterIndex + 1, 0, entry);
     }
+
+    // An entry put back where it was is still the one that the meeting paused
+    // after.
+    if (meeting.agenda[itemIndex] !== entry) meeting.current = placeOnceMoved;
 
     this.markDirty(meetingId);
     return true;
@@ -1283,6 +1292,7 @@ export class MeetingManager {
     const index = meeting.agenda.findIndex((e) => !isAgendaItem(e) && e.id === sessionId);
     if (index === -1) return false;
 
+    meeting.current = placeWithout(meeting.agenda, meeting.current, sessionId);
     meeting.agenda.splice(index, 1);
     this.markDirty(meetingId);
     return true;
@@ -1359,16 +1369,23 @@ export class MeetingManager {
    * Advance the agenda as `chairId`, ending the current item with
    * `conclusion`, if given, and logging what ended and began. A blank
    * conclusion clears any the item had, and undefined leaves it. A running
-   * poll was about the item that is ending, so it ends with it. Three
+   * poll was about the item that is ending, so it ends with it. Four
    * possible outcomes:
    * - `advanced`: stepped forward (including starting the meeting on
    *   the first item). `meeting.current` is mutated to point at the
-   *   new item; `startedAt` is stamped on first advance.
+   *   new item; `startedAt` is stamped on first advance. This is also
+   *   how a paused meeting resumes.
+   * - `paused`: was on the last item of a session, with more to come in a
+   *   later one. No item is current until the next advance, so no clock runs
+   *   through the break. `current` and the queue are reset as for
+   *   `concluded`, but for `current.paused`, the meeting's place. This isn't
+   *   logged: the log shows when each item ran.
    * - `concluded`: was on the last item and there is no further item;
    *   transitions the meeting into the past-final state by clearing
    *   `current.agendaItemId`/`agendaItemStartTime`/`speaker`/`topic`
    *   while preserving `startedAt`. Queue is reset. The chair can now
    *   add a new agenda item (which auto-activates via `addAgendaItem`).
+   *   A paused meeting concludes too, if nothing is left to resume with.
    * - `none`: nothing to advance to (empty agenda, or agenda is all
    *   session headers, or meeting already past-final).
    *
@@ -1379,8 +1396,9 @@ export class MeetingManager {
     if (!meeting) return { kind: 'none' };
 
     const nextItem = nextAgendaItem(meeting);
-    if (!nextItem && meeting.current.agendaItemId === undefined) return { kind: 'none' };
+    if (!nextItem && meeting.current.agendaItemId === undefined && !meeting.current.paused) return { kind: 'none' };
 
+    const pauses = endsSession(meeting);
     const now = new Date().toISOString();
     const logged: LogEntry[] = [];
     // Before the item's end is logged, as whatever comes after that isn't the
@@ -1389,13 +1407,14 @@ export class MeetingManager {
     const finished = currentAgendaItem(meeting);
     if (finished) logged.push(...this.finishAgendaItem(meeting, finished, chairId, now, conclusion));
 
-    if (!nextItem) {
-      // A current item with no successor → transition to past-final so
-      // the chair can record a conclusion for the final item.
+    if (!nextItem || pauses) {
+      // Nothing starts: the meeting pauses at the end of the session, or
+      // transitions to past-final.
       this.forgetSpeakerAdvance(meetingId);
       meeting.current = {
         topicSpeakers: [],
         startedAt: meeting.current.startedAt,
+        ...(pauses && finished ? { paused: { afterId: finished.id, since: now } } : {}),
       };
       meeting.queue = {
         entries: {},
@@ -1405,7 +1424,7 @@ export class MeetingManager {
       // Pending poll requests were about the item just concluded.
       delete meeting.pollRequests;
       this.markDirty(meetingId);
-      return { kind: 'concluded', finished, logged };
+      return { kind: pauses ? 'paused' : 'concluded', finished, logged };
     }
 
     if (meeting.current.startedAt === undefined) {

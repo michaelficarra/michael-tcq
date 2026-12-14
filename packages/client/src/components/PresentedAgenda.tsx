@@ -11,13 +11,14 @@
  *
  * The list scrolls to follow the meeting, keeping the items either side of
  * the current one in view with it (see `useFollowAgenda`), and can be
- * scrolled by hand to look ahead. The line below it names the next session,
- * or says where the meeting stands while no item is current.
+ * scrolled by hand to look ahead. While the meeting is paused, it follows the
+ * item that it will resume with. The line below it names the next session, or
+ * says where the meeting stands while no item is current.
  */
 
 import { useMemo, useRef } from 'react';
 import type { AgendaItem, MeetingState, Session } from '@tcq/shared';
-import { isAgendaItem, isSession, meetingConcluded } from '@tcq/shared';
+import { isAgendaItem, isSession, nextAgendaItem, passedEntries } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useAgendaAsOfNow } from '../hooks/useAgendaAsOfNow.js';
 import { useFollowAgenda, type AgendaRowPlace } from '../hooks/useFollowAgenda.js';
@@ -66,12 +67,16 @@ function PresentedList({ meeting }: { meeting: MeetingState }) {
 
   const currentItemId = current.agendaItemId;
   const currentIndex = agenda.findIndex((entry) => entry.id === currentItemId);
-  const concluded = meetingConcluded(current);
+  const passed = passedEntries(meeting);
   // As on the Agenda tab, the capacity of a session that is over no longer matters.
-  const pastSessionIds = computePastSessions(agenda, currentIndex, concluded);
+  const pastSessionIds = computePastSessions(agenda, passed);
 
-  // The list stays with the last item once the meeting has concluded.
-  const followedId = concluded ? agenda.findLast(isAgendaItem)?.id : currentItemId;
+  // With no current item to follow, the list goes to the item that a paused
+  // meeting will resume with, and stays with the last one once the meeting has
+  // concluded. It stays at the top until the meeting starts.
+  const started = current.startedAt !== undefined;
+  const placeWithoutCurrent = started ? (nextAgendaItem(meeting) ?? agenda.findLast(isAgendaItem)) : undefined;
+  const followedId = currentItemId ?? placeWithoutCurrent?.id;
   const surroundings = followedId === undefined ? {} : placeInAgenda(agenda, followedId);
   const placeOf = (id: string): AgendaRowPlace | undefined => {
     switch (id) {
@@ -135,7 +140,7 @@ function PresentedList({ meeting }: { meeting: MeetingState }) {
                     />
                   );
                 }
-                const isPast = concluded || index < currentIndex;
+                const isPast = index < passed;
                 const sessionOverrun = containment.overflowBy.get(entry.id);
                 return (
                   <ItemRow

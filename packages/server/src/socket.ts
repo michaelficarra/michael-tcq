@@ -1003,8 +1003,9 @@ export function registerSocketHandlers(
       // (Next Agenda Item) to move off it before it can be deleted.
       // Emit a distinct error so the UI can explain why if it somehow
       // sends the request despite hiding the button.
-      const meetingBefore = meetingManager.get(meetingId);
-      if (meetingBefore?.current.agendaItemId === parsed.id) {
+      const meeting = meetingManager.get(meetingId);
+      if (!meeting) return;
+      if (meeting.current.agendaItemId === parsed.id) {
         socket.emit('error', 'Cannot delete the current agenda item');
         return;
       }
@@ -1015,7 +1016,10 @@ export function registerSocketHandlers(
         return;
       }
 
-      emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:deleted', { id: parsed.id });
+      emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:deleted', {
+        id: parsed.id,
+        current: meeting.current.paused && meeting.current,
+      });
     });
 
     // --- agenda:reorder ---
@@ -1037,6 +1041,7 @@ export function registerSocketHandlers(
       if (!meeting) return;
       emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:reordered', {
         orderedIds: meeting.agenda.map((e) => e.id),
+        current: meeting.current.paused && meeting.current,
       });
     });
 
@@ -1145,7 +1150,11 @@ export function registerSocketHandlers(
         return;
       }
 
-      emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:deleted', { id: parsed.id });
+      const meeting = meetingManager.get(meetingId);
+      emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:deleted', {
+        id: parsed.id,
+        current: meeting?.current.paused && meeting.current,
+      });
     });
 
     // --- queue:add ---
@@ -1935,7 +1944,8 @@ export function registerSocketHandlers(
     });
 
     // --- meeting:nextAgendaItem ---
-    // Chair starts the meeting (first agenda item) or advances to the next one.
+    // Chair starts the meeting (first agenda item), advances to the next one,
+    // pausing at the end of a session, or resumes a paused meeting.
     // Uses a precondition check on the current agenda item ID to prevent
     // double-advancement, and persists immediately as a high-value mutation.
     // Uses an ack callback so the client can detect conflicts.

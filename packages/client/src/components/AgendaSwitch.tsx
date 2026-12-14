@@ -30,9 +30,9 @@ function keepFocus(button: HTMLButtonElement) {
 
 /**
  * Opens and closes the agenda beside the queue (see `useAgendaBeside`). It
- * begins the now card's agenda line (or, before the meeting starts, the line
- * saying so) while the panel is closed, as big as the speaker's picture below
- * it, and the panel's header, smaller, while it is open.
+ * begins the now card's agenda line (or, before the meeting starts and while it
+ * is paused, the line saying so) while the panel is closed, as big as the
+ * speaker's picture below it, and the panel's header, smaller, while it is open.
  *
  * The line or header that it begins can be clicked anywhere (see
  * `pressAnywhere`).

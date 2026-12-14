@@ -209,36 +209,40 @@ describe('computePastSessions', () => {
   ];
 
   it('returns an empty set for an empty agenda', () => {
-    expect(computePastSessions([], -1, false).size).toBe(0);
+    expect(computePastSessions([], 0).size).toBe(0);
   });
 
   it('marks every session past when the meeting has concluded (past-final)', () => {
-    // currentIndex is irrelevant once isPastFinal is set.
-    const past = computePastSessions(twoSessions, -1, true);
+    const past = computePastSessions(twoSessions, twoSessions.length);
     expect(past).toEqual(new Set(['s1', 's2']));
   });
 
   it('marks no session past before the meeting starts (no current item)', () => {
-    expect(computePastSessions(twoSessions, -1, false).size).toBe(0);
+    expect(computePastSessions(twoSessions, 0).size).toBe(0);
   });
 
   it('does not mark a session past while the current item sits within its run', () => {
     // Current item is 'b' (index 2), inside s1's run.
-    const past = computePastSessions(twoSessions, 2, false);
+    const past = computePastSessions(twoSessions, 2);
     expect(past.has('s1')).toBe(false);
     expect(past.has('s2')).toBe(false);
   });
 
   it('marks a session past once the current item lies beyond its whole run', () => {
     // Current item is 'c' (index 4), in s2's run — so s1 is entirely behind us.
-    const past = computePastSessions(twoSessions, 4, false);
+    const past = computePastSessions(twoSessions, 4);
     expect(past.has('s1')).toBe(true);
     expect(past.has('s2')).toBe(false);
   });
 
+  it('marks a session past once the meeting has paused at its end', () => {
+    // Paused after 'b' (index 2), so the 3 entries of s1 are behind us.
+    expect(computePastSessions(twoSessions, 3)).toEqual(new Set(['s1']));
+  });
+
   it('does not mark an upcoming session past when the current item precedes its run', () => {
     // Current item is 'a' (index 1), before s2's run — s2 is upcoming.
-    const past = computePastSessions(twoSessions, 1, false);
+    const past = computePastSessions(twoSessions, 1);
     expect(past.has('s1')).toBe(false);
     expect(past.has('s2')).toBe(false);
   });
@@ -248,13 +252,13 @@ describe('computePastSessions', () => {
     // current item is the overflowing 'b' (index 2) — still within s's run,
     // so the session is current and keeps its indicators.
     const entries: AgendaEntry[] = [session('s', 20), item('a', 15), item('b', 15)];
-    expect(computePastSessions(entries, 2, false).has('s')).toBe(false);
+    expect(computePastSessions(entries, 2).has('s')).toBe(false);
   });
 
   it('marks the last session past once the meeting advances to its final overflow item', () => {
     // Both sessions overflow; current item is the very last item (index 5),
     // which is inside s2's run, so only s1 is past.
-    const past = computePastSessions(twoSessions, 5, false);
+    const past = computePastSessions(twoSessions, 5);
     expect(past.has('s1')).toBe(true);
     expect(past.has('s2')).toBe(false);
   });

@@ -95,8 +95,8 @@ export function QueuePanel({ pollRequestGuard, agendaBeside = null, log, ref }: 
   const nowCardAway = useOutOfView(phoneTab ? scroller : null, '[data-now-card]', linesHeight + NOW_STRIP_HEIGHT_PX);
   const mostPinned = linesHeight + (phoneTab ? NOW_STRIP_HEIGHT_PX : 0);
 
-  // Set while no agenda item is current (pre-start or concluded), when nothing
-  // can be queued, or restored to the queue, so the queue is left out.
+  // Set while no agenda item is current (pre-start, paused, or concluded), when
+  // nothing can be queued, or restored to the queue, so the queue is left out.
   const notRunningReason = meeting && meetingNotRunningReason(meeting.current);
 
   // Memoised so that unrelated meeting-state changes (poll updates, current

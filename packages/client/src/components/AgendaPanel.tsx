@@ -4,7 +4,8 @@
  *
  * Everyone sees the chairs, the prologue and epilogue, and a numbered list
  * of items with the current item highlighted, past items dimmed, and each
- * session's capacity bar. Items that have been discussed link to their
+ * session's capacity bar. While the meeting is paused, a line across the list
+ * shows where (`PauseLine`). Items that have been discussed link to their
  * sections of the Log tab. In a wide window, a list of the sessions beside
  * the agenda links to each of them (`AgendaContents`).
  *
@@ -28,7 +29,7 @@ import { DndContext, closestCenter, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import type { AgendaEntry, AgendaItem } from '@tcq/shared';
-import { currentAgendaItem, isAgendaItem, isSession, userKey, MAX_AGENDA_ENTRIES } from '@tcq/shared';
+import { currentAgendaItem, isAgendaItem, isSession, passedEntries, userKey, MAX_AGENDA_ENTRIES } from '@tcq/shared';
 import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useTabHidden } from '../contexts/TabDraftsContext.js';
@@ -55,6 +56,7 @@ import { CONTENTS_MEDIA_QUERY } from './ContentsList.js';
 import { DeleteAgendaEntryDialog } from './DeleteAgendaEntryDialog.js';
 import { ExportButton } from './ExportButton.js';
 import { MoveEntryDialog } from './MoveEntryDialog.js';
+import { PauseLine } from './PauseLine.js';
 import { SessionForm } from './SessionForm.js';
 import type { NewEntryKind } from './AgendaRowMenu.js';
 import { SortableAgendaItem } from './SortableAgendaItem.js';
@@ -238,9 +240,10 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   // the links to the sessions once the tab is open.
   //
   // The active row is tagged with the dedicated `tcq-agenda-current-item`
-  // class (see SortableAgendaItem). Keeping the marker class
-  // separate from the Tailwind utility classes means visual restyling
-  // can't break the scroll behaviour by accident.
+  // class (see SortableAgendaItem), as is the line where a paused meeting
+  // stopped (see PauseLine). Keeping the marker class separate from the
+  // Tailwind utility classes means visual restyling can't break the scroll
+  // behaviour by accident.
   const hidden = useTabHidden();
   useEffect(() => {
     if (hidden) return;
@@ -275,21 +278,20 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
     ? meeting.agenda.findIndex((e) => isAgendaItem(e) && e.id === meeting.current.agendaItemId)
     : -1;
   const currentItem = currentAgendaItem(meeting);
-  // Past-final state: the chair advanced past the last item, so the
-  // meeting is concluded and every existing item is "past". `isPast`
-  // is what gates conclusion rendering and the dim styling, so without
-  // this branch the conclusion the chair just recorded for the final
-  // item would not show anywhere on the agenda.
-  const isPastFinal = meeting.current.agendaItemId === undefined && meeting.current.startedAt !== undefined;
+  // How many entries, from the top, are in the past: all of them once the
+  // meeting has concluded, so that the conclusion the chair has just recorded
+  // for the final item shows, which only past rows do.
+  const passed = passedEntries(meeting);
+  const { paused } = meeting.current;
 
   // Sessions whose entire run has concluded. Their capacity no longer
   // matters, so their headers give only the time their runs took, and the
   // in-list overflow indicators (divider + red duration pills) are
   // suppressed for them (issue #59).
-  // Computed as a plain const, not memoised: it depends on `currentIndex` /
-  // `isPastFinal` (derived after the early-return guard above) and the render
-  // already walks the agenda O(n) just below.
-  const pastSessionIds = computePastSessions(meeting.agenda, currentIndex, isPastFinal);
+  // Computed as a plain const, not memoised: it depends on `passed` (derived
+  // after the early-return guard above) and the render already walks the
+  // agenda O(n) just below.
+  const pastSessionIds = computePastSessions(meeting.agenda, passed);
 
   const agendaFull = meeting.agenda.length >= MAX_AGENDA_ENTRIES;
 
@@ -334,7 +336,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   // The list's children, flat and keyed, so that the inline form keeps its
   // state as the rows around it change: each entry, preceded by the
   // overflow divider where a session's overflow begins, with the form
-  // wherever it is anchored.
+  // wherever it is anchored, and the line where a paused meeting stopped.
   const rows: ReactNode[] = [];
   const pushInsertionAt = (afterId: string | null | undefined) => {
     if (!isChair || !insertion || insertion.afterId !== afterId) return;
@@ -362,9 +364,15 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
     );
   };
 
+  /** Add the line where the meeting is paused, if that is after the first `count` entries. */
+  const pushPauseAfter = (count: number) => {
+    if (paused && count === passed) rows.push(<PauseLine key="pause" since={paused.since} />);
+  };
+
   // The section that the rows being pushed belong to: the last session's, or
   // none above the first.
   let sectionId: string | undefined;
+  pushPauseAfter(0);
   pushInsertionAt(null);
   meeting.agenda.forEach((entry, index) => {
     if (isSession(entry)) {
@@ -381,9 +389,8 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
           reorderable={reorderable}
           runTotal={containment.runTotal.get(entry.id) ?? 0}
           runItems={runItems}
-          // The run follows the header, so its past items are those before
-          // the current one.
-          pastCount={isPastFinal ? runItems.length : Math.min(runItems.length, Math.max(0, currentIndex - index - 1))}
+          // The run follows the header, so its past items are its first ones.
+          pastCount={Math.min(runItems.length, Math.max(0, passed - index - 1))}
           isPast={pastSessionIds.has(entry.id)}
           currentItemId={currentRunItem?.id}
           currentEstimateMs={currentRunItem?.durationMs}
@@ -416,7 +423,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
           isChair={isChair}
           reorderable={reorderable}
           isOwnItem={!!user && entry.presenterIds.includes(userKey(user))}
-          isPast={isPastFinal || index < currentIndex}
+          isPast={index < passed}
           isCurrent={index === currentIndex}
           isIndented={containment.containedBy.has(entry.id) || overflowSessionId !== undefined}
           sectionId={sectionId}
@@ -435,6 +442,8 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
         />,
       );
     }
+    // Above the form, as whatever is added there comes next.
+    pushPauseAfter(index + 1);
     pushInsertionAt(entry.id);
   });
   pushInsertionAt(undefined);

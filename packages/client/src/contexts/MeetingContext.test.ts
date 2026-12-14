@@ -19,7 +19,7 @@ import {
   type MeetingContextState,
   type MeetingReducerState,
 } from './MeetingContext.js';
-import { makeMeeting as buildMeeting, makePoll } from '../test/makeMeeting.js';
+import { makeMeeting as buildMeeting, makePoll, pausedAfter } from '../test/makeMeeting.js';
 
 const auth = vi.hoisted(() => ({ user: null as unknown }));
 vi.mock('./AuthContext.js', () => ({ useAuth: () => ({ user: auth.user }) }));
@@ -145,6 +145,16 @@ describe('meetingReducer', () => {
         newIndex: 1,
       });
       expect(result.meeting!.agenda.map((i) => i.id)).toEqual(['a', 'b', 'c']);
+    });
+
+    it('keeps a paused meeting’s place when the entry that it paused after moves', () => {
+      const state = makeState({ meeting: makeMeeting({ agenda, current: pausedAfter('b') }) });
+      const move = (oldIndex: number, newIndex: number) =>
+        meetingReducer(state, { type: 'optimisticAgendaReorder', oldIndex, newIndex }).meeting!.current;
+      expect(move(1, 2)).toEqual(pausedAfter('a'));
+      expect(move(1, 0)).toEqual(pausedAfter('a'));
+      expect(move(1, 1)).toEqual(pausedAfter('b'));
+      expect(move(0, 2)).toEqual(pausedAfter('b'));
     });
 
     it('does not mutate the original state', () => {

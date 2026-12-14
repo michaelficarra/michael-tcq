@@ -283,10 +283,10 @@ describe('Presentation mode', () => {
       for (const control of [
         screen.getByRole('button', { name: 'Export' }),
         screen.getByRole('link', { name: 'Read the Log' }),
-        screen.getByRole('link', { name: 'Add an item' }),
       ]) {
         expect(control.closest('.presentation-hidden')).not.toBeNull();
       }
+      expect(screen.queryByRole('link', { name: 'Add an item' })).toBeNull();
     });
 
     it('draws the running poll at the scale of the rest of the tab, so the room can read it', () => {

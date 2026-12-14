@@ -9,24 +9,30 @@
  * - **Not started**: who starts the meeting, and the item it will start on.
  *   While the agenda beside the queue is closed, the heading's row is the
  *   switch that opens it, as the current item's is (see `AgendaSwitch`).
+ * - **Paused**: which session ended, and when; who resumes the meeting; and the
+ *   item it will resume with, and its session. It has the same switch. If
+ *   chairs have left nothing to resume with, it tells them what they can do.
  * - **Concluded**: the log, to read or to export, and for chairs, who alone
  *   can add agenda items, how to continue.
  *
- * Presentation mode shows the status without the controls, or the line that
- * is an instruction to act on one.
+ * Presentation mode shows the status without the controls, and as the whole
+ * room reads it, it says what a participant would read, even when it is a chair
+ * who is presenting.
  */
 
 import type { ReactNode } from 'react';
-import type { AgendaItem, LogEntry, MeetingState } from '@tcq/shared';
-import { isAgendaItem } from '@tcq/shared';
+import type { LogEntry, MeetingState } from '@tcq/shared';
+import { nextAgendaItem, sessionOf } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
+import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { IDLE_STATUS_HEADINGS, type IdleStatus } from '../lib/idleStatus.js';
 import { exportLog } from '../lib/logMarkdown.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { spacing } from '../lib/spacing.js';
 import { ActionButton } from './ActionButton.js';
 import { AgendaSwitch } from './AgendaSwitch.js';
+import { TimeAndDay } from './ClockTime.js';
 import { DurationPill } from './DurationPill.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 import { UserBadge } from './UserBadge.js';
@@ -37,14 +43,15 @@ interface MeetingStatusProps {
   agendaBeside: AgendaBesideState | null;
   /** The meeting's log, oldest first, which is empty until it has loaded. */
   log: readonly LogEntry[];
+  /** Whether it is on the presentation stage, for a whole room to read. */
+  presenting: boolean;
 }
 
-export function MeetingStatus({ status, agendaBeside, log }: MeetingStatusProps) {
+export function MeetingStatus({ status, agendaBeside, log, presenting }: MeetingStatusProps) {
   const { meeting } = useMeetingState();
-  const isChair = useIsChair();
+  const isChair = useIsChair() && !presenting;
   if (!meeting) return null;
 
-  const firstItem = status === 'not-started' ? meeting.agenda.find(isAgendaItem) : undefined;
   const opensAgenda = agendaBeside !== null && !agendaBeside.open;
 
   return (
@@ -61,18 +68,18 @@ export function MeetingStatus({ status, agendaBeside, log }: MeetingStatusProps)
           <h2 id="meeting-status-heading" className="text-lg font-semibold text-stone-900 dark:text-stone-50">
             {IDLE_STATUS_HEADINGS[status]}
           </h2>
-          <StatusDetail status={status} isChair={isChair} />
+          <StatusDetail status={status} meeting={meeting} isChair={isChair} />
         </div>
         {status === 'no-agenda' && isChair && <TabLink href="#agenda">Go to Agenda</TabLink>}
         {status === 'concluded' && <LogActions meeting={meeting} log={log} />}
       </div>
-      {firstItem && <FirstUp item={firstItem} users={meeting.users} />}
+      <ItemToCome meeting={meeting} />
     </section>
   );
 }
 
 /** The line below the heading: what has to happen next, as far as it concerns the viewer. */
-function StatusDetail({ status, isChair }: { status: IdleStatus; isChair: boolean }) {
+function StatusDetail({ status, meeting, isChair }: { status: IdleStatus; meeting: MeetingState; isChair: boolean }) {
   const className = 'text-sm text-stone-600 dark:text-stone-300';
   switch (status) {
     case 'no-agenda':
@@ -83,11 +90,17 @@ function StatusDetail({ status, isChair }: { status: IdleStatus; isChair: boolea
       );
     case 'not-started':
       return <p className={className}>{isChair ? 'Start it when you’re ready.' : 'A chair will start it.'}</p>;
+    case 'paused':
+      return (
+        <p className={className}>
+          <WhenPaused meeting={meeting} /> <HowToResume meeting={meeting} isChair={isChair} />
+        </p>
+      );
     case 'concluded':
       // An item added at the end of the agenda becomes current at once.
       return (
         isChair && (
-          <p className={`${className} presentation-hidden`}>
+          <p className={className}>
             <a
               href="#agenda"
               className="font-medium text-teal-700 underline underline-offset-2 transition-colors hover:text-teal-800
@@ -102,18 +115,63 @@ function StatusDetail({ status, isChair }: { status: IdleStatus; isChair: boolea
   }
 }
 
-/** The item the meeting will start on, which is always number 1, as the Agenda tab numbers them. */
-function FirstUp({ item, users }: { item: AgendaItem; users: MeetingState['users'] }) {
+/** Which session ended as the meeting paused, and when, as a sentence. */
+function WhenPaused({ meeting }: { meeting: MeetingState }) {
+  const { paused } = meeting.current;
+  if (!paused) return null;
+  // There is none if a chair has since deleted or moved its header.
+  const session = sessionOf(meeting.agenda, paused.afterId);
+  return (
+    <>
+      {session ? (
+        <>
+          <InlineMarkdown>{session.name}</InlineMarkdown> ended
+        </>
+      ) : (
+        'It paused'
+      )}{' '}
+      at <TimeAndDay iso={paused.since} />.
+    </>
+  );
+}
+
+/**
+ * What has to happen for a paused meeting to go on. With nothing left on the
+ * agenda, only chairs can do anything about it, so only they are told.
+ */
+function HowToResume({ meeting, isChair }: { meeting: MeetingState; isChair: boolean }) {
+  if (nextAgendaItem(meeting)) return isChair ? 'Resume when you’re ready.' : 'A chair will resume the meeting.';
+  return isChair && 'There’s nothing left on the agenda. Add an item, or conclude the meeting.';
+}
+
+/**
+ * The item that the meeting will start or resume with, if there is one, with
+ * its number on the Agenda tab, and, if it resumes, the session it is in.
+ */
+function ItemToCome({ meeting }: { meeting: MeetingState }) {
+  const { agenda, current, users } = meeting;
+  const item = nextAgendaItem(meeting);
+  if (!item) return null;
+  const session = current.paused && sessionOf(agenda, item.id);
   return (
     <div className="px-4 pb-4">
       <h3 className="text-xs font-bold tracking-wider text-stone-500 uppercase select-none dark:text-stone-400">
-        First up
+        {current.paused ? 'Next up' : 'First up'}
+        {session && (
+          <>
+            {' '}
+            <span className="font-semibold tracking-normal normal-case">
+              · <InlineMarkdown>{session.name}</InlineMarkdown>
+            </span>
+          </>
+        )}
       </h3>
       <div className="mt-1 flex items-start gap-3">
         <div className="flex min-w-0 grow flex-wrap items-center gap-x-3 gap-y-1">
           <p className="min-w-0 font-medium text-stone-800 dark:text-stone-100">
             <span className="mr-2 font-normal text-stone-500 tabular-nums dark:text-stone-400">
-              <span className="sr-only">Item </span>1
+              <span className="sr-only">Item </span>
+              {agendaItemNumbers(agenda).get(item.id)}
             </span>
             <InlineMarkdown>{item.name}</InlineMarkdown>
           </p>

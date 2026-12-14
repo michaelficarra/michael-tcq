@@ -9,7 +9,7 @@ import type {
   QueueEntryType,
   User,
 } from '@tcq/shared';
-import { applyDelta, applyPollRequested, applyPollRequestRemoved, userKey } from '@tcq/shared';
+import { applyDelta, applyPollRequested, applyPollRequestRemoved, placeWithout, userKey } from '@tcq/shared';
 import { readAddedHere, writeAddedHere } from '../lib/addedHere.js';
 import { useAuth } from './AuthContext.js';
 
@@ -126,10 +126,15 @@ export function meetingReducer(state: MeetingReducerState, action: MeetingAction
       return { ...state, addedHere: new Set(state.addedHere).add(action.id) };
     case 'optimisticAgendaReorder': {
       if (!state.meeting) return state;
-      const agenda = [...state.meeting.agenda];
+      const { meeting } = state;
+      if (action.newIndex === action.oldIndex) return state;
+      const agenda = [...meeting.agenda];
       const [item] = agenda.splice(action.oldIndex, 1);
       agenda.splice(action.newIndex, 0, item);
-      return { ...state, meeting: { ...state.meeting, agenda } };
+      return {
+        ...state,
+        meeting: { ...meeting, agenda, current: placeWithout(meeting.agenda, meeting.current, item.id) },
+      };
     }
     case 'optimisticQueueReorder': {
       if (!state.meeting) return state;

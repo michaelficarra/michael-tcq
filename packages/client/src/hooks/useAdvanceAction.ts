@@ -39,6 +39,7 @@ function useFloorChanges(control: HeldControl, onChange: () => void): void {
   // `undefined` means we haven't seen any state yet (initial render).
   const prevSpeakerRef = useRef<string | null | undefined>(undefined);
   const prevHeadRef = useRef<string | null | undefined>(undefined);
+  const prevPausedRef = useRef<boolean | undefined>(undefined);
 
   // Extract values for the effect's dep array. The eslint react-hooks rule
   // can't reason through nested optional chaining, so we lift what the
@@ -47,6 +48,7 @@ function useFloorChanges(control: HeldControl, onChange: () => void): void {
   const currentSpeakerId = meeting?.current.speaker?.id ?? null;
   const queueTurn = meeting?.current.speaker?.source === 'queue';
   const queueHeadId = meeting?.queue.orderedIds[0] ?? null;
+  const paused = meeting?.current.paused !== undefined;
   const lastAdvancementBy = meeting?.operational.lastAdvancementBy;
 
   // Detect, from incoming server state, the changes that should hold the
@@ -73,6 +75,9 @@ function useFloorChanges(control: HeldControl, onChange: () => void): void {
   //  4. A move in the queue only: the current speaker changed, by anyone's
   //     hand, as the queue advanced or an advance was undone. Every place in
   //     the queue is renumbered, and the one chosen may have gone.
+  //  5. The agenda step only: the meeting paused, by any chair's hand. Resume
+  //     Meeting then stands where Next Speaker did, so a press meant for that
+  //     would end the pause as it began, with no way to undo it.
   useLayoutEffect(() => {
     // Until the meeting loads there is no speaker to compare with. Recording
     // "nobody" would make whoever is speaking when it does look newly called.
@@ -80,9 +85,11 @@ function useFloorChanges(control: HeldControl, onChange: () => void): void {
 
     const prevSpeaker = prevSpeakerRef.current;
     const prevHead = prevHeadRef.current;
+    const prevPaused = prevPausedRef.current;
 
     prevSpeakerRef.current = currentSpeakerId;
     prevHeadRef.current = queueHeadId;
+    prevPausedRef.current = paused;
 
     // First state seen — record only, don't trigger cooldown.
     if (prevSpeaker === undefined || prevHead === undefined) return;
@@ -99,8 +106,10 @@ function useFloorChanges(control: HeldControl, onChange: () => void): void {
       shouldCooldown ||= speakerChanged ? !selfInitiated : onlyEntryDeleted || firstEntryDuringQueueTurn;
     }
 
+    if (control === 'agenda-step') shouldCooldown ||= paused && prevPaused === false;
+
     if (shouldCooldown) onChange();
-  }, [currentSpeakerId, queueTurn, queueHeadId, loaded, control, user, lastAdvancementBy, onChange]);
+  }, [currentSpeakerId, queueTurn, queueHeadId, paused, loaded, control, user, lastAdvancementBy, onChange]);
 }
 
 /**
@@ -109,6 +118,9 @@ function useFloorChanges(control: HeldControl, onChange: () => void): void {
  * already on its way doesn't set about ending the item before the chair has
  * seen who it is. The dialog itself isn't held: it shows the queue as it
  * stands.
+ *
+ * Resume Meeting, the agenda step of a paused meeting, is held for a moment as
+ * the meeting pauses, in case of a press meant for Next Speaker.
  */
 export function useAgendaStepHold(): boolean {
   const { coolingDown, coolDown } = useActionPause();

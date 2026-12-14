@@ -13,7 +13,7 @@ import { ChairDock, type ChairAdvance } from './ChairDock.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
-import { makeMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
+import { makeMeeting, pausedAfter, RUNNING_CURRENT } from '../test/makeMeeting.js';
 import { expectExplained, expectUnavailable } from '../test/availability.js';
 import { QUEUE_JUST_CHANGED, type Unavailable } from '../lib/unavailable.js';
 
@@ -362,6 +362,21 @@ describe.each([
     const button = within(dock()).getByRole('button', { name: 'Start Meeting' });
     expect(button).toHaveAccessibleDescription('First up: 1 · First');
     expect(button).not.toHaveAttribute('aria-keyshortcuts');
+    fireEvent.click(button);
+    expect(advance.onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('leads with Resume Meeting alone while the meeting is paused, naming the item that comes next', () => {
+    const advance = { label: 'Resume Meeting', onClick: vi.fn() };
+    const agenda: MeetingState['agenda'] = [
+      { kind: 'item', id: 'item-1', name: 'First', presenterIds: [] },
+      { kind: 'item', id: 'item-2', name: 'Second', presenterIds: [] },
+    ];
+    renderDock(meetingWith([], { agenda, current: pausedAfter('item-1') }), { compact, advance, onCreatePoll: null });
+    expect(within(dock()).getAllByRole('button')).toHaveLength(1);
+
+    const button = within(dock()).getByRole('button', { name: 'Resume Meeting' });
+    expect(button).toHaveAccessibleDescription('Next up: 2 · Second');
     fireEvent.click(button);
     expect(advance.onClick).toHaveBeenCalledTimes(1);
   });

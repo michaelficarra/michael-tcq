@@ -1,8 +1,9 @@
 /**
  * Keeps the presented agenda (see PresentedAgenda) scrolled to where the
- * meeting is: the current item, or the last one once the meeting has
- * concluded, with the items either side of it (see `followScrollTop`). Before
- * the meeting starts, that is the top of the list.
+ * meeting is: the current item, the one it will resume with while it is
+ * paused, or the last one once it has concluded, with the items either side of
+ * it (see `followScrollTop`). Before the meeting starts, that is the top of the
+ * list.
  *
  * It scrolls whenever the agenda moves on. It scrolls again when anything
  * that moves the rows changes: the agenda itself, or the size of the list or

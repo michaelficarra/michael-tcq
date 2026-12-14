@@ -5,6 +5,7 @@ import type {
   CurrentSpeaker,
   MeetingState,
   User,
+  AgendaEntry,
   AgendaItem,
   QueueEntry,
   CurrentTopic,
@@ -15,7 +16,7 @@ import type {
 import { MS_PER_MINUTE, asUserKey } from '@tcq/shared';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { PreferencesProvider, type NotificationPrefs } from '../contexts/PreferencesContext.js';
-import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
+import { makeMeeting as buildMeeting, pausedAfter } from '../test/makeMeeting.js';
 import { useMeetingNotifications } from './useMeetingNotifications.js';
 import { formatLocalDateTime } from '../lib/timeFormat.js';
 
@@ -423,6 +424,22 @@ describe('useMeetingNotifications', () => {
     });
   });
 
+  it('tells each pause apart when your agenda item becomes the one to resume with', () => {
+    seedPreferences({ enabled: true });
+    const opening: AgendaItem = { kind: 'item', id: 'a', name: 'Opening', presenterIds: ['github:bob'] };
+    const mine: AgendaItem = { kind: 'item', id: 'b', name: 'My item', presenterIds: ['github:alice'] };
+    const pauses = ['2026-01-01T12:00:00.000Z', '2026-01-02T12:00:00.000Z'];
+    for (const since of pauses) {
+      const current = pausedAfter('a', since);
+      const { rerender, unmount } = render(<Scene meeting={makeMeeting({ agenda: [opening], current })} />);
+      rerender(<Scene meeting={makeMeeting({ agenda: [opening, mine], current })} />);
+      unmount();
+    }
+    expect(notificationCtor.mock.calls.map(([, options]) => options.tag)).toEqual(
+      pauses.map((since) => `m:agenda-next:b:${since}`),
+    );
+  });
+
   it('says nothing when the upcoming agenda item is somebody else’s', () => {
     seedPreferences({ enabled: true });
     const current = { topicSpeakers: [], agendaItemId: 'a', agendaItemStartTime: '2026-01-01T01:00:00.000Z' };
@@ -450,6 +467,25 @@ describe('useMeetingNotifications', () => {
       />,
     );
 
+    expect(notificationCtor.mock.calls.map(([title]) => title)).toEqual(['Agenda advanced']);
+  });
+
+  it('says nothing as the meeting pauses, and fires "Agenda advanced" (not "Meeting started") as it resumes', () => {
+    seedPreferences({ enabled: true });
+    const agenda: AgendaEntry[] = [
+      { kind: 'session', id: 's1', name: 'Morning', capacity: 60 },
+      { kind: 'item', id: 'a', name: 'Opening', presenterIds: ['github:bob'] },
+      { kind: 'session', id: 's2', name: 'Afternoon', capacity: 60 },
+      { kind: 'item', id: 'b', name: 'My item', presenterIds: ['github:alice'] },
+    ];
+    const running = { topicSpeakers: [], startedAt: '2026-01-01T01:00:00.000Z' };
+    const { rerender } = render(
+      <Scene meeting={makeMeeting({ agenda, current: { ...running, agendaItemId: 'a' } })} />,
+    );
+    rerender(<Scene meeting={makeMeeting({ agenda, current: pausedAfter('a') })} />);
+    expect(notificationCtor).not.toHaveBeenCalled();
+
+    rerender(<Scene meeting={makeMeeting({ agenda, current: { ...running, agendaItemId: 'b' } })} />);
     expect(notificationCtor.mock.calls.map(([title]) => title)).toEqual(['Agenda advanced']);
   });
 

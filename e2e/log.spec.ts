@@ -9,6 +9,7 @@ import {
   startMeeting,
   addQueueEntry,
   advanceAgenda,
+  resumeMeeting,
   queueSection,
   switchUser,
   readDownloadedFile,
@@ -451,6 +452,7 @@ test.describe('Finding an item in the Log', () => {
     await addSession(page, 'Afternoon', 60);
     await discuss(page, ['Bravo Item']);
     await advanceAgenda(page);
+    await resumeMeeting(page);
     await goToLogTab(page);
 
     const logPanel = page.getByRole('tabpanel', { name: 'Log' });

@@ -356,12 +356,15 @@ export async function createStartedMeeting(page: Page): Promise<string> {
  * provided and then confirms.
  *
  * Returns once the page shows the next item as the current one, or that the
- * meeting has concluded.
+ * meeting has concluded, or at the end of a session, that it is paused, as
+ * `resumeMeeting` then ends. The result says whether it is.
  */
-export async function advanceAgenda(page: Page, conclusion?: string) {
-  // On the last item the button is relabelled "Conclude meeting"; either
-  // form opens the same confirmation dialog, whose button follows suit.
-  const advance = page.getByRole('button', { name: /^(Next Agenda Item|Conclude meeting)$/ });
+export async function advanceAgenda(page: Page, conclusion?: string): Promise<boolean> {
+  // On the last item of a session the button is relabelled "Conclude session",
+  // and on the last of all, "Conclude meeting"; every form opens the same
+  // confirmation dialog, whose button follows suit.
+  const advance = page.getByRole('button', { name: /^(Next Agenda Item|Conclude session|Conclude meeting)$/ });
+  const pauses = (await advance.innerText()) === 'Conclude session';
   await advance.click();
   const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
   await expect(dialog).toBeVisible();
@@ -371,18 +374,34 @@ export async function advanceAgenda(page: Page, conclusion?: string) {
   // The item being left, then the one to come, if any, each over its presenters.
   const items = dialog.getByRole('definition');
   const next = (await items.count()) > 1 ? await items.nth(1).locator('> *').first().innerText() : null;
-  await dialog.getByRole('button', { name: /^(Advance|Conclude meeting)$/ }).click();
+  await dialog.getByRole('button', { name: /^(Advance|Conclude session|Conclude meeting)$/ }).click();
   await expect(dialog).not.toBeVisible();
 
   // The dialog can close a moment before the page hears of the new state.
   if (next === null) {
     await expect(advance).toHaveCount(0);
+  } else if (pauses) {
+    await expect(page.getByText(/^(This meeting is paused|Paused since )/).first()).toBeVisible();
   } else {
     const current = queueSection(page, 'Agenda Item')
       .or(agendaRows(page).filter({ has: page.getByText('Now', { exact: true }) }))
       .filter({ hasText: next });
     await expect(current.first()).toBeVisible();
   }
+  return pauses;
+}
+
+/** Advance past `count` agenda items, as `advanceAgenda` does, resuming the meeting wherever that pauses it. */
+export async function advancePastItems(page: Page, count: number) {
+  for (let i = 0; i < count; i++) if (await advanceAgenda(page)) await resumeMeeting(page);
+}
+
+/** Resume a paused meeting, once its button, which is held for a moment as the meeting pauses, can be pressed. */
+export async function resumeMeeting(page: Page) {
+  const resume = page.getByRole('button', { name: 'Resume Meeting' });
+  await expect(resume).toBeEnabled();
+  await resume.click();
+  await expect(resume).toHaveCount(0);
 }
 
 /**

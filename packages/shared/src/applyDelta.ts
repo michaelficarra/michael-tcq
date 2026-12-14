@@ -132,6 +132,7 @@ const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingD
     return {
       ...meeting,
       agenda: meeting.agenda.filter((e) => e.id !== delta.id),
+      current: delta.current ?? meeting.current,
     };
   },
 
@@ -140,7 +141,7 @@ const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingD
     const reordered = delta.orderedIds
       .map((id) => byId.get(id))
       .filter((e): e is NonNullable<typeof e> => e !== undefined);
-    return { ...meeting, agenda: reordered };
+    return { ...meeting, agenda: reordered, current: delta.current ?? meeting.current };
   },
 
   'agenda:prologueSet'(meeting, delta) {

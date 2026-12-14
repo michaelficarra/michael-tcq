@@ -85,22 +85,24 @@ export function formatLongDate(iso: string, nowMs: number): string {
 }
 
 /**
- * Format the wall-clock time of a future deadline, with a calendar-day
- * suffix when the deadline isn't on the same local day as `nowMs`:
- *   - same day:     "06:32"
- *   - next day:     "06:32 tomorrow"
- *   - 2+ days out:  "06:32 on Wed, 3 May"
+ * Format the wall-clock time of an instant, with a calendar-day suffix when
+ * it isn't on the same local day as `nowMs`:
+ *   - same day:      "06:32"
+ *   - next day:      "06:32 tomorrow"
+ *   - previous day:  "06:32 yesterday"
+ *   - further away:  "06:32 on Wed, 3 May"
  *
  * Formatted in {@link displayLocale}, so 12h vs 24h follows the viewer's
  * locale. `nowMs` lets the suffix update live as midnight passes.
  */
-export function formatDeadline(deadlineIso: string, nowMs: number): string {
-  const deadline = new Date(deadlineIso);
-  const time = formatClockTime(deadlineIso);
-  const dayDiff = localDayDiff(new Date(nowMs), deadline);
-  if (dayDiff <= 0) return time;
+export function formatTimeAndDay(iso: string, nowMs: number): string {
+  const instant = new Date(iso);
+  const time = formatClockTime(iso);
+  const dayDiff = localDayDiff(new Date(nowMs), instant);
+  if (dayDiff === 0) return time;
   if (dayDiff === 1) return `${time} tomorrow`;
-  const date = deadline.toLocaleDateString(displayLocale(), {
+  if (dayDiff === -1) return `${time} yesterday`;
+  const date = instant.toLocaleDateString(displayLocale(), {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
