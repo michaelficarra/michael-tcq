@@ -1696,6 +1696,29 @@ describe('QueuePanel', () => {
       expect(screen.getByText('Saved elsewhere')).toBeInTheDocument();
     });
 
+    it('can be opened in another window once the entry has been called', () => {
+      const emit = vi.fn();
+      const called = meetingWith(NEW_ENTRY, { called: true });
+      const tree = (socket: TypedSocket) => queueTree(called, chairUser, socket, ['another']);
+      const { rerender } = render(tree(answeringSocket(emit)));
+      expect(screen.getByRole('status', { name: 'Composing topic' })).toBeInTheDocument();
+      fireEvent.click(button('Edit your topic'));
+      expect(field()).toHaveFocus();
+      expect(field()).toHaveValue('Clarifying question');
+      expect(screen.getByText(HINT)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Edit your topic' })).not.toBeInTheDocument();
+
+      fireEvent.change(field(), { target: { value: 'From another window' } });
+      fireEvent.keyDown(field(), { key: 'Enter' });
+      expect(emit.mock.calls).toEqual([['queue:edit', { id: 'mine', topic: 'From another window' }]]);
+
+      // Nobody else can write it, and once it has been written, it stays.
+      rerender(queueTree(called, otherUser, null, []));
+      expect(screen.queryByRole('button', { name: 'Edit your topic' })).not.toBeInTheDocument();
+      rerender(queueTree(meetingWith({ ...NEW_ENTRY, pending: undefined }, { called: true }), chairUser, null, []));
+      expect(screen.queryByRole('button', { name: 'Edit your topic' })).not.toBeInTheDocument();
+    });
+
     // As when they have signed out, and somebody else has signed in there.
     it.each([
       ['in the queue', { called: false }],

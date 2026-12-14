@@ -401,6 +401,13 @@ test.describe('Entering the Queue', () => {
       await expectOnlyComposing();
       await expect(field).toHaveValue('Could we settle that first');
 
+      // Unless they choose to finish it there.
+      await phone.page.getByRole('button', { name: 'Edit your topic' }).click();
+      await phone.page.getByLabel('Topic description').fill('Could we settle that now');
+      await phone.page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(queueSection(phone.page, 'You’re speaking')).toContainText('Could we settle that now');
+
+      // They have more to say where they began.
       await field.press('Enter');
       for (const window of [author.page, phone.page]) {
         await expect(queueSection(window, 'You’re speaking')).toContainText('Could we settle that first');

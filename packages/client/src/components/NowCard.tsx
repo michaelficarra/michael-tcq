@@ -64,8 +64,10 @@ import { useTopicEditing } from '../contexts/TopicDraftsContext.js';
 import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { useAbandonEntry } from '../hooks/useAbandonEntry.js';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useIsOwnTurn } from '../hooks/useIsOwnTurn.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
+import { outlineButton } from '../lib/buttonStyles.js';
 import { calledHint } from '../lib/calledHint.js';
 import { idleStatus } from '../lib/idleStatus.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
@@ -75,6 +77,7 @@ import { speakerHeading } from '../lib/speakerHeading.js';
 import { speakerTimerStart } from '../lib/speakerTimer.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { nameIn } from '../lib/userNames.js';
+import { ActionButton } from './ActionButton.js';
 import { AgendaProgress } from './AgendaProgress.js';
 import { AgendaSwitch } from './AgendaSwitch.js';
 import { CountUpTimer } from './CountUpTimer.js';
@@ -355,7 +358,8 @@ interface SpeakerTopicProps {
  * What the current speaker queued to say, as everyone has it, unless the
  * viewer had it open in an editor as the entry was called. That may be the
  * speaker, partway through a new entry or an edit to a saved one, or a chair
- * partway through an edit. The editor is then here, as they left it.
+ * partway through an edit. The editor is then here, as they left it. Speakers
+ * who were writing a new entry in another window can open it here instead.
  *
  * Only a chair can end the turn, so a speaker who gives up on a new entry
  * keeps the floor, with the default topic for its type.
@@ -372,11 +376,28 @@ function SpeakerTopic({ speaker, isOwnTurn }: SpeakerTopicProps) {
   const isChair = useIsChair();
   const composing = speaker.pending === true && isOwnTurn && addedHere.has(speaker.id);
   const [editing, setEditing] = useTopicEditing(speaker.id, composing, isOwnTurn || isChair);
+  const disconnected = useDisconnectedReason();
   const editsInSheet = useFormsInSheet();
   const placeRef = useRef<HTMLDivElement>(null);
   const hintId = useId();
 
-  if (!editing) return <SavedTopic speaker={speaker} />;
+  const saved = (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <SavedTopic speaker={speaker} className="min-w-0" />
+      {/* As the entry's menu offered in the queue. */}
+      {isOwnTurn && speaker.pending && (
+        <ActionButton
+          unavailable={disconnected}
+          onClick={() => setEditing(true)}
+          aria-label="Edit your topic"
+          className={`${outlineButton} px-3 py-1`}
+        >
+          Edit
+        </ActionButton>
+      )}
+    </div>
+  );
+  if (!editing) return saved;
 
   const editor = {
     entry: speaker,
@@ -389,7 +410,7 @@ function SpeakerTopic({ speaker, isOwnTurn }: SpeakerTopicProps) {
   if (editsInSheet) {
     return (
       <div ref={placeRef}>
-        <SavedTopic speaker={speaker} />
+        {saved}
         <SheetedTopicEditor {...editor} placeRef={placeRef} called />
       </div>
     );
