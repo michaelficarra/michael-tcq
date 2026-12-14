@@ -600,8 +600,13 @@ export interface OperationalState {
    * ISO timestamp of the most recent interaction with the meeting: its
    * creation, or any change someone made to it (see
    * `MeetingManager.recordActivity`). Merely connecting doesn't count.
-   * Drives the 90-day expiry sweep, and is surfaced as "last activity" on
-   * the home page's My Meetings list and the admin dashboard.
+   * The server deletes the meeting `MEETING_EXPIRY_MS` after it, which the
+   * Log of a concluded meeting gives the date of. It is also surfaced as
+   * "last activity" on the home page's My Meetings list and the admin
+   * dashboard.
+   *
+   * Each delta brings a client's copy up to date. What isn't sent as one, such
+   * as a poll request, leaves it behind until the next.
    */
   lastActivityTime: string;
   /**

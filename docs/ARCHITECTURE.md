@@ -459,7 +459,7 @@ The server is the single source of truth. The flow for every state change is:
 1. Client emits an **action** via Socket.IO (e.g. `queue:add` with a payload).
 2. Server **validates** the action — the payload is parsed against a shared Zod schema (defined in `@tcq/shared`) for shape / trim / length / enum checks, then authority checks (is the user authenticated? are they in this meeting? do they have permission?) run in the handler.
 3. Server **mutates** its in-memory `MeetingState`.
-4. Server emits a **typed delta event** (e.g. `queue:added` with `{ entry, position, version, users? }`) to every socket in the meeting room. Each delta carries a per-meeting monotonic `version` (mirrored on `OperationalState.version`) so clients can detect missed deltas.
+4. Server emits a **typed delta event** (e.g. `queue:added` with `{ entry, position, version, lastActivityTime?, users? }`) to every socket in the meeting room. Each delta carries a per-meeting monotonic `version` (mirrored on `OperationalState.version`) so clients can detect missed deltas, and, if it counts as activity, the meeting's new `lastActivityTime`, from which the Log of a concluded meeting works out when it will be deleted.
 5. Clients **apply** the delta to their locally-cached state via the reducer.
 
 Clients wait for the server's delta rather than updating optimistically, with one exception, reorders (see **State Management**). At 50 users on a typical network, the round-trip latency is imperceptible, and waiting eliminates conflict resolution: even a reorder's delta carries the whole new order, so it simply replaces the client's guess.

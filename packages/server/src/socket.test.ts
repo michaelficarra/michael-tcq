@@ -465,15 +465,13 @@ describe('Socket.IO integration', () => {
   /**
    * Helper: a meeting's state without what its clients may be behind on.
    * `lastAdvancementBy` is cleared on the server after each advance, and the
-   * others are kept for admins and for expiring old meetings, and change
-   * without clients being told.
+   * others are kept for admins, and change without clients being told.
    */
   function normalise(state: MeetingState | null | undefined) {
     if (!state) return state;
     const {
       lastAdvancementBy: _by,
       lastConnectionTime: _connected,
-      lastActivityTime: _active,
       maxConcurrent: _concurrent,
       ...operational
     } = state.operational;
@@ -697,6 +695,22 @@ describe('Socket.IO integration', () => {
       client.emit('queue:setClosed', { closed: false });
       await p;
       expect(Date.parse(meeting.operational.lastActivityTime)).toBeGreaterThanOrEqual(before);
+    });
+
+    it('tells those who have the meeting open when it last had any', async () => {
+      const meeting = openedBefore(ctx.meetingManager.create([TEST_USER]));
+      meeting.operational.lastActivityTime = PAST;
+      const { socket, surrogate } = await joinWithSurrogate(meeting.id);
+
+      // Somebody else arriving is a delta, but not activity.
+      await joinMeeting(meeting.id, chairUser);
+      await surrogate.waitForVersion(1);
+      expect(surrogate.state!.operational.lastActivityTime).toBe(PAST);
+
+      socket.emit('queue:setClosed', { closed: false });
+      await surrogate.waitForVersion(2);
+      expect(surrogate.state!.operational.lastActivityTime).not.toBe(PAST);
+      expect(surrogate.state!.operational.lastActivityTime).toBe(meeting.operational.lastActivityTime);
     });
 
     it('does not count a rejected change as activity', async () => {
@@ -7044,14 +7058,15 @@ describe('Socket.IO integration', () => {
       // Poll-request events are unversioned (chairs + requester only), so
       // those steps wait for the surrogate's next event rather than a
       // version bump. The driver and observer share the chair session, so
-      // the observer receives them.
+      // the observer receives them. They don't carry the time of the activity,
+      // which clients have again from the next delta.
       async function runUnversionedStep(label: string, emit: () => void) {
         const marker = surrogate.events.length;
         emit();
         await surrogate.waitForNextEvent(marker);
-        expect(normalise(surrogate.state), `divergence after step "${label}"`).toEqual(
-          normalise(ctx.meetingManager.get(meeting.id)!),
-        );
+        const expected = normalise(ctx.meetingManager.get(meeting.id)!)!;
+        const operational = { ...expected.operational, lastActivityTime: expect.any(String) };
+        expect(normalise(surrogate.state), `divergence after step "${label}"`).toEqual({ ...expected, operational });
       }
 
       // --- poll:requested (the driver is a chair, but requesting is

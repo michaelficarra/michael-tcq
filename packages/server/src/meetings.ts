@@ -21,6 +21,7 @@ import type {
   UserKey,
 } from '@tcq/shared';
 import {
+  MEETING_EXPIRY_MS,
   MS_PER_MINUTE,
   QUEUE_ENTRY_PRIORITY,
   MAX_AGENDA_ENTRIES,
@@ -370,9 +371,6 @@ function takePointsOfOrderFromQueue(meeting: MeetingState): boolean {
  * is written to periodically (see `startPeriodicSync`) and on
  * significant events.
  */
-/** How long (in ms) a meeting is retained after its most recent interaction. */
-const MEETING_EXPIRY_MS = 90 * 24 * 60 * 60 * 1000; // 90 days
-
 /**
  * The most user records a meeting's `users` map may hold before chair
  * actions that would record someone new — adding chairs or presenters, or

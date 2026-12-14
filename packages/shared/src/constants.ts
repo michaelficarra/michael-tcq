@@ -85,6 +85,12 @@ export const DEFAULT_POLL_OPTIONS: readonly Omit<PollOption, 'id'>[] = [
 ];
 
 /**
+ * How long the server keeps a meeting after the last change to it (see
+ * `OperationalState.lastActivityTime`), in ms: 90 days.
+ */
+export const MEETING_EXPIRY_MS = 90 * 24 * 60 * 60 * 1000;
+
+/**
  * The `error` event's message when a client joins a meeting that doesn't
  * exist, or that an admin has deleted. The meeting page compares against it
  * to offer a way on from a mistyped link, rather than showing the message as

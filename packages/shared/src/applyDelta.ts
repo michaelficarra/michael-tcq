@@ -380,15 +380,17 @@ export const DELTA_EVENTS = Object.keys(REDUCERS) as readonly DeltaEventName[];
  * Every result also has its `operational.version` advanced to the
  * delta's `version` so the local state's `version` field stays in
  * lockstep with the server's authoritative counter — this is what the
- * reducer/server-equivalence test asserts on every mutation.
+ * reducer/server-equivalence test asserts on every mutation. So does
+ * `operational.lastActivityTime`, unless the delta doesn't count as activity.
  */
 export function applyDelta(meeting: MeetingState, { type, delta }: MeetingDeltaAction): MeetingState {
   // TypeScript can't tell that the delta is the one that this reducer takes.
   const next = (REDUCERS[type] as (meeting: MeetingState, delta: unknown) => MeetingState)(meeting, delta);
+  const { version, lastActivityTime = next.operational.lastActivityTime } = delta;
   return {
     ...next,
     users: mergeUsers(next.users, delta.users),
-    operational: { ...next.operational, version: delta.version },
+    operational: { ...next.operational, version, lastActivityTime },
   };
 }
 

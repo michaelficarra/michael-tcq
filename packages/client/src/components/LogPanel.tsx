@@ -13,7 +13,8 @@
  * not for others.
  *
  * The newest section is first until the meeting concludes (see `LogOrder`). Then
- * the oldest is, below a notice that says when the meeting ran.
+ * the oldest is, below a notice that says when the meeting ran, and when it will
+ * be deleted.
  *
  * In a wide window, except in presentation mode, a contents list beside the
  * minutes links to every section and marks the one being read. A section's element ID is its URL
@@ -35,6 +36,7 @@ import type {
   User,
 } from '@tcq/shared';
 import {
+  MEETING_EXPIRY_MS,
   QUEUE_ENTRY_LABELS,
   introductionTopic,
   mayEditConclusion,
@@ -644,10 +646,29 @@ function MeetingStart({ iso }: { iso: string }) {
 }
 
 /**
- * Says, at the top of the minutes, that the meeting has concluded, and when it
- * ran: from when it started to when its last item finished, if the log has both.
+ * When the server will delete the meeting, unless somebody changes it first.
+ *
+ * Correcting the conclusion of an item that has left the agenda is a change that
+ * only the log gets, so the time of its last entry counts too.
  */
-function ConcludedNotice({ start, end }: { start: string | undefined; end: string | undefined }) {
+function deletionTime({ operational }: MeetingState, log: readonly LogEntry[]): string {
+  const lastChanges = [operational.lastActivityTime, ...log.slice(-1).map((entry) => entry.timestamp)];
+  return new Date(Math.max(...lastChanges.map(Date.parse)) + MEETING_EXPIRY_MS).toISOString();
+}
+
+interface ConcludedNoticeProps {
+  start: string | undefined;
+  end: string | undefined;
+  /** When the meeting will be deleted (see `deletionTime`). */
+  deletion: string;
+}
+
+/**
+ * Says, at the top of the minutes, that the meeting has concluded, and on what
+ * day it will be deleted. If the log has both when it started and when its last
+ * item finished, it also says that the meeting ran between them.
+ */
+function ConcludedNotice({ start, end, deletion }: ConcludedNoticeProps) {
   // Only the years depend on the time, so the 15-second clock is plenty.
   const now = useCoarseNow();
   return (
@@ -657,6 +678,7 @@ function ConcludedNotice({ start, end }: { start: string | undefined; end: strin
     >
       <strong className="font-semibold text-stone-900 dark:text-stone-50">{IDLE_STATUS_HEADINGS.concluded}.</strong>
       {start !== undefined && end !== undefined && <WhenItRan start={start} end={end} now={now} />}
+      {` It will be deleted on ${formatLongDate(deletion, now)}.`}
     </p>
   );
 }
@@ -744,6 +766,7 @@ function Minutes({
             <ConcludedNotice
               start={meetingStarted?.timestamp}
               end={sections.findLast((section) => section.finished)?.finished?.timestamp}
+              deletion={deletionTime(meeting, log)}
             />
           )}
 

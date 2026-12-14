@@ -629,7 +629,13 @@ describe('LogPanel once the meeting has concluded', () => {
     agendaSession('pm', 'Afternoon'),
     agendaItem('item-c', 'Proposal C'),
   ];
-  const concluded = makeMeeting({ agenda, current: CONCLUDED_CURRENT });
+  /** The meeting once it has concluded, having last been changed `minutes` after it started. */
+  const concludedAndChanged = (minutes: number) =>
+    buildMeeting(
+      { agenda, current: CONCLUDED_CURRENT, operational: { lastActivityTime: at(minutes) } },
+      { chairIds: ['github:alice'], users: { 'github:alice': alice } },
+    );
+  const concluded = concludedAndChanged(15);
   /** A log whose last item finishes `minutes` after the meeting started. */
   const logUntil = (minutes: number): LogFixture[] => [
     { type: 'meeting-started', timestamp: at(0), chairId: 'github:alice' },
@@ -642,6 +648,9 @@ describe('LogPanel once the meeting has concluded', () => {
   ];
   const headings = () => screen.getAllByRole('heading').map((h) => h.textContent);
   const notice = () => screen.getByText('This meeting has concluded.').closest('p')!;
+  /** What the notice says of a meeting last changed `minutes` after it started, which is kept for 90 days from then. */
+  const deletionAfter = (minutes: number) =>
+    `It will be deleted on ${formatLongDate(at(minutes + 90 * 24 * 60), Date.now())}.`;
 
   it('runs from the first item to the last, in the minutes and in the contents list', () => {
     const restoreMatchMedia = matchMediaQuery(CONTENTS_MEDIA_QUERY, true);
@@ -673,7 +682,7 @@ describe('LogPanel once the meeting has concluded', () => {
     renderLog(concluded, logUntil(15));
     expect(notice().textContent).toBe(
       `This meeting has concluded. It ran on ${formatLongDate(at(0), Date.now())}, ` +
-        `from ${formatClockTime(at(0))} to ${formatClockTime(at(15))}.`,
+        `from ${formatClockTime(at(0))} to ${formatClockTime(at(15))}. ${deletionAfter(15)}`,
     );
     expect(precedes(notice(), itemSection(/Proposal A/))).toBe(true);
     expect(screen.queryByText(/Meeting started/)).toBeNull();
@@ -681,11 +690,33 @@ describe('LogPanel once the meeting has concluded', () => {
 
   it('gives the day of each if it started and ended on different ones', () => {
     const end = 2 * 24 * 60;
-    renderLog(concluded, logUntil(end));
+    renderLog(concludedAndChanged(end), logUntil(end));
     expect(notice().textContent).toBe(
       `This meeting has concluded. It ran from ${formatClockTime(at(0))} on ${formatLongDate(at(0), Date.now())}, ` +
-        `to ${formatClockTime(at(end))} on ${formatLongDate(at(end), Date.now())}.`,
+        `to ${formatClockTime(at(end))} on ${formatLongDate(at(end), Date.now())}. ${deletionAfter(end)}`,
     );
+  });
+
+  it('puts the deletion off as the meeting is changed', () => {
+    const week = 7 * 24 * 60;
+    const { rerender } = renderLog(concluded, logUntil(15));
+    expect(notice()).toHaveTextContent(deletionAfter(15));
+
+    rerender(logPanel(concludedAndChanged(week), logUntil(15)));
+    expect(notice()).toHaveTextContent(deletionAfter(week));
+    expect(notice()).not.toHaveTextContent(deletionAfter(15));
+
+    // Only the log says so when the conclusion of an item that has left the
+    // agenda is corrected.
+    const corrected: LogFixture = {
+      type: 'conclusion-edited',
+      timestamp: at(2 * week),
+      chairId: 'github:alice',
+      finishedId: 'e2',
+      conclusion: 'Agreed',
+    };
+    rerender(logPanel(concludedAndChanged(week), [...logUntil(15), corrected]));
+    expect(notice()).toHaveTextContent(deletionAfter(2 * week));
   });
 
   it('counts the end of the last item as the end of the meeting, whatever was logged after it', () => {
@@ -695,9 +726,9 @@ describe('LogPanel once the meeting has concluded', () => {
     expect(precedes(itemSection(/Proposal C/), screen.getByText('Afterwards'))).toBe(true);
   });
 
-  it('says only that it has concluded if the log lacks when it started', () => {
+  it('leaves out when it ran if the log lacks when it started', () => {
     renderLog(concluded, logUntil(15).slice(1));
-    expect(notice().textContent).toBe('This meeting has concluded.');
+    expect(notice().textContent).toBe(`This meeting has concluded. ${deletionAfter(15)}`);
   });
 
   it('says none of this while the meeting goes on', () => {
