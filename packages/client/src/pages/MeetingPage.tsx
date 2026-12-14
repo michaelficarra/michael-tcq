@@ -107,8 +107,8 @@ function MeetingPageInner() {
     (type: QueueEntryType) => {
       if (!socket || !meeting) return;
       // The button says why, if it is on the page, whether it was pressed or
-      // its shortcut was (see useKeyboardShortcuts). Elsewhere, as while
-      // presenting, the shortcut does nothing.
+      // its shortcut was (see useKeyboardShortcuts). Where it isn't, as while
+      // the queue is closed to the user, the shortcut does nothing.
       if (disconnected || entryTypeBlockReason(type, meeting, user, isChair)) return;
       // The new entry's editor opens in its row of the queue, so the Queue
       // tab must be showing, whichever tab the entry was added from.
@@ -194,36 +194,44 @@ function MeetingPageInner() {
 
   // The queue shortcuts take their labels, like their keys, from the buttons
   // they mirror, so the `?` dialogue names each action as the Queue tab does.
-  const shortcuts = useMemo<Shortcut[]>(
-    () => [
+  const shortcuts = useMemo<Shortcut[]>(() => {
+    /**
+     * For a shortcut whose button presentation mode hides: does nothing while
+     * presenting, so that a stray key can't change the meeting. Undo isn't one
+     * of them, as its button is in a toast, which stays up.
+     */
+    const unlessPresenting = (action: () => void) => () => {
+      if (!presenting) action();
+    };
+    return [
       {
         key: QUEUE_ENTRY_SHORTCUT_KEYS.topic,
         description: QUEUE_ENTRY_LABELS.topic,
-        action: () => addQueueEntry('topic'),
+        action: unlessPresenting(() => addQueueEntry('topic')),
         category: 'Queue',
       },
       {
         key: QUEUE_ENTRY_SHORTCUT_KEYS.reply,
         description: QUEUE_ENTRY_LABELS.reply,
-        action: () => addQueueEntry('reply'),
+        action: unlessPresenting(() => addQueueEntry('reply')),
         category: 'Queue',
       },
       {
         key: QUEUE_ENTRY_SHORTCUT_KEYS.question,
         description: QUEUE_ENTRY_LABELS.question,
-        action: () => addQueueEntry('question'),
+        action: unlessPresenting(() => addQueueEntry('question')),
         category: 'Queue',
       },
       {
         key: POINT_OF_ORDER_SHORTCUT_KEY,
         description: POINT_OF_ORDER_LABEL,
-        action: () => raisePointOfOrder(),
+        action: unlessPresenting(raisePointOfOrder),
         category: 'Queue',
       },
       {
         key: NEXT_SPEAKER_SHORTCUT_KEY,
         description: 'Next Speaker',
-        action: advanceNextSpeaker,
+        action: unlessPresenting(advanceNextSpeaker),
         category: 'Queue',
         chairOnly: true,
       },
@@ -255,18 +263,18 @@ function MeetingPageInner() {
       { key: '4', description: 'Help tab', action: () => setActiveTab('help'), category: 'Navigation' },
       // The General group (`?` and `,`) is appended by <KeyboardShortcuts>,
       // which also registers this list and renders the help dialogue.
-    ],
-    [
-      addQueueEntry,
-      raisePointOfOrder,
-      advanceNextSpeaker,
-      undoNextSpeaker,
-      activeTab,
-      setActiveTab,
-      toggleAgenda,
-      togglePresenting,
-    ],
-  );
+    ];
+  }, [
+    addQueueEntry,
+    raisePointOfOrder,
+    advanceNextSpeaker,
+    undoNextSpeaker,
+    activeTab,
+    setActiveTab,
+    toggleAgenda,
+    presenting,
+    togglePresenting,
+  ]);
 
   useMeetingNotifications();
 
