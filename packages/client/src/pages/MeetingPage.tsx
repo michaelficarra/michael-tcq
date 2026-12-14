@@ -14,6 +14,7 @@ import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import type { QueueEntryType } from '@tcq/shared';
 import {
   canonicalMeetingId,
+  meetingConcluded,
   userKey,
   MEETING_NOT_FOUND_ERROR,
   POINT_OF_ORDER_LABEL,
@@ -72,17 +73,25 @@ function MeetingSocketProvider({ children }: { children: ReactNode }) {
 /** Inner component that uses the MeetingContext (must be inside MeetingProvider). */
 function MeetingPageInner() {
   const { id: meetingId = '' } = useParams<{ id: string }>();
-  // Opens at the tab the URL's fragment names, or else the Queue. Each change
-  // of tab is a history entry of its own, so the browser's Back button returns
-  // to the tab before rather than leaving the meeting.
+  const { meeting, connected, activeConnections, error, outdated } = useMeetingState();
+
+  // Whether the meeting had concluded by the time that it loaded, or undefined
+  // until it has. What happens to it later doesn't change this, so that nobody
+  // is taken from the tab that they are on. Adjusted while rendering.
+  const [openedConcluded, setOpenedConcluded] = useState<boolean>();
+  if (meeting && openedConcluded === undefined) setOpenedConcluded(meetingConcluded(meeting.current));
+
+  // Opens at the tab the URL's fragment names, or else the Queue, or the Log of
+  // a meeting that is over, which is what people then come for. Each change of
+  // tab is a history entry of its own, so the browser's Back button returns to
+  // the tab before rather than leaving the meeting.
   const [activeTab, setActiveTab] = useFragmentTab({
     tabs: TABS,
-    fallback: 'queue',
+    fallback: openedConcluded ? 'log' : 'queue',
     history: 'push',
     onUnknown: 'fallback',
   });
 
-  const { meeting, connected, activeConnections, error, outdated } = useMeetingState();
   const dispatch = useMeetingDispatch();
   const { showToast } = useToast();
   const { user } = useAuth();

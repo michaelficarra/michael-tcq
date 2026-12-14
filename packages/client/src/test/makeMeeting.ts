@@ -59,6 +59,12 @@ export const RUNNING_CURRENT: MeetingState['current'] = {
   agendaItemId: 'item-1',
 };
 
+/** A `current` context for a meeting that has concluded. */
+export const CONCLUDED_CURRENT: MeetingState['current'] = {
+  topicSpeakers: [],
+  startedAt: RUNNING_CURRENT.startedAt,
+};
+
 /**
  * A `current` context for a meeting that has paused after the agenda entry with
  * `afterId`, or at the top of the agenda if that is null.

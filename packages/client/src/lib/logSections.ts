@@ -286,6 +286,13 @@ export function sectionStartTime(section: LogSection): string {
   return section.events[0].startTime;
 }
 
+/**
+ * The order of the Log tab's sections. While the meeting goes on, the newest is
+ * first, as it is what most people look for. Once it has concluded, they read
+ * from the beginning, as minutes do.
+ */
+export type LogOrder = 'newest-first' | 'oldest-first';
+
 /** A run of log sections from the same part of the agenda, which the Log tab heads together. */
 export interface LogGroup {
   /** A stable React key: that of the group's oldest section, as a group grows with the meeting. */
@@ -297,13 +304,13 @@ export interface LogGroup {
    * still on the agenda.
    */
   place: Session | 'before-sessions' | undefined;
-  /** Newest first. */
+  /** In the same order as the groups. */
   sections: LogSection[];
 }
 
 /**
  * Group `sections`, given oldest first, by the session each one's item is
- * in, newest first. The log doesn't record sessions, so this follows the
+ * in, in the given order. The log doesn't record sessions, so this follows the
  * agenda as it is now, as the items' numbers do.
  *
  * A section whose item has left the agenda, or that isn't an item's, is in
@@ -311,7 +318,11 @@ export interface LogGroup {
  * none, it joins those after it. The groups keep the order of the log, so a
  * session that the meeting left and came back to has more than one.
  */
-export function groupSectionsBySession(sections: readonly LogSection[], agenda: readonly AgendaEntry[]): LogGroup[] {
+export function groupSectionsBySession(
+  sections: readonly LogSection[],
+  agenda: readonly AgendaEntry[],
+  order: LogOrder,
+): LogGroup[] {
   // Where each item is, if the agenda has sessions to tell apart.
   const places = new Map<string, Session | 'before-sessions'>();
   if (agenda.some(isSession)) {
@@ -334,8 +345,11 @@ export function groupSectionsBySession(sections: readonly LogSection[], agenda: 
       groups.push({ key: section.key, place, sections: [section] });
     }
   }
-  for (const group of groups) group.sections.reverse();
-  return groups.reverse();
+  if (order === 'newest-first') {
+    for (const group of groups) group.sections.reverse();
+    groups.reverse();
+  }
+  return groups;
 }
 
 /**

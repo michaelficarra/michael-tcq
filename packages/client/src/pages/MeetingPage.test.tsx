@@ -60,7 +60,7 @@ vi.mock('../hooks/useSocketConnection.js', () => ({
 }));
 
 import { AGENDA_BESIDE_MEDIA_QUERY } from '../hooks/useAgendaBeside.js';
-import { makeMeeting as buildMeeting, RUNNING_CURRENT } from '../test/makeMeeting.js';
+import { CONCLUDED_CURRENT, makeMeeting as buildMeeting, pausedAfter, RUNNING_CURRENT } from '../test/makeMeeting.js';
 import { matchMediaQuery } from '../test/matchMediaQuery.js';
 
 function makeMeeting(overrides?: Partial<MeetingState>): MeetingState {
@@ -172,6 +172,83 @@ describe('MeetingPage tab–hash sync', () => {
     it('falls back to queue for an invalid hash', () => {
       renderMeetingPage('#nonsense');
       expect(screen.getByRole('tab', { name: 'Queue' })).toHaveAttribute('aria-selected', 'true');
+    });
+  });
+
+  describe('once the meeting has concluded', () => {
+    const concluded = () => makeMeeting({ current: CONCLUDED_CURRENT });
+    const openTab = () => screen.getByRole('tab', { selected: true }).textContent;
+
+    it.each(['', '#nonsense'])('opens at the log when the hash is "%s", and names no tab', (hash) => {
+      mockMeetingState.meeting = concluded();
+      renderMeetingPage(hash);
+      expect(openTab()).toBe('Log');
+      expect(screen.getByRole('tabpanel', { name: 'Log' })).toBeInTheDocument();
+      expect(window.location.hash).toBe(hash);
+    });
+
+    it('opens at the log once the meeting has loaded', () => {
+      mockMeetingState.meeting = null;
+      const { rerender } = renderMeetingPage();
+      mockMeetingState.meeting = concluded();
+      rerender(meetingPageTree(''));
+      expect(openTab()).toBe('Log');
+    });
+
+    it('keeps to a tab chosen while the meeting was loading', () => {
+      mockMeetingState.meeting = null;
+      const { rerender } = renderMeetingPage();
+      fireEvent.click(screen.getByRole('tab', { name: 'Agenda' }));
+      mockMeetingState.meeting = concluded();
+      rerender(meetingPageTree(''));
+      expect(openTab()).toBe('Agenda');
+    });
+
+    it('opens at the tab that the hash names, if it names one', () => {
+      mockMeetingState.meeting = concluded();
+      renderMeetingPage('#queue');
+      expect(openTab()).toBe('Queue');
+    });
+
+    it('opens at the queue if the meeting is only paused', () => {
+      mockMeetingState.meeting = makeMeeting({ current: pausedAfter(null) });
+      renderMeetingPage();
+      expect(openTab()).toBe('Queue');
+    });
+
+    it('moves nobody to another tab as the meeting concludes, or as it resumes', () => {
+      mockMeetingState.meeting = makeMeeting({ current: RUNNING_CURRENT });
+      const { rerender, unmount } = renderMeetingPage();
+      mockMeetingState.meeting = concluded();
+      rerender(meetingPageTree(''));
+      expect(openTab()).toBe('Queue');
+      unmount();
+
+      const resumed = renderMeetingPage();
+      expect(openTab()).toBe('Log');
+      mockMeetingState.meeting = makeMeeting({ current: RUNNING_CURRENT });
+      resumed.rerender(meetingPageTree(''));
+      expect(openTab()).toBe('Log');
+    });
+
+    it('goes back to the log, where the page opened, from a tab chosen since', () => {
+      mockMeetingState.meeting = concluded();
+      renderMeetingPage();
+      fireEvent.click(screen.getByRole('tab', { name: 'Agenda' }));
+      expect(openTab()).toBe('Agenda');
+
+      act(() => {
+        window.location.hash = '';
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      });
+      expect(openTab()).toBe('Log');
+    });
+
+    it('adds nothing to the history when the tab that it opened at is chosen', () => {
+      mockMeetingState.meeting = concluded();
+      renderMeetingPage();
+      fireEvent.click(screen.getByRole('tab', { name: 'Log' }));
+      expect(window.location.hash).toBe('');
     });
   });
 

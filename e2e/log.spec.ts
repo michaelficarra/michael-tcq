@@ -14,6 +14,7 @@ import {
   switchUser,
   readDownloadedFile,
   createStartedMeeting,
+  openMeeting,
   openSecondContext,
 } from './helpers.js';
 
@@ -590,5 +591,103 @@ test.describe('Finding an item in the Log', () => {
     await page.goto(`/meeting/${encodeURIComponent(meetingId)}${hash}`);
     await expect(section.getByRole('heading')).toBeInViewport();
     await expect(section).toBeFocused();
+  });
+});
+
+test.describe('The Log once the meeting has concluded', () => {
+  const logPanel = (page: Page) => page.getByRole('tabpanel', { name: 'Log' });
+  const itemHeadings = (page: Page) => logPanel(page).getByRole('heading', { level: 3 });
+  const section = (page: Page, item: string) => logPanel(page).getByRole('region', { name: new RegExp(item) });
+  const openTab = (page: Page) => page.getByRole('tab', { selected: true });
+
+  test("the meeting's link opens its minutes, from the first item to the last", async ({ browser, page }) => {
+    const meetingId = await createMeeting(page);
+    await addAgendaItem(page, 'Alpha Item', 'admin');
+    await addAgendaItem(page, 'Bravo Item', 'admin');
+    await startMeeting(page);
+    await advanceAgenda(page, 'Agreed');
+
+    // Bob has the meeting open as it concludes, so he stays on the tab he is on.
+    const bob = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    const carol = await browser.newContext();
+    try {
+      await expect(openTab(bob.page)).toHaveText('Queue');
+      await advanceAgenda(page);
+      await expect(bob.page.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
+      await expect(openTab(bob.page)).toHaveText('Queue');
+
+      // Carol opens it afterwards.
+      const later = await carol.newPage();
+      await openMeeting(later, meetingId);
+      await expect(openTab(later)).toHaveText('Log');
+      await expect(itemHeadings(later)).toHaveText([/Alpha Item/, /Bravo Item/]);
+      await expect(later.getByRole('navigation', { name: 'Contents' }).getByRole('link')).toHaveText([
+        /Alpha Item/,
+        /Bravo Item/,
+      ]);
+      await expect(logPanel(later)).toContainText(/This meeting has concluded\. It ran (on|from) .+\./);
+
+      // Her browser's Back button returns there, and a link to another tab still opens that.
+      await goToAgendaTab(later);
+      await later.goBack();
+      await expect(openTab(later)).toHaveText('Log');
+      await later.goto('/');
+      await later.goto(`/meeting/${encodeURIComponent(meetingId)}#queue`);
+      await expect(openTab(later)).toHaveText('Queue');
+    } finally {
+      await bob.context.close();
+      await carol.close();
+    }
+  });
+
+  test('whoever is part-way down it keeps their place as it turns round', async ({ browser, page }) => {
+    const items = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel'];
+    const meetingId = await createMeeting(page);
+    for (const item of items) await addAgendaItem(page, item, ['admin', 'bob']);
+    await startMeeting(page);
+    for (const item of items.slice(0, -1)) await advanceAgenda(page, `${item} is agreed`);
+
+    const bob = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    const carol = await openSecondContext(browser, meetingId, { asUser: 'carol' });
+    const dave = await openSecondContext(browser, meetingId, { asUser: 'dave' });
+    /** How far down the window the item's section starts. */
+    const placeOf = (viewer: Page, item: string) =>
+      section(viewer, item).evaluate((el) => el.getBoundingClientRect().top);
+    try {
+      for (const { page: viewer } of [bob, carol, dave]) {
+        await viewer.setViewportSize({ width: 1280, height: 480 });
+        await goToLogTab(viewer);
+        await expect(itemHeadings(viewer)).toHaveText(items.toReversed().map((item) => new RegExp(item)));
+      }
+
+      // Bob is writing a conclusion, Carol is reading, and Dave is at the top.
+      await section(bob.page, 'Delta').getByRole('button', { name: 'Edit conclusion' }).click();
+      const field = section(bob.page, 'Delta').getByRole('textbox', { name: 'Conclusion' });
+      await field.fill('Delta needs more work');
+      await section(carol.page, 'Echo').evaluate((el) => el.scrollIntoView());
+      const written = await placeOf(bob.page, 'Delta');
+      const read = await placeOf(carol.page, 'Echo');
+
+      await advanceAgenda(page);
+      for (const { page: viewer } of [bob, carol, dave]) {
+        await expect(itemHeadings(viewer)).toHaveText(items.map((item) => new RegExp(item)));
+      }
+      await expect.poll(() => placeOf(bob.page, 'Delta')).toBeCloseTo(written, 0);
+      await expect(field).toBeFocused();
+      await expect(field).toHaveValue('Delta needs more work');
+      await expect.poll(() => placeOf(carol.page, 'Echo')).toBeCloseTo(read, 0);
+      await expect(dave.page.getByText('This meeting has concluded.')).toBeInViewport();
+
+      // Adding an item resumes the meeting, which turns the Log back.
+      await goToAgendaTab(page);
+      await addAgendaItem(page, 'India', 'admin');
+      await expect(itemHeadings(carol.page)).toHaveText(
+        ['India', ...items.toReversed()].map((item) => new RegExp(item)),
+      );
+      await expect.poll(() => placeOf(carol.page, 'Echo')).toBeCloseTo(read, 0);
+      await expect(dave.page.getByRole('heading', { name: 'India' })).toBeInViewport();
+    } finally {
+      for (const { context } of [bob, carol, dave]) await context.close();
+    }
   });
 });

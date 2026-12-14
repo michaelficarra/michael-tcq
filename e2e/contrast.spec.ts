@@ -13,6 +13,7 @@ import {
   addQueueEntry,
   addSession,
   advanceAgenda,
+  advancePastItems,
   agendaRows,
   chairDock,
   chooseMenuAction,
@@ -611,7 +612,7 @@ for (const theme of ['high-contrast-light', 'high-contrast-dark'] as const) {
       await expect(results.last()).toHaveCSS('outline-style', 'none');
     });
 
-    test('keeps all text readable in a meeting under way', async ({ page }) => {
+    test('keeps all text readable in a meeting under way, and in its minutes once it is over', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);
       await addSession(page, 'Block', 60);
@@ -648,6 +649,12 @@ for (const theme of ['high-contrast-light', 'high-contrast-dark'] as const) {
         await goToTab(page);
         await expectAllReadable(page.locator('#root'));
       }
+
+      await goToAgendaTab(page);
+      await advancePastItems(page, 2);
+      await goToLogTab(page);
+      await expect(page.getByText('This meeting has concluded.')).toBeVisible();
+      await expectAllReadable(page.locator('#root'));
     });
 
     test('keeps all text readable before a meeting, on the home page, and in dialogs', async ({ page }) => {
