@@ -21,7 +21,7 @@
  * `lib/logMarkdown.ts` writes the log out in full, oldest first, for Export.
  */
 
-import { Fragment, memo, useEffect, useId, useMemo, useState } from 'react';
+import { memo, useEffect, useId, useMemo, useState } from 'react';
 import type {
   LogEntry,
   MeetingState,
@@ -377,6 +377,8 @@ interface LogSectionViewProps {
   /** Whether the viewer may change the item's conclusion (see `mayEditConclusion`). */
   canEditConclusion: boolean;
   presenting: boolean;
+  /** Whether it is the first of its group, beneath the group's heading. */
+  headsGroup: boolean;
 }
 
 /**
@@ -394,6 +396,7 @@ const LogSectionView = memo(function LogSectionView({
   isChair,
   canEditConclusion,
   presenting,
+  headsGroup,
 }: LogSectionViewProps) {
   const headingId = useId();
   const itemName = sectionItemName(section);
@@ -410,8 +413,9 @@ const LogSectionView = memo(function LogSectionView({
       // Sections stand apart by margins, with a rule midway, so that the one
       // before is out of view once a link has scrolled to this one. The first
       // of a group leaves its session's heading in view.
-      className="scroll-mt-1 border-stone-200 outline-none not-first:mt-5 not-first:border-t not-first:pt-5
-                 first:scroll-mt-14 dark:border-stone-700"
+      className={`border-stone-200 outline-none dark:border-stone-700 ${
+        headsGroup ? 'scroll-mt-14' : 'mt-5 scroll-mt-1 border-t pt-5'
+      }`}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h3 id={headingId} className="min-w-0 font-semibold text-stone-900 dark:text-stone-50">
@@ -692,29 +696,30 @@ function Minutes({
           <ExportButton onClick={() => exportLog(meeting, log)} />
         </div>
 
-        {groups.map((group, i) => (
-          <Fragment key={group.key}>
-            {i > 0 && (
-              <div className="mt-8 mb-4">
-                <GroupHeading group={group} />
-              </div>
-            )}
-            <div>
-              {group.sections.map((section) => (
-                <LogSectionView
-                  key={section.key}
-                  id={sectionIds.get(section.key)!}
-                  section={section}
-                  itemNumber={sectionItemNumber(section, itemNumbers)}
-                  users={users}
-                  isChair={isChair}
-                  canEditConclusion={viewer !== undefined && mayEditConclusion(meeting, section.started, viewer)}
-                  presenting={presenting}
-                />
-              ))}
+        {/* The sections are all siblings, whichever group they are in, as a
+            chair can move an item to another session while somebody is writing
+            its conclusion. React would draw a section afresh in a new parent,
+            and lose what was typed. */}
+        {groups.flatMap((group, i) => [
+          i > 0 && (
+            <div key={`heading ${group.key}`} className="mt-8 mb-4">
+              <GroupHeading group={group} />
             </div>
-          </Fragment>
-        ))}
+          ),
+          ...group.sections.map((section, j) => (
+            <LogSectionView
+              key={section.key}
+              id={sectionIds.get(section.key)!}
+              section={section}
+              itemNumber={sectionItemNumber(section, itemNumbers)}
+              users={users}
+              isChair={isChair}
+              canEditConclusion={viewer !== undefined && mayEditConclusion(meeting, section.started, viewer)}
+              presenting={presenting}
+              headsGroup={j === 0}
+            />
+          )),
+        ])}
 
         {meetingStarted && <MeetingStart iso={meetingStarted.timestamp} />}
       </div>

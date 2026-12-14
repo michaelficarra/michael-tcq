@@ -1240,6 +1240,31 @@ describe('LogPanel conclusions', () => {
     });
   });
 
+  it('keeps what was typed as its item, or another, moves to another session', () => {
+    const report = agendaItem('item-1', 'Report');
+    const next = agendaItem('item-2', 'Next');
+    const [morning, afternoon] = [agendaSession('am', 'Morning'), agendaSession('pm', 'Afternoon')];
+    const log = [
+      ...logged(undefined),
+      started(at(10), 'Next', 'item-2'),
+      finished(at(20), 'Next', 600_000, { conclusion: JUNE }),
+    ];
+    const { update } = renderConclusion(log, { agenda: [morning, report, afternoon, next] });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit conclusion' }));
+    type(JULY);
+    const typedIn = field();
+    for (const agenda of [
+      [morning, afternoon, report, next],
+      [morning, next, afternoon, report],
+      [report, next],
+    ]) {
+      update(log, { agenda });
+      expect(field()).toBe(typedIn);
+      expect(field()).toHaveFocus();
+      expect(field()).toHaveValue(JULY);
+    }
+  });
+
   it('closes the editor of somebody who stops being a chair, for good', () => {
     const { update } = renderConclusion(logged(JUNE));
     openEditor();
