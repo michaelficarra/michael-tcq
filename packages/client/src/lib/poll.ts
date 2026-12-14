@@ -35,3 +35,6 @@ export const STOP_RUNNING_POLL_REASON = 'Stop the running poll first';
 
 /** Why nobody can vote for a moment after a poll opens (see `MeetingBody`). */
 export const POLL_JUST_OPENED = 'The poll just opened. You can vote in a moment.';
+
+/** Why a closed poll's link to the Log can't be used for a moment (see `PollReactions`). */
+export const POLL_JUST_CLOSED = 'The poll just closed. Try again in a moment.';

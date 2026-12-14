@@ -866,15 +866,22 @@ describe('MeetingBody poll once it has closed', () => {
 
   it('opens the Log from its link, closing as it does', () => {
     closeOpenPoll();
+    wait(2000);
     fireEvent.click(within(result()!).getByRole('link', { name: /Log/ }));
     expect(openTab()).toHaveAccessibleName('Log');
     expect(openTab()).toHaveFocus();
     expect(result()).not.toBeInTheDocument();
   });
 
-  it('doesn’t take a double click on Stop Poll for one on the Log’s link, which comes up in its place', () => {
+  // The link comes up in the place of Stop Poll, and, for a participant, of the
+  // last option, as the others move up to make room for it.
+  it('doesn’t take a press meant for what was there before for one on the Log’s link', () => {
     closeOpenPoll();
-    fireEvent.click(within(result()!).getByRole('link', { name: /Log/ }), { detail: 2 });
+    const press = (detail: number) => fireEvent.click(within(result()!).getByRole('link', { name: /Log/ }), { detail });
+    press(2);
+    expect(document.querySelector('.tcq-reason-hint')).not.toBeInTheDocument();
+    press(1);
+    expectExplained('The poll just closed. Try again in a moment.');
     expect(openTab()).toHaveAccessibleName('Queue');
     expect(result()).toBeInTheDocument();
   });

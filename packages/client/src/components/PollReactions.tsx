@@ -46,12 +46,14 @@ import { useLayoutEffect, useRef, type FocusEvent, type RefObject } from 'react'
 import { userKey, type UserKey } from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
+import { useActionPause } from '../hooks/useActionPause.js';
 import { useCountdown, useCountdownHold, type Countdown } from '../hooks/useCountdown.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
+import { useReasonHint } from '../hooks/useReasonHint.js';
 import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
 import { tabLinkClick } from '../lib/meetingTabs.js';
-import { countVoters, POLL_JUST_OPENED, pollResultsAsText } from '../lib/poll.js';
+import { countVoters, POLL_JUST_CLOSED, POLL_JUST_OPENED, pollResultsAsText } from '../lib/poll.js';
 import { ActionButton } from './ActionButton.js';
 import { CountdownBar } from './CountdownBar.js';
 import { CountUpTimer, formatElapsed } from './CountUpTimer.js';
@@ -135,11 +137,19 @@ export function PollReactions({
   // Whether the focus was in here, even if what had it has since been removed,
   // which React doesn't report as a blur.
   const focusInsideRef = useRef(false);
+  // The link to the Log comes up where Stop Poll was, or, for a participant,
+  // pushes the options up and takes the place of the last, so it is held for a
+  // moment in case of a press that was meant for either.
+  const { coolingDown: justClosed, coolDown: holdLogLink } = useActionPause();
+  const { explain, hint: logLinkHint } = useReasonHint(justClosed ? POLL_JUST_CLOSED : undefined);
+  const wasClosedRef = useRef(closed);
   useLayoutEffect(() => {
+    if (closed && !wasClosedRef.current) holdLogLink();
+    wasClosedRef.current = closed;
     if (closed && focusInsideRef.current && document.activeElement === document.body) {
       rootRef.current?.querySelector('h2')?.focus();
     }
-  }, [closed]);
+  }, [closed, holdLogLink]);
 
   if (!meeting || !poll || poll.options.length === 0) return null;
   const viewerKey = user ? userKey(user) : undefined;
@@ -347,15 +357,19 @@ export function PollReactions({
             <a
               href="#log"
               onClick={(e) => {
-                // It comes up where Stop Poll was, so it ignores the later
-                // clicks of a double click.
-                if (e.detail > 1) e.preventDefault();
-                else tabLinkClick('log', onOpenLog)(e);
+                if (!justClosed) {
+                  tabLinkClick('log', onOpenLog)(e);
+                  return;
+                }
+                e.preventDefault();
+                // As in ActionButton, the later clicks of a double click say nothing.
+                if (e.detail <= 1) explain(e.currentTarget);
               }}
+              aria-disabled={justClosed || undefined}
               // Presentation mode has no links between its tabs.
               className="presentation-hidden ml-1 text-sm font-medium text-teal-700 transition-colors hover:text-teal-800
-                         contrast-more:underline contrast-more:underline-offset-3 dark:text-teal-400
-                         dark:hover:text-teal-300"
+                         contrast-more:underline contrast-more:underline-offset-3 aria-disabled:cursor-not-allowed
+                         aria-disabled:opacity-50 dark:text-teal-400 dark:hover:text-teal-300"
             >
               Log <span aria-hidden="true">→</span>
             </a>
@@ -373,6 +387,7 @@ export function PollReactions({
         </div>
       )}
 
+      {logLinkHint}
       {closed && <ClosedPollCountdown countdown={countdown} paused={held} onEnd={onHide} />}
     </div>
   );
