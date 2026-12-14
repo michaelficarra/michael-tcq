@@ -30,7 +30,7 @@ import { useSocket } from './SocketContext.js';
 import { useTopicEditing } from './TopicDraftsContext.js';
 import { useFormsInSheet } from './FormSheetContext.js';
 
-interface PointsOfOrderValue extends Pick<PointOfOrderGuard, 'cooldownReason'> {
+interface PointsOfOrderValue extends Pick<PointOfOrderGuard, 'cooldownReason' | 'holdWhatMoved'> {
   /** Why the buttons on them can't be used, if they can't: without a connection, or while the guard holds them. */
   unavailable: Unavailable;
   /** Those that are up, oldest first. */
@@ -66,6 +66,7 @@ const PointsOfOrderContext = createContext<PointsOfOrderValue>({
   support: () => {},
   atSupportLimit: false,
   cooldownReason: undefined,
+  holdWhatMoved: () => {},
   unavailable: undefined,
 });
 
@@ -95,7 +96,7 @@ export function PointsOfOrderProvider({ presenting, children }: PointsOfOrderPro
   const writesInSheet = useFormsInSheet();
   const abandon = useAbandonEntry('pointOfOrder:abandon');
   const disconnected = useDisconnectedReason();
-  const { cooldownReason, unavailable, attempt, expectRemoval } = usePointOfOrderGuard();
+  const { cooldownReason, unavailable, attempt, expectRemoval, holdWhatMoved } = usePointOfOrderGuard();
 
   const points = meeting?.pointsOfOrder ?? NONE;
   const own = user ? points.find(({ userId }) => userId === userKey(user)) : undefined;
@@ -127,6 +128,7 @@ export function PointsOfOrderProvider({ presenting, children }: PointsOfOrderPro
     support: (id, supported) => socket?.emit('pointOfOrder:support', { id, supported }),
     atSupportLimit: meeting !== null && countSupporters(meeting) >= MAX_SUPPORTERS,
     cooldownReason,
+    holdWhatMoved,
     unavailable: disconnected ?? unavailable,
   };
 

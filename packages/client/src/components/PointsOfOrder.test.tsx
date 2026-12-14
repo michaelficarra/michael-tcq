@@ -485,6 +485,36 @@ describe('changes made by somebody else', () => {
     expect(locked()).toBe(false);
   });
 
+  it('count once they have written a reason that takes up more or less room', () => {
+    // As tall as its text is long, as jsdom lays nothing out.
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.textContent.includes('Nobody at home can hear') ? 60 : 40;
+    });
+    const LONG = { ...NO_SOUND, reason: 'Nobody at home can hear what is being said in the room' };
+    const pause = () => act(() => vi.advanceTimersByTime(2000));
+    try {
+      const { show } = open([UNWRITTEN]);
+      show({ points: [LONG] });
+      expect(locked()).toBe(true);
+      expectUnavailable(button(/^\+1/), POINTS_OF_ORDER_CHANGED);
+      pause();
+      expect(locked()).toBe(false);
+
+      show({ points: [NO_SOUND] });
+      expect(locked()).toBe(true);
+      pause();
+
+      // Its raiser needs no protection from it.
+      show({ user: alice });
+      show({ points: [LONG] });
+      expect(locked()).toBe(false);
+    } finally {
+      height.mockRestore();
+    }
+  });
+
   it('can’t put a second one under a double click on Done', () => {
     const { emit, show } = open([NO_SOUND, NO_VIDEO], { user: chair });
     fireEvent.click(button('Done with Alice’s point of order'));

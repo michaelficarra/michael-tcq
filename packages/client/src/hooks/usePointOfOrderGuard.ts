@@ -6,10 +6,10 @@
  * - **Debounce**: after Done or Withdraw, so that a double click on the first
  *   of several can't take down the one that moves up under the pointer.
  * - **Cooldown**: when somebody else's goes up, or one is taken down by
- *   somebody else. The caller holds everything below them meanwhile.
+ *   somebody else, or their reason comes to need more or less room than it did.
+ *   The caller holds everything below them meanwhile.
  *
- * Writing or rewording a reason, or giving a +1, moves nothing. Nor does a
- * viewer need protecting from what they did themselves.
+ * A viewer doesn't need protecting from what they did themselves.
  */
 
 import { useCallback, useLayoutEffect, useRef } from 'react';
@@ -31,6 +31,8 @@ export interface PointOfOrderGuard {
   attempt: (action: () => void) => void;
   /** Say that this viewer is taking down the point of order `id`, so that its going starts no cooldown. */
   expectRemoval: (id: string) => void;
+  /** Start the cooldown, from a layout effect, as a point of order changes height by somebody else's hand. */
+  holdWhatMoved: () => void;
 }
 
 export function usePointOfOrderGuard(): PointOfOrderGuard {
@@ -59,5 +61,11 @@ export function usePointOfOrderGuard(): PointOfOrderGuard {
   }, [points, loaded, me, coolDown]);
 
   const cooldownReason = coolingDown ? POINTS_OF_ORDER_CHANGED : undefined;
-  return { cooldownReason, unavailable: cooldownReason ?? (paused || undefined), attempt, expectRemoval };
+  return {
+    cooldownReason,
+    unavailable: cooldownReason ?? (paused || undefined),
+    attempt,
+    expectRemoval,
+    holdWhatMoved: coolDown,
+  };
 }

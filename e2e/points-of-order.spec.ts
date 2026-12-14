@@ -232,6 +232,43 @@ test.describe('Points of order', () => {
     }
   });
 
+  test('the Queue tab is held for a moment as a reason comes to need more lines, or fewer', async ({
+    page,
+    browser,
+  }) => {
+    const meetingId = await createStartedMeeting(page);
+    const bob = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      const held = page.locator('main[data-interaction-locked]');
+      const card = pointsOfOrder(page);
+      const rewordTo = async (reason: string) => {
+        await reasonField(bob.page).fill(reason);
+        await bob.page.keyboard.press('Enter');
+        await expect(card).toContainText(reason);
+      };
+      const long = 'Nobody who is joining from home can hear what is being said in the room. '.repeat(4).trim();
+
+      await raiseButton(bob.page).click();
+      await expect(writingDots(page)).toBeVisible();
+      await expect(held).toHaveCount(0);
+      const height = (await card.boundingBox())!.height;
+      // As long as the dots were, so nothing moves.
+      await rewordTo('No sound');
+      expect(await held.count()).toBe(0);
+      expect((await card.boundingBox())!.height).toBe(height);
+
+      for (const reason of [long, 'No sound at home']) {
+        await bob.page.getByRole('button', { name: 'Edit your point of order' }).click();
+        await rewordTo(reason);
+        await expect(held).toHaveCount(1);
+        await expect(held).toHaveCount(0);
+      }
+      await expect(bob.page.locator('main[data-interaction-locked]')).toHaveCount(0);
+    } finally {
+      await bob.context.close();
+    }
+  });
+
   test('one raised before the meeting starts stays up until it is dealt with', async ({ page }) => {
     await createMeeting(page);
     await addAgendaItem(page, 'Item 1');

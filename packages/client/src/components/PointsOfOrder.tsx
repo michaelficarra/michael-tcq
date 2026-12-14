@@ -17,7 +17,7 @@
  * takes one down with Done once it has been dealt with, their own included.
  */
 
-import { useId, useState, type MouseEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { PointOfOrder, User } from '@tcq/shared';
 import { POINT_OF_ORDER_LABEL, userKey } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
@@ -153,6 +153,58 @@ function WritingDots({ point }: { point: PointOfOrder }) {
   return <TypingDots label="Writing the reason" disconnected={point.disconnected} />;
 }
 
+/** A point of order in the card, with its reason in full. */
+function CardRow({ point, presenting }: { point: PointOfOrder; presenting: boolean }) {
+  const { meeting, user } = useMeetingState();
+  const { writingId, writesInSheet, write, holdWhatMoved } = usePointsOfOrder();
+  const rowRef = useRef<HTMLLIElement>(null);
+
+  // A reason takes up as many lines as it needs, so writing or rewording one
+  // can move everything below the card, as raising one does.
+  const drawnRef = useRef<{ reason: string; height: number }>(null);
+  const isOwn = user !== null && point.userId === userKey(user);
+  useLayoutEffect(() => {
+    const height = rowRef.current?.offsetHeight ?? 0;
+    const drawn = drawnRef.current;
+    drawnRef.current = { reason: point.reason, height };
+    if (drawn && drawn.reason !== point.reason && drawn.height !== height && !isOwn) holdWhatMoved();
+  });
+
+  if (!meeting) return null;
+  const raiser = meeting.users[point.userId];
+  const writing = !presenting && point.id === writingId && !writesInSheet;
+  return (
+    // The buttons go below the reason where they would leave it too narrow.
+    <li ref={rowRef} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 first:pt-1 last:pb-0">
+      <div className="min-w-0 flex-1 basis-56">
+        {writing ? (
+          <ReasonEditor point={point} place="card" />
+        ) : (
+          <p className="text-base font-medium wrap-anywhere text-red-950 sm:text-lg/6 dark:text-red-50">
+            {point.pending ? <WritingDots point={point} /> : <InlineMarkdown>{point.reason}</InlineMarkdown>}
+          </p>
+        )}
+        <div
+          className={`flex flex-wrap items-center text-sm text-stone-700 dark:text-stone-200 ${
+            writing ? 'mt-2' : 'mt-0.5'
+          }`}
+        >
+          <UserAvatar user={raiser} size={spacing(4)} />
+          <UserName user={raiser} markSize={spacing(4)} className="ml-1.5" organisationClassName="max-sm:hidden" />
+          <Support point={point} readOnly={presenting} className="ml-1.5" />
+          <span className="ml-1.5 text-xs text-stone-600 dark:text-stone-300">
+            <span aria-hidden="true" className="mr-1.5 text-stone-400 dark:text-stone-500">
+              ·
+            </span>
+            <RelativeTime timestamp={point.raisedAt} />
+          </span>
+        </div>
+      </div>
+      {!presenting && <Actions point={point} onEdit={write} />}
+    </li>
+  );
+}
+
 /**
  * The card, listing every point of order, however many there are. It is first in
  * the Queue tab, and scrolls away with the rest of it.
@@ -163,7 +215,7 @@ function WritingDots({ point }: { point: PointOfOrder }) {
  */
 export function PointsOfOrderCard({ presenting = false }: { presenting?: boolean }) {
   const { meeting, user } = useMeetingState();
-  const { points, writingId, writesInSheet, write } = usePointsOfOrder();
+  const { points } = usePointsOfOrder();
   // A hidden tab can still be rendered, and the field is wherever is in sight.
   const tabHidden = useTabHidden();
   const headingId = useId();
@@ -186,45 +238,9 @@ export function PointsOfOrderCard({ presenting = false }: { presenting?: boolean
         {headingOf(points.length)}
       </h2>
       <ul className="divide-y divide-red-200 dark:divide-red-900">
-        {listed.map((point) => {
-          const raiser = meeting.users[point.userId];
-          const writing = !presenting && point.id === writingId && !writesInSheet;
-          return (
-            // The buttons go below the reason where they would leave it too narrow.
-            <li key={point.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 first:pt-1 last:pb-0">
-              <div className="min-w-0 flex-1 basis-56">
-                {writing ? (
-                  <ReasonEditor point={point} place="card" />
-                ) : (
-                  <p className="text-base font-medium wrap-anywhere text-red-950 sm:text-lg/6 dark:text-red-50">
-                    {point.pending ? <WritingDots point={point} /> : <InlineMarkdown>{point.reason}</InlineMarkdown>}
-                  </p>
-                )}
-                <div
-                  className={`flex flex-wrap items-center text-sm text-stone-700 dark:text-stone-200 ${
-                    writing ? 'mt-2' : 'mt-0.5'
-                  }`}
-                >
-                  <UserAvatar user={raiser} size={spacing(4)} />
-                  <UserName
-                    user={raiser}
-                    markSize={spacing(4)}
-                    className="ml-1.5"
-                    organisationClassName="max-sm:hidden"
-                  />
-                  <Support point={point} readOnly={presenting} className="ml-1.5" />
-                  <span className="ml-1.5 text-xs text-stone-600 dark:text-stone-300">
-                    <span aria-hidden="true" className="mr-1.5 text-stone-400 dark:text-stone-500">
-                      ·
-                    </span>
-                    <RelativeTime timestamp={point.raisedAt} />
-                  </span>
-                </div>
-              </div>
-              {!presenting && <Actions point={point} onEdit={write} />}
-            </li>
-          );
-        })}
+        {listed.map((point) => (
+          <CardRow key={point.id} point={point} presenting={presenting} />
+        ))}
         {listed.length < points.length && (
           <li className="pt-2 text-sm text-red-900 dark:text-red-200">{moreLabel(points.length - listed.length)}</li>
         )}

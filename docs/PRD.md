@@ -817,7 +817,7 @@ Screen readers announce each one that somebody else raises, and its reason once 
 
 None of these asks for confirmation. Only **Done** and **Withdraw** take a point of order down: it outlasts **Next Speaker**, **Next Agenda Item**, and the start and conclusion of the meeting.
 
-Everything below the points of order moves as one is raised or taken down. When that is by another user's hand, everything that moved is therefore disabled for the brief cooldown described under **Queue → Queue Advancement**, and says that points of order just changed. The controls along the bottom of the page don't move, so they stay in use. So do pressing a line to open the Queue tab, typing in a field, and submitting it with Enter. Rapid repeated presses of **Done** or **Withdraw** are ignored, so that a double click doesn't take down the next point of order too.
+Everything below the points of order moves as one is raised or taken down, and on the Queue tab also as its reason is written or reworded, if that takes more or fewer lines than before. When that is by another user's hand, everything that moved is therefore disabled for the brief cooldown described under **Queue → Queue Advancement**, and says that points of order just changed. The controls along the bottom of the page don't move, so they stay in use. So do pressing a line to open the Queue tab, typing in a field, and submitting it with Enter. Rapid repeated presses of **Done** or **Withdraw** are ignored, so that a double click doesn't take down the next point of order too.
 
 ## Polls
 
