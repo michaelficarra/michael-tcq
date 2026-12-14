@@ -141,7 +141,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       });
       await dragAndDrop(page, row('Block'), row('Bravo'), async () => {
         await expectReadable(row('Block').getByText('Block'));
-        await expectReadable(row('Block').getByText(/remaining/));
+        await expectReadable(row('Block').getByText(/free/));
       });
     });
 

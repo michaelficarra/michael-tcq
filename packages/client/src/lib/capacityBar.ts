@@ -3,7 +3,7 @@
  * it end to end, one piece per item.
  *
  * While the run fits, the bar's full width is the session's capacity, so the
- * empty part of the bar after the items is the time left. Once the run
+ * empty part of the bar after the items is the free time. Once the run
  * overflows, the bar's full width is the whole run, and the capacity ends
  * partway along it. Everything from there on is overflow, so the length of
  * that part is how far over the session is. An item that the capacity ends

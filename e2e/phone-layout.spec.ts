@@ -1187,10 +1187,10 @@ test.describe('Phone layout', () => {
       await addAgendaItem(page, 'Pattern matching');
     });
 
-    test('a long session name wraps, with the time left and the bar beneath it', async ({ page }) => {
+    test('a long session name wraps, with the free time and the bar beneath it', async ({ page }) => {
       const session = agendaRows(page).first();
       const name = session.getByText('Morning session: proposals seeking stage advancement');
-      const status = session.getByText(/remaining/);
+      const status = session.getByText(/free/);
       const nameBox = await box(name);
       // Wrapped onto a second line, rather than truncated.
       expect(nameBox.height).toBeGreaterThan(30);

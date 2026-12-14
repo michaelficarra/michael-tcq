@@ -156,7 +156,7 @@ export const SortableSession = memo(function SortableSession({
       {...(draggable ? listeners : {})}
     >
       {/* On a phone, the name wraps beside the ⋯ menu rather than truncating,
-          and the time left takes a line of its own beneath them. */}
+          and the session's time takes a line of its own beneath them. */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
         <span
           {...handleProps}

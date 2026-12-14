@@ -489,7 +489,7 @@ test.describe('Agenda tab', () => {
       const panel = page.getByRole('tabpanel', { name: 'Agenda' });
       await expect(panel.getByText('Morning block')).toBeVisible();
       // No items yet, so the whole capacity remains.
-      await expect(agendaRows(page).first()).toContainText('1h 30m remaining of 1h 30m');
+      await expect(agendaRows(page).first()).toContainText('1h 30m free of 1h 30m');
     });
 
     test('counts the time the current item runs over its estimate, as it happens', async ({ page }) => {
@@ -506,7 +506,7 @@ test.describe('Agenda tab', () => {
 
       const session = agendaRows(page).filter({ hasText: 'Morning' });
       const current = agendaRows(page).filter({ hasText: 'Long discussion' });
-      await expect(session).toContainText('20m remaining of 1h');
+      await expect(session).toContainText('20m free of 1h');
       await expect(current).toContainText('of 10m');
       await expect(current).toContainText('10m remaining');
       await expect(current).not.toContainText('over');
@@ -527,7 +527,7 @@ test.describe('Agenda tab', () => {
       await addAgendaItem(page, 'Iterator helpers', 'admin', 120);
       const session = agendaRows(page).first();
       const mark = session.getByTitle('Capacity · 2h 30m');
-      await expect(session).toContainText('30m remaining of 2h 30m');
+      await expect(session).toContainText('30m free of 2h 30m');
       await expect(mark).toHaveCount(0);
 
       /** Where the parts of the bar are, with the mark's label found beneath the mark. */
@@ -893,7 +893,7 @@ test.describe('Agenda tab', () => {
       const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
       const sessionRow = agendaPanel.locator('li', { hasText: 'Block' });
       // Before drag: all three items fit inside Block.
-      await expect(sessionRow).toContainText('30m remaining of 1h');
+      await expect(sessionRow).toContainText('30m free of 1h');
 
       // Drag the session below Bravo so it contains only Charlie afterwards.
       const session = agendaPanel.locator('li', { hasText: 'Block' });
@@ -901,7 +901,7 @@ test.describe('Agenda tab', () => {
       await dragAndDrop(page, session, bravo);
 
       // After drag: only Charlie sits under Block.
-      await expect(agendaPanel.locator('li', { hasText: 'Block' })).toContainText('50m remaining of 1h');
+      await expect(agendaPanel.locator('li', { hasText: 'Block' })).toContainText('50m free of 1h');
     });
   });
 
@@ -915,7 +915,7 @@ test.describe('Agenda tab', () => {
       const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
       // The session header carries its name and capacity. We assert on the
       // composite text so we don't care about strict-mode duplicates.
-      await expect(agendaPanel.locator('li', { hasText: 'Morning' })).toContainText('45m remaining of 45m');
+      await expect(agendaPanel.locator('li', { hasText: 'Morning' })).toContainText('45m free of 45m');
 
       // Open the inline edit form for the session.
       await chooseMenuAction(page, 'Actions for session Morning', 'Edit');
@@ -924,7 +924,7 @@ test.describe('Agenda tab', () => {
       await page.getByRole('button', { name: 'Save', exact: true }).click();
 
       // Name updates, capacity updates.
-      await expect(agendaPanel.locator('li', { hasText: 'Afternoon' })).toContainText('1h 30m remaining of 1h 30m');
+      await expect(agendaPanel.locator('li', { hasText: 'Afternoon' })).toContainText('1h 30m free of 1h 30m');
       await expect(agendaPanel.getByText('Morning')).not.toBeVisible();
     });
   });

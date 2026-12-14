@@ -1453,7 +1453,7 @@ describe('AgendaPanel', () => {
       // Over its capacity, which no longer matters.
       expect(screen.getByText('15m used')).toBeInTheDocument();
       expect(screen.queryByText(/overflow/i)).toBeNull();
-      expect(screen.getByText('45m remaining')).toBeInTheDocument();
+      expect(screen.getByText('45m free')).toBeInTheDocument();
     });
 
     it('keeps the line above an item being added there, as that will come next', () => {
@@ -2066,7 +2066,7 @@ describe('AgendaPanel', () => {
         expect(screen.getByTitle(`${name} · 10m`)).not.toHaveAttribute('data-fill', 'over');
       }
       const header = screen.getByText('Block').closest('li');
-      expect(header).toHaveTextContent('0m remaining of 31m');
+      expect(header).toHaveTextContent('0m free of 31m');
     });
 
     it('computes overflow from the exact sum of realised durations', () => {
@@ -2125,7 +2125,7 @@ describe('AgendaPanel', () => {
       expect(emit.mock.calls[0][1]).not.toHaveProperty('afterId');
     });
 
-    it('renders a session header with the time remaining of its capacity', () => {
+    it('renders a session header with how much of its capacity is free', () => {
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser },
         agenda: [
@@ -2139,7 +2139,7 @@ describe('AgendaPanel', () => {
       // "Morning" session header present (rendered in upper case by Tailwind
       // but the text node itself preserves the original casing).
       const header = screen.getByText('Morning').closest('li');
-      expect(header).toHaveTextContent('30m remaining of 1h 30m');
+      expect(header).toHaveTextContent('30m free of 1h 30m');
       // The time the run takes follows from those two, so isn't given.
       expect(header).not.toHaveTextContent('1h of');
     });
@@ -2239,7 +2239,7 @@ describe('AgendaPanel', () => {
 
       // The first two items fill the 30m capacity exactly; the third runs 10m over.
       expect(screen.getByText('Tight').closest('li')).toHaveTextContent('10m over 30m');
-      expect(screen.getByText('Tight').closest('li')).not.toHaveTextContent('remaining');
+      expect(screen.getByText('Tight').closest('li')).not.toHaveTextContent('free');
       expect(screen.getByLabelText("Estimate: 10m, past the session's capacity")).toBeInTheDocument();
       expect(screen.getAllByLabelText('Estimate: 15m')).toHaveLength(2);
       // As in the bar, where all of the third is past the capacity.
@@ -2348,7 +2348,7 @@ describe('AgendaPanel', () => {
       // session's capacity no longer matters.
       const header = screen.getByText('Tight').closest('li');
       expect(header).toHaveTextContent('40m used');
-      expect(header).not.toHaveTextContent(/over|remaining|30m/);
+      expect(header).not.toHaveTextContent(/over|free|30m/);
       expect(screen.getByText('40m used')).not.toHaveClass('text-red-700');
       // Its bar still marks where the capacity ended, without the label that
       // the header's text was found above not to have.
@@ -2377,7 +2377,7 @@ describe('AgendaPanel', () => {
       expect(screen.getByText('Tight').closest('li')).toHaveTextContent('40m used');
       expect(screen.getByText('Tight').closest('li')).not.toHaveTextContent('over');
       // The session it's in now is current, so it still counts down.
-      expect(screen.getByText('Later').closest('li')).toHaveTextContent('55m remaining of 1h');
+      expect(screen.getByText('Later').closest('li')).toHaveTextContent('55m free of 1h');
       expect(container.querySelector('[aria-label="Overflow"]')).toBeNull();
       expect(screen.queryByLabelText(/past the session's capacity/)).toBeNull();
     });
@@ -2471,7 +2471,7 @@ describe('AgendaPanel', () => {
         renderAgenda({ ...meeting, agenda });
         const before = { morning: morning.reads(), afternoon: afternoon.reads() };
         act(() => vi.advanceTimersByTime(5 * MS_PER_MINUTE));
-        expect(header()).toHaveTextContent('11m remaining of 2h');
+        expect(header()).toHaveTextContent('11m free of 2h');
         expect(morning.reads()).toBeGreaterThan(before.morning);
         expect(afternoon.reads()).toBe(before.afternoon);
       });

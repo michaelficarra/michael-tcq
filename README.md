@@ -27,11 +27,11 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 ### Agenda and meeting structure
 
 - **Agenda import / export** — chairs can import an agenda from a TC39 agenda on GitHub or from a JSON file, and export it back to JSON. They choose what to add from it, with only what is new ticked, so an agenda can be imported again as late items come in.
-- **Sessions** — session headers group agenda items into time blocks, showing how much time each has left or how far over it runs. In a wide window, a list of the sessions beside the agenda links to each. The meeting pauses at the end of each session until a chair resumes it, so that breaks don't count towards anyone's time.
+- **Sessions** — session headers group agenda items into time blocks, showing how much time each has free or how far over it runs. In a wide window, a list of the sessions beside the agenda links to each. The meeting pauses at the end of each session until a chair resumes it, so that breaks don't count towards anyone's time.
 - **Taking items out of order** — the dialog that advances the agenda can list everything still to come, so chairs can start a later item, or prolong a session with one, without leaving it.
 - **Adding in place** — each row's ⋯ menu adds, edits, moves, and deletes agenda entries right where they belong.
 - **Editable chair list** — chairs can add and remove other chairs during the meeting.
-- **Carrying items over** — when an item runs out of time, or people are still waiting to speak, the dialog that ends it can add a continuation of it to a later session, showing how much time each has left. Its queue is saved with it, and returns when the meeting gets there. Chairs can also write the queue that any item will start with.
+- **Carrying items over** — when an item runs out of time, or people are still waiting to speak, the dialog that ends it can add a continuation of it to a later session, showing how much time each has free. Its queue is saved with it, and returns when the meeting gets there. Chairs can also write the queue that any item will start with.
 - **Agenda item conclusions** — advancing past an agenda item asks the chair to record what was concluded, and warns before clearing a non-empty queue. Chairs and the item's presenters can correct a conclusion later, in the log, which keeps the earlier versions.
 - **Agenda prologue and epilogue** — free-form markdown sections above and below the agenda, for welcome notes, links, or reminders.
 
@@ -132,7 +132,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 </figure>
 
 <figure>
-<figcaption>Sessions group a contiguous run of agenda items by capacity. Each session header says how much of its capacity remains, or how far over it the run goes, above a bar with a piece per item. Items already covered are dimmed, with their conclusions and links to their minutes in the Log, and the current item is highlighted, with its time measured against its estimate. The list beside the agenda links to each session, marks the one being read, and says where the meeting is.</figcaption>
+<figcaption>Sessions group a contiguous run of agenda items by capacity. Each session header says how much of its capacity is free, or how far over it the run goes, above a bar with a piece per item. Items already covered are dimmed, with their conclusions and links to their minutes in the Log, and the current item is highlighted, with its time measured against its estimate. The list beside the agenda links to each session, marks the one being read, and says where the meeting is.</figcaption>
 <img src="docs/screenshots/sessions.png" alt="Agenda with sessions">
 </figure>
 
