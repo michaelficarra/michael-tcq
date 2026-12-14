@@ -2,15 +2,15 @@
  * Log tab panel: the meeting's minutes.
  *
  * Each agenda item is a section, headed by the item's number (as the agenda
- * numbers it now), its name, and the clock times it ran between. Its conclusion
- * follows as a callout, which chairs and the item's presenters can correct (see
- * `LogConclusion`), then what happened during the item, oldest first, as minutes
- * read: each topic discussed, with the replies and clarifying questions it drew
- * nested under it, each poll run, with its results, and each Next Speaker that a
- * chair undid. Last is the queue that the item left behind, if any, which chairs
- * can add to the current one. Sections are grouped under the agenda's sessions,
- * rather than by day, as a session can span midnight for some participants and
- * not for others.
+ * numbers it now), its name, and the clock times it ran between, with the date
+ * if the minutes cover more than 1 day. Its conclusion follows as a callout,
+ * which chairs and the item's presenters can correct (see `LogConclusion`), then
+ * what happened during the item, oldest first, as minutes read: each topic
+ * discussed, with the replies and clarifying questions it drew nested under it,
+ * each poll run, with its results, and each Next Speaker that a chair undid. Last
+ * is the queue that the item left behind, if any, which chairs can add to the
+ * current one. Sections are grouped under the agenda's sessions, rather than by
+ * day, as a session can span midnight for some participants and not for others.
  *
  * The newest section is first until the meeting concludes (see `LogOrder`). Then
  * the oldest is, below a notice that says when the meeting ran, and when it will
@@ -68,11 +68,12 @@ import {
   isUnwritten,
   logSectionIds,
   sectionStartTime,
+  spansDays,
   withCurrentItem,
 } from '../lib/logSections.js';
 import { useCoarseNow } from '../lib/clock.js';
 import { parseRestoreText } from '../lib/queueText.js';
-import { formatDateRange, formatDuration, formatLongDate, timeZoneName } from '../lib/timeFormat.js';
+import { formatDateRange, formatDuration, formatLongDate, isSameDay, timeZoneName } from '../lib/timeFormat.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { ActionButton } from './ActionButton.js';
 import { ClockTime } from './ClockTime.js';
@@ -157,29 +158,37 @@ function sectionItemNumber(section: LogSection, itemNumbers: ReadonlyMap<string,
  * start and end times and how long it took. The running item runs until
  * now, counting up. Anything else gives only when it started: a gap between
  * items, or an item still open in a log that is behind the meeting.
+ *
+ * `withDate` puts the date first. The end has its own only when it is on a
+ * later day.
  */
-function SectionTimes({ section }: { section: LogSection }) {
+function SectionTimes({ section, withDate }: { section: LogSection; withDate: boolean }) {
   const start = sectionStartTime(section);
-  if (section.live) return <LiveSectionTimes start={start} />;
+  const { live, finished } = section;
+  if (live) return <LiveSectionTimes start={start} withDate={withDate} />;
   return (
-    <p className={`shrink-0 text-sm tabular-nums ${MUTED}`}>
-      <ClockTime iso={start} />
-      {section.finished && (
+    <p className={`text-sm tabular-nums ${MUTED}`}>
+      <ClockTime iso={start} withDate={withDate} />
+      {finished && (
         <>
-          –<ClockTime iso={section.finished.timestamp} /> · {formatDuration(section.finished.duration, 'narrow')}
+          {/* Each time stays on 1 line, so without this, browsers don't break
+              the line between them, and 2 dates are too long for a phone. */}
+          –<wbr />
+          <ClockTime iso={finished.timestamp} withDate={!isSameDay(start, finished.timestamp)} /> ·{' '}
+          {formatDuration(finished.duration, 'narrow')}
         </>
       )}
     </p>
   );
 }
 
-function LiveSectionTimes({ start }: { start: string }) {
+function LiveSectionTimes({ start, withDate }: { start: string; withDate: boolean }) {
   // The elapsed time is shown in whole minutes once past the first, so the
   // 15-second clock is fine enough.
   const now = useCoarseNow();
   return (
-    <p className={`shrink-0 text-sm tabular-nums ${LIVE}`}>
-      <ClockTime iso={start} />
+    <p className={`text-sm tabular-nums ${LIVE}`}>
+      <ClockTime iso={start} withDate={withDate} />
       –now · {formatDuration(now - Date.parse(start), 'narrow')}
     </p>
   );
@@ -385,6 +394,8 @@ interface LogSectionViewProps {
   id: string;
   /** See `sectionItemNumber`. */
   itemNumber: number | undefined;
+  /** Whether its times need their date (see `spansDays`). */
+  withDate: boolean;
   users: Record<string, User>;
   /** Whether the viewer chairs the meeting, and so has controls for the queue that the item left. */
   isChair: boolean;
@@ -406,6 +417,7 @@ const LogSectionView = memo(function LogSectionView({
   section,
   id,
   itemNumber,
+  withDate,
   users,
   isChair,
   canEditConclusion,
@@ -455,7 +467,7 @@ const LogSectionView = memo(function LogSectionView({
             </>
           )}
         </h3>
-        <SectionTimes section={section} />
+        <SectionTimes section={section} withDate={withDate} />
       </div>
 
       {section.conclusions.length > 0 && (
@@ -636,10 +648,7 @@ export function LogPanel({ log, status, presenting = false }: LogPanelProps) {
   return <Minutes meeting={meeting} log={log} status={status} presenting={presenting} />;
 }
 
-/**
- * When the meeting started, at the end of the minutes until it concludes. The
- * only date in them that shows without hovering over a time.
- */
+/** When the meeting started, at the end of the minutes until it concludes. */
 function MeetingStart({ iso }: { iso: string }) {
   // Only the year depends on the time, so the 15-second clock is plenty.
   const now = useCoarseNow();
@@ -761,6 +770,7 @@ function Minutes({
   const groups = useMemo(() => groupSectionsBySession(sections, agenda, order), [sections, agenda, order]);
   const sectionIds = useMemo(() => logSectionIds(sections), [sections]);
   const itemNumbers = useMemo(() => agendaItemNumbers(agenda), [agenda]);
+  const withDates = spansDays(sections);
 
   const hasSections = sections.length > 0;
   const showContents = useMediaQuery(CONTENTS_MEDIA_QUERY) && hasSections && !presenting;
@@ -830,6 +840,7 @@ function Minutes({
                 id={sectionIds.get(section.key)!}
                 section={section}
                 itemNumber={sectionItemNumber(section, itemNumbers)}
+                withDate={withDates}
                 users={users}
                 isChair={isChair}
                 canEditConclusion={viewer !== undefined && mayEditConclusion(meeting, section.started, viewer)}

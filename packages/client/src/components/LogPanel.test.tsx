@@ -150,6 +150,16 @@ function precedes(a: Element, b: Element): boolean {
   return (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 }
 
+/** An ISO timestamp for a time on a day in January 2026, in the viewer's time zone. */
+function local(day: number, hour: number, minute: number): string {
+  return new Date(2026, 0, day, hour, minute).toISOString();
+}
+
+/** An instant as `ClockTime` gives it with its date. */
+function dated(iso: string): string {
+  return formatLocalDateTime(Date.parse(iso), { hasSeconds: false });
+}
+
 /** The section for the agenda item named `name`. */
 function itemSection(name: RegExp): HTMLElement {
   return screen.getByRole('region', { name });
@@ -224,7 +234,7 @@ describe('LogPanel', () => {
 
     const running = itemSection(/Running item/);
     expect(within(within(running).getByRole('heading', { level: 3 })).getByText('Now')).toBeInTheDocument();
-    expect(within(running).getByText(formatClockTime(start)).closest('p')).toHaveClass('text-teal-700');
+    expect(within(running).getByText(dated(start)).closest('p')).toHaveClass('text-teal-700');
     expect(within(itemSection(/Earlier item/)).queryByText('Now')).toBeNull();
   });
 
@@ -627,6 +637,50 @@ describe('LogPanel', () => {
     );
     expect(precedes(itemSection(/Proposal A/), note)).toBe(true);
     expect(screen.queryByText('Alice')).toBeNull();
+  });
+});
+
+describe('LogPanel dates', () => {
+  /** The times that head the section named `name`, as text. */
+  const times = (name: RegExp) =>
+    within(itemSection(name))
+      .getAllByText((_, el) => el?.tagName === 'TIME')
+      .map((time) => time.textContent);
+
+  it('come with every time once the meeting has run on more than 1 day', () => {
+    renderLog(makeMeeting({ current: { agendaItemId: 'item-c', topicSpeakers: [] } }), [
+      started(local(27, 13, 29), 'Proposal A', 'item-a'),
+      finished(local(27, 14, 11), 'Proposal A', 42 * 60_000),
+      pollRan(local(27, 14, 15)),
+      started(local(28, 10, 1), 'Proposal B', 'item-b'),
+      finished(local(28, 10, 25), 'Proposal B', 24 * 60_000),
+      started(local(28, 10, 25), 'Proposal C', 'item-c'),
+    ]);
+
+    // An item ends on the day that it started, so that day is given once.
+    expect(times(/Proposal A/)).toEqual([dated(local(27, 13, 29)), formatClockTime(local(27, 14, 11))]);
+    expect(times(/Between agenda items/)).toEqual([dated(local(27, 14, 15))]);
+    expect(times(/Proposal B/)).toEqual([dated(local(28, 10, 1)), formatClockTime(local(28, 10, 25))]);
+    expect(times(/Proposal C/)).toEqual([dated(local(28, 10, 25))]);
+  });
+
+  it('are left out of a meeting that has run on only 1', () => {
+    renderLog(makeMeeting({ current: { agendaItemId: 'item-b', topicSpeakers: [] } }), [
+      started(local(28, 0, 0), 'Proposal A', 'item-a'),
+      finished(local(28, 23, 59), 'Proposal A', 1439 * 60_000),
+      started(local(28, 23, 59), 'Proposal B', 'item-b'),
+    ]);
+
+    expect(times(/Proposal A/)).toEqual([formatClockTime(local(28, 0, 0)), formatClockTime(local(28, 23, 59))]);
+    expect(times(/Proposal B/)).toEqual([formatClockTime(local(28, 23, 59))]);
+  });
+
+  it('come with both times of an item that ran past midnight', () => {
+    renderLog(makeMeeting(), [
+      started(local(28, 23, 50), 'Proposal A', 'item-a'),
+      finished(local(29, 0, 20), 'Proposal A', 30 * 60_000),
+    ]);
+    expect(times(/Proposal A/)).toEqual([dated(local(28, 23, 50)), dated(local(29, 0, 20))]);
   });
 });
 
@@ -1254,6 +1308,32 @@ describe('LogPanel conclusions', () => {
 
     fireEvent.click(toggle);
     expect(section()).not.toHaveTextContent(JUNE);
+  });
+
+  it.each([
+    ['1 day', []],
+    ['several days', [started(local(27, 10, 0), 'Opening'), finished(local(27, 10, 30), 'Opening', 30 * 60_000)]],
+  ])('dates an earlier version only if it isn’t from the day its item ended, in a meeting of %s', (_, before) => {
+    const edit = (timestamp: string, conclusion: string) => ({ ...edited(0, conclusion), timestamp });
+    const ended = local(28, 10, 25);
+    const sameDay = local(28, 16, 40);
+    const later = local(30, 9, 12);
+    const log = [
+      started(local(28, 10, 1), 'Report', 'item-1'),
+      finished(ended, 'Report', 24 * 60_000, { conclusion: JUNE }),
+      edit(sameDay, 'May'),
+      edit(later, 'April'),
+      edit(local(30, 9, 30), JULY),
+    ].map((entry) => ('finishedId' in entry ? { ...entry, finishedId: `e${before.length + 1}` } : entry));
+    renderConclusion([...before, ...log], { user: carol });
+
+    fireEvent.click(button('Show earlier versions'));
+    const versions = within(screen.getByRole('list', { name: 'Earlier versions' })).getAllByRole('listitem');
+    expect(versions.map((v) => v.textContent)).toEqual([
+      `${JUNE}Alice, ${formatClockTime(ended)}`,
+      `MayBob, ${formatClockTime(sameDay)}`,
+      `AprilBob, ${dated(later)}`,
+    ]);
   });
 
   it('is edited in place, from the text as it is, and shows the new one once it is logged', () => {

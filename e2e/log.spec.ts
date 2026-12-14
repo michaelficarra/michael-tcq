@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures.js';
+import { blockOtherSites, test, expect, type Page } from './fixtures.js';
 import {
   addSession,
   importAgenda,
@@ -778,6 +778,81 @@ test.describe('The Log once the meeting has concluded', () => {
       await bob.context.close();
       await carol.close();
     }
+  });
+
+  test('its times have dates for whoever it took more than 1 day, and not for the others', async ({
+    browser,
+    page,
+  }) => {
+    const meetingId = await createMeeting(page);
+    await addAgendaItem(page, 'Alpha Item', 'admin');
+    await addAgendaItem(page, 'Bravo Item', 'admin');
+    await startMeeting(page);
+    await advanceAgenda(page);
+    await advanceAgenda(page);
+
+    // When each item ran, in place of the moments that this test took.
+    const ran = {
+      'Alpha Item': { started: '2026-12-08T14:00:00Z', finished: '2026-12-08T14:40:00Z' },
+      'Bravo Item': { started: '2026-12-08T14:40:00Z', finished: '2026-12-08T15:20:00Z' },
+    };
+    /** Open the Log on a narrow phone in the given time zone, and pass what it gives as each item's times. */
+    async function timesIn(timezoneId: string, expectTimes: (alpha: string[], bravo: string[]) => void) {
+      const context = await browser.newContext({
+        timezoneId,
+        locale: 'en-US',
+        viewport: { width: 320, height: 700 },
+      });
+      try {
+        await blockOtherSites(context);
+        const reader = await context.newPage();
+        await reader.route(`**/api/meetings/${meetingId}/log`, async (route) => {
+          const response = await route.fetch();
+          const log: { type: string; itemName: keyof typeof ran; timestamp: string }[] = await response.json();
+          for (const entry of log) {
+            if (entry.type === 'agenda-item-started') entry.timestamp = ran[entry.itemName].started;
+            if (entry.type === 'agenda-item-finished') entry.timestamp = ran[entry.itemName].finished;
+          }
+          await route.fulfill({ response, json: log });
+        });
+        await openMeeting(reader, meetingId);
+        await expect(itemHeadings(reader)).toHaveText([/Alpha Item/, /Bravo Item/]);
+        // Measured in 1 evaluate, as Firefox can crash on a query after evaluateAll.
+        const { alpha, bravo, overflow } = await logPanel(reader).evaluate((panel) => {
+          const sectionOf = (item: string) =>
+            [...panel.querySelectorAll('section')].find((el) => el.querySelector('h3')?.textContent?.includes(item))!;
+          const times = (item: string) => [...sectionOf(item).querySelectorAll('time')].map((time) => time.textContent);
+          const wrapped = sectionOf('Bravo Item');
+          return {
+            alpha: times('Alpha Item'),
+            bravo: times('Bravo Item'),
+            overflow: wrapped.scrollWidth - wrapped.clientWidth,
+          };
+        });
+        expectTimes(alpha, bravo);
+        // A line with 2 dates is too long for the screen, so it wraps.
+        expect(overflow).toBe(0);
+      } finally {
+        await context.close();
+      }
+    }
+
+    // Engines punctuate differently, and the year shows once it is no longer 2026.
+    await timesIn('America/New_York', (alpha, bravo) => {
+      expect(alpha).toEqual([expect.stringMatching(/^0?9:00\sAM$/), expect.stringMatching(/^0?9:40\sAM$/)]);
+      expect(bravo).toEqual([expect.stringMatching(/^0?9:40\sAM$/), expect.stringMatching(/^10:20\sAM$/)]);
+    });
+    // In Tokyo, the second item ran past midnight.
+    await timesIn('Asia/Tokyo', (alpha, bravo) => {
+      expect(alpha).toEqual([
+        expect.stringMatching(/^Tue\b.*\bDec 8\b.*\b11:00\sPM$/),
+        expect.stringMatching(/^11:40\sPM$/),
+      ]);
+      expect(bravo).toEqual([
+        expect.stringMatching(/^Tue\b.*\bDec 8\b.*\b11:40\sPM$/),
+        expect.stringMatching(/^Wed\b.*\bDec 9\b.*\b12:20\sAM$/),
+      ]);
+    });
   });
 
   test('whoever is part-way down it keeps their place as it turns round', async ({ browser, page }) => {

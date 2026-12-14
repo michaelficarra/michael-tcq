@@ -6,6 +6,7 @@ import {
   formatLongDate,
   formatTimeAndDay,
   formatLocalDateTime,
+  isSameDay,
   timeZoneName,
 } from './timeFormat.js';
 
@@ -56,6 +57,24 @@ describe('formatTimeAndDay', () => {
     const now = new Date(2026, 4, 4, 9, 0, 0);
     const earlier = new Date(2026, 4, 1, 17, 2, 0);
     expect(formatTimeAndDay(earlier.toISOString(), now.getTime())).toMatch(/^\d{1,2}:\d{2}(\s?[AP]M)? on .*\b1\b/);
+  });
+});
+
+describe('isSameDay', () => {
+  const local = (...args: [number, number, number, number, number]) => new Date(...args).toISOString();
+
+  it('tells whether 2 instants are on the same local day, in either order', () => {
+    const late = local(2026, 4, 1, 23, 59);
+    const midnight = local(2026, 4, 2, 0, 0);
+    expect(isSameDay(local(2026, 4, 1, 0, 0), late)).toBe(true);
+    expect(isSameDay(late, midnight)).toBe(false);
+    expect(isSameDay(midnight, late)).toBe(false);
+  });
+
+  it('tells apart the same date in different months and years', () => {
+    const day = local(2026, 4, 1, 12, 0);
+    expect(isSameDay(day, local(2026, 5, 1, 12, 0))).toBe(false);
+    expect(isSameDay(day, local(2027, 4, 1, 12, 0))).toBe(false);
   });
 });
 
