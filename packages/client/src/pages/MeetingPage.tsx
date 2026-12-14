@@ -189,7 +189,7 @@ function MeetingPageInner() {
   // Shared with the chair dock. Advancing and undoing both stay on the tab the
   // chair is on.
   const nextSpeaker = useNextSpeaker();
-  const { advance: advanceNextSpeaker, undo: undoNextSpeaker } = nextSpeaker;
+  const { advance: advanceNextSpeaker, undo: undoNextSpeaker, offersUndo } = nextSpeaker;
 
   // Hides the nav bar and the controls, and lays some tabs out for a room.
   const { presenting, toggle: togglePresenting, stop: stopPresenting } = usePresentationMode(meeting !== null);
@@ -201,8 +201,7 @@ function MeetingPageInner() {
   const shortcuts = useMemo<Shortcut[]>(() => {
     /**
      * For a shortcut whose button presentation mode hides: does nothing while
-     * presenting, so that a stray key can't change the meeting. Undo isn't one
-     * of them, as its button is in a toast, which stays up.
+     * presenting, so that a stray key can't change the meeting.
      */
     const unlessPresenting = (action: () => void) => () => {
       if (!presenting) action();
@@ -242,7 +241,8 @@ function MeetingPageInner() {
       {
         key: UNDO_NEXT_SPEAKER_SHORTCUT_KEY,
         description: 'Undo Next Speaker',
-        action: undoNextSpeaker,
+        // Its button is in a toast, which stays up for a while as presenting starts.
+        action: offersUndo ? undoNextSpeaker : unlessPresenting(undoNextSpeaker),
         category: 'Queue',
         chairOnly: true,
       },
@@ -273,6 +273,7 @@ function MeetingPageInner() {
     raisePointOfOrder,
     advanceNextSpeaker,
     undoNextSpeaker,
+    offersUndo,
     activeTab,
     setActiveTab,
     toggleAgenda,

@@ -47,6 +47,8 @@ export interface NextSpeaker {
   unavailable: Unavailable;
   /** Undo the meeting's last advance to a next speaker, or say why not in a toast. Does nothing for non-chairs. */
   undo: () => void;
+  /** Whether a toast is offering to undo an advance made in this window. */
+  offersUndo: boolean;
 }
 
 /** An advance made in this window, which its toast describes. */
@@ -185,5 +187,5 @@ export function useNextSpeaker(): NextSpeaker {
   // Having nobody to call outlasts the cooldown, and the debounce needs no explaining.
   const unavailable =
     disconnected ?? (nothingToDo ? QUEUE_EMPTY : coolingDown ? QUEUE_JUST_CHANGED : held || undefined);
-  return { advance, unavailable, undo };
+  return { advance, unavailable, undo, offersUndo: showing };
 }

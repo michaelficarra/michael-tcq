@@ -79,7 +79,7 @@ function renderTabs(tab: Tab, meeting = MEETING) {
             activeTab={tab}
             onTabChange={() => {}}
             presenting={false}
-            nextSpeaker={{ advance: () => {}, unavailable: undefined, undo: () => {} }}
+            nextSpeaker={{ advance: () => {}, unavailable: undefined, undo: () => {}, offersUndo: false }}
             onAddEntry={() => {}}
             onRaisePointOfOrder={() => {}}
             onSavedTopic={() => {}}

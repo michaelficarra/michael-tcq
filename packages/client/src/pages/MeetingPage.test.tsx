@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -6,6 +6,7 @@ import {
   MEETING_NOT_FOUND_ERROR,
   type Ack,
   type AdvanceResponse,
+  type CurrentSpeaker,
   type MeetingState,
   type PointOfOrder,
   type QueueEntry,
@@ -18,12 +19,14 @@ import {
   POINT_OF_ORDER_SHORTCUT_KEY,
   PRESENT_SHORTCUT_KEY,
   QUEUE_ENTRY_SHORTCUT_KEYS,
+  UNDO_NEXT_SPEAKER_SHORTCUT_KEY,
 } from '../lib/shortcutKeys.js';
 import type { MeetingAction } from '../contexts/MeetingContext.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import type { TypedSocket } from '../contexts/SocketContext.js';
 import { ToastProvider } from '../contexts/ToastContext.js';
 import { createMockSocket, type MockSocketHarness } from '../test/mockSocket.js';
+import { UNDO_TOAST_MS } from '../hooks/useNextSpeaker.js';
 import { __resetSavedTopicsCacheForTests } from '../hooks/useSavedTopics.js';
 import { expectExplained } from '../test/availability.js';
 import { matchPhone } from '../test/matchPhone.js';
@@ -545,35 +548,76 @@ describe('MeetingPage shortcuts that talk to the server', () => {
     );
   });
 
-  it.each([...Object.values(QUEUE_ENTRY_SHORTCUT_KEYS), POINT_OF_ORDER_SHORTCUT_KEY, NEXT_SPEAKER_SHORTCUT_KEY])(
-    'pressing %j does nothing while presenting, and works again afterwards',
-    (key) => {
-      const harness = createMockSocket();
-      mockSocket = harness.socket;
-      // Every one of the shortcuts can be used: there is an item to queue for,
-      // a topic to reply to, and someone to call.
-      mockMeetingState.meeting = makeMeeting({
+  it.each([
+    ...Object.values(QUEUE_ENTRY_SHORTCUT_KEYS),
+    POINT_OF_ORDER_SHORTCUT_KEY,
+    NEXT_SPEAKER_SHORTCUT_KEY,
+    UNDO_NEXT_SPEAKER_SHORTCUT_KEY,
+  ])('pressing %j does nothing while presenting, and works again afterwards', (key) => {
+    const harness = createMockSocket();
+    mockSocket = harness.socket;
+    // Every one of the shortcuts can be used: there is an item to queue for,
+    // a topic to reply to, and someone to call.
+    mockMeetingState.meeting = makeMeeting({
+      agenda: [{ kind: 'item', id: 'item-1', name: 'First', presenterIds: [] }],
+      current: {
+        ...RUNNING_CURRENT,
+        topic: { speakerId: 'turn-1', userId: 'github:bob', topic: 'Their topic', startTime: '2026-01-01T10:00:00Z' },
+      },
+      queue: ONE_QUEUED,
+    });
+    renderMeetingPage('#agenda');
+    const press = (pressed: string) => act(() => void fireEvent.keyDown(document, { key: pressed }));
+
+    press(PRESENT_SHORTCUT_KEY);
+    press(key);
+    expect(harness.emitted).toEqual([]);
+    expect(screen.getByRole('tabpanel', { name: 'Agenda' })).toBeVisible();
+
+    press(PRESENT_SHORTCUT_KEY);
+    expect(harness.emitted).toEqual([]);
+    press(key);
+    expect(harness.emitted).toHaveLength(1);
+  });
+
+  it('pressing "u" undoes an advance while presenting only for as long as a toast offers to', () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const harness = createMockSocket();
+    mockSocket = harness.socket;
+    const running = (speaker?: CurrentSpeaker) =>
+      makeMeeting({
         agenda: [{ kind: 'item', id: 'item-1', name: 'First', presenterIds: [] }],
-        current: {
-          ...RUNNING_CURRENT,
-          topic: { speakerId: 'turn-1', userId: 'github:bob', topic: 'Their topic', startTime: '2026-01-01T10:00:00Z' },
-        },
-        queue: ONE_QUEUED,
+        current: { ...RUNNING_CURRENT, ...(speaker ? { speaker } : {}) },
+        ...(speaker ? {} : { queue: ONE_QUEUED }),
       });
-      renderMeetingPage('#agenda');
-      const press = (pressed: string) => act(() => void fireEvent.keyDown(document, { key: pressed }));
+    mockMeetingState.meeting = running();
+    const { rerender } = renderMeetingPage();
+    const press = (key: string) => act(() => void fireEvent.keyDown(document, { key }));
+    const undone = () => harness.emitted.filter(({ event }) => event === 'queue:undoNext');
 
-      press(PRESENT_SHORTCUT_KEY);
-      press(key);
-      expect(harness.emitted).toEqual([]);
-      expect(screen.getByRole('tabpanel', { name: 'Agenda' })).toBeVisible();
+    press(NEXT_SPEAKER_SHORTCUT_KEY);
+    const ack = harness.emitted.at(-1)!.args.at(-1) as Ack;
+    act(() => ack({ ok: true, turnId: 'turn-1' }));
+    mockMeetingState.meeting = running({
+      id: 'turn-1',
+      type: 'topic',
+      topic: 'Their topic',
+      userId: 'github:bob',
+      source: 'queue',
+      startTime: '2026-01-01T10:00:00Z',
+    });
+    rerender(meetingPageTree(''));
+    press(PRESENT_SHORTCUT_KEY);
+    expect(screen.getByRole('button', { name: /^Undo/ })).toBeVisible();
+    press(UNDO_NEXT_SPEAKER_SHORTCUT_KEY);
+    expect(undone()).toHaveLength(1);
 
-      press(PRESENT_SHORTCUT_KEY);
-      expect(harness.emitted).toEqual([]);
-      press(key);
-      expect(harness.emitted).toHaveLength(1);
-    },
-  );
+    act(() => vi.advanceTimersByTime(UNDO_TOAST_MS + 1000));
+    expect(screen.queryByRole('button', { name: /^Undo/ })).not.toBeInTheDocument();
+    press(UNDO_NEXT_SPEAKER_SHORTCUT_KEY);
+    expect(undone()).toHaveLength(1);
+  });
 
   it('pressing "u" asks the server to undo the last advance, on any tab', () => {
     const harness = createMockSocket();

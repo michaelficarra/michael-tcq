@@ -350,7 +350,7 @@ describe('a form that sends what its user typed', () => {
               activeTab={form.tab}
               onTabChange={() => {}}
               presenting={false}
-              nextSpeaker={{ advance: () => {}, unavailable: undefined, undo: () => {} }}
+              nextSpeaker={{ advance: () => {}, unavailable: undefined, undo: () => {}, offersUndo: false }}
               onAddEntry={() => {}}
               onRaisePointOfOrder={() => {}}
               onSavedTopic={() => {}}

@@ -68,7 +68,7 @@ describe('Presentation mode', () => {
             activeTab="queue"
             onTabChange={() => {}}
             presenting={presenting}
-            nextSpeaker={{ advance: () => {}, unavailable: undefined, undo: () => {} }}
+            nextSpeaker={{ advance: () => {}, unavailable: undefined, undo: () => {}, offersUndo: false }}
             onAddEntry={() => {}}
             onRaisePointOfOrder={() => {}}
             onSavedTopic={() => {}}
@@ -331,7 +331,7 @@ describe('Presentation mode', () => {
             activeTab={activeTab}
             onTabChange={() => {}}
             presenting={presenting}
-            nextSpeaker={{ advance: () => {}, unavailable: undefined, undo: () => {} }}
+            nextSpeaker={{ advance: () => {}, unavailable: undefined, undo: () => {}, offersUndo: false }}
             onAddEntry={() => {}}
             onRaisePointOfOrder={() => {}}
             onSavedTopic={() => {}}

@@ -95,7 +95,7 @@ function open(points: PointOfOrder[], view: View & { overrides?: Partial<Meeting
               activeTab={tab}
               onTabChange={() => {}}
               presenting={presenting}
-              nextSpeaker={{ advance: () => {}, unavailable: undefined, undo: () => {} }}
+              nextSpeaker={{ advance: () => {}, unavailable: undefined, undo: () => {}, offersUndo: false }}
               onAddEntry={() => {}}
               onRaisePointOfOrder={onRaisePointOfOrder}
               onSavedTopic={() => {}}
