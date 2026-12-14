@@ -2250,6 +2250,15 @@ describe('Socket.IO integration', () => {
       expect(events).toEqual(['queue:reordered']);
     });
 
+    it('refuses an edit of neither the topic nor the type, as its author may still be writing the entry', async () => {
+      const meeting = createRunningMeeting([TEST_USER]);
+      const entry = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Default', TEST_USER, true)!;
+      const client = await joinMeeting(meeting.id);
+      const answer = await new Promise((resolve) => client.emit('queue:edit', { id: entry.id }, resolve));
+      expect(answer).toMatchObject({ ok: false });
+      expect(entry.pending).toBe(true);
+    });
+
     it('broadcasts queue:edited for a type change that fits where the entry is', async () => {
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
       const meeting = createRunningMeeting([owner]);
@@ -2373,7 +2382,9 @@ describe('Socket.IO integration', () => {
         const id = await compose(meeting.id, writer, type);
         await send(chair, 'queue:next', turnOf(meeting.id));
 
-        expect(await send(writer, 'queue:edit', { id })).toEqual({ ok: true });
+        const given = waitForEvent(writer, 'speaker:edited');
+        writer.emit('queue:abandon', { id });
+        await given;
         await seen.waitForVersion(meeting.operational.version);
         expect(seen.state!.current.speaker).toMatchObject({ id, topic: DEFAULT_TOPICS[type] });
         expect(seen.state!.current.speaker).not.toHaveProperty('pending');

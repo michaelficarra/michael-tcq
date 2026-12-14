@@ -517,12 +517,20 @@ export const SessionDeletePayloadSchema = z.object({
 });
 export type SessionDeletePayload = z.infer<typeof SessionDeletePayloadSchema>;
 
-/** Payload for editing an existing queue entry. */
-export const QueueEditPayloadSchema = z.object({
-  id: EntityIdSchema,
-  topic: optionalMarkdownString('Topic', MAX_QUEUE_TOPIC_LENGTH),
-  type: QueueEntryTypeSchema.optional(),
-});
+/**
+ * Payload for editing an existing queue entry: its topic, its type, or both. Any
+ * edit counts as its author having finished writing it, so one of neither is
+ * refused.
+ */
+export const QueueEditPayloadSchema = z
+  .object({
+    id: EntityIdSchema,
+    topic: optionalMarkdownString('Topic', MAX_QUEUE_TOPIC_LENGTH),
+    type: QueueEntryTypeSchema.optional(),
+  })
+  .refine(({ topic, type }) => topic !== undefined || type !== undefined, {
+    message: 'An edit needs a topic or a type',
+  });
 export type QueueEditPayload = z.infer<typeof QueueEditPayloadSchema>;
 
 /**
