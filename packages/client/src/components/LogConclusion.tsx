@@ -238,7 +238,12 @@ function ConclusionEditor({ finishedId, latest, users, headingId, item, presenti
       onCancel={onClose}
     >
       {/* The sheet is described by the item itself. */}
-      <ConclusionField value={draft} onChange={setDraft} describedBy={inSheet ? undefined : headingId} />
+      <ConclusionField
+        value={draft}
+        onChange={setDraft}
+        describedBy={inSheet ? undefined : headingId}
+        sectionHeadingId={headingId}
+      />
       {overtaken && (
         // It has all of their version, so in the sheet, which is only so tall,
         // it scrolls.

@@ -14,9 +14,14 @@ interface ConclusionFieldProps {
   onChange: (value: string) => void;
   /** The ID of what says which item it is for, unless the form is in the phone's sheet, whose note does. */
   describedBy?: string;
+  /**
+   * The ID of the heading of the Log's section that the conclusion is in, for
+   * `KeepSectionInPlace` to find that by while the field is in the sheet.
+   */
+  sectionHeadingId?: string;
 }
 
-export function ConclusionField({ value, onChange, describedBy }: ConclusionFieldProps) {
+export function ConclusionField({ value, onChange, describedBy, sectionHeadingId }: ConclusionFieldProps) {
   return (
     <textarea
       ref={dialogAutoFocusAtEnd}
@@ -25,6 +30,7 @@ export function ConclusionField({ value, onChange, describedBy }: ConclusionFiel
       maxLength={MAX_CONCLUSION_LENGTH}
       aria-label="Conclusion"
       aria-describedby={describedBy}
+      data-section-heading={sectionHeadingId}
       placeholder="What was decided or concluded for this item?"
       rows={3}
       // Grows with its text, where the browser can do that by itself.
