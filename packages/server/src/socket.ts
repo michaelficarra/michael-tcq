@@ -2059,16 +2059,24 @@ export function registerSocketHandlers(
     });
 
     // --- conclusion:edit ---
-    // Chair corrects, adds, or removes the conclusion of an item that has
-    // finished. The log keeps the one it replaces.
+    // A chair, or one of the item's presenters, corrects, adds, or removes the
+    // conclusion of an item that has finished. The log keeps the one it
+    // replaces.
     socket.on('conclusion:edit', (payload, ack?) => {
       const { accept, refuse } = answerTo(socket, ack);
-      const meetingId = chairedMeeting('edit conclusions', refuse);
-      const meeting = meetingId && meetingManager.get(meetingId);
-      if (!meeting) return;
+      const meeting = joinedMeetingId && meetingManager.get(joinedMeetingId);
+      if (!meeting) {
+        refuse(NOT_IN_MEETING_MESSAGE);
+        return;
+      }
 
       const parsed = parsePayload(ConclusionEditPayloadSchema, payload, refuse);
       if (!parsed) return;
+
+      if (!meetingManager.mayEditConclusion(meeting.id, parsed.finishedId, user)) {
+        refuse('Only chairs or the item’s presenters can edit its conclusion');
+        return;
+      }
 
       const result = meetingManager.editConclusion(meeting.id, parsed, ensureUser(meeting, user));
       if (!result.ok) {

@@ -4,6 +4,7 @@
 import type {
   AgendaEntry,
   AgendaItem,
+  AgendaItemStartedLog,
   CurrentContext,
   MeetingQueueState,
   MeetingState,
@@ -477,6 +478,27 @@ type AgendaPosition = Pick<MeetingState, 'agenda' | 'current'>;
 /** The agenda item being discussed, or undefined while none is: before the meeting starts, for one. */
 export function currentAgendaItem({ agenda, current }: AgendaPosition): AgendaItem | undefined {
   return agenda.find((entry): entry is AgendaItem => isAgendaItem(entry) && entry.id === current.agendaItemId);
+}
+
+/**
+ * Whether `user` may change the conclusion of an agenda item that has
+ * finished: chairs may, and so may any of the item's presenters. The client
+ * offers the editor to whoever may, and the server enforces it.
+ *
+ * `started` is the log entry that began the item, if the log has one. The
+ * item's presenters are those the agenda gives now, so that chairs can put a
+ * wrong list right, or those it started with, if it has left the agenda or the
+ * log doesn't identify it.
+ */
+export function mayEditConclusion(
+  { agenda, chairIds }: Pick<MeetingState, 'agenda' | 'chairIds'>,
+  started: AgendaItemStartedLog | undefined,
+  user: UserKey,
+): boolean {
+  if (chairIds.includes(user)) return true;
+  if (!started) return false;
+  const item = agenda.filter(isAgendaItem).find((entry) => entry.id === started.itemId);
+  return (item?.presenterIds ?? started.itemPresenterIds).includes(user);
 }
 
 /** Where the entry with `id` is in `agenda`, or -1 if it isn't there. */

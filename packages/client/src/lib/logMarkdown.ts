@@ -59,8 +59,8 @@ function serialiseSpeakers(speakers: TopicSpeaker[], users: Record<UserKey, User
  */
 function serialiseConclusion(versions: readonly ConclusionVersion[], users: Record<UserKey, User>): string[] {
   const { latest, earlier, change } = conclusionHistory(versions);
-  const byline = ({ chairId, timestamp }: ConclusionVersion) =>
-    `${userName(users, chairId)} (${formatTimestamp(timestamp)})`;
+  const byline = ({ authorId, timestamp }: ConclusionVersion) =>
+    `${userName(users, authorId)} (${formatTimestamp(timestamp)})`;
   const lines: string[] = [];
   if (latest.text !== undefined) lines.push('', `**Conclusion:** ${latest.text}`);
   if (change !== undefined) {

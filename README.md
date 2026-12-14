@@ -31,7 +31,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Adding in place** — each row's ⋯ menu adds, edits, moves, and deletes agenda entries right where they belong.
 - **Editable chair list** — chairs can add and remove other chairs during the meeting.
 - **Carrying items over** — when an item runs out of time, or people are still waiting to speak, the dialog that ends it can add a continuation of it to a later session, showing how much time each has left. Its queue is saved with it, and returns when the meeting gets there. Chairs can also write the queue that any item will start with.
-- **Agenda item conclusions** — advancing past an agenda item asks the chair to record what was concluded, and warns before clearing a non-empty queue. Chairs can correct a conclusion later, in the log, which keeps the earlier versions.
+- **Agenda item conclusions** — advancing past an agenda item asks the chair to record what was concluded, and warns before clearing a non-empty queue. Chairs and the item's presenters can correct a conclusion later, in the log, which keeps the earlier versions.
 - **Agenda prologue and epilogue** — free-form markdown sections above and below the agenda, for welcome notes, links, or reminders.
 
 ### Polls and meeting log

@@ -510,12 +510,13 @@ The per-meeting **log** (the minutes shown on the Log tab — `meeting-started`,
 
 ### Editing Conclusions
 
-A chair can correct an agenda item's conclusion once the item has finished (`conclusion:edit`). The conclusion is in 2 places: the item's `agenda-item-finished` log entry, and the item on the agenda.
+A chair, or any of an agenda item's presenters, can correct its conclusion once the item has finished (`conclusion:edit`). The conclusion is in 2 places: the item's `agenda-item-finished` log entry, and the item on the agenda.
 
+- **The agenda says who presents the item, and the log stands in for it.** `mayEditConclusion` (in `@tcq/shared`) decides who may edit, for both the server and the client. It goes by the presenters the item has on the agenda now, so that a chair can correct the list, and by those in the item's `agenda-item-started` log entry once the item has left the agenda.
 - **The log gains an entry, and keeps the rest.** A `conclusion-edited` entry has the whole of the new conclusion, and names the `agenda-item-finished` entry it is for. Besides keeping the history, this is how it reaches clients: each asks only for what follows the last entry it holds, so it would never hear of a change to an older one. On the client, `conclusionVersions` gathers each item's versions, for both the Log tab and the export.
 - **The entry comes before the change.** The log drops entries once it is full, which for most events loses only the record. Here the record is the change, so `MeetingManager.editConclusion` refuses the edit instead, before it touches the agenda.
 - **The agenda follows the last time an item finished.** `finished` entries don't name their item, so `findConclusion` pairs each with the `started` entry before it. The item on the agenda changes only if it hasn't finished again since, and goes out as an ordinary `agenda:edited` delta.
-- **The request names the version its chair saw** (`latestId`), and is refused if there has been another since, so that chairs can't replace each other's text without knowing. Text that matches the conclusion as it stands is accepted whatever it follows, and changes nothing, so that a chair whose connection dropped can safely save again.
+- **The request names the version its sender saw** (`latestId`), and is refused if there has been another since, so that nobody can replace somebody else's text without knowing. Text that matches the conclusion as it stands is accepted whatever it follows, and changes nothing, so that somebody whose connection dropped can safely save again.
 
 ### Undoing Next Speaker
 

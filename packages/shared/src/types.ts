@@ -102,11 +102,11 @@ export interface AgendaItem {
    */
   durationMs?: number;
   /**
-   * Free-form chair-authored conclusion for this agenda item. Set via the
+   * Free-form conclusion for this agenda item. A chair sets it in the
    * next-agenda-item confirmation dialog at the moment the agenda is advanced
-   * past this item, and edited after that from the Log tab (see
-   * `ConclusionEditedLog`). Empty string and absent are equivalent and both
-   * mean "no conclusion".
+   * past this item, and chairs and the item's presenters edit it after that
+   * from the Log tab (see `ConclusionEditedLog`). Empty string and absent are
+   * equivalent and both mean "no conclusion".
    */
   conclusion?: string;
   /**
@@ -331,13 +331,18 @@ export interface AgendaItemFinishedLog extends LogEntryBase {
 }
 
 /**
- * A chair corrected, added, or removed the conclusion of an agenda item that
- * had finished. The log is a record of what happened, so the conclusion that
- * this replaces stays where it was: in the `agenda-item-finished` entry, or in
- * an earlier one of these. The last of them has the conclusion as it stands.
+ * A chair, or one of the item's presenters, corrected, added, or removed the
+ * conclusion of an agenda item that had finished (see `mayEditConclusion`).
+ * The log is a record of what happened, so the conclusion that this replaces
+ * stays where it was: in the `agenda-item-finished` entry, or in an earlier one
+ * of these. The last of them has the conclusion as it stands.
  */
 export interface ConclusionEditedLog extends LogEntryBase {
   type: 'conclusion-edited';
+  /**
+   * Whoever made the change, who may be a presenter rather than a chair. It
+   * has the same name as in other entries because saved logs use it.
+   */
   chairId: UserKey;
   /**
    * The `id` of the `agenda-item-finished` entry whose conclusion this is. An

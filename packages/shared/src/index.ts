@@ -229,6 +229,7 @@ export {
   canonicalMeetingId,
   meetingConcluded,
   currentAgendaItem,
+  mayEditConclusion,
   passedEntries,
   nextAgendaItem,
   sessionOf,

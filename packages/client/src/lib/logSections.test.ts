@@ -130,9 +130,9 @@ describe('conclusions', () => {
     const versions = conclusionVersions(entries);
     expect([...versions.keys()]).toEqual(['e1', 'e4']);
     expect(versions.get('e1')).toEqual([
-      { id: 'e1', text: 'June', chairId: 'github:alice', timestamp: at(10) },
-      { id: 'e3', text: 'July', chairId: 'github:bob', timestamp: at(12) },
-      { id: 'e6', text: 'August', chairId: 'github:bob', timestamp: at(22) },
+      { id: 'e1', text: 'June', authorId: 'github:alice', timestamp: at(10) },
+      { id: 'e3', text: 'July', authorId: 'github:bob', timestamp: at(12) },
+      { id: 'e6', text: 'August', authorId: 'github:bob', timestamp: at(22) },
     ]);
     expect(versions.get('e4')!.map(({ text }) => text)).toEqual([undefined, 'Stage 3']);
 
@@ -161,7 +161,7 @@ describe('conclusions', () => {
     ['removed, then put back', ['June', undefined, 'July'], 'corrected', ['June']],
     ['added, then removed', [undefined, 'June', undefined], 'removed', ['June']],
   ])('say what has become of one that was %s', (_name, texts, change, earlier) => {
-    const versions = texts.map((text, i) => ({ id: `v${i}`, text, chairId: 'github:bob' as const, timestamp: at(i) }));
+    const versions = texts.map((text, i) => ({ id: `v${i}`, text, authorId: 'github:bob' as const, timestamp: at(i) }));
     const history = conclusionHistory(versions);
     expect(history.latest).toBe(versions.at(-1));
     expect(history.change).toBe(change);

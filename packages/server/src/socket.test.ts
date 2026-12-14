@@ -3455,8 +3455,9 @@ describe('Socket.IO integration', () => {
         chairsOnly: 'advance the agenda',
         payload: () => ({ currentAgendaItemId: meeting.current.agendaItemId }),
       },
+      // Allowed to the item's presenters as well, whom it has none of here.
       'conclusion:edit': {
-        chairsOnly: 'edit conclusions',
+        chairsOnly: 'edit its conclusion',
         adds: true,
         payload: (manager) => {
           const id = finishCurrentItem(manager, meeting.id, 'A mistake');
@@ -3796,7 +3797,7 @@ describe('Socket.IO integration', () => {
         ctx.meetingManager.removeChair(meeting.id, userKey(TEST_USER));
         const client = await joinMeeting(meeting.id);
         expect(await ask(client, event, good())).toEqual({
-          answer: { ok: false, error: expect.stringMatching(/Only chairs can|your own/) },
+          answer: { ok: false, error: expect.stringMatching(/^Only chairs|your own/) },
           earlier: [],
           later: [],
         });
@@ -5652,6 +5653,70 @@ describe('Socket.IO integration', () => {
       ]);
       expect(asItem(meeting.agenda[0]).conclusion).toBe('Freeze in July');
       expect(normalise(watching.surrogate.state)).toEqual(normalise(meeting));
+    });
+
+    describe('from somebody who isn’t a chair', () => {
+      const presenter = githubUser({ id: 3, login: 'presenter', name: 'Presenter', organisation: '' });
+      const copresenter = githubUser({ id: 4, login: 'copresenter', name: 'Co-presenter', organisation: '' });
+      const NOT_ALLOWED = { ok: false, error: 'Only chairs or the item’s presenters can edit its conclusion' };
+      let meeting: MeetingState;
+      /** The log entry that ended the first item, which `presenter` and `copresenter` presented. */
+      let finishedId: string;
+
+      // The second item, which is current, is the observer's.
+      beforeEach(() => {
+        const { meetingManager } = ctx;
+        meeting = meetingManager.create([TEST_USER]);
+        meetingManager.addAgendaItem(meeting.id, 'First', [presenter, copresenter]);
+        meetingManager.addAgendaItem(meeting.id, 'Second', [observer]);
+        meetingManager.nextAgendaItem(meeting.id, CHAIR);
+        finishedId = finishCurrentItem(meetingManager, meeting.id, 'Freeze in June');
+      });
+
+      /** Join as `user`, and send an edit that follows the latest version of the conclusion. */
+      async function editAs(user: User, conclusion: string) {
+        const client = await joinMeeting(meeting.id, user);
+        const latestId = ctx.meetingManager
+          .getLog(meeting.id)
+          .filter((entry) => entry.type === 'conclusion-edited')
+          .at(-1)?.id;
+        return client.emitWithAck('conclusion:edit', { finishedId, latestId: latestId ?? finishedId, conclusion });
+      }
+
+      it('is accepted from any of the item’s presenters, and recorded as theirs', async () => {
+        for (const [user, conclusion] of [
+          [presenter, 'Freeze in July'],
+          [copresenter, 'Freeze in August'],
+        ] as const) {
+          expect(await editAs(user, conclusion)).toEqual({ ok: true });
+          expect(ctx.meetingManager.getLog(meeting.id).at(-1)).toMatchObject({
+            type: 'conclusion-edited',
+            chairId: userKey(user),
+            conclusion,
+          });
+          expect(asItem(meeting.agenda[0]).conclusion).toBe(conclusion);
+        }
+      });
+
+      it('is refused from the presenter of another item, and for an item the log doesn’t have', async () => {
+        expect(await editAs(observer, 'Freeze in July')).toEqual(NOT_ALLOWED);
+        expect(asItem(meeting.agenda[0]).conclusion).toBe('Freeze in June');
+
+        finishedId = 'no-such-entry';
+        expect(await editAs(presenter, 'Freeze in July')).toEqual(NOT_ALLOWED);
+      });
+
+      it('goes by the presenters that the agenda gives now, whoever the item started with', async () => {
+        ctx.meetingManager.editAgendaItem(meeting.id, meeting.agenda[0].id, { presenters: [copresenter, observer] });
+        expect(await editAs(presenter, 'Freeze in July')).toEqual(NOT_ALLOWED);
+        expect(await editAs(observer, 'Freeze in August')).toEqual({ ok: true });
+      });
+
+      it('goes by those it started with once it has left the agenda', async () => {
+        ctx.meetingManager.deleteAgendaItem(meeting.id, meeting.agenda[0].id);
+        expect(await editAs(observer, 'Freeze in July')).toEqual(NOT_ALLOWED);
+        expect(await editAs(presenter, 'Freeze in August')).toEqual({ ok: true });
+      });
     });
 
     it('is saved straight away, so that a restart can’t leave the agenda behind the log', async () => {
