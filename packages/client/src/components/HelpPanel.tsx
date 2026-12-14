@@ -540,8 +540,10 @@ const PARTS: GuidePart[] = [
             <p className={PARAGRAPH}>
               The <strong>▾</strong> beside <strong>Add item</strong> offers the same imports, either from the address
               of a TC39 meeting's agenda on GitHub or from a JSON file. <strong>Export</strong>, beside the chairs,
-              saves the agenda as such a file. Imported items go after the ones already there, or, if you choose, into
-              the first session with room for them (see <SectionRef to="sessions" />
+              saves the agenda as such a file. Before anything is added, TCQ lists what it found for you to choose from,
+              with whatever is on your agenda already left unticked, so you can import an agenda again as late items
+              come in. Imported items go after the ones already there, or, if you choose, into the first session with
+              room for them (see <SectionRef to="sessions" />
               ).
             </p>
             <p className={PARAGRAPH}>

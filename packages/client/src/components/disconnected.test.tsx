@@ -454,6 +454,26 @@ describe('without a connection', () => {
     }
   });
 
+  it('keeps what was chosen from an agenda from being added', async () => {
+    const entries = [{ type: 'topic', name: 'Imported' }];
+    const fetch = vi.fn(async (endpoint: string) => Response.json(endpoint.includes('/log') ? [] : { entries }));
+    vi.stubGlobal('fetch', fetch);
+    try {
+      const { setConnected } = renderScene({ tab: 'agenda' });
+      fireEvent.change(screen.getByLabelText('Agenda file'), { target: { files: [new File(['[]'], 'agenda.json')] } });
+      const add = await screen.findByRole('button', { name: 'Add 1 item' });
+      setConnected(false);
+      fetch.mockClear();
+      expectUnavailable(add, ADD);
+      fireEvent.click(add);
+      expect(fetch).not.toHaveBeenCalled();
+      setConnected(true);
+      expectAvailable(add);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('keeps an agenda file from being sent, when it is chosen after the connection has gone', () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);

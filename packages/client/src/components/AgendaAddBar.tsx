@@ -3,11 +3,12 @@
  * where a new entry's form opens. "Add item" opens the form for a new item,
  * and hides while it is open, as the form takes its place. Its attached ▾
  * menu adds a session there instead, or imports an agenda from a URL or a
- * file.
+ * file. Once an agenda has been read, a dialog asks which of its entries to add
+ * (see `ImportAgendaDialog`).
  *
  * Adding at a particular row is offered by that row's ⋯ menu instead (see
- * `AgendaPanel`). The URL import form and any import error appear just
- * below the bar.
+ * `AgendaPanel`). The URL import form, and why a document couldn't be read,
+ * appear just below the bar.
  *
  * An empty agenda, as a new meeting has, gets "Start the agenda" in place of
  * the split button (`StartOptions`): adding an item, importing a TC39 agenda,
@@ -20,15 +21,25 @@
  */
 
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { isSession, MAX_AGENDA_ENTRIES, MAX_AGENDA_FILE_BYTES, MAX_IMPORT_URL_LENGTH } from '@tcq/shared';
+import {
+  isSession,
+  MAX_AGENDA_ENTRIES,
+  MAX_AGENDA_FILE_BYTES,
+  MAX_IMPORT_URL_LENGTH,
+  type ReadAgendaBody,
+  type ReadAgendaFileBody,
+  type ReadAgendaResponse,
+} from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useTabDraft } from '../contexts/TabDraftsContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
+import { requestImport, type AgendaReading } from '../lib/agendaImport.js';
 import { inputValidation, textField } from '../lib/inputStyles.js';
 import { ActionButton } from './ActionButton.js';
 import { DropdownMenu } from './DropdownMenu.js';
 import { ChevronDownIcon, DocumentTextIcon, LinkIcon, PlusIcon } from './icons.js';
+import { ImportAgendaDialog } from './ImportAgendaDialog.js';
 import { primaryButton, textButton } from '../lib/buttonStyles.js';
 import { AGENDA_FULL } from '../lib/unavailable.js';
 
@@ -44,16 +55,20 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
   const [showImport, setShowImport] = useState(false);
   const [importUrl, setImportUrl] = useState('');
   const [importSlotIntoSessions, setImportSlotIntoSessions] = useState(false);
+  // Whether a document is being read, and what was read from the last one, until
+  // the chair has chosen from it.
   const [importing, setImporting] = useState(false);
+  const [reading, setReading] = useState<AgendaReading | null>(null);
+  const readRequest = useRef<AbortController>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  // An import is sent over HTTP, and may get through even so, but its result
-  // comes over the connection. A chair who saw nothing come of it would import
-  // the agenda again.
+  // An import is sent over HTTP, and may get through even so, but the agenda
+  // itself comes over the connection: what is on it already, for the chair to
+  // choose by, and what they then add to it.
   const disconnected = useDisconnectedReason();
   const { showToast } = useToast();
-  // Also while importing and after it fails, so that the result isn't missed.
-  useTabDraft(showImport || importing || importError !== null);
+  // Also while a document is read, so that what comes of it isn't missed.
+  useTabDraft(showImport || importing || importError !== null || reading !== null);
 
   if (!meeting) return null;
   const agendaFull = meeting.agenda.length >= MAX_AGENDA_ENTRIES;
@@ -78,73 +93,65 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
     setImportSlotIntoSessions(false);
   }
 
-  async function handleUrlImport() {
-    const trimmed = importUrl.trim();
-    if (!trimmed || importing || !meeting) return;
+  /** Have the server read a document, then ask what to add from it. */
+  async function readAgenda(endpoint: 'read-agenda' | 'read-agenda-file', body: ReadAgendaBody | ReadAgendaFileBody) {
+    if (!meeting) return;
     setImporting(true);
     setImportError(null);
-    try {
-      const res = await fetch(`/api/meetings/${meeting.id}/import-agenda`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          url: trimmed,
-          ...(importSlotIntoSessions && hasSessions ? { slotIntoSessions: true } : {}),
-        }),
+    const { signal } = (readRequest.current = new AbortController());
+    const { answer, error } = await requestImport<ReadAgendaResponse>(meeting.id, endpoint, body, {
+      noAnswer: 'Network error',
+      signal,
+    });
+    if (signal.aborted) return;
+    setImporting(false);
+    if (answer) {
+      setReading({
+        entries: answer.entries,
+        slotIntoSessions: endpoint === 'read-agenda' && importSlotIntoSessions && hasSessions,
       });
-      const body = await res.json();
-      if (!res.ok) {
-        setImportError(body.error || 'Import failed');
-      } else {
-        closeImport();
-      }
-    } catch {
-      setImportError('Network error');
-    } finally {
-      setImporting(false);
-    }
+    } else setImportError(error);
+  }
+
+  function cancelUrlImport() {
+    readRequest.current?.abort();
+    setImporting(false);
+    setImportError(null);
+    closeImport();
+  }
+
+  function handleUrlImport() {
+    const url = importUrl.trim();
+    if (url && !importing) void readAgenda('read-agenda', { url });
   }
 
   async function handleFileImport(file: File) {
-    if (!meeting || importing) return;
+    // Clearing the field lets the same file be chosen again.
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    if (importing) return;
     // The file may have been chosen in a dialog that was open as the
-    // connection went. Clearing the field lets the same file be chosen again.
+    // connection went.
     if (disconnected) {
       showToast({ message: disconnected });
-      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
-    setImportError(null);
     // Checked here too (the server refuses it anyway) to save uploading a
     // file that can't be imported. The server measures the trimmed text,
     // so this can only be stricter by the file's leading and trailing
     // whitespace.
     if (file.size > MAX_AGENDA_FILE_BYTES) {
       setImportError(`Agenda file is too large (limit: ${MAX_AGENDA_FILE_BYTES / 1024} KB)`);
-      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
-    setImporting(true);
+    let source: string;
     try {
-      const source = await file.text();
-
-      const res = await fetch(`/api/meetings/${meeting.id}/import-agenda-file`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ source }),
-      });
-      const body = await res.json();
-      if (!res.ok) {
-        setImportError(body.error || 'Import failed');
-      } else {
-        closeImport();
-      }
+      source = await file.text();
     } catch {
-      setImportError('Network error');
-    } finally {
-      setImporting(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
+      // As when it has been moved or deleted since it was chosen.
+      setImportError('The file could not be read');
+      return;
     }
+    await readAgenda('read-agenda-file', { source });
   }
 
   const fullReason = disconnected ?? (agendaFull ? AGENDA_FULL : undefined);
@@ -202,7 +209,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
       )}
 
       <span aria-live="polite" className="text-sm text-stone-600 dark:text-stone-300">
-        {importing ? 'Importing…' : ''}
+        {importing ? 'Reading the agenda…' : ''}
       </span>
 
       <input
@@ -225,7 +232,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void handleUrlImport();
+            handleUrlImport();
           }}
           className="flex flex-wrap items-center gap-2 mt-3"
         >
@@ -243,16 +250,9 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
             className={`${textField} px-2 py-1 flex-1 min-w-[200px] ${inputValidation}`}
           />
           <ActionButton type="submit" unavailable={importingReason} className={`${primaryButton} px-3 py-1`}>
-            {importing ? 'Importing…' : 'Import'}
+            {importing ? 'Reading…' : 'Import'}
           </ActionButton>
-          <button
-            type="button"
-            onClick={() => {
-              closeImport();
-              setImportError(null);
-            }}
-            className={textButton}
-          >
+          <button type="button" onClick={cancelUrlImport} className={textButton}>
             Cancel
           </button>
           {hasSessions && (
@@ -300,6 +300,15 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
           {importForm}
         </>
       )}
+      {/* Cancelling leaves the form open, as its URL may need correcting. */}
+      <ImportAgendaDialog
+        reading={reading}
+        onCancel={() => setReading(null)}
+        onAdded={() => {
+          setReading(null);
+          closeImport();
+        }}
+      />
     </div>
   );
 }

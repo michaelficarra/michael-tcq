@@ -1,6 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished, type Mock } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
-import type { AgendaEntry, AgendaItem, MeetingState, SavedQueueEntry, Session, User } from '@tcq/shared';
+import type {
+  AgendaDocumentEntry,
+  AgendaEntry,
+  AgendaItem,
+  MeetingState,
+  SavedQueueEntry,
+  Session,
+  User,
+} from '@tcq/shared';
 import {
   MS_PER_MINUTE,
   MAX_AGENDA_ENTRIES,
@@ -95,6 +103,47 @@ function menuActions(menuLabel: string): string[] {
 /** Choose `action` from the menu of further ways to add to the agenda, beside Add item. */
 function chooseAddAction(action: string) {
   chooseMenuAction('More ways to add', action);
+}
+
+/** A meeting that Alice chairs, whose ID is "meet-123". */
+const chairedMeeting = (agenda: AgendaEntry[] = []) =>
+  makeMeeting({ id: 'meet-123', users: { 'github:alice': chairUser }, chairIds: ['github:alice'], agenda });
+
+/** Answer requests with `answer` for the rest of the test. */
+function stubFetch(answer: typeof fetch) {
+  const fetchMock = vi.fn(answer);
+  vi.stubGlobal('fetch', fetchMock);
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  return fetchMock;
+}
+
+/** Where each request went, and what it carried. */
+function requests(fetchMock: Mock<typeof fetch>) {
+  return fetchMock.mock.calls.map(([endpoint, init]) => [endpoint, JSON.parse(init!.body as string)]);
+}
+
+/** Choose a file holding `entries` to import. Returns its text. */
+async function chooseFile(entries: object[]): Promise<string> {
+  const source = JSON.stringify(entries);
+  const file = new File([source], 'agenda.json', { type: 'application/json' });
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText('Agenda file'), { target: { files: [file] } });
+  });
+  // Reading the file takes a moment.
+  await act(async () => {});
+  return source;
+}
+
+/** The dialog that asks what to add from an agenda. */
+const importDialog = () => screen.getByRole('dialog', { name: 'Import agenda' });
+
+/** Press the dialog's button, which says `label`. */
+async function add(label: string) {
+  await act(async () => {
+    fireEvent.click(within(importDialog()).getByRole('button', { name: label }));
+  });
 }
 
 /** Whether `a` comes before `b` in the document. */
@@ -2452,9 +2501,6 @@ describe('AgendaPanel', () => {
   });
 
   describe('agenda file import', () => {
-    const chairMeeting = () =>
-      makeMeeting({ id: 'meet-123', users: { 'github:alice': chairUser }, chairIds: ['github:alice'] });
-
     it('offers both imports when the agenda already has items', () => {
       const meeting = makeMeeting({
         users: { 'github:alice': chairUser },
@@ -2483,55 +2529,26 @@ describe('AgendaPanel', () => {
     });
 
     it('says that an import is under way instead of starting another', async () => {
-      // An import that never finishes.
-      const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
-      vi.stubGlobal('fetch', fetchMock);
+      // A document that is never read.
+      stubFetch(() => new Promise<Response>(() => {}));
+      renderAgenda(chairedMeeting(), chairUser);
+      await chooseFile([]);
 
-      try {
-        renderAgenda(chairMeeting(), chairUser);
-        const file = new File(['[]'], 'agenda.json', { type: 'application/json' });
-        await act(async () => {
-          fireEvent.change(screen.getByLabelText('Agenda file'), { target: { files: [file] } });
-        });
-
-        const again = screen.getByRole('button', { name: 'Choose file' });
-        expectUnavailable(again, 'An import is under way');
-        const click = vi.spyOn(screen.getByLabelText('Agenda file'), 'click').mockImplementation(() => {});
-        fireEvent.click(again);
-        expect(click).not.toHaveBeenCalled();
-        expectExplained('An import is under way');
-      } finally {
-        vi.unstubAllGlobals();
-      }
+      const again = screen.getByRole('button', { name: 'Choose file' });
+      expectUnavailable(again, 'An import is under way');
+      const click = vi.spyOn(screen.getByLabelText('Agenda file'), 'click').mockImplementation(() => {});
+      fireEvent.click(again);
+      expect(click).not.toHaveBeenCalled();
+      expectExplained('An import is under way');
     });
 
-    it('posts file source to import-agenda-file on success', async () => {
-      const fetchMock = vi.fn(async () => Response.json({ imported: 1, sessions: 0 }));
-      vi.stubGlobal('fetch', fetchMock);
+    it('sends the file to be read, adding nothing yet', async () => {
+      const fetchMock = stubFetch(async () => Response.json({ entries: [{ type: 'topic', name: 'Imported' }] }));
+      renderAgenda(chairedMeeting(), chairUser);
+      const source = await chooseFile([{ type: 'topic', name: 'Imported' }]);
 
-      try {
-        renderAgenda(chairMeeting(), chairUser);
-
-        const source = JSON.stringify([{ type: 'topic', name: 'Imported' }]);
-        const file = new File([source], 'agenda.json', { type: 'application/json' });
-        const input = screen.getByLabelText('Agenda file');
-
-        await act(async () => {
-          fireEvent.change(input, { target: { files: [file] } });
-        });
-
-        await act(async () => {
-          await Promise.resolve();
-        });
-
-        expect(fetchMock).toHaveBeenCalledWith('/api/meetings/meet-123/import-agenda-file', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ source }),
-        });
-      } finally {
-        vi.unstubAllGlobals();
-      }
+      expect(requests(fetchMock)).toEqual([['/api/meetings/meet-123/read-agenda-file', { source }]]);
+      expect(importDialog()).toBeInTheDocument();
     });
 
     it('shows an error alert when file import fails', async () => {
@@ -2539,7 +2556,7 @@ describe('AgendaPanel', () => {
       vi.stubGlobal('fetch', fetchMock);
 
       try {
-        renderAgenda(chairMeeting(), chairUser);
+        renderAgenda(chairedMeeting(), chairUser);
 
         const file = new File(['[]'], 'agenda.json', { type: 'application/json' });
         await act(async () => {
@@ -2555,12 +2572,9 @@ describe('AgendaPanel', () => {
   });
 
   describe('agenda URL import', () => {
-    const chairMeeting = () =>
-      makeMeeting({ id: 'meet-123', users: { 'github:alice': chairUser }, chairIds: ['github:alice'] });
-
     it('offers to slot items into sessions only while the agenda has a session', () => {
       const slot = 'Slot into sessions with available capacity';
-      const { unmount } = renderAgenda(chairMeeting(), chairUser);
+      const { unmount } = renderAgenda(chairedMeeting(), chairUser);
       fireEvent.click(screen.getByRole('button', { name: 'Import from URL' }));
       expect(screen.queryByLabelText(slot)).not.toBeInTheDocument();
       unmount();
@@ -2577,69 +2591,238 @@ describe('AgendaPanel', () => {
       expect(screen.queryByLabelText(slot)).not.toBeInTheDocument();
     });
 
-    it('posts slotIntoSessions when the checkbox is checked', async () => {
-      const fetchMock = vi.fn(async () => Response.json({ imported: 1 }, { status: 200 }));
-      vi.stubGlobal('fetch', fetchMock);
+    const url = 'https://github.com/tc39/agendas/blob/main/2026/03.md';
+    const found: AgendaDocumentEntry[] = [{ type: 'topic', name: 'Imported' }];
 
-      try {
-        renderAgenda(
-          makeMeeting({
-            id: 'meet-123',
-            users: { 'github:alice': chairUser },
-            chairIds: ['github:alice'],
-            agenda: [{ kind: 'session', id: 's1', name: 'Morning', capacity: 60 }],
-          }),
-          chairUser,
-        );
-        chooseAddAction('Import from URL…');
-        expect(screen.getByLabelText('Agenda markdown URL')).toHaveFocus();
-        fireEvent.change(screen.getByLabelText('Agenda markdown URL'), {
-          target: { value: 'https://github.com/tc39/agendas/blob/main/2026/03.md' },
-        });
-        fireEvent.click(screen.getByLabelText('Slot into sessions with available capacity'));
+    /** Fill in the form's URL, and submit it. */
+    async function submitUrl() {
+      fireEvent.change(screen.getByLabelText('Agenda markdown URL'), { target: { value: url } });
+      await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+      });
+    }
 
-        await act(async () => {
-          await Promise.resolve();
-        });
+    it.each([
+      ['asks for the items to be slotted into sessions when the checkbox is ticked', true],
+      ['does not ask for that when it isn’t', false],
+    ])('%s', async (_, slot) => {
+      const fetchMock = stubFetch(async () => Response.json({ entries: found }));
+      renderAgenda(chairedMeeting([{ kind: 'session', id: 's1', name: 'Morning', capacity: 60 }]), chairUser);
+      chooseAddAction('Import from URL…');
+      expect(screen.getByLabelText('Agenda markdown URL')).toHaveFocus();
+      if (slot) fireEvent.click(screen.getByLabelText('Slot into sessions with available capacity'));
+      await submitUrl();
+      await add('Add 1 item');
 
-        expect(fetchMock).toHaveBeenCalledWith('/api/meetings/meet-123/import-agenda', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            url: 'https://github.com/tc39/agendas/blob/main/2026/03.md',
-            slotIntoSessions: true,
-          }),
-        });
-      } finally {
-        vi.unstubAllGlobals();
-      }
+      expect(requests(fetchMock)).toEqual([
+        ['/api/meetings/meet-123/read-agenda', { url }],
+        ['/api/meetings/meet-123/import-agenda', { entries: found, slotIntoSessions: slot }],
+      ]);
+      // It has done its job.
+      expect(screen.queryByLabelText('Agenda markdown URL')).not.toBeInTheDocument();
     });
 
-    it('omits slotIntoSessions from the request when the checkbox is unchecked', async () => {
-      const fetchMock = vi.fn(async () => Response.json({ imported: 1 }, { status: 200 }));
-      vi.stubGlobal('fetch', fetchMock);
+    it('keeps the URL when the import is cancelled, as it may be the wrong one', async () => {
+      const fetchMock = stubFetch(async () => Response.json({ entries: found }));
+      renderAgenda(chairedMeeting(), chairUser);
+      fireEvent.click(screen.getByRole('button', { name: 'Import from URL' }));
+      await submitUrl();
+      fireEvent.click(within(importDialog()).getByRole('button', { name: 'Cancel' }));
 
-      try {
-        renderAgenda(chairMeeting(), chairUser);
-        fireEvent.click(screen.getByRole('button', { name: 'Import from URL' }));
-        fireEvent.change(screen.getByLabelText('Agenda markdown URL'), {
-          target: { value: 'https://github.com/tc39/agendas/blob/main/2026/03.md' },
-        });
-        fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+      expect(document.querySelector('dialog[open]')).toBeNull();
+      expect(screen.getByLabelText('Agenda markdown URL')).toHaveValue(url);
+      expect(fetchMock).toHaveBeenCalledOnce();
+    });
 
-        await act(async () => {
-          await Promise.resolve();
-        });
+    it('opens nothing once the form has been cancelled while the document was being read', async () => {
+      let answer!: (res: Response) => void;
+      stubFetch(() => new Promise<Response>((resolve) => (answer = resolve)));
+      renderAgenda(chairedMeeting(), chairUser);
+      fireEvent.click(screen.getByRole('button', { name: 'Import from URL' }));
+      await submitUrl();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      // It can be started again at once.
+      expectAvailable(screen.getByRole('button', { name: 'Import from URL' }));
+      await act(async () => answer(Response.json({ entries: found })));
 
-        expect(fetchMock).toHaveBeenCalledWith('/api/meetings/meet-123/import-agenda', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: 'https://github.com/tc39/agendas/blob/main/2026/03.md' }),
-        });
-      } finally {
-        vi.unstubAllGlobals();
-      }
+      expect(document.querySelector('dialog[open]')).toBeNull();
+    });
+  });
+
+  describe('choosing what an import adds', () => {
+    const morning: AgendaDocumentEntry = { type: 'session', name: 'Morning', capacity: 120 };
+    const welcome: AgendaDocumentEntry = { type: 'topic', name: 'Welcome', presenters: ['Alice'], duration: 10 };
+    const late: AgendaDocumentEntry = {
+      type: 'topic',
+      name: 'Late addition',
+      presenters: ['Bob', 'Carol'],
+      duration: 90,
+    };
+    const agenda: AgendaEntry[] = [
+      { kind: 'session', id: 's1', name: 'Morning', capacity: 120 },
+      { kind: 'item', id: 'a', name: 'Welcome', presenterIds: [] },
+    ];
+
+    /** Import `entries` into `meeting`, as far as the dialog. The server then answers `added` to adding them. */
+    async function openDialog(
+      entries: AgendaDocumentEntry[],
+      meeting: MeetingState = chairedMeeting(),
+      added: () => Response | Promise<Response> = () => Response.json({ imported: 0, sessions: 0 }),
+    ) {
+      const fetchMock = stubFetch(async (endpoint) =>
+        String(endpoint).endsWith('/import-agenda') ? added() : Response.json({ entries }),
+      );
+      const { rerender } = renderAgenda(meeting, chairUser);
+      await chooseFile(entries);
+      fetchMock.mockClear();
+      return {
+        fetchMock,
+        /** Has the agenda become `agenda`, as by another chair's doing. */
+        setAgenda: (agenda: AgendaEntry[]) =>
+          rerender(
+            <TestMeetingProvider meeting={{ ...meeting, agenda }} user={chairUser}>
+              <SocketContext value={null}>
+                <AgendaPanel />
+              </SocketContext>
+            </TestMeetingProvider>,
+          ),
+      };
+    }
+
+    /** What each row of the dialog says, after "x " if it is ticked or "- " if not. */
+    const rows = () =>
+      within(importDialog())
+        .getAllByRole('checkbox')
+        .map((box) => `${(box as HTMLInputElement).checked ? 'x' : '-'} ${box.closest('label')!.textContent}`);
+    const tick = (name: RegExp) => fireEvent.click(within(importDialog()).getByRole('checkbox', { name }));
+
+    it('lists everything, ticked, when none of it is on the agenda', async () => {
+      const { fetchMock } = await openDialog([morning, welcome, late]);
+
+      expect(rows()).toEqual(['x Session: Morning2h', 'x WelcomeAlice · 10m', 'x Late additionBob, Carol · 1h 30m']);
+      expect(importDialog()).toHaveAccessibleDescription(
+        '2 items and 1 session. Untick any that you don’t want to add.',
+      );
+      // Where a stray Enter adds nothing.
+      expect(within(importDialog()).getByRole('heading', { name: 'Import agenda' })).toHaveFocus();
+
+      await add('Add 2 items and 1 session');
+      expect(requests(fetchMock)).toEqual([
+        ['/api/meetings/meet-123/import-agenda', { entries: [morning, welcome, late], slotIntoSessions: false }],
+      ]);
+      expect(document.querySelector('dialog[open]')).toBeNull();
+    });
+
+    it('puts what is new first, and leaves what is on the agenda already unticked', async () => {
+      const { fetchMock } = await openDialog([morning, welcome, late], chairedMeeting(agenda));
+
+      expect(rows()).toEqual([
+        'x Late additionBob, Carol · 1h 30m',
+        '- Session: Morning2h, on your agenda already',
+        '- Welcome10m, on your agenda already',
+      ]);
+      expect(importDialog()).toHaveAccessibleDescription(
+        '1 new item. The other item and 1 session are on your agenda already.',
+      );
+
+      await add('Add 1 item');
+      expect(requests(fetchMock)[0][1]).toMatchObject({ entries: [late] });
+    });
+
+    it('adds what is ticked, in the order of the document', async () => {
+      const { fetchMock } = await openDialog(
+        [welcome, late, { type: 'topic', name: 'Unwanted' }],
+        chairedMeeting(agenda),
+      );
+      tick(/^Unwanted/);
+      tick(/^Welcome/);
+      await add('Add 2 items');
+      expect(requests(fetchMock)[0][1]).toMatchObject({ entries: [welcome, late] });
+    });
+
+    it('says why it can add nothing while nothing is ticked', async () => {
+      const { fetchMock } = await openDialog([morning, welcome], chairedMeeting(agenda));
+      const button = within(importDialog()).getByRole('button', { name: 'Add' });
+      expectUnavailable(button, 'Tick what you want to add');
+      fireEvent.click(button);
+      expectExplained('Tick what you want to add');
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      tick(/Welcome/);
+      expectAvailable(within(importDialog()).getByRole('button', { name: 'Add 1 item' }));
+    });
+
+    it('says why it can’t add more than the agenda has room for', async () => {
+      const almostFull = Array.from({ length: MAX_AGENDA_ENTRIES - 1 }, (_, i): AgendaEntry => ({
+        kind: 'item',
+        id: `${i}`,
+        name: `Item ${i}`,
+        presenterIds: [],
+      }));
+      await openDialog([welcome, late], chairedMeeting(almostFull));
+      expectUnavailable(
+        within(importDialog()).getByRole('button', { name: 'Add 2 items' }),
+        `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries`,
+      );
+      tick(/^Welcome/);
+      expectAvailable(within(importDialog()).getByRole('button', { name: 'Add 1 item' }));
+    });
+
+    it('shows why the server refused, keeping what was ticked', async () => {
+      const error = 'This import would take the meeting past its size limit.';
+      const { fetchMock } = await openDialog([welcome, late], chairedMeeting(), () =>
+        Response.json({ error }, { status: 413 }),
+      );
+      tick(/^Welcome/);
+      await add('Add 1 item');
+
+      expect(within(importDialog()).getByRole('alert')).toHaveTextContent(error);
+      expect(rows()).toEqual(['- WelcomeAlice · 10m', 'x Late additionBob, Carol · 1h 30m']);
+      await add('Add 1 item');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('adds nothing a second time while the first is under way', async () => {
+      const { fetchMock } = await openDialog([welcome], chairedMeeting(), () => new Promise<Response>(() => {}));
+      await add('Add 1 item');
+      fireEvent.click(within(importDialog()).getByRole('button', { name: 'Adding…' }));
+      expect(fetchMock).toHaveBeenCalledOnce();
+    });
+
+    // As when another chair imports the same agenda, or when the answer to
+    // adding it is lost.
+    it('unticks what reaches the agenda meanwhile, unless the chair has chosen it', async () => {
+      const { setAgenda } = await openDialog([morning, welcome, late]);
+      tick(/^Late addition/);
+      tick(/^Late addition/);
+      setAgenda([...agenda, { kind: 'item', id: 'b', name: 'Late addition', presenterIds: [] }]);
+      expect(rows()).toEqual([
+        '- Session: Morning2h, on your agenda already',
+        '- Welcome10m, on your agenda already',
+        'x Late addition1h 30m, on your agenda already',
+      ]);
+    });
+
+    // Otherwise its rows would change just before it closed.
+    it('stays as it is while what was chosen reaches the agenda', async () => {
+      const { setAgenda } = await openDialog([welcome], chairedMeeting(), () => new Promise<Response>(() => {}));
+      await add('Add 1 item');
+      setAgenda([agenda[1]]);
+      expect(rows()).toEqual(['x WelcomeAlice · 10m']);
+    });
+
+    it('asks the chair to check whether it was added when no answer comes', async () => {
+      await openDialog([welcome], chairedMeeting(), () => Promise.reject(new TypeError('Failed to fetch')));
+      await add('Add 1 item');
+      expect(within(importDialog()).getByRole('alert')).toHaveTextContent(
+        'The server didn’t answer, so this may not have been added. Check your agenda before trying again.',
+      );
+    });
+
+    it('shows names without their links, which would open instead of ticking', async () => {
+      await openDialog([{ type: 'topic', name: '[Iterator join](https://example.com/) for `Stage 3`' }]);
+      expect(rows()).toEqual(['x Iterator join for Stage 3']);
+      expect(within(importDialog()).queryByRole('link')).not.toBeInTheDocument();
     });
   });
 

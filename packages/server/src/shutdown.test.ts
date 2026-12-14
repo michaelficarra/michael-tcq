@@ -32,8 +32,8 @@ async function openMeeting(server: SpawnedServer, meetingId: string) {
 /** Create a meeting, chaired by the mock user, with an agenda of `names`. */
 async function meetingWith(server: SpawnedServer, names: string[]): Promise<string> {
   const { id } = await post(server, '/api/meetings', { chairs: [{ handle: 'admin' }] });
-  const source = JSON.stringify(names.map((name) => ({ type: 'topic', name })));
-  expect(await post(server, `/api/meetings/${id}/import-agenda-file`, { source })).toMatchObject({
+  const entries = names.map((name) => ({ type: 'topic', name }));
+  expect(await post(server, `/api/meetings/${id}/import-agenda`, { entries })).toMatchObject({
     imported: names.length,
   });
   return id;

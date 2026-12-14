@@ -17,7 +17,6 @@ import {
   ConclusionEditPayloadSchema,
   CreateMeetingBodySchema,
   ImportAgendaBodySchema,
-  ImportAgendaFileBodySchema,
   MeetingSetTitlePayloadSchema,
   NextAgendaItemPayloadSchema,
   NextSpeakerPayloadSchema,
@@ -39,11 +38,14 @@ import {
   QueueReorderPayloadSchema,
   QueueRestorePayloadSchema,
   QueueSupportPayloadSchema,
+  ReadAgendaBodySchema,
+  ReadAgendaFileBodySchema,
   SessionAddPayloadSchema,
   SessionDeletePayloadSchema,
   SessionEditPayloadSchema,
   UserSelectionSchema,
   MAX_ACCOUNT_ID_LENGTH,
+  MAX_AGENDA_ENTRIES,
   MAX_AGENDA_FILE_BYTES,
   MAX_AGENDA_ITEM_NAME_LENGTH,
   MAX_AGENDA_MINUTES,
@@ -320,16 +322,16 @@ describe('text length limits', () => {
   });
 
   it('caps the import URL', () => {
-    expectStringLimit(ImportAgendaBodySchema, (url) => ({ url }), MAX_IMPORT_URL_LENGTH);
+    expectStringLimit(ReadAgendaBodySchema, (url) => ({ url }), MAX_IMPORT_URL_LENGTH);
   });
 
   it('measures the agenda file in UTF-8 bytes, not characters', () => {
     const ok = 'a'.repeat(MAX_AGENDA_FILE_BYTES);
-    expect(ImportAgendaFileBodySchema.safeParse({ source: ok }).success).toBe(true);
+    expect(ReadAgendaFileBodySchema.safeParse({ source: ok }).success).toBe(true);
     // Each "é" is one character but two UTF-8 bytes, so half the byte limit
     // in characters plus one tips it over.
     const wide = 'é'.repeat(MAX_AGENDA_FILE_BYTES / 2 + 1);
-    const over = ImportAgendaFileBodySchema.safeParse({ source: wide });
+    const over = ReadAgendaFileBodySchema.safeParse({ source: wide });
     expect(over.success).toBe(false);
     expect(over.error?.issues[0]?.message).toBe('Agenda file is too large (limit: 64 KB)');
   });
@@ -348,6 +350,15 @@ describe('array count limits', () => {
       (presenters) => ({ id: 'a', presenters }),
       handle,
       MAX_PRESENTERS_PER_ITEM,
+    );
+  });
+
+  it('caps the entries of an agenda import', () => {
+    expectArrayLimit(
+      ImportAgendaBodySchema,
+      (entries) => ({ entries }),
+      (i) => ({ type: 'topic', name: `Item ${i}` }),
+      MAX_AGENDA_ENTRIES,
     );
   });
 

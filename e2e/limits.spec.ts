@@ -51,7 +51,7 @@ test.describe('Rate limits', () => {
     const meetingId = await createMeeting(page);
     const source = JSON.stringify([{ type: 'topic', name: 'Imported' }]);
     for (let i = 0; i < 15; i++) {
-      const res = await page.request.post(`/api/meetings/${encodeURIComponent(meetingId)}/import-agenda-file`, {
+      const res = await page.request.post(`/api/meetings/${encodeURIComponent(meetingId)}/read-agenda-file`, {
         data: { source },
       });
       expect(res.status()).toBe(200);

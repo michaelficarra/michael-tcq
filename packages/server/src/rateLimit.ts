@@ -31,7 +31,12 @@ const DAY = 24 * HOUR;
 export const RATE_LIMITS = {
   /** Meetings a user can create. */
   meetingCreation: { limit: 5, windowMs: DAY },
-  /** Agenda imports, URL and file together. */
+  /**
+   * Agenda imports, URL and file together. Reading an agenda, which can fetch
+   * a document, and adding what was chosen from it are each limited to this
+   * many. The app reads before it adds, so whoever reaches the limit hears of it
+   * before they have chosen anything.
+   */
   agendaImport: { limit: 15, windowMs: DAY },
   /** Username autocomplete requests. */
   autocomplete: { limit: 50, windowMs: MINUTE },

@@ -30,6 +30,7 @@ import type {
 } from './types.js';
 import { QueueEntryTypeSchema } from './types.js';
 import {
+  MAX_AGENDA_ENTRIES,
   MAX_AGENDA_FILE_BYTES,
   MAX_AGENDA_ITEM_NAME_LENGTH,
   MAX_AGENDA_MINUTES,
@@ -903,16 +904,51 @@ export const SwitchUserBodySchema = z.object({
 });
 export type SwitchUserBody = z.infer<typeof SwitchUserBodySchema>;
 
-/** POST /api/meetings/:id/import-agenda — import an agenda from a URL. */
-export const ImportAgendaBodySchema = z.object({
-  url: requiredTrimmed('URL', MAX_IMPORT_URL_LENGTH),
-  /** When true, place imported items into existing sessions that still have capacity. */
-  slotIntoSessions: z.boolean().optional(),
-});
-export type ImportAgendaBody = z.infer<typeof ImportAgendaBodySchema>;
+/** A session in an agenda document. Its `capacity` is in whole minutes. */
+const agendaDocumentSession = z
+  .object({
+    type: z.literal('session'),
+    name: z.string().trim().min(1, 'Session name is required'),
+    capacity: z.number().int().positive(),
+  })
+  .strict();
 
-/** POST /api/meetings/:id/import-agenda-file — import an agenda from a JSON file. */
-export const ImportAgendaFileBodySchema = z.object({
+/**
+ * An item in an agenda document. Hand-written documents give its `duration` in
+ * whole minutes, but fractions are accepted because the export writes a
+ * completed item's exact realised duration unrounded, so that re-importing it
+ * reproduces the same session totals.
+ */
+const agendaDocumentTopic = z
+  .object({
+    type: z.literal('topic'),
+    name: z.string().trim().min(1, 'Topic name is required'),
+    presenters: z.array(z.string().trim().min(1)).optional(),
+    duration: z.number().positive().optional(),
+  })
+  .strict();
+
+/**
+ * An agenda as a document, which an export writes, a file import reads, and an
+ * import from a URL is turned into: an array of entries, each discriminated by
+ * `type` as either a session header or a topic, as flat as the agenda itself.
+ * There is no nesting and no field aliasing, and `.strict()` rejects unknown
+ * fields. The server checks the sizes of what is in each entry separately, to
+ * name the one at fault (see `importLimitError`).
+ */
+export const AgendaDocumentSchema = z
+  .array(z.discriminatedUnion('type', [agendaDocumentSession, agendaDocumentTopic]))
+  .min(1, 'At least one entry is required');
+export type AgendaDocumentEntry = z.infer<typeof AgendaDocumentSchema>[number];
+
+/** POST /api/meetings/:id/read-agenda — read the agenda at a URL, for a chair to choose what to add from it. */
+export const ReadAgendaBodySchema = z.object({
+  url: requiredTrimmed('URL', MAX_IMPORT_URL_LENGTH),
+});
+export type ReadAgendaBody = z.infer<typeof ReadAgendaBodySchema>;
+
+/** POST /api/meetings/:id/read-agenda-file — the same of a JSON file. */
+export const ReadAgendaFileBodySchema = z.object({
   source: z
     .string()
     .trim()
@@ -921,7 +957,20 @@ export const ImportAgendaFileBodySchema = z.object({
       message: `Agenda file is too large (limit: ${MAX_AGENDA_FILE_BYTES / 1024} KB)`,
     }),
 });
-export type ImportAgendaFileBody = z.infer<typeof ImportAgendaFileBodySchema>;
+export type ReadAgendaFileBody = z.infer<typeof ReadAgendaFileBodySchema>;
+
+/** The answer to either of those. */
+export interface ReadAgendaResponse {
+  entries: AgendaDocumentEntry[];
+}
+
+/** POST /api/meetings/:id/import-agenda — add the entries that a chair has chosen from an agenda that was read. */
+export const ImportAgendaBodySchema = z.object({
+  entries: AgendaDocumentSchema.max(MAX_AGENDA_ENTRIES, `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries`),
+  /** When true, place imported items into existing sessions that still have capacity. */
+  slotIntoSessions: z.boolean().optional(),
+});
+export type ImportAgendaBody = z.infer<typeof ImportAgendaBodySchema>;
 
 /**
  * An admin/premium user reference. Accepts either:

@@ -1,14 +1,5 @@
-import type { AgendaEntry, User, UserKey } from '@tcq/shared';
+import type { AgendaDocumentEntry, AgendaEntry, User, UserKey } from '@tcq/shared';
 import { isSession, MS_PER_MINUTE } from '@tcq/shared';
-
-/**
- * One entry in an exported agenda document. Mirrors the flat format the
- * server's file import accepts (see `packages/server/src/parseAgendaImport.ts`),
- * so an exported file round-trips back through "Import from file…".
- */
-export type AgendaExportEntry =
-  | { type: 'session'; name: string; capacity: number }
-  | { type: 'topic'; name: string; presenters?: string[]; duration?: number };
 
 /** Resolve a presenter key to the display name the export should record. */
 function presenterName(users: Record<UserKey, User>, id: UserKey): string {
@@ -17,10 +8,11 @@ function presenterName(users: Record<UserKey, User>, id: UserKey): string {
 }
 
 /**
- * Serialise a meeting's agenda into the flat import/export document format:
- * a top-level array of session and topic entries in agenda order. Optional
- * topic fields (`presenters`, `duration`) are omitted when empty so the output
- * stays minimal and re-imports cleanly; sessions always carry their `capacity`.
+ * Serialise a meeting's agenda into the flat import/export document format (see
+ * `AgendaDocumentSchema`), in agenda order, so that an exported file
+ * round-trips back through "Import from file…". Optional topic fields
+ * (`presenters`, `duration`) are omitted when empty so the output stays minimal
+ * and re-imports cleanly; sessions always carry their `capacity`.
  *
  * The format's `duration` is in minutes. A completed item's exact realised
  * duration is exported unrounded, as fractional minutes, so that re-importing
@@ -31,8 +23,8 @@ function presenterName(users: Record<UserKey, User>, id: UserKey): string {
  * export verbatim via their `name`; resolved directory users export their
  * display name (the same value the import directory matched on).
  */
-export function serializeAgenda(agenda: AgendaEntry[], users: Record<UserKey, User>): AgendaExportEntry[] {
-  return agenda.map((entry): AgendaExportEntry => {
+export function serializeAgenda(agenda: AgendaEntry[], users: Record<UserKey, User>): AgendaDocumentEntry[] {
+  return agenda.map((entry): AgendaDocumentEntry => {
     if (isSession(entry)) {
       return { type: 'session', name: entry.name, capacity: entry.capacity };
     }

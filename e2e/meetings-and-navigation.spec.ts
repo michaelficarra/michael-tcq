@@ -10,6 +10,8 @@ import {
   addQueueEntry,
   addSession,
   agendaRows,
+  chooseAgendaFile,
+  importAgenda,
   startMeeting,
   advanceAgenda,
   openNewMeeting,
@@ -179,11 +181,8 @@ test.describe('Meeting Flow', () => {
     await page.getByRole('link', { name: 'Go to Agenda' }).click();
     await expect(page.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
     expect(new URL(page.url()).hash).toBe('#agenda');
-    await page.getByLabel('Agenda file').setInputFiles({
-      name: 'agenda.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify([{ type: 'topic', name: 'Imported topic', duration: 10 }])),
-    });
+    const dialog = await chooseAgendaFile(page, [{ type: 'topic', name: 'Imported topic', duration: 10 }]);
+    await dialog.getByRole('button', { name: 'Add 1 item' }).click();
     await expect(agendaRows(page)).toHaveCount(1);
 
     // Back on the Queue tab, the meeting is ready to start.
@@ -359,13 +358,10 @@ test.describe('Navigation', () => {
   test('a tab opens at its top, wherever the last one was scrolled to', async ({ page }) => {
     await createMeeting(page);
     await goToAgendaTab(page);
-    await page.getByLabel('Agenda file').setInputFiles({
-      name: 'agenda.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(
-        JSON.stringify(Array.from({ length: 40 }, (_, i) => ({ type: 'topic', name: `Item number ${i + 1}` }))),
-      ),
-    });
+    await importAgenda(
+      page,
+      Array.from({ length: 40 }, (_, i) => ({ type: 'topic', name: `Item number ${i + 1}` })),
+    );
     const firstItem = page.getByText('Item number 1', { exact: true });
     await page.getByText('Item number 40').scrollIntoViewIfNeeded();
     await expect(firstItem).not.toBeInViewport();

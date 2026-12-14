@@ -1,10 +1,12 @@
 import { Router, type Response } from 'express';
 import type { Server } from 'socket.io';
 import type {
+  AgendaDocumentEntry,
   LogEntry,
   MeetingState,
   MyMeetingSummary,
   PremiumUsersResponse,
+  ReadAgendaResponse,
   ClientToServerEvents,
   ServerToClientEvents,
 } from '@tcq/shared';
@@ -12,13 +14,16 @@ import {
   canonicalMeetingId,
   CreateMeetingBodySchema,
   ImportAgendaBodySchema,
-  ImportAgendaFileBodySchema,
+  ReadAgendaBodySchema,
+  ReadAgendaFileBodySchema,
   PremiumUserBodySchema,
   SwitchUserBodySchema,
   isAgendaItem,
   currentAgendaItem,
   meetingConcluded,
   userKey,
+  utf8ByteLength,
+  MAX_AGENDA_FILE_BYTES,
   MAX_USER_HANDLE_LENGTH,
 } from '@tcq/shared';
 import { canonicaliseMeetingId } from './meetingId.js';
@@ -40,7 +45,6 @@ import {
 import { AgendaParseError, parseAgendaInWorker } from './agendaParser.js';
 import { loadAgendaJson } from './parseAgendaImport.js';
 import {
-  applyImportedAgendaEntries,
   estimateImportBytes,
   importedUsers,
   importLimitError,
@@ -48,8 +52,7 @@ import {
   resolveImportedPresenters,
 } from './importAgendaEntries.js';
 import type { ParsedAgendaItem } from './parseAgenda.js';
-import type { ParsedAgendaImportEntry } from './parseAgendaImport.js';
-import { applyUrlImport } from './slotImportedItems.js';
+import { applyImport } from './slotImportedItems.js';
 import { toSessionUser, toClientUser, type SessionUser } from './session.js';
 import { getRecentErrors, getErrorCount } from './errorBuffer.js';
 import { getHttpCounters } from './httpCounters.js';
@@ -96,8 +99,9 @@ function importFetchErrorMessage(err: PublicFetchError): string {
  * POST /api/meetings    — Create a new meeting
  * GET  /api/meetings/:id — Get a meeting's current state
  * GET  /api/me          — Get the current authenticated user
- * POST /api/meetings/:id/import-agenda — Import agenda from a markdown URL
- * POST /api/meetings/:id/import-agenda-file — Import agenda from a JSON file
+ * POST /api/meetings/:id/read-agenda — Read the agenda at a markdown URL, to choose from
+ * POST /api/meetings/:id/read-agenda-file — Read the agenda in a JSON file, to choose from
+ * POST /api/meetings/:id/import-agenda — Add entries chosen from an agenda that was read
  */
 export function createMeetingRoutes(
   meetingManager: MeetingManager,
@@ -106,27 +110,51 @@ export function createMeetingRoutes(
 ): Router {
   const router = Router();
 
-  // Per-user rate limits (see rateLimit.ts). URL and file imports share
-  // one budget: both are a way of loading a whole agenda.
+  // Per-user rate limits (see rateLimit.ts). Reading from a URL and from a file
+  // share one budget: both are a way of loading a whole agenda.
   const meetingCreationLimiter = new RateLimiter({ name: 'meeting_creation', ...RATE_LIMITS.meetingCreation });
+  const agendaReadLimiter = new RateLimiter({ name: 'agenda_read', ...RATE_LIMITS.agendaImport });
   const agendaImportLimiter = new RateLimiter({ name: 'agenda_import', ...RATE_LIMITS.agendaImport });
   const autocompleteLimiter = new RateLimiter({ name: 'autocomplete', ...RATE_LIMITS.autocomplete });
 
-  /** Spend one of the user's agenda imports, answering 429 if none are left. */
-  const allowImport = (res: Response, user: SessionUser) =>
+  /** Spend one of the user's readings of an agenda, or of their imports, answering 429 if none are left. */
+  const allowImport = (res: Response, limiter: RateLimiter, user: SessionUser) =>
     allowUserRequest(
       res,
-      agendaImportLimiter,
+      limiter,
       user,
       (retryIn) => `You can import at most ${RATE_LIMITS.agendaImport.limit} agendas a day. Try again in ${retryIn}.`,
     );
 
   /**
-   * Check a parsed import against the agenda's limits before anything is
-   * resolved or added, answering 422 or 413 and returning false if it
-   * breaks one.
+   * Check an agenda that has been read before a chair is offered its entries,
+   * answering 422 or 413 and returning false if they couldn't all be imported
+   * into an empty meeting. Whether this one has room for them is checked once
+   * they are chosen, as most of them may be on its agenda already.
    */
-  const importFits = (res: Response, meetingId: string, entries: ParsedAgendaImportEntry[]): boolean => {
+  const canBeOffered = (res: Response, entries: AgendaDocumentEntry[]): boolean => {
+    const error = importLimitError(entries);
+    if (error) {
+      res.status(422).json({ error });
+      return false;
+    }
+    // What is chosen is sent back to be added, and a request can carry little
+    // more than the largest file. A document at a URL can be larger.
+    if (utf8ByteLength(JSON.stringify(entries)) > MAX_AGENDA_FILE_BYTES) {
+      res.status(413).json({
+        error: `The agenda in the document is too large (limit: ${MAX_AGENDA_FILE_BYTES / 1024} KB)`,
+      });
+      return false;
+    }
+    return true;
+  };
+
+  /**
+   * Check the entries chosen for an import against the agenda's limits before
+   * anything is resolved or added, answering 422 or 413 and returning false if
+   * they break one.
+   */
+  const importFits = (res: Response, meetingId: string, entries: AgendaDocumentEntry[]): boolean => {
     const error =
       importLimitError(entries) ??
       meetingManager.capacityError(meetingId, { agendaEntries: entries.length }) ??
@@ -143,9 +171,9 @@ export function createMeetingRoutes(
   };
 
   /**
-   * The meeting that `user` wants to import an agenda into, answering 404 or
-   * 403 and returning null if there is none or only others may do so: chairs
-   * can, and so can admins.
+   * The meeting that `user` wants to import an agenda into, or to read one for,
+   * answering 404 or 403 and returning null if there is none or only others may
+   * do so: chairs can, and so can admins.
    */
   const meetingToImportInto = (res: Response, meetingId: string, user: SessionUser): MeetingState | null => {
     const meeting = meetingManager.get(meetingId);
@@ -167,16 +195,16 @@ export function createMeetingRoutes(
   /**
    * Check everything about an import again once its presenters are resolved,
    * answering and returning false if it can no longer go ahead. Looking them
-   * up can take a while, and fetching a document before that does too, so the
-   * meeting may have changed since the first checks. The caller must add the
-   * import without awaiting anything in between, or another import could pass
-   * this check before the first one takes up its space.
+   * up can take a while, so the meeting may have changed since the first
+   * checks. The caller must add the import without awaiting anything in
+   * between, or another import could pass this check before the first one takes
+   * up its space.
    */
   const importStillFits = (
     res: Response,
     user: SessionUser,
     meetingId: string,
-    entries: ParsedAgendaImportEntry[],
+    entries: AgendaDocumentEntry[],
     resolved: Awaited<ReturnType<typeof resolveImportedPresenters>>,
   ): boolean => {
     if (!meetingToImportInto(res, meetingId, user) || !importFits(res, meetingId, entries)) return false;
@@ -441,9 +469,9 @@ export function createMeetingRoutes(
     res.json(entries);
   });
 
-  // --- Import agenda from a markdown URL ---
+  // --- Import an agenda: read it, then add what the chair chooses from it ---
 
-  router.post('/meetings/:id/import-agenda', async (req, res) => {
+  router.post('/meetings/:id/read-agenda', async (req, res) => {
     const user = req.session.user;
     if (!user) {
       res.status(401).json({ error: 'Not authenticated' });
@@ -451,10 +479,9 @@ export function createMeetingRoutes(
     }
 
     const meetingId = req.params.id;
-    const meeting = meetingToImportInto(res, meetingId, user);
-    if (!meeting) return;
+    if (!meetingToImportInto(res, meetingId, user)) return;
 
-    const bodyParse = ImportAgendaBodySchema.safeParse(req.body);
+    const bodyParse = ReadAgendaBodySchema.safeParse(req.body);
     if (!bodyParse.success) {
       res.status(400).json({ error: bodyParse.error.issues[0]?.message ?? 'Invalid request' });
       return;
@@ -487,7 +514,7 @@ export function createMeetingRoutes(
       res.status(413).json({ error: IMPORT_TOO_BIG_MESSAGE });
       return;
     }
-    if (!allowImport(res, user)) return;
+    if (!allowImport(res, agendaReadLimiter, user)) return;
 
     // Fetch the markdown, from public addresses only (see publicFetch.ts).
     let markdown: string;
@@ -515,38 +542,21 @@ export function createMeetingRoutes(
       return;
     }
 
-    // Presenter resolution and item placement: see resolveImportedPresenters
-    // and applyUrlImport in importAgendaEntries.ts / slotImportedItems.ts.
-    const flatItems = items.map((item) => ({
-      kind: 'item' as const,
-      name: item.name,
-      presenters: item.presenters,
-      duration: item.duration,
-    }));
-    if (!importFits(res, meetingId, flatItems)) return;
-    const resolved = await resolveImportedPresenters({ user, session: req.session }, meeting, flatItems);
-    await meetingManager.loadLog(meetingId);
-    if (!importStillFits(res, user, meetingId, flatItems, resolved)) return;
-
-    addImport(user, meetingId, () =>
-      applyUrlImport(meetingManager, meetingId, items, resolved, bodyParse.data.slotIntoSessions === true),
-    );
-
-    res.json({ imported: items.length });
+    const entries = items.map((item): AgendaDocumentEntry => ({ type: 'topic', ...item }));
+    if (!canBeOffered(res, entries)) return;
+    res.json({ entries } satisfies ReadAgendaResponse);
   });
 
-  router.post('/meetings/:id/import-agenda-file', async (req, res) => {
+  router.post('/meetings/:id/read-agenda-file', (req, res) => {
     const user = req.session.user;
     if (!user) {
       res.status(401).json({ error: 'Not authenticated' });
       return;
     }
 
-    const meetingId = req.params.id;
-    const meeting = meetingToImportInto(res, meetingId, user);
-    if (!meeting) return;
+    if (!meetingToImportInto(res, req.params.id, user)) return;
 
-    const bodyParse = ImportAgendaFileBodySchema.safeParse(req.body);
+    const bodyParse = ReadAgendaFileBodySchema.safeParse(req.body);
     if (!bodyParse.success) {
       res.status(400).json({ error: bodyParse.error.issues[0]?.message ?? 'Invalid request' });
       return;
@@ -558,23 +568,44 @@ export function createMeetingRoutes(
       return;
     }
 
-    const { entries } = parsed.data;
-    if (!importFits(res, meetingId, entries)) return;
-    if (!allowImport(res, user)) return;
+    const { entries } = parsed;
+    if (!canBeOffered(res, entries)) return;
+    if (!allowImport(res, agendaReadLimiter, user)) return;
+    res.json({ entries } satisfies ReadAgendaResponse);
+  });
 
-    // Presenter resolution and append: resolveImportedPresenters /
-    // applyImportedAgendaEntries (importAgendaEntries.ts).
+  router.post('/meetings/:id/import-agenda', async (req, res) => {
+    const user = req.session.user;
+    if (!user) {
+      res.status(401).json({ error: 'Not authenticated' });
+      return;
+    }
+
+    const meetingId = req.params.id;
+    const meeting = meetingToImportInto(res, meetingId, user);
+    if (!meeting) return;
+
+    const bodyParse = ImportAgendaBodySchema.safeParse(req.body);
+    if (!bodyParse.success) {
+      res.status(400).json({ error: bodyParse.error.issues[0]?.message ?? 'Invalid request' });
+      return;
+    }
+
+    const { entries, slotIntoSessions } = bodyParse.data;
+    if (!importFits(res, meetingId, entries)) return;
+    if (!allowImport(res, agendaImportLimiter, user)) return;
+
+    // Presenter resolution and placement: see resolveImportedPresenters
+    // (importAgendaEntries.ts) and applyImport (slotImportedItems.ts).
     const resolved = await resolveImportedPresenters({ user, session: req.session }, meeting, entries);
     await meetingManager.loadLog(meetingId);
     if (!importStillFits(res, user, meetingId, entries, resolved)) return;
-    const counts = addImport(user, meetingId, () =>
-      applyImportedAgendaEntries(meetingManager, meetingId, entries, resolved),
+
+    const added = addImport(user, meetingId, () =>
+      applyImport(meetingManager, meetingId, entries, resolved, slotIntoSessions),
     );
 
-    res.json({
-      imported: counts.items,
-      sessions: counts.sessions,
-    });
+    res.json({ imported: added.items, sessions: added.sessions });
   });
 
   // --- Admin endpoints ---
