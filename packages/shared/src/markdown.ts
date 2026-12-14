@@ -1313,25 +1313,48 @@ function plainText(input: string, prepare: (tree: Root) => void): string {
 const LINK_START = '\uE000';
 const LINK_END = '\uE001';
 
-/** Parentheses that have at least 1 link in them. */
-const LINK_ASIDE_REGEX = new RegExp(
-  `\\([^()${LINK_START}]*(?:${LINK_START}[^${LINK_END}]*${LINK_END}[^()${LINK_START}]*)+\\)`,
-  'g',
-);
+/**
+ * The outermost pairs of parentheses in `text`, as where each starts and ends.
+ * Any in the text of a link don't count, nor does one without its other half.
+ */
+function outermostParentheses(text: string): [start: number, end: number][] {
+  const pairs: [start: number, end: number][] = [];
+  const unclosed: number[] = [];
+  let inLink = false;
+  for (const { 0: character, index } of text.matchAll(new RegExp(`[()${LINK_START}${LINK_END}]`, 'g'))) {
+    if (character === LINK_START || character === LINK_END) inLink = character === LINK_START;
+    else if (inLink) continue;
+    else if (character === '(') unclosed.push(index);
+    else {
+      const start = unclosed.pop();
+      if (start === undefined) continue;
+      // The pairs found within this one.
+      while (pairs.length > 0 && pairs[pairs.length - 1][0] > start) pairs.pop();
+      pairs.push([start, index + 1]);
+    }
+  }
+  return pairs;
+}
 
 /**
  * Extract the readable text of a markdown fragment as `extractPlainText` does,
  * but leave out any parentheses that have a link in them, as in "Upsert for
- * Stage 4 ([slides](…), PRs [#14](…))". Agenda items gain and lose those as
- * their meeting approaches, without becoming other items.
+ * Stage 4 ([slides](…), PRs [#14](…) (normative))", or anything that `others`
+ * matches. Agenda items gain and lose those as their meeting approaches, without
+ * becoming other items.
  */
-export function extractTextWithoutLinkAsides(input: string): string {
-  return plainText(input, markLinks)
-    .replace(LINK_ASIDE_REGEX, '')
-    .replaceAll(LINK_START, '')
-    .replaceAll(LINK_END, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+export function extractTextWithoutAsides(input: string, others?: RegExp): string {
+  const text = plainText(input, markLinks);
+  let kept = '';
+  let from = 0;
+  for (const [start, end] of outermostParentheses(text)) {
+    const aside = text.slice(start, end);
+    if (!aside.includes(LINK_START) && !others?.test(aside)) continue;
+    kept += text.slice(from, start);
+    from = end;
+  }
+  kept += text.slice(from);
+  return kept.replaceAll(LINK_START, '').replaceAll(LINK_END, '').replace(/\s+/g, ' ').trim();
 }
 
 /** Put `LINK_START` and `LINK_END` around the text of every link under `node`, in place. */

@@ -5,7 +5,7 @@
  * agenda already, and how to say so.
  */
 
-import { extractTextWithoutLinkAsides, isSession, type AgendaDocumentEntry, type AgendaEntry } from '@tcq/shared';
+import { extractTextWithoutAsides, isSession, type AgendaDocumentEntry, type AgendaEntry } from '@tcq/shared';
 
 /** What was read from an agenda document, for a chair to choose from. */
 export interface AgendaReading {
@@ -14,8 +14,8 @@ export interface AgendaReading {
   slotIntoSessions: boolean;
 }
 
-/** Parentheses that promise something, such as "(slides TBD)", which links to it replace later. */
-const PROMISE_REGEX = /\([^()]*\b(?:TBA|TBD|to follow)\b[^()]*\)/gi;
+/** What parentheses say to promise something, as in "(slides TBD)", which links to it replace later. */
+const PROMISE_REGEX = /\b(?:TBA|TBD|to follow)\b/i;
 
 /**
  * What tells an entry from others: whether it is a session, and what its name
@@ -24,8 +24,8 @@ const PROMISE_REGEX = /\([^()]*\b(?:TBA|TBD|to follow)\b[^()]*\)/gi;
  * makes an entry a new one.
  */
 function identity(session: boolean, name: string): string {
-  const words = extractTextWithoutLinkAsides(name).replace(PROMISE_REGEX, '').replace(/\s+/g, ' ').trim();
-  return `${session ? 'session' : 'item'}: ${words.toLowerCase()}`;
+  const words = extractTextWithoutAsides(name, PROMISE_REGEX).toLowerCase();
+  return `${session ? 'session' : 'item'}: ${words}`;
 }
 
 /**
