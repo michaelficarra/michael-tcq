@@ -7,12 +7,13 @@
  * changed it last, and, for anybody who asks, what it said before.
  */
 
-import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { ConclusionVersion, User, UserKey } from '@tcq/shared';
 import { MAX_CONCLUSION_LENGTH } from '@tcq/shared';
 import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
+import { useReturnFocus } from '../hooks/useReturnFocus.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { phoneField, textField } from '../lib/inputStyles.js';
 import { CONCLUSION_CHANGE_LABELS, conclusionHistory } from '../lib/logSections.js';
@@ -52,34 +53,28 @@ interface LogConclusionProps {
 export function LogConclusion({ versions, users, canEdit, presenting, headingId, item }: LogConclusionProps) {
   const inSheet = useFormsInSheet();
   const [editing, setEditing] = useState(false);
-  // Whether the button that opens the editor should have the focus as it
-  // comes back, because the editor had it.
-  const [returnFocus, setReturnFocus] = useState(false);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const returnFocus = useReturnFocus(editing, () => editButtonRef.current);
   // Someone who stops being a chair, or a presenter of the item, loses the
-  // editor; without this it would reappear, or its button take the focus, were
-  // they made one again.
-  if (!canEdit && (editing || returnFocus)) {
-    setEditing(false);
-    setReturnFocus(false);
-  }
+  // editor; without this it would reappear were they made one again.
+  if (!canEdit && editing) setEditing(false);
 
   const { latest, change, earlier } = conclusionHistory(versions);
   const inCallout = latest.text !== undefined || change !== undefined;
 
-  const closeEditor = (hadFocus: boolean) => {
-    setReturnFocus(hadFocus);
-    setEditing(false);
-  };
-
   const editButton = canEdit && (!editing || inSheet) && (
     <EditButton
+      ref={editButtonRef}
       label={latest.text ? 'Edit conclusion' : 'Add conclusion'}
       headingId={headingId}
       // It appears with the editor open only as the window narrows, which moves
       // the editor to the sheet. The sheet, which has yet to open, gives the
       // focus back to whatever had it then.
-      autoFocus={returnFocus || editing}
-      onClick={() => setEditing(true)}
+      autoFocus={editing}
+      onClick={() => {
+        returnFocus();
+        setEditing(true);
+      }}
     />
   );
 
@@ -118,7 +113,7 @@ export function LogConclusion({ versions, users, canEdit, presenting, headingId,
           headingId={headingId}
           item={item}
           presenting={presenting}
-          onClose={closeEditor}
+          onClose={() => setEditing(false)}
         />
       )}
     </>
@@ -126,6 +121,7 @@ export function LogConclusion({ versions, users, canEdit, presenting, headingId,
 }
 
 interface EditButtonProps {
+  ref: Ref<HTMLButtonElement>;
   label: string;
   headingId: string;
   autoFocus: boolean;
@@ -133,9 +129,10 @@ interface EditButtonProps {
 }
 
 /** A component of its own, so that a lost connection renders only it again, and not its whole section of the log. */
-function EditButton({ label, headingId, autoFocus, onClick }: EditButtonProps) {
+function EditButton({ ref, label, headingId, autoFocus, onClick }: EditButtonProps) {
   return (
     <ActionButton
+      ref={ref}
       unavailable={useDisconnectedReason()}
       onClick={onClick}
       autoFocus={autoFocus}
@@ -207,12 +204,8 @@ interface ConclusionEditorProps {
   headingId: string;
   item: string;
   presenting: boolean;
-  /**
-   * Close the editor: once the server has accepted the conclusion, or on
-   * Cancel. `hadFocus` is whether the focus was still in it, and so is to go
-   * back to what opened it. The sheet gives it back by itself.
-   */
-  onClose: (hadFocus: boolean) => void;
+  /** Close the editor: once the server has accepted the conclusion, or on Cancel. */
+  onClose: () => void;
 }
 
 /**
@@ -228,17 +221,10 @@ function ConclusionEditor({ finishedId, latest, users, headingId, item, presenti
   const { submit, error } = useSubmission({ inDialog: inSheet });
   const [openedOn] = useState(latest);
   const [draft, setDraft] = useState(openedOn.text ?? '');
-  const fieldRef = useRef<HTMLTextAreaElement | null>(null);
-  const setField = useCallback((field: HTMLTextAreaElement | null) => {
-    fieldRef.current = field;
-    dialogAutoFocusAtEnd(field);
-  }, []);
 
   // A change to the same text as the draft leaves nothing to replace: it may
   // be this editor's own, saved as the connection dropped.
   const overtaken = latest.id !== openedOn.id && (latest.text ?? '') !== draft.trim();
-
-  const close = () => onClose(!inSheet && (fieldRef.current?.form?.contains(document.activeElement) ?? false));
 
   return (
     <EditorForm
@@ -251,11 +237,11 @@ function ConclusionEditor({ finishedId, latest, users, headingId, item, presenti
       grownBy={draft}
       hidden={presenting}
       className={`${CALLOUT} presentation-hidden`}
-      onSubmit={() => submit('conclusion:edit', { finishedId, latestId: latest.id, conclusion: draft.trim() }, close)}
-      onCancel={close}
+      onSubmit={() => submit('conclusion:edit', { finishedId, latestId: latest.id, conclusion: draft.trim() }, onClose)}
+      onCancel={onClose}
     >
       <textarea
-        ref={setField}
+        ref={dialogAutoFocusAtEnd}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         maxLength={MAX_CONCLUSION_LENGTH}
