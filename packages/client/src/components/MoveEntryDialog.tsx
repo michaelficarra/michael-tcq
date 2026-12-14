@@ -2,11 +2,13 @@
  * The "Move to…" dialog of an agenda row's or queue entry's menu: picks a new
  * position for it from a list of every place it could go, as an alternative to
  * dragging it that works without a pointer, by touch, and over any distance.
+ * An agenda item that can be brought forward to come next has that to choose
+ * first, as "Next", with the list below as "Somewhere else".
  */
 
 import { useId, useMemo, useState, type FormEvent } from 'react';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
-import { dialogAutoFocus } from '../hooks/useNativeDialog.js';
+import { dialogAutoFocus, dialogTitleFocus } from '../hooks/useNativeDialog.js';
 import type { EntryMoves, MovePlace } from '../lib/moves.js';
 import { survivingPredecessor } from '../lib/survivingPredecessor.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
@@ -32,6 +34,7 @@ interface MoveEntryDialogProps {
 
 export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose }: MoveEntryDialogProps) {
   const noteId = useId();
+  const radioName = useId();
   const disconnected = useDisconnectedReason();
   const moves = useMemo(() => (entryId === null ? null : movesOf(entryId)), [entryId, movesOf]);
 
@@ -46,10 +49,17 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
     moves: null,
   });
   const [placeId, setPlaceId] = useState('');
+  // Whether "Next" is chosen rather than a place from the list. It is kept as
+  // that, not as the place it stands for, which is another once the meeting
+  // moves on. If the item then can't be brought forward any more, the choice
+  // goes back to the list.
+  const [asNext, setAsNext] = useState(false);
   if (entryId !== shown.entryId || (moves && moves !== shown.moves)) {
     setShown({ entryId, moves: moves ?? shown.moves });
     if (moves) {
-      const { places, current } = moves;
+      const { places, current, next } = moves;
+      if (!next) setAsNext(false);
+      else if (entryId !== shown.entryId) setAsNext(true);
       if (entryId !== shown.entryId) setPlaceId(current);
       else if (!places.some((place) => place.id === placeId)) {
         setPlaceId(survivingPredecessor(shown.moves?.places ?? [], places, placeId) ?? places[0].id);
@@ -59,32 +69,91 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    onMove(placeId);
+    onMove(asNext && next ? next.placeId : placeId);
     onClose();
   }
 
   const title = shown.moves ? `Move ${plainDisplayText(shown.moves.name)}` : 'Move';
   const places = shown.moves?.places ?? [];
+  const next = shown.moves?.next;
   const note = places.find((place) => place.id === placeId)?.note;
+
+  // Focused as the dialog opens, unless there are radio buttons, as those are a
+  // choice already made: it then opens on its title. It is also focused if they
+  // go while the dialog is open, since they may have been what had focus.
+  const list = (
+    <select
+      id="move-position"
+      ref={next ? undefined : dialogAutoFocus}
+      value={placeId}
+      onChange={(e) => {
+        setPlaceId(e.target.value);
+        setAsNext(false);
+      }}
+      // Only without radio buttons is there room for a label above it.
+      aria-label={next && 'Position'}
+      aria-describedby={note && noteId}
+      className="w-full border border-field rounded px-2 py-1.5 text-sm
+                 bg-white dark:bg-stone-800 dark:text-stone-100"
+    >
+      <PlaceOptions places={places} />
+    </select>
+  );
 
   return (
     <Dialog open={moves !== null} onClose={onClose} label={title} size="lg">
       <form onSubmit={handleSubmit}>
-        <h2 className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-4 truncate">{title}</h2>
-        <label className="block text-sm font-medium text-stone-700 dark:text-stone-300 mb-1" htmlFor="move-position">
-          Position
-        </label>
-        <select
-          id="move-position"
-          ref={dialogAutoFocus}
-          value={placeId}
-          onChange={(e) => setPlaceId(e.target.value)}
-          aria-describedby={note && noteId}
-          className="w-full border border-field rounded px-2 py-1.5 text-sm
-                     bg-white dark:bg-stone-800 dark:text-stone-100"
+        <h2
+          {...(next && dialogTitleFocus)}
+          className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-4 truncate outline-none"
         >
-          <PlaceOptions places={places} />
-        </select>
+          {title}
+        </h2>
+        {next ? (
+          <fieldset
+            className="min-w-0 divide-y divide-stone-200 rounded-lg border border-stone-200 text-sm
+                       dark:divide-stone-700 dark:border-stone-700"
+          >
+            <legend className="sr-only">Where to</legend>
+            <label className="flex cursor-pointer items-baseline gap-2.5 px-3 py-2.5">
+              <input
+                type="radio"
+                name={radioName}
+                checked={asNext}
+                onChange={() => setAsNext(true)}
+                className="shrink-0 translate-y-0.5"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-stone-800 dark:text-stone-100">Next</span>{' '}
+                <span className="block wrap-break-word text-stone-600 dark:text-stone-300">{next.label}</span>
+              </span>
+            </label>
+            <div>
+              <label className="flex cursor-pointer items-baseline gap-2.5 px-3 pt-2.5 pb-1.5">
+                <input
+                  type="radio"
+                  name={radioName}
+                  checked={!asNext}
+                  onChange={() => setAsNext(false)}
+                  className="shrink-0 translate-y-0.5"
+                />
+                <span className="font-semibold text-stone-800 dark:text-stone-100">Somewhere else</span>
+              </label>
+              {/* In line with the text beside the buttons. */}
+              <div className="pr-3 pb-3 pl-8.5">{list}</div>
+            </div>
+          </fieldset>
+        ) : (
+          <>
+            <label
+              className="block text-sm font-medium text-stone-700 dark:text-stone-300 mb-1"
+              htmlFor="move-position"
+            >
+              Position
+            </label>
+            {list}
+          </>
+        )}
         {/* Kept, empty, while the place chosen has no note but another has, so
             that the buttons stay where they are as the choice changes. */}
         {places.some((place) => place.note) && (

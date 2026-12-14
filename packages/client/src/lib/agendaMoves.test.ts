@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { AgendaEntry } from '@tcq/shared';
+import type { AgendaEntry, CurrentContext } from '@tcq/shared';
 import { agendaGroupEnds, agendaGroups, agendaMoves } from './agendaMoves.js';
 import { agendaItemNumbers } from './agendaNumbers.js';
 import { computeContainment } from './containment.js';
@@ -10,11 +10,15 @@ const session = (id: string): AgendaEntry => ({ kind: 'session', id, name: `Sess
 /** The groups of `agenda`, by item id. */
 const groupsOf = (agenda: AgendaEntry[]) => agendaGroups(agenda, computeContainment(agenda).runItems);
 
+/** How `id` can be moved around `agenda` while the meeting stands at `current`, by default not started. */
+const movesIn = (agenda: AgendaEntry[], id: string, current: Partial<CurrentContext> = {}) =>
+  agendaMoves({ agenda, current: { topicSpeakers: [], ...current } }, agendaItemNumbers(agenda), id);
+
 describe('agendaMoves', () => {
   const agenda = [session('s'), item('a'), item('b')];
 
   it('offers the start and the place after every other entry', () => {
-    expect(agendaMoves(agenda, agendaItemNumbers(agenda), 'b')).toEqual({
+    expect(movesIn(agenda, 'b')).toEqual({
       name: 'Item b',
       current: 'a',
       places: [
@@ -26,11 +30,66 @@ describe('agendaMoves', () => {
   });
 
   it('starts the first entry at the start', () => {
-    expect(agendaMoves(agenda, agendaItemNumbers(agenda), 's')?.current).toBe('');
+    expect(movesIn(agenda, 's')?.current).toBe('');
   });
 
   it('gives nothing for an entry that has gone', () => {
-    expect(agendaMoves(agenda, agendaItemNumbers(agenda), 'gone')).toBeNull();
+    expect(movesIn(agenda, 'gone')).toBeNull();
+  });
+
+  describe('making an item next', () => {
+    const agenda = [
+      session('s'),
+      item('a'),
+      item('b'),
+      item('c'),
+      session('empty'),
+      session('t'),
+      item('d'),
+      item('e'),
+    ];
+    const startedAt = '2026-12-14T09:00:00.000Z';
+    const during = (agendaItemId: string) => ({ startedAt, agendaItemId });
+    const pausedAfter = (afterId: string | null) => ({ startedAt, paused: { afterId, since: startedAt } });
+
+    it('puts it just after the current item', () => {
+      expect(movesIn(agenda, 'c', during('a'))?.next).toEqual({
+        placeId: 'a',
+        label: 'After 1. Item a, which is current',
+      });
+    });
+
+    it('brings the next session’s first item into a session that is about to end', () => {
+      expect(movesIn(agenda, 'd', during('c'))?.next?.placeId).toBe('c');
+    });
+
+    it('puts it where the meeting resumes, past sessions without items', () => {
+      expect(movesIn(agenda, 'e', pausedAfter('c'))?.next).toEqual({
+        placeId: 't',
+        label: 'After session Session t, when the meeting resumes',
+      });
+    });
+
+    it('puts it at the start if the meeting resumes there', () => {
+      expect(movesIn([item('a'), item('b')], 'b', pausedAfter(null))?.next).toEqual({
+        placeId: '',
+        label: 'At the start, when the meeting resumes',
+      });
+    });
+
+    it.each([
+      ['an item that is next already', 'b', during('a')],
+      ['the item that the meeting resumes with', 'd', pausedAfter('c')],
+      ['the current item', 'a', during('a')],
+      ['a finished item', 'a', during('b')],
+      ['a finished item, while paused', 'a', pausedAfter('c')],
+      ['a session', 't', during('a')],
+      ['an item of a meeting that hasn’t started', 'c', {}],
+      ['an item of a meeting that has concluded', 'c', { startedAt }],
+    ])('isn’t for %s', (_, id, current) => {
+      expect(movesIn(agenda, id, current)).not.toBeNull();
+      expect(movesIn(agenda, id, current)?.next).toBeUndefined();
+    });
   });
 });
 

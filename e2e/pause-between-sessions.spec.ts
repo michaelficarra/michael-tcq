@@ -169,6 +169,24 @@ test('the agenda shows where the meeting paused, even as the item that ended is 
   }
 });
 
+test('a chair can choose during the pause what the meeting resumes with', async ({ page }) => {
+  await createMeetingBeforeLunch(page);
+  await goToAgendaTab(page);
+  await advanceAgenda(page);
+  await chooseMenuAction(page, 'Actions for Charlie', 'Move to…');
+  const move = page.getByRole('dialog', { name: 'Move Charlie' });
+  await expect(
+    move.getByRole('radio', { name: 'Next After session Afternoon, when the meeting resumes' }),
+  ).toBeChecked();
+  await move.getByRole('button', { name: 'Move' }).click();
+  await expect
+    .poll(() => agendaOutline(page))
+    .toEqual(['Morning', 'Alpha', 'Paused since', 'Afternoon', 'Charlie', 'Bravo']);
+
+  await resumeMeeting(page);
+  await expect(agendaRows(page).filter({ has: page.getByText('Now', { exact: true }) })).toContainText('Charlie');
+});
+
 test('a paused meeting with nothing left on its agenda can be concluded', async ({ page }) => {
   await createMeetingBeforeLunch(page);
   await goToAgendaTab(page);

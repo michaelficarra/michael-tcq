@@ -325,6 +325,30 @@ test.describe('Agenda tab', () => {
       await expect(agendaRows(page).first()).toContainText('Charlie');
     });
 
+    test('Move to… offers to make an item next once the meeting has started', async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      for (const name of ['Alpha', 'Bravo', 'Charlie', 'Delta']) await addAgendaItem(page, name);
+      await startMeeting(page);
+      await goToAgendaTab(page);
+
+      await chooseMenuAction(page, 'Actions for Delta', 'Move to…');
+      const dialog = page.getByRole('dialog', { name: 'Move Delta' });
+      await expect(dialog.getByRole('heading', { name: 'Move Delta' })).toBeFocused();
+      await expect(dialog.getByRole('radio', { name: 'Next After 1. Alpha, which is current' })).toBeChecked();
+      await dialog.getByRole('button', { name: 'Move' }).click();
+      await expect(dialog).not.toBeVisible();
+      await expect(agendaRows(page)).toContainText(['Alpha', 'Delta', 'Bravo', 'Charlie']);
+
+      // Choosing from the list is choosing somewhere else.
+      await chooseMenuAction(page, 'Actions for Charlie', 'Move to…');
+      const other = page.getByRole('dialog', { name: 'Move Charlie' });
+      await other.getByLabel('Position').selectOption({ label: 'After 2. Delta' });
+      await expect(other.getByRole('radio', { name: 'Somewhere else' })).toBeChecked();
+      await other.getByRole('button', { name: 'Move' }).click();
+      await expect(agendaRows(page)).toContainText(['Alpha', 'Delta', 'Charlie', 'Bravo']);
+    });
+
     test('an item’s menu moves it to either end of its session', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);
