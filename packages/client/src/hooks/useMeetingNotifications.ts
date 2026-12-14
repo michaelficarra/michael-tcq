@@ -150,7 +150,10 @@ export function useMeetingNotifications(): void {
         const occurrence = `${current.id}:${meeting.current.agendaItemStartTime ?? ''}`;
         if (!prev.current.agendaItemId && prev.current.startedAt === undefined) {
           if (notificationPrefs.onMeetingStarted) {
-            notify(meeting.id, `meeting-started:${occurrence}`, 'Meeting started', `First item: ${current.name}`);
+            // A page that slept through the start can find the meeting further on.
+            const isFirst = meeting.current.agendaItemStartTime === meeting.current.startedAt;
+            const body = `${isFirst ? 'First item' : 'Now discussing'}: ${current.name}`;
+            notify(meeting.id, `meeting-started:${occurrence}`, 'Meeting started', body);
           }
         } else if (notificationPrefs.onAgendaAdvance) {
           notify(meeting.id, `agenda-advanced:${occurrence}`, 'Agenda advanced', `Now discussing: ${current.name}`);
