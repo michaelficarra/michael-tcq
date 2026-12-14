@@ -11,6 +11,7 @@ import {
 } from '@tcq/shared';
 import { providerById } from './auth/registry.js';
 import { MAX_MEETING_USERS } from './meetings.js';
+import { entryLabel } from './parseAgendaImport.js';
 import type { Searcher } from './auth/provider.js';
 
 /**
@@ -33,9 +34,6 @@ export function presentersOf(entry: AgendaDocumentEntry): string[] {
 /** How many presenters `resolveImportedPresenters` looks up before letting other work run. */
 const LOOKUPS_PER_TURN = 50;
 
-/** How many characters of an entry's name `importLimitError` quotes. */
-const NAME_PREVIEW_LENGTH = 40;
-
 /**
  * Why an agenda that has been read, or what was chosen from one, can't be
  * imported into any meeting, or null if it can. It may have more entries than
@@ -50,9 +48,7 @@ export function importLimitError(entries: AgendaDocumentEntry[]): string | null 
     return `The document has more than ${MAX_AGENDA_ENTRIES} entries, the most that an agenda can have`;
   }
   for (const [index, entry] of entries.entries()) {
-    const preview =
-      entry.name.length > NAME_PREVIEW_LENGTH ? `${entry.name.slice(0, NAME_PREVIEW_LENGTH)}…` : entry.name;
-    const which = `Entry ${index + 1} (“${preview}”)`;
+    const which = entryLabel(index, entry.name);
     const maxName = entry.type === 'session' ? MAX_SESSION_NAME_LENGTH : MAX_AGENDA_ITEM_NAME_LENGTH;
     if (entry.name.length > maxName) {
       return `${which} has a name longer than ${maxName.toLocaleString('en-US')} characters`;
