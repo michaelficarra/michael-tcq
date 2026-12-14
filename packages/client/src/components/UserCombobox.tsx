@@ -155,6 +155,13 @@ interface SingleProps extends CommonProps {
   autoFocus?: boolean;
   /** Disables the input. */
   disabled?: boolean;
+  /**
+   * Whether to commit nothing for now, as while the page is disconnected. The
+   * user can go on typing, and commit it later.
+   */
+  held?: boolean;
+  /** The ID of an element that says more about the input, such as why it is disabled or held. */
+  describedBy?: string;
 }
 
 interface MultiProps extends CommonProps {
@@ -205,6 +212,8 @@ interface SuggestionInputOptions {
   commitKeys: readonly string[];
   /** Leave these people out of the suggestions. */
   isTaken?: (user: User) => boolean;
+  /** Commit nothing for now, and keep the text. */
+  held?: boolean;
   /** Called with each person committed. The text is then cleared. */
   onCommit: (selection: SelectedUser) => void;
   /** Called whenever the text changes, including when it is cleared. */
@@ -224,6 +233,7 @@ function useSuggestionInput({
   initialText = '',
   commitKeys,
   isTaken,
+  held = false,
   onCommit,
   onTextChange,
   anchorRef,
@@ -259,6 +269,7 @@ function useSuggestionInput({
   const highlightedUser = showing ? results[highlighted]?.user : undefined;
 
   function commit(selection: SelectedUser) {
+    if (held) return;
     onCommit(selection);
     setText('');
     suggestions.reset();
@@ -348,6 +359,8 @@ function SingleCombobox({
   ariaLabel,
   autoFocus,
   disabled,
+  held,
+  describedBy,
   initialValue = '',
   onCommit,
   onCancel,
@@ -357,6 +370,7 @@ function SingleCombobox({
     meetingId,
     initialText: initialValue,
     commitKeys: ['Enter'],
+    held,
     onCommit,
     anchorRef,
   });
@@ -383,6 +397,7 @@ function SingleCombobox({
         }}
         placeholder={placeholder}
         aria-label={ariaLabel}
+        aria-describedby={describedBy}
         autoFocus={autoFocus}
         // eslint-disable-next-line no-restricted-syntax -- A text field isn't pressed; whoever disables it says why beside it.
         disabled={disabled}

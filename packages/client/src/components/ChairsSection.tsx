@@ -8,7 +8,7 @@
  * which keeps destructive controls out of the agenda itself.
  */
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { User, UserKey } from '@tcq/shared';
 import { MAX_CHAIRS, userKey } from '@tcq/shared';
 import { useAuth } from '../contexts/AuthContext.js';
@@ -92,6 +92,7 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
   const { user, isAdmin } = useAuth();
   const socket = useSocket();
   const disconnected = useDisconnectedReason();
+  const reasonId = useId();
   // The chair whose removal awaits confirmation.
   const [confirming, setConfirming] = useState<UserKey | null>(null);
 
@@ -172,11 +173,18 @@ function ManageChairsDialog({ open, onClose }: ManageChairsDialogProps) {
         placeholder="username"
         ariaLabel="New chair username"
         onCommit={add}
-        disabled={addUnavailable !== undefined}
+        disabled={chairsFull}
+        // Not disabled, which would take the focus from whoever is typing.
+        held={disconnected !== undefined}
+        describedBy={addUnavailable && reasonId}
         wrapperClassName="w-full"
         inputClassName={`${textField} w-full px-2 py-1 disabled:opacity-50`}
       />
-      {addUnavailable && <p className="text-xs text-stone-600 dark:text-stone-300 mt-1">{addUnavailable}</p>}
+      {addUnavailable && (
+        <p id={reasonId} className="text-xs text-stone-600 dark:text-stone-300 mt-1">
+          {addUnavailable}
+        </p>
+      )}
 
       <div className="flex justify-end mt-5">
         <button type="button" onClick={onClose} className={`${primaryButton} px-4 py-1.5`}>

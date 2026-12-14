@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { MeetingState, User } from '@tcq/shared';
 import { asUserKey } from '@tcq/shared';
 import { MeetingBody } from './MeetingBody.js';
@@ -396,9 +396,28 @@ describe('without a connection', () => {
     expectUnavailable(remove, DO);
     fireEvent.click(remove);
     expectExplained(DO);
-    expect(dialog.getByRole('combobox', { name: 'New chair username' })).toBeDisabled();
     expect(dialog.getByText(DO, { selector: 'p' })).toBeInTheDocument();
     expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('keeps a new chair’s name, and the focus in its field, to add later', () => {
+    const { emit, setConnected } = renderScene({ tab: 'agenda' });
+    fireEvent.click(button('Manage chairs'));
+    const field = screen.getByRole('combobox', { name: 'New chair username' });
+    act(() => field.focus());
+    fireEvent.change(field, { target: { value: 'carol' } });
+    setConnected(false);
+    expect(field).toHaveFocus();
+    expect(field).toHaveAccessibleDescription(DO);
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(field).toHaveValue('carol');
+    expect(emit).not.toHaveBeenCalled();
+
+    setConnected(true);
+    expect(field).not.toHaveAccessibleDescription();
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(emit).toHaveBeenCalledExactlyOnceWith('meeting:addChair', { user: { handle: 'carol' } });
+    expect(field).toHaveValue('');
   });
 
   it('keeps a chair’s removal to confirm later', () => {
