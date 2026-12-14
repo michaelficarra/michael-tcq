@@ -4736,6 +4736,37 @@ describe('Socket.IO integration', () => {
       expect(meeting.operational.version).toBe(version);
     });
 
+    it('can be raised or reworded only so often by each person, though one that is up can always be finished', async () => {
+      const { writer, watcher, shown } = await openMeeting();
+      const tooOften = {
+        ok: false,
+        error: expect.stringMatching(
+          /^You're changing points of order too often\. Try again in \d+ (minute|second)s?\.$/,
+        ),
+      };
+      const raiseAndFinish = async () => {
+        const { ok, pointOfOrderId } = await raise(writer);
+        expect(ok).toBe(true);
+        const id = pointOfOrderId!;
+        expect(await writer.emitWithAck('pointOfOrder:edit', { id, reason: 'No sound' })).toEqual({ ok: true });
+        return id;
+      };
+      for (let i = 1; i < RATE_LIMITS.pointsOfOrder.limit; i++) {
+        await send(writer, 'pointOfOrder:remove', { id: await raiseAndFinish() });
+      }
+      const id = await raiseAndFinish();
+
+      expect(await writer.emitWithAck('pointOfOrder:edit', { id, reason: 'No video' })).toEqual(tooOften);
+      expect(await send(writer, 'pointOfOrder:remove', { id })).toBeNull();
+      expect(await raise(writer)).toEqual(tooOften);
+      expect(await raise(watcher, 'No video')).toMatchObject({ ok: true });
+      expect((await shown())!.map(({ reason }) => reason)).toEqual(['No video']);
+
+      // It is counted in each meeting apart, as that is where the changes are felt.
+      const another = await joinMeeting(createRunningMeeting([TEST_USER]).id, raiser);
+      expect(await raise(another)).toMatchObject({ ok: true });
+    });
+
     it('never waits for a meeting that has yet to start, or has concluded, or whose queue is closed', async () => {
       const meeting = ctx.meetingManager.create([TEST_USER]);
       ctx.meetingManager.addAgendaItem(meeting.id, 'Only item', []);

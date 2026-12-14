@@ -73,7 +73,7 @@ import type { AppSettingsManager } from './appSettingsManager.js';
 import { info, warning, error as logError, serialiseError, formatLatency } from './logger.js';
 import { denormalisePayload, attributionFields, truncateForLog } from './socketLogger.js';
 import { recordStateResync } from './socketCounters.js';
-import { RateLimiter, RATE_LIMITS, formatRetryAfter } from './rateLimit.js';
+import { RateLimiter, RATE_LIMITS, formatRetryAfter, type RateLimitResult } from './rateLimit.js';
 
 /**
  * The most Socket.IO connections one user may hold open at once, across all
@@ -494,9 +494,10 @@ export function registerSocketHandlers(
   meetingManager: MeetingManager,
   appSettings: AppSettingsManager,
 ): void {
-  // Both are keyed per user and shared by all of a user's sockets, so
-  // opening more tabs doesn't buy a bigger budget.
+  // All are keyed per user, the second in each meeting apart, and shared by all
+  // of a user's sockets, so opening more tabs doesn't buy a bigger budget.
   const eventLimiter = new RateLimiter({ name: 'socket_events', ...RATE_LIMITS.socketEvents });
+  const pointOfOrderLimiter = new RateLimiter({ name: 'points_of_order', ...RATE_LIMITS.pointsOfOrder });
   const connectionsPerUser = new Map<UserKey, number>();
 
   /**
@@ -584,6 +585,19 @@ export function registerSocketHandlers(
       socket.disconnect(true);
     });
 
+    /**
+     * Count `event` against this user's allowance in `limiter`, which is kept
+     * under `key`, logging the first of a run of refusals. Admins have no limits.
+     */
+    const consumeLimit = (limiter: RateLimiter, key: string, event: string, cost = 1): RateLimitResult => {
+      if (user.isAdmin) return { allowed: true };
+      const result = limiter.consume(key, cost);
+      if (!result.allowed && result.firstRejection) {
+        warning('rate_limited', { limiter: limiter.name, event, ...attributionFields(user) });
+      }
+      return result;
+    };
+
     // Limits middleware: drops an event that's over the user's rate limit,
     // or that would add content to a meeting over its size budget. Runs
     // before the logger below, so a flood of dropped events isn't logged.
@@ -600,18 +614,13 @@ export function registerSocketHandlers(
         else if (notify) socket.emit('error', message);
       };
 
-      if (!user.isAdmin) {
-        const result = eventLimiter.consume(userKey(user), eventCost(args));
-        if (!result.allowed) {
-          if (result.firstRejection) {
-            warning('rate_limited', { limiter: eventLimiter.name, event, ...attributionFields(user) });
-          }
-          refuse(
-            `You're making changes too quickly. Try again in ${formatRetryAfter(result.retryAfterMs)}.`,
-            result.firstRejection,
-          );
-          return;
-        }
+      const result = consumeLimit(eventLimiter, userKey(user), event, eventCost(args));
+      if (!result.allowed) {
+        refuse(
+          `You're making changes too quickly. Try again in ${formatRetryAfter(result.retryAfterMs)}.`,
+          result.firstRejection,
+        );
+        return;
       }
 
       if (joinedMeetingId && addsContent(event, args[0]) && meetingManager.isOverSizeBudget(joinedMeetingId)) {
@@ -1667,6 +1676,18 @@ export function registerSocketHandlers(
       accept();
     });
 
+    /**
+     * Whether this user may raise or reword a point of order in `meetingId`
+     * once more, refusing if they have done so too often lately.
+     */
+    const mayChangePointsOfOrder = (meetingId: string, event: string, refuse: (message: string) => void): boolean => {
+      const result = consumeLimit(pointOfOrderLimiter, `${meetingId} ${userKey(user)}`, event);
+      if (!result.allowed) {
+        refuse(`You're changing points of order too often. Try again in ${formatRetryAfter(result.retryAfterMs)}.`);
+      }
+      return result.allowed;
+    };
+
     // --- pointOfOrder:raise ---
     // Anyone who doesn't have one up already can raise a point of order,
     // whatever the state of the meeting and its queue. Without a reason, its
@@ -1686,6 +1707,7 @@ export function registerSocketHandlers(
         refuse(blocked);
         return;
       }
+      if (!mayChangePointsOfOrder(joinedMeetingId, 'pointOfOrder:raise', refuse)) return;
 
       const pointOfOrder = meetingManager.raisePointOfOrder(joinedMeetingId, user, parsed.reason);
       if (!pointOfOrder) {
@@ -1718,6 +1740,8 @@ export function registerSocketHandlers(
         refuse('You can only edit your own point of order');
         return;
       }
+      // Writing its reason for the first time is part of raising it, which was counted.
+      if (!existing.pending && !mayChangePointsOfOrder(joinedMeetingId, 'pointOfOrder:edit', refuse)) return;
 
       const pointOfOrder = meetingManager.editPointOfOrder(joinedMeetingId, parsed.id, parsed.reason);
       if (!pointOfOrder) return;

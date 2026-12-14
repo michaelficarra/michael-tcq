@@ -41,6 +41,13 @@ export const RATE_LIMITS = {
    * below this, so a change here may need one there.
    */
   socketEvents: { limit: 40, windowMs: 10 * SECOND },
+  /**
+   * Points of order that a user raises in a meeting, and rewordings of them
+   * once they have been written. Each can move whatever is below the points of
+   * order on everyone else's page, so one person mustn't be able to keep it
+   * moving.
+   */
+  pointsOfOrder: { limit: 5, windowMs: 5 * MINUTE },
   /** User lookups that spend the app's shared GitHub/ORCID credentials. */
   providerLookups: { limit: 250, windowMs: HOUR },
   /** Starts of an OAuth login, per client IP. */
