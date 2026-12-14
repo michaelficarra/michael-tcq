@@ -39,6 +39,7 @@ import {
 import { normaliseGithubUsername, userDisplayName, userKey, MAX_USER_HANDLE_LENGTH } from '@tcq/shared';
 import type { DirectorySuggestion, User, UserSelection } from '@tcq/shared';
 import { phoneField } from '../lib/inputStyles.js';
+import { isComposing } from '../lib/typing.js';
 import { UserAvatar } from './UserBadge.js';
 import { CircleXIcon } from './icons.js';
 
@@ -289,6 +290,7 @@ function useSuggestionInput({
    * Escape does that.
    */
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (isComposing(e.nativeEvent)) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setOpen(true);
@@ -393,7 +395,7 @@ function SingleCombobox({
         onKeyDown={(e) => {
           inputProps.onKeyDown(e);
           // Closes the suggestions and whatever the input belongs to in 1 press.
-          if (e.key === 'Escape') onCancel?.();
+          if (e.key === 'Escape' && !isComposing(e.nativeEvent)) onCancel?.();
         }}
         placeholder={placeholder}
         aria-label={ariaLabel}

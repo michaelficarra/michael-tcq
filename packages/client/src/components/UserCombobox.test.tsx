@@ -470,6 +470,26 @@ describe('UserCombobox — its suggestion list', () => {
   );
 });
 
+describe('UserCombobox — while an input method composes text', () => {
+  it.each(['single', 'multi'] as const)('leaves Enter and Escape to it (%s)', (mode) => {
+    const onCommit = vi.fn();
+    const onCancel = vi.fn();
+    render(
+      mode === 'single' ? (
+        <UserCombobox mode="single" onCommit={onCommit} onCancel={onCancel} ariaLabel="Username" />
+      ) : (
+        <UserCombobox mode="multi" values={[]} onChange={onCommit} onTypedChange={() => {}} ariaLabel="Username" />
+      ),
+    );
+    const input = screen.getByRole('combobox');
+    fireEvent.change(input, { target: { value: 'alice' } });
+    for (const key of ['Enter', 'Escape']) fireEvent.keyDown(input, { key, isComposing: true });
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(input).toHaveValue('alice');
+  });
+});
+
 describe('UserCombobox — where its suggestions go', () => {
   const originalFetch = globalThis.fetch;
   afterEach(() => {

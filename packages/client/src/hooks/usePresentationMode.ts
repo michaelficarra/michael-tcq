@@ -11,6 +11,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { isComposing } from '../lib/typing.js';
 
 export interface PresentationMode {
   presenting: boolean;
@@ -40,8 +41,9 @@ export function usePresentationMode(ready: boolean): PresentationMode {
       if (!document.fullscreenElement) setOn(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || isComposing(event)) return;
       // An open dialog closes instead.
-      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) stop();
+      if (!document.querySelector('dialog[open]')) stop();
     };
     document.addEventListener('fullscreenchange', onFullscreenChange);
     window.addEventListener('keydown', onKeyDown);

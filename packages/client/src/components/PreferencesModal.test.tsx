@@ -303,6 +303,13 @@ describe('PreferencesModal — saved topics', () => {
     expect(storedTexts()).toEqual([DEFAULT_TEXT]);
   });
 
+  it.each(['Enter', 'Escape'])('leaves %s to an input method that is composing text', (key) => {
+    const field = typeOverFirst('にほんご');
+    fireEvent.keyDown(field, { key, isComposing: true });
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue('にほんご');
+  });
+
   it.each(['', '   '])('puts back what was saved when left as %j', (text) => {
     const field = typeOverFirst(text);
     fireEvent.keyDown(field, { key: 'Enter' });

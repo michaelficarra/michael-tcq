@@ -29,6 +29,7 @@ import { prefersReducedMotion } from '../lib/reducedMotion.js';
 import { closestPlace } from '../lib/keyboardPlaces.js';
 import { restrictToList } from '../lib/restrictToList.js';
 import { slidesAside } from '../lib/rowStyles.js';
+import { isComposing } from '../lib/typing.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { ActionButton } from './ActionButton.js';
 import { Dialog } from './Dialog.js';
@@ -300,6 +301,7 @@ function SortableSavedTopicRow({
   }
 
   function handleKeyDown(e: ReactKeyboardEvent<HTMLInputElement>) {
+    if (isComposing(e.nativeEvent)) return;
     if (e.key === 'Enter') {
       e.preventDefault();
       inputRef.current?.blur();

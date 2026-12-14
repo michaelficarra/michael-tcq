@@ -54,6 +54,9 @@ describe('EditorForm, in place', () => {
   it('is cancelled by Esc when it takes 1 line', () => {
     const onCancel = vi.fn();
     render(<Editor onCancel={onCancel} />);
+    // For an input method, to discard the text that it is composing.
+    fireEvent.keyDown(field(), { key: 'Escape', isComposing: true });
+    expect(onCancel).not.toHaveBeenCalled();
     fireEvent.keyDown(field(), { key: 'Escape' });
     expect(onCancel).toHaveBeenCalledOnce();
   });
