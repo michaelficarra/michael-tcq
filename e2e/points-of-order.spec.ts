@@ -209,13 +209,17 @@ test.describe('Points of order', () => {
       await raisePointOfOrder(bob.page, 'No sound');
       await expect(bob.page.getByRole('button', { name: /^Done/ })).toHaveCount(0);
 
-      const timer = speaking.getByText(/^\d+:\d\d$/);
-      await expect(timer).not.toHaveText('0:00');
+      const secondsSpoken = async () => {
+        const [minutes, seconds] = (await speaking.getByText(/^\d+:\d\d$/).innerText()).split(':');
+        return Number(minutes) * 60 + Number(seconds);
+      };
+      await expect.poll(secondsSpoken).toBeGreaterThanOrEqual(2);
+      const before = await secondsSpoken();
       await expect(pointsOfOrder(page)).toContainText('No sound');
       await pointsOfOrder(page).getByRole('button', { name: 'Done with bob’s point of order' }).click();
       for (const at of [page, bob.page]) await expect(pointsOfOrder(at)).toHaveCount(0);
       await expect(speaking).toContainText('The topic');
-      await expect(timer).not.toHaveText('0:00');
+      expect(await secondsSpoken()).toBeGreaterThanOrEqual(before);
 
       // It was no part of the discussion.
       await goToLogTab(page);
