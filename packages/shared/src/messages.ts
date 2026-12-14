@@ -911,14 +911,24 @@ export const SwitchUserBodySchema = z.object({
 });
 export type SwitchUserBody = z.infer<typeof SwitchUserBodySchema>;
 
+/** Says which field an entry of `kind` in an agenda document can't have, and leaves its other faults to their fields. */
+const unknownField = (kind: string) => (issue: { code: string; keys?: string[] }) =>
+  issue.code === 'unrecognized_keys' ? `“${issue.keys?.[0]}” isn’t a field of a ${kind}` : undefined;
+
+const DOCUMENT_CAPACITY = 'Session capacity must be a positive whole number of minutes';
+
 /** A session in an agenda document. Its `capacity` is in whole minutes. */
-const agendaDocumentSession = z
-  .object({
+const agendaDocumentSession = z.strictObject(
+  {
     type: z.literal('session'),
-    name: z.string().trim().min(1, 'Session name is required'),
-    capacity: z.number().int().positive(),
-  })
-  .strict();
+    name: z.string('Session name is required').trim().min(1, 'Session name is required'),
+    capacity: z.number(DOCUMENT_CAPACITY).int(DOCUMENT_CAPACITY).positive(DOCUMENT_CAPACITY),
+  },
+  { error: unknownField('session') },
+);
+
+const DOCUMENT_PRESENTERS = 'Presenters must be a list of names';
+const DOCUMENT_DURATION = 'Duration must be a positive number of minutes';
 
 /**
  * An item in an agenda document. Hand-written documents give its `duration` in
@@ -926,25 +936,32 @@ const agendaDocumentSession = z
  * completed item's exact realised duration unrounded, so that re-importing it
  * reproduces the same session totals.
  */
-const agendaDocumentTopic = z
-  .object({
+const agendaDocumentTopic = z.strictObject(
+  {
     type: z.literal('topic'),
-    name: z.string().trim().min(1, 'Topic name is required'),
-    presenters: z.array(z.string().trim().min(1)).optional(),
-    duration: z.number().positive().optional(),
-  })
-  .strict();
+    name: z.string('Topic name is required').trim().min(1, 'Topic name is required'),
+    presenters: z
+      .array(z.string(DOCUMENT_PRESENTERS).trim().min(1, DOCUMENT_PRESENTERS), DOCUMENT_PRESENTERS)
+      .optional(),
+    duration: z.number(DOCUMENT_DURATION).positive(DOCUMENT_DURATION).optional(),
+  },
+  { error: unknownField('topic') },
+);
 
 /**
  * An agenda as a document, which an export writes, a file import reads, and an
  * import from a URL is turned into: an array of entries, each discriminated by
  * `type` as either a session header or a topic, as flat as the agenda itself.
- * There is no nesting and no field aliasing, and `.strict()` rejects unknown
- * fields. The server checks the sizes of what is in each entry separately, to
- * name the one at fault (see `importLimitError`).
+ * There is no nesting and no field aliasing, and unknown fields are rejected.
+ * The messages are for whoever wrote the document, and the server adds which
+ * entry is at fault (see `parseAgendaDocument`). It checks the sizes of what is
+ * in each entry separately (see `importLimitError`).
  */
 export const AgendaDocumentSchema = z
-  .array(z.discriminatedUnion('type', [agendaDocumentSession, agendaDocumentTopic]))
+  .array(
+    z.discriminatedUnion('type', [agendaDocumentSession, agendaDocumentTopic], 'Type must be “session” or “topic”'),
+    'An agenda must be a list of entries',
+  )
   .min(1, 'At least one entry is required');
 export type AgendaDocumentEntry = z.infer<typeof AgendaDocumentSchema>[number];
 

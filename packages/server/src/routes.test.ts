@@ -699,7 +699,12 @@ describe('Meeting REST routes', () => {
 
     it.each([
       ['no entries', { entries: [] }, 400, 'At least one entry is required'],
-      ['an unknown field', { entries: [{ type: 'topic', name: 'Item', extra: true }] }, 400, /unrecognized/i],
+      [
+        'an unknown field',
+        { entries: [{ type: 'topic', name: 'Item', extra: true }] },
+        400,
+        '“extra” isn’t a field of a topic',
+      ],
       [
         'a name that is too long',
         { entries: [{ type: 'session', name: 'n'.repeat(301), capacity: 10 }] },

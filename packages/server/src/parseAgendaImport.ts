@@ -3,13 +3,29 @@ import { AgendaDocumentSchema, type AgendaDocumentEntry } from '@tcq/shared';
 /** What reading an agenda document gives: its entries, or what is wrong with it. */
 export type ParseAgendaImportResult = { ok: true; entries: AgendaDocumentEntry[] } | { ok: false; error: string };
 
-/** Validate an agenda import document (see `AgendaDocumentSchema`). */
+/** How many characters of an entry's name `entryLabel` quotes. */
+const NAME_PREVIEW_LENGTH = 40;
+
+/**
+ * What to call an entry of an agenda document in saying what is wrong with it:
+ * its position, and its name, if it has one, such as “Entry 2 (“Welcome”)”.
+ */
+export function entryLabel(index: number, name: unknown): string {
+  const position = `Entry ${index + 1}`;
+  if (typeof name !== 'string' || name.trim() === '') return position;
+  const preview = name.length > NAME_PREVIEW_LENGTH ? `${name.slice(0, NAME_PREVIEW_LENGTH)}…` : name;
+  return `${position} (“${preview}”)`;
+}
+
+/** Validate an agenda import document (see `AgendaDocumentSchema`), naming the first entry that is at fault. */
 export function parseAgendaDocument(document: unknown): ParseAgendaImportResult {
   const parsed = AgendaDocumentSchema.safeParse(document);
-  if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid agenda file' };
-  }
-  return { ok: true, entries: parsed.data };
+  if (parsed.success) return { ok: true, entries: parsed.data };
+  const { message, path } = parsed.error.issues[0];
+  const index = path[0];
+  if (typeof index !== 'number' || !Array.isArray(document)) return { ok: false, error: message };
+  const entry: { name?: unknown } | null = document[index];
+  return { ok: false, error: `${entryLabel(index, entry?.name)}: ${message}` };
 }
 
 /**
