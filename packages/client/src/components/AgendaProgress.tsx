@@ -1,6 +1,6 @@
 import { formatShortDuration, roundToMinutes } from '@tcq/shared';
 import { useNow } from '../lib/clock.js';
-import { meterTrack } from '../lib/meterStyles.js';
+import { meterFill, meterTrack } from '../lib/meterStyles.js';
 import { formatTimeAndDay } from '../lib/timeFormat.js';
 import { CountUpTimer } from './CountUpTimer.js';
 
@@ -50,12 +50,12 @@ export function AgendaEstimateBar({ since, estimateMs, className = '' }: PartPro
   const { elapsed, estimate, isOver } = useAgendaTime({ since, estimateMs });
   if (estimate === undefined) return null;
   return (
-    <span aria-hidden="true" className={`block h-1.5 ${meterTrack} ${className}`}>
+    <span aria-hidden="true" data-estimate-bar="" className={`block h-1.5 ${meterTrack} ${className}`}>
       {/* Steps once a second, with no transition: animating the width
           would lay the page out on every frame for as long as the item
           runs, and at any realistic estimate a step is under a pixel. */}
       <span
-        className={`block h-full rounded-full ${isOver ? 'bg-red-600 dark:bg-red-500' : 'bg-teal-600 dark:bg-teal-400'}`}
+        className={`block h-full rounded-full ${meterFill} ${isOver ? 'bg-red-600 dark:bg-red-500' : 'bg-teal-600 dark:bg-teal-400'}`}
         style={{ width: `${Math.min(100, Math.max(0, (elapsed / estimate) * 100))}%` }}
       />
     </span>

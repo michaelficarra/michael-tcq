@@ -1,4 +1,4 @@
-import { meterTrack } from '../lib/meterStyles.js';
+import { meterFill, meterTrack } from '../lib/meterStyles.js';
 
 /**
  * The bar for one poll option's count, shared by the running poll and the
@@ -22,7 +22,7 @@ export function PollResultBar({ count, mostVotes }: { count: number; mostVotes: 
           There is no transition on first render, so the log's bars, which
           never change, are drawn at once. */}
       <span
-        className="block h-full rounded-full bg-teal-600 motion-safe:transition-[width] dark:bg-teal-400"
+        className={`block h-full rounded-full bg-teal-600 motion-safe:transition-[width] dark:bg-teal-400 ${meterFill}`}
         style={{ width: `${Math.round(fill * 1000) / 10}%` }}
       />
     </span>

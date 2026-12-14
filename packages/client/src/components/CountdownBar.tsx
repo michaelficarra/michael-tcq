@@ -7,6 +7,7 @@
 
 import { useState } from 'react';
 import type { Countdown } from '../hooks/useCountdown.js';
+import { meterFill } from '../lib/meterStyles.js';
 
 interface CountdownBarProps {
   countdown: Countdown;
@@ -24,7 +25,7 @@ export function CountdownBar({ countdown, paused, className }: CountdownBarProps
     <span
       aria-hidden="true"
       data-paused={paused || undefined}
-      className={`tcq-countdown ${className}`}
+      className={`tcq-countdown ${meterFill} ${className}`}
       style={
         {
           '--countdown-duration': `${durationMs}ms`,

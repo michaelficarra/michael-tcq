@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { AgendaItem } from '@tcq/shared';
 import { formatShortDuration, roundToMinutes } from '@tcq/shared';
 import { capacityBarLayout, type CapacityBarPiece } from '../lib/capacityBar.js';
-import { meterTrack } from '../lib/meterStyles.js';
+import { meterFill, meterTrack } from '../lib/meterStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 
 interface SessionCapacityBarProps {
@@ -31,18 +31,22 @@ const FILLS = {
    * mode. That sets it apart from the teal of the items to come as well as
    * from the past items, whose teal is faded towards the track. In the high
    * contrast themes it has no teal at all, as the rest is as strong as teal
-   * gets.
+   * gets, and where colours are forced, it has that of a link, the only other
+   * one sure to stand out from the page.
    */
-  current: 'bg-teal-800 dark:bg-teal-300 contrast-more:bg-black contrast-more:dark:bg-white',
+  current:
+    'bg-teal-800 dark:bg-teal-300 contrast-more:bg-black contrast-more:dark:bg-white forced-colors:bg-[LinkText]',
   /** Any other item. */
-  other: 'bg-teal-600 dark:bg-teal-500',
+  other: `bg-teal-600 dark:bg-teal-500 ${meterFill}`,
 };
 
 /**
  * The fade of what is past: each past item's piece, and a past session's mark.
- * Less in the high contrast themes, where it leaves 3:1 against the track.
+ * Less in the high contrast themes, and where colours are forced, where it
+ * leaves 3:1 against the track.
  */
-const PAST_FADE = 'opacity-40 contrast-more:opacity-70 contrast-more:dark:opacity-50';
+const PAST_FADE =
+  'opacity-40 contrast-more:opacity-70 contrast-more:dark:opacity-50 forced-colors:opacity-60 forced-colors:dark:opacity-60';
 
 function pieceFill({ item, overflow, overrun }: CapacityBarPiece, currentItemId?: string): keyof typeof FILLS {
   if (overflow || overrun) return 'over';
@@ -109,7 +113,7 @@ export function SessionCapacityBar({
                   // The header's background shows through as a gap between pieces,
                   // or the track's, where that has an outline.
                   piece.gapAfter
-                    ? 'border-r-2 border-stone-100 dark:border-stone-800 contrast-more:border-white contrast-more:dark:border-black'
+                    ? 'border-r-2 border-stone-100 dark:border-stone-800 contrast-more:border-white contrast-more:dark:border-black forced-colors:border-[Canvas]'
                     : ''
                 }`}
                 style={{ left: `${piece.startPct}%`, width: `${piece.widthPct}%` }}
@@ -123,7 +127,7 @@ export function SessionCapacityBar({
           // never covers any of it, however short.
           <div
             title={`Capacity · ${formatShortDuration(capacity)}`}
-            className={`absolute -inset-y-1 w-0.5 -translate-x-full bg-stone-900 dark:bg-stone-100 ${
+            className={`absolute -inset-y-1 w-0.5 -translate-x-full bg-stone-900 dark:bg-stone-100 ${meterFill} ${
               isPast ? PAST_FADE : ''
             }`}
             style={{ left: `${capacityPct}%` }}

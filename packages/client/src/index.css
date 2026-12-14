@@ -859,6 +859,14 @@ abbr {
   background-image: repeating-linear-gradient(-45deg, transparent 0 3px, var(--tcq-page) 3px 5px);
 }
 
+/* Forced colours would leave out the stripes, so this draws them in system colours instead. */
+@media (forced-colors: active) {
+  .tcq-hatch {
+    forced-color-adjust: none;
+    background: repeating-linear-gradient(-45deg, transparent 0 3px, Canvas 3px 5px) CanvasText;
+  }
+}
+
 /*
  * The emoji picker's own light theme (see EmojiPicker) draws its search
  * field's placeholder at about 2.8:1 on white, short of the 4.5:1 that WCAG

@@ -48,6 +48,21 @@ async function expectTheme(page: Page, theme: string) {
   else await expect(html).not.toHaveClass(/(^|\s)high-contrast(\s|$)/);
 }
 
+/**
+ * Open the agenda of a meeting whose current session runs past its capacity,
+ * with Alpha past, Bravo current, Charlie to come, and Delta over, as Alpha's
+ * time is what it took, which is next to none.
+ */
+async function runPastCapacity(page: Page) {
+  await createMeeting(page);
+  await goToAgendaTab(page);
+  await addSession(page, 'Block', 60);
+  for (const name of ['Alpha', 'Bravo', 'Charlie', 'Delta']) await addAgendaItem(page, name, undefined, 25);
+  await startMeeting(page);
+  await advanceAgenda(page);
+  await goToAgendaTab(page);
+}
+
 /*
  * The WCAG 2 contrast ratios of controls whose colours are easily got wrong:
  * muted, tinted, faded, or drawn differently while hovered, focused, or
@@ -384,15 +399,7 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
     });
 
     test('the pieces of a session’s capacity bar, each kind of which looks different', async ({ page }) => {
-      await createMeeting(page);
-      await goToAgendaTab(page);
-      await addSession(page, 'Block', 60);
-      for (const name of ['Alpha', 'Bravo', 'Charlie', 'Delta']) await addAgendaItem(page, name, undefined, 25);
-      await startMeeting(page);
-      await advanceAgenda(page);
-      await goToAgendaTab(page);
-
-      // Once Alpha's time is what it took, which is next to none, Delta is over.
+      await runPastCapacity(page);
       const piece = (name: string) => page.getByTitle(new RegExp(`^${name} · `));
       const over = piece('Delta').last();
       const past = await contrast(piece('Alpha'), 'background');
@@ -627,6 +634,50 @@ for (const theme of ['high-contrast-light', 'high-contrast-dark'] as const) {
       await page.getByRole('tab', { name: 'Admin' }).click();
       await expect(page.getByRole('term').first()).toBeVisible();
       await expectAllReadable(page.locator('#root'));
+    });
+  });
+}
+
+// As on Windows with one of its contrast themes, which replace every colour
+// with a few of their own, and drop most of what is told apart by colour alone.
+for (const colorScheme of ['light', 'dark'] as const) {
+  test.describe(`Bars in a ${colorScheme} contrast theme of the operating system`, () => {
+    test.beforeEach(({ page }) => page.emulateMedia({ forcedColors: 'active', colorScheme }));
+
+    test('a session’s capacity, with each kind of piece told apart', async ({ page }) => {
+      await runPastCapacity(page);
+      const piece = (name: string) => page.getByTitle(new RegExp(`^${name} · `)).last();
+      const pieces = [piece('Alpha'), piece('Bravo'), piece('Charlie'), piece('Delta')];
+      for (const each of pieces) await expectVisible(each, 'background');
+      const looks = await Promise.all(
+        pieces.map((each) =>
+          each.evaluate((el) => {
+            const { backgroundColor, backgroundImage, opacity } = getComputedStyle(el);
+            return [backgroundColor, backgroundImage, opacity].join();
+          }),
+        ),
+      );
+      expect(new Set(looks).size).toBe(pieces.length);
+      await expectVisible(page.getByTitle(/^Capacity · /), 'background');
+    });
+
+    test('the time that an item has used, how long a toast has left, and the votes in a poll', async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addAgendaItem(page, 'Item 1', undefined, 5);
+      await startMeeting(page);
+      await goToQueueTab(page);
+      const used = page.getByRole('region', { name: 'Agenda Item' }).locator('[data-estimate-bar] > *');
+      await expectVisible(used, 'background');
+
+      await addQueueEntry(page, 'New Topic', 'The topic');
+      await page.getByRole('button', { name: 'Next Speaker' }).click();
+      await expectVisible(page.locator('.tcq-countdown'), 'background');
+
+      await startDefaultPoll(page);
+      const option = activePoll(page).getByRole('button', { name: /^Support:/ });
+      await option.click();
+      await expectVisible(option.locator('[data-poll-bar] > *'), 'background');
     });
   });
 }
