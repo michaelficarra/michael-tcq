@@ -573,11 +573,45 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
  * these measure everything on the page rather than a selection.
  */
 for (const theme of ['high-contrast-light', 'high-contrast-dark'] as const) {
-  test.describe(`All text in the ${theme} theme`, () => {
+  test.describe(`The ${theme} theme`, () => {
     test.beforeEach(({ context }) => useTheme(context, theme));
     test.afterEach(({ page }) => expectTheme(page, theme));
 
-    test('in a meeting under way', async ({ page }) => {
+    // A tint says too little here, and fading isn't allowed.
+    test('outlines the current item, the options voted for, and what can’t be used', async ({ page }) => {
+      await createStartedMeeting(page);
+      await goToAgendaTab(page);
+      await addAgendaItem(page, 'Item 2');
+      const row = (name: string) => agendaRows(page).filter({ hasText: name });
+      await expectVisible(row('Item 1'), 'outline');
+      await expect(row('Item 2')).toHaveCSS('outline-style', 'none');
+
+      await goToQueueTab(page);
+      await expectVisible(
+        page.getByRole('listitem').filter({ has: page.getByRole('region', { name: 'Agenda Item' }) }),
+        'outline',
+      );
+      // Nobody has raised a topic to reply to.
+      const reply = page.getByRole('button', { name: 'Reply' });
+      await expect(reply).toHaveAttribute('aria-disabled', 'true');
+      await expect(reply).toHaveCSS('outline-style', 'dashed');
+      await expectVisible(reply, 'outline');
+      await expect(page.getByRole('button', { name: 'New Topic' })).not.toHaveCSS('outline-style', 'dashed');
+
+      await startDefaultPoll(page);
+      const options = activePoll(page).getByRole('group', { name: 'Poll reactions' }).getByRole('button');
+      await options.first().click();
+      // The focus ring would take the outline's place.
+      await page.mouse.move(0, 0);
+      await expectVisible(options.first(), 'outline');
+      await expect(options.last()).toHaveCSS('outline-style', 'none');
+      await activePoll(page).getByRole('button', { name: 'Stop Poll' }).click();
+      const results = page.getByRole('list', { name: 'Poll results' }).getByRole('listitem');
+      await expectVisible(results.filter({ hasText: '(your choice)' }), 'outline');
+      await expect(results.last()).toHaveCSS('outline-style', 'none');
+    });
+
+    test('keeps all text readable in a meeting under way', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);
       await addSession(page, 'Block', 60);
@@ -616,7 +650,7 @@ for (const theme of ['high-contrast-light', 'high-contrast-dark'] as const) {
       }
     });
 
-    test('before a meeting, on the home page, and in dialogs', async ({ page }) => {
+    test('keeps all text readable before a meeting, on the home page, and in dialogs', async ({ page }) => {
       await createMeeting(page);
       // Buttons that can't be used yet.
       await goToQueueTab(page);

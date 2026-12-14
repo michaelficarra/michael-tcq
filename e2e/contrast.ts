@@ -13,7 +13,7 @@ async function leastForText(page: Page): Promise<number> {
 }
 
 /** What to measure of an element: its text, or an icon in the text's colour, or a part drawn in a colour of its own. */
-type Part = 'text' | 'placeholder' | 'background' | 'border' | 'left border' | 'focus ring';
+type Part = 'text' | 'placeholder' | 'background' | 'border' | 'left border' | 'outline' | 'focus ring';
 
 /**
  * The contrast ratio between a part of an element and what is behind it.
@@ -27,7 +27,7 @@ type Part = 'text' | 'placeholder' | 'background' | 'border' | 'left border' | '
  *
  * Measures the colours that a change of state, such as a hover, leads to,
  * once the transitions it starts have finished. Throws if the part isn't
- * drawn at all: a border with no width, or a focus ring on an element that
+ * drawn at all: a border or outline with no width, or a focus ring on an element that
  * neither was focused from the keyboard (see `focusFromKeyboard`) nor holds
  * the control that was.
  */
@@ -106,6 +106,7 @@ async function measure(
     const drawn = {
       border: style.borderBottomStyle !== 'none' && parseFloat(style.borderBottomWidth) > 0,
       'left border': style.borderLeftStyle !== 'none' && parseFloat(style.borderLeftWidth) > 0,
+      outline: style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0,
       'focus ring': style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0,
     };
     // An element can draw the ring of a control inside it.
@@ -120,6 +121,7 @@ async function measure(
         background: style.backgroundColor,
         border: style.borderBottomColor,
         'left border': style.borderLeftColor,
+        outline: style.outlineColor,
         'focus ring': style.outlineColor,
       }[part],
     );
