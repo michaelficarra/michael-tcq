@@ -61,6 +61,7 @@ tcq/
 │   │       ├── markdown.ts      # Markdown subset, validators, and sanitisers
 │   │       ├── remarkQuickAutolinks.ts  # Parser plugin that finds bare URLs in linear time
 │   │       ├── eom.ts           # EOM marker parsing
+│   │       ├── poll.ts          # Counting a poll's votes
 │   │       ├── constants.ts     # Queue entry types, default poll options
 │   │       └── helpers.ts       # Shared utilities (userKey, queue ordering rules)
 │   ├── client/                  # React + Vite frontend

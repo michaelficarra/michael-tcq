@@ -246,6 +246,8 @@ export {
   normaliseGithubUsername,
 } from './helpers.js';
 export type { DurationStyle, DurationParts, UserRefIndex } from './helpers.js';
+export { countVoters, pollResults } from './poll.js';
+export type { PollResult } from './poll.js';
 export { splitEomMarker, isEomMarker, withEomMarker } from './eom.js';
 export {
   applyDelta,

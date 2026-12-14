@@ -43,7 +43,7 @@
  */
 
 import { useLayoutEffect, useRef, type FocusEvent, type RefObject } from 'react';
-import { userKey, type UserKey } from '@tcq/shared';
+import { countVoters, userKey, type UserKey } from '@tcq/shared';
 import { useMeetingState, useIsChair } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useActionPause } from '../hooks/useActionPause.js';
@@ -53,7 +53,7 @@ import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
 import { useReasonHint } from '../hooks/useReasonHint.js';
 import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
 import { tabLinkClick } from '../lib/meetingTabs.js';
-import { countVoters, POLL_JUST_CLOSED, POLL_JUST_OPENED, pollResultsAsText } from '../lib/poll.js';
+import { POLL_JUST_CLOSED, POLL_JUST_OPENED, pollResultsAsText } from '../lib/poll.js';
 import { ActionButton } from './ActionButton.js';
 import { CountdownBar } from './CountdownBar.js';
 import { CountUpTimer, formatElapsed } from './CountUpTimer.js';

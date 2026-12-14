@@ -43,7 +43,13 @@
 
 import { useId, useRef, useState, type ReactNode } from 'react';
 import type { ActivePoll, AgendaItem, MeetingState, NextAgendaItemPayload, User, UserKey } from '@tcq/shared';
-import { continuationNameError, currentAgendaItem, MAX_AGENDA_ENTRIES, MAX_CONCLUSION_LENGTH } from '@tcq/shared';
+import {
+  continuationNameError,
+  currentAgendaItem,
+  MAX_AGENDA_ENTRIES,
+  MAX_CONCLUSION_LENGTH,
+  pollResults,
+} from '@tcq/shared';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
 import { agendaStepConfirmLabel, agendaStepLabel } from '../lib/agendaStepLabel.js';
@@ -58,7 +64,7 @@ import {
 } from '../lib/continuation.js';
 import { textField } from '../lib/inputStyles.js';
 import { parseMinutes } from '../lib/minutes.js';
-import { pollResults, pollResultsAsText } from '../lib/poll.js';
+import { pollResultsAsText } from '../lib/poll.js';
 import { queueAsText } from '../lib/queueText.js';
 import { AGENDA_FULL } from '../lib/unavailable.js';
 import { nameIn } from '../lib/userNames.js';

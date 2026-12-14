@@ -23,9 +23,9 @@
  */
 
 import { useId, type RefObject } from 'react';
+import { countVoters } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
-import { countVoters } from '../lib/poll.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { CountUpTimer } from './CountUpTimer.js';

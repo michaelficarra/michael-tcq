@@ -13,7 +13,7 @@ import type {
   TopicSpeaker,
   UserKey,
 } from '@tcq/shared';
-import { queueEntryAsText } from '@tcq/shared';
+import { countVoters, pollResults, queueEntryAsText } from '@tcq/shared';
 
 /**
  * Omit that distributes over a union. The built-in `Omit` would keep only
@@ -168,13 +168,6 @@ function remainingQueueText({ queue, users }: MeetingState): string | undefined 
 
 /** Records `poll`, which `endChairId` has stopped, with its results in order of popularity. */
 export function pollRan(poll: ActivePoll, endChairId: UserKey, now: string): LogEntryInput {
-  // One pass over the reactions, which can far outnumber the options.
-  const voters = new Set<UserKey>();
-  const counts = new Map<string, number>();
-  for (const reaction of poll.reactions) {
-    voters.add(reaction.userId);
-    counts.set(reaction.optionId, (counts.get(reaction.optionId) ?? 0) + 1);
-  }
   return {
     type: 'poll-ran',
     timestamp: poll.startTime,
@@ -183,9 +176,7 @@ export function pollRan(poll: ActivePoll, endChairId: UserKey, now: string): Log
     ...(poll.requesterId ? { requesterId: poll.requesterId } : {}),
     topic: poll.topic,
     duration: msBetween(poll.startTime, now),
-    totalVoters: voters.size,
-    results: poll.options
-      .map(({ id, emoji, label }) => ({ emoji, label, count: counts.get(id) ?? 0 }))
-      .sort((a, b) => b.count - a.count),
+    totalVoters: countVoters(poll),
+    results: pollResults(poll).map(({ option: { emoji, label }, count }) => ({ emoji, label, count })),
   };
 }
