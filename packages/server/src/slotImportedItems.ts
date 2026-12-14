@@ -1,4 +1,4 @@
-import type { AgendaEntry, DirectorySuggestion } from '@tcq/shared';
+import type { AgendaDocumentEntry, AgendaEntry, DirectorySuggestion } from '@tcq/shared';
 import {
   agendaAsOf,
   computePastSessions,
@@ -8,8 +8,7 @@ import {
   MS_PER_MINUTE,
   passedEntries,
 } from '@tcq/shared';
-import { mapImportedPresenters } from './importAgendaEntries.js';
-import type { ParsedAgendaItem } from './parseAgenda.js';
+import { mapImportedPresenters, presentersOf } from './importAgendaEntries.js';
 import type { MeetingManager } from './meetings.js';
 
 /** Mutable placement state for one session header's contiguous run. */
@@ -65,26 +64,28 @@ export function findSessionSlotForDuration(slots: SessionSlotState[], durationMs
 }
 
 /**
- * Add URL-parsed agenda items to a meeting. When `slotIntoSessions` is true,
- * each imported item is inserted into the first session (in agenda order)
- * that isn't over and whose run still has enough remaining capacity, as its
- * header on the Agenda tab has it, counting any time that the current item has
- * run over its estimate; otherwise it is appended after the current tail.
- * Imported items keep their source order and existing agenda entries are never
+ * Add the entries of an imported agenda to a meeting, and count them. They are
+ * appended after the current tail, in their source order. When
+ * `slotIntoSessions` is true, though, each item is first offered to the
+ * sessions that were already there, and inserted into the first of them (in
+ * agenda order) that isn't over and whose run still has enough remaining
+ * capacity, as its header on the Agenda tab has it, counting any time that the
+ * current item has run over its estimate. Existing agenda entries are never
  * moved.
  *
  * Items with no parsed presenters are created with an empty presenter list;
  * the chair can edit one in afterwards if desired.
  */
-export function applyUrlImport(
+export function applyImport(
   meetingManager: MeetingManager,
   meetingId: string,
-  items: ParsedAgendaItem[],
+  entries: AgendaDocumentEntry[],
   resolvedPresenters: Map<string, DirectorySuggestion>,
   slotIntoSessions = false,
-): number {
+): { items: number; sessions: number } {
+  const added = { items: 0, sessions: 0 };
   const meeting = meetingManager.get(meetingId);
-  if (!meeting) return 0;
+  if (!meeting) return added;
 
   const { agenda, current } = meeting;
   // The meeting would never reach an item placed in a session that is over.
@@ -93,16 +94,28 @@ export function applyUrlImport(
     ? buildSessionSlotStates(agendaAsOf(agenda, current, Date.now())).filter(({ sessionId }) => !past.has(sessionId))
     : [];
 
-  for (const item of items) {
-    const presenters = mapImportedPresenters(item.presenters, resolvedPresenters);
-    const slot = findSessionSlotForDuration(slots, (item.duration ?? 0) * MS_PER_MINUTE);
+  for (const entry of entries) {
+    if (entry.type === 'session') {
+      meetingManager.addSession(meetingId, entry.name, entry.capacity);
+      added.sessions += 1;
+      continue;
+    }
+    added.items += 1;
+    const presenters = mapImportedPresenters(presentersOf(entry), resolvedPresenters);
+    const slot = findSessionSlotForDuration(slots, (entry.duration ?? 0) * MS_PER_MINUTE);
     // Add the item where it belongs, rather than moving it there afterwards: an
     // item added after all the others resumes a concluded meeting.
-    const created = meetingManager.addAgendaItem(meetingId, item.name, presenters, item.duration, slot?.insertAfterId);
+    const created = meetingManager.addAgendaItem(
+      meetingId,
+      entry.name,
+      presenters,
+      entry.duration,
+      slot?.insertAfterId,
+    );
     if (!created || !slot) continue;
     slot.insertAfterId = created.id;
     slot.usedMs += created.durationMs ?? 0;
   }
 
-  return items.length;
+  return added;
 }

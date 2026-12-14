@@ -10,10 +10,10 @@ describe('parseAgendaDocument', () => {
     ]);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.data.entries).toEqual([
-      { kind: 'session', name: 'Morning', capacity: 60 },
-      { kind: 'item', name: 'Welcome', presenters: ['Alice'], duration: 5 },
-      { kind: 'item', name: 'Updates', presenters: [], duration: 15 },
+    expect(result.entries).toEqual([
+      { type: 'session', name: 'Morning', capacity: 60 },
+      { type: 'topic', name: 'Welcome', presenters: ['Alice'], duration: 5 },
+      { type: 'topic', name: 'Updates', duration: 15 },
     ]);
   });
 
@@ -27,12 +27,12 @@ describe('parseAgendaDocument', () => {
     ]);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.data.entries).toEqual([
-      { kind: 'session', name: 'Block A', capacity: 30 },
-      { kind: 'item', name: 'First', presenters: ['Bob'], duration: 10 },
-      { kind: 'item', name: 'Second', presenters: [], duration: 20 },
-      { kind: 'session', name: 'Block B', capacity: 45 },
-      { kind: 'item', name: 'After session', presenters: [], duration: 5 },
+    expect(result.entries).toEqual([
+      { type: 'session', name: 'Block A', capacity: 30 },
+      { type: 'topic', name: 'First', presenters: ['Bob'], duration: 10 },
+      { type: 'topic', name: 'Second', duration: 20 },
+      { type: 'session', name: 'Block B', capacity: 45 },
+      { type: 'topic', name: 'After session', duration: 5 },
     ]);
   });
 
@@ -45,7 +45,7 @@ describe('parseAgendaDocument', () => {
     const result = parseAgendaDocument([{ type: 'topic', name: 'Done', duration: 640_001 / 60_000 }]);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.data.entries).toEqual([{ kind: 'item', name: 'Done', presenters: [], duration: 640_001 / 60_000 }]);
+    expect(result.entries).toEqual([{ type: 'topic', name: 'Done', duration: 640_001 / 60_000 }]);
   });
 
   it('rejects a topic duration that is zero or negative', () => {
@@ -102,7 +102,7 @@ describe('loadAgendaJson', () => {
     ]`);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.data.entries).toEqual([{ kind: 'item', name: 'From file', presenters: [], duration: 10 }]);
+    expect(result.entries).toEqual([{ type: 'topic', name: 'From file', duration: 10 }]);
   });
 
   it('rejects invalid JSON', () => {

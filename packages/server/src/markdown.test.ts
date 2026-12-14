@@ -13,6 +13,7 @@ import {
   stripUnsupportedMarkdown,
   stripUnsupportedBlockMarkdown,
   extractPlainText,
+  extractTextWithoutLinkAsides,
   parseInlineMarkdown,
   parseInlineToHast,
   parseBlockToHast,
@@ -936,6 +937,29 @@ describe('bare URLs and email addresses around brackets', () => {
       const parse = (source: string) => gfmParser.parse(source);
       expect(stepsBack(parse, 400)).toBeGreaterThan(3.5 * stepsBack(parse, 200));
     });
+  });
+});
+
+describe('extractTextWithoutLinkAsides', () => {
+  it.each([
+    ['1 link', 'Upsert for Stage 4 ([slides](https://example.com/))'],
+    ['several links', 'Upsert for Stage 4 ([#14](https://example.com/14), [tests](https://example.com/tests))'],
+    ['a bare address', 'Upsert for Stage 4 (https://example.com/slides)'],
+    ['formatted links', 'Upsert for **Stage 4** (*[slides](https://example.com/)*)'],
+    ['links that aren’t at the end', 'Upsert ([slides](https://example.com/)) for Stage 4'],
+    ['a link among other words', 'Upsert for Stage 4 (normative PRs: [#14](https://example.com/14), more to follow)'],
+    ['a link whose text has some too', 'Upsert for Stage 4 ([slides (draft)](https://example.com/))'],
+  ])('leaves out parentheses that have %s', (_, source) => {
+    expect(extractTextWithoutLinkAsides(source)).toBe('Upsert for Stage 4');
+  });
+
+  it.each([
+    ['[Upsert](https://example.com/) for Stage 4', 'Upsert for Stage 4'],
+    ['Upsert (for Stage 4)', 'Upsert (for Stage 4)'],
+    ['[Upsert (slides)](https://example.com/)', 'Upsert (slides)'],
+    ['Upsert (`Map`)', 'Upsert (Map)'],
+  ])('keeps what else %s says', (source, text) => {
+    expect(extractTextWithoutLinkAsides(source)).toBe(text);
   });
 });
 

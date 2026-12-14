@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import type { AgendaEntry } from '@tcq/shared';
+import type { AgendaDocumentEntry, AgendaEntry } from '@tcq/shared';
 import { MS_PER_MINUTE, userKey } from '@tcq/shared';
 import { MeetingManager } from './meetings.js';
 import { githubUser } from './auth/githubUser.js';
 import { InMemoryStore } from './test/inMemoryStore.js';
-import { buildSessionSlotStates, findSessionSlotForDuration, applyUrlImport } from './slotImportedItems.js';
+import { buildSessionSlotStates, findSessionSlotForDuration, applyImport } from './slotImportedItems.js';
 
 const testUser = githubUser({ id: 1, login: 'chair', name: 'Chair', organisation: '' });
 const CHAIR = userKey(testUser);
@@ -54,7 +54,7 @@ describe('findSessionSlotForDuration', () => {
   });
 });
 
-describe('applyUrlImport', () => {
+describe('applyImport', () => {
   it('slots imported items into sessions without reordering existing entries', () => {
     const manager = new MeetingManager(new InMemoryStore());
     const meeting = manager.create([testUser]);
@@ -62,13 +62,13 @@ describe('applyUrlImport', () => {
     manager.addAgendaItem(meeting.id, 'Existing', [testUser], 40);
     manager.addSession(meeting.id, 'Afternoon', 30);
 
-    applyUrlImport(
+    applyImport(
       manager,
       meeting.id,
       [
-        { name: 'Fits morning', presenters: [], duration: 15 },
-        { name: 'Fits afternoon', presenters: [], duration: 10 },
-        { name: 'Too big for afternoon', presenters: [], duration: 35 },
+        { type: 'topic', name: 'Fits morning', presenters: [], duration: 15 },
+        { type: 'topic', name: 'Fits afternoon', presenters: [], duration: 10 },
+        { type: 'topic', name: 'Too big for afternoon', presenters: [], duration: 35 },
       ],
       new Map(),
       true,
@@ -95,12 +95,12 @@ describe('applyUrlImport', () => {
     const stored = manager.get(meeting.id)!;
     stored.current.agendaItemStartTime = new Date(Date.now() - 50 * MS_PER_MINUTE).toISOString();
 
-    applyUrlImport(
+    applyImport(
       manager,
       meeting.id,
       [
-        { name: 'Fits what is left', presenters: [], duration: 5 },
-        { name: 'Would have fitted the estimate', presenters: [], duration: 20 },
+        { type: 'topic', name: 'Fits what is left', presenters: [], duration: 5 },
+        { type: 'topic', name: 'Would have fitted the estimate', presenters: [], duration: 20 },
       ],
       new Map(),
       true,
@@ -131,12 +131,12 @@ describe('applyUrlImport', () => {
       manager.addAgendaItem(meeting.id, 'First of the afternoon', [testUser], 10);
       for (let i = 0; i < steps; i++) manager.nextAgendaItem(meeting.id, CHAIR);
 
-      applyUrlImport(
+      applyImport(
         manager,
         meeting.id,
         [
-          { name: 'Fits either', presenters: [], duration: 15 },
-          { name: 'Would have fitted the morning', presenters: [], duration: 20 },
+          { type: 'topic', name: 'Fits either', presenters: [], duration: 15 },
+          { type: 'topic', name: 'Would have fitted the morning', presenters: [], duration: 20 },
         ],
         new Map(),
         true,
@@ -164,11 +164,42 @@ describe('applyUrlImport', () => {
     const currentItem = () => manager.get(meeting.id)!.current.agendaItemId;
     expect(currentItem()).toBeUndefined();
 
-    const first = { name: 'Would have fitted the morning', presenters: [], duration: 5 };
-    applyUrlImport(manager, meeting.id, [first, { ...first, name: 'Next' }], new Map(), true);
+    const first: AgendaDocumentEntry = {
+      type: 'topic',
+      name: 'Would have fitted the morning',
+      presenters: [],
+      duration: 5,
+    };
+    applyImport(manager, meeting.id, [first, { ...first, name: 'Next' }], new Map(), true);
     const { agenda } = manager.get(meeting.id)!;
     expect(agenda.slice(-2).map((entry) => entry.name)).toEqual(['Would have fitted the morning', 'Next']);
     expect(currentItem()).toBe(agenda.at(-2)!.id);
+  });
+
+  it('adds sessions after everything else, along with the items that fit no other', () => {
+    const manager = new MeetingManager(new InMemoryStore());
+    const meeting = manager.create([testUser]);
+    manager.addSession(meeting.id, 'Morning', 60);
+
+    const added = applyImport(
+      manager,
+      meeting.id,
+      [
+        { type: 'session', name: 'Evening', capacity: 30 },
+        { type: 'topic', name: 'Fits morning', duration: 45 },
+        { type: 'topic', name: 'Too big for what is left of it', duration: 30 },
+      ],
+      new Map(),
+      true,
+    );
+
+    expect(added).toEqual({ items: 2, sessions: 1 });
+    expect(manager.get(meeting.id)!.agenda.map((entry) => entry.name)).toEqual([
+      'Morning',
+      'Fits morning',
+      'Evening',
+      'Too big for what is left of it',
+    ]);
   });
 
   it('appends imported items to the tail when slotIntoSessions is false', () => {
@@ -178,12 +209,12 @@ describe('applyUrlImport', () => {
     manager.addAgendaItem(meeting.id, 'Existing', [testUser], 40);
     manager.addSession(meeting.id, 'Afternoon', 30);
 
-    applyUrlImport(
+    applyImport(
       manager,
       meeting.id,
       [
-        { name: 'Imported first', presenters: [], duration: 15 },
-        { name: 'Imported second', presenters: [], duration: 10 },
+        { type: 'topic', name: 'Imported first', presenters: [], duration: 15 },
+        { type: 'topic', name: 'Imported second', presenters: [], duration: 10 },
       ],
       new Map(),
       false,

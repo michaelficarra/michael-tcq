@@ -510,6 +510,32 @@ describe('MeetingBody leaving a tab with something typed in it', () => {
     expect(field()).toHaveValue('Reply: Half a tho');
   });
 
+  it('keeps what was ticked of an agenda to import, with its dialog closed until the tab is back', async () => {
+    const entries = [
+      { type: 'topic', name: 'Wanted' },
+      { type: 'topic', name: 'Unwanted' },
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (endpoint: string) => Response.json(endpoint.includes('/log') ? [] : { entries })),
+    );
+    try {
+      renderTabs(makeMeeting());
+      const file = new File([JSON.stringify(entries)], 'agenda.json', { type: 'application/json' });
+      fireEvent.change(screen.getByLabelText('Agenda file'), { target: { files: [file] } });
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'Unwanted' }));
+
+      switchTo('log');
+      expect(document.querySelector('dialog[open]')).toBeNull();
+      await act(async () => {});
+      switchTo('agenda');
+      expect(screen.getByRole('checkbox', { name: 'Wanted' })).toBeChecked();
+      expect(screen.getByRole('checkbox', { name: 'Unwanted' })).not.toBeChecked();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('renders nothing for a tab left with no form open', () => {
     renderTabs(makeMeeting());
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }));

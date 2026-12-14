@@ -1,12 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import express from 'express';
 import session from 'express-session';
-import type { AgendaItem, User } from '@tcq/shared';
+import type { AgendaDocumentEntry, AgendaItem, User } from '@tcq/shared';
 import {
   asUserKey,
   MS_PER_MINUTE,
   userKey,
   MAX_AGENDA_ENTRIES,
+  MAX_AGENDA_FILE_BYTES,
   MAX_AGENDA_ITEM_NAME_LENGTH,
   MAX_AGENDA_MINUTES,
   MAX_MEETING_TITLE_LENGTH,
@@ -40,6 +41,37 @@ function emptyAppSettings(): AppSettingsManager {
  */
 const TEST_USER: User = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: '' });
 const CHAIR = userKey(TEST_USER);
+
+/** POST `body` to one of a meeting's endpoints for importing an agenda. */
+function postImport(
+  baseUrl: string,
+  meetingId: string,
+  endpoint: 'read-agenda' | 'read-agenda-file' | 'import-agenda',
+  body: object,
+): Promise<Response> {
+  return fetch(`${baseUrl}/api/meetings/${meetingId}/${endpoint}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+/**
+ * Import everything in the agenda at a URL, or in a file, as the app does for a
+ * chair who keeps every entry: read it, then add what that found. Returns the
+ * answer to the second request, or to the first if it was refused.
+ */
+async function importWhole(
+  baseUrl: string,
+  meetingId: string,
+  document: { url: string } | { source: string },
+  options: { slotIntoSessions?: boolean } = {},
+): Promise<Response> {
+  const read = await postImport(baseUrl, meetingId, 'url' in document ? 'read-agenda' : 'read-agenda-file', document);
+  if (!read.ok) return read;
+  const { entries } = await read.json();
+  return postImport(baseUrl, meetingId, 'import-agenda', { entries, ...options });
+}
 
 function createTestApp(meetingManager: MeetingManager, user: User = TEST_USER) {
   const app = express();
@@ -206,11 +238,7 @@ describe('Meeting REST routes', () => {
     const id = meeting.id.toUpperCase();
     expect((await fetch(`${baseUrl}/api/meetings/${id}/log`)).status).toBe(200);
 
-    const imported = await fetch(`${baseUrl}/api/meetings/${id}/import-agenda-file`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ source: JSON.stringify([{ type: 'topic', name: 'Imported' }]) }),
-    });
+    const imported = await importWhole(baseUrl, id, { source: JSON.stringify([{ type: 'topic', name: 'Imported' }]) });
     expect(imported.status).toBe(200);
     expect(meeting.agenda).toHaveLength(1);
   });
@@ -554,7 +582,140 @@ describe('Meeting REST routes', () => {
     });
   });
 
+  describe('POST /api/meetings/:id/read-agenda and read-agenda-file', () => {
+    const agendaFile: AgendaDocumentEntry[] = [
+      { type: 'session', name: 'Morning', capacity: 60 },
+      { type: 'topic', name: 'Welcome', presenters: ['Alice'], duration: 5 },
+      { type: 'topic', name: 'Updates' },
+    ];
+    const readFile = (meetingId: string, entries: object[]) =>
+      postImport(baseUrl, meetingId, 'read-agenda-file', { source: JSON.stringify(entries) });
+
+    /** Read the agenda at a URL that answers with `document`. */
+    async function readUrl(meetingId: string, document: string) {
+      const restore = setPublicFetchForTesting(async () => document);
+      try {
+        return await postImport(baseUrl, meetingId, 'read-agenda', { url: 'https://example.com/agenda.md' });
+      } finally {
+        restore();
+      }
+    }
+
+    it.each([
+      ['a file', (id: string) => readFile(id, agendaFile), agendaFile],
+      [
+        'a URL',
+        (id: string) => readUrl(id, '## Agenda Items\n\n1. Welcome (5m, Alice)\n1. Updates (10m)'),
+        [
+          { type: 'topic', name: 'Welcome', presenters: ['Alice'], duration: 5 },
+          { type: 'topic', name: 'Updates', presenters: [], duration: 10 },
+        ],
+      ],
+    ])('answers with the entries in %s, without touching the meeting', async (_, read, entries) => {
+      const meeting = manager.create([TEST_USER]);
+      const before = structuredClone(meeting);
+
+      const res = await read(meeting.id);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ entries });
+      expect(manager.get(meeting.id)).toEqual(before);
+    });
+
+    // Most of them may be on it already, so none of them need be added.
+    it('reads an agenda that a full one has no room for', async () => {
+      const meeting = manager.create([TEST_USER]);
+      for (let i = 0; i < MAX_AGENDA_ENTRIES; i++) manager.addSession(meeting.id, `S${i}`, 10);
+      expect((await readFile(meeting.id, agendaFile)).status).toBe(200);
+    });
+
+    it('refuses a participant', async () => {
+      const id = manager.create([githubUser({ id: 2, login: 'chair', name: 'Chair', organisation: '' })]).id;
+      expect((await readFile(id, agendaFile)).status).toBe(403);
+    });
+
+    it('refuses a document with more entries than any agenda can have', async () => {
+      const meeting = manager.create([TEST_USER]);
+      const error = `The document has more than ${MAX_AGENDA_ENTRIES} entries, the most that an agenda can have`;
+      const names = (count: number) => Array.from({ length: count }, (_, i) => `Item ${i}`);
+      const file = (count: number) =>
+        readFile(
+          meeting.id,
+          names(count).map((name) => ({ type: 'topic', name })),
+        );
+      const url = (count: number) =>
+        readUrl(meeting.id, ['## Agenda Items', '', ...names(count).map((name) => `1. ${name} (5m)`)].join('\n'));
+
+      for (const read of [file, url]) {
+        expect((await read(MAX_AGENDA_ENTRIES)).status).toBe(200);
+        const refused = await read(MAX_AGENDA_ENTRIES + 1);
+        expect(refused.status).toBe(422);
+        expect(await refused.json()).toEqual({ error });
+      }
+    });
+
+    // A document may be twice as long as what can be sent back to be added.
+    it('refuses a document at a URL whose entries are too large to be sent back', async () => {
+      const meeting = manager.create([TEST_USER]);
+      const name = 'n'.repeat(MAX_AGENDA_ITEM_NAME_LENGTH);
+      const items = Math.ceil(MAX_AGENDA_FILE_BYTES / MAX_AGENDA_ITEM_NAME_LENGTH);
+      const res = await readUrl(
+        meeting.id,
+        ['## Agenda Items', '', ...Array.from({ length: items }, () => `1. ${name} (5m)`)].join('\n'),
+      );
+      expect(res.status).toBe(413);
+      expect(await res.json()).toEqual({ error: 'The agenda in the document is too large (limit: 64 KB)' });
+    });
+  });
+
   describe('POST /api/meetings/:id/import-agenda', () => {
+    const add = (meetingId: string, body: object) => postImport(baseUrl, meetingId, 'import-agenda', body);
+
+    it('adds the entries that it is sent, and no others, after those already there', async () => {
+      const meeting = manager.create([TEST_USER]);
+      manager.addAgendaItem(meeting.id, 'Existing', [TEST_USER]);
+
+      const res = await add(meeting.id, {
+        entries: [
+          { type: 'topic', name: 'Late addition', presenters: ['Alice'], duration: 20 },
+          { type: 'session', name: 'Afternoon', capacity: 120 },
+        ],
+      });
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ imported: 1, sessions: 1 });
+      expect(meeting.agenda).toMatchObject([
+        { kind: 'item', name: 'Existing' },
+        { kind: 'item', name: 'Late addition', durationMs: 20 * MS_PER_MINUTE },
+        { kind: 'session', name: 'Afternoon', capacity: 120 },
+      ]);
+    });
+
+    it('refuses a participant', async () => {
+      const meeting = manager.create([githubUser({ id: 2, login: 'chair', name: 'Chair', organisation: '' })]);
+      expect((await add(meeting.id, { entries: [{ type: 'topic', name: 'Mine' }] })).status).toBe(403);
+      expect(meeting.agenda).toEqual([]);
+    });
+
+    it.each([
+      ['no entries', { entries: [] }, 400, 'At least one entry is required'],
+      ['an unknown field', { entries: [{ type: 'topic', name: 'Item', extra: true }] }, 400, /unrecognized/i],
+      [
+        'a name that is too long',
+        { entries: [{ type: 'session', name: 'n'.repeat(301), capacity: 10 }] },
+        422,
+        /^Entry 1 .* has a name longer than 300 characters$/,
+      ],
+    ])('refuses %s, adding nothing', async (_, body, status, error) => {
+      const meeting = manager.create([TEST_USER]);
+      const res = await add(meeting.id, body);
+      expect(res.status).toBe(status);
+      expect((await res.json()).error).toMatch(error);
+      expect(meeting.agenda).toEqual([]);
+    });
+  });
+
+  describe('importing an agenda from a URL', () => {
     /**
      * Test environment runs without GITHUB_CLIENT_ID set, so the directory
      * resolver takes the mock-auth branch: tier 1 = the meeting's `users`
@@ -589,15 +750,7 @@ describe('Meeting REST routes', () => {
 
     async function importAgenda(meetingId: string, body: string, options: { slotIntoSessions?: boolean } = {}) {
       fixtureBody = body;
-      const res = await fetch(`${baseUrl}/api/meetings/${meetingId}/import-agenda`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          url: fixtureUrl,
-          ...(options.slotIntoSessions ? { slotIntoSessions: true } : {}),
-        }),
-      });
-      return res;
+      return importWhole(baseUrl, meetingId, { url: fixtureUrl }, options);
     }
 
     // Loosely typed, as the tests read its agenda's entries as items.
@@ -798,11 +951,7 @@ describe('Meeting REST routes', () => {
           '| Local match | Philip Chimento | 30 |',
           '| GitHub-only name | Daniel Ehrenberg | 30 |',
         ].join('\n');
-        const res = await fetch(`${googleBaseUrl}/api/meetings/${meeting.id}/import-agenda`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: fixtureUrl }),
-        });
+        const res = await importWhole(googleBaseUrl, meeting.id, { url: fixtureUrl });
         expect(res.status).toBe(200);
 
         const stored = manager.get(meeting.id)!;
@@ -935,7 +1084,7 @@ describe('Meeting REST routes', () => {
     });
   });
 
-  describe('POST /api/meetings/:id/import-agenda (fetch failures and limits)', () => {
+  describe('importing an agenda from a URL (fetch failures and limits)', () => {
     let fetchResult: () => Promise<string>;
 
     beforeEach(() => {
@@ -955,11 +1104,7 @@ describe('Meeting REST routes', () => {
     }
 
     async function importUrl(meetingId: string, url = 'https://example.com/agenda.md') {
-      return fetch(`${baseUrl}/api/meetings/${meetingId}/import-agenda`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url }),
-      });
+      return importWhole(baseUrl, meetingId, { url });
     }
 
     it.each([
@@ -1054,7 +1199,7 @@ describe('Meeting REST routes', () => {
     });
   });
 
-  describe('POST /api/meetings/:id/import-agenda-file', () => {
+  describe('importing an agenda from a file', () => {
     function createMeetingWith(extraUsers: User[] = []): string {
       const meeting = manager.create([TEST_USER, ...extraUsers]);
       for (const extra of extraUsers) manager.removeChair(meeting.id, userKey(extra));
@@ -1062,22 +1207,14 @@ describe('Meeting REST routes', () => {
     }
 
     async function importAgendaFile(meetingId: string, source: string) {
-      return fetch(`${baseUrl}/api/meetings/${meetingId}/import-agenda-file`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ source }),
-      });
+      return importWhole(baseUrl, meetingId, { source });
     }
 
     /** Import from a URL that answers with `document`. */
     async function importAgendaFromUrl(meetingId: string, document: string) {
       const restore = setPublicFetchForTesting(async () => document);
       try {
-        return await fetch(`${baseUrl}/api/meetings/${meetingId}/import-agenda`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: 'https://test-fixture.invalid/agenda.md' }),
-        });
+        return await importWhole(baseUrl, meetingId, { url: 'https://test-fixture.invalid/agenda.md' });
       } finally {
         restore();
       }
@@ -1455,11 +1592,7 @@ describe('Meeting REST routes', () => {
     }
 
     function importFile(meetingId: string) {
-      return fetch(`${baseUrl}/api/meetings/${meetingId}/import-agenda-file`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ source: JSON.stringify([{ type: 'topic', name: 'Hello' }]) }),
-      });
+      return importWhole(baseUrl, meetingId, { source: JSON.stringify([{ type: 'topic', name: 'Hello' }]) });
     }
 
     it('limits how many meetings a user can create, recovering as the window passes', async () => {
@@ -1495,11 +1628,7 @@ describe('Meeting REST routes', () => {
         const { limit } = RATE_LIMITS.agendaImport;
         for (let i = 0; i < limit; i++) expect((await importFile(meeting.id)).status).toBe(200);
 
-        const refused = await fetch(`${baseUrl}/api/meetings/${meeting.id}/import-agenda`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: 'https://example.com/agenda.md' }),
-        });
+        const refused = await importWhole(baseUrl, meeting.id, { url: 'https://example.com/agenda.md' });
         expect(refused.status).toBe(429);
         expect((await refused.json()).error).toMatch(/^You can import at most 15 agendas a day\. Try again in /);
         expect(fetched).toEqual([]);
@@ -1509,15 +1638,26 @@ describe('Meeting REST routes', () => {
       }
     });
 
+    // The app reads an agenda before it adds any of it, so this is for whoever
+    // skips that.
+    it('limits how often a user can add entries, however few they read', async () => {
+      const meeting = manager.create([TEST_USER]);
+      const add = () =>
+        postImport(baseUrl, meeting.id, 'import-agenda', { entries: [{ type: 'topic', name: 'Hello' }] });
+      const { limit } = RATE_LIMITS.agendaImport;
+      for (let i = 0; i < limit; i++) expect((await add()).status).toBe(200);
+
+      expect((await add()).status).toBe(429);
+      expect(meeting.agenda).toHaveLength(limit);
+    });
+
     it('does not spend the import budget on a request it refuses anyway', async () => {
       const meeting = manager.create([TEST_USER]);
-      const invalid = () =>
-        fetch(`${baseUrl}/api/meetings/${meeting.id}/import-agenda-file`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ source: 'not json' }),
-        });
-      for (let i = 0; i <= RATE_LIMITS.agendaImport.limit; i++) expect((await invalid()).status).toBe(400);
+      const tooLong = JSON.stringify([{ type: 'topic', name: 'n'.repeat(MAX_AGENDA_ITEM_NAME_LENGTH + 1) }]);
+      for (let i = 0; i <= RATE_LIMITS.agendaImport.limit; i++) {
+        expect((await importWhole(baseUrl, meeting.id, { source: 'not json' })).status).toBe(400);
+        expect((await importWhole(baseUrl, meeting.id, { source: tooLong })).status).toBe(422);
+      }
       expect((await importFile(meeting.id)).status).toBe(200);
     });
 
@@ -1732,11 +1872,7 @@ describe('Meeting REST routes — import in OAuth mode', () => {
       '| Temporal Update | Daniel Ehrenberg | 30 |',
     ].join('\n');
 
-    const res = await fetch(`${baseUrl}/api/meetings/${meeting.id}/import-agenda`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: fixtureUrl }),
-    });
+    const res = await importWhole(baseUrl, meeting.id, { url: fixtureUrl });
     expect(res.status).toBe(200);
 
     // The route must have called both directory APIs before resolving —

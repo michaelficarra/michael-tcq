@@ -1288,10 +1288,17 @@ function cleanBlockNodes(nodes: ReadonlyArray<RootContent | BlockContent | Phras
  * characters, which is how the renderers show it.
  */
 export function extractPlainText(input: string, mapText?: (text: string) => string): string {
+  return plainText(input, (tree) => {
+    if (mapText) mapProseText(tree, mapText);
+  });
+}
+
+/** The text of the tree that `input` parses to, once `prepare` has rewritten it in place. */
+function plainText(input: string, prepare: (tree: Root) => void): string {
   const text = unlessTooCostly(
     () => {
       const tree = parse(input);
-      if (mapText) mapProseText(tree, mapText);
+      prepare(tree);
       // Walk top-level children and join with a single space — `mdastToString`
       // applied to the root concatenates paragraphs without any separator,
       // which mashes "foo\n\nbar" into "foobar".
@@ -1300,6 +1307,40 @@ export function extractPlainText(input: string, mapText?: (text: string) => stri
     () => input,
   );
   return text.replace(/\s+/g, ' ').trim();
+}
+
+/** Characters for private use, which stand around the text of each link while looking for asides. */
+const LINK_START = '\uE000';
+const LINK_END = '\uE001';
+
+/** Parentheses that have at least 1 link in them. */
+const LINK_ASIDE_REGEX = new RegExp(
+  `\\([^()${LINK_START}]*(?:${LINK_START}[^${LINK_END}]*${LINK_END}[^()${LINK_START}]*)+\\)`,
+  'g',
+);
+
+/**
+ * Extract the readable text of a markdown fragment as `extractPlainText` does,
+ * but leave out any parentheses that have a link in them, as in "Upsert for
+ * Stage 4 ([slides](…), PRs [#14](…))". Agenda items gain and lose those as
+ * their meeting approaches, without becoming other items.
+ */
+export function extractTextWithoutLinkAsides(input: string): string {
+  return plainText(input, markLinks)
+    .replace(LINK_ASIDE_REGEX, '')
+    .replaceAll(LINK_START, '')
+    .replaceAll(LINK_END, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Put `LINK_START` and `LINK_END` around the text of every link under `node`, in place. */
+function markLinks(node: Root | RootContent): void {
+  if (node.type === 'link' || node.type === 'linkReference') {
+    node.children = [{ type: 'text', value: `${LINK_START}${mdastToString(node)}${LINK_END}` }];
+  } else if ('children' in node) {
+    for (const child of node.children) markLinks(child);
+  }
 }
 
 /**

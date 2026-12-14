@@ -7,7 +7,9 @@ import {
   addQueueEntry,
   addSession,
   agendaRows,
+  chooseAgendaFile,
   chooseMenuAction,
+  importAgenda,
   importSessions,
   openManageChairs,
   startMeeting,
@@ -935,7 +937,7 @@ test.describe('Agenda tab', () => {
       // The server would fetch the document from GitHub, so this answers in its
       // place. packages/server/src/routes.test.ts covers what it answers.
       const error = 'Failed to fetch URL: the server responded with status 404';
-      await page.route('**/import-agenda', (route) => route.fulfill({ status: 502, json: { error } }));
+      await page.route('**/read-agenda', (route) => route.fulfill({ status: 502, json: { error } }));
       await createMeeting(page);
       await goToAgendaTab(page);
 
@@ -967,25 +969,51 @@ test.describe('Agenda tab', () => {
       await expect(page.getByRole('region', { name: 'Start the agenda' })).toBeVisible();
     });
 
-    test('chair imports a JSON file and the items appear in the agenda', async ({ page }) => {
+    test('chair chooses what to import from a JSON file, and it appears in the agenda', async ({ page }) => {
       await createMeeting(page);
       await goToAgendaTab(page);
 
-      const agendaJson = JSON.stringify([
+      const dialog = await chooseAgendaFile(page, [
         { type: 'topic', name: 'Imported topic', duration: 10 },
+        { type: 'topic', name: 'Unwanted topic', duration: 20 },
         { type: 'topic', name: 'Second import', duration: 5 },
       ]);
+      await expect(dialog.getByRole('button', { name: 'Add 3 items' })).toBeVisible();
+      // Nothing is added until the chair says so.
+      await expect(page.getByRole('region', { name: 'Start the agenda', includeHidden: true })).toHaveCount(1);
+      await dialog.getByRole('checkbox', { name: 'Unwanted topic' }).uncheck();
+      await dialog.getByRole('button', { name: 'Add 2 items' }).click();
 
-      await page.getByLabel('Agenda file').setInputFiles({
-        name: 'agenda.json',
-        mimeType: 'application/json',
-        buffer: Buffer.from(agendaJson),
-      });
+      await expect(dialog).not.toBeVisible();
+      await expect(agendaRows(page)).toHaveCount(2);
+      await expect(agendaRows(page)).toContainText(['Imported topic', 'Second import']);
+      await expect(agendaRows(page).first().getByText('10m', { exact: true })).toBeVisible();
+    });
 
-      const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
-      await expect(agendaPanel.getByText('Imported topic')).toBeVisible({ timeout: 15_000 });
-      await expect(agendaPanel.getByText('Second import')).toBeVisible();
-      await expect(agendaPanel.getByText('10m', { exact: true })).toBeVisible();
+    test('importing an agenda again offers what is new, and only that is added', async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      const agenda = [
+        { type: 'session', name: 'Morning', capacity: 120 },
+        { type: 'topic', name: 'Opening', duration: 10 },
+        { type: 'topic', name: 'Status update', duration: 15 },
+      ];
+      await importAgenda(page, agenda);
+      await expect(agendaRows(page)).toHaveCount(3);
+
+      const dialog = await chooseAgendaFile(page, [
+        ...agenda,
+        { type: 'topic', name: 'Late addition', presenters: ['Alice'], duration: 20 },
+      ]);
+      await expect(dialog).toContainText('1 new item. The other 2 items and 1 session are on your agenda already.');
+      const choices = dialog.getByRole('checkbox');
+      await expect(choices).toHaveCount(4);
+      await expect(choices.first()).toHaveAccessibleName(/^Late addition/);
+      await expect(dialog.getByRole('checkbox', { checked: true })).toHaveCount(1);
+
+      await dialog.getByRole('button', { name: 'Add 1 item' }).click();
+      await expect(agendaRows(page)).toHaveCount(4);
+      await expect(agendaRows(page)).toContainText(['Morning', 'Opening', 'Status update', 'Late addition']);
     });
 
     test('chair exports the agenda to a flat JSON file that round-trips', async ({ page }) => {
@@ -993,19 +1021,15 @@ test.describe('Agenda tab', () => {
       await goToAgendaTab(page);
 
       // Seed an agenda by importing a flat document, then export it back out.
-      const agendaJson = JSON.stringify([
+      const agenda = [
         { type: 'session', name: 'Morning', capacity: 60 },
         { type: 'topic', name: 'Welcome', duration: 5 },
         { type: 'session', name: 'Afternoon', capacity: 120 },
-      ]);
-      await page.getByLabel('Agenda file').setInputFiles({
-        name: 'agenda.json',
-        mimeType: 'application/json',
-        buffer: Buffer.from(agendaJson),
-      });
+      ];
+      const dialog = await chooseAgendaFile(page, agenda);
+      await dialog.getByRole('button', { name: 'Add 1 item and 2 sessions' }).click();
 
-      const agendaPanel = page.getByRole('tabpanel', { name: 'Agenda' });
-      await expect(agendaPanel.getByText('Welcome')).toBeVisible({ timeout: 15_000 });
+      await expect(agendaRows(page)).toHaveCount(3);
 
       // Exporting triggers a browser download; capture it and assert the
       // payload is the flat session/topic array we imported.
@@ -1019,11 +1043,7 @@ test.describe('Agenda tab', () => {
       for await (const chunk of stream) chunks.push(chunk as Buffer);
       const exported = JSON.parse(Buffer.concat(chunks).toString('utf8'));
 
-      expect(exported).toEqual([
-        { type: 'session', name: 'Morning', capacity: 60 },
-        { type: 'topic', name: 'Welcome', duration: 5 },
-        { type: 'session', name: 'Afternoon', capacity: 120 },
-      ]);
+      expect(exported).toEqual(agenda);
     });
 
     test("a completed item's exact duration survives export and re-import", async ({ page }) => {
@@ -1051,12 +1071,9 @@ test.describe('Agenda tab', () => {
       // nearest minute.
       await createMeeting(page);
       await goToAgendaTab(page);
-      await page.getByLabel('Agenda file').setInputFiles({
-        name: 'agenda.json',
-        mimeType: 'application/json',
-        buffer: Buffer.from(exportedText),
-      });
-      await expect(agendaPanel.getByText('Finished item')).toBeVisible({ timeout: 15_000 });
+      const dialog = await chooseAgendaFile(page, JSON.parse(exportedText));
+      await dialog.getByRole('button', { name: 'Add 2 items' }).click();
+      await expect(agendaRows(page)).toContainText(['Finished item', 'Current item']);
       await expect(agendaPanel.getByLabel('Estimate: 0m')).toBeVisible();
     });
   });

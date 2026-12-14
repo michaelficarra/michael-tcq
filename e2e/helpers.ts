@@ -283,10 +283,23 @@ export const importedItems = (count: number, after = 0) =>
 /** Add `agenda`, in the format of an agenda file, to the end of the meeting's agenda. */
 export async function importAgenda(page: Page, agenda: object[]) {
   const meetingId = meetingIdOf(page);
-  const res = await page.request.post(`/api/meetings/${meetingId}/import-agenda-file`, {
-    data: { source: JSON.stringify(agenda) },
-  });
+  const res = await page.request.post(`/api/meetings/${meetingId}/import-agenda`, { data: { entries: agenda } });
   expect(res.status()).toBe(200);
+}
+
+/**
+ * Choose a file holding `agenda` to import, as a chair does on the Agenda tab.
+ * Returns the dialog that then asks what to add from it.
+ */
+export async function chooseAgendaFile(page: Page, agenda: object[]): Promise<Locator> {
+  await page.getByLabel('Agenda file').setInputFiles({
+    name: 'agenda.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(agenda)),
+  });
+  const dialog = page.getByRole('dialog', { name: 'Import agenda' });
+  await expect(dialog).toBeVisible();
+  return dialog;
 }
 
 /**
