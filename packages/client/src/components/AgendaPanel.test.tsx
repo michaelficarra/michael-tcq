@@ -1000,6 +1000,17 @@ describe('AgendaPanel', () => {
         });
       });
 
+      it('starts on Next each time, whatever was chosen the last', () => {
+        const { next, position, dialog } = openMove('Fourth');
+        fireEvent.change(position(), { target: { value: 'second' } });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        for (const row of ['Fourth', 'Third']) {
+          chooseRowAction(row, 'Move to…');
+          expect(next()).toBeChecked();
+          fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        }
+      });
+
       it('moves it somewhere else once a position is chosen', () => {
         const { emit, next, elsewhere, position, move } = openMove('Fourth');
         fireEvent.change(position(), { target: { value: 'second' } });
@@ -2655,6 +2666,16 @@ describe('AgendaPanel', () => {
       expect(screen.queryByLabelText('Agenda markdown URL')).not.toBeInTheDocument();
     });
 
+    it('doesn’t slot what is imported from a file instead, though the checkbox is ticked', async () => {
+      const fetchMock = stubFetch(async () => Response.json({ entries: found }));
+      renderAgenda(chairedMeeting([{ kind: 'session', id: 's1', name: 'Morning', capacity: 60 }]), chairUser);
+      chooseAddAction('Import from URL…');
+      fireEvent.click(screen.getByLabelText('Slot into sessions with available capacity'));
+      await chooseFile(found);
+      await add('Add 1 item');
+      expect(requests(fetchMock).at(-1)![1]).toEqual({ entries: found, slotIntoSessions: false });
+    });
+
     it('keeps the URL when the import is cancelled, as it may be the wrong one', async () => {
       const fetchMock = stubFetch(async () => Response.json({ entries: found }));
       renderAgenda(chairedMeeting(), chairUser);
@@ -2744,6 +2765,37 @@ describe('AgendaPanel', () => {
         ['/api/meetings/meet-123/import-agenda', { entries: [morning, welcome, late], slotIntoSessions: false }],
       ]);
       expect(document.querySelector('dialog[open]')).toBeNull();
+    });
+
+    it('can be used again for the next import', async () => {
+      const { fetchMock } = await openDialog([welcome, late]);
+      tick(/^Welcome/);
+      await add('Add 1 item');
+      await chooseFile([welcome, late]);
+      expect(rows()).toEqual(['x WelcomeAlice · 10m', 'x Late additionBob, Carol · 1h 30m']);
+      await add('Add 2 items');
+      expect(requests(fetchMock).at(-1)![1]).toMatchObject({ entries: [welcome, late] });
+      expect(document.querySelector('dialog[open]')).toBeNull();
+    });
+
+    it('opens once the tab is shown again, if another was chosen while the document was read', async () => {
+      let answer!: (res: Response) => void;
+      stubFetch(() => new Promise<Response>((resolve) => (answer = resolve)));
+      const tab = (hidden: boolean) => (
+        <TestMeetingProvider meeting={chairedMeeting()} user={chairUser}>
+          <MeetingTab tab="agenda" hidden={hidden}>
+            <AgendaPanel />
+          </MeetingTab>
+        </TestMeetingProvider>
+      );
+      const { rerender } = render(tab(false));
+      await chooseFile([late]);
+      rerender(tab(true));
+      await act(async () => answer(Response.json({ entries: [late] })));
+      expect(document.querySelector('dialog[open]')).toBeNull();
+
+      rerender(tab(false));
+      expect(rows()).toEqual(['x Late additionBob, Carol · 1h 30m']);
     });
 
     it('puts what is new first, and leaves what is on the agenda already unticked', async () => {
