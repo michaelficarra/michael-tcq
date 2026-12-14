@@ -19,6 +19,7 @@ import {
   readDownloadedFile,
   createStartedMeeting,
   pickUpByKeyboard,
+  expectDismissed,
 } from './helpers.js';
 import { getClipboard, installClipboardMock } from './mocks.js';
 
@@ -700,7 +701,7 @@ test.describe('Agenda tab', () => {
 
       // A stray click outside doesn't lose it.
       await page.mouse.click(5, 300);
-      await expect(dialog).not.toBeVisible();
+      await expectDismissed(page, 'Confirm agenda advancement');
       await page.getByRole('button', { name: 'Next Agenda Item' }).click();
       await expect(list.locator('option:checked')).toHaveText('4. Delta · 30m');
       await dialog.getByRole('button', { name: 'Advance' }).click();

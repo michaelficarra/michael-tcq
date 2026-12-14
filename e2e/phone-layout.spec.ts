@@ -24,6 +24,7 @@ import {
   chooseMenuAction,
   createMeeting,
   entryAction,
+  expectDismissed,
   goToAgendaTab,
   goToLogTab,
   goToQueueTab,
@@ -941,6 +942,7 @@ test.describe('Phone layout', () => {
         }).toPass();
         await expect(editButton(page)).toBeFocused();
 
+        await expectDismissed(page, 'Conclusion');
         await openSheet(page);
         await page.keyboard.type(', with reviewers');
         // Twice, as a browser may let a page refuse only the first.

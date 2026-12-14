@@ -408,6 +408,19 @@ export async function advancePastItems(page: Page, count: number) {
   for (let i = 0; i < count; i++) if (await advanceAgenda(page)) await resumeMeeting(page);
 }
 
+/**
+ * Expect the dialog labelled `label` to have closed after Esc or a press outside
+ * it, and the page to know that it has. Wait for this before opening it again.
+ *
+ * The browser closes a dialog by itself then, and tells the page a frame later,
+ * or more on a busy machine. Until it has, the page takes the dialog to be open
+ * still, so pressing what opens it does nothing. The page empties the dialog only
+ * once it has been told.
+ */
+export async function expectDismissed(page: Page, label: string) {
+  await expect(page.locator(`dialog[aria-label="${label}"]`)).toBeEmpty();
+}
+
 /** Resume a paused meeting, once its button, which is held for a moment as the meeting pauses, can be pressed. */
 export async function resumeMeeting(page: Page) {
   const resume = page.getByRole('button', { name: 'Resume Meeting' });
