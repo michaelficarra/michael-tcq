@@ -7,6 +7,7 @@ import { useAdvanceAction, useAgendaStepHold, useQueueMoveHold } from './useAdva
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 import { makeMeeting as buildMeeting } from '../test/makeMeeting.js';
 import { renderBeforeEffects } from '../test/renderBeforeEffects.js';
+import { answeringSocket } from '../test/mockSocket.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 
 const alice: User = {
@@ -60,7 +61,7 @@ function makeMeeting(overrides?: MakeMeetingOverrides): MeetingState {
 }
 
 function makeSocket(): TypedSocket {
-  return { emit: vi.fn() } as unknown as TypedSocket;
+  return answeringSocket(vi.fn());
 }
 
 interface WrapperState {
@@ -139,7 +140,7 @@ describe('useAdvanceAction', () => {
 
     act(() => result.current.fire());
 
-    expect(socket.emit).toHaveBeenCalledWith('queue:next', { currentSpeakerEntryId: 'entry-1' }, expect.any(Function));
+    expect(socket.emit).toHaveBeenCalledWith('queue:next', { currentSpeakerEntryId: 'entry-1' });
   });
 
   it('debounces rapid calls within 400ms', () => {

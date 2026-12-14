@@ -22,6 +22,7 @@ import { userKey } from '@tcq/shared';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useToast } from '../contexts/ToastContext.js';
+import { ask } from '../lib/ask.js';
 import { useActionPause } from './useActionPause.js';
 
 /** A control that a cooldown holds, each after its own changes to the floor. */
@@ -147,9 +148,8 @@ export function useQueueMoveHold(): boolean {
  * only for the cooldown.
  *
  * `onSent` is called with the meeting as it was when an advancement is sent,
- * and what it returns with the server's answer. The change itself arrives as a
- * broadcast, which React may not have rendered by then. No answer comes if the
- * connection is lost first.
+ * and what it returns with the server's answer (see `ask`). The change itself
+ * arrives as a broadcast, which React may not have rendered by then.
  */
 export function useAdvanceAction(onSent?: (before: MeetingState) => (response: AdvanceResponse) => void): {
   fire: () => void;
@@ -167,7 +167,7 @@ export function useAdvanceAction(onSent?: (before: MeetingState) => (response: A
     if (!socket || !meeting) return;
     attempt(() => {
       const onAnswer = onSent?.(meeting);
-      socket.emit('queue:next', { currentSpeakerEntryId: meeting.current.speaker?.id ?? null }, (response) => {
+      ask(socket, 'queue:next', { currentSpeakerEntryId: meeting.current.speaker?.id ?? null }, (response) => {
         if (response.error) showToast({ message: response.error });
         onAnswer?.(response);
       });

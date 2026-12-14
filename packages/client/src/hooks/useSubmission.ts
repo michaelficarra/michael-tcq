@@ -18,21 +18,7 @@ import { useConnected } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useTabDraft } from '../contexts/TabDraftsContext.js';
 import { useToast } from '../contexts/ToastContext.js';
-
-/** The messages the server answers: those that take an ack after their payload. */
-type AnsweredEvent = {
-  [E in keyof ClientToServerEvents]: 2 extends Parameters<ClientToServerEvents[E]>['length'] ? E : never;
-}[keyof ClientToServerEvents];
-
-/**
- * How long to wait for the server's answer, in ms. Generous, as the server
- * may first look up the people a form names, which can take its sign-in
- * providers up to 10 s each. Losing the connection ends the wait at once.
- */
-const ANSWER_TIMEOUT_MS = 30_000;
-
-const NO_ANSWER_MESSAGE =
-  'The server didn’t answer, so this may not have been saved. Check whether it was before trying again.';
+import { ask, type AnsweredEvent } from '../lib/ask.js';
 
 export interface SubmissionOptions {
   /**
@@ -110,23 +96,20 @@ export function useSubmission({ open = true, inDialog = false }: SubmissionOptio
       setError(null);
       errorShownRef.current = false;
 
-      const onAnswer = (noAnswer: Error | null, response?: AdvanceResponse) => {
+      ask(socket, event, payload, (answer) => {
         const waiting = pendingRef.current === submission;
         if (waiting) {
           pendingRef.current = null;
           setSending(false);
         }
-        if (!noAnswer && response?.ok) {
-          if (waiting) onAccepted(response);
+        if (answer.ok) {
+          if (waiting) onAccepted(answer);
           return;
         }
-        const message = noAnswer ? NO_ANSWER_MESSAGE : (response?.error ?? 'The server refused this.');
+        const message = answer.error ?? 'The server refused this.';
         if (waiting && inDialog) setError(message);
         else showToast({ message });
-      };
-      // TypeScript can't match a generic event's payload to its own message,
-      // so the types are checked by `submit`'s signature alone.
-      (socket.timeout(ANSWER_TIMEOUT_MS).emit as (...args: unknown[]) => void)(event, payload, onAnswer);
+      });
     },
     [socket, connected, showToast, inDialog],
   );

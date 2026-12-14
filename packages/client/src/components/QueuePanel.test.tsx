@@ -1108,7 +1108,7 @@ describe('QueuePanel', () => {
     expect(screen.queryByRole('button', { name: 'Next Speaker' })).not.toBeInTheDocument();
   });
 
-  it('emits queue:next with version and ack when Next Speaker is clicked', () => {
+  it('emits queue:next with the turn it ends when Next Speaker is clicked', () => {
     const emit = vi.fn();
     const mockSocket = answeringSocket(emit);
 
@@ -1126,7 +1126,7 @@ describe('QueuePanel', () => {
     renderQueue(meeting, chairUser, mockSocket);
 
     fireEvent.click(screen.getByRole('button', { name: 'Next Speaker' }));
-    expect(emit).toHaveBeenCalledWith('queue:next', { currentSpeakerEntryId: 's1' }, expect.any(Function));
+    expect(emit).toHaveBeenCalledWith('queue:next', { currentSpeakerEntryId: 's1' });
   });
 
   it('shows the Next Speaker shortcut key on the button while shortcuts are enabled', () => {
@@ -2493,7 +2493,7 @@ describe('QueuePanel', () => {
         expect(emit).toHaveBeenCalledWith('queue:remove', { id: 'q1' });
         const [nextSpeaker, conclude, createPoll, queueMenu] = dockControls;
         fireEvent.click(nextSpeaker);
-        expect(emit).toHaveBeenCalledWith('queue:next', { currentSpeakerEntryId: null }, expect.any(Function));
+        expect(emit).toHaveBeenCalledWith('queue:next', { currentSpeakerEntryId: null });
         fireEvent.click(conclude);
         expect(advanceDialog).toHaveAttribute('open');
         fireEvent.click(createPoll);

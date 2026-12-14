@@ -725,13 +725,37 @@ describe('MeetingPage queue actions on another tab', () => {
     );
     expect(screen.getByRole('tab', { name: 'Agenda' })).toHaveAttribute('aria-selected', 'true');
 
-    // The server sends a refusal as an `error` event too, which the socket's
-    // hook, mocked here, shows as a toast. A second one would repeat it.
-    const ack = harness.emitted.at(-1)!.args.at(-1);
-    act(() => {
-      if (typeof ack === 'function') ack({ ok: false, error: 'The queue is closed' });
-    });
-    expect(screen.queryByText('The queue is closed')).not.toBeInTheDocument();
+    answer(harness, 'queue:add', { ok: false, error: 'The queue is closed' });
+    expect(screen.getByRole('alert')).toHaveTextContent('The queue is closed');
+  });
+
+  // As when the connection has gone without the browser having noticed yet.
+  it.each([
+    ['a new entry', 'queue:add', () => fireEvent.keyDown(document, { key: 'n' })],
+    [
+      'a saved topic',
+      'queue:add',
+      () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Saved topics' }));
+        fireEvent.click(screen.getByRole('menuitem', { name: /I agree/ }));
+      },
+    ],
+    ['Next Speaker', 'queue:next', () => fireEvent.keyDown(document, { key: 's' })],
+    ['undoing it', 'queue:undoNext', () => fireEvent.keyDown(document, { key: 'u' })],
+  ])('says so if the server never answers %s', (_name, event, send) => {
+    localStorage.setItem(
+      'tcq:saved-topics:github:alice',
+      JSON.stringify([{ id: 'agree', text: 'I agree', type: 'topic' }]),
+    );
+    mockMeetingState.meeting = makeMeeting({ current: RUNNING_CURRENT, queue: ONE_QUEUED });
+    const harness = createMockSocket();
+    mockSocket = harness.socket;
+    renderMeetingPage('#agenda');
+    send();
+    expect(emittedEvents(harness)).toContain(event);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    act(() => harness.simulateDisconnect());
+    expect(screen.getByRole('alert')).toHaveTextContent(/didn’t answer/);
   });
 
   describe('raising a point of order', () => {

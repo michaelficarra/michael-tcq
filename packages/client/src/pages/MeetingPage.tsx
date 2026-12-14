@@ -35,6 +35,7 @@ import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { usePresentationMode } from '../hooks/usePresentationMode.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import type { AddableType } from '../lib/addable.js';
+import { ask } from '../lib/ask.js';
 import { entryTypeBlockReason } from '../lib/entryTypeBlock.js';
 import { TABS } from '../lib/meetingTabs.js';
 import {
@@ -120,7 +121,7 @@ function MeetingPageInner() {
       // No topic is sent — the server fills in the default-for-type. It
       // answers before it sends the entry to everyone, so this window knows
       // to open the editor as the entry arrives.
-      socket.emit('queue:add', { type, pending: true, currentTopicSpeakerId }, ({ entryId, error }) => {
+      ask(socket, 'queue:add', { type, pending: true, currentTopicSpeakerId }, ({ entryId, error }) => {
         if (entryId !== undefined) dispatch({ type: 'entryAddedHere', id: entryId });
         if (error) showToast({ message: error });
       });
@@ -176,7 +177,9 @@ function MeetingPageInner() {
       }
       // Replies carry the precondition the server checks against the live topic.
       const currentTopicSpeakerId = type === 'reply' ? (meeting.current.topic?.speakerId ?? null) : undefined;
-      socket.emit('queue:add', { type, topic: trimmed, pending: false, currentTopicSpeakerId });
+      ask(socket, 'queue:add', { type, topic: trimmed, pending: false, currentTopicSpeakerId }, ({ error }) => {
+        if (error) showToast({ message: error });
+      });
     },
     [socket, meeting, user, isChair, disconnected, showToast, raisePointOfOrder],
   );

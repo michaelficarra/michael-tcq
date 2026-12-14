@@ -21,6 +21,7 @@ import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { useSocket } from '../contexts/SocketContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 import { useDisconnectedReason } from './useDisconnectedReason.js';
+import { ask } from '../lib/ask.js';
 import { nextSpeakerOutcome } from '../lib/nextSpeakerOutcome.js';
 import { UNDO_NEXT_SPEAKER_SHORTCUT_KEY } from '../lib/shortcutKeys.js';
 import { QUEUE_EMPTY, QUEUE_JUST_CHANGED, type Unavailable } from '../lib/unavailable.js';
@@ -85,8 +86,9 @@ export function useNextSpeaker(): NextSpeaker {
   /** Ask the server to undo the advance that began the turn `turnId`, or that left the floor empty if null. */
   const sendUndo = useCallback(
     (turnId: string | null) => {
+      if (!socket) return;
       lastUndoRef.current = Date.now();
-      socket?.emit('queue:undoNext', { currentSpeakerEntryId: turnId }, (response) => {
+      ask(socket, 'queue:undoNext', { currentSpeakerEntryId: turnId }, (response) => {
         if (!response.ok) explainUndo(response.error ?? 'Could not undo Next Speaker');
       });
     },

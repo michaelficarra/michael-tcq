@@ -295,7 +295,8 @@ describe('useNextSpeaker', () => {
 
   it('replaces the toast with each advance', () => {
     const page = advanceToBob();
-    act(() => vi.advanceTimersByTime(1000));
+    // Until the change of speaker no longer holds the next advance.
+    act(() => vi.advanceTimersByTime(2000));
     page.advance();
     page.receive(meetingWith(floor('turn-c', ALICE)));
     page.ack({ ok: true, turnId: 'turn-c' });

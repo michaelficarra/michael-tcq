@@ -92,6 +92,8 @@ export function createMockSocket(): MockSocketHarness {
   const ee = new TinyEmitter();
   const manager = new TinyEmitter();
   const emitted: { event: string; args: unknown[] }[] = [];
+  /** Tells each sender that still awaits an answer that none will come. */
+  const unanswered = new Set<() => void>();
   let disconnected = false;
   let connectCalls = 0;
 
@@ -116,11 +118,15 @@ export function createMockSocket(): MockSocketHarness {
       emitted.push({ event, args });
       return fakeSocket;
     },
-    // The time never runs out, so the ack is logged as one that, like any
-    // other, is given only the answer.
+    // The time never runs out, though losing the connection ends the wait. The
+    // ack is logged as one that, like any other, is given only the answer.
     timeout: () => ({
-      emit(event: string, payload: unknown, ack: (error: null, answer: unknown) => void) {
-        return fakeSocket.emit(event, payload, (answer: unknown) => ack(null, answer));
+      emit(event: string, payload: unknown, ack: (error: Error | null, answer?: unknown) => void) {
+        const giveUp = () => ack(new Error('socket has been disconnected'));
+        unanswered.add(giveUp);
+        return fakeSocket.emit(event, payload, (answer: unknown) => {
+          if (unanswered.delete(giveUp)) ack(null, answer);
+        });
       },
     }),
     connect() {
@@ -174,6 +180,8 @@ export function createMockSocket(): MockSocketHarness {
     },
     simulateDisconnect(reason = 'transport close') {
       fakeSocket.connected = false;
+      for (const giveUp of unanswered) giveUp();
+      unanswered.clear();
       ee.emit('disconnect', reason);
     },
     get connectCalls() {
