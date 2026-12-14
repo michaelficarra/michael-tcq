@@ -1,7 +1,6 @@
 /**
- * The frame that the editors of the Agenda and Log tabs share, around their
- * fields: the form, its buttons (`InlineFormActions`), the keys that do the same
- * as those, and why the server refused what was sent.
+ * The form that the editors of the Agenda and Log tabs share, around their
+ * fields (see `EditorFrame`).
  *
  * On wider screens it is drawn in place, and scrolls so that all of it is in
  * view. On phones it is in the sheet that queue topics are written in too (see
@@ -15,10 +14,8 @@ import { useCallback, useContext, useId, useLayoutEffect, useRef, type ReactNode
 import { FormSheetContext } from '../contexts/FormSheetContext.js';
 import { useTabHidden } from '../contexts/TabDraftsContext.js';
 import { useKeepInView } from '../hooks/useKeepInView.js';
-import { cancelOnEscape, submitOnModifiedEnter } from '../lib/inlineForm.js';
-import { DialogError } from './DialogError.js';
+import { EditorFrame } from './EditorFrame.js';
 import { SheetNote } from './FormSheet.js';
-import { InlineFormActions } from './InlineFormActions.js';
 
 interface EditorFormProps {
   /** What the sheet is headed. */
@@ -61,7 +58,7 @@ export function EditorForm({
   error,
   grownBy,
   hidden = false,
-  className = '',
+  className,
   onSubmit,
   onCancel,
   children,
@@ -85,16 +82,7 @@ export function EditorForm({
     [inPlaceRef],
   );
 
-  const submit = (e: { preventDefault: () => void }) => {
-    e.preventDefault();
-    onSubmit();
-  };
-  const rest = (
-    <>
-      <DialogError error={error} />
-      <InlineFormActions submitLabel={submitLabel} multiline={multiline} onCancel={onCancel} />
-    </>
-  );
+  const frame = { submitLabel, multiline, error, onSubmit, onCancel };
 
   // After every render, as what is typed is in `children`. In a layout effect,
   // the sheet is drawn in the same task as the change, before React puts back
@@ -113,11 +101,7 @@ export function EditorForm({
       describedBy: note !== undefined ? noteId : undefined,
       keepsText: multiline && changed,
       render: () => (
-        <form
-          onSubmit={submit}
-          onKeyDown={multiline ? submitOnModifiedEnter : undefined}
-          className="flex min-h-0 flex-col gap-3 px-4 pb-4"
-        >
+        <EditorFrame {...frame} inSheet>
           {multiline ? (
             children
           ) : (
@@ -126,8 +110,7 @@ export function EditorForm({
             // which scrolling would otherwise cut off.
             <div className="-mx-4 -my-1 min-h-0 overflow-y-auto px-4 py-1">{children}</div>
           )}
-          {rest}
-        </form>
+        </EditorFrame>
       ),
       onCancel,
     }),
@@ -135,15 +118,8 @@ export function EditorForm({
 
   if (handToSheet) return null;
   return (
-    <form
-      ref={placeRef}
-      onSubmit={submit}
-      onKeyDown={multiline ? submitOnModifiedEnter : cancelOnEscape(onCancel)}
-      aria-label={label}
-      className={`flex min-w-0 scroll-my-2 flex-col gap-2 ${className}`}
-    >
+    <EditorFrame {...frame} inSheet={false} ref={placeRef} label={label} className={className}>
       {children}
-      {rest}
-    </form>
+    </EditorFrame>
   );
 }

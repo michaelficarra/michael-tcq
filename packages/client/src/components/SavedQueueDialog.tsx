@@ -12,6 +12,7 @@ import { MAX_QUEUE_ENTRIES, MAX_QUEUE_TOPIC_LENGTH, type AgendaItem } from '@tcq
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useTabHidden } from '../contexts/TabDraftsContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
+import { useLastShown } from '../hooks/useLastShown.js';
 import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { primaryButton, textButton } from '../lib/buttonStyles.js';
@@ -51,6 +52,7 @@ function invalidLineError({ tooLong, text, number }: InvalidLine): string {
 export function SavedQueueDialog({ item, onClose }: SavedQueueDialogProps) {
   const { meeting } = useMeetingState();
   const open = item !== null;
+  const shown = useLastShown(item);
   // The dialog closes while its tab is hidden, as a modal that nobody could see
   // would still hold the rest of the page, but what has been typed is kept.
   const hidden = useTabHidden();
@@ -61,14 +63,11 @@ export function SavedQueueDialog({ item, onClose }: SavedQueueDialogProps) {
 
   // What has been typed, and why it can't be sent as it is, if it can't. Each
   // opening starts from the queue that the item has saved by then, as `initial`.
-  // The item is kept for the dialog to name through its closing animation. All
-  // adjusted while rendering.
+  // Adjusted while rendering.
   const [initial, setInitial] = useState('');
   const [draft, setDraft] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
-  const [shown, setShown] = useState<AgendaItem | null>(null);
   const [wasOpen, setWasOpen] = useState(false);
-  if (item && item !== shown) setShown(item);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {

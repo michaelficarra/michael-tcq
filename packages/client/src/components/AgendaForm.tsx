@@ -13,13 +13,12 @@ import { useState } from 'react';
 import type { AgendaEditPayload, AgendaItem, User, UserKey } from '@tcq/shared';
 import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { useMeetingState } from '../contexts/MeetingContext.js';
-import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { UserCombobox, toUserSelection, type SelectedUser } from './UserCombobox.js';
-import { inputValidation, phoneField, textField } from '../lib/inputStyles.js';
 import { parseMinutes } from '../lib/minutes.js';
 import { MAX_AGENDA_ITEM_NAME_LENGTH, MAX_PRESENTERS_PER_ITEM, roundToMinutes } from '@tcq/shared';
 import { EditorForm } from './EditorForm.js';
+import { EntryNameField } from './EntryNameField.js';
 import { MinutesField } from './MinutesField.js';
 
 /** What an agenda item's form holds, as typed. */
@@ -56,6 +55,28 @@ function useAgendaItemFields(initial: AgendaItemDraft) {
     namedPresenters: typedPresenter ? [...presenters, typedPresenter] : presenters,
     minutes: parseMinutes(duration),
   };
+}
+
+interface PresentersFieldProps {
+  fields: ReturnType<typeof useAgendaItemFields>;
+  meetingId: string | undefined;
+}
+
+/** The field for an item's presenters: a chip for each, and an input with suggestions for adding more. */
+function PresentersField({ fields, meetingId }: PresentersFieldProps) {
+  return (
+    <UserCombobox
+      mode="multi"
+      values={fields.presenters}
+      initialText={fields.typedPresenter}
+      onChange={fields.setPresenters}
+      onTypedChange={fields.setTypedPresenter}
+      maxValues={MAX_PRESENTERS_PER_ITEM}
+      meetingId={meetingId}
+      ariaLabel="Presenters"
+      placeholder="Add presenters…"
+    />
+  );
 }
 
 interface AgendaFormProps {
@@ -102,35 +123,18 @@ export function AgendaForm({ afterId, below, onCancel, onSubmit }: AgendaFormPro
       onCancel={onCancel}
     >
       <div className="flex flex-col gap-2 max-sm:gap-3">
-        <label htmlFor="agenda-name" className="sr-only">
-          Agenda Item Name
-        </label>
-        <input
-          ref={dialogAutoFocusAtEnd}
-          id="agenda-name"
-          type="text"
+        <EntryNameField
           value={fields.name}
-          onChange={(e) => fields.setName(e.target.value)}
-          required
+          onChange={fields.setName}
           maxLength={MAX_AGENDA_ITEM_NAME_LENGTH}
+          label="Agenda Item Name"
           placeholder="Agenda item name"
-          className={`${textField} ${phoneField} px-2 py-1 w-full ${inputValidation}`}
+          className="w-full"
         />
 
         <div className="flex flex-wrap items-start gap-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-3">
-          {/* Presenters — chip input with autocomplete */}
           <div className="sm:min-w-[14rem] sm:flex-1">
-            <UserCombobox
-              mode="multi"
-              values={fields.presenters}
-              initialText={fields.typedPresenter}
-              onChange={fields.setPresenters}
-              onTypedChange={fields.setTypedPresenter}
-              maxValues={MAX_PRESENTERS_PER_ITEM}
-              meetingId={meeting?.id}
-              ariaLabel="Presenters"
-              placeholder="Add presenters…"
-            />
+            <PresentersField fields={fields} meetingId={meeting?.id} />
           </div>
 
           <MinutesField
@@ -203,28 +207,15 @@ export function AgendaItemEditor({ item, users, meetingId, isPast, onClose }: Ag
       onCancel={onClose}
     >
       <div className="flex flex-wrap items-start gap-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-3">
-        <input
-          ref={dialogAutoFocusAtEnd}
-          type="text"
+        <EntryNameField
           value={fields.name}
-          onChange={(e) => fields.setName(e.target.value)}
-          required
+          onChange={fields.setName}
           maxLength={MAX_AGENDA_ITEM_NAME_LENGTH}
-          aria-label="Agenda item name"
-          className={`${textField} ${phoneField} px-2 py-1 sm:min-w-[120px] sm:flex-1 ${inputValidation}`}
+          label="Agenda item name"
+          className="sm:min-w-[120px] sm:flex-1"
         />
         <div className="sm:max-w-[24rem] sm:min-w-[10rem]">
-          <UserCombobox
-            mode="multi"
-            values={fields.presenters}
-            initialText={fields.typedPresenter}
-            onChange={fields.setPresenters}
-            onTypedChange={fields.setTypedPresenter}
-            maxValues={MAX_PRESENTERS_PER_ITEM}
-            meetingId={meetingId}
-            ariaLabel="Presenters"
-            placeholder="Add presenters…"
-          />
+          <PresentersField fields={fields} meetingId={meetingId} />
         </div>
         <MinutesField
           value={fields.duration}

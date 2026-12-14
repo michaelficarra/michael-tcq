@@ -11,12 +11,11 @@
 import { useState } from 'react';
 import type { Session, SessionEditPayload } from '@tcq/shared';
 import { useFormsInSheet } from '../contexts/FormSheetContext.js';
-import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
 import { useSubmission } from '../hooks/useSubmission.js';
-import { inputValidation, phoneField, textField } from '../lib/inputStyles.js';
 import { parseMinutes } from '../lib/minutes.js';
 import { MAX_SESSION_NAME_LENGTH } from '@tcq/shared';
 import { EditorForm } from './EditorForm.js';
+import { EntryNameField } from './EntryNameField.js';
 import { MinutesField } from './MinutesField.js';
 
 /**
@@ -78,19 +77,13 @@ export function SessionForm({ afterId, below, onCancel, onSubmit }: SessionFormP
       onCancel={onCancel}
     >
       <div className="flex flex-wrap items-center gap-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-3">
-        <label htmlFor="session-name" className="sr-only">
-          Session Name
-        </label>
-        <input
-          ref={dialogAutoFocusAtEnd}
-          id="session-name"
-          type="text"
+        <EntryNameField
           value={fields.name}
-          onChange={(e) => fields.setName(e.target.value)}
-          required
+          onChange={fields.setName}
           maxLength={MAX_SESSION_NAME_LENGTH}
+          label="Session Name"
           placeholder="Session name"
-          className={`${textField} ${phoneField} px-2 py-1 sm:min-w-[14rem] sm:flex-1 ${inputValidation}`}
+          className="sm:min-w-[14rem] sm:flex-1"
         />
         <MinutesField
           value={fields.capacity}
@@ -141,15 +134,12 @@ export function SessionEditor({ session, onClose }: SessionEditorProps) {
       onCancel={onClose}
     >
       <div className="flex flex-wrap items-center gap-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-3">
-        <input
-          ref={dialogAutoFocusAtEnd}
-          type="text"
+        <EntryNameField
           value={fields.name}
-          onChange={(e) => fields.setName(e.target.value)}
-          required
+          onChange={fields.setName}
           maxLength={MAX_SESSION_NAME_LENGTH}
-          aria-label="Session name"
-          className={`${textField} ${phoneField} px-2 py-1 sm:min-w-[120px] sm:flex-1 ${inputValidation}`}
+          label="Session name"
+          className="sm:min-w-[120px] sm:flex-1"
         />
         <MinutesField
           value={fields.capacity}

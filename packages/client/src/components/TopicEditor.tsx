@@ -13,27 +13,16 @@
  * connection. Without one, whoever is typing can carry on, and save it later.
  */
 
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { MAX_QUEUE_TOPIC_LENGTH, withEomMarker, type QueueEntry } from '@tcq/shared';
 import { useTopicDrafts, type TopicDraft, type TopicSelection } from '../contexts/TopicDraftsContext.js';
 import { useKeepInView } from '../hooks/useKeepInView.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import type { AddableType } from '../lib/addable.js';
 import { isFocusFree } from '../lib/focusOnce.js';
-import { cancelOnEscape } from '../lib/inlineForm.js';
 import { inputValidation, phoneField, textField } from '../lib/inputStyles.js';
 import { AutoGrowTextarea } from './AutoGrowTextarea.js';
-import { DialogError } from './DialogError.js';
-import { InlineFormActions } from './InlineFormActions.js';
+import { EditorFrame } from './EditorFrame.js';
 
 /**
  * What an editor needs to know of the entry, or of the turn it became once it
@@ -181,12 +170,7 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
     updateDraft({ text, placeholder: false });
   }
 
-  const form = {
-    onSubmit: (e: FormEvent) => {
-      e.preventDefault();
-      save();
-    },
-  };
+  const frame = { submitLabel: 'Save', error, onSubmit: save, onCancel } as const;
   const field = {
     value: topic,
     onChange: change,
@@ -202,7 +186,7 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
 
   if (inSheet) {
     return (
-      <form {...form} className="flex min-h-0 flex-col gap-3 px-4 pb-4">
+      <EditorFrame {...frame} inSheet>
         <AutoGrowTextarea
           {...field}
           rows={3}
@@ -213,20 +197,12 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
           className={`${textField} ${phoneField} min-h-12 w-full ${inputValidation}`}
         />
         {children}
-        <DialogError error={error} />
-        <InlineFormActions submitLabel="Save" onCancel={onCancel} />
-      </form>
+      </EditorFrame>
     );
   }
 
   return (
-    <form
-      {...form}
-      ref={inPlaceRef}
-      onKeyDown={cancelOnEscape(onCancel)}
-      // Scrolled into view with the space that its row leaves around it.
-      className="flex min-w-0 flex-1 scroll-my-2 flex-col gap-2"
-    >
+    <EditorFrame {...frame} inSheet={false} ref={inPlaceRef} className="flex-1">
       <AutoGrowTextarea
         {...field}
         // The line doesn't scroll away with the tab below it, so a long reason
@@ -239,7 +215,6 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
           isPointOfOrder ? 'bg-white' : ''
         } ${inputValidation}`}
       />
-      <InlineFormActions submitLabel="Save" onCancel={onCancel} />
-    </form>
+    </EditorFrame>
   );
 }
