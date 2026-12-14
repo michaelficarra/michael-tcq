@@ -2526,9 +2526,9 @@ describe('Socket.IO integration', () => {
         };
         /** Close one of the author's connections, and wait until the server has dealt with that. */
         const drop = async (client: TypedClientSocket) => {
-          const counted = waitForEvent(chair, 'activeConnections');
+          const before = getActiveConnectionCount(meeting.id);
           client.disconnect();
-          await counted;
+          await vi.waitFor(() => expect(getActiveConnectionCount(meeting.id)).toBe(before - 1));
         };
         return { ...opened, id, seenEntry, drop };
       }
