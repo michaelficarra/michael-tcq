@@ -196,7 +196,7 @@ export function SpeakerStrip() {
           <a
             href="#queue"
             className="shrink-0 font-medium text-teal-700 transition-colors group-hover/strip:text-teal-800
-                       contrast-more:underline contrast-more:underline-offset-3 focus-visible:outline-none max-sm:sr-only dark:text-teal-400
+                       contrast-underline focus-visible:outline-none max-sm:sr-only dark:text-teal-400
                        dark:group-hover/strip:text-teal-300"
           >
             Queue <span aria-hidden="true">→</span>

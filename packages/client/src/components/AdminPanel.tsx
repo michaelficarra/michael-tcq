@@ -115,7 +115,7 @@ export function AdminPanel() {
                       ) : (
                         <Link
                           to={`/meeting/${m.id}`}
-                          className="text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 font-medium transition-colors contrast-more:underline contrast-more:underline-offset-3"
+                          className="text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 font-medium transition-colors contrast-underline"
                         >
                           {m.id}
                         </Link>

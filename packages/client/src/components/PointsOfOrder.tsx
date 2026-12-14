@@ -422,7 +422,7 @@ export function PointOfOrderLines({ phone, presenting }: PointOfOrderLinesProps)
             {!presenting && (
               <a
                 href="#queue"
-                className="shrink-0 font-medium text-teal-700 contrast-more:underline contrast-more:underline-offset-3
+                className="shrink-0 font-medium text-teal-700 contrast-underline
                            focus-visible:outline-none max-sm:sr-only dark:text-teal-400"
               >
                 Queue
@@ -437,10 +437,7 @@ export function PointOfOrderLines({ phone, presenting }: PointOfOrderLinesProps)
             {presenting ? (
               moreLabel(unlisted)
             ) : (
-              <a
-                href="#queue"
-                className="font-medium hover:underline contrast-more:underline contrast-more:underline-offset-3"
-              >
+              <a href="#queue" className="font-medium hover:underline contrast-underline">
                 {moreLabel(unlisted)}
               </a>
             )}

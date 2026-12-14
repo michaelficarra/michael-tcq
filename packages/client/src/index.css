@@ -608,6 +608,17 @@
 }
 
 /*
+ * The underline that the high contrast themes give a link, or a button that
+ * looks like one, which the other themes set apart by its colour alone.
+ */
+@utility contrast-underline {
+  @variant contrast-more {
+    text-decoration-line: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+/*
  * High contrast themes: what every control and surface has in common in them.
  * (The switch, the bars' stripes, the dialogs' backdrop, and the emoji picker
  * have their rules beside those for the other themes, below.)

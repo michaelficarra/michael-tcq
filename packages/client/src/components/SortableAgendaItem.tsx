@@ -336,8 +336,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
           href={`#${itemSectionId(item.id)}`}
           aria-label={`Log of ${plainName}`}
           className="mt-0.5 shrink-0 self-start text-sm/6 font-medium text-teal-700 transition-colors
-                     hover:text-teal-800 dark:text-teal-400 dark:hover:text-teal-300
-                     contrast-more:underline contrast-more:underline-offset-3"
+                     hover:text-teal-800 contrast-underline dark:text-teal-400 dark:hover:text-teal-300"
         >
           Log →
         </a>

@@ -368,7 +368,7 @@ export function PollReactions({
               aria-disabled={justClosed || undefined}
               // Presentation mode has no links between its tabs.
               className="presentation-hidden ml-1 text-sm font-medium text-teal-700 transition-colors hover:text-teal-800
-                         contrast-more:underline contrast-more:underline-offset-3 aria-disabled:cursor-not-allowed
+                         contrast-underline aria-disabled:cursor-not-allowed
                          aria-disabled:opacity-50 dark:text-teal-400 dark:hover:text-teal-300"
             >
               Log <span aria-hidden="true">→</span>

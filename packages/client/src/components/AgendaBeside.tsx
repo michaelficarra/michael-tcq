@@ -123,8 +123,7 @@ export function AgendaBeside({ entries, onToggle }: AgendaBesideProps) {
           <a
             href="#agenda"
             className="text-sm font-medium text-teal-700 transition-colors hover:text-teal-800
-                       contrast-more:underline contrast-more:underline-offset-3 dark:text-teal-400
-                       dark:hover:text-teal-300"
+                       contrast-underline dark:text-teal-400 dark:hover:text-teal-300"
           >
             Full agenda
           </a>

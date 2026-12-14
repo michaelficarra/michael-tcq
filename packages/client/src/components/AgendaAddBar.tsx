@@ -163,7 +163,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
           aria-label="Add session"
           className="inline-flex items-center gap-1 text-sm font-medium text-teal-700 dark:text-teal-400
                      not-aria-disabled:hover:text-teal-800 dark:not-aria-disabled:hover:text-teal-300
-                     not-aria-disabled:hover:underline contrast-more:underline contrast-more:underline-offset-3 cursor-pointer aria-disabled:cursor-not-allowed
+                     not-aria-disabled:hover:underline contrast-underline cursor-pointer aria-disabled:cursor-not-allowed
                      aria-disabled:opacity-50"
         >
           <PlusIcon className="w-4 h-4" />
@@ -412,8 +412,7 @@ function StartOption({ icon, title, description, action, onClick, unavailable, e
         aria-expanded={expanded}
         className="mt-auto self-start text-sm font-medium text-teal-700 not-aria-disabled:hover:text-teal-800
                    dark:text-teal-400 dark:not-aria-disabled:hover:text-teal-300 cursor-pointer
-                   contrast-more:underline contrast-more:underline-offset-3
-                   aria-disabled:cursor-not-allowed focus-visible:outline-none
+                   contrast-underline aria-disabled:cursor-not-allowed focus-visible:outline-none
                    after:absolute after:inset-0 after:rounded-lg"
       >
         {action} <span aria-hidden="true">→</span>

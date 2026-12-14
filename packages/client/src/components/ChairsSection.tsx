@@ -60,7 +60,7 @@ export function ChairsSection() {
           onClick={() => setManaging(true)}
           aria-label="Manage chairs"
           className="text-sm font-medium text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300
-                     hover:underline contrast-more:underline contrast-more:underline-offset-3 cursor-pointer
+                     hover:underline contrast-underline cursor-pointer
                      presentation-hidden"
         >
           Manage

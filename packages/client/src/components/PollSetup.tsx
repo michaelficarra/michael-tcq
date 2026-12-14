@@ -387,8 +387,7 @@ export function PollSetup({
         }
         className="text-sm text-teal-700 dark:text-teal-400 not-aria-disabled:hover:text-teal-800
                    dark:not-aria-disabled:hover:text-teal-300 transition-colors cursor-pointer mb-3
-                   contrast-more:underline contrast-more:underline-offset-3
-                   aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
+                   contrast-underline aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
       >
         + Add Option
       </ActionButton>

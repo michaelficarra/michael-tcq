@@ -33,8 +33,7 @@ const MUTED = 'text-xs text-stone-600 dark:text-stone-300';
 /** The callout's small text buttons, which presentation mode hides. */
 const CONTROL =
   'presentation-hidden shrink-0 cursor-pointer text-xs font-medium text-teal-700 not-aria-disabled:hover:text-teal-800 ' +
-  'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 dark:text-teal-400 dark:not-aria-disabled:hover:text-teal-300 ' +
-  'contrast-more:underline contrast-more:underline-offset-3';
+  'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 dark:text-teal-400 dark:not-aria-disabled:hover:text-teal-300 contrast-underline';
 
 interface LogConclusionProps {
   /** Every version of the conclusion, oldest first (see `ConclusionVersion`). */
