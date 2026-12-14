@@ -5,7 +5,7 @@
  */
 
 import type { MouseEvent } from 'react';
-import { focusOnce } from './focusOnce.js';
+import { focusOnce, isFocusFree } from './focusOnce.js';
 
 export type Tab = 'agenda' | 'queue' | 'log' | 'help';
 
@@ -44,11 +44,12 @@ export function tabLinkClick<T extends string>(tab: T, onTabChange: (tab: T) => 
 /**
  * Move the focus into a tab's panel, for someone whose focus was in the panel
  * that it has just replaced, as when they follow a link to the other tab, or
- * go back. Reading and tabbing then carry on from the start of the panel,
- * unless the tab has put the focus somewhere in it itself, as the Log does for
- * a section that the URL names.
+ * go back. `left` is what had it. Reading and tabbing then carry on from the
+ * start of the panel, unless the focus has been put somewhere already: in the
+ * panel, as the Log does for a section that the URL names, or in a point of
+ * order that is being written above it.
  */
-export function focusPanel(tab: string) {
+export function focusPanel(tab: string, left: Element | null) {
   const panel = document.getElementById(`panel-${tab}`);
-  if (panel && !panel.contains(document.activeElement)) focusOnce(panel);
+  if (panel && (document.activeElement === left || isFocusFree())) focusOnce(panel);
 }

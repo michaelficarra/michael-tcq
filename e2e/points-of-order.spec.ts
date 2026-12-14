@@ -107,15 +107,33 @@ test.describe('Points of order', () => {
     await goToLogTab(page);
     await raisePointOfOrder(page);
     await page.keyboard.type('Nobody can h');
-    for (const goToTab of [goToQueueTab, goToAgendaTab]) {
+    let typed = 'Nobody can h';
+    for (const [goToTab, more] of [
+      [goToQueueTab, 'ear '],
+      [() => page.goBack(), 'wh'],
+      [() => page.goForward(), 'at'],
+      [goToAgendaTab, ' Bob says'],
+    ] as const) {
       await goToTab(page);
       await expect(reasonField(page)).toHaveCount(1);
-      await expect(reasonField(page)).toHaveValue('Nobody can h');
+      await expect(reasonField(page)).toHaveValue(typed);
+      await expect(reasonField(page)).toBeFocused();
+      await page.keyboard.type(more);
+      typed += more;
     }
-    await reasonField(page).press('End');
-    await page.keyboard.type('ear');
     await page.keyboard.press('Enter');
-    await expect(pointsOfOrder(page)).toContainText('Nobody can hear');
+    await expect(pointsOfOrder(page)).toContainText('Nobody can hear what Bob says');
+  });
+
+  test('changing tab by keyboard while writing one leaves the focus on the tabs', async ({ page }) => {
+    await createStartedMeeting(page);
+    await goToLogTab(page);
+    await raisePointOfOrder(page);
+    for (const name of ['Queue', 'Agenda']) {
+      await page.getByRole('tab', { name }).press('Enter');
+      await expect(reasonField(page)).toBeVisible();
+      await expect(page.getByRole('tab', { name })).toBeFocused();
+    }
   });
 
   for (const [place, goToTab] of [

@@ -80,7 +80,7 @@ export function useFragmentTab<T extends string>({
       const focused = document.activeElement;
       const focusInPanel = focused?.closest('[role="tabpanel"]') != null;
       flushSync(() => setChosen(next));
-      if (focusInPanel || focused?.isConnected === false) focusPanel(next);
+      if (focusInPanel || focused?.isConnected === false) focusPanel(next, focused);
     }
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);

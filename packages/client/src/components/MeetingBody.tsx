@@ -227,11 +227,12 @@ function MeetingBodyContents({
 
   /** Open the Log in place of a closed poll, whose link to it goes with the poll, and take the focus there. */
   const openLogFromPoll = () => {
+    const link = document.activeElement;
     flushSync(() => {
       hidePoll();
       onTabChange('log');
     });
-    focusPanel('log');
+    focusPanel('log', link);
   };
 
   /**

@@ -196,6 +196,7 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
     maxLength: MAX_QUEUE_TOPIC_LENGTH,
     'aria-label': isPointOfOrder ? 'Reason for your point of order' : 'Topic description',
     'aria-describedby': describedBy,
+    'data-follows-tabs': isPointOfOrder || undefined,
     ref: fieldRef,
   };
 

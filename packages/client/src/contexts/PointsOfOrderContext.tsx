@@ -16,7 +16,7 @@
  */
 /* eslint-disable react-refresh/only-export-components */
 
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import type { PointOfOrder } from '@tcq/shared';
 import { countSupporters, MAX_SUPPORTERS, userKey } from '@tcq/shared';
 import { SheetedTopicEditor } from '../components/SheetedTopicEditor.js';
@@ -112,6 +112,21 @@ export function PointsOfOrderProvider({ presenting, children }: PointsOfOrderPro
     }
     setWriting(false);
   };
+
+  // Whichever tab is opened has the field in its turn, with the focus if the
+  // field had it at that moment (see `TopicEditor`). Pressing the tab, or a
+  // link to it, would otherwise take it first. The keyboard's way to a tab is
+  // left alone, as whoever is on the tabs may be on the way to another.
+  const follows = own !== undefined && writing && !writesInSheet;
+  useEffect(() => {
+    if (!follows) return;
+    const keepFocus = (e: MouseEvent) => {
+      const pressed = e.target instanceof Element && e.button === 0 ? e.target.closest('a[href^="#"]') : null;
+      if (pressed && document.activeElement?.matches('[data-follows-tabs]')) e.preventDefault();
+    };
+    document.addEventListener('mousedown', keepFocus);
+    return () => document.removeEventListener('mousedown', keepFocus);
+  }, [follows]);
 
   const value: PointsOfOrderValue = {
     points,
