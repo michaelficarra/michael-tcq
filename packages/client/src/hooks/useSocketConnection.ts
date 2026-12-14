@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import msgpackParser from 'socket.io-msgpack-parser';
 import { followMeeting, MEETING_NOT_FOUND_ERROR } from '@tcq/shared';
@@ -31,6 +31,9 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
   const { showToast } = useToast();
   const { refreshUser } = useAuth();
   const [socket, setSocket] = useState<TypedSocket | null>(null);
+  // Whether the page has the meeting to show, however out of date, which
+  // outlasts a change of user.
+  const hasLoadedRef = useRef(false);
 
   useEffect(() => {
     // Connect to the server. In development, the Vite proxy forwards
@@ -55,9 +58,14 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSocket(socket);
 
-    socket.on('connect', () => {
-      dispatch({ type: 'setConnected', connected: true });
-    });
+    // Until the server has sent the meeting again, a page that reconnects shows
+    // it as it was when the connection went. So it isn't connected, and can't
+    // be used, until then. One that has yet to load has nothing to use, and only
+    // says what it is waiting for.
+    let isCurrent = false;
+    const updateConnected = () =>
+      dispatch({ type: 'setConnected', connected: socket.connected && (isCurrent || !hasLoadedRef.current) });
+    socket.on('connect', updateConnected);
 
     // Socket.IO keeps what is emitted without a connection, and sends it all
     // once there is one, by when the meeting may have moved on, and whoever
@@ -94,7 +102,8 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
     // So find out whether anybody is signed in, and connect again, which tells
     // us whether the meeting is still there.
     socket.on('disconnect', (reason) => {
-      dispatch({ type: 'setConnected', connected: false });
+      isCurrent = false;
+      updateConnected();
       if (reason !== 'io server disconnect') return;
       // What this page has is now out of date, and an error is about whether
       // it may have the meeting at all, as when the page was loading.
@@ -111,21 +120,21 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
     }
     // Back online, the status follows the socket again. A short drop can
     // leave the WebSocket open, and then Socket.IO never fires `connect`
-    // to restore it; a socket that did drop stays disconnected here, and
-    // reconnects automatically, firing `connect`.
-    function handleOnline() {
-      dispatch({ type: 'setConnected', connected: socket.connected });
-    }
+    // to restore it; a socket that did drop stays disconnected, and reconnects
+    // automatically, firing `connect`.
     window.addEventListener('offline', handleOffline);
-    window.addEventListener('online', handleOnline);
+    window.addEventListener('online', updateConnected);
 
     // The server sends the full meeting state on joining, on automatic
     // reconnection, and when a change has gone missing, and otherwise only
     // the changes. `follower.version` is up to date as soon as each arrives,
     // whereas the version in React's state waits for a render.
     const follower = followMeeting(socket, (update) => {
-      if (update.type === 'state') closures = 0;
       dispatch(update);
+      if (update.type !== 'state') return;
+      closures = 0;
+      hasLoadedRef.current = isCurrent = true;
+      updateConnected();
     });
 
     // Unversioned, audience-scoped poll-request events. The server only
@@ -170,7 +179,7 @@ export function useSocketConnection(meetingId: string, userKey: string | null): 
       socket.disconnect();
       setSocket(null);
       window.removeEventListener('offline', handleOffline);
-      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('online', updateConnected);
     };
   }, [meetingId, dispatch, showToast, refreshUser, userKey]);
 

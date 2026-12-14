@@ -22,7 +22,10 @@ export interface MeetingContextState {
   /** The signed-in user, from `AuthContext`, or null while there is none. */
   user: User | null;
 
-  /** Whether the socket is connected to the server. */
+  /**
+   * Whether the page is connected to the server. After the connection has been
+   * lost, that takes the meeting as it is now, as well as the connection.
+   */
   connected: boolean;
 
   /**
@@ -189,7 +192,7 @@ export function useMeetingState(): MeetingContextState {
   return useContext(MeetingStateContext);
 }
 
-/** Whether the socket is connected to the server (see `ConnectedContext`). */
+/** Whether the page is connected to the server (see `MeetingContextState.connected`). */
 export function useConnected(): boolean {
   return useContext(ConnectedContext);
 }

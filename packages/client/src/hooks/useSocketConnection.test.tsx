@@ -299,6 +299,35 @@ describe('useSocketConnection — connection lifecycle', () => {
     expect(h.emitted.filter((e) => e.event === 'join')).toEqual([]);
   });
 
+  it('H.7a: a page that had the meeting is connected again only once it has it as it is now', () => {
+    const { result, rerender } = renderHookInProvider();
+    const h = harnesses[0];
+    const connected = () => result.current.state.connected;
+    act(() => {
+      h.simulateConnect();
+      h.deliver('state', makeMeeting());
+    });
+    expect(connected()).toBe(true);
+
+    // Whether the connection was lost, or the server closed it.
+    for (const reason of ['transport close', 'io server disconnect']) {
+      act(() => h.simulateDisconnect(reason));
+      act(() => h.simulateConnect());
+      expect(connected()).toBe(false);
+      act(() => void window.dispatchEvent(new Event('online')));
+      expect(connected()).toBe(false);
+      act(() => h.deliver('state', makeMeeting()));
+      expect(connected()).toBe(true);
+    }
+
+    // It still shows the meeting as its user is switched, which takes a new connection.
+    rerender({ meetingId: 'test-meeting', userKey: 'github:2' });
+    act(() => harnesses[1].simulateConnect());
+    expect(connected()).toBe(false);
+    act(() => harnesses[1].deliver('state', makeMeeting()));
+    expect(connected()).toBe(true);
+  });
+
   it('H.7b: what is waiting to be sent is dropped as the connection goes, and before it is back', () => {
     renderHookInProvider();
     const h = harnesses[0];
