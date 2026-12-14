@@ -1322,6 +1322,145 @@ emoji-picker.light {
 }
 
 /*
+ * The list of what can come next as a chair ends an agenda item (see
+ * NextItemSelect), drawn like the app's menus where the browser can style a
+ * `<select>`: a row for each item, with its number, name, and estimate in
+ * columns, under its session's name. Devices with only touch keep their own
+ * picker, which suits a finger better than a list in the page. The query is
+ * `TOUCH_ONLY_MEDIA_QUERY`'s opposite.
+ */
+@supports (appearance: base-select) {
+  @media (any-pointer: fine) or (not (any-pointer: coarse)) {
+    .tcq-next-item-select {
+      &,
+      &::picker(select) {
+        appearance: base-select;
+      }
+
+      /* The open list's colours, which it inherits. Its own rule can't ask for
+         the theme, as a selector can't go on from a pseudo-element. */
+      --list-fill: var(--color-white);
+      --list-edge: var(--border-color-stone-200);
+      --list-text: var(--color-stone-700);
+      --list-quiet-text: var(--color-stone-600);
+      --list-hover: var(--color-stone-100);
+      --list-chosen: var(--color-teal-100);
+
+      @variant dark {
+        --list-fill: var(--color-stone-800);
+        --list-edge: var(--border-color-stone-700);
+        --list-text: var(--color-stone-200);
+        --list-quiet-text: var(--color-stone-300);
+        --list-hover: var(--color-stone-700);
+        --list-chosen: var(--color-teal-900);
+      }
+
+      /* The closed list, whose name wraps rather than being cut short. */
+      display: flex;
+      align-items: center;
+      gap: calc(var(--spacing) * 2);
+      min-height: 0;
+
+      > button {
+        flex: 1;
+        min-width: 0;
+        text-align: left;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+
+      &::picker-icon {
+        align-self: center;
+        /* Safari doesn't stretch the button beside it. */
+        margin-inline-start: auto;
+        color: var(--list-quiet-text);
+        font-size: 0.625rem;
+      }
+
+      &::picker(select) {
+        /* Wider than the closed list, to show more of each name. */
+        width: min(26rem, 100vw - 2rem);
+        max-height: min(26rem, 60dvh);
+        margin-block: calc(var(--spacing) * 1);
+        padding: calc(var(--spacing) * 1) 0;
+        border: 1px solid var(--list-edge);
+        border-radius: var(--radius-sm);
+        background-color: var(--list-fill);
+        box-shadow: var(--shadow-lg);
+        font-weight: normal;
+      }
+
+      optgroup {
+        padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 3) calc(var(--spacing) * 0.5);
+        color: var(--list-quiet-text);
+        font-size: var(--text-xs);
+        font-weight: 600;
+
+        /* Over that padding, to reach the edges of the list. */
+        option {
+          margin-inline: calc(var(--spacing) * -3);
+        }
+      }
+
+      option {
+        display: flex;
+        align-items: baseline;
+        gap: calc(var(--spacing) * 2);
+        min-height: 0;
+        padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 3);
+        color: var(--list-text);
+        font-size: var(--text-sm);
+        font-weight: normal;
+
+        &:hover {
+          background-color: var(--list-hover);
+        }
+
+        &:checked {
+          background-color: var(--list-chosen);
+          font-weight: 600;
+        }
+
+        /* As for a menu's items, whose outset ring would be clipped too. */
+        &:focus-visible {
+          outline-offset: -2px;
+        }
+
+        /* The fill and the weight mark it instead. */
+        &::checkmark {
+          display: none;
+        }
+      }
+    }
+
+    .tcq-option-number,
+    .tcq-option-estimate {
+      flex: none;
+      color: var(--list-quiet-text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Room for 2 digits, so that the names line up. */
+    .tcq-option-number {
+      min-width: 3ch;
+      text-align: end;
+    }
+
+    .tcq-option-name {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .tcq-option-dot {
+      display: none;
+    }
+  }
+}
+
+/*
  * Toast notifications — transient in-app messages (server errors, failed
  * actions, edit conflicts) promoted to the top layer via `popover="manual"`
  * (see ToastRegion). Cosmetic chrome (colour, border, padding, shadow) rides

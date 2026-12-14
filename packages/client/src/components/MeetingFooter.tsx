@@ -76,6 +76,8 @@ interface AdvanceDraft {
    * null if it opened on the item's saved conclusion, or on nothing.
    */
   keptFrom: string | null;
+  /** The ID of the item chosen to come next, or undefined while that is left to the agenda. */
+  nextItemId: string | undefined;
   /** Where a continuation of the item goes, and for how long, if the chair has looked at adding one. */
   continuation: ContinuationDraft;
 }
@@ -171,11 +173,12 @@ export function MeetingFooter({
   /**
    * Start or resume the meeting, or advance it past the current agenda item,
    * recording the item's `conclusion`, which the server trims and, if blank,
-   * clears, and adding a `continuation` of it if one is asked for.
-   * The current item goes along as a precondition, so that the server refuses
-   * the step if another chair has taken it first.
+   * clears, starting the item `nextItemId` if one is chosen, and adding a
+   * `continuation` of the current item if one is asked for. The current item
+   * goes along as a precondition, so that the server refuses the step if another
+   * chair has taken it first.
    */
-  const advanceAgenda = (step: Pick<NextAgendaItemPayload, 'conclusion' | 'continuation'> = {}) =>
+  const advanceAgenda = (step: Omit<NextAgendaItemPayload, 'currentAgendaItemId'> = {}) =>
     submitAdvance(
       'meeting:nextAgendaItem',
       { currentAgendaItemId: meeting.current.agendaItemId ?? null, ...step },
@@ -233,6 +236,7 @@ export function MeetingFooter({
           conclusion,
           editedAt,
           keptFrom: conclusion === saved ? null : editedAt,
+          nextItemId: kept?.nextItemId,
           continuation: kept?.continuation ?? {},
         });
         setShownMeeting(meeting);
@@ -281,10 +285,10 @@ export function MeetingFooter({
       </div>
       {lockHint}
 
-      {/* The agenda step's confirmation modal: names the item ending and the
-          one that comes next, gives the chair somewhere to record the ending
-          item's conclusion and to add a continuation of it, and warns of the
-          queue it clears (see AdvanceAgendaConfirm). */}
+      {/* The agenda step's confirmation modal: names the item ending and
+          offers a choice of what comes next, gives the chair somewhere to
+          record the ending item's conclusion and to add a continuation of it,
+          and warns of the queue it clears (see AdvanceAgendaConfirm). */}
       <Dialog
         open={showAdvanceConfirm}
         onClose={() => setShowAdvanceConfirm(false)}
@@ -304,11 +308,11 @@ export function MeetingFooter({
               draftKeptFrom={draft.keptFrom}
               writing={writingConclusion}
               onWritingChange={setWritingConclusion}
+              nextItemId={draft.nextItemId}
+              onNextItemChange={(nextItemId) => setDraft({ ...draft, nextItemId })}
               continuation={draft.continuation}
               onContinuationChange={(continuation) => setDraft({ ...draft, continuation })}
-              onConfirm={(continuation) =>
-                advanceAgenda({ conclusion: draft.conclusion, ...(continuation ? { continuation } : {}) })
-              }
+              onConfirm={(step) => advanceAgenda({ conclusion: draft.conclusion, ...step })}
               error={advanceError}
               onCancel={() => setShowAdvanceConfirm(false)}
             />

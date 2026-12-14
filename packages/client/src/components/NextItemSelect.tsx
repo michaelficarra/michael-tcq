@@ -1,0 +1,115 @@
+/**
+ * What comes next, in the dialog that ends an agenda item (see
+ * `AdvanceAgendaConfirm`), as a list for the chair to choose something else
+ * from: every item still to come, under its session, with its number and
+ * estimate. Where the current item ends its session, the list starts with
+ * that, "End of session", since nothing then starts until the meeting resumes.
+ *
+ * It is a `<select>`, for the platform to supply the keyboard, the typeahead,
+ * and the semantics. Where browsers can style one, index.css draws it and its
+ * list to match the app's menus. Elsewhere, and on devices with only touch, it
+ * is the browser's own, which shows the same text.
+ */
+
+import { useMemo } from 'react';
+import {
+  endsSession,
+  formatShortDuration,
+  isSession,
+  itemsToCome,
+  roundToMinutes,
+  type AgendaItem,
+  type MeetingState,
+  type Session,
+} from '@tcq/shared';
+import { agendaItemNumbers } from '../lib/agendaNumbers.js';
+import { placeName } from '../lib/moves.js';
+import { plainDisplayText } from '../lib/zonedDateTime.js';
+
+/** The value of the option for ending the session. Every other option goes by the ID of its item. */
+const END_OF_SESSION = '';
+
+interface NextItemSelectProps {
+  /** The meeting, with its agenda as it stands, whatever has been chosen. */
+  meeting: MeetingState;
+  /** The item chosen to come next, or undefined to leave that to the agenda. */
+  chosen: AgendaItem | undefined;
+  onChoose: (itemId: string | undefined) => void;
+  /** The ID of the element that names it. */
+  labelledBy: string;
+}
+
+export function NextItemSelect({ meeting, chosen, onChoose, labelledBy }: NextItemSelectProps) {
+  // Not drawn again for each letter of the conclusion, as an agenda can be long.
+  const { next, options } = useMemo(
+    () => ({
+      next: endsSession(meeting) ? undefined : itemsToCome(meeting)[0],
+      options: optionsFor(meeting),
+    }),
+    [meeting],
+  );
+  const shown = chosen ?? next;
+  const byAgenda = next?.id ?? END_OF_SESSION;
+
+  return (
+    <select
+      value={shown?.id ?? END_OF_SESSION}
+      onChange={({ target: { value } }) => onChoose(value === byAgenda ? undefined : value)}
+      aria-labelledby={labelledBy}
+      className="tcq-next-item-select w-full rounded border border-field bg-white px-2 py-1 text-sm font-semibold
+                 text-stone-800 cursor-pointer max-sm:py-2 dark:bg-stone-800 dark:text-stone-100"
+    >
+      {/* What the closed list shows, where that can be styled: the whole of a
+          name that its option cuts short. Other browsers leave it out. */}
+      <button type="button">
+        <span>{shown ? plainDisplayText(shown.name) : 'End of session'}</span>
+      </button>
+      {!next && <option value={END_OF_SESSION}>End of session</option>}
+      {options}
+    </select>
+  );
+}
+
+/** An option for each item to come in `meeting`, in a group for each session that has any. */
+function optionsFor(meeting: MeetingState) {
+  const numbers = agendaItemNumbers(meeting.agenda);
+  const toCome = new Set(itemsToCome(meeting));
+  // The first group is for items above every session.
+  const groups: { session?: Session; items: AgendaItem[] }[] = [{ items: [] }];
+  for (const entry of meeting.agenda) {
+    if (isSession(entry)) groups.push({ session: entry, items: [] });
+    else if (toCome.has(entry)) groups[groups.length - 1].items.push(entry);
+  }
+  return groups
+    .filter(({ items }) => items.length > 0)
+    .map(({ session, items }) => {
+      const options = items.map((item) => <ItemOption key={item.id} item={item} number={numbers.get(item.id)} />);
+      return session ? (
+        <optgroup key={session.id} label={plainDisplayText(session.name)}>
+          {options}
+        </optgroup>
+      ) : (
+        options
+      );
+    });
+}
+
+/**
+ * An item, as in "18. Amount for Stage 2.7 · 45m". Browsers that can't style an
+ * option show only its text, and those that can put the parts in columns, so
+ * the dot isn't needed there.
+ */
+function ItemOption({ item, number }: { item: AgendaItem; number: number | undefined }) {
+  return (
+    <option value={item.id}>
+      <span className="tcq-option-number">{number}.</span>{' '}
+      <span className="tcq-option-name">{placeName(item.name)}</span>
+      {item.durationMs ? (
+        <>
+          <span className="tcq-option-dot"> · </span>
+          <span className="tcq-option-estimate">{formatShortDuration(roundToMinutes(item.durationMs))}</span>
+        </>
+      ) : null}
+    </option>
+  );
+}

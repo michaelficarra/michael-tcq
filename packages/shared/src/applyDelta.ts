@@ -57,6 +57,20 @@ export function insertAfter(
 }
 
 /**
+ * Return `agenda` with the entry `id` moved to just after the entry `afterId`,
+ * or unchanged if it has no entry `id`.
+ */
+export function moveAfter(agenda: AgendaEntry[], id: string, afterId: string): AgendaEntry[] {
+  const entry = agenda.find((e) => e.id === id);
+  if (!entry) return agenda;
+  return insertAfter(
+    agenda.filter((e) => e !== entry),
+    entry,
+    afterId,
+  );
+}
+
+/**
  * Return `agenda` without the queue saved with the item `id`, which has become
  * the meeting's queue as that item became current.
  */
@@ -276,8 +290,10 @@ const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingD
   },
 
   'agenda:advanced'(meeting, delta) {
-    const { finished, continuation } = delta;
+    const { finished, nextItemId, continuation } = delta;
     let agenda = finished ? meeting.agenda.map((e) => (e.id === finished.id ? finished : e)) : meeting.agenda;
+    // Before the continuation goes in, as it may go just after this item.
+    if (finished && nextItemId !== undefined) agenda = moveAfter(agenda, nextItemId, finished.id);
     if (continuation) agenda = insertAfter(agenda, continuation.entry, continuation.afterId);
     // Polls are temperature checks on the outgoing item, so advancing the
     // agenda closes the running one and discards any pending requests (the

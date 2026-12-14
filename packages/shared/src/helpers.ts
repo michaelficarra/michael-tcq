@@ -544,6 +544,19 @@ export function computePastSessions(entries: readonly AgendaEntry[], passed: num
 }
 
 /**
+ * The agenda items still to come, in order: those after the current item, all of
+ * them before the meeting starts, and those after the place where it paused.
+ * There are none once it has concluded. These are the items that a chair can
+ * choose from for what comes next.
+ */
+export function itemsToCome(meeting: AgendaPosition): AgendaItem[] {
+  return meeting.agenda
+    .slice(passedEntries(meeting))
+    .filter(isAgendaItem)
+    .filter((item) => item.id !== meeting.current.agendaItemId);
+}
+
+/**
  * The agenda item that comes next: the one after the current item, the first
  * before the meeting starts, or while it is paused, the one it resumes with.
  * Undefined on the last item, where advancing concludes the meeting instead,
@@ -554,10 +567,7 @@ export function computePastSessions(entries: readonly AgendaEntry[], passed: num
  * session (see `endsSession`).
  */
 export function nextAgendaItem(meeting: AgendaPosition): AgendaItem | undefined {
-  return meeting.agenda
-    .slice(passedEntries(meeting))
-    .filter(isAgendaItem)
-    .find((item) => item.id !== meeting.current.agendaItemId);
+  return itemsToCome(meeting)[0];
 }
 
 /**

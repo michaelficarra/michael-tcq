@@ -66,6 +66,7 @@ test('concluding a session pauses the meeting for everyone, until a chair resume
     const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
     await expect(dialog.getByRole('heading', { name: 'Conclude session' })).toBeVisible();
     await expect(dialog.getByRole('term')).toHaveText(['Ending', 'Next']);
+    await expect(dialog.getByRole('combobox', { name: 'Next' }).locator('option:checked')).toHaveText('End of session');
     await expect(dialog).toContainText('The meeting will pause until you resume it.');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).not.toBeVisible();
@@ -93,6 +94,32 @@ test('concluding a session pauses the meeting for everyone, until a chair resume
   } finally {
     await second.context.close();
   }
+});
+
+test('a chair can prolong a session that was about to end with a later item', async ({ page }) => {
+  await createMeetingBeforeLunch(page);
+  await chairDock(page).getByRole('button', { name: 'Conclude session' }).click();
+  const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
+  const list = dialog.getByRole('combobox');
+  // Everything to come is on offer, the next session's first item included.
+  await expect(list.locator('option')).toHaveText(['End of session', '2. Bravo · 20m', '3. Charlie']);
+  await list.selectOption({ label: '3. Charlie' });
+  await expect(dialog.getByRole('heading', { name: 'Next Agenda Item' })).toBeVisible();
+  await expect(dialog.getByRole('term')).toHaveText(['Ending', 'Starting']);
+  await expect(dialog).not.toContainText('The meeting will pause');
+
+  // It can still end instead.
+  await list.selectOption({ label: 'End of session' });
+  await expect(dialog.getByRole('button', { name: 'Conclude session' })).toBeVisible();
+  await list.selectOption({ label: '3. Charlie' });
+  await dialog.getByRole('button', { name: 'Advance' }).click();
+  await expect(queueSection(page, 'Agenda Item')).toContainText('Charlie');
+  await expect(pausedCard(page)).toHaveCount(0);
+
+  // The session goes on with it, and ends after it.
+  await goToAgendaTab(page);
+  await expect.poll(() => agendaOutline(page)).toEqual(['Morning', 'Alpha', 'Charlie', 'Afternoon', 'Bravo']);
+  await expect(chairDock(page).getByRole('button', { name: 'Conclude session' })).toBeVisible();
 });
 
 test('the agenda shows where the meeting paused, even as the item that ended is put off until later', async ({

@@ -349,6 +349,7 @@ describe('QueuePanel', () => {
         .getAllByRole('term', { hidden: true })
         .map((t) => t.textContent);
     expect(terms()).toEqual(['Ending', 'Next']);
+    expect(within(dialog).getByRole('combobox', { name: 'Next' })).toHaveDisplayValue('End of session');
     expect(within(dialog).getByRole('button', { name: 'Conclude session' })).toHaveAccessibleDescription(
       'The meeting will pause until you resume it.',
     );
@@ -722,11 +723,14 @@ describe('QueuePanel', () => {
         agenda: order.map((id) => ({ kind: 'item' as const, id, name: names[id], presenterIds: [] })),
         current: currentOf({ agendaItemId }),
       });
-    /** The names in the dialog's summary, read from a closing dialog too, which leaves the accessibility tree first. */
+    /**
+     * The names in the dialog's summary, of which the second is in a list while there is a choice. Read from a
+     * closing dialog too, which leaves the accessibility tree first.
+     */
     const namedItems = (dialog: HTMLElement) =>
       within(dialog)
         .getAllByRole('definition', { hidden: true })
-        .map((d) => d.textContent);
+        .map((d) => (d.querySelector('select > button') ?? d).textContent);
 
     it('follows a change to the item that would start', () => {
       const { rerender } = renderQueue(meetingOn('1'), chairUser);

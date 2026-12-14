@@ -502,6 +502,26 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
       await expectReadable(dialog.getByRole('term').first().locator('kbd'));
     });
 
+    test('the list of what can come next', async ({ page }) => {
+      await runPastCapacity(page);
+      await page.getByRole('button', { name: 'Next Agenda Item' }).click();
+      const list = page.getByRole('dialog').getByRole('combobox', { name: 'Starting' });
+      await expectReadable(list);
+      await expectVisible(list, 'border');
+
+      // Other browsers draw the open list themselves.
+      if (!(await page.evaluate(() => CSS.supports('appearance', 'base-select')))) return;
+      await list.click();
+      await expectReadable(list.locator('optgroup'));
+      const [chosen, other] = [list.locator('option').first(), list.locator('option').last()];
+      await expectAllReadable(chosen);
+      await expectAllReadable(other);
+      await other.hover();
+      await expectAllReadable(other);
+      await page.keyboard.press('ArrowDown');
+      await expectVisible(other, 'focus ring');
+    });
+
     test('the Move dialog’s warning of a change of type', async ({ page }) => {
       await createStartedMeeting(page);
       // A current topic, so that Replies can be queued, and a group of each type.

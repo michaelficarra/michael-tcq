@@ -1,8 +1,8 @@
 /**
- * Working out the offer, in the dialog that ends an agenda item, to add a
- * continuation of the item to the agenda: whether to make it, where the
- * continuation can go, and what the step then leads to. The server adds the
- * continuation itself (see `MeetingManager.nextAgendaItem`).
+ * Working out what the dialog that ends an agenda item offers, and what the step
+ * then leads to: a choice of what comes next, and a continuation of the item,
+ * whether to offer one and where it can go. The server makes the same changes
+ * to the agenda itself (see `MeetingManager.nextAgendaItem`).
  */
 
 import {
@@ -12,6 +12,8 @@ import {
   insertAfter,
   isAgendaItem,
   isSession,
+  itemsToCome,
+  moveAfter,
   MS_PER_MINUTE,
   nextAgendaItem,
   roundToMinutes,
@@ -50,6 +52,18 @@ export function continuationDue(meeting: AgendaPosition & Pick<MeetingState, 'qu
 /** The estimate to suggest for the current item's continuation, in minutes: the time it has left, unless that is short. */
 export function suggestedEstimate(meeting: AgendaPosition, now: number): number {
   return Math.max(MIN_SUGGESTED_MINUTES, roundToMinutes(timeLeft(meeting, now) ?? 0));
+}
+
+/**
+ * `meeting` with its agenda as it will be as the current item ends, if the item
+ * `id` has been chosen to come next: with that item just after the current one.
+ * It is `meeting` itself if none has, or if that one is no longer to come.
+ */
+export function withItemNext(meeting: MeetingState, id: string | undefined): MeetingState {
+  const { agendaItemId } = meeting.current;
+  if (id === undefined || agendaItemId === undefined) return meeting;
+  if (!itemsToCome(meeting).some((item) => item.id === id)) return meeting;
+  return { ...meeting, agenda: moveAfter(meeting.agenda, id, agendaItemId) };
 }
 
 /** The item that comes after the current one, if any, and whether the meeting pauses before it (see `endsSession`). */

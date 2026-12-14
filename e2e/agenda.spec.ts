@@ -655,6 +655,42 @@ test.describe('Agenda tab', () => {
       await expect(queuePanel.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
     });
 
+    test('a chair can choose which item starts as they advance', async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await addSession(page, 'Morning', 60);
+      await addAgendaItem(page, 'Alpha');
+      await addAgendaItem(page, 'Bravo', 'bob');
+      await addSession(page, 'Afternoon', 60);
+      await addAgendaItem(page, 'Charlie');
+      await addAgendaItem(page, 'Delta', 'admin', 30);
+      await startMeeting(page);
+
+      await page.getByRole('button', { name: 'Next Agenda Item' }).click();
+      const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
+      const list = dialog.getByRole('combobox', { name: 'Starting' });
+      await expect(list.locator('option:checked')).toHaveText('2. Bravo');
+      await expect(list.locator('option')).toHaveText(['2. Bravo', '3. Charlie', '4. Delta · 30m']);
+      await list.selectOption({ label: '4. Delta · 30m' });
+      await expect(dialog.getByRole('definition').last()).toContainText('Admin');
+
+      // A stray click outside doesn't lose it.
+      await page.mouse.click(5, 300);
+      await expect(dialog).not.toBeVisible();
+      await page.getByRole('button', { name: 'Next Agenda Item' }).click();
+      await expect(list.locator('option:checked')).toHaveText('4. Delta · 30m');
+      await dialog.getByRole('button', { name: 'Advance' }).click();
+      await expect(dialog).not.toBeVisible();
+
+      // It is now just after the item that ended, for everyone.
+      await goToAgendaTab(page);
+      const order = ['Morning', 'Alpha', 'Delta', 'Bravo', 'Afternoon', 'Charlie'];
+      await expect(agendaRows(page)).toContainText(order);
+      await expect(agendaRows(page).nth(2)).toContainText('Now');
+      await page.reload();
+      await expect(agendaRows(page)).toContainText(order);
+    });
+
     test('chair can record a conclusion when advancing past an agenda item, and it shows in the log and agenda', async ({
       page,
     }) => {

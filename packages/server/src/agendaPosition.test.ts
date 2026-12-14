@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   computePastSessions,
   endsSession,
+  itemsToCome,
   meetingConcluded,
   meetingNotRunningReason,
   nextAgendaItem,
@@ -64,6 +65,22 @@ describe('passedEntries', () => {
     expect(passedEntries({ agenda, current: pausedAfter('b') })).toBe(3);
     expect(passedEntries({ agenda, current: pausedAfter(null) })).toBe(0);
     expect(passedEntries({ agenda, current: concluded })).toBe(agenda.length);
+  });
+});
+
+describe('itemsToCome', () => {
+  const toCome = (current: CurrentContext) => itemsToCome({ agenda, current }).map(({ id }) => id);
+
+  it('is every item after the meeting’s place in the agenda, in any session', () => {
+    expect(toCome(notStarted)).toEqual(['a', 'b', 'c']);
+    expect(toCome(at('a'))).toEqual(['b', 'c']);
+    expect(toCome(at('b'))).toEqual(['c']);
+    expect(toCome(pausedAfter('b'))).toEqual(['c']);
+  });
+
+  it('is empty on the last item, and once the meeting has concluded', () => {
+    expect(toCome(at('c'))).toEqual([]);
+    expect(toCome(concluded)).toEqual([]);
   });
 });
 
