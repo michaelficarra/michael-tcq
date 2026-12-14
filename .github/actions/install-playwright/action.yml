@@ -1,11 +1,14 @@
-# Installs one Playwright browser and the system packages it needs. The
-# browser is cached between runs, keyed by Playwright's version, which decides
-# the browser's; the system packages aren't, and are installed every time.
+# Installs one Playwright browser and the system packages it needs. Both are
+# cached between runs: the browser by Playwright's version, which decides the
+# browser's, and the packages by the version of the runner's image too, which
+# decides which of them are missing. The packages are still installed every time,
+# but from the cache, as some runners download them at about 1% of the usual
+# speed, which can take 30 minutes.
 #
 # `--with-deps` installs those packages with apt, so the install depends on the
 # apt sources of the GitHub-hosted Ubuntu runner it lands on. The first step
 # corrects faults in those sources that last as long as the runner does, which
-# the second step's retries therefore cannot outlast.
+# retrying the install therefore cannot outlast.
 name: Install Playwright browser
 description: Install a Playwright browser and its system dependencies, retrying on failure.
 inputs:
@@ -34,17 +37,33 @@ runs:
         fi
         sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
 
-    - name: Find Playwright's version
-      id: playwright
+    - name: Find the versions of Playwright and the runner's image
+      id: versions
       shell: bash
-      run: echo "version=$(npx playwright --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
+      run: |
+        echo "playwright=$(npx playwright --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
+        echo "image=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
 
     - name: Restore the browser
       id: cache
       uses: actions/cache@v6
       with:
         path: ~/.cache/ms-playwright
-        key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-${{ inputs.browser }}
+        key: playwright-${{ runner.os }}-${{ steps.versions.outputs.playwright }}-${{ inputs.browser }}
+
+    - name: Restore the system packages
+      id: packages
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/playwright-packages
+        key: playwright-packages-${{ steps.versions.outputs.image }}-${{ steps.versions.outputs.playwright }}-${{ inputs.browser }}
+
+    # apt downloads only what isn't in this folder of its own. If a package has
+    # been updated since it was cached, apt ignores the one here.
+    - name: Give apt the system packages
+      if: steps.packages.outputs.cache-hit == 'true'
+      shell: bash
+      run: sudo find ~/.cache/playwright-packages -name '*.deb' -exec cp -t /var/cache/apt/archives {} +
 
     # The retries are for faults that pass, such as an interrupted download. A
     # warning annotation marks each failed attempt, so that a run which recovered
@@ -71,3 +90,10 @@ runs:
           fi
         done
         exit 1
+
+    - name: Keep the system packages for later runs
+      if: steps.packages.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        mkdir -p ~/.cache/playwright-packages
+        find /var/cache/apt/archives -maxdepth 1 -name '*.deb' -exec cp -t ~/.cache/playwright-packages {} +
