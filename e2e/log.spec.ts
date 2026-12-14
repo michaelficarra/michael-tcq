@@ -625,7 +625,9 @@ test.describe('The Log once the meeting has concluded', () => {
         /Alpha Item/,
         /Bravo Item/,
       ]);
-      await expect(logPanel(later)).toContainText(/This meeting has concluded\. It ran (on|from) .+\./);
+      await expect(logPanel(later)).toContainText(
+        /This meeting has concluded\. It ran (on|from) .+\. It will be deleted on \w+, \w+ \d+(, \d{4})?\./,
+      );
 
       // Her browser's Back button returns there, and a link to another tab still opens that.
       await goToAgendaTab(later);

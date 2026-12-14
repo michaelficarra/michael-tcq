@@ -60,10 +60,13 @@ import {
  * lets clients detect missed deltas (gap between expected and received)
  * and request a `state:resync`. `users` carries every user record that is
  * new or has changed since the last delta, so that the client has one for
- * everybody that the meeting refers to.
+ * everybody that the meeting refers to. `lastActivityTime` is the meeting's
+ * new `OperationalState.lastActivityTime`, absent from a delta that doesn't
+ * count as activity, as when somebody has only come or gone.
  */
 interface DeltaEnvelope {
   version: number;
+  lastActivityTime?: string;
   users?: Record<UserKey, User>;
 }
 

@@ -341,8 +341,9 @@ export function broadcastPremiumChange(
  *
  * Every delta reports a change someone made to the meeting, so this is
  * also where those changes are recorded as activity for the retention
- * sweep (`MeetingManager.recordActivity`), unless `isActivity` says that
- * this one isn't, as when somebody has only come or gone.
+ * sweep (`MeetingManager.recordActivity`), and clients are told when that
+ * was, unless `isActivity` says that this one isn't, as when somebody has
+ * only come or gone.
  */
 function emitDelta<E extends DeltaEventName>(
   io: Server<ClientToServerEvents, ServerToClientEvents>,
@@ -350,13 +351,14 @@ function emitDelta<E extends DeltaEventName>(
   appSettings: AppSettingsManager,
   meetingId: string,
   event: E,
-  payload: Omit<MeetingDeltas[E], 'version' | 'users'>,
+  payload: Omit<MeetingDeltas[E], 'version' | 'lastActivityTime' | 'users'>,
   { isActivity = true }: { isActivity?: boolean } = {},
 ): void {
   const meeting = meetingManager.get(meetingId);
   const version = meetingManager.bumpVersion(meetingId);
   if (!meeting || version === null) return;
   if (isActivity) meetingManager.recordActivity(meetingId);
+  const activity = isActivity ? { lastActivityTime: meeting.operational.lastActivityTime } : {};
   const unsent = takeUnsentUsers(meeting);
   const users = unsent.length > 0 ? { users: usersRecordFor(unsent, appSettings) } : {};
   // Socket.IO's typed `emit` resolves to a per-event signature derived
@@ -365,7 +367,7 @@ function emitDelta<E extends DeltaEventName>(
   // still gives the call site full type safety; we route through `any`
   // only at the emit boundary.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (io.to(meetingId).emit as (event: E, payload: any) => void)(event, { ...payload, ...users, version });
+  (io.to(meetingId).emit as (event: E, payload: any) => void)(event, { ...payload, ...users, ...activity, version });
 }
 
 /**

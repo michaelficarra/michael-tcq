@@ -717,8 +717,9 @@ const PARTS: GuidePart[] = [
         body: (
           <p className={PARAGRAPH}>
             A meeting is deleted 90 days after anyone last changed it. Any change resets the clock, from editing the
-            agenda to joining the queue or voting in a poll, but opening the meeting to look at it doesn't. To keep a
-            permanent record, export the log (see <SectionRef to="log" />) before then.
+            agenda to joining the queue or voting in a poll, but opening the meeting to look at it doesn't. Once the
+            meeting has concluded, the top of its Log tab says which day that will be. To keep a permanent record,
+            export the log (see <SectionRef to="log" />) before then.
           </p>
         ),
       },
