@@ -92,6 +92,29 @@ describe('useStowOnScroll', () => {
     expect(stowed(bar)).toBe(false);
   });
 
+  it('ignores the layout pulling the tab up by too little for its height, in whole pixels, to show it', () => {
+    const { bar, scroller } = renderHarness('queue', { scrollHeight: 2285, clientHeight: 638 });
+    scrollTo(scroller, 400);
+    expect(stowed(bar)).toBe(true);
+
+    // What Firefox has reported at the end of the content as the bar slid away:
+    // the scroller grew from 687.72 pixels to 688.32, and was pulled twice as far.
+    layOut(scroller, { scrollHeight: 2285, clientHeight: 688 });
+    scrollTo(scroller, 1597.08);
+    scrollTo(scroller, 1595.88);
+    expect(stowed(bar)).toBe(true);
+  });
+
+  it('counts the reader’s scroll up however slow it is', () => {
+    const { bar, scroller } = renderHarness();
+    scrollTo(scroller, 400);
+    expect(stowed(bar)).toBe(true);
+    scrollTo(scroller, 399);
+    expect(stowed(bar)).toBe(true);
+    scrollTo(scroller, 398);
+    expect(stowed(bar)).toBe(false);
+  });
+
   it('ignores the scrolling of anything but a tab’s scroller', () => {
     const { bar } = renderHarness();
     const textarea = screen.getByTestId('textarea');
