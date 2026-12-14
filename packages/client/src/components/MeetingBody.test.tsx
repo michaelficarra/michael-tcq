@@ -14,6 +14,7 @@ import type {
 import { asUserKey, continuationNameError, MAX_AGENDA_ENTRIES, MAX_AGENDA_ITEM_NAME_LENGTH } from '@tcq/shared';
 import { MeetingBody } from './MeetingBody.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
+import { DEBOUNCE_MS } from '../hooks/useActionPause.js';
 import { UNDO_TOAST_MS, useNextSpeaker } from '../hooks/useNextSpeaker.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
@@ -1232,6 +1233,231 @@ describe('MeetingBody coming back to an item later', () => {
     expect(closing).not.toHaveAttribute('open');
     expect(closing).toHaveTextContent('First will end now');
     expect(closing).toHaveTextContent('Its 1 queue entry will be saved and restored later.');
+  });
+});
+
+describe('MeetingBody ending an agenda item on a phone', () => {
+  let restorePhone: () => void;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    restorePhone = matchPhone(true);
+  });
+  afterEach(() => {
+    restorePhone();
+  });
+
+  const LATER = 'or later, in the Log';
+  const dialog = () => screen.getByRole<HTMLDialogElement>('dialog', { name: 'Confirm agenda advancement' });
+  const sheet = () => screen.queryByRole<HTMLDialogElement>('dialog', { name: 'Conclusion' });
+  const button = (name: string) => within(dialog()).getByRole('button', { name });
+  const press = (name: string) => fireEvent.click(button(name));
+  const field = () => within(sheet()!).getByRole<HTMLTextAreaElement>('textbox', { name: 'Conclusion' });
+  const type = (text: string) => fireEvent.change(field(), { target: { value: text } });
+  const pressInSheet = (name: string) => fireEvent.click(within(sheet()!).getByRole('button', { name }));
+  const openDialog = (step = 'Next Agenda Item') => {
+    fireEvent.click(within(chairDock()).getByRole('button', { name: /^Chair actions/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: step }));
+  };
+  /** Write `text` in the sheet, and save it to the dialog. */
+  const write = (text: string, opener = 'Add a conclusion') => {
+    press(opener);
+    type(text);
+    pressInSheet('Save');
+  };
+
+  /** Render `meeting` and open the dialog, taking note of what is sent, with a way to change the meeting. */
+  function start(meeting = makeMeeting(), step?: string) {
+    const emit = vi.fn();
+    const body = { tab: 'queue' as const, socket: answeringSocket(emit) };
+    const { rerender } = render(scene(meeting, body));
+    openDialog(step);
+    return {
+      emit,
+      update: (next: MeetingState, connected = true) => rerender(scene(next, { ...body, connected })),
+    };
+  }
+
+  /** The meeting, with the current item's conclusion from the last time it was current. */
+  const concluded = (conclusion: string) => {
+    const [first, second] = makeMeeting().agenda;
+    return makeMeeting({ agenda: [{ ...first, conclusion } as AgendaItem, second] });
+  };
+
+  it('shows what the step does with no field in the way, as a field would bring up the keyboard', () => {
+    const { emit } = start();
+    expect(within(dialog()).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(within(dialog()).getByRole('heading', { name: 'Next Agenda Item' })).toHaveFocus();
+    expect(button('Add a conclusion')).toHaveAccessibleDescription(LATER);
+
+    press('Advance');
+    expect(emit).toHaveBeenCalledExactlyOnceWith('meeting:nextAgendaItem', {
+      currentAgendaItemId: 'item-1',
+      conclusion: '',
+    });
+  });
+
+  it('has the conclusion written in the sheet, over the dialog, which shows it once it is saved', () => {
+    const { emit } = start();
+    const opener = button('Add a conclusion');
+    press('Add a conclusion');
+    expect(dialog()).toHaveAttribute('open');
+    expect(sheet()).toHaveAccessibleDescription('1 · First');
+    expect(field()).toHaveValue('');
+    expect(field()).toHaveFocus();
+
+    type('  Stage 3 \n');
+    expect(dialog()).not.toHaveTextContent('Stage 3');
+    pressInSheet('Save');
+    expect(sheet()).not.toBeInTheDocument();
+    expect(dialog()).toHaveTextContent('Stage 3');
+    // The browser gives the focus back to what opened the sheet, if that is still there.
+    expect(button('Edit conclusion')).toBe(opener);
+    expect(emit).not.toHaveBeenCalled();
+
+    press('Edit conclusion');
+    expect(field()).toHaveValue('Stage 3');
+    type('Stage 2.7');
+    pressInSheet('Save');
+    press('Advance');
+    expect(emit).toHaveBeenCalledExactlyOnceWith('meeting:nextAgendaItem', {
+      currentAgendaItemId: 'item-1',
+      conclusion: 'Stage 2.7',
+    });
+  });
+
+  it('saves to the dialog with Ctrl+Enter, rather than taking the step', () => {
+    const { emit } = start();
+    press('Add a conclusion');
+    type('Stage 3');
+    fireEvent.keyDown(field(), { key: 'Enter', ctrlKey: true });
+    expect(sheet()).not.toBeInTheDocument();
+    expect(dialog()).toHaveTextContent('Stage 3');
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('keeps a changed conclusion from being dismissed, except with Cancel, which leaves it as it was', () => {
+    start();
+    write('Stage 3');
+    press('Edit conclusion');
+    type('Stage 4');
+    expect(sheet()).toHaveAttribute('closedby', 'none');
+    pressInSheet('Cancel');
+    expect(sheet()).not.toBeInTheDocument();
+    expect(dialog()).toHaveTextContent('Stage 3');
+  });
+
+  // With the keyboard up, the sheet's Save can be right over the dialog's button.
+  it('doesn’t take the second tap of a double tap on the sheet’s Save', () => {
+    const { emit } = start();
+    write('Stage 3');
+    const tap = (name: string) => fireEvent.click(button(name), { detail: 2 });
+    expect(dialog()).toHaveAttribute('closedby', 'closerequest');
+    tap('Advance');
+    tap('Cancel');
+    expect(dialog()).toHaveAttribute('open');
+    expect(emit).not.toHaveBeenCalled();
+
+    act(() => vi.advanceTimersByTime(DEBOUNCE_MS));
+    expect(dialog()).toHaveAttribute('closedby', 'any');
+    tap('Advance');
+    expect(emit).toHaveBeenCalledOnce();
+  });
+
+  it('goes back to having none when it is emptied', () => {
+    start();
+    write('Stage 3');
+    write(' ', 'Edit conclusion');
+    expect(dialog()).not.toHaveTextContent('Stage 3');
+    expect(button('Add a conclusion')).toBeInTheDocument();
+  });
+
+  it('shows a draft kept from earlier, and when from, still with no field', () => {
+    start();
+    write('Stage 3');
+    press('Cancel');
+    act(() => vi.advanceTimersByTime(1000));
+    openDialog();
+    expect(within(dialog()).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(within(dialog()).getByRole('heading', { name: 'Next Agenda Item' })).toHaveFocus();
+    expect(dialog()).toHaveTextContent('Stage 3');
+    expect(button('Edit conclusion')).toHaveAccessibleDescription(
+      expect.stringMatching(new RegExp(`^Draft kept from .+ ${LATER}$`)),
+    );
+  });
+
+  it('shows the conclusion that the item already has, following a correction until the chair has changed it', () => {
+    const { update } = start(concluded('June'));
+    expect(dialog()).toHaveTextContent('June');
+    expect(dialog()).not.toHaveTextContent('Draft kept');
+    update(concluded('July'));
+    expect(dialog()).toHaveTextContent('July');
+
+    // Saving it as it was changes nothing.
+    press('Edit conclusion');
+    pressInSheet('Save');
+    update(concluded('August'));
+    expect(dialog()).toHaveTextContent('August');
+    write('No freeze', 'Edit conclusion');
+    update(concluded('September'));
+    expect(dialog()).toHaveTextContent('No freeze');
+  });
+
+  it('can be saved to the dialog without a connection, though the step can’t be taken', () => {
+    const { update } = start();
+    press('Add a conclusion');
+    type('Stage 3');
+    update(makeMeeting(), false);
+    expect(within(sheet()!).getByRole('button', { name: 'Save' })).toBeEnabled();
+    pressInSheet('Save');
+    expect(dialog()).toHaveTextContent('Stage 3');
+    expectUnavailable(button('Advance'), 'You’re disconnected. You can do this once the connection is back.');
+  });
+
+  it('puts the sheet away with the dialog when another chair ends the item first', () => {
+    const { update } = start();
+    press('Add a conclusion');
+    type('Stage 3');
+    update(makeMeeting({ current: { ...RUNNING_CURRENT, agendaItemId: 'item-2' } }));
+    // Not only once the dialog has finished closing.
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    act(() => vi.advanceTimersByTime(1000));
+    openDialog('Conclude meeting');
+    expect(sheet()).not.toBeInTheDocument();
+    expect(button('Add a conclusion')).toBeInTheDocument();
+  });
+
+  it('carries on in the dialog’s own field when the phone is turned on its side, and back', () => {
+    const { update } = start();
+    press('Add a conclusion');
+    type('Stage 3');
+    const turn = (phone: boolean) => {
+      restorePhone();
+      restorePhone = matchPhone(phone);
+      update(makeMeeting());
+    };
+    turn(false);
+    expect(sheet()).not.toBeInTheDocument();
+    const inDialog = within(dialog()).getByRole('textbox', { name: 'Conclusion (optional)' });
+    expect(inDialog).toHaveValue('Stage 3');
+    expect(inDialog).toHaveFocus();
+    fireEvent.change(inDialog, { target: { value: 'Stage 3, with reviewers' } });
+
+    turn(true);
+    expect(sheet()).not.toBeInTheDocument();
+    expect(within(dialog()).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(dialog()).toHaveTextContent('Stage 3, with reviewers');
+  });
+
+  it('keeps the conclusion, with the focus on the title, when going back from adding a continuation', () => {
+    const agenda = [...makeMeeting().agenda, { kind: 'session', id: 's1', name: 'Day 2', capacity: 60 } as Session];
+    const { emit } = start(makeMeeting({ agenda }));
+    write('Stage 3');
+    press('Add continuation…');
+    press('Back');
+    expect(within(dialog()).getByRole('heading', { name: 'Next Agenda Item' })).toHaveFocus();
+    expect(dialog()).toHaveTextContent('Stage 3');
+    press('Advance');
+    expect(emit.mock.calls[0][1]).toEqual({ currentAgendaItemId: 'item-1', conclusion: 'Stage 3' });
   });
 });
 

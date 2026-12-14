@@ -1,8 +1,9 @@
 /**
- * On phones, the way from a form on one of the meeting's tabs to the sheet that
- * it is written in (see `FormSheet`). Whatever the form belongs to decides
- * whether it is open, as it does on wider screens, and keeps what is typed in
- * it, but hands the form over rather than drawing it.
+ * On phones, the way from a form on one of the meeting's tabs, or for the dialog
+ * that ends an agenda item, to the sheet that it is written in (see `FormSheet`).
+ * Whatever the form belongs to decides whether it is open, as it does on wider
+ * screens, and keeps what is typed in it, but hands the form over rather than
+ * drawing it.
  */
 
 import { createContext, useContext, type ReactNode } from 'react';
@@ -22,6 +23,11 @@ export interface SheetedForm {
    * place on the page. The sheet then shows it before any other form.
    */
   hadFocus?: boolean;
+  /**
+   * Whether it was opened from a dialog, which the sheet then opens over. Any
+   * other form waits until no dialog is open.
+   */
+  overDialog?: boolean;
   /** What the sheet is headed, and named to assistive technology. */
   title: string;
   /** Whether it is for a point of order, whose heading is in red, with a flag. */

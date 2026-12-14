@@ -9,17 +9,15 @@
 
 import { useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { ConclusionVersion, User, UserKey } from '@tcq/shared';
-import { MAX_CONCLUSION_LENGTH } from '@tcq/shared';
 import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
-import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
 import { useReturnFocus } from '../hooks/useReturnFocus.js';
 import { useSubmission } from '../hooks/useSubmission.js';
-import { phoneField, textField } from '../lib/inputStyles.js';
 import { CONCLUSION_CHANGE_LABELS, conclusionHistory } from '../lib/logSections.js';
 import { nameIn } from '../lib/userNames.js';
 import { ActionButton } from './ActionButton.js';
 import { ClockTime } from './ClockTime.js';
+import { ConclusionField } from './ConclusionField.js';
 import { EditorForm } from './EditorForm.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 
@@ -239,20 +237,8 @@ function ConclusionEditor({ finishedId, latest, users, headingId, item, presenti
       onSubmit={() => submit('conclusion:edit', { finishedId, latestId: latest.id, conclusion: draft.trim() }, onClose)}
       onCancel={onClose}
     >
-      <textarea
-        ref={dialogAutoFocusAtEnd}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        maxLength={MAX_CONCLUSION_LENGTH}
-        aria-label="Conclusion"
-        // The sheet is described by the item itself.
-        aria-describedby={inSheet ? undefined : headingId}
-        placeholder="What was decided or concluded for this item?"
-        rows={3}
-        // Grows with its text, where the browser can do that by itself.
-        className={`${textField} ${phoneField} field-sizing-content max-h-96 min-h-18 w-full bg-white px-3 py-2
-                    max-sm:resize-none`}
-      />
+      {/* The sheet is described by the item itself. */}
+      <ConclusionField value={draft} onChange={setDraft} describedBy={inSheet ? undefined : headingId} />
       {overtaken && (
         // It has all of their version, so in the sheet, which is only so tall,
         // it scrolls.

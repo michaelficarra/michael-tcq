@@ -15,7 +15,8 @@
  * - the open tab's panel.
  *
  * A dialog gives the focus back, as it closes, to what had it when it opened. If
- * that has gone in the meantime, the focus goes to the open tab's panel.
+ * that has gone in the meantime, or was in a dialog that has closed as well, the
+ * focus goes to the open tab's panel.
  *
  * Whatever replaces or removes a control, and knows better where the focus
  * belongs, moves it there itself as it does so. This comes after, and then
@@ -35,7 +36,7 @@ function topOf(node: Node): Node {
 }
 
 /** Whether nothing that `home` is in hides it, as a closed dialog, which stays on the page, hides what it holds. */
-function isShown(home: HTMLElement): boolean {
+function isShown(home: Element): boolean {
   return !home.closest('dialog:not([open]), [hidden]');
 }
 
@@ -109,7 +110,7 @@ export function useKeepFocus(): void {
       const opener = openers.get(dialog);
       openers.delete(dialog);
       // One that is still there has the focus, unless it has been moved since.
-      if (!opener || opener.isConnected) return;
+      if (!opener || (opener.isConnected && isShown(opener))) return;
       // A dialog keeps the focus that it couldn't give back for as long as it is
       // still being animated away.
       const { activeElement } = document;

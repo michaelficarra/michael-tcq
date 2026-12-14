@@ -13,7 +13,8 @@
  * had opened on top of it, such as a poll. It shows 1 form at a time, and keeps
  * to that until it is finished, or its tab is hidden. It doesn't open over a
  * dialog that was there first, which its user may be typing in, but once that
- * has closed.
+ * has closed, unless the form was opened from the dialog: the conclusion of an
+ * item that a chair is ending is written over the dialog that ends it.
  *
  * It is a modal dialog, so it can be dismissed as any other can, and by a swipe
  * down. All of those do what Cancel does, except while the form holds a text
@@ -78,13 +79,16 @@ function FormSheet({ forms }: { forms: readonly SheetedForm[] }) {
   // save it is waiting on can finish. Adjusted while rendering.
   const [shown, setShown] = useState<SheetedForm | null>(null);
   const isShown = ({ id }: SheetedForm) => id === shown?.id;
-  const onShow = forms.filter(({ hidden }) => !hidden);
-  const current = onShow.find(isShown) ?? onShow.find(({ hadFocus }) => hadFocus) ?? onShow[0] ?? forms.find(isShown);
-  if (current && current !== shown) setShown(current);
   // The form that the sheet was open on when last rendered.
   const [wasOpenOn, setWasOpenOn] = useState<string | null>(null);
   const dialogOpen = useDialogOpen();
-  const open = current !== undefined && !current.hidden && (current.id === wasOpenOn || !dialogOpen);
+  // One that waits for a dialog to close doesn't hold up one opened from there.
+  const ready = forms.filter(
+    ({ id, hidden, overDialog }) => !hidden && (overDialog || id === wasOpenOn || !dialogOpen),
+  );
+  const current = ready.find(isShown) ?? ready.find(({ hadFocus }) => hadFocus) ?? ready[0] ?? forms.find(isShown);
+  if (current && current !== shown) setShown(current);
+  const open = current !== undefined && ready.includes(current);
   const keepsText = open && current.keepsText === true;
 
   // Tells each opening of a form from the one before. It stays the same as one

@@ -8,7 +8,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import type { MeetingState, PointOfOrder, QueueEntry, User } from '@tcq/shared';
+import type { AgendaItem, MeetingState, PointOfOrder, QueueEntry, User } from '@tcq/shared';
 import { MAX_QUEUE_TOPIC_LENGTH } from '@tcq/shared';
 import { MeetingBody } from './MeetingBody.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
@@ -431,6 +431,29 @@ describe('the topic sheet, on phones', () => {
     expect(screen.getAllByRole('dialog')).toEqual([request]);
 
     act(() => request.close());
+    expect(sheet()).toHaveAccessibleName('Clarifying Question');
+    expect(field()).toHaveFocus();
+  });
+
+  it('waits, without holding up what is written from that dialog, such as the conclusion of an ending item', () => {
+    const entry: QueueEntry = { ...NEW_ENTRY, userId: 'github:bob' };
+    const agenda: AgendaItem[] = [{ kind: 'item', id: 'item-1', name: 'Decimal', presenterIds: [] }];
+    const { show } = open({ ...meetingWith([]), agenda }, { user: bob });
+    fireEvent.click(screen.getByRole('button', { name: 'Chair actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Conclude meeting' }));
+    const ending = screen.getByRole<HTMLDialogElement>('dialog', { name: 'Confirm agenda advancement' });
+    show({ ...meetingWith([entry]), agenda });
+    expect(screen.getAllByRole('dialog')).toEqual([ending]);
+
+    fireEvent.click(within(ending).getByRole('button', { name: 'Add a conclusion' }));
+    const conclusion = screen.getByRole('textbox', { name: 'Conclusion' });
+    expect(conclusion).toHaveFocus();
+    fireEvent.change(conclusion, { target: { value: 'Stage 3' } });
+    fireEvent.submit(conclusion.closest('form')!);
+    expect(screen.getAllByRole('dialog')).toEqual([ending]);
+    expect(ending).toHaveTextContent('Stage 3');
+
+    act(() => ending.close());
     expect(sheet()).toHaveAccessibleName('Clarifying Question');
     expect(field()).toHaveFocus();
   });
