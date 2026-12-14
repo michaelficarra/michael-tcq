@@ -641,10 +641,24 @@ for (const theme of ['high-contrast-light', 'high-contrast-dark'] as const) {
 // As on Windows with one of its contrast themes, which replace every colour
 // with a few of their own, and drop most of what is told apart by colour alone.
 for (const colorScheme of ['light', 'dark'] as const) {
-  test.describe(`Bars in a ${colorScheme} contrast theme of the operating system`, () => {
+  test.describe(`A ${colorScheme} contrast theme of the operating system`, () => {
+    test.skip(({ browserName }) => browserName === 'webkit', 'Safari follows no such theme');
     test.beforeEach(({ page }) => page.emulateMedia({ forcedColors: 'active', colorScheme }));
 
-    test('a session’s capacity, with each kind of piece told apart', async ({ page }) => {
+    test('marks the open tab, and no other', async ({ page }) => {
+      await createStartedMeeting(page);
+      await goToAgendaTab(page);
+      const tabs = page.getByRole('tablist', { name: 'Meeting views' });
+      const mark = tabs.locator(':scope > span');
+      await expectVisible(mark, 'background');
+      const open = (await tabs.getByRole('tab', { selected: true }).boundingBox())!;
+      expect((await mark.boundingBox())!.x).toBeCloseTo(open.x, 0);
+      for (const label of await tabs.getByRole('tab').locator('> span').all()) {
+        expect(await contrast(label, 'border')).toBeCloseTo(1);
+      }
+    });
+
+    test('fills the bar of a session’s capacity, with each kind of piece told apart', async ({ page }) => {
       await runPastCapacity(page);
       const piece = (name: string) => page.getByTitle(new RegExp(`^${name} · `)).last();
       const pieces = [piece('Alpha'), piece('Bravo'), piece('Charlie'), piece('Delta')];
@@ -661,7 +675,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expectVisible(page.getByTitle(/^Capacity · /), 'background');
     });
 
-    test('the time that an item has used, how long a toast has left, and the votes in a poll', async ({ page }) => {
+    test('fills the bars of the time an item has used, how long a toast has left, and the votes in a poll', async ({
+      page,
+    }) => {
       await createMeeting(page);
       await goToAgendaTab(page);
       await addAgendaItem(page, 'Item 1', undefined, 5);

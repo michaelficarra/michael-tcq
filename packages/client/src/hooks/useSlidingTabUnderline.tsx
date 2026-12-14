@@ -82,7 +82,7 @@ export function useSlidingTabUnderline<T extends string>(activeKey: T): SlidingU
   const indicator = (
     <span
       aria-hidden="true"
-      className={`pointer-events-none absolute left-0 h-0.5 contrast-more:h-1 bg-teal-600 dark:bg-teal-500 ${
+      className={`pointer-events-none absolute left-0 h-0.5 contrast-more:h-1 bg-teal-600 dark:bg-teal-500 forced-colors:bg-[CanvasText] ${
         pos?.animate ? 'motion-safe:transition-[transform,width] motion-safe:duration-200 motion-safe:ease-out' : ''
       }`}
       style={

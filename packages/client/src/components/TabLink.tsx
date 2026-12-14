@@ -49,6 +49,9 @@ export function TabLink<T extends string>({ tab, label, selected, onSelect, cont
         The top padding matches the bottom padding and border, so the label is centred in
         the bar, level with what is beside the tabs.
 
+        Where the system forces its colours, a transparent border shows like any other,
+        so it takes the page's colour.
+
         The high contrast themes set the selected tab in bold. The hidden `::after`, a bold
         copy of the label, keeps every label as wide as it is in bold, so that the tabs
         don't move as the selection does.
@@ -56,7 +59,7 @@ export function TabLink<T extends string>({ tab, label, selected, onSelect, cont
       <span
         ref={onLabelRef}
         data-label={label}
-        className={`pt-1.5 pb-1 border-b-2 transition-colors group-focus-visible:focus-ring contrast-more:after:invisible
+        className={`pt-1.5 pb-1 border-b-2 forced-colors:border-[Canvas] transition-colors group-focus-visible:focus-ring contrast-more:after:invisible
                     contrast-more:after:block contrast-more:after:h-0 contrast-more:after:overflow-hidden
                     contrast-more:after:font-bold contrast-more:after:content-[attr(data-label)] ${
                       selected
