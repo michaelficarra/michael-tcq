@@ -2620,7 +2620,44 @@ describe('MeetingManager', () => {
 
       const after = new MeetingManager(store);
       await after.restore();
-      expect(after.get(meeting.id)!.current).toEqual(meeting.current);
+      expect(after.get(meeting.id)).toEqual(meeting);
+    });
+
+    // An older server keeps the pause as it found it, whatever it does to the agenda.
+    it.each<[string, (agenda: AgendaEntry[]) => AgendaEntry[], string]>([
+      ['deletes the item it paused after', ([morning, a, , ...rest]) => [morning, a, ...rest], 'A'],
+      ['puts that item off until last', ([morning, a, b, ...rest]) => [morning, a, ...rest, b], 'A'],
+      ['deletes everything before its place', ([, , , ...rest]) => rest, 'top'],
+      ['deletes the item that comes next', ([morning, a, b, afternoon, , d]) => [morning, a, b, afternoon, d], 'B'],
+      ['deletes the entry that comes next', ([morning, a, b, , ...rest]) => [morning, a, b, ...rest], 'B'],
+    ])('keeps its place if a server from before meetings could pause %s', async (_, change, place) => {
+      const store = new InMemoryStore();
+      const before = new MeetingManager(store);
+      const { meeting } = atLunch(before);
+      await before.syncOne(meeting.id);
+      const saved = (await store.load(meeting.id))!;
+      await store.save({ ...saved, agenda: change(saved.agenda) });
+
+      const after = new MeetingManager(store);
+      await after.restore();
+      const restored = after.get(meeting.id)!;
+      const afterId = restored.agenda.find(({ name }) => name === place)?.id ?? null;
+      expect(restored.current.paused).toEqual({ ...meeting.current.paused, afterId });
+    });
+
+    it('keeps its place at the end of the agenda in the same way', async () => {
+      const store = new InMemoryStore();
+      const before = new MeetingManager(store);
+      const { meeting, a, b, c, d, afternoon } = atLunch(before);
+      for (const { id } of [c, d]) before.deleteAgendaItem(meeting.id, id);
+      before.deleteSession(meeting.id, afternoon.id);
+      await before.syncOne(meeting.id);
+      const saved = (await store.load(meeting.id))!;
+      await store.save({ ...saved, agenda: saved.agenda.filter(({ id }) => id !== b.id) });
+
+      const after = new MeetingManager(store);
+      await after.restore();
+      expect(after.get(meeting.id)!.current.paused?.afterId).toBe(a.id);
     });
   });
 

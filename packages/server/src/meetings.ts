@@ -292,6 +292,34 @@ function stripServerOnlyUserFields(meeting: MeetingState): boolean {
   return changed;
 }
 
+/** `meeting` as it is to be saved: while paused, with what comes after its place noted, for `restorePlace`. */
+function withPlaceNoted(meeting: MeetingState): MeetingState {
+  if (!meeting.current.paused) return meeting;
+  const pausedBeforeId = meeting.agenda[passedEntries(meeting)]?.id ?? null;
+  return { ...meeting, operational: { ...meeting.operational, pausedBeforeId } };
+}
+
+/**
+ * Put right, in place, the place of a meeting that a server from before meetings
+ * could pause has run meanwhile, as one that is rolled back to does. That server
+ * keeps `current.paused` as it found it, though a chair may have deleted the item
+ * that the meeting paused after, or put it off until later. The meeting would
+ * then resume from the top, or skip everything before that item. So the place is
+ * instead just before the entry that came next, which `withPlaceNoted` noted.
+ * Returns whether it changed, so the caller can mark the meeting dirty.
+ */
+function restorePlace({ agenda, current, operational }: MeetingState): boolean {
+  const { pausedBeforeId } = operational;
+  delete operational.pausedBeforeId;
+  const { paused } = current;
+  if (!paused || paused.afterId === null || pausedBeforeId === undefined) return false;
+  const after = agenda.findIndex(({ id }) => id === paused.afterId);
+  const before = pausedBeforeId === null ? agenda.length : agenda.findIndex(({ id }) => id === pausedBeforeId);
+  if (before === -1 || (after !== -1 && after < before)) return false;
+  paused.afterId = agenda[before - 1]?.id ?? null;
+  return true;
+}
+
 /**
  * A queue entry, or the turn it became, as meetings were saved while a Point of
  * Order was the highest-priority type of entry.
@@ -652,6 +680,7 @@ export class MeetingManager {
       meeting.title = meeting.id;
       this.markDirty(meeting.id);
     }
+    if (restorePlace(meeting)) this.markDirty(meeting.id);
     // Nobody is connected yet, whoever was when the meeting was saved.
     for (const writing of [
       ...Object.values(meeting.queue.entries),
@@ -2433,7 +2462,7 @@ export class MeetingManager {
     // while it is under way marks the meeting dirty again rather than being
     // lost when the save completes.
     this.dirty.delete(id);
-    const save: MeetingSave = { underWay: this.tracked(this.store.save(meeting)) };
+    const save: MeetingSave = { underWay: this.tracked(this.store.save(withPlaceNoted(meeting))) };
     this.saves.set(id, save);
     try {
       await save.underWay;

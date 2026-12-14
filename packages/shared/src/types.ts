@@ -619,6 +619,12 @@ export interface OperationalState {
    * the last persisted version rather than restarting numbering.
    */
   version: number;
+  /**
+   * Only in a meeting that was saved while paused: the ID of the agenda entry
+   * just after its place (see `MeetingPause.afterId`), or null at the end of the
+   * agenda. The server adds it to what it saves, and takes it off as it starts.
+   */
+  pausedBeforeId?: string | null;
 }
 
 export interface MeetingState {
