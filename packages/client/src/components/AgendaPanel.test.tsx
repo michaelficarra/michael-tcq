@@ -385,6 +385,27 @@ describe('AgendaPanel', () => {
       expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:setSavedQueue', { id: 'item-2', entries: [] });
     });
 
+    it('isn’t saved with a topic that is too long, whose line it names and selects', () => {
+      const { emit } = openSavedQueue();
+      const longest = 'a'.repeat(MAX_QUEUE_TOPIC_LENGTH);
+      const tooLong = `New Topic: ${longest}a (alice)`;
+      fireEvent.change(field(), { target: { value: `Reply: One\n${tooLong}\nNot an entry` } });
+      save();
+      expect(emit).not.toHaveBeenCalled();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /^Line 2 \(“New Topic: a+…”\) is too long\. A topic can have at most 1,500 characters\.$/,
+      );
+      const { value, selectionStart, selectionEnd } = field();
+      expect(value.slice(selectionStart, selectionEnd)).toBe(tooLong);
+
+      fireEvent.change(field(), { target: { value: `New Topic: ${longest} (alice)` } });
+      save();
+      expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:setSavedQueue', {
+        id: 'item-2',
+        entries: [{ type: 'topic', topic: longest, asUsername: 'alice' }],
+      });
+    });
+
     it('isn’t saved with a line that isn’t an entry, which it names and selects', () => {
       const { emit } = openSavedQueue();
       fireEvent.change(field(), { target: { value: 'Reply: One\n\nJust some words\nReply: Two' } });

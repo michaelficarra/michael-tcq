@@ -8,7 +8,7 @@
  */
 
 import { useId, useState, type FormEvent } from 'react';
-import { MAX_QUEUE_ENTRIES, type AgendaItem } from '@tcq/shared';
+import { MAX_QUEUE_ENTRIES, MAX_QUEUE_TOPIC_LENGTH, type AgendaItem } from '@tcq/shared';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useTabHidden } from '../contexts/TabDraftsContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
@@ -31,14 +31,19 @@ interface SavedQueueDialogProps {
   onClose: () => void;
 }
 
-/** The most of a line that isn't an entry to quote, in characters. */
+/** The most of a line that can't be saved to quote, in characters. */
 const MAX_QUOTED_LENGTH = 40;
 
-/** Says which line isn't an entry, and how to write one. */
-function invalidLineError({ text, number }: InvalidLine): string {
+/** Says which line can't be saved, and how to put it right. */
+function invalidLineError({ tooLong, text, number }: InvalidLine): string {
   const quoted = text.length > MAX_QUOTED_LENGTH ? `${text.slice(0, MAX_QUOTED_LENGTH - 1)}…` : text;
+  const line = `Line ${number} (“${quoted}”)`;
+  if (tooLong) {
+    const most = MAX_QUEUE_TOPIC_LENGTH.toLocaleString('en-US');
+    return `${line} is too long. A topic can have at most ${most} characters.`;
+  }
   return (
-    `Line ${number} (“${quoted}”) isn’t a queue entry. ` +
+    `${line} isn’t a queue entry. ` +
     'Start it with “New Topic:”, “Reply:”, or “Clarifying Question:”, then say what it is about.'
   );
 }

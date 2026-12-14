@@ -6,7 +6,7 @@
  */
 
 import type { MeetingState, QueueEntryType, QueueRestorePayload, SavedQueueEntry } from '@tcq/shared';
-import { isEomMarker, normaliseGithubUsername, queueEntryAsText } from '@tcq/shared';
+import { isEomMarker, MAX_QUEUE_TOPIC_LENGTH, normaliseGithubUsername, queueEntryAsText } from '@tcq/shared';
 
 /** An example of the format, for an empty field to show. */
 export const QUEUE_TEXT_EXAMPLE =
@@ -78,8 +78,10 @@ export function parseRestoreText(text: string): TextEntry[] {
     .filter((entry) => entry !== null);
 }
 
-/** A line of text that isn't an entry, and where it is. */
+/** A line of text that can't be saved as an entry, why, and where it is. */
 export interface InvalidLine {
+  /** Whether it is an entry, but with a topic longer than one can be, rather than not an entry at all. */
+  tooLong: boolean;
   /** What it says, trimmed. */
   text: string;
   /** Counted from 1, empty lines included. */
@@ -92,9 +94,10 @@ export interface InvalidLine {
 /**
  * Parse the text of a saved queue into entries. Unlike a paste, this is text
  * that a chair has edited, so a line that isn't an entry is a mistake to be put
- * right rather than something else that was copied along with the queue: the
- * first is returned as `invalid`. Empty lines, and those of only whitespace, are
- * ignored.
+ * right rather than something else that was copied along with the queue. So is a
+ * topic that is too long, which the server would refuse without saying which it
+ * was. The first of either is returned as `invalid`. Empty lines, and those of
+ * only whitespace, are ignored.
  */
 export function parseSavedQueue(text: string): { entries: TextEntry[]; invalid?: InvalidLine } {
   const entries: TextEntry[] = [];
@@ -102,8 +105,10 @@ export function parseSavedQueue(text: string): { entries: TextEntry[]; invalid?:
   let start = 0;
   for (const [i, line] of text.split('\n').entries()) {
     const entry = parseLine(line);
-    if (entry) entries.push(entry);
-    else if (line.trim() !== '') invalid ??= { text: line.trim(), number: i + 1, start, end: start + line.length };
+    const tooLong = entry !== null && entry.topic.length > MAX_QUEUE_TOPIC_LENGTH;
+    if (entry && !tooLong) entries.push(entry);
+    else if (line.trim() !== '')
+      invalid ??= { tooLong, text: line.trim(), number: i + 1, start, end: start + line.length };
     start += line.length + 1;
   }
   return invalid ? { entries, invalid } : { entries };

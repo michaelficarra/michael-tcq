@@ -65,7 +65,7 @@ describe('the text of a saved queue', () => {
           { type: 'topic', topic: 'One' },
           { type: 'reply', topic: 'Two' },
         ],
-        invalid: { text: line, number: 3, start: before.length, end: before.length + 2 + line.length },
+        invalid: { tooLong: false, text: line, number: 3, start: before.length, end: before.length + 2 + line.length },
       });
     },
   );
