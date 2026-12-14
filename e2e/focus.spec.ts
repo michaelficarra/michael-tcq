@@ -17,6 +17,7 @@ import {
   chooseMenuAction,
   createStartedMeeting,
   deleteEntry,
+  drawn,
   entryAction,
   goToAgendaTab,
   goToQueueTab,
@@ -120,6 +121,15 @@ test.describe('When somebody else takes away the control that has the focus', ()
     });
   }
 
+  test('a meeting that concludes passes it on from the dialog of a chair about to do the same', async ({ page }) => {
+    await goToAgendaTab(page);
+    await addChair(page, 'bob');
+    // By keyboard, as a click doesn't focus a button in every browser.
+    await chairDock(participant).getByRole('button', { name: 'Conclude meeting' }).press('Enter');
+    await takeAway(participant.getByLabel(/^Conclusion/), () => advanceAgenda(page));
+    await expect(participant.getByRole('tabpanel', { name: 'Queue' })).toBeFocused();
+  });
+
   for (const [place, goToTab] of [
     ['card', goToQueueTab],
     ['line above another tab', goToAgendaTab],
@@ -165,6 +175,35 @@ test.describe('When somebody else takes away the control that has the focus', ()
 });
 
 test.describe('Closing an editor', () => {
+  test('on a phone leaves the focus on the tab if what opened it has gone', async ({ page, browser }) => {
+    const meetingId = await createStartedMeeting(page);
+    const { page: author, context } = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await goToQueueTab(author);
+      await addQueueEntry(author, 'New Topic', 'A topic');
+      await author.setViewportSize({ width: 390, height: 844 });
+      const actions = queued(author).getByRole('button', { name: /^Actions for: / });
+      // The page moving as it changes layout would close the menu.
+      await actions.scrollIntoViewIfNeeded();
+      await drawn(author);
+      // By keyboard, as a click doesn't focus a button in every browser.
+      await actions.press('Enter');
+      await queued(author).getByRole('menuitem', { name: 'Edit', exact: true }).press('Enter');
+      const sheet = author.getByRole('dialog', { name: 'New Topic' });
+      await sheet.getByLabel('Topic description').fill('Reworded');
+      await chairDock(page).getByRole('button', { name: 'Next Speaker' }).click();
+      await expect(queueSection(page, 'Speaking')).toContainText('A topic');
+      await drawn(author);
+
+      await sheet.getByRole('button', { name: 'Save' }).click();
+      await expect(sheet).toBeHidden();
+      await expect(queueSection(author, 'You’re speaking')).toContainText('Reworded');
+      await expect(author.getByRole('tabpanel', { name: 'Queue' })).toBeFocused();
+    } finally {
+      await context.close();
+    }
+  });
+
   for (const [place, goToTab] of [
     ['card', goToQueueTab],
     ['line above another tab', goToAgendaTab],

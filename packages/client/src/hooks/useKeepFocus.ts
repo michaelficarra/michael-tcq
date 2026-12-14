@@ -14,6 +14,9 @@
  * - the nearest home that the control was in;
  * - the open tab's panel.
  *
+ * A dialog gives the focus back, as it closes, to what had it when it opened. If
+ * that has gone in the meantime, the focus goes to the open tab's panel.
+ *
  * Whatever replaces or removes a control, and knows better where the focus
  * belongs, moves it there itself as it does so. This comes after, and then
  * finds nothing to do.
@@ -69,14 +72,25 @@ function homeFor(lost: Element, records: readonly MutationRecord[]): HTMLElement
   }
 }
 
+/** Move the focus to `home`, or else to the open tab's panel. */
+function focusHome(home: HTMLElement | null) {
+  const target = home ?? document.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])');
+  if (target) focusOnce(target);
+}
+
 /** Keeps the keyboard focus somewhere on the page, for as long as the component is on it. */
 export function useKeepFocus(): void {
   useEffect(() => {
     // What has the focus, or had it until it left the page.
     let focused: Element | null = null;
+    // What had it as each open dialog took it, or null if nothing did.
+    const openers = new WeakMap<HTMLDialogElement, Element | null>();
 
     const onFocusIn = (e: FocusEvent) => {
-      focused = e.target as Element;
+      const target = e.target as Element;
+      const dialog = target.closest('dialog');
+      if (dialog && !openers.has(dialog)) openers.set(dialog, focused);
+      focused = target;
     };
     // Browsers differ in whether they say that the focus has gone from
     // something that leaves the page, and those that do say so just before it
@@ -89,21 +103,36 @@ export function useKeepFocus(): void {
       });
     };
 
+    const onClose = (e: Event) => {
+      const dialog = e.target;
+      if (!(dialog instanceof HTMLDialogElement)) return;
+      const opener = openers.get(dialog);
+      openers.delete(dialog);
+      // One that is still there has the focus, unless it has been moved since.
+      if (!opener || opener.isConnected) return;
+      // A dialog keeps the focus that it couldn't give back for as long as it is
+      // still being animated away.
+      const { activeElement } = document;
+      if (!activeElement || activeElement === document.body || dialog.contains(activeElement)) focusHome(null);
+    };
+
     const observer = new MutationObserver((records) => {
       if (!focused || focused.isConnected) return;
       const lost = focused;
       focused = null;
       if (document.activeElement && document.activeElement !== document.body) return;
-      const home = homeFor(lost, records) ?? document.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])');
-      if (home) focusOnce(home);
+      focusHome(homeFor(lost, records));
     });
 
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('focusout', onFocusOut);
+    // The event doesn't bubble.
+    document.addEventListener('close', onClose, { capture: true });
     observer.observe(document.body, { childList: true, subtree: true });
     return () => {
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('focusout', onFocusOut);
+      document.removeEventListener('close', onClose, { capture: true });
       observer.disconnect();
     };
   }, []);
