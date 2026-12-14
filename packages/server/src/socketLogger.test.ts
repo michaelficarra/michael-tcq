@@ -76,6 +76,15 @@ describe('denormalisePayload', () => {
     });
   });
 
+  it('replaces the current item that agenda:reorder was to follow', () => {
+    const out = denormalisePayload(
+      'agenda:reorder',
+      { id: 'item-1', afterId: 'session-1', currentAgendaItemId: 'item-1' },
+      makeMeeting(),
+    );
+    expect(out).toMatchObject({ currentAgendaItemId: { name: 'Item one' } });
+  });
+
   it('preserves null afterId (move-to-start sentinel)', () => {
     const meeting = makeMeeting();
     const out = denormalisePayload('agenda:reorder', { id: 'item-1', afterId: null }, meeting) as {

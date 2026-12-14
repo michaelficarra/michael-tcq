@@ -170,6 +170,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   // linear walk.
   const agenda = meeting?.agenda;
   const current = meeting?.current;
+  const currentItemId = current?.agendaItemId ?? null;
   const { containment, sessionItems } = useContainment(agenda ?? NO_ENTRIES);
 
   // Each item's display number. Memoised for the same reason as `containment`.
@@ -190,9 +191,13 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
     [agenda, current, itemNumbers],
   );
 
-  /** Move the entry with `id` to just after the entry with `afterId`, or first when it is null. */
+  /**
+   * Move the entry with `id` to just after the entry with `afterId`, or first
+   * when it is null. `asNext` says that this is for it to come next, so that the
+   * server refuses if another chair has just advanced the agenda.
+   */
   const moveEntry = useCallback(
-    (id: string, afterId: string | null) => {
+    (id: string, afterId: string | null, asNext = false) => {
       const items = agenda ?? [];
       const oldIndex = items.findIndex((e) => e.id === id);
       const afterIndex = afterId === null ? -1 : items.findIndex((e) => e.id === afterId);
@@ -201,9 +206,13 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
       const newIndex = afterIndex < oldIndex ? afterIndex + 1 : afterIndex;
       if (newIndex === oldIndex) return;
       dispatch({ type: 'optimisticAgendaReorder', oldIndex, newIndex });
-      socket?.emit('agenda:reorder', { id, afterId });
+      socket?.emit('agenda:reorder', {
+        id,
+        afterId,
+        ...(asNext && { currentAgendaItemId: currentItemId }),
+      });
     },
-    [agenda, dispatch, socket],
+    [agenda, currentItemId, dispatch, socket],
   );
 
   /** Move the item with `id` to an end of its group, from its menu. */
@@ -549,8 +558,8 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
           <MoveEntryDialog
             entryId={movingId}
             movesOf={movesOf}
-            onMove={(placeId) => {
-              if (movingId !== null) moveEntry(movingId, placeId === AT_START ? null : placeId);
+            onMove={(placeId, asNext) => {
+              if (movingId !== null) moveEntry(movingId, placeId === AT_START ? null : placeId, asNext);
             }}
             onClose={closeMove}
           />

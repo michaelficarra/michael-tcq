@@ -1094,7 +1094,7 @@ export function registerSocketHandlers(
     });
 
     // --- agenda:reorder ---
-    // Chair reorders agenda items by moving one from oldIndex to newIndex.
+    // Chair moves an agenda entry to just after another, or to the start.
     socket.on('agenda:reorder', (payload) => {
       const meetingId = chairedMeeting('reorder agenda items', refuseMove);
       if (!meetingId) return;
@@ -1102,14 +1102,20 @@ export function registerSocketHandlers(
       const parsed = parsePayload(AgendaReorderPayloadSchema, payload, refuseMove);
       if (!parsed) return;
 
+      const meeting = meetingManager.get(meetingId);
+      if (!meeting) return;
+      const { currentAgendaItemId } = parsed;
+      if (currentAgendaItemId !== undefined && currentAgendaItemId !== (meeting.current.agendaItemId ?? null)) {
+        refuseMove('The meeting has moved on — the entry was not moved');
+        return;
+      }
+
       const reordered = meetingManager.reorderAgendaItem(meetingId, parsed.id, parsed.afterId);
       if (!reordered) {
         refuseMove('The agenda has changed — the entry was not moved');
         return;
       }
 
-      const meeting = meetingManager.get(meetingId);
-      if (!meeting) return;
       emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:reordered', {
         orderedIds: meeting.agenda.map((e) => e.id),
         current: meeting.current.paused && meeting.current,
