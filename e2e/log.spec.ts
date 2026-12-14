@@ -653,6 +653,12 @@ test.describe('The Log once the meeting has concluded', () => {
     /** How far down the window the item's section starts. */
     const placeOf = (viewer: Page, item: string) =>
       section(viewer, item).evaluate((el) => el.getBoundingClientRect().top);
+    /**
+     * Expect the item's section to have stayed at `top` as the Log turned round,
+     * give or take a pixel, as Safari drops the fraction of a scroll position.
+     */
+    const expectInPlace = (viewer: Page, item: string, top: number) =>
+      expect.poll(async () => Math.abs((await placeOf(viewer, item)) - top)).toBeLessThanOrEqual(1);
     try {
       for (const { page: viewer } of [bob, carol, dave]) {
         await viewer.setViewportSize({ width: 1280, height: 480 });
@@ -672,19 +678,20 @@ test.describe('The Log once the meeting has concluded', () => {
       for (const { page: viewer } of [bob, carol, dave]) {
         await expect(itemHeadings(viewer)).toHaveText(items.map((item) => new RegExp(item)));
       }
-      await expect.poll(() => placeOf(bob.page, 'Delta')).toBeCloseTo(written, 0);
+      await expectInPlace(bob.page, 'Delta', written);
       await expect(field).toBeFocused();
       await expect(field).toHaveValue('Delta needs more work');
-      await expect.poll(() => placeOf(carol.page, 'Echo')).toBeCloseTo(read, 0);
+      await expectInPlace(carol.page, 'Echo', read);
       await expect(dave.page.getByText('This meeting has concluded.')).toBeInViewport();
 
       // Adding an item resumes the meeting, which turns the Log back.
+      const readNext = await placeOf(carol.page, 'Echo');
       await goToAgendaTab(page);
       await addAgendaItem(page, 'India', 'admin');
       await expect(itemHeadings(carol.page)).toHaveText(
         ['India', ...items.toReversed()].map((item) => new RegExp(item)),
       );
-      await expect.poll(() => placeOf(carol.page, 'Echo')).toBeCloseTo(read, 0);
+      await expectInPlace(carol.page, 'Echo', readNext);
       await expect(dave.page.getByRole('heading', { name: 'India' })).toBeInViewport();
     } finally {
       for (const { context } of [bob, carol, dave]) await context.close();
