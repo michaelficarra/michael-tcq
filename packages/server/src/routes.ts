@@ -599,6 +599,8 @@ export function createMeetingRoutes(
     // (importAgendaEntries.ts) and applyImport (slotImportedItems.ts).
     const resolved = await resolveImportedPresenters({ user, session: req.session }, meeting, entries);
     await meetingManager.loadLog(meetingId);
+    // The chair cancelled during the lookups, which can take several seconds.
+    if (res.closed) return;
     if (!importStillFits(res, user, meetingId, entries, resolved)) return;
 
     const added = addImport(user, meetingId, () =>

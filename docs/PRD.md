@@ -381,7 +381,7 @@ Agendas go on changing after they are first imported, as late items come in, so 
 - If the agenda changes while the dialog is open, so does what is new, except that an entry which the chair has ticked or unticked stays as they left it.
 - The dialog's button says what it adds, such as **Add 9 items and 1 session**. It is disabled, saying why, while nothing is ticked, or while more is ticked than the agenda has room for (see **Limits**).
 - What is ticked is added after the existing agenda, in the document's order, unless a URL import slots it into sessions (see below). If the server refuses it, the dialog says why above its buttons, and keeps what was ticked.
-- **Cancel** adds nothing. The URL form stays open with its URL, in case that was the wrong one.
+- **Cancel** adds nothing, even while the dialog says that it is adding, unless the server has added it by then. The URL form stays open with its URL, in case that was the wrong one.
 
 #### URL import (TC39 agendas)
 

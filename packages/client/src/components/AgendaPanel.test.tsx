@@ -2789,6 +2789,17 @@ describe('AgendaPanel', () => {
       expect(fetchMock).toHaveBeenCalledOnce();
     });
 
+    it('gives up on adding once cancelled, so that the server does too', async () => {
+      const { fetchMock } = await openDialog([welcome], chairedMeeting(), () => new Promise<Response>(() => {}));
+      await add('Add 1 item');
+      const { signal } = fetchMock.mock.calls[0][1]!;
+      expect(signal!.aborted).toBe(false);
+      fireEvent.click(within(importDialog()).getByRole('button', { name: 'Cancel' }));
+
+      expect(signal!.aborted).toBe(true);
+      expect(document.querySelector('dialog[open]')).toBeNull();
+    });
+
     // As when another chair imports the same agenda, or when the answer to
     // adding it is lost.
     it('unticks what reaches the agenda meanwhile, unless the chair has chosen it', async () => {
