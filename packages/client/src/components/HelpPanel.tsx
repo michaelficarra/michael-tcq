@@ -441,14 +441,15 @@ const PARTS: GuidePart[] = [
         title: 'The Log',
         body: (
           <p className={PARAGRAPH}>
-            The <strong>Log</strong> tab holds the meeting's minutes, with the latest agenda item first, under the same
-            sessions as the agenda. Each item gives the times it ran between, its conclusion, who spoke on each topic,
-            with replies and questions nested under the topic they responded to, and the results of any polls. If you
-            presented an item, you can put its conclusion right with <strong>Edit conclusion</strong>, or write one with{' '}
-            <strong>Add conclusion</strong>, once the item is over. When a conclusion has been corrected, you can see
-            who did it, and what it said before. In a wide window, a list beside the minutes takes you straight to any
-            item. <strong>Export</strong> downloads the whole log as a Markdown file, ending with how long each person
-            spoke.
+            The <strong>Log</strong> tab holds the meeting's minutes, under the same sessions as the agenda. The latest
+            agenda item is first while the meeting goes on. Once it has concluded, the meeting's link opens this tab,
+            and the items run from the first to the last. Each item gives the times it ran between, its conclusion, who
+            spoke on each topic, with replies and questions nested under the topic they responded to, and the results of
+            any polls. If you presented an item, you can put its conclusion right with <strong>Edit conclusion</strong>,
+            or write one with <strong>Add conclusion</strong>, once the item is over. When a conclusion has been
+            corrected, you can see who did it, and what it said before. In a wide window, a list beside the minutes
+            takes you straight to any item. <strong>Export</strong> downloads the whole log as a Markdown file, ending
+            with how long each person spoke.
           </p>
         ),
       },

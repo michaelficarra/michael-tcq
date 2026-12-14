@@ -1,16 +1,19 @@
 /**
  * Log tab panel: the meeting's minutes.
  *
- * Each agenda item is a section, newest first, headed by the item's number
- * (as the agenda numbers it now), its name, and the clock times it ran
- * between. Its conclusion follows as a callout, which chairs and the item's
- * presenters can correct (see `LogConclusion`), then what happened during the
- * item, oldest first, as minutes read: each topic discussed, with the replies
- * and clarifying questions it drew nested under it, each poll run, with its
- * results, and each Next Speaker that a chair undid. Last is the queue that the
- * item left behind, if any, which chairs can add to the current one. Sections
- * are grouped under the agenda's sessions, rather than by day, as a session can
- * span midnight for some participants and not for others.
+ * Each agenda item is a section, headed by the item's number (as the agenda
+ * numbers it now), its name, and the clock times it ran between. Its conclusion
+ * follows as a callout, which chairs and the item's presenters can correct (see
+ * `LogConclusion`), then what happened during the item, oldest first, as minutes
+ * read: each topic discussed, with the replies and clarifying questions it drew
+ * nested under it, each poll run, with its results, and each Next Speaker that a
+ * chair undid. Last is the queue that the item left behind, if any, which chairs
+ * can add to the current one. Sections are grouped under the agenda's sessions,
+ * rather than by day, as a session can span midnight for some participants and
+ * not for others.
+ *
+ * The newest section is first until the meeting concludes (see `LogOrder`). Then
+ * the oldest is, below a notice that says when the meeting ran.
  *
  * In a wide window, except in presentation mode, a contents list beside the
  * minutes links to every section and marks the one being read. A section's element ID is its URL
@@ -35,6 +38,7 @@ import {
   QUEUE_ENTRY_LABELS,
   introductionTopic,
   mayEditConclusion,
+  meetingConcluded,
   meetingNotRunningReason,
   userKey,
 } from '@tcq/shared';
@@ -47,8 +51,9 @@ import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useMediaQuery } from '../hooks/useMediaQuery.js';
 import { QUEUE_BEING_RESTORED, useRestoreQueue } from '../hooks/useRestoreQueue.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
+import { IDLE_STATUS_HEADINGS } from '../lib/idleStatus.js';
 import { exportLog } from '../lib/logMarkdown.js';
-import type { LogGroup, LogSection, SectionEvent } from '../lib/logSections.js';
+import type { LogGroup, LogOrder, LogSection, SectionEvent } from '../lib/logSections.js';
 import {
   LOG_SECTION_ID_PREFIX,
   buildLogSections,
@@ -72,6 +77,7 @@ import { EomSupport } from './EomSupport.js';
 import { ExportButton } from './ExportButton.js';
 import { ENTRY_TYPE_STYLES } from './entryTypes.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
+import { KeepSectionInPlace } from './KeepSectionInPlace.js';
 import { LocalisedText } from './LocalisedText.js';
 import { LogConclusion } from './LogConclusion.js';
 import { NowChip } from './NowChip.js';
@@ -553,7 +559,8 @@ function LogContents({ groups, sectionIds, itemNumbers, minutes }: LogContentsPr
 
   return (
     // Lowered to bring its first heading level with that of the minutes, which
-    // shares a taller row with the Export button.
+    // shares a taller row with the Export button, and is at the top until the
+    // meeting concludes.
     <ContentsList current={current} className="pt-0.75">
       {groups.map((group) => (
         <ContentsGroup
@@ -622,7 +629,10 @@ export function LogPanel({ log, status, presenting = false }: LogPanelProps) {
   return <Minutes meeting={meeting} log={log} status={status} presenting={presenting} />;
 }
 
-/** When the meeting started. The only date in the minutes that shows without hovering over a time. */
+/**
+ * When the meeting started, at the end of the minutes until it concludes. The
+ * only date in them that shows without hovering over a time.
+ */
 function MeetingStart({ iso }: { iso: string }) {
   // Only the year depends on the time, so the 15-second clock is plenty.
   const now = useCoarseNow();
@@ -630,6 +640,41 @@ function MeetingStart({ iso }: { iso: string }) {
     <p className={`mt-6 text-xs ${MUTED}`}>
       Meeting started at <ClockTime iso={iso} /> on {formatLongDate(iso, now)}
     </p>
+  );
+}
+
+/**
+ * Says, at the top of the minutes, that the meeting has concluded, and when it
+ * ran: from when it started to when its last item finished, if the log has both.
+ */
+function ConcludedNotice({ start, end }: { start: string | undefined; end: string | undefined }) {
+  // Only the years depend on the time, so the 15-second clock is plenty.
+  const now = useCoarseNow();
+  return (
+    <p
+      className="mb-4 rounded-lg border border-stone-200 bg-stone-100 px-4 py-2.5 text-sm text-stone-700
+                 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200"
+    >
+      <strong className="font-semibold text-stone-900 dark:text-stone-50">{IDLE_STATUS_HEADINGS.concluded}.</strong>
+      {start !== undefined && end !== undefined && <WhenItRan start={start} end={end} now={now} />}
+    </p>
+  );
+}
+
+/** When the meeting ran, as a sentence, which gives the day once if it started and ended on the same one. */
+function WhenItRan({ start, end, now }: { start: string; end: string; now: number }) {
+  const startDay = formatLongDate(start, now);
+  const endDay = formatLongDate(end, now);
+  return startDay === endDay ? (
+    <>
+      {' '}
+      It ran on {startDay}, from <ClockTime iso={start} /> to <ClockTime iso={end} />.
+    </>
+  ) : (
+    <>
+      {' '}
+      It ran from <ClockTime iso={start} /> on {startDay}, to <ClockTime iso={end} /> on {endDay}.
+    </>
   );
 }
 
@@ -658,7 +703,9 @@ function Minutes({
     () => withCurrentItem(loggedSections, { agendaItemId, topicSpeakers, speaker }),
     [loggedSections, agendaItemId, topicSpeakers, speaker],
   );
-  const groups = useMemo(() => groupSectionsBySession(sections, agenda), [sections, agenda]);
+  const concluded = meetingConcluded(current);
+  const order: LogOrder = concluded ? 'oldest-first' : 'newest-first';
+  const groups = useMemo(() => groupSectionsBySession(sections, agenda, order), [sections, agenda, order]);
   const sectionIds = useMemo(() => logSectionIds(sections), [sections]);
   const itemNumbers = useMemo(() => agendaItemNumbers(agenda), [agenda]);
 
@@ -692,39 +739,48 @@ function Minutes({
       )}
 
       <div ref={setMinutes}>
-        {/* The newest group's heading shares a row with the Export button;
-            each older group is headed above its sections. */}
-        <div className="mb-4 flex items-center justify-between gap-4">
-          <div className="min-w-0">{hasSections && <GroupHeading group={groups[0]} />}</div>
-          <ExportButton onClick={() => exportLog(meeting, log)} />
-        </div>
-
-        {/* The sections are all siblings, whichever group they are in, as a
-            chair can move an item to another session while somebody is writing
-            its conclusion. React would draw a section afresh in a new parent,
-            and lose what was typed. */}
-        {groups.flatMap((group, i) => [
-          i > 0 && (
-            <div key={`heading ${group.key}`} className="mt-8 mb-4">
-              <GroupHeading group={group} />
-            </div>
-          ),
-          ...group.sections.map((section, j) => (
-            <LogSectionView
-              key={section.key}
-              id={sectionIds.get(section.key)!}
-              section={section}
-              itemNumber={sectionItemNumber(section, itemNumbers)}
-              users={users}
-              isChair={isChair}
-              canEditConclusion={viewer !== undefined && mayEditConclusion(meeting, section.started, viewer)}
-              presenting={presenting}
-              headsGroup={j === 0}
+        <KeepSectionInPlace minutes={minutes} order={order}>
+          {concluded && (
+            <ConcludedNotice
+              start={meetingStarted?.timestamp}
+              end={sections.findLast((section) => section.finished)?.finished?.timestamp}
             />
-          )),
-        ])}
+          )}
 
-        {meetingStarted && <MeetingStart iso={meetingStarted.timestamp} />}
+          {/* The first group's heading shares a row with the Export button; each
+              of the others is headed above its sections. */}
+          <div className="mb-4 flex items-center justify-between gap-4">
+            <div className="min-w-0">{hasSections && <GroupHeading group={groups[0]} />}</div>
+            <ExportButton onClick={() => exportLog(meeting, log)} />
+          </div>
+
+          {/* The sections are all siblings, whichever group they are in, as a
+              chair can move an item to another session while somebody is writing
+              its conclusion. React would draw a section afresh in a new parent,
+              and lose what was typed. */}
+          {groups.flatMap((group, i) => [
+            i > 0 && (
+              <div key={`heading ${group.key}`} className="mt-8 mb-4">
+                <GroupHeading group={group} />
+              </div>
+            ),
+            ...group.sections.map((section, j) => (
+              <LogSectionView
+                key={section.key}
+                id={sectionIds.get(section.key)!}
+                section={section}
+                itemNumber={sectionItemNumber(section, itemNumbers)}
+                users={users}
+                isChair={isChair}
+                canEditConclusion={viewer !== undefined && mayEditConclusion(meeting, section.started, viewer)}
+                presenting={presenting}
+                headsGroup={j === 0}
+              />
+            )),
+          ])}
+
+          {meetingStarted && !concluded && <MeetingStart iso={meetingStarted.timestamp} />}
+        </KeepSectionInPlace>
       </div>
     </div>
   );

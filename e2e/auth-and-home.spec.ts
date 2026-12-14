@@ -663,7 +663,7 @@ test.describe('Live now and Recent meetings', () => {
     await expect(page.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
     const second = await openSecondContext(browser, id);
     try {
-      await expect(second.page.getByRole('tabpanel', { name: 'Queue' })).toBeVisible();
+      await expect(second.page.getByRole('tabpanel', { name: 'Log' })).toBeVisible();
 
       await waitForHomePage(page);
       await expect(recent(page).getByRole('link', { name: id })).toBeVisible();

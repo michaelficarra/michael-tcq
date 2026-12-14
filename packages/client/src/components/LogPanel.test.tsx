@@ -12,7 +12,7 @@ import { matchMediaQuery } from '../test/matchMediaQuery.js';
 import { answeringSocket, type Answer } from '../test/mockSocket.js';
 import { expectAvailable, expectUnavailable } from '../test/availability.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
-import { makeMeeting as buildMeeting, pausedAfter } from '../test/makeMeeting.js';
+import { CONCLUDED_CURRENT, makeMeeting as buildMeeting, pausedAfter } from '../test/makeMeeting.js';
 
 // Capture the Markdown export instead of downloading it.
 vi.mock('../lib/download.js', () => ({ downloadFile: vi.fn() }));
@@ -618,6 +618,95 @@ describe('LogPanel', () => {
     );
     expect(precedes(itemSection(/Proposal A/), note)).toBe(true);
     expect(screen.queryByText('Alice')).toBeNull();
+  });
+});
+
+describe('LogPanel once the meeting has concluded', () => {
+  const agenda = [
+    agendaSession('am', 'Morning'),
+    agendaItem('item-a', 'Proposal A'),
+    agendaItem('item-b', 'Proposal B'),
+    agendaSession('pm', 'Afternoon'),
+    agendaItem('item-c', 'Proposal C'),
+  ];
+  const concluded = makeMeeting({ agenda, current: CONCLUDED_CURRENT });
+  /** A log whose last item finishes `minutes` after the meeting started. */
+  const logUntil = (minutes: number): LogFixture[] => [
+    { type: 'meeting-started', timestamp: at(0), chairId: 'github:alice' },
+    started(at(0), 'Proposal A', 'item-a'),
+    finished(at(5), 'Proposal A', 5 * 60_000),
+    started(at(5), 'Proposal B', 'item-b'),
+    finished(at(10), 'Proposal B', 5 * 60_000),
+    started(at(10), 'Proposal C', 'item-c'),
+    finished(at(minutes), 'Proposal C', (minutes - 10) * 60_000),
+  ];
+  const headings = () => screen.getAllByRole('heading').map((h) => h.textContent);
+  const notice = () => screen.getByText('This meeting has concluded.').closest('p')!;
+
+  it('runs from the first item to the last, in the minutes and in the contents list', () => {
+    const restoreMatchMedia = matchMediaQuery(CONTENTS_MEDIA_QUERY, true);
+    renderLog(concluded, logUntil(15));
+    restoreMatchMedia();
+
+    expect(headings()).toEqual(['Morning', 'Item 1·Proposal A', 'Item 2·Proposal B', 'Afternoon', 'Item 3·Proposal C']);
+    const links = within(screen.getByRole('navigation', { name: 'Contents' })).getAllByRole('link');
+    expect(links.map((link) => link.textContent.trim())).toEqual(['1 Proposal A', '2 Proposal B', '3 Proposal C']);
+  });
+
+  it('turns round as the meeting concludes, and back as it resumes, but not while it is paused', () => {
+    const newestFirst = ['Afternoon', 'Item 3·Proposal C', 'Morning', 'Item 2·Proposal B', 'Item 1·Proposal A'];
+    const oldestFirst = ['Morning', 'Item 1·Proposal A', 'Item 2·Proposal B', 'Afternoon', 'Item 3·Proposal C'];
+    const { rerender } = renderLog(makeMeeting({ agenda, current: pausedAfter('item-c') }), logUntil(15));
+    expect(headings()).toEqual(newestFirst);
+    const section = itemSection(/Proposal B/);
+
+    rerender(logPanel(concluded, logUntil(15)));
+    expect(headings()).toEqual(oldestFirst);
+    // The same element, so that a conclusion being written in it isn't lost.
+    expect(itemSection(/Proposal B/)).toBe(section);
+
+    rerender(logPanel(makeMeeting({ agenda, current: pausedAfter('item-c') }), logUntil(15)));
+    expect(headings()).toEqual(newestFirst);
+  });
+
+  it('opens with when the meeting ran, in place of the line at the end saying when it started', () => {
+    renderLog(concluded, logUntil(15));
+    expect(notice().textContent).toBe(
+      `This meeting has concluded. It ran on ${formatLongDate(at(0), Date.now())}, ` +
+        `from ${formatClockTime(at(0))} to ${formatClockTime(at(15))}.`,
+    );
+    expect(precedes(notice(), itemSection(/Proposal A/))).toBe(true);
+    expect(screen.queryByText(/Meeting started/)).toBeNull();
+  });
+
+  it('gives the day of each if it started and ended on different ones', () => {
+    const end = 2 * 24 * 60;
+    renderLog(concluded, logUntil(end));
+    expect(notice().textContent).toBe(
+      `This meeting has concluded. It ran from ${formatClockTime(at(0))} on ${formatLongDate(at(0), Date.now())}, ` +
+        `to ${formatClockTime(at(end))} on ${formatLongDate(at(end), Date.now())}.`,
+    );
+  });
+
+  it('counts the end of the last item as the end of the meeting, whatever was logged after it', () => {
+    renderLog(concluded, [...logUntil(15), pollRan(at(20), { topic: 'Afterwards' })]);
+    expect(notice()).toHaveTextContent(formatClockTime(at(15)));
+    expect(notice()).not.toHaveTextContent(formatClockTime(at(20)));
+    expect(precedes(itemSection(/Proposal C/), screen.getByText('Afterwards'))).toBe(true);
+  });
+
+  it('says only that it has concluded if the log lacks when it started', () => {
+    renderLog(concluded, logUntil(15).slice(1));
+    expect(notice().textContent).toBe('This meeting has concluded.');
+  });
+
+  it('says none of this while the meeting goes on', () => {
+    renderLog(
+      makeMeeting({ agenda, current: { agendaItemId: 'item-c', topicSpeakers: [] } }),
+      logUntil(15).slice(0, -1),
+    );
+    expect(screen.queryByText(/has concluded/)).toBeNull();
+    expect(screen.getByText(/Meeting started/)).toBeInTheDocument();
   });
 });
 

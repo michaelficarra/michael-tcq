@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { AgendaEntry, LogEntry, TopicSpeaker } from '@tcq/shared';
 import { conclusionVersions } from '@tcq/shared';
+import type { LogOrder } from './logSections.js';
 import {
   buildLogSections,
   conclusionHistory,
@@ -345,20 +346,24 @@ describe('groupSectionsBySession', () => {
   }
 
   /** Each group's place, and the names of its sections' items, or of their kind for a gap between items. */
-  function grouped(entries: LogEntry[], agenda: AgendaEntry[]) {
+  function grouped(entries: LogEntry[], agenda: AgendaEntry[], order: LogOrder = 'newest-first') {
     const { sections } = buildLogSections(entries);
-    return groupSectionsBySession(sections, agenda).map((group) => [
+    return groupSectionsBySession(sections, agenda, order).map((group) => [
       typeof group.place === 'object' ? group.place.name : group.place,
       group.sections.map((section) => section.started?.itemName ?? section.kind),
     ]);
   }
 
-  it("groups sections by their item's session, newest first", () => {
+  it("groups sections by their item's session, in either order", () => {
     const entries = log(started(0, 'One', '1'), started(5, 'Two', '2'), started(10, 'Three', '3'));
     const agenda = [session('am'), item('1'), item('2'), session('pm'), item('3')];
     expect(grouped(entries, agenda)).toEqual([
       ['Session pm', ['Three']],
       ['Session am', ['Two', 'One']],
+    ]);
+    expect(grouped(entries, agenda, 'oldest-first')).toEqual([
+      ['Session am', ['One', 'Two']],
+      ['Session pm', ['Three']],
     ]);
   });
 
@@ -388,6 +393,10 @@ describe('groupSectionsBySession', () => {
       ['Session pm', ['Two']],
       ['Session am', ['Without an id', 'Deleted', 'between', 'One']],
     ]);
+    expect(grouped(entries, [session('am'), item('1'), session('pm'), item('2')], 'oldest-first')).toEqual([
+      ['Session am', ['One', 'between', 'Deleted', 'Without an id']],
+      ['Session pm', ['Two']],
+    ]);
   });
 
   it('keeps sections from before the first item still on the agenda with that item', () => {
@@ -410,12 +419,13 @@ describe('groupSectionsBySession', () => {
     ]);
   });
 
-  it('keys each group by its oldest section, so that a group keeps its key as it grows', () => {
+  it('keys each group by its oldest section, so that a group keeps its key as it grows, and in either order', () => {
     const agenda = [session('am'), item('1'), item('2')];
-    const keysOf = (entries: LogEntry[]) =>
-      groupSectionsBySession(buildLogSections(entries).sections, agenda).map((group) => group.key);
-    expect(keysOf(log(started(0, 'One', '1')))).toEqual(['e0']);
-    expect(keysOf(log(started(0, 'One', '1'), started(5, 'Two', '2')))).toEqual(['e0']);
+    const keysOf = (entries: LogEntry[], order: LogOrder) =>
+      groupSectionsBySession(buildLogSections(entries).sections, agenda, order).map((group) => group.key);
+    expect(keysOf(log(started(0, 'One', '1')), 'newest-first')).toEqual(['e0']);
+    expect(keysOf(log(started(0, 'One', '1'), started(5, 'Two', '2')), 'newest-first')).toEqual(['e0']);
+    expect(keysOf(log(started(0, 'One', '1'), started(5, 'Two', '2')), 'oldest-first')).toEqual(['e0']);
   });
 });
 

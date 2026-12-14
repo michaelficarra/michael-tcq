@@ -17,7 +17,10 @@ export interface FragmentTabOptions<T extends string> {
    * names another, `fallback` is shown in its place.
    */
   available?: readonly T[];
-  /** The tab shown while the fragment names none, as when there is no fragment. */
+  /**
+   * The tab shown while the fragment names none, as when there is no fragment.
+   * If this changes before a tab has been chosen, so does the tab shown.
+   */
   fallback: T;
   /**
    * How choosing a tab is recorded: as a new history entry (`push`), so that
@@ -51,20 +54,23 @@ export function useFragmentTab<T extends string>({
   history,
   onUnknown,
 }: FragmentTabOptions<T>): [T, (tab: T) => void] {
-  const [chosen, setChosen] = useState<T>(() => tabOf(tabs, window.location.hash) ?? fallback);
+  // Undefined until there is one: the fragment named none as the page opened,
+  // and none has been chosen since.
+  const [chosen, setChosen] = useState(() => tabOf(tabs, window.location.hash));
+  const wanted = chosen ?? fallback;
   // A tab that the viewer may not see, as when an admin is switched to
   // another user, gives way to the fallback, and is shown again if they can.
-  const shown = available.includes(chosen) ? chosen : fallback;
+  const shown = available.includes(wanted) ? wanted : fallback;
 
   const select = useCallback(
     (tab: T) => {
-      if (tab === chosen) return;
+      if (tab === wanted) return;
       setChosen(tab);
       const url = `#${tab}`;
       if (history === 'push') window.history.pushState(null, '', url);
       else window.history.replaceState(null, '', url);
     },
-    [chosen, history],
+    [wanted, history],
   );
 
   useEffect(() => {
