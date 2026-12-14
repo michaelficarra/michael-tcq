@@ -5,6 +5,7 @@ import type { AgendaEntry, AgendaItem, MeetingState, User, LogEntry, TopicSpeake
 import { CONTENTS_MEDIA_QUERY } from './ContentsList.js';
 import { LogPanel } from './LogPanel.js';
 import { SocketContext } from '../contexts/SocketContext.js';
+import { TabDraftsProvider } from '../contexts/TabDraftsContext.js';
 import { formatClockTime, formatFullTimestamp, formatLocalDateTime, formatLongDate } from '../lib/timeFormat.js';
 import { TabScroller, fakeReading } from '../test/fakeReading.js';
 import { matchMediaQuery } from '../test/matchMediaQuery.js';
@@ -744,6 +745,20 @@ describe('LogPanel opened at a section', () => {
 
     rerender(logPanel(meeting, log));
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes to the section again as the tab is shown, if an open editor had kept it rendered', () => {
+    const tab = (hidden: boolean) => <TabDraftsProvider hidden={hidden}>{logPanel(meeting, log)}</TabDraftsProvider>;
+    const { rerender } = render(tab(false), { wrapper: TabScroller });
+    window.history.replaceState(null, '', '#agenda');
+    rerender(tab(true));
+    act(() => itemSection(/Proposal A/).blur());
+    scrollIntoView.mockClear();
+
+    window.history.replaceState(null, '', '#log/item-b');
+    rerender(tab(false));
+    expect(scrollIntoView.mock.contexts).toEqual([itemSection(/Proposal B/)]);
+    expect(itemSection(/Proposal B/)).toHaveFocus();
   });
 
   it('stays at the top when the URL names only the tab', () => {

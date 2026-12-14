@@ -39,6 +39,7 @@ import {
   userKey,
 } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
+import { useTabHidden } from '../contexts/TabDraftsContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 import type { LogStatus } from '../hooks/useMeetingLog.js';
 import { useCurrentSection } from '../hooks/useCurrentSection.js';
@@ -665,16 +666,18 @@ function Minutes({
   const showContents = useMediaQuery(CONTENTS_MEDIA_QUERY) && hasSections && !presenting;
   const [minutes, setMinutes] = useState<HTMLElement | null>(null);
 
-  // The browser looks for the section a URL names before there is one: the
-  // tab renders its content only once it is open, and the log has to be
-  // fetched. So when both are done, go there now.
+  // The browser looks for the section a URL names before it is there, or on
+  // show: the tab draws its content only once it is open, unless a conclusion
+  // is being written in it, and the log has to be fetched. So when both are
+  // done, go there now.
+  const hidden = useTabHidden();
   useEffect(() => {
     const id = window.location.hash.slice(1);
-    if (!hasSections || !id.startsWith(LOG_SECTION_ID_PREFIX)) return;
+    if (hidden || !hasSections || !id.startsWith(LOG_SECTION_ID_PREFIX)) return;
     const section = document.getElementById(id);
     section?.scrollIntoView();
     section?.focus({ preventScroll: true });
-  }, [hasSections]);
+  }, [hidden, hasSections]);
 
   if (!hasSections && !meetingStarted) {
     return <p className="text-stone-500 dark:text-stone-400 text-sm">{NO_LOG[status]}</p>;
