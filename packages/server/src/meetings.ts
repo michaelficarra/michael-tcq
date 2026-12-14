@@ -34,6 +34,7 @@ import {
   continuationName,
   continuationNameError,
   currentAgendaItem,
+  itemsToCome,
   nextAgendaItem,
   passedEntries,
   endsSession,
@@ -459,7 +460,7 @@ export type NextAgendaItemResult =
   | { kind: 'none' }
   | {
       kind: 'refused';
-      /** Why the continuation can't be added, for the chair who asked for it. */
+      /** Why the item chosen can't come next, or the continuation can't be added, for the chair who asked. */
       error: string;
     };
 
@@ -1547,6 +1548,11 @@ export class MeetingManager {
    * is a fifth outcome, `refused`, and nothing changes, as ending the item
    * would lose the queue that the chair asked to keep.
    *
+   * `nextItemId` is the item to come next, in place of whichever does by the
+   * agenda. It moves to just after the current one, so it prolongs a session
+   * that would have ended, rather than waiting for the meeting to resume. The
+   * step is likewise `refused` if that item isn't still to come.
+   *
    * The log must be loaded (see `loadLog`).
    */
   nextAgendaItem(
@@ -1554,18 +1560,27 @@ export class MeetingManager {
     chairId: UserKey,
     conclusion?: string,
     continuation?: ContinuationRequest,
+    nextItemId?: string,
   ): NextAgendaItemResult {
     const meeting = this.meetings.get(meetingId);
     if (!meeting) return { kind: 'none' };
 
     const finished = currentAgendaItem(meeting);
     let added: AgendaItem | undefined;
-    if (finished && continuation) {
-      const error = this.continuationError(meeting, finished, continuation);
+    if (finished) {
+      // Everything that can be refused is checked before anything changes.
+      if (nextItemId !== undefined && !itemsToCome(meeting).some((item) => item.id === nextItemId)) {
+        return { kind: 'refused', error: 'The agenda has just changed. Check what comes next, and try again.' };
+      }
+      const error = continuation ? this.continuationError(meeting, finished, continuation) : null;
       if (error !== null) return { kind: 'refused', error };
+
+      // Before the continuation, which may go just after this item. Mirrored by
+      // the client reducer's `agenda:advanced` case.
+      if (nextItemId !== undefined) this.reorderAgendaItem(meetingId, nextItemId, finished.id);
       // Before working out what comes next, as it may be what comes next: it
       // is then the last item of the meeting that isn't the last any more.
-      added = this.addContinuation(meeting, finished, continuation);
+      if (continuation) added = this.addContinuation(meeting, finished, continuation);
     }
 
     const nextItem = nextAgendaItem(meeting);

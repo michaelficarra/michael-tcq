@@ -216,9 +216,11 @@ export type SpeakerEditedDelta = DeltaEnvelope & { current: CurrentContext };
  * handler mutates: a fresh `current`; the `queue`, which is empty unless the
  * item now current had one saved with it, which it then no longer has; as
  * `finished`, the item it ended, if any, which now has its exact realised
- * `durationMs` and its conclusion; and, as `continuation`, the item added to
- * come back to that one later, if the chair asked for one, and the entry it
- * goes just after. It also means that any running poll is closed, and any
+ * `durationMs` and its conclusion; as `nextItemId`, the item that the chair
+ * chose to come next, if they chose one, which is now just after `finished`;
+ * and, as `continuation`, the item added to come back to `finished` later, if
+ * the chair asked for one, and the entry it goes just after, once the chosen
+ * item has moved. It also means that any running poll is closed, and any
  * pending poll requests are gone, as they were about that item.
  * `log:appended` goes alongside this with the accompanying log entries.
  */
@@ -226,6 +228,7 @@ export type AgendaAdvancedDelta = DeltaEnvelope & {
   current: CurrentContext;
   queue: MeetingQueueState;
   finished?: AgendaItem;
+  nextItemId?: string;
   continuation?: { entry: AgendaItem; afterId: string };
   lastAdvancementBy: UserKey;
 };
@@ -823,6 +826,14 @@ export const NextAgendaItemPayloadSchema = z.object({
       duration: agendaMinutes('Estimate').positive().optional(),
     })
     .optional(),
+  /**
+   * The item to come next, if the chair chose one, in place of whichever does by
+   * the agenda. The server moves it to just after the outgoing item, so it
+   * starts at once, even where the meeting would otherwise have paused. It
+   * refuses the whole step if the item is no longer to come. Ignored, like the
+   * conclusion, when there is no outgoing item.
+   */
+  nextItemId: EntityIdSchema.optional(),
 });
 export type NextAgendaItemPayload = z.infer<typeof NextAgendaItemPayloadSchema>;
 

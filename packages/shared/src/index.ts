@@ -235,6 +235,7 @@ export {
   passedEntries,
   computePastSessions,
   nextAgendaItem,
+  itemsToCome,
   sessionOf,
   endsSession,
   placeOnceMoved,
@@ -258,6 +259,7 @@ export {
   applyPollRequested,
   applyPollRequestRemoved,
   insertAfter,
+  moveAfter,
   DELTA_EVENTS,
   isSameUserRecord,
 } from './applyDelta.js';

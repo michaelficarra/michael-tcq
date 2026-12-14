@@ -160,6 +160,7 @@ describe('text length limits', () => {
       [AgendaSetSavedQueuePayloadSchema, (id) => ({ id, entries: [] })],
       [NextAgendaItemPayloadSchema, (currentAgendaItemId) => ({ currentAgendaItemId })],
       [NextAgendaItemPayloadSchema, (afterId) => ({ currentAgendaItemId: 'a', continuation: { afterId } })],
+      [NextAgendaItemPayloadSchema, (nextItemId) => ({ currentAgendaItemId: 'a', nextItemId })],
       [ConclusionEditPayloadSchema, (finishedId) => ({ finishedId, latestId: 'e', conclusion: '' })],
       [ConclusionEditPayloadSchema, (latestId) => ({ finishedId: 'e', latestId, conclusion: '' })],
       [QueueAddPayloadSchema, (currentTopicSpeakerId) => ({ type: 'reply', topic: 'a', currentTopicSpeakerId })],
@@ -473,6 +474,7 @@ describe('message sizes', () => {
         currentAgendaItemId: id,
         conclusion: widest(MAX_CONCLUSION_LENGTH),
         continuation: { afterId: id, duration: MAX_AGENDA_MINUTES },
+        nextItemId: id,
       },
     ],
     [

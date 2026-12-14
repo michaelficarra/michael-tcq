@@ -177,6 +177,13 @@ describe('denormalisePayload', () => {
     });
   });
 
+  it('replaces the item chosen to come next', () => {
+    const payload = { currentAgendaItemId: 'item-1', nextItemId: 'item-1' };
+    expect(denormalisePayload('meeting:nextAgendaItem', payload, makeMeeting())).toMatchObject({
+      nextItemId: { name: 'Item one' },
+    });
+  });
+
   it('leaves unknown ids untouched so the log still shows something useful', () => {
     const meeting = makeMeeting();
     const out = denormalisePayload('agenda:delete', { id: 'does-not-exist' }, meeting);

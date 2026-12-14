@@ -2830,6 +2830,53 @@ describe('MeetingManager', () => {
       expect(manager.nextAgendaItem(meeting.id, CHAIR, undefined, { afterId: b.id }).kind).toBe('advanced');
     });
 
+    it('starts the item chosen to come next, once it is just after the one that ended', () => {
+      const { meeting, a, c } = withQueue();
+      const result = manager.nextAgendaItem(meeting.id, CHAIR, 'Agreed', undefined, c.id);
+      expect(result).toMatchObject({ kind: 'advanced', item: { id: c.id }, finished: { id: a.id } });
+      expect(names(meeting)).toEqual(['Morning', '*A*', 'C', 'B', 'Afternoon']);
+      expect(meeting.current.agendaItemId).toBe(c.id);
+    });
+
+    it('prolongs a session that was about to end, rather than pausing, with an item chosen to come next', () => {
+      const { meeting, c } = withQueue();
+      manager.nextAgendaItem(meeting.id, CHAIR);
+      expect(manager.nextAgendaItem(meeting.id, CHAIR, undefined, undefined, c.id)).toMatchObject({
+        kind: 'advanced',
+        item: { id: c.id },
+      });
+      expect(names(meeting)).toEqual(['Morning', '*A*', 'B', 'C', 'Afternoon']);
+      expect(meeting.current.paused).toBeUndefined();
+    });
+
+    it('puts a continuation after the item chosen to come next, when that is what it was to follow', () => {
+      const { meeting, b, c } = withQueue();
+      manager.nextAgendaItem(meeting.id, CHAIR);
+      manager.addQueueEntry(meeting.id, 'topic', 'About B', otherUser);
+      expect(manager.nextAgendaItem(meeting.id, CHAIR, undefined, { afterId: c.id }, c.id)).toMatchObject({
+        kind: 'advanced',
+        item: { id: c.id },
+        finished: { id: b.id },
+      });
+      expect(names(meeting)).toEqual(['Morning', '*A*', 'B', 'C', 'Continuation: B', 'Afternoon']);
+      expect(asItem(meeting.agenda[4]).savedQueue).toHaveLength(1);
+    });
+
+    it('is refused whole when the item chosen to come next isn’t to come, or the continuation can’t be added', () => {
+      const { meeting, a, b, afternoon, c } = withQueue();
+      manager.nextAgendaItem(meeting.id, CHAIR);
+      const refused = (nextItemId: string, continuation?: { afterId: string }) => {
+        const before = structuredClone(meeting);
+        const result = manager.nextAgendaItem(meeting.id, CHAIR, 'Agreed', continuation, nextItemId);
+        expect(meeting).toEqual(before);
+        expect(result).toEqual({ kind: 'refused', error: expect.stringContaining('agenda has just changed') });
+      };
+      // One that has finished, the current one, a session, and one since deleted.
+      for (const id of [a.id, b.id, afternoon.id, 'gone']) refused(id);
+      refused(c.id, { afterId: 'gone' });
+      refused('gone', { afterId: c.id });
+    });
+
     it('keeps a saved queue with its item as the agenda is edited around it', () => {
       const { meeting, b, c } = withQueue();
       manager.nextAgendaItem(meeting.id, CHAIR, undefined, { afterId: b.id });

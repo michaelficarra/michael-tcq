@@ -28,6 +28,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 
 - **Agenda import / export** — chairs can import an agenda from a TC39 agenda on GitHub or from a JSON file, and export it back to JSON.
 - **Sessions** — session headers group agenda items into time blocks, showing how much time each has left or how far over it runs. In a wide window, a list of the sessions beside the agenda links to each. The meeting pauses at the end of each session until a chair resumes it, so that breaks don't count towards anyone's time.
+- **Taking items out of order** — the dialog that advances the agenda lists everything still to come, so chairs can start a later item, or prolong a session with one, without leaving it.
 - **Adding in place** — each row's ⋯ menu adds, edits, moves, and deletes agenda entries right where they belong.
 - **Editable chair list** — chairs can add and remove other chairs during the meeting.
 - **Carrying items over** — when an item runs out of time, or people are still waiting to speak, the dialog that ends it can add a continuation of it to a later session, showing how much time each has left. Its queue is saved with it, and returns when the meeting gets there. Chairs can also write the queue that any item will start with.

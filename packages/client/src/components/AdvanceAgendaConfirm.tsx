@@ -6,13 +6,16 @@
  * does before asking them to take it:
  *
  * - **Ending / Starting**: the item that confirming finishes, and the one it
- *   makes current, each with its presenters. On the last item nothing
- *   starts, so only the ending item is named, and the dialog and its button
- *   read "Conclude meeting" instead.
+ *   makes current, each with its presenters. While there are others to come,
+ *   the second is a list, to start one of those instead (see
+ *   `NextItemSelect`), which moves it to just after the ending item. On the
+ *   last item nothing starts, so only the ending item is named, and the dialog
+ *   and its button read "Conclude meeting" instead.
  * - **The pause**: at the end of a session, nothing starts until a chair
- *   resumes the meeting. So the second item is labelled "Next", a line below
- *   it says that the meeting will pause, and the dialog and its button read
- *   "Conclude session".
+ *   resumes the meeting. So what comes next, labelled "Next", is the end of the
+ *   session, a line below it says that the meeting will pause, and the dialog
+ *   and its button read "Conclude session". Choosing an item there prolongs the
+ *   session with it, and the dialog is then as it is before any other item.
  * - **Conclusion**: a field, focused on open, for what the ending item
  *   decided. Ctrl/Cmd+Enter in it confirms, as the button does. However the
  *   dialog closes, the text is kept until the item ends, and opening the
@@ -49,6 +52,8 @@ import type { ActivePoll, AgendaItem, MeetingState, NextAgendaItemPayload, User,
 import {
   continuationNameError,
   currentAgendaItem,
+  endsSession,
+  itemsToCome,
   MAX_AGENDA_ENTRIES,
   MAX_CONCLUSION_LENGTH,
   pollResults,
@@ -65,6 +70,7 @@ import {
   defaultContinuationPlace,
   nextStep,
   suggestedEstimate,
+  withItemNext,
   type ContinuationDraft,
 } from '../lib/continuation.js';
 import { textField } from '../lib/inputStyles.js';
@@ -82,6 +88,7 @@ import { CopyButton } from './CopyButton.js';
 import { DialogError } from './DialogError.js';
 import { ChartBarIcon } from './icons.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
+import { NextItemSelect } from './NextItemSelect.js';
 import { outlineButton, primaryButton, textButton } from '../lib/buttonStyles.js';
 
 interface AdvanceAgendaConfirmProps {
@@ -95,11 +102,14 @@ interface AdvanceAgendaConfirmProps {
   /** Whether the chair is writing the conclusion in the phone's sheet, over the dialog. */
   writing: boolean;
   onWritingChange: (writing: boolean) => void;
+  /** The ID of the item that the chair has chosen to come next, or undefined to leave that to the agenda. */
+  nextItemId: string | undefined;
+  onNextItemChange: (nextItemId: string | undefined) => void;
   /** What the chair has chosen about a continuation of the item. */
   continuation: ContinuationDraft;
   onContinuationChange: (continuation: ContinuationDraft) => void;
-  /** Record the conclusion and take the step, adding a continuation of the item if one is asked for. */
-  onConfirm: (continuation: NextAgendaItemPayload['continuation']) => void;
+  /** Record the conclusion and take the step, with what else the chair has asked for. */
+  onConfirm: (step: Pick<NextAgendaItemPayload, 'continuation' | 'nextItemId'>) => void;
   /** Why the server refused the step, if it did. */
   error: string | null;
   onCancel: () => void;
@@ -112,12 +122,15 @@ export function AdvanceAgendaConfirm({
   draftKeptFrom,
   writing,
   onWritingChange,
+  nextItemId,
+  onNextItemChange,
   continuation,
   onContinuationChange,
   onConfirm,
   error,
   onCancel,
 }: AdvanceAgendaConfirmProps) {
+  const nextTermId = useId();
   const draftNoteId = useId();
   const laterNoteId = useId();
   const pauseNoteId = useId();
@@ -138,10 +151,16 @@ export function AdvanceAgendaConfirm({
   // Whether the chair is adding one, on the dialog's second screen.
   const [adding, setAdding] = useState(false);
 
-  const places = offered ? continuationPlaces(meeting) : [];
+  // The meeting with what the chair has chosen to come next in its place, which
+  // everything below that says what confirming leads to goes by.
+  const planned = withItemNext(meeting, nextItemId);
+  const chosen = planned === meeting ? undefined : nextStep(planned).starting;
+  const nextChoice = chosen ? { nextItemId: chosen.id } : {};
+
+  const places = offered ? continuationPlaces(planned) : [];
   const place =
     places.find(({ session }) => session !== undefined && session.id === continuation.sessionId) ??
-    defaultContinuationPlace(meeting, places);
+    defaultContinuationPlace(planned, places);
   // With nowhere left to add one, the chair is back on the first screen, and
   // stays there: they may be writing the conclusion when there is somewhere again.
   if (adding && !place) setAdding(false);
@@ -153,20 +172,27 @@ export function AdvanceAgendaConfirm({
   if (adding && place) {
     return (
       <ContinuationStep
-        meeting={meeting}
+        meeting={planned}
         draft={continuation}
         onChange={onContinuationChange}
         places={places}
         place={place}
         unavailable={cannotContinue}
-        onConfirm={() => onConfirm({ afterId: place.afterId, duration: parseMinutes(continuation.minutes ?? '') })}
+        onConfirm={() =>
+          onConfirm({
+            ...nextChoice,
+            continuation: { afterId: place.afterId, duration: parseMinutes(continuation.minutes ?? '') },
+          })
+        }
         error={error}
         onBack={() => setAdding(false)}
       />
     );
   }
 
-  const { starting, pauses } = nextStep(meeting);
+  const { starting, pauses } = nextStep(planned);
+  // With 1 item to come, the only choice is whether the session ends before it.
+  const choosable = endsSession(meeting) || itemsToCome(meeting).length > 1;
   // A screen reader hears what confirming does besides with the button.
   const consequenceIds = [pauses && pauseNoteId, poll && pollNoticeId, queueCount > 0 && queueNoteId].filter(Boolean);
 
@@ -192,14 +218,36 @@ export function AdvanceAgendaConfirm({
                    dark:bg-stone-800/60 px-4 py-3 text-sm"
       >
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-3">
-          <ItemSummary label="Ending" item={ending} users={users} />
-          {starting && <ItemSummary label={pauses ? 'Next' : 'Starting'} item={starting} users={users} />}
+          <SummaryTerm>Ending</SummaryTerm>
+          <dd className="min-w-0">
+            <ItemName item={ending} />
+            <Presenters item={ending} users={users} />
+          </dd>
+          {starting && (
+            <>
+              <SummaryTerm id={nextTermId}>{pauses ? 'Next' : 'Starting'}</SummaryTerm>
+              <dd className="min-w-0">
+                {choosable ? (
+                  <NextItemSelect
+                    meeting={meeting}
+                    chosen={chosen}
+                    onChoose={onNextItemChange}
+                    labelledBy={nextTermId}
+                  />
+                ) : (
+                  <ItemName item={starting} />
+                )}
+                {pauses ? (
+                  <p id={pauseNoteId} className="mt-1 text-stone-700 dark:text-stone-200">
+                    The meeting will pause until you resume it.
+                  </p>
+                ) : (
+                  <Presenters item={starting} users={users} className={choosable ? 'mt-1' : ''} />
+                )}
+              </dd>
+            </>
+          )}
         </dl>
-        {pauses && (
-          <p id={pauseNoteId} className="text-stone-700 dark:text-stone-200">
-            The meeting will pause until you resume it.
-          </p>
-        )}
       </div>
 
       {inSheet ? (
@@ -292,7 +340,7 @@ export function AdvanceAgendaConfirm({
         )}
         <ActionButton
           ref={confirmRef}
-          onClick={() => onConfirm(undefined)}
+          onClick={() => onConfirm(nextChoice)}
           unavailable={disconnected}
           aria-describedby={consequenceIds.join(' ') || undefined}
           className={`${primaryButton} px-4 py-1.5`}
@@ -453,29 +501,31 @@ function PollToClose({ poll, ending }: { poll: ActivePoll; ending: AgendaItem })
   );
 }
 
-interface ItemSummaryProps {
-  /** "Ending" or "Starting". */
-  label: string;
-  item: AgendaItem;
-  users: Record<UserKey, User>;
+/** The label of a row of the dialog's summary, in the enclosing `<dl>`'s grid. */
+function SummaryTerm({ id, children }: { id?: string; children: ReactNode }) {
+  return (
+    <dt id={id} className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 select-none">
+      {children}
+    </dt>
+  );
 }
 
-/**
- * One row of the dialog's summary, a term and its definition in the
- * enclosing `<dl>`'s grid: the item's name, and its presenters, if it has
- * any, beneath it.
- */
-function ItemSummary({ label, item, users }: ItemSummaryProps) {
-  const presenters = item.presenterIds.map((id) => nameIn(users, id));
+function ItemName({ item }: { item: AgendaItem }) {
+  return <InlineMarkdown className="font-semibold text-stone-800 dark:text-stone-100">{item.name}</InlineMarkdown>;
+}
+
+interface PresentersProps {
+  item: AgendaItem;
+  users: Record<UserKey, User>;
+  className?: string;
+}
+
+/** Who presents `item`, below its name, if anybody does. */
+function Presenters({ item, users, className = '' }: PresentersProps) {
+  if (item.presenterIds.length === 0) return null;
   return (
-    <>
-      <dt className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 select-none">
-        {label}
-      </dt>
-      <dd className="min-w-0">
-        <InlineMarkdown className="font-semibold text-stone-800 dark:text-stone-100">{item.name}</InlineMarkdown>
-        {presenters.length > 0 && <p className="text-stone-600 dark:text-stone-300">{presenters.join(', ')}</p>}
-      </dd>
-    </>
+    <p className={`text-stone-600 dark:text-stone-300 ${className}`}>
+      {item.presenterIds.map((id) => nameIn(users, id)).join(', ')}
+    </p>
   );
 }

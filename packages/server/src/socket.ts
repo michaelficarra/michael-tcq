@@ -2056,8 +2056,8 @@ export function registerSocketHandlers(
       }
 
       const chairId = ensureUser(meeting, user);
-      const { conclusion, continuation: asked } = parsed;
-      const result = meetingManager.nextAgendaItem(meetingId, chairId, conclusion, asked);
+      const { conclusion, continuation: asked, nextItemId } = parsed;
+      const result = meetingManager.nextAgendaItem(meetingId, chairId, conclusion, asked, nextItemId);
       if (result.kind === 'none' || result.kind === 'refused') {
         refuse(result.kind === 'none' ? 'No more agenda items' : result.error);
         return;
@@ -2070,6 +2070,7 @@ export function registerSocketHandlers(
         current: meeting.current,
         queue: meeting.queue,
         finished,
+        nextItemId: finished && nextItemId,
         continuation: continuation && asked && { entry: continuation, afterId: asked.afterId },
         lastAdvancementBy: chairId,
       });

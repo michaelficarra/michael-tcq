@@ -12,6 +12,7 @@ import type {
   ClientToServerEvents,
   LogEntry,
   MeetingState,
+  NextAgendaItemPayload,
   MeetingTitleSetDelta,
   NextSpeakerPayload,
   PollRequestedEvent,
@@ -5214,6 +5215,19 @@ describe('Socket.IO integration', () => {
       expect(meeting.current.agendaItemId).toBe(currentAgendaItemId);
     });
 
+    it('refuses the whole step when the item chosen to come next has gone', async () => {
+      const meeting = createRunningMeeting([TEST_USER]);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Second', []);
+      const client = await joinMeeting(meeting.id);
+      const currentAgendaItemId = meeting.current.agendaItemId!;
+
+      const ack = await new Promise<AdvanceResponse>((resolve) =>
+        client.emit('meeting:nextAgendaItem', { currentAgendaItemId, nextItemId: 'gone' }, resolve),
+      );
+      expect(ack).toEqual({ ok: false, error: expect.stringContaining('Check what comes next') });
+      expect(meeting.current.agendaItemId).toBe(currentAgendaItemId);
+    });
+
     it('refuses to add a continuation once the meeting is full, but still advances without one', async () => {
       const meeting = createRunningMeeting([TEST_USER]);
       const second = ctx.meetingManager.addAgendaItem(meeting.id, 'Second', [])!;
@@ -6765,6 +6779,37 @@ describe('Socket.IO integration', () => {
       });
       expect(savedQueue()).toBeUndefined();
       expect(surrogate.state!.queue.orderedIds).toHaveLength(2);
+    });
+
+    it('surrogate state matches server state as a chair chooses which item comes next', async () => {
+      const meeting = openedBefore(ctx.meetingManager.create([owner]));
+      const addItem = (name: string) => ctx.meetingManager.addAgendaItem(meeting.id, name, [owner])!.id;
+      ctx.meetingManager.addSession(meeting.id, 'Morning', 60);
+      const a = addItem('A');
+      addItem('B');
+      ctx.meetingManager.addSession(meeting.id, 'Afternoon', 60);
+      addItem('C');
+      const d = addItem('D');
+      const e = addItem('E');
+      ctx.meetingManager.nextAgendaItem(meeting.id, userKey(owner));
+      const { socket: driver, surrogate } = await joinWithSurrogate(meeting.id);
+      await surrogate.waitForVersion(ctx.meetingManager.get(meeting.id)!.operational.version);
+      const step = (label: string, payload: NextAgendaItemPayload) =>
+        runStep(label, driver, surrogate, meeting.id, () => driver.emit('meeting:nextAgendaItem', payload, () => {}));
+      const names = () => surrogate.state!.agenda.map((entry) => entry.name);
+
+      await step('agenda:advanced (to the item chosen)', { currentAgendaItemId: a, nextItemId: d });
+      expect(names()).toEqual(['Morning', 'A', 'D', 'B', 'Afternoon', 'C', 'E']);
+      expect(surrogate.state!.current.agendaItemId).toBe(d);
+
+      const continuation = { afterId: e, duration: 10 };
+      await step('agenda:advanced (with a continuation after the item chosen)', {
+        currentAgendaItemId: d,
+        nextItemId: e,
+        continuation,
+      });
+      expect(names()).toEqual(['Morning', 'A', 'D', 'E', 'Continuation: D', 'B', 'Afternoon', 'C']);
+      expect(surrogate.state!.current.agendaItemId).toBe(e);
     });
 
     it('surrogate state matches server state through a pause between sessions', async () => {

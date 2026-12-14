@@ -941,18 +941,38 @@ describe('MeetingBody next agenda item during a poll', () => {
   });
 });
 
+// -- The dialog that ends an agenda item --
+
+const item = (id: string, name: string, estimate?: number): AgendaItem => ({
+  kind: 'item',
+  id,
+  name,
+  presenterIds: [],
+  ...(estimate ? { durationMs: estimate * 60_000 } : {}),
+});
+
+const dialog = () => within(screen.getByRole('dialog', { name: 'Confirm agenda advancement' }));
+const open = (name = 'Next Agenda Item') =>
+  fireEvent.click(within(chairDock()).getByRole('button', { name, hidden: true }));
+const press = (name: string) => fireEvent.click(dialog().getByRole('button', { name }));
+
+/** Render `meeting` and open the dialog, taking note of what is sent, with a way to change the meeting. */
+function openDialog(meeting: MeetingState, step?: string) {
+  const emit = vi.fn();
+  const body = { tab: 'queue' as const, socket: answeringSocket(emit) };
+  const { rerender } = render(scene(meeting, body));
+  open(step);
+  return {
+    emit,
+    update: (next: MeetingState, connected = true) => rerender(scene(next, { ...body, connected })),
+  };
+}
+
 describe('MeetingBody coming back to an item later', () => {
   const START = Date.parse('2026-01-01T10:00:00.000Z');
   const noQueue = { entries: {}, orderedIds: [], closed: false };
   const morning: Session = { kind: 'session', id: 's1', name: '**Day** 1', capacity: 60 };
   const afternoon: Session = { kind: 'session', id: 's2', name: 'Day 2', capacity: 60 };
-  const item = (id: string, name: string, estimate?: number): AgendaItem => ({
-    kind: 'item',
-    id,
-    name,
-    presenterIds: [],
-    ...(estimate ? { durationMs: estimate * 60_000 } : {}),
-  });
 
   /** A meeting 5 minutes into a 30-minute item, the first of 2 in its session, with a day to follow. */
   const meetingOn = (overrides?: Partial<MeetingState>) =>
@@ -967,28 +987,12 @@ describe('MeetingBody coming back to an item later', () => {
     vi.setSystemTime(START + 5 * 60_000);
   });
 
-  const dialog = () => within(screen.getByRole('dialog', { name: 'Confirm agenda advancement' }));
   const add = () => dialog().queryByRole('button', { name: 'Add continuation…' });
+
   /** The sessions to choose from, each as everything its label says. */
   const sessions = () => dialog().getAllByRole<HTMLInputElement>('radio');
   const session = (name: RegExp) => dialog().getByRole('radio', { name });
   const estimate = () => dialog().getByRole('spinbutton', { name: 'Estimate in minutes' });
-  const open = (name = 'Next Agenda Item') =>
-    fireEvent.click(within(chairDock()).getByRole('button', { name, hidden: true }));
-  const press = (name: string) => fireEvent.click(dialog().getByRole('button', { name }));
-
-  /** Render `meeting` and open the dialog, taking note of what is sent, with a way to change the meeting. */
-  function openDialog(meeting: MeetingState, step?: string) {
-    const emit = vi.fn();
-    const body = { tab: 'queue' as const, socket: answeringSocket(emit) };
-    const { rerender } = render(scene(meeting, body));
-    open(step);
-    return {
-      emit,
-      update: (next: MeetingState, connected = true) => rerender(scene(next, { ...body, connected })),
-    };
-  }
-
   it('is offered while something is queued, below the warning that the queue will go', () => {
     const { emit } = openDialog(meetingOn());
     expect(dialog().getByText('1 entry will be cleared from the queue')).toBeVisible();
@@ -1458,6 +1462,166 @@ describe('MeetingBody ending an agenda item on a phone', () => {
     expect(dialog()).toHaveTextContent('Stage 3');
     press('Advance');
     expect(emit.mock.calls[0][1]).toEqual({ currentAgendaItemId: 'item-1', conclusion: 'Stage 3' });
+  });
+});
+
+describe('MeetingBody choosing what comes next', () => {
+  const morning: Session = { kind: 'session', id: 's1', name: 'Morning', capacity: 60 };
+  const afternoon: Session = { kind: 'session', id: 's2', name: '`After`noon', capacity: 60 };
+  const items = {
+    first: item('item-1', 'First'),
+    second: item('item-2', 'Second', 30),
+    third: item('item-3', '**Third**', 90),
+    fourth: { ...item('item-4', 'Fourth'), presenterIds: [asUserKey('github:bob')] },
+  };
+  const { first, second, third, fourth } = items;
+
+  /** A meeting on `current`, with 2 items in its morning and 2 in its afternoon. */
+  const meetingOn = (current: AgendaItem, agenda: MeetingState['agenda'] = AGENDA) =>
+    makeMeeting({ agenda, current: { ...RUNNING_CURRENT, agendaItemId: current.id } });
+  const AGENDA = [morning, first, second, afternoon, third, fourth];
+
+  const list = (name = 'Starting') => dialog().getByRole<HTMLSelectElement>('combobox', { name });
+  const pick = (value: string, name?: string) => fireEvent.change(list(name), { target: { value } });
+  /** The headings of the list, each with the items under it, and any item above them. */
+  const listed = (name?: string) =>
+    Array.from(list(name).children, (child) => {
+      if (child instanceof HTMLOptGroupElement)
+        return [child.label, ...Array.from(child.children, (o) => o.textContent)];
+      return child instanceof HTMLOptionElement ? child.textContent : [];
+    }).filter((entry) => entry.length > 0);
+  const heading = () => dialog().getByRole('heading').textContent;
+  const terms = () =>
+    dialog()
+      .getAllByRole('term')
+      .map((term) => term.textContent);
+
+  it('lists every item to come under its session, starting on the one that is next', () => {
+    const { emit } = openDialog(meetingOn(first));
+    expect(listed()).toEqual([
+      ['Morning', '2. Second · 30m'],
+      ['Afternoon', '3. Third · 1h 30m', '4. Fourth'],
+    ]);
+    expect(list()).toHaveValue(second.id);
+
+    // Leaving it, or going back to it, asks for nothing.
+    pick(third.id);
+    pick(second.id);
+    press('Advance');
+    expect(emit).toHaveBeenCalledExactlyOnceWith('meeting:nextAgendaItem', {
+      currentAgendaItemId: first.id,
+      conclusion: '',
+    });
+  });
+
+  it('starts the item chosen instead, naming its presenters', () => {
+    const { emit } = openDialog(meetingOn(first));
+    expect(dialog().queryByText('Bob')).not.toBeInTheDocument();
+    pick(fourth.id);
+    expect(list()).toHaveValue(fourth.id);
+    expect(dialog().getByText('Bob')).toBeVisible();
+    press('Advance');
+    expect(emit).toHaveBeenCalledExactlyOnceWith('meeting:nextAgendaItem', {
+      currentAgendaItemId: first.id,
+      conclusion: '',
+      nextItemId: fourth.id,
+    });
+  });
+
+  it('says that the session will end, and prolongs it with an item chosen instead', () => {
+    const { emit } = openDialog(meetingOn(second), 'Conclude session');
+    const pauseNote = 'The meeting will pause until you resume it.';
+    expect(terms()).toEqual(['Ending', 'Next']);
+    expect(list('Next')).toHaveDisplayValue('End of session');
+    expect(listed('Next')).toEqual(['End of session', ['Afternoon', '3. Third · 1h 30m', '4. Fourth']]);
+    expect(dialog().getByText(pauseNote)).toBeVisible();
+    expect(dialog().getByRole('button', { name: 'Conclude session' })).toHaveAccessibleDescription(
+      `${pauseNote} 1 entry will be cleared from the queue`,
+    );
+
+    // The next session's first item is as much of a choice as the rest.
+    pick(third.id, 'Next');
+    expect(heading()).toBe('Next Agenda Item');
+    expect(terms()).toEqual(['Ending', 'Starting']);
+    expect(dialog().queryByText(pauseNote)).not.toBeInTheDocument();
+    expect(dialog().getByRole('button', { name: 'Advance' })).toBeInTheDocument();
+
+    pick('');
+    expect(heading()).toBe('Conclude session');
+    pick(third.id, 'Next');
+    press('Advance');
+    expect(emit).toHaveBeenCalledExactlyOnceWith('meeting:nextAgendaItem', {
+      currentAgendaItemId: second.id,
+      conclusion: '',
+      nextItemId: third.id,
+    });
+  });
+
+  it('only names the next item when there is no other, or nothing on the last item', () => {
+    const { update } = openDialog(meetingOn(third));
+    expect(dialog().queryByRole('combobox')).not.toBeInTheDocument();
+    expect(terms()).toEqual(['Ending', 'Starting']);
+    expect(dialog().getByText('Fourth')).toBeVisible();
+
+    update(meetingOn(third, AGENDA.slice(0, -1)));
+    expect(terms()).toEqual(['Ending']);
+    expect(dialog().queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('keeps the choice when the dialog is closed and opened again, for the same item', () => {
+    vi.useFakeTimers();
+    const { update } = openDialog(meetingOn(first));
+    const reopen = () => {
+      press('Cancel');
+      act(() => vi.advanceTimersByTime(1000));
+      open();
+    };
+    pick(third.id);
+    reopen();
+    expect(list()).toHaveValue(third.id);
+
+    press('Cancel');
+    act(() => vi.advanceTimersByTime(1000));
+    update(meetingOn(third, [...AGENDA, item('item-5', 'Fifth')]));
+    open();
+    expect(list()).toHaveValue(fourth.id);
+  });
+
+  it('goes back to the agenda’s order once the item chosen is deleted, or no longer to come', () => {
+    const { emit, update } = openDialog(meetingOn(first));
+    pick(third.id);
+    update(meetingOn(first, [morning, third, first, second, afternoon, fourth]));
+    expect(list()).toHaveValue(second.id);
+
+    pick(fourth.id);
+    update(meetingOn(first, [morning, first, second, afternoon, third]));
+    expect(list()).toHaveValue(second.id);
+    press('Advance');
+    expect(emit.mock.calls[0][1]).not.toHaveProperty('nextItemId');
+  });
+
+  it('follows the agenda’s order until something is chosen', () => {
+    const { update } = openDialog(meetingOn(first));
+    update(meetingOn(first, [morning, first, third, second, afternoon, fourth]));
+    expect(list()).toHaveValue(third.id);
+  });
+
+  it('counts with the item chosen where a continuation can go, and sends both', () => {
+    const { emit } = openDialog(meetingOn(second), 'Conclude session');
+    pick(fourth.id, 'Next');
+    press('Add continuation…');
+    // It could not go on in its own session as that session's last item.
+    const radios = dialog().getAllByRole('radio');
+    expect(radios.map((radio) => (radio as HTMLInputElement).labels![0].textContent)).toEqual([
+      expect.stringMatching(/^Morning.*After Fourth$/),
+      expect.stringMatching(/^Afternoon.*After Third$/),
+    ]);
+    fireEvent.click(radios[0]);
+    press('Advance');
+    expect(emit.mock.calls[0][1]).toMatchObject({
+      nextItemId: fourth.id,
+      continuation: { afterId: fourth.id },
+    });
   });
 });
 
