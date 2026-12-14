@@ -704,7 +704,9 @@ test.describe('Scrolling with a poll open', () => {
     const scrolled = () => scroller.evaluate((el) => el.scrollTop / el.clientHeight);
     await scroller.click({ position: { x: 400, y: 200 } });
     await page.keyboard.press('PageDown');
-    await expect.poll(scrolled).toBeGreaterThan(0.8);
+    // How much of the last page a browser keeps in view varies. WebKit on Linux
+    // keeps a fifth.
+    await expect.poll(scrolled).toBeGreaterThan(0.7);
 
     const pollTop = await topOf(activePoll(page));
     const actions = page.getByRole('button', { name: 'Actions for Item 50', exact: true });
