@@ -48,9 +48,10 @@ export function JoinMeetingForm({ initialInput = '' }: JoinMeetingFormProps) {
 
     // Navigating to the address that the page is already at would do nothing.
     // There, the meeting was missing as the page opened, and has come back, so
-    // the page has to be loaded again.
+    // the page has to be loaded again. Not with `navigate(0)`, which does nothing
+    // in WebKit.
     const address = `/meeting/${encodeURIComponent(meetingId)}`;
-    if (address === pathname) navigate(0);
+    if (address === pathname) window.location.reload();
     else navigate(address);
   }
 
