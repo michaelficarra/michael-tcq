@@ -8,14 +8,14 @@
  */
 
 import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
-import type { User, UserKey } from '@tcq/shared';
+import type { ConclusionVersion, User, UserKey } from '@tcq/shared';
 import { MAX_CONCLUSION_LENGTH } from '@tcq/shared';
 import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { phoneField, textField } from '../lib/inputStyles.js';
-import { CONCLUSION_CHANGE_LABELS, conclusionHistory, type ConclusionVersion } from '../lib/logSections.js';
+import { CONCLUSION_CHANGE_LABELS, conclusionHistory } from '../lib/logSections.js';
 import { nameIn } from '../lib/userNames.js';
 import { ActionButton } from './ActionButton.js';
 import { ClockTime } from './ClockTime.js';

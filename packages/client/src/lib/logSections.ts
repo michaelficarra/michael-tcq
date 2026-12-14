@@ -14,6 +14,7 @@ import type {
   AgendaEntry,
   AgendaItemFinishedLog,
   AgendaItemStartedLog,
+  ConclusionVersion,
   CurrentContext,
   LogEntry,
   MeetingStartedLog,
@@ -22,9 +23,8 @@ import type {
   Session,
   TopicDiscussedLog,
   TopicSpeaker,
-  UserKey,
 } from '@tcq/shared';
-import { QUEUE_ENTRY_DEFAULT_TOPICS, isSession } from '@tcq/shared';
+import { QUEUE_ENTRY_DEFAULT_TOPICS, conclusionVersions, isSession } from '@tcq/shared';
 
 /** A topic group, a poll, or an undone Next Speaker, as a section lists them. */
 export type SectionEvent =
@@ -62,21 +62,6 @@ export type SectionEvent =
       startTime: string;
       entry: NextSpeakerUndoneLog;
     };
-
-/**
- * One version of a finished item's conclusion, as the log has it: the one
- * recorded as the item finished, or a later change to it.
- */
-export interface ConclusionVersion {
-  /** The `id` of the log entry that it comes from. */
-  id: string;
-  /** What it says, or undefined if there was no conclusion: it was left blank, or removed. */
-  text: string | undefined;
-  /** The chair or presenter who wrote or removed it. */
-  authorId: UserKey;
-  /** ISO timestamp when they did. */
-  timestamp: string;
-}
 
 /**
  * A stretch of the meeting the Log tab heads separately:
@@ -135,23 +120,6 @@ function undoEvent(entry: NextSpeakerUndoneLog): SectionEvent {
  */
 function sortEvents(events: SectionEvent[]): SectionEvent[] {
   return events.sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime));
-}
-
-/**
- * Every version of each finished item's conclusion, oldest first, by the `id`
- * of the entry that ended the item. Each has at least the version recorded
- * then, even if that was none.
- */
-export function conclusionVersions(log: readonly LogEntry[]): Map<string, ConclusionVersion[]> {
-  const versions = new Map<string, ConclusionVersion[]>();
-  for (const entry of log) {
-    if (entry.type !== 'agenda-item-finished' && entry.type !== 'conclusion-edited') continue;
-    const { id, conclusion, chairId, timestamp } = entry;
-    const version = { id, text: conclusion || undefined, authorId: chairId, timestamp };
-    if (entry.type === 'agenda-item-finished') versions.set(id, [version]);
-    else versions.get(entry.finishedId)?.push(version);
-  }
-  return versions;
 }
 
 /** What has become of a conclusion since its item finished (see `conclusionHistory`). */

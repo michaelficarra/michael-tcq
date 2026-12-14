@@ -248,6 +248,8 @@ export {
 export type { DurationStyle, DurationParts, UserRefIndex } from './helpers.js';
 export { countVoters, pollResults } from './poll.js';
 export type { PollResult } from './poll.js';
+export { conclusionVersions } from './conclusions.js';
+export type { ConclusionVersion } from './conclusions.js';
 export { splitEomMarker, isEomMarker, withEomMarker } from './eom.js';
 export {
   applyDelta,

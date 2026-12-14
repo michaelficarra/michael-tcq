@@ -3,11 +3,10 @@
  * the meeting and the now card once it has concluded.
  */
 
-import type { LogEntry, MeetingState, TopicSpeaker, User, UserKey } from '@tcq/shared';
-import { QUEUE_ENTRY_LABELS, withEomMarker } from '@tcq/shared';
+import type { ConclusionVersion, LogEntry, MeetingState, TopicSpeaker, User, UserKey } from '@tcq/shared';
+import { QUEUE_ENTRY_LABELS, conclusionVersions, withEomMarker } from '@tcq/shared';
 import { downloadFile } from './download.js';
-import { CONCLUSION_CHANGE_LABELS, conclusionHistory, conclusionVersions, isUnwritten } from './logSections.js';
-import type { ConclusionVersion } from './logSections.js';
+import { CONCLUSION_CHANGE_LABELS, conclusionHistory, isUnwritten } from './logSections.js';
 import { formatDuration } from './timeFormat.js';
 import { nameIn } from './userNames.js';
 

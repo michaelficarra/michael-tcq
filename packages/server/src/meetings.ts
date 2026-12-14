@@ -1686,7 +1686,7 @@ export class MeetingManager {
     if (!current) return { ok: false, error: 'That agenda item isn’t in the log' };
 
     const text = conclusion || undefined;
-    if (text === (current.text || undefined)) return { ok: true, item: undefined, logged: [] };
+    if (text === current.text) return { ok: true, item: undefined, logged: [] };
     if (latestId !== current.latestId) {
       return { ok: false, error: 'This conclusion has just been changed. Check it before saving yours.' };
     }

@@ -13,7 +13,7 @@ import type {
   TopicSpeaker,
   UserKey,
 } from '@tcq/shared';
-import { countVoters, pollResults, queueEntryAsText } from '@tcq/shared';
+import { conclusionVersions, countVoters, pollResults, queueEntryAsText } from '@tcq/shared';
 
 /**
  * Omit that distributes over a union. The built-in `Omit` would keep only
@@ -117,24 +117,27 @@ export interface LoggedConclusion {
  * entry before it.
  */
 export function findConclusion(log: readonly LogEntry[], finishedId: string): LoggedConclusion | undefined {
-  let found: LoggedConclusion | undefined;
+  const latest = conclusionVersions(log).get(finishedId)?.at(-1);
+  if (!latest) return undefined;
+
   let started: AgendaItemStartedLog | undefined;
+  let itemId: string | undefined;
+  // The entry that began the item under way at this point in the log.
+  let open: AgendaItemStartedLog | undefined;
   for (const entry of log) {
     if (entry.type === 'agenda-item-started') {
-      started = entry;
+      open = entry;
     } else if (entry.type === 'agenda-item-finished') {
       if (entry.id === finishedId) {
-        found = { text: entry.conclusion, latestId: entry.id, started, itemId: started?.itemId };
-      } else if (found && found.itemId === started?.itemId) {
-        found.itemId = undefined;
+        started = open;
+        itemId = open?.itemId;
+      } else if (itemId === open?.itemId) {
+        itemId = undefined;
       }
-      started = undefined;
-    } else if (entry.type === 'conclusion-edited' && found && entry.finishedId === finishedId) {
-      found.text = entry.conclusion;
-      found.latestId = entry.id;
+      open = undefined;
     }
   }
-  return found;
+  return { text: latest.text, latestId: latest.id, started, itemId };
 }
 
 /** Everyone who has spoken on a topic since `startTime`, once each, in the order they first spoke. */

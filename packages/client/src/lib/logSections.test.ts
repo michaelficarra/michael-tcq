@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import type { AgendaEntry, LogEntry, TopicSpeaker } from '@tcq/shared';
+import { conclusionVersions } from '@tcq/shared';
 import {
   buildLogSections,
   conclusionHistory,
-  conclusionVersions,
   finishedItemIds,
   groupSectionsBySession,
   logSectionIds,
