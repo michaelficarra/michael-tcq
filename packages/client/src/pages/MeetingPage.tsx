@@ -365,7 +365,12 @@ function MeetingPageInner() {
 
   return (
     <>
-      <div className={`h-dvh flex flex-col bg-stone-50 dark:bg-stone-900 ${presenting ? 'presentation-mode' : ''}`}>
+      {/* On paper, the page is as tall as the tab that is open, and that tab,
+          in <main>, is all there is of it: the bars around it are left out. */}
+      <div
+        className={`h-dvh flex flex-col bg-stone-50 dark:bg-stone-900 print:block print:h-auto print:bg-transparent
+                    print:*:not-[main]:hidden ${presenting ? 'presentation-mode' : ''}`}
+      >
         {/* Navigation and controls are hidden in presentation mode. On a
             phone, the tabs and the ≡ menu move to a bar along the bottom. */}
         {!presenting && (

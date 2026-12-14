@@ -272,7 +272,12 @@ function MeetingBodyContents({
         Every tab but Queue, which scrolls within its panel, scrolls here.
         Scrolling either down stows the phone's tab bar (see useStowOnScroll).
       */}
-      <main ref={mainRef} data-tab-scroller="" className="flex-1 overflow-y-auto min-h-0" {...tabsLock}>
+      <main
+        ref={mainRef}
+        data-tab-scroller=""
+        className="flex-1 overflow-y-auto min-h-0 print:overflow-visible"
+        {...tabsLock}
+      >
         <MeetingTab
           tab="agenda"
           hidden={activeTab !== 'agenda'}
@@ -310,7 +315,7 @@ function MeetingBodyContents({
         <MeetingTab
           tab="log"
           hidden={activeTab !== 'log'}
-          className="tcq-poll-card-room mx-auto max-w-3xl p-4 has-[nav]:max-w-[68.5rem] sm:p-6"
+          className="tcq-poll-card-room mx-auto max-w-3xl p-4 has-[nav]:max-w-[68.5rem] sm:p-6 print:max-w-none! print:p-0"
         >
           <LogPanel log={log} status={logStatus} presenting={presenting} />
         </MeetingTab>

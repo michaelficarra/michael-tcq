@@ -1,6 +1,7 @@
 import { test, expect, type Page } from './fixtures.js';
 import {
   addSession,
+  importAgenda,
   createMeeting,
   goToAgendaTab,
   goToQueueTab,
@@ -591,6 +592,143 @@ test.describe('Finding an item in the Log', () => {
     await page.goto(`/meeting/${encodeURIComponent(meetingId)}${hash}`);
     await expect(section.getByRole('heading')).toBeInViewport();
     await expect(section).toBeFocused();
+  });
+});
+
+test.describe('Printing the Log', () => {
+  const logPanel = (page: Page) => page.getByRole('tabpanel', { name: 'Log' });
+  const section = (page: Page, item: string) => logPanel(page).getByRole('region', { name: new RegExp(item) });
+
+  /** Conclude a meeting whose Log is taller than the window, and open it. */
+  async function concludeMeeting(page: Page) {
+    const items = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'];
+    await page.setViewportSize({ width: 1280, height: 480 });
+    await createMeeting(page, { title: 'TC39 111th plenary' });
+    for (const item of items) await addAgendaItem(page, item, 'admin');
+    await startMeeting(page);
+    await addQueueEntry(page, 'New Topic', 'Left in the queue');
+    for (const item of items) await advanceAgenda(page, `${item} is agreed`);
+    await goToLogTab(page);
+    await expect(section(page, 'Echo')).toBeAttached();
+  }
+
+  test("prints all of it, under the meeting's name, without the bars and buttons", async ({ page }) => {
+    await concludeMeeting(page);
+    const title = logPanel(page).getByRole('heading', { level: 1, name: 'TC39 111th plenary' });
+    const notice = logPanel(page).getByText('This meeting has concluded.');
+    await expect(notice).toBeVisible();
+    await expect(title).toBeHidden();
+    const controls = [
+      page.getByRole('navigation', { name: 'Main navigation' }),
+      page.getByRole('navigation', { name: 'Contents' }),
+      page.getByRole('group', { name: 'Queue entry types' }),
+      logPanel(page).getByRole('button', { name: 'Export' }),
+      logPanel(page).getByRole('button', { name: 'Edit conclusion' }).first(),
+    ];
+    for (const control of controls) await expect(control).toBeVisible();
+
+    await page.emulateMedia({ media: 'print' });
+    await expect(title).toBeVisible();
+    await expect(logPanel(page)).toContainText(/\d{4} · Times are in /);
+    // The line below the title gives the dates instead.
+    await expect(notice).toBeHidden();
+    for (const control of controls) await expect(control).toBeHidden();
+
+    // Only what is in the document's own height prints, so nothing may scroll within it.
+    const { documentHeight, logBottom, windowHeight } = await page.evaluate(() => ({
+      documentHeight: document.documentElement.scrollHeight,
+      logBottom: document.getElementById('panel-log')!.getBoundingClientRect().bottom,
+      windowHeight: window.innerHeight,
+    }));
+    expect(logBottom).toBeGreaterThan(windowHeight);
+    expect(documentHeight).toBeGreaterThanOrEqual(Math.floor(logBottom));
+    const clipped = await section(page, 'Echo').evaluate((el) => {
+      const clipping: string[] = [];
+      for (let box = el.parentElement; box; box = box.parentElement) {
+        if (getComputedStyle(box).overflowY !== 'visible') clipping.push(box.id || box.tagName);
+      }
+      return clipping;
+    });
+    expect(clipped).toEqual([]);
+  });
+
+  test('prints what would take a press to see, and the conclusion of an item whose editor is open', async ({
+    page,
+  }) => {
+    await concludeMeeting(page);
+    const alpha = section(page, 'Alpha');
+    const remaining = alpha.locator('pre', { hasText: 'Left in the queue' });
+    const field = alpha.getByRole('textbox', { name: 'Conclusion' });
+    await alpha.getByRole('button', { name: 'Edit conclusion' }).click();
+    await field.fill('Not saved yet');
+    await expect(remaining).toBeHidden();
+
+    await page.emulateMedia({ media: 'print' });
+    await expect(remaining).toBeVisible();
+    await expect(alpha.getByRole('button', { name: 'Copy Queue' })).toBeHidden();
+    await expect(field).toBeHidden();
+    await expect(alpha.getByText('Alpha is agreed')).toBeVisible();
+
+    // Back on the screen, the editor is as it was.
+    await page.emulateMedia({ media: 'screen' });
+    await expect(field).toHaveValue('Not saved yet');
+    await expect(alpha.getByText('Alpha is agreed')).toBeHidden();
+    await expect(remaining).toBeHidden();
+  });
+
+  // How the browser cuts a page up, and so any blank pages, is left out of emulated print.
+  test('prints the same pages whether or not the window has room for a contents list', async ({
+    browserName,
+    page,
+  }) => {
+    test.skip(browserName !== 'chromium', 'Playwright prints only with Chromium');
+    const contents = page.getByRole('navigation', { name: 'Contents' });
+    /** How many pages the open tab prints from a window this wide. */
+    const pagesFrom = async (width: number) => {
+      await page.setViewportSize({ width, height: 480 });
+      await expect(contents).toBeVisible({ visible: width >= 1024 });
+      const pdf = await page.pdf({ format: 'A4' });
+      return pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length;
+    };
+
+    await concludeMeeting(page);
+    const logPages = await pagesFrom(800);
+    expect(logPages).toBeLessThanOrEqual(2);
+    expect(await pagesFrom(1280)).toBe(logPages);
+
+    // The Agenda's items are long enough to wrap in the width of its contents list.
+    await createMeeting(page);
+    const session = (name: string) => [
+      { type: 'session', name, capacity: 120 },
+      ...Array.from({ length: 6 }, (_, i) => ({
+        type: 'topic',
+        name: `${name}, proposal ${i + 1}: an update on the questions that were raised at the last meeting`,
+        duration: 20,
+      })),
+    ];
+    await importAgenda(page, [...session('Morning'), ...session('Afternoon')]);
+    const agendaPages = await pagesFrom(800);
+    expect(await pagesFrom(1280)).toBe(agendaPages);
+  });
+
+  test('prints in the light palette, whatever the theme', async ({ page }) => {
+    await concludeMeeting(page);
+    const colours = () =>
+      section(page, 'Alpha').evaluate((el) => {
+        const pageStyle = getComputedStyle(document.getElementById('root')!);
+        return [getComputedStyle(el.querySelector('h3')!).color, pageStyle.backgroundColor];
+      });
+    const setDark = (dark: boolean) =>
+      page.evaluate((dark) => document.documentElement.classList.toggle('dark', dark), dark);
+
+    await setDark(false);
+    const light = await colours();
+    await setDark(true);
+    expect(await colours()).not.toEqual(light);
+    await page.emulateMedia({ media: 'print' });
+    const dark = await colours();
+    await setDark(false);
+    expect(dark).toEqual(await colours());
   });
 });
 

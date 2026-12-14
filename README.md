@@ -41,7 +41,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Polls beside the meeting** — a running poll is a card in the corner of every tab, so people can vote and carry on with the meeting; anyone can hide it into a bar, and on phones it is a swipeable sheet. It closes with its agenda item, and shows everyone how it ended.
 - **Poll requests** — participants can propose a poll for a chair to review and start.
 - **Meeting log** — the Log tab reads as the meeting's minutes: each agenda item with its conclusion, the topics discussed, and poll results, grouped by session, with a contents list and links from the agenda's finished items. Once the meeting has concluded, its link opens the log, from the beginning.
-- **Log export** — download the log as Markdown, with a summary of who spoke for how long.
+- **Log export and printing** — download the log as Markdown, with a summary of who spoke for how long, or print the Log tab, or save it as a PDF, to get the whole of the minutes under the meeting's name and dates.
 
 ### Content and display
 

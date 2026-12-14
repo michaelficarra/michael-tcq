@@ -72,16 +72,40 @@ export function formatClockTime(iso: string): string {
 /**
  * Format the local calendar day of an instant, in the viewer's time zone and
  * {@link displayLocale}: e.g. "Thursday 1 January" or "Thursday, January 1".
- * The year appears only when it isn't the year of `nowMs`.
+ * The year appears unless it is the year of `nowMs`. Leave that out for a date
+ * that will be read later, as on paper.
  */
-export function formatLongDate(iso: string, nowMs: number): string {
+export function formatLongDate(iso: string, nowMs?: number): string {
   const date = new Date(iso);
+  const yearGoesWithoutSaying = nowMs !== undefined && date.getFullYear() === new Date(nowMs).getFullYear();
   return date.toLocaleDateString(displayLocale(), {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
-    year: date.getFullYear() === new Date(nowMs).getFullYear() ? undefined : 'numeric',
+    year: yearGoesWithoutSaying ? undefined : 'numeric',
   });
+}
+
+/**
+ * Format the local calendar days that something started and ended on, in the
+ * viewer's time zone and {@link displayLocale}: e.g. "Thursday, January 28, to
+ * Saturday, January 30, 2027", or only the one day if they are the same. The
+ * last day always has its year, and the first has its own if that differs.
+ */
+export function formatDateRange(startIso: string, endIso: string): string {
+  const lastDay = formatLongDate(endIso);
+  if (formatLongDate(startIso) === lastDay) return lastDay;
+  return `${formatLongDate(startIso, Date.parse(endIso))}, to ${lastDay}`;
+}
+
+/**
+ * The English name of the viewer's time zone, or of `timeZone` (for tests), for
+ * saying which one a whole document's times are in: e.g. "Pacific Time". It is
+ * the same in summer and winter, as the times may be from either.
+ */
+export function timeZoneName(timeZone?: string): string {
+  const parts = new Intl.DateTimeFormat(displayLocale(), { timeZone, timeZoneName: 'longGeneric' }).formatToParts();
+  return parts.find((part) => part.type === 'timeZoneName')!.value;
 }
 
 /**

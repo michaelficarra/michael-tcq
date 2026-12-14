@@ -28,7 +28,7 @@ const CALLOUT =
 /** Muted text on the callout's tint, for who wrote what. */
 const MUTED = 'text-xs text-stone-600 dark:text-stone-300';
 
-/** The callout's small text buttons, which presentation mode hides. */
+/** The callout's small text buttons, which presentation mode hides, and paper leaves out. */
 const CONTROL =
   'presentation-hidden shrink-0 cursor-pointer text-xs font-medium text-teal-700 not-aria-disabled:hover:text-teal-800 ' +
   'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 dark:text-teal-400 dark:not-aria-disabled:hover:text-teal-300 contrast-underline';
@@ -58,6 +58,10 @@ export function LogConclusion({ versions, users, canEdit, presenting, headingId,
 
   const { latest, change, earlier } = conclusionHistory(versions);
   const inCallout = latest.text !== undefined || change !== undefined;
+  // Whether the editor is in the conclusion's place. It isn't on phones, which
+  // have it in a sheet, or in presentation mode, which hides the editor, but
+  // keeps it for afterwards.
+  const replaced = editing && !inSheet && !presenting;
 
   const editButton = canEdit && (!editing || inSheet) && (
     <EditButton
@@ -77,15 +81,17 @@ export function LogConclusion({ versions, users, canEdit, presenting, headingId,
 
   return (
     <>
-      {/* The editor takes the conclusion's place, except on phones, which have
-          it in a sheet, and in presentation mode, which hides the editor, but
-          keeps it for afterwards. */}
-      {(!editing || inSheet || presenting) && (inCallout || editButton) && (
+      {(inCallout || editButton) && (
         // The same element with and without a conclusion, so that the button
         // stays as it is, and keeps the focus if it has it, when the first one
         // arrives. The callout wraps only where it must: a short conclusion
         // shares its line with the button, and a long one has the whole width.
-        <div className={inCallout ? `${CALLOUT} flex flex-wrap items-baseline gap-x-3 gap-y-1` : 'mt-1 flex'}>
+        // Paper has it even while the editor is in its place, as it leaves that out.
+        <div
+          className={`${replaced ? 'hidden print:flex' : 'flex'} ${
+            inCallout ? `${CALLOUT} break-inside-avoid flex-wrap items-baseline gap-x-3 gap-y-1` : 'mt-1'
+          }`}
+        >
           {latest.text && (
             <p className={`min-w-0 text-sm text-stone-800 dark:text-stone-100 ${change ? 'basis-full' : ''}`}>
               <span className="sr-only">Conclusion: </span>

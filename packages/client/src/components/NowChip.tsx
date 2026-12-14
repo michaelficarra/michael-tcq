@@ -16,7 +16,7 @@ export function NowChip({ className = '' }: { className?: string }) {
       className={`${CHIP_CLASSES} border border-teal-600 bg-white text-teal-800
                   dark:border-teal-400 dark:bg-transparent dark:text-teal-200 ${className}`}
     >
-      <span aria-hidden="true" className="size-1.5 rounded-full bg-teal-600 dark:bg-teal-400" />
+      <span aria-hidden="true" className="size-1.5 rounded-full print-fill bg-teal-600 dark:bg-teal-400" />
       Now
     </span>
   );

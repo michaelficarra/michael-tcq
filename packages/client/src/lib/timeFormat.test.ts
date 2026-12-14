@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { displayLocale, formatClockTime, formatLongDate, formatTimeAndDay, formatLocalDateTime } from './timeFormat.js';
+import {
+  displayLocale,
+  formatClockTime,
+  formatDateRange,
+  formatLongDate,
+  formatTimeAndDay,
+  formatLocalDateTime,
+  timeZoneName,
+} from './timeFormat.js';
 
 // All timestamps below are constructed via `new Date(y, m, d, h, m)` which
 // interprets its arguments in the viewer's local time zone — that's the
@@ -75,6 +83,42 @@ describe('formatLongDate', () => {
   it('adds the year only when it is not the current year', () => {
     expect(formatLongDate(day, new Date(2026, 5, 1).getTime())).not.toMatch(/2026/);
     expect(formatLongDate(day, new Date(2027, 0, 1).getTime())).toMatch(/2026/);
+  });
+
+  it('always has the year when not told the current one', () => {
+    expect(formatLongDate(day)).toBe(formatLongDate(day, new Date(2027, 0, 1).getTime()));
+  });
+});
+
+describe('formatDateRange', () => {
+  const noon = (year: number, month: number, day: number) => new Date(year, month, day, 12, 0).toISOString();
+
+  it('gives the day once, with its year, for what started and ended on the same one', () => {
+    const start = new Date(2027, 0, 28, 10, 2).toISOString();
+    const end = new Date(2027, 0, 28, 14, 19).toISOString();
+    expect(formatDateRange(start, end)).toBe(formatLongDate(start));
+  });
+
+  it('gives the first day and the last, and their year once', () => {
+    const range = formatDateRange(noon(2027, 0, 28), noon(2027, 0, 30));
+    expect(range).toMatch(/Thursday.*\b28\b.*, to .*Saturday.*\b30\b/);
+    expect(range.match(/2027/g)).toHaveLength(1);
+    expect(range.indexOf('2027')).toBeGreaterThan(range.indexOf('Saturday'));
+  });
+
+  it('gives both years when they differ', () => {
+    expect(formatDateRange(noon(2026, 11, 31), noon(2027, 0, 2))).toMatch(/2026.*, to .*2027/);
+  });
+});
+
+describe('timeZoneName', () => {
+  it('names the zone in English, the same all year round', () => {
+    expect(timeZoneName('America/Los_Angeles')).toBe('Pacific Time');
+    expect(timeZoneName('Europe/Berlin')).toBe('Central European Time');
+  });
+
+  it("is the viewer's own zone by default", () => {
+    expect(timeZoneName()).toBe(timeZoneName(new Intl.DateTimeFormat().resolvedOptions().timeZone));
   });
 });
 

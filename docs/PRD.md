@@ -1021,6 +1021,18 @@ The **Export** button downloads a Markdown file (named `{meeting-id}-{epoch-seco
 
 Once the meeting has concluded, the Queue tab offers the same export (see **Meetings → Meeting Flow**). Its button is disabled until the log has loaded.
 
+### Printing
+
+Printing the Log tab, or saving it as a PDF from the browser's print dialog, gives the whole log, however much of it was in view, in the order that the tab lists it. Only the minutes print, without the bars around the tab, the contents list, any buttons, or anything open over the page. The notice that the meeting has concluded gives way to a heading, which says:
+
+- **Which meeting it is** — the meeting's title.
+- **When it ran** — the days that it started and that its last item ended, such as "Thursday, January 28, to Saturday, January 30, 2027", or the one day if they are the same. The year is always given, as paper may be read long afterwards. Until the meeting concludes, this is only the day that it started: "Started on Thursday, January 28, 2027".
+- **Which time zone its times are in** — the viewer's, by name: "Times are in Pacific Time".
+
+What is left in an item's queue prints in full, whether or not its disclosure is open. A conclusion whose editor is open prints as it was last saved. An item isn't split between 2 pages unless it is longer than a page, and then no turn or poll is. Paper is white, so a dark theme prints in the light palette, and a high contrast one in the light high contrast palette (see **Themes**).
+
+The other tabs print in full too, without the bars around them, but have no such heading.
+
 ## Admin Tools
 
 Admins have an **Admin** tab on the home page (see **Home Page**), hidden from everyone else. It holds the active-meetings list, the diagnostics panel, and the Premium Users section described below, all of which refresh every 10 seconds.

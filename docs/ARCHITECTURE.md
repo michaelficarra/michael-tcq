@@ -355,6 +355,18 @@ The agenda can't leave out what doesn't fit, so it scrolls instead, and `hooks/u
 - **CSS `zoom`, or scaling the root font size** — `zoom` would scale the px lengths too, but needs a ratio of lengths to set from CSS, which isn't widely supported, so it would be set from JS on every resize. Scaling the root font size would reach every rem on the page, the dialogs and toasts included, and still miss the px lengths.
 - **Viewport units throughout** — Writing every size as `calc(var(--u) * n)` is explicit, but leaves the shared components (the EOM label, the entry-type chips, the connection status) at their usual size, unless each is given its own variants.
 
+### Printing
+
+A browser cuts pages from the height of the document, and TCQ's document is only ever as tall as the window: each tab scrolls inside it. So on paper, every box between `<html>` and the open tab gives up its fixed height and its clipping, and the tab flows through as many pages as it needs. It works by CSS alone, in `print:` utilities on the components, and in `index.css` for the document itself and for what many components share. The bars all sit beside `<main>` in the page's shell, so a single rule on the shell leaves out everything there but `<main>`, including any bar added later. Controls within a tab are left out by the `.presentation-hidden` class that presentation mode uses, as paper can't be pressed either.
+
+- **Whatever is chosen in JavaScript stays as the window had it.** A layout picked by `useMediaQuery` doesn't reliably change for paper, so it needs a `print:` utility to undo it. A grid that makes room for a contents list is one: the list doesn't print, and without `print:block` the document would take the list's narrow column.
+- **Paper is always light.** Browsers leave out backgrounds when they print, which would leave a dark theme's pale text on white. So the `dark:` variant and the dark palettes apply only to `@media not print`, and CSS that asks for the dark theme uses `@variant dark` rather than naming the class. A fill that has to print, because light text is on it or because it is the only thing drawn, as for a poll's bars, has the `print-fill` utility.
+
+**Alternatives considered:**
+
+- **Switching theme and layout in `beforeprint` and `afterprint`** — These could change what CSS can't reach, but the page behind the print dialog would change too, flashing white at somebody who uses a dark theme.
+- **A separate, printable page** — It could be laid out for paper from the start, but people print the page that they are on, and would have to find it.
+
 ### Phone layout
 
 Below Tailwind's `sm` breakpoint (40rem) the meeting page is laid out for a phone: the tabs move from the top bar to a bottom tab bar (`components/BottomTabBar`), the footer's entry type buttons and chair dock take their `compact` forms, and the agenda and the queue lose their drag handles (see below). Presentation mode (see **Presentation mode: the Agenda and Queue tabs as slides**) takes precedence on any screen: it hides both tab bars, and a tab's stage replaces the phone's layout of the tab as it does the wider one. The breakpoint is written once, as `PHONE_MEDIA_QUERY` in `hooks/usePhoneLayout`, which the `.tcq-sheet` media query in `index.css` repeats.
