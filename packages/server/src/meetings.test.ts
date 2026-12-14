@@ -5,6 +5,7 @@ import {
   MS_PER_MINUTE,
   userKey,
   MAX_AGENDA_ENTRIES,
+  MAX_AGENDA_ITEM_NAME_LENGTH,
   MAX_QUEUE_ENTRIES,
   MAX_QUEUE_ENTRIES_PER_USER,
   MAX_POINTS_OF_ORDER,
@@ -1107,7 +1108,7 @@ describe('MeetingManager', () => {
       expect(meeting.poll).toBeUndefined();
 
       // Anything logged before the item's end is the item's.
-      const logged = result.kind === 'none' ? [] : result.logged;
+      const logged = 'logged' in result ? result.logged : [];
       const types = logged.map((entry) => entry.type);
       expect(types.indexOf('poll-ran')).toBeGreaterThanOrEqual(0);
       expect(types.indexOf('poll-ran')).toBeLessThan(types.indexOf('agenda-item-finished'));
@@ -2547,6 +2548,229 @@ describe('MeetingManager', () => {
       const after = new MeetingManager(store);
       await after.restore();
       expect(after.get(meeting.id)!.current).toEqual(meeting.current);
+    });
+  });
+
+  describe('carrying an item over', () => {
+    const START = new Date('2026-01-01T11:00:00.000Z');
+    const supporter = githubUser({ id: 3, login: 'carol', name: 'Carol', organisation: '' });
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(START);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** A meeting on the first of 2 items in its morning, with 1 in the afternoon, and entries of every kind queued. */
+    function withQueue() {
+      const meeting = manager.create([testUser]);
+      manager.addSession(meeting.id, 'Morning', 60);
+      const a = manager.addAgendaItem(meeting.id, '*A*', [otherUser, testUser], 30)!;
+      const b = manager.addAgendaItem(meeting.id, 'B', [testUser])!;
+      const afternoon = manager.addSession(meeting.id, 'Afternoon', 60)!;
+      const c = manager.addAgendaItem(meeting.id, 'C', [testUser])!;
+      manager.nextAgendaItem(meeting.id, CHAIR);
+      manager.addQueueEntry(meeting.id, 'topic', 'A topic', testUser);
+      const agreed = manager.addQueueEntry(meeting.id, 'topic', 'Agreed (EOM)', otherUser)!;
+      manager.setQueueEntrySupport(meeting.id, agreed.id, supporter, true);
+      manager.addQueueEntry(meeting.id, 'question', 'Being written', otherUser, true);
+      return { meeting, a, b, afternoon, c };
+    }
+
+    /** What `withQueue` queues, as it is saved. */
+    const SAVED = [
+      { type: 'question', topic: 'Being written', userId: userKey(otherUser) },
+      { type: 'topic', topic: 'A topic', userId: CHAIR },
+      { type: 'topic', topic: 'Agreed', userId: userKey(otherUser), eom: true, supporters: [userKey(supporter)] },
+    ];
+
+    const names = (meeting: MeetingState) => meeting.agenda.map((entry) => entry.name);
+
+    /** The queue in order, without what each entry is given as it joins. */
+    const queued = ({ queue }: MeetingState) =>
+      queue.orderedIds.map((id) => {
+        const { id: entryId, ...entry } = queue.entries[id];
+        expect(entryId).toBe(id);
+        return entry;
+      });
+
+    it('adds a continuation where asked, with the item’s presenters and its queue', () => {
+      const { meeting, a, b } = withQueue();
+      const result = manager.nextAgendaItem(meeting.id, CHAIR, 'Out of time', { afterId: b.id, duration: 15 });
+
+      expect(result).toMatchObject({ kind: 'advanced', item: { id: b.id }, finished: { id: a.id } });
+      expect(names(meeting)).toEqual(['Morning', '*A*', 'B', 'Continuation: *A*', 'Afternoon', 'C']);
+      const continuation = asItem(meeting.agenda[3]);
+      expect(result).toMatchObject({ continuation });
+      expect(continuation).toEqual({
+        kind: 'item',
+        id: expect.any(String),
+        name: 'Continuation: *A*',
+        presenterIds: [userKey(otherUser), CHAIR],
+        durationMs: 15 * MS_PER_MINUTE,
+        savedQueue: SAVED,
+      });
+      // The next item starts with a queue of its own, and the log has what was left.
+      expect(meeting.queue.orderedIds).toEqual([]);
+      expect(manager.getLog(meeting.id).find((entry) => entry.type === 'agenda-item-finished')).toMatchObject({
+        conclusion: 'Out of time',
+        remainingQueue:
+          'Clarifying Question: Being written (bob)\nNew Topic: A topic (alice)\nNew Topic: Agreed (EOM) (bob)',
+      });
+    });
+
+    it('restores the queue once, when the continuation is reached', () => {
+      const { meeting, b } = withQueue();
+      manager.nextAgendaItem(meeting.id, CHAIR, undefined, { afterId: b.id });
+      const continuation = asItem(meeting.agenda[3]);
+
+      expect(manager.nextAgendaItem(meeting.id, CHAIR)).toMatchObject({ kind: 'advanced', item: continuation });
+      expect(queued(meeting)).toEqual(SAVED);
+      expect(meeting.queue.closed).toBe(false);
+      expect(continuation).not.toHaveProperty('savedQueue');
+    });
+
+    it('keeps the queue through a pause, when the item was the last of its session', () => {
+      const { meeting, b, c } = withQueue();
+      manager.nextAgendaItem(meeting.id, CHAIR);
+      manager.addQueueEntry(meeting.id, 'topic', 'About B', otherUser);
+
+      expect(manager.nextAgendaItem(meeting.id, CHAIR, undefined, { afterId: c.id }).kind).toBe('paused');
+      expect(meeting.current.paused?.afterId).toBe(b.id);
+      expect(manager.nextAgendaItem(meeting.id, CHAIR)).toMatchObject({ item: { id: c.id } });
+      expect(meeting.queue.orderedIds).toEqual([]);
+      expect(manager.nextAgendaItem(meeting.id, CHAIR)).toMatchObject({ item: { name: 'Continuation: B' } });
+      expect(queued(meeting)).toEqual([{ type: 'topic', topic: 'About B', userId: userKey(otherUser) }]);
+    });
+
+    it('concludes the session rather than the meeting, when the last item goes on in an empty one after it', () => {
+      const meeting = manager.create([testUser]);
+      manager.addSession(meeting.id, 'Day', 60);
+      manager.addAgendaItem(meeting.id, 'A', []);
+      const overflow = manager.addSession(meeting.id, 'Overflow', 60)!;
+      manager.nextAgendaItem(meeting.id, CHAIR);
+
+      expect(manager.nextAgendaItem(meeting.id, CHAIR, undefined, { afterId: overflow.id }).kind).toBe('paused');
+      expect(manager.nextAgendaItem(meeting.id, CHAIR)).toMatchObject({ item: { name: 'Continuation: A' } });
+    });
+
+    it('adds no second prefix, no estimate unless given one, and no saved queue when nothing was queued', () => {
+      const meeting = manager.create([testUser]);
+      manager.addAgendaItem(meeting.id, 'Continuation: A', [], 30);
+      const b = manager.addAgendaItem(meeting.id, 'B', [])!;
+      manager.nextAgendaItem(meeting.id, CHAIR);
+      manager.nextAgendaItem(meeting.id, CHAIR, undefined, { afterId: b.id });
+
+      expect(names(meeting)).toEqual(['Continuation: A', 'B', 'Continuation: A']);
+      expect(asItem(meeting.agenda[2])).not.toHaveProperty('savedQueue');
+      expect(asItem(meeting.agenda[2]).durationMs).toBeUndefined();
+    });
+
+    it('is refused whole, without advancing, when there is nowhere to put the continuation', () => {
+      const { meeting, b } = withQueue();
+      const refused = (afterId: string) => {
+        const before = structuredClone(meeting);
+        const result = manager.nextAgendaItem(meeting.id, CHAIR, 'Out of time', { afterId });
+        expect(meeting).toEqual(before);
+        return result;
+      };
+      expect(refused('gone')).toEqual({ kind: 'refused', error: expect.stringContaining('agenda has just changed') });
+
+      while (meeting.agenda.length < MAX_AGENDA_ENTRIES) manager.addSession(meeting.id, 'Another', 10);
+      expect(refused(b.id)).toEqual({
+        kind: 'refused',
+        error: `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries`,
+      });
+      // The meeting can always move on without one.
+      expect(manager.nextAgendaItem(meeting.id, CHAIR).kind).toBe('advanced');
+    });
+
+    it('is refused whole when the prefix would make the name too long', () => {
+      const { meeting, a, b } = withQueue();
+      const longest = 'a'.repeat(MAX_AGENDA_ITEM_NAME_LENGTH - 'Continuation: '.length);
+      a.name = `${longest}a`;
+      expect(manager.nextAgendaItem(meeting.id, CHAIR, undefined, { afterId: b.id })).toEqual({
+        kind: 'refused',
+        error: expect.stringContaining('too long'),
+      });
+      expect(meeting.current.agendaItemId).toBe(a.id);
+      a.name = longest;
+      expect(manager.nextAgendaItem(meeting.id, CHAIR, undefined, { afterId: b.id }).kind).toBe('advanced');
+    });
+
+    it('keeps a saved queue with its item as the agenda is edited around it', () => {
+      const { meeting, b, c } = withQueue();
+      manager.nextAgendaItem(meeting.id, CHAIR, undefined, { afterId: b.id });
+      const { id } = meeting.agenda[3];
+      manager.editAgendaItem(meeting.id, id, { name: 'Renamed', durationMinutes: 5 });
+      manager.reorderAgendaItem(meeting.id, id, c.id);
+      expect(asItem(meeting.agenda.at(-1))).toMatchObject({ id, name: 'Renamed', savedQueue: SAVED });
+    });
+
+    it('counts the +1s in saved queues towards the limit', () => {
+      const { meeting, b } = withQueue();
+      manager.nextAgendaItem(meeting.id, CHAIR, undefined, { afterId: b.id });
+      expect(manager.capacityError(meeting.id, { supporters: MAX_SUPPORTERS - 1 })).toBeNull();
+      expect(manager.capacityError(meeting.id, { supporters: MAX_SUPPORTERS })).toMatch(/at most/);
+    });
+
+    describe('setSavedQueue', () => {
+      it('saves a queue with any item, in the order it will be restored in', () => {
+        const { meeting, c } = withQueue();
+        const item = manager.setSavedQueue(meeting.id, c.id, [
+          { type: 'topic', topic: 'Later', user: testUser },
+          { type: 'topic', topic: 'Agreed (EOM)', user: otherUser },
+          { type: 'question', topic: 'First', user: supporter },
+        ]);
+        expect(item).toBe(c);
+        expect(c.savedQueue).toEqual([
+          { type: 'question', topic: 'First', userId: userKey(supporter) },
+          { type: 'topic', topic: 'Later', userId: CHAIR },
+          { type: 'topic', topic: 'Agreed', userId: userKey(otherUser), eom: true },
+        ]);
+
+        manager.nextAgendaItem(meeting.id, CHAIR);
+        manager.nextAgendaItem(meeting.id, CHAIR);
+        const saved = c.savedQueue;
+        manager.nextAgendaItem(meeting.id, CHAIR);
+        expect(meeting.current.agendaItemId).toBe(c.id);
+        expect(queued(meeting)).toEqual(saved);
+      });
+
+      it('keeps the +1s of entries that stay the same, and drops those of reworded ones', () => {
+        const { meeting, b } = withQueue();
+        manager.nextAgendaItem(meeting.id, CHAIR, undefined, { afterId: b.id });
+        const continuation = asItem(meeting.agenda[3]);
+        const agreed = { type: 'topic', topic: 'Agreed (EOM)', user: otherUser } as const;
+
+        manager.setSavedQueue(meeting.id, continuation.id, [agreed]);
+        expect(continuation.savedQueue).toEqual([SAVED[2]]);
+
+        // Repeating an entry doesn't repeat its +1s.
+        manager.setSavedQueue(meeting.id, continuation.id, [agreed, agreed]);
+        expect(continuation.savedQueue!.map((entry) => entry.supporters?.length)).toEqual([1, undefined]);
+
+        manager.setSavedQueue(meeting.id, continuation.id, [{ ...agreed, topic: 'Strongly agreed (EOM)' }]);
+        expect(continuation.savedQueue![0]).not.toHaveProperty('supporters');
+      });
+
+      it('leaves nothing on the item when the queue is emptied', () => {
+        const { meeting, c } = withQueue();
+        manager.setSavedQueue(meeting.id, c.id, [{ type: 'topic', topic: 'Later', user: testUser }]);
+        manager.setSavedQueue(meeting.id, c.id, []);
+        expect(c).not.toHaveProperty('savedQueue');
+      });
+
+      it('refuses the current item, whose queue is in use, and anything that isn’t an item', () => {
+        const { meeting, a, afternoon } = withQueue();
+        const before = structuredClone(meeting);
+        for (const id of [a.id, afternoon.id, 'gone']) {
+          expect(manager.setSavedQueue(meeting.id, id, [{ type: 'topic', topic: 'No', user: testUser }])).toBeNull();
+        }
+        expect(meeting).toEqual(before);
+      });
     });
   });
 

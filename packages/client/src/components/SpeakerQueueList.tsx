@@ -192,14 +192,16 @@ export function SpeakerQueueList({ entries: queuedSpeakers, reorderable }: Speak
 
   // Whether the meeting holds as many +1s as the server allows, which
   // disables giving another. Computed here once rather than in every row.
+  const agenda = meeting?.agenda;
   const current = meeting?.current;
   const pointsOfOrder = meeting?.pointsOfOrder;
   const atSupportLimit = useMemo(
     () =>
+      agenda !== undefined &&
       queue !== undefined &&
       current !== undefined &&
-      countSupporters({ queue, current, pointsOfOrder }) >= MAX_SUPPORTERS,
-    [queue, current, pointsOfOrder],
+      countSupporters({ agenda, queue, current, pointsOfOrder }) >= MAX_SUPPORTERS,
+    [agenda, queue, current, pointsOfOrder],
   );
 
   /**

@@ -94,6 +94,7 @@ interface SortableAgendaItemProps {
   meetingId: string;
   users: Readonly<Record<UserKey, User>>;
   onInsert: InsertHandler;
+  onEditSavedQueue: (id: string) => void;
   onMove: (id: string) => void;
   onMoveToEnd: (id: string, end: GroupEnd) => void;
   onDelete: (item: AgendaItem) => void;
@@ -120,6 +121,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
   meetingId,
   users,
   onInsert,
+  onEditSavedQueue,
   onMove,
   onMoveToEnd,
   onDelete,
@@ -228,6 +230,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
   // --- Display mode ---
   const estimateMs = item.durationMs != null && item.durationMs > 0 ? item.durationMs : undefined;
   const elapsedSince = isCurrent ? currentItemStartedAt : undefined;
+  const savedCount = item.savedQueue?.length ?? 0;
   return (
     <li
       ref={setNodeRef}
@@ -258,13 +261,17 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
             {item.name}
           </InlineMarkdown>
 
-          {/* The item's duration and its presenters, on a line of their own
-              beneath the name, within which they wrap. The duration leads, so
-              that the durations of successive rows line up for comparison.
+          {/* The item's duration, its presenters, and how many entries are in
+              the queue saved with it, on a line of their own beneath the name,
+              within which they wrap. The duration leads, so that the durations
+              of successive rows line up for comparison.
               The current item has the time it has taken, measured against its
               estimate, in its duration's place; only it subscribes to the
               1-second clock. */}
-          {(estimateMs !== undefined || item.presenterIds.length > 0 || elapsedSince !== undefined) && (
+          {(estimateMs !== undefined ||
+            item.presenterIds.length > 0 ||
+            elapsedSince !== undefined ||
+            savedCount > 0) && (
             <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
               {elapsedSince !== undefined ? (
                 <AgendaProgress since={elapsedSince} estimateMs={estimateMs} layout="row" className="text-sm" />
@@ -290,6 +297,15 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
                   className={`text-sm ${isCurrent ? 'text-stone-600' : 'text-stone-500'} dark:text-stone-400`}
                 />
               ))}
+
+              {savedCount > 0 && (
+                <span
+                  title="Saved for when this item starts"
+                  className="text-sm text-stone-600 tabular-nums dark:text-stone-400"
+                >
+                  {savedCount} in queue
+                </span>
+              )}
             </div>
           )}
 
@@ -326,6 +342,11 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
           entryId={item.id}
           agendaFull={agendaFull}
           onEdit={startEditing}
+          savedQueue={{
+            exists: savedCount > 0,
+            onEdit: onEditSavedQueue,
+            unavailable: isCurrent ? 'This is the current item, so its queue is on the Queue tab' : undefined,
+          }}
           onInsert={onInsert}
           onMove={onMove}
           toEnd={group && { ends: agendaGroupEnds(group, item.id), onMove: (end) => onMoveToEnd(item.id, end) }}

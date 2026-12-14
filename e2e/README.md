@@ -22,6 +22,7 @@ Each test file corresponds to a section of the PRD:
 | `meeting-title-and-share.spec.ts`   | Meetings (Meeting Title, Sharing a Meeting)                                                                                                          |
 | `agenda.spec.ts`                    | Agenda (including Chair Management, Import & Export, and Sessions)                                                                                   |
 | `pause-between-sessions.spec.ts`    | Meetings (Pausing Between Sessions), Agenda (Where the Meeting Paused)                                                                               |
+| `carry-over.spec.ts`                | Meetings (Coming Back to an Item Later), Agenda (Saved Queues), Queue (Copy and Restore Queue), Log                                                  |
 | `agenda-prologue-epilogue.spec.ts`  | Agenda (Agenda Prologue and Epilogue)                                                                                                                |
 | `autocomplete.spec.ts`              | Agenda (Username Autocomplete)                                                                                                                       |
 | `queue.spec.ts`                     | Queue                                                                                                                                                |

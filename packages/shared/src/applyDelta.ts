@@ -11,6 +11,7 @@
  */
 
 import type { DeltaEventName, MeetingDeltas, PollRequestRemovedEvent, PollRequestedEvent } from './messages.js';
+import { isSession } from './helpers.js';
 import type { AgendaEntry, MeetingState, PointOfOrder, PollRequest, QueueEntry, User, UserKey } from './types.js';
 
 /** A change to a meeting, as `applyDelta` takes it: the name of its event, and what that carried. */
@@ -38,17 +39,33 @@ function mergeUsers(current: Record<UserKey, User>, added: Record<UserKey, User>
 }
 
 /**
- * Return `agenda` with `entry` placed as `agenda:added` says: appended
- * when `afterId` is absent, first when it is null, and just after the
+ * Return `agenda` with `entry` placed as `agenda:added` and `agenda:advanced`
+ * say: appended when `afterId` is absent, first when it is null, and just after the
  * entry it names otherwise. Deltas apply in version order, so the named
  * entry is always present; if it somehow isn't, appending keeps the new
  * entry rather than dropping it.
  */
-function insertAfter(agenda: AgendaEntry[], entry: AgendaEntry, afterId: string | null | undefined): AgendaEntry[] {
+export function insertAfter(
+  agenda: AgendaEntry[],
+  entry: AgendaEntry,
+  afterId: string | null | undefined,
+): AgendaEntry[] {
   if (afterId === null) return [entry, ...agenda];
   const index = afterId === undefined ? -1 : agenda.findIndex((e) => e.id === afterId);
   if (index === -1) return [...agenda, entry];
   return [...agenda.slice(0, index + 1), entry, ...agenda.slice(index + 1)];
+}
+
+/**
+ * Return `agenda` without the queue saved with the item `id`, which has become
+ * the meeting's queue as that item became current.
+ */
+function withSavedQueueRestored(agenda: AgendaEntry[], id: string | undefined): AgendaEntry[] {
+  const item = agenda.find((entry) => entry.id === id);
+  if (!item || isSession(item) || item.savedQueue === undefined) return agenda;
+  const started = { ...item };
+  delete started.savedQueue;
+  return agenda.map((entry) => (entry === item ? started : entry));
 }
 
 /**
@@ -259,15 +276,16 @@ const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingD
   },
 
   'agenda:advanced'(meeting, delta) {
-    const { finished } = delta;
-    const agenda = finished ? meeting.agenda.map((e) => (e.id === finished.id ? finished : e)) : meeting.agenda;
+    const { finished, continuation } = delta;
+    let agenda = finished ? meeting.agenda.map((e) => (e.id === finished.id ? finished : e)) : meeting.agenda;
+    if (continuation) agenda = insertAfter(agenda, continuation.entry, continuation.afterId);
     // Polls are temperature checks on the outgoing item, so advancing the
     // agenda closes the running one and discards any pending requests (the
     // server does the same in `nextAgendaItem`).
     return withPollRequests(
       {
         ...meeting,
-        agenda,
+        agenda: withSavedQueueRestored(agenda, delta.current.agendaItemId),
         current: delta.current,
         queue: delta.queue,
         poll: undefined,

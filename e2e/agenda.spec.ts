@@ -277,13 +277,14 @@ test.describe('Agenda tab', () => {
       const menu = page.getByRole('menu', { name: 'Actions for Alpha' });
       await menuButton.focus();
       await page.keyboard.press('Enter');
-      await expect(menu.getByRole('menuitem', { name: 'Edit' })).toBeFocused();
+      await expect(menu.getByRole('menuitem', { name: 'Edit', exact: true })).toBeFocused();
       // Esc closes the menu, returning focus to its button.
       await page.keyboard.press('Escape');
       await expect(menu).not.toBeVisible();
       await expect(menuButton).toBeFocused();
 
       await page.keyboard.press('Enter');
+      await page.keyboard.press('ArrowDown');
       await page.keyboard.press('ArrowDown');
       await expect(menu.getByRole('menuitem', { name: 'Add item below' })).toBeFocused();
       await page.keyboard.press('Enter');

@@ -11,11 +11,11 @@
  * has been turned on its side, which takes the form from one to the other.
  */
 
-import { useContext, useId, useLayoutEffect, type KeyboardEvent, type ReactNode } from 'react';
+import { useContext, useId, useLayoutEffect, type ReactNode } from 'react';
 import { FormSheetContext } from '../contexts/FormSheetContext.js';
 import { useTabHidden } from '../contexts/TabDraftsContext.js';
 import { useKeepInView } from '../hooks/useKeepInView.js';
-import { cancelOnEscape } from '../lib/inlineForm.js';
+import { cancelOnEscape, submitOnModifiedEnter } from '../lib/inlineForm.js';
 import { DialogError } from './DialogError.js';
 import { SheetNote } from './FormSheet.js';
 import { InlineFormActions } from './InlineFormActions.js';
@@ -49,13 +49,6 @@ interface EditorFormProps {
   onCancel: () => void;
   /** The fields. The first should focus itself as it appears (see `dialogAutoFocusAtEnd`). */
   children: ReactNode;
-}
-
-/** Presses the form's submit button on Ctrl/Cmd+Enter, so that it says why if it can't be used. */
-function submitOnModifiedEnter(e: KeyboardEvent<HTMLFormElement>) {
-  if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return;
-  e.preventDefault();
-  e.currentTarget.querySelector<HTMLButtonElement>('[type="submit"]')?.click();
 }
 
 export function EditorForm({

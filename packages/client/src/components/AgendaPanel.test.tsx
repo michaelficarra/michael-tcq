@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished, type Mock } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
-import type { AgendaItem, MeetingState, Session, User } from '@tcq/shared';
+import type { AgendaItem, MeetingState, SavedQueueEntry, Session, User } from '@tcq/shared';
 import {
   MS_PER_MINUTE,
   MAX_AGENDA_ENTRIES,
@@ -9,6 +9,8 @@ import {
   MAX_CHAIRS,
   MAX_IMPORT_URL_LENGTH,
   MAX_PROLOGUE_EPILOGUE_LENGTH,
+  MAX_QUEUE_ENTRIES,
+  MAX_QUEUE_TOPIC_LENGTH,
   MAX_SESSION_NAME_LENGTH,
   MAX_USER_HANDLE_LENGTH,
 } from '@tcq/shared';
@@ -205,6 +207,7 @@ describe('AgendaPanel', () => {
 
     expect(menuActions('Actions for Deletable item')).toEqual([
       'Edit',
+      'Add saved queue…',
       'Add item below',
       'Add session below',
       'Move to…',
@@ -260,6 +263,7 @@ describe('AgendaPanel', () => {
     // Edit stays available for the current item; Delete does not.
     expect(menuActions('Actions for Currently discussing')).toEqual([
       'Edit',
+      'Add saved queue…',
       'Add item below',
       'Add session below',
       'Move to…',
@@ -284,6 +288,168 @@ describe('AgendaPanel', () => {
     chooseRowAction('To delete', 'Delete');
     expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:delete', { id: 'item-1' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  describe('a saved queue', () => {
+    const SAVED: SavedQueueEntry[] = [
+      { type: 'question', topic: 'Why?', userId: 'github:alice' },
+      { type: 'topic', topic: 'Agreed', userId: 'github:alice', eom: true, supporters: ['github:bob'] },
+    ];
+    const item = (id: string, name: string, savedQueue?: SavedQueueEntry[]): AgendaItem => ({
+      kind: 'item',
+      id,
+      name,
+      presenterIds: [],
+      ...(savedQueue ? { savedQueue } : {}),
+    });
+
+    /** A meeting under way on the first of its 2 items, with a queue saved for the second. */
+    const savedMeeting = (overrides?: Partial<MeetingState>) =>
+      makeMeeting({
+        users: { 'github:alice': chairUser },
+        chairIds: ['github:alice'],
+        agenda: [item('item-1', 'Under way'), item('item-2', 'Up *later*', SAVED)],
+        current: RUNNING_CURRENT,
+        ...overrides,
+      });
+
+    const MENU = 'Actions for Up later';
+    const field = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Queue entries, one per line' });
+    const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    /** Render `meeting` for Alice and open its saved queue, with a way to change the meeting. */
+    function openSavedQueue(meeting = savedMeeting()) {
+      const emit = vi.fn();
+      const socket = answeringSocket(emit);
+      const { rerender } = renderAgenda(meeting, chairUser, socket);
+      chooseMenuAction(MENU, 'Edit saved queue…');
+      const update = (next: MeetingState) =>
+        rerender(
+          <TestMeetingProvider meeting={next} user={chairUser}>
+            <SocketContext value={socket}>
+              <AgendaPanel />
+            </SocketContext>
+          </TestMeetingProvider>,
+        );
+      return { emit, update };
+    }
+
+    it('is counted on its item’s row, for everyone', () => {
+      renderAgenda(savedMeeting({ chairIds: [] }), chairUser);
+      const [current, later] = screen.getAllByRole('listitem');
+      expect(current).not.toHaveTextContent('in queue');
+      expect(later).toHaveTextContent('2 in queue');
+    });
+
+    it('is edited in the format that Copy Queue writes, starting from what is saved', () => {
+      const { emit } = openSavedQueue();
+      expect(screen.getByRole('dialog', { name: 'Edit saved queue' })).toHaveTextContent('Up later');
+      expect(field()).toHaveValue('Clarifying Question: Why? (alice)\nNew Topic: Agreed (EOM) (alice)');
+
+      fireEvent.change(field(), { target: { value: '\nReply: Mine\n   \nNew Topic: Agreed (EOM) (alice)\n' } });
+      save();
+      expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:setSavedQueue', {
+        id: 'item-2',
+        entries: [
+          { type: 'reply', topic: 'Mine' },
+          { type: 'topic', topic: 'Agreed (EOM)', asUsername: 'alice' },
+        ],
+      });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('is saved with Ctrl/Cmd+Enter, as Enter starts a new line', () => {
+      const { emit } = openSavedQueue();
+      fireEvent.keyDown(field(), { key: 'Enter' });
+      expect(emit).not.toHaveBeenCalled();
+      fireEvent.keyDown(field(), { key: 'Enter', metaKey: true });
+      expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:setSavedQueue', expect.anything());
+    });
+
+    it('can be dismissed until it is changed, and then only with its own buttons', () => {
+      openSavedQueue();
+      const dialog = screen.getByRole('dialog');
+      const before = field().value;
+      expect(dialog).toHaveAttribute('closedby', 'any');
+      fireEvent.change(field(), { target: { value: `${before}\nReply: Mine` } });
+      expect(dialog).toHaveAttribute('closedby', 'none');
+      fireEvent.change(field(), { target: { value: before } });
+      expect(dialog).toHaveAttribute('closedby', 'any');
+    });
+
+    it('is cleared by saving an empty field, or one with only whitespace in it', () => {
+      const { emit } = openSavedQueue();
+      fireEvent.change(field(), { target: { value: ' \n ' } });
+      save();
+      expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:setSavedQueue', { id: 'item-2', entries: [] });
+    });
+
+    it('isn’t saved with a line that isn’t an entry, which it names and selects', () => {
+      const { emit } = openSavedQueue();
+      fireEvent.change(field(), { target: { value: 'Reply: One\n\nJust some words\nReply: Two' } });
+      save();
+      expect(emit).not.toHaveBeenCalled();
+      expect(screen.getByRole('alert')).toHaveTextContent(/Line 3 \(“Just some words”\) isn’t a queue entry/);
+      expect(field()).toHaveFocus();
+      expect(field()).toBeInvalid();
+      const { value, selectionStart, selectionEnd } = field();
+      expect(value.slice(selectionStart, selectionEnd)).toBe('Just some words');
+
+      fireEvent.change(field(), { target: { value: 'Reply: One' } });
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(field()).toBeValid();
+      save();
+      expect(emit).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['too many entries', 'Reply: a\n'.repeat(MAX_QUEUE_ENTRIES + 1), /at most/],
+      [
+        'more than a message can hold',
+        `Reply: ${'a'.repeat(MAX_QUEUE_TOPIC_LENGTH - 10)}\n`.repeat(MAX_QUEUE_ENTRIES),
+        /too much/,
+      ],
+    ])('isn’t saved with %s', (_, value, reason) => {
+      const { emit } = openSavedQueue();
+      fireEvent.change(field(), { target: { value } });
+      save();
+      expect(screen.getByRole('alert')).toHaveTextContent(reason);
+      expect(emit).not.toHaveBeenCalled();
+    });
+
+    it('can’t be edited for the current item, whose queue is on the Queue tab', () => {
+      renderAgenda(savedMeeting(), chairUser);
+      fireEvent.click(screen.getByRole('button', { name: 'Actions for Under way' }));
+      expectUnavailable(
+        screen.getByRole('menuitem', { name: 'Add saved queue…' }),
+        'This is the current item, so its queue is on the Queue tab',
+      );
+    });
+
+    it('closes if its item starts, or is deleted', () => {
+      const { update } = openSavedQueue();
+      update(savedMeeting({ current: { ...RUNNING_CURRENT, agendaItemId: 'item-2' } }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+      update(savedMeeting());
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      chooseMenuAction(MENU, 'Edit saved queue…');
+      update(savedMeeting({ agenda: [item('item-1', 'Under way')] }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('starts each time from what is saved by then', () => {
+      const { update } = openSavedQueue();
+      fireEvent.change(field(), { target: { value: 'Reply: Not saved' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      update(savedMeeting({ agenda: [item('item-1', 'Under way'), item('item-2', 'Up later')] }));
+      // With none saved, there is nothing to edit.
+      chooseMenuAction(MENU, 'Add saved queue…');
+      expect(screen.getByRole('dialog', { name: 'Add saved queue' })).toContainElement(
+        screen.getByRole('heading', { name: 'Add saved queue' }),
+      );
+      expect(field()).toHaveValue('');
+    });
   });
 
   describe('deleting an entry once the meeting has started', () => {

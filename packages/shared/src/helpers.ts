@@ -7,15 +7,20 @@ import type {
   CurrentContext,
   MeetingQueueState,
   MeetingState,
-  QueueEntry,
   QueueEntryType,
+  SavedQueueEntry,
   Session,
   User,
   UserKey,
 } from './types.js';
 import { QUEUE_ENTRY_LABELS, QUEUE_ENTRY_PRIORITY } from './constants.js';
 import { withEomMarker } from './eom.js';
-import { MAX_POINTS_OF_ORDER, MAX_QUEUE_ENTRIES, MAX_QUEUE_ENTRIES_PER_USER } from './limits.js';
+import {
+  MAX_AGENDA_ITEM_NAME_LENGTH,
+  MAX_POINTS_OF_ORDER,
+  MAX_QUEUE_ENTRIES,
+  MAX_QUEUE_ENTRIES_PER_USER,
+} from './limits.js';
 
 /**
  * Derive the canonical user key from a User-like object: the
@@ -72,13 +77,17 @@ export function userDisplayName(user: Pick<User, 'name' | 'handle' | 'accountId'
 
 /**
  * How many +1s a meeting holds, as `MAX_SUPPORTERS` counts them: on points of
- * order, on queue entries, and on the current topic group's speakers, whose
- * +1s the log will record. The current speaker and topic aren't counted: each
- * holds a copy of one advanced entry's +1s, which were within the cap when
- * it was queued. Once a topic group is logged, its +1s leave the count.
+ * order, on queue entries, whether queued or saved with an agenda item, and on
+ * the current topic group's speakers, whose +1s the log will record. The
+ * current speaker and topic aren't counted: each holds a copy of one advanced
+ * entry's +1s, which were within the cap when it was queued. Once a topic
+ * group is logged, its +1s leave the count.
  */
-export function countSupporters(meeting: Pick<MeetingState, 'queue' | 'current' | 'pointsOfOrder'>): number {
+export function countSupporters(meeting: Pick<MeetingState, 'agenda' | 'queue' | 'current' | 'pointsOfOrder'>): number {
   let count = 0;
+  for (const item of meeting.agenda.filter(isAgendaItem)) {
+    for (const entry of item.savedQueue ?? []) count += entry.supporters?.length ?? 0;
+  }
   for (const point of meeting.pointsOfOrder ?? []) {
     count += point.supporters?.length ?? 0;
   }
@@ -222,11 +231,12 @@ function textUserRef(user: User): string {
 
 /**
  * A queue entry as one line of text, "Type: topic (author)", as written by
- * both Copy Queue and the log's snapshot of the queue an agenda item left
- * behind, and read back by Restore Queue. An EOM entry's topic ends in the
- * "(EOM)" marker, which Restore Queue turns back into the flag.
+ * Copy Queue, the log's snapshot of the queue an agenda item left behind, and
+ * the editor of the queue saved with one, and read back by Restore Queue and
+ * that editor. An EOM entry's topic ends in the "(EOM)" marker, which is turned
+ * back into the flag.
  */
-export function queueEntryAsText(entry: QueueEntry, users: MeetingState['users']): string {
+export function queueEntryAsText(entry: SavedQueueEntry, users: MeetingState['users']): string {
   const author = users[entry.userId];
   const topic = withEomMarker(entry.topic, entry.eom);
   return `${QUEUE_ENTRY_LABELS[entry.type]}: ${topic} (${author ? textUserRef(author) : entry.userId})`;
@@ -355,6 +365,25 @@ export function isAgendaItem(entry: AgendaEntry): entry is AgendaItem {
  */
 export function introductionTopic(itemName: string): string {
   return `Introducing: ${itemName}`;
+}
+
+/** What the name of an item's continuation starts with. */
+const CONTINUATION_PREFIX = 'Continuation: ';
+
+/**
+ * The name of the item that a chair adds to the agenda to come back to the one
+ * called `itemName` later. An item can be carried over more than once, and
+ * keeps the one prefix.
+ */
+export function continuationName(itemName: string): string {
+  return itemName.startsWith(CONTINUATION_PREFIX) ? itemName : CONTINUATION_PREFIX + itemName;
+}
+
+/** Why an item called `itemName` can't have a continuation, or `undefined` when its name leaves room for one's. */
+export function continuationNameError(itemName: string): string | undefined {
+  return continuationName(itemName).length > MAX_AGENDA_ITEM_NAME_LENGTH
+    ? `This item’s name is too long to add “${CONTINUATION_PREFIX.trim()}” to. Shorten it on the Agenda tab first.`
+    : undefined;
 }
 
 /**

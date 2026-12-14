@@ -12,3 +12,14 @@ export function cancelOnEscape(onCancel: () => void) {
     onCancel();
   };
 }
+
+/**
+ * A keydown handler, for a whole form in which Enter starts a new line, that
+ * presses its submit button on Ctrl/Cmd+Enter, so that the button says why if it
+ * can't be used.
+ */
+export function submitOnModifiedEnter(e: KeyboardEvent<HTMLFormElement>) {
+  if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return;
+  e.preventDefault();
+  e.currentTarget.querySelector<HTMLButtonElement>('[type="submit"]')?.click();
+}

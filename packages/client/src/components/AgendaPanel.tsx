@@ -59,6 +59,7 @@ import { CONTENTS_MEDIA_QUERY } from './ContentsList.js';
 import { DeleteAgendaEntryDialog } from './DeleteAgendaEntryDialog.js';
 import { ExportButton } from './ExportButton.js';
 import { MoveEntryDialog } from './MoveEntryDialog.js';
+import { SavedQueueDialog } from './SavedQueueDialog.js';
 import { PauseLine } from './PauseLine.js';
 import { SessionForm } from './SessionForm.js';
 import type { NewEntryKind } from './AgendaRowMenu.js';
@@ -114,6 +115,8 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   const [movingId, setMovingId] = useState<string | null>(null);
   // The entry that the delete confirmation is open for.
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  // The item whose saved queue is being edited.
+  const [savedQueueId, setSavedQueueId] = useState<string | null>(null);
 
   // Drag-and-drop sensors with keyboard support for accessibility.
   const sensors = useDragSensors();
@@ -144,6 +147,8 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   const closeInsertion = useCallback(() => setInsertion(null), []);
   const openMove = useCallback((id: string) => setMovingId(id), []);
   const closeMove = useCallback(() => setMovingId(null), []);
+  const openSavedQueue = useCallback((id: string) => setSavedQueueId(id), []);
+  const closeSavedQueue = useCallback(() => setSavedQueueId(null), []);
 
   // Containment derived from the current agenda order + durations. Sessions
   // collect the contiguous run of items that follow them (stopping at the
@@ -227,10 +232,11 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   // Someone who stops being a chair loses the form and dialogs that only
   // chairs can use; without this they would reappear were they made a
   // chair again.
-  if (!isChair && (insertion || movingId !== null || deletingId !== null)) {
+  if (!isChair && (insertion || movingId !== null || deletingId !== null || savedQueueId !== null)) {
     setInsertion(null);
     setMovingId(null);
     setDeletingId(null);
+    setSavedQueueId(null);
   }
 
   // Scroll the current agenda item, or a form that was left open in place, into
@@ -269,10 +275,14 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   // The Move dialog closes if another chair deletes its entry.
   if (movingId !== null && !meeting.agenda.some((e) => e.id === movingId)) setMovingId(null);
 
-  // So does the delete confirmation, and also if another chair advances to
-  // its item, as the current item can't be deleted.
-  const deleting = meeting.agenda.find((e) => e.id === deletingId && e.id !== meeting.current.agendaItemId);
+  // So do the delete confirmation and the saved queue's editor, and also if
+  // another chair advances to their item: the current item can't be deleted,
+  // and has the meeting's queue in place of a saved one.
+  const others = meeting.agenda.filter((e) => e.id !== meeting.current.agendaItemId);
+  const deleting = others.find((e) => e.id === deletingId);
   if (deletingId !== null && !deleting) setDeletingId(null);
+  const savedQueueItem = others.filter(isAgendaItem).find((e) => e.id === savedQueueId);
+  if (savedQueueId !== null && !savedQueueItem) setSavedQueueId(null);
 
   // Index of the current agenda item within the full entry array (`-1`
   // means there isn't one yet). Drives the current row's teal highlight and
@@ -445,6 +455,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
           meetingId={meeting.id}
           users={meeting.users}
           onInsert={openInsertion}
+          onEditSavedQueue={openSavedQueue}
           onMove={openMove}
           onMoveToEnd={moveToEnd}
           onDelete={handleDelete}
@@ -559,6 +570,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
             }}
             onCancel={() => setDeletingId(null)}
           />
+          <SavedQueueDialog item={savedQueueItem ?? null} onClose={closeSavedQueue} />
         </>
       )}
     </>

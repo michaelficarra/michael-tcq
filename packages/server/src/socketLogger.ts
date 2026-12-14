@@ -59,6 +59,7 @@ export function denormalisePayload(event: string, payload: unknown, meeting: Mee
     event === 'agenda:add' ||
     event === 'session:add' ||
     event === 'agenda:edit' ||
+    event === 'agenda:setSavedQueue' ||
     event === 'agenda:delete' ||
     event === 'agenda:reorder' ||
     event === 'session:edit' ||
@@ -104,9 +105,16 @@ export function denormalisePayload(event: string, payload: unknown, meeting: Mee
   }
 
   // meeting:nextAgendaItem — currentAgendaItemId is the precondition
-  // agenda item id (may be null on meeting start).
-  if (event === 'meeting:nextAgendaItem' && 'currentAgendaItemId' in p && p.currentAgendaItemId) {
-    p.currentAgendaItemId = lookupAgendaEntry(meeting, p.currentAgendaItemId) ?? p.currentAgendaItemId;
+  // agenda item id (may be null on meeting start), and the continuation's
+  // afterId, if one is asked for, is the entry it goes after.
+  if (event === 'meeting:nextAgendaItem') {
+    if (p.currentAgendaItemId) {
+      p.currentAgendaItemId = lookupAgendaEntry(meeting, p.currentAgendaItemId) ?? p.currentAgendaItemId;
+    }
+    if (p.continuation && typeof p.continuation === 'object' && 'afterId' in p.continuation) {
+      const { afterId } = p.continuation;
+      p.continuation = { ...p.continuation, afterId: lookupAgendaEntry(meeting, afterId) ?? afterId };
+    }
   }
 
   // poll:react — optionId references one of the active poll's options.

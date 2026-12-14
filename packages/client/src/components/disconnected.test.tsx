@@ -243,6 +243,7 @@ const controls: [scene: string, Scene, Control[]][] = [
       ['Import from URL…', () => menuItem('More ways to add', 'Import from URL…')],
       ['Import from file…', () => menuItem('More ways to add', 'Import from file…')],
       ['an item’s Edit', () => menuItem('Actions for Second', 'Edit')],
+      ['an item’s Add saved queue…', () => menuItem('Actions for Second', 'Add saved queue…')],
       ['an item’s Add item below', () => menuItem('Actions for Second', 'Add item below')],
       ['an item’s Move to…', () => menuItem('Actions for Second', 'Move to…')],
       ['an item’s Delete…', () => menuItem('Actions for Second', 'Delete…')],
@@ -276,25 +277,29 @@ const LOG = [undefined, 'A mistake'].map((conclusion, i) => ({
   duration: 60_000,
   participantIds: [],
   conclusion,
+  ...(conclusion ? { remainingQueue: 'New Topic: Left over (bob)' } : {}),
 }));
 
 describe('without a connection', () => {
-  it.each(['Add conclusion', 'Edit conclusion'])('the Log’s %s says why, and opens nothing', async (name) => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => Response.json(LOG)),
-    );
-    try {
-      renderScene({ tab: 'log' }, false);
-      const control = await screen.findByRole('button', { name });
-      expectUnavailable(control, DO);
-      fireEvent.click(control);
-      expectExplained(DO);
-      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
+  it.each(['Add conclusion', 'Edit conclusion', 'Restore Queue'])(
+    'the Log’s %s says why, and opens nothing',
+    async (name) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Response.json(LOG)),
+      );
+      try {
+        renderScene({ tab: 'log' }, false);
+        const control = await screen.findByRole('button', { name });
+        expectUnavailable(control, DO);
+        fireEvent.click(control);
+        expectExplained(DO);
+        expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 
   describe.each(controls)('in %s', (_scene, scene, inScene) => {
     it.each(inScene)('%s says why, and sends nothing', (_name, find, reason = DO) => {

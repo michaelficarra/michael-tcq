@@ -1,11 +1,16 @@
 /**
- * The queue as plain text, one entry per line, which the chair dock's Copy
- * Queue writes and the Queue tab's Restore Queue reads back. The two live
- * together so that what Copy writes, Restore can always read.
+ * A queue as plain text, one entry per line, which Copy Queue writes and
+ * Restore Queue reads back, and in which the queue saved with an agenda item is
+ * edited. Writing and reading live together so that what one writes, the other
+ * can always read.
  */
 
-import type { MeetingState, QueueEntryType, QueueRestorePayload } from '@tcq/shared';
+import type { MeetingState, QueueEntryType, QueueRestorePayload, SavedQueueEntry } from '@tcq/shared';
 import { isEomMarker, normaliseGithubUsername, queueEntryAsText } from '@tcq/shared';
+
+/** An example of the format, for an empty field to show. */
+export const QUEUE_TEXT_EXAMPLE =
+  'New Topic: My discussion point\nClarifying Question: How does this work?\nReply: I agree with the previous speaker';
 
 /** Map a display label back to a queue entry type. Case-insensitive. */
 function parseEntryType(label: string): QueueEntryType | null {
@@ -21,44 +26,84 @@ function parseEntryType(label: string): QueueEntryType | null {
   }
 }
 
-/** The queue as human-readable text, one line per entry (see `queueEntryAsText`). */
-export function queueAsText(meeting: Pick<MeetingState, 'queue' | 'users'>): string {
-  return meeting.queue.orderedIds
-    .map((id) => meeting.queue.entries[id])
-    .filter(Boolean)
-    .map((entry) => queueEntryAsText(entry, meeting.users))
-    .join('\n');
+/** A queue saved with an agenda item as human-readable text, one line per entry (see `queueEntryAsText`). */
+export function savedQueueAsText(entries: readonly SavedQueueEntry[], users: MeetingState['users']): string {
+  return entries.map((entry) => queueEntryAsText(entry, users)).join('\n');
+}
+
+/** The same of the meeting's queue. */
+export function queueAsText({ queue, users }: Pick<MeetingState, 'queue' | 'users'>): string {
+  return savedQueueAsText(queue.orderedIds.map((id) => queue.entries[id]).filter(Boolean), users);
+}
+
+/** An entry of a queue, as its line of text says it. */
+type TextEntry = QueueRestorePayload['entries'][number];
+
+/**
+ * The entry that a line of text is, or null if it isn't one: "Type: topic" or
+ * "Type: topic (author)". Copy writes the author as either a bare GitHub handle
+ * or a `provider:accountId` key (for anyone else): a key is passed through
+ * verbatim, and only a bare handle is GitHub-normalised. An entry without an
+ * author is by the chair who sends it. A final "(EOM)" or "(end of message)" is
+ * the topic's EOM marker rather than an author, and stays in the topic for the
+ * server to turn into the entry's flag.
+ */
+function parseLine(line: string): TextEntry | null {
+  const colonIndex = line.indexOf(':');
+  if (colonIndex === -1) return null;
+
+  const type = parseEntryType(line.slice(0, colonIndex).trim());
+  let topic = line.slice(colonIndex + 1).trim();
+  let asUsername: string | undefined;
+  const parenMatch = topic.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+  if (parenMatch && !isEomMarker(`(${parenMatch[2]})`)) {
+    topic = parenMatch[1].trim();
+    const ref = parenMatch[2].trim();
+    asUsername = ref.includes(':') ? ref : normaliseGithubUsername(ref);
+  }
+  if (!type || !topic) return null;
+  return asUsername === undefined ? { type, topic } : { type, topic, asUsername };
 }
 
 /**
- * Parse pasted Restore Queue text into entries. Each line is "Type: topic"
- * or "Type: topic (author)"; any other line (including the "…and N more"
- * that ends a long remaining-queue snapshot in the Log) is skipped. Copy
- * writes the author as either a bare GitHub handle or a `provider:accountId`
- * key (for anyone else): a key is passed through verbatim, and only a
- * bare handle is GitHub-normalised. An entry without an author is the
- * restoring chair's own. A final "(EOM)" or "(end of message)" is the
- * topic's EOM marker rather than an author, and stays in the topic for the
- * server to turn into the entry's flag.
+ * Parse pasted Restore Queue text into entries. Any line that isn't one,
+ * including the "…and N more" that ends a long remaining-queue snapshot in the
+ * Log, is skipped.
  */
-export function parseRestoreText(text: string): QueueRestorePayload['entries'] {
-  const entries: QueueRestorePayload['entries'] = [];
-  for (const line of text.split('\n')) {
-    const trimmed = line.trim();
-    const colonIndex = trimmed.indexOf(':');
-    if (colonIndex === -1) continue;
+export function parseRestoreText(text: string): TextEntry[] {
+  return text
+    .split('\n')
+    .map(parseLine)
+    .filter((entry) => entry !== null);
+}
 
-    const type = parseEntryType(trimmed.slice(0, colonIndex).trim());
-    let topic = trimmed.slice(colonIndex + 1).trim();
-    let asUsername: string | undefined;
-    const parenMatch = topic.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
-    if (parenMatch && !isEomMarker(`(${parenMatch[2]})`)) {
-      topic = parenMatch[1].trim();
-      const ref = parenMatch[2].trim();
-      asUsername = ref.includes(':') ? ref : normaliseGithubUsername(ref);
-    }
-    if (!type || !topic) continue;
-    entries.push(asUsername === undefined ? { type, topic } : { type, topic, asUsername });
+/** A line of text that isn't an entry, and where it is. */
+export interface InvalidLine {
+  /** What it says, trimmed. */
+  text: string;
+  /** Counted from 1, empty lines included. */
+  number: number;
+  /** Where in the text it starts and ends, for the field to select it. */
+  start: number;
+  end: number;
+}
+
+/**
+ * Parse the text of a saved queue into entries. Unlike a paste, this is text
+ * that a chair has edited, so a line that isn't an entry is a mistake to be put
+ * right rather than something else that was copied along with the queue: the
+ * first is returned as `invalid`. Empty lines, and those of only whitespace, are
+ * ignored.
+ */
+export function parseSavedQueue(text: string): { entries: TextEntry[]; invalid?: InvalidLine } {
+  const entries: TextEntry[] = [];
+  let invalid: InvalidLine | undefined;
+  let start = 0;
+  for (const [i, line] of text.split('\n').entries()) {
+    const entry = parseLine(line);
+    if (entry) entries.push(entry);
+    else if (line.trim() !== '') invalid ??= { text: line.trim(), number: i + 1, start, end: start + line.length };
+    start += line.length + 1;
   }
-  return entries;
+  return invalid ? { entries, invalid } : { entries };
 }

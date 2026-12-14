@@ -14,6 +14,7 @@ import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { inputValidation, phoneField, textField } from '../lib/inputStyles.js';
+import { parseMinutes } from '../lib/minutes.js';
 import { MAX_SESSION_NAME_LENGTH } from '@tcq/shared';
 import { EditorForm } from './EditorForm.js';
 import { MinutesField } from './MinutesField.js';
@@ -26,14 +27,13 @@ import { MinutesField } from './MinutesField.js';
 function useSessionFields(initial: { name: string; capacity: string }) {
   const [name, setName] = useState(initial.name);
   const [capacity, setCapacity] = useState(initial.capacity);
-  const minutes = parseInt(capacity, 10);
   return {
     name,
     setName,
     capacity,
     setCapacity,
     trimmedName: name.trim(),
-    minutes: minutes > 0 ? minutes : undefined,
+    minutes: parseMinutes(capacity),
   };
 }
 

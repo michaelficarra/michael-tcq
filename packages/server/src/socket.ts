@@ -11,6 +11,7 @@ import type {
   PollRequest,
   PollRequestedEvent,
   PollRequestRemovedEvent,
+  QueueRestorePayload,
   ServerToClientEvents,
   User,
   UserKey,
@@ -28,6 +29,7 @@ import {
   AgendaReorderPayloadSchema,
   AgendaSetEpiloguePayloadSchema,
   AgendaSetProloguePayloadSchema,
+  AgendaSetSavedQueuePayloadSchema,
   SessionAddPayloadSchema,
   SessionDeletePayloadSchema,
   SessionEditPayloadSchema,
@@ -132,15 +134,20 @@ const NOT_IN_MEETING_MESSAGE = 'You are not in a meeting';
 const POINT_OF_ORDER_GONE_MESSAGE = 'That point of order is no longer up';
 
 /**
- * Whether an inbound event adds content to the meeting. Advancing the
- * agenda only does when it records a conclusion, editing a conclusion only
- * when it isn't being removed, and a message about a +1 only when it gives one
- * rather than withdrawing it.
+ * Whether an inbound event adds content to the meeting. Advancing the agenda
+ * only does when it records a conclusion or adds a continuation, editing a
+ * conclusion only when it isn't being removed, saving a queue with an agenda
+ * item only when it isn't being emptied, and a message about a +1 only when it
+ * gives one rather than withdrawing it.
  */
 function addsContent(event: string, payload: unknown): boolean {
   if (event === 'meeting:nextAgendaItem' || event === 'conclusion:edit') {
-    const conclusion = (payload as { conclusion?: unknown } | null | undefined)?.conclusion;
-    return typeof conclusion === 'string' && conclusion.trim().length > 0;
+    const { conclusion, continuation } = (payload ?? {}) as { conclusion?: unknown; continuation?: unknown };
+    return (typeof conclusion === 'string' && conclusion.trim().length > 0) || continuation !== undefined;
+  }
+  if (event === 'agenda:setSavedQueue') {
+    const entries = (payload as { entries?: unknown } | null | undefined)?.entries;
+    return Array.isArray(entries) && entries.length > 0;
   }
   if (event === 'queue:support' || event === 'pointOfOrder:support') {
     return (payload as { supported?: unknown } | null | undefined)?.supported === true;
@@ -785,6 +792,18 @@ export function registerSocketHandlers(
     };
 
     /**
+     * Find who each line of a queue given as text is by, in order. A line that
+     * names nobody is this user's own. Each distinct author is looked up once.
+     */
+    const authorsOf = async (entries: QueueRestorePayload['entries'], meeting: MeetingState): Promise<User[]> => {
+      const refs = [...new Set(entries.flatMap((e) => (e.asUsername === undefined ? [] : [e.asUsername])))];
+      const authors = new Map<string, User>(
+        await Promise.all(refs.map(async (ref) => [ref, await resolveUserRef(user, meeting, ref)] as const)),
+      );
+      return entries.map((e) => (e.asUsername === undefined ? user : authors.get(e.asUsername)!));
+    };
+
+    /**
      * Whether this user may change who chairs the meeting, telling them if
      * not. Chairs may, and so may admins.
      */
@@ -988,6 +1007,48 @@ export function registerSocketHandlers(
         id: parsed.id,
         entry,
       });
+    });
+
+    // --- agenda:setSavedQueue ---
+    // Chair replaces the queue that an agenda item will start with. Its
+    // authors are looked up now, so that nobody waits for it once the item
+    // is reached.
+    socket.on('agenda:setSavedQueue', async (payload, ack?) => {
+      const { accept, refuse } = answerTo(socket, ack);
+      const meetingId = chairedMeeting('edit saved queues', refuse);
+      if (!meetingId) return;
+
+      const parsed = parsePayload(AgendaSetSavedQueuePayloadSchema, payload, refuse);
+      if (!parsed) return;
+      const { id, entries } = parsed;
+
+      const meeting = meetingManager.get(meetingId);
+      if (!meeting) return;
+      const authors = await authorsOf(entries, meeting);
+
+      // The meeting and its chairs may have changed during the lookups.
+      if (!requireChair(meetingId, 'edit saved queues', refuse)) return;
+      const overCapacity = meetingManager.capacityError(meetingId, { users: authors });
+      if (overCapacity) {
+        refuse(overCapacity);
+        return;
+      }
+
+      const item = meetingManager.setSavedQueue(
+        meetingId,
+        id,
+        entries.map(({ type, topic }, i) => ({ type, topic, user: authors[i] })),
+      );
+      if (!item) {
+        refuse(
+          id === meeting.current.agendaItemId
+            ? 'This is now the current item, so its queue is on the Queue tab'
+            : 'That agenda item is no longer on the agenda',
+        );
+        return;
+      }
+      accept();
+      emitDelta(io, meetingManager, appSettings, meetingId, 'agenda:edited', { id, entry: item });
     });
 
     // --- agenda:delete ---
@@ -1283,13 +1344,7 @@ export function registerSocketHandlers(
         return;
       }
 
-      // Resolve each distinct author once. An entry without one is the
-      // restoring chair's own.
-      const refs = [...new Set(entries.flatMap((e) => (e.asUsername === undefined ? [] : [e.asUsername])))];
-      const authors = new Map<string, User>(
-        await Promise.all(refs.map(async (ref) => [ref, await resolveUserRef(user, meeting, ref)] as const)),
-      );
-      const entryUsers = entries.map((e) => (e.asUsername === undefined ? user : authors.get(e.asUsername)!));
+      const entryUsers = await authorsOf(entries, meeting);
 
       // …and again once they're resolved, as the meeting and its chairs may
       // have changed during the lookups.
@@ -1975,12 +2030,13 @@ export function registerSocketHandlers(
       }
 
       const chairId = ensureUser(meeting, user);
-      const result = meetingManager.nextAgendaItem(meetingId, chairId, parsed.conclusion);
-      if (result.kind === 'none') {
-        refuse('No more agenda items');
+      const { conclusion, continuation: asked } = parsed;
+      const result = meetingManager.nextAgendaItem(meetingId, chairId, conclusion, asked);
+      if (result.kind === 'none' || result.kind === 'refused') {
+        refuse(result.kind === 'none' ? 'No more agenda items' : result.error);
         return;
       }
-      const { finished, logged } = result;
+      const { finished, continuation, logged } = result;
 
       accept();
       emitLogAppended(io, meetingManager, meetingId, logged);
@@ -1988,6 +2044,7 @@ export function registerSocketHandlers(
         current: meeting.current,
         queue: meeting.queue,
         finished,
+        continuation: continuation && asked && { entry: continuation, afterId: asked.afterId },
         lastAdvancementBy: chairId,
       });
 

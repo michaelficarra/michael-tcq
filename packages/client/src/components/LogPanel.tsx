@@ -7,9 +7,10 @@
  * `LogConclusion`), then what happened during the item, oldest first, as
  * minutes read: each topic discussed, with the replies and clarifying
  * questions it drew nested under it, each poll run, with its results, and
- * each Next Speaker that a chair undid. Sections are grouped under the
- * agenda's sessions, rather than by day, as a session can span midnight for
- * some participants and not for others.
+ * each Next Speaker that a chair undid. Last is the queue that the item left
+ * behind, if any, which chairs can add to the current one. Sections are grouped
+ * under the agenda's sessions, rather than by day, as a session can span
+ * midnight for some participants and not for others.
  *
  * In a wide window, except in presentation mode, a contents list beside the
  * minutes links to every section and marks the one being read. A section's element ID is its URL
@@ -30,11 +31,14 @@ import type {
   TopicSpeaker,
   User,
 } from '@tcq/shared';
-import { QUEUE_ENTRY_LABELS, introductionTopic } from '@tcq/shared';
+import { QUEUE_ENTRY_LABELS, introductionTopic, meetingNotRunningReason } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
+import { useToast } from '../contexts/ToastContext.js';
 import type { LogStatus } from '../hooks/useMeetingLog.js';
 import { useCurrentSection } from '../hooks/useCurrentSection.js';
+import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useMediaQuery } from '../hooks/useMediaQuery.js';
+import { QUEUE_BEING_RESTORED, useRestoreQueue } from '../hooks/useRestoreQueue.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { exportLog } from '../lib/logMarkdown.js';
 import type { LogGroup, LogSection, SectionEvent } from '../lib/logSections.js';
@@ -47,10 +51,13 @@ import {
   withCurrentItem,
 } from '../lib/logSections.js';
 import { useCoarseNow } from '../lib/clock.js';
+import { parseRestoreText } from '../lib/queueText.js';
 import { formatDuration, formatLongDate } from '../lib/timeFormat.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
+import { ActionButton } from './ActionButton.js';
 import { ClockTime } from './ClockTime.js';
 import { CONTENTS_MEDIA_QUERY, ContentsGroup, ContentsLink, ContentsList, ContentsNow } from './ContentsList.js';
+import { CopyButton } from './CopyButton.js';
 import { CountUpTimer } from './CountUpTimer.js';
 import { EomPill } from './EomPill.js';
 import { EomSupport } from './EomSupport.js';
@@ -72,6 +79,12 @@ const TURN_LABELS: Record<QueueEntryType, string> = { ...QUEUE_ENTRY_LABELS, top
 
 /** Muted text for times, durations, and other annotations. */
 const MUTED = 'text-stone-600 dark:text-stone-300';
+
+/** The buttons on an item's remaining queue. */
+const REMAINING_QUEUE_BUTTON =
+  'cursor-pointer rounded border border-field px-2 py-0.5 text-xs font-medium text-stone-700 transition-colors ' +
+  'not-aria-disabled:hover:bg-stone-100 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 ' +
+  'dark:text-stone-200 dark:not-aria-disabled:hover:bg-stone-800';
 
 /**
  * Text for what is still running: the current item's times and the current
@@ -444,6 +457,7 @@ const LogSectionView = memo(function LogSectionView({
       {remainingQueue && (
         <details className="mt-3">
           <summary className={`cursor-pointer text-xs ${MUTED}`}>Remaining queue</summary>
+          {isChair && !presenting && <RemainingQueueActions text={remainingQueue} headingId={headingId} />}
           <pre className="mt-1 whitespace-pre-wrap wrap-break-word rounded bg-stone-100 p-2 font-mono text-xs text-stone-600 dark:bg-stone-800 dark:text-stone-300">
             {remainingQueue}
           </pre>
@@ -452,6 +466,52 @@ const LogSectionView = memo(function LogSectionView({
     </section>
   );
 });
+
+/**
+ * Buttons for chairs to copy the queue that an item left behind, or to add it to
+ * the current one. A component of its own, so that a change to the meeting
+ * renders only it again, and not its whole section of the log.
+ */
+function RemainingQueueActions({ text, headingId }: { text: string; headingId: string }) {
+  const { meeting } = useMeetingState();
+  const { showToast } = useToast();
+  const disconnected = useDisconnectedReason();
+  const { restore, restoring } = useRestoreQueue({ open: false });
+
+  function handleRestore() {
+    const entries = parseRestoreText(text);
+    if (entries.length === 0) {
+      showToast({ message: 'None of these entries can be restored' });
+      return;
+    }
+    restore(entries, (count) =>
+      showToast({
+        variant: 'neutral',
+        message: `${count} ${count === 1 ? 'entry was' : 'entries were'} added to the queue`,
+      }),
+    );
+  }
+
+  return (
+    <div className="mt-1.5 flex gap-2">
+      <CopyButton getText={() => text} aria-describedby={headingId} className={REMAINING_QUEUE_BUTTON}>
+        Copy Queue
+      </CopyButton>
+      <ActionButton
+        onClick={handleRestore}
+        unavailable={
+          disconnected ??
+          (meeting ? meetingNotRunningReason(meeting.current) : undefined) ??
+          (restoring ? QUEUE_BEING_RESTORED : undefined)
+        }
+        aria-describedby={headingId}
+        className={REMAINING_QUEUE_BUTTON}
+      >
+        Restore Queue
+      </ActionButton>
+    </div>
+  );
+}
 
 // -- Contents list --
 

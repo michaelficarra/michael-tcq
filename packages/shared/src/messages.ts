@@ -218,9 +218,12 @@ export type SpeakerEditedDelta = DeltaEnvelope & { current: CurrentContext };
 
 /**
  * Payload for `agenda:advanced`. Bundles every field the agenda-advance
- * handler mutates: a fresh `current`, a reset `queue`, and, as `finished`,
- * the item it ended, if any, which now has its exact realised `durationMs`
- * and its conclusion. It also means that any running poll is closed, and any
+ * handler mutates: a fresh `current`; the `queue`, which is empty unless the
+ * item now current had one saved with it, which it then no longer has; as
+ * `finished`, the item it ended, if any, which now has its exact realised
+ * `durationMs` and its conclusion; and, as `continuation`, the item added to
+ * come back to that one later, if the chair asked for one, and the entry it
+ * goes just after. It also means that any running poll is closed, and any
  * pending poll requests are gone, as they were about that item.
  * `log:appended` goes alongside this with the accompanying log entries.
  */
@@ -228,6 +231,7 @@ export type AgendaAdvancedDelta = DeltaEnvelope & {
   current: CurrentContext;
   queue: MeetingQueueState;
   finished?: AgendaItem;
+  continuation?: { entry: AgendaItem; afterId: string };
   lastAdvancementBy: UserKey;
 };
 
@@ -570,7 +574,7 @@ export const QueueAddPayloadSchema = z.object({
 });
 export type QueueAddPayload = z.infer<typeof QueueAddPayloadSchema>;
 
-/** One line of a Restore Queue paste. */
+/** One line of a Restore Queue paste, or of a queue saved with an agenda item. */
 const QueueRestoreEntrySchema = z.object({
   type: QueueEntryTypeSchema,
   topic: markdownString('Topic', MAX_QUEUE_TOPIC_LENGTH),
@@ -600,6 +604,17 @@ export const QueueRestorePayloadSchema = z.object({
     .max(MAX_QUEUE_ENTRIES, tooManyMessage('queue entries', MAX_QUEUE_ENTRIES)),
 });
 export type QueueRestorePayload = z.infer<typeof QueueRestorePayloadSchema>;
+
+/**
+ * Payload for replacing the queue saved with an agenda item (chair only; see
+ * `AgendaItem.savedQueue`), in full. No entries leaves the item without one.
+ * Like a `queue:restore`, it can be too large to send, which the client checks.
+ */
+export const AgendaSetSavedQueuePayloadSchema = z.object({
+  id: EntityIdSchema,
+  entries: z.array(QueueRestoreEntrySchema).max(MAX_QUEUE_ENTRIES, tooManyMessage('queue entries', MAX_QUEUE_ENTRIES)),
+});
+export type AgendaSetSavedQueuePayload = z.infer<typeof AgendaSetSavedQueuePayloadSchema>;
 
 /** Payload for removing a queue entry. */
 export const QueueRemovePayloadSchema = z.object({
@@ -798,6 +813,20 @@ export const NextAgendaItemPayloadSchema = z.object({
    * item) — the server ignores it in that case.
    */
   conclusion: clearableMarkdownString('Conclusion', MAX_CONCLUSION_LENGTH),
+  /**
+   * Asks for an item to be added to come back to the outgoing one later, with
+   * its presenters and what is left of its queue (see `AgendaItem.savedQueue`).
+   * The server names it (see `continuationName`), puts it just after the entry
+   * `afterId`, and refuses the whole step if it can't. Ignored, like the
+   * conclusion, when there is no outgoing item.
+   */
+  continuation: z
+    .object({
+      afterId: EntityIdSchema,
+      /** Its estimate in whole minutes; omit for no estimate. */
+      duration: agendaMinutes('Estimate').positive().optional(),
+    })
+    .optional(),
 });
 export type NextAgendaItemPayload = z.infer<typeof NextAgendaItemPayloadSchema>;
 
@@ -1144,6 +1173,12 @@ export interface ClientToServerEvents {
 
   /** Add a new agenda item (chair only). */
   'agenda:add': (payload: AgendaAddPayload, ack?: Ack) => void;
+
+  /**
+   * Replace the queue saved with an agenda item (chair only). Refused for the
+   * current item, whose queue is the meeting's.
+   */
+  'agenda:setSavedQueue': (payload: AgendaSetSavedQueuePayload, ack?: Ack) => void;
 
   /** Delete an agenda item by ID (chair only). */
   'agenda:delete': (payload: AgendaDeletePayload) => void;

@@ -6,12 +6,15 @@ import type {
   CurrentContext,
   CurrentSpeaker,
   LogEntry,
+  MeetingQueueState,
   MeetingState,
+  NextAgendaItemPayload,
   PointOfOrder,
   PollRequest,
   QueueEntry,
   QueueEntryType,
   Reaction,
+  SavedQueueEntry,
   Session,
   TopicSpeaker,
   User,
@@ -28,6 +31,8 @@ import {
   isAgendaItem,
   isSameUserRecord,
   introductionTopic,
+  continuationName,
+  continuationNameError,
   currentAgendaItem,
   nextAgendaItem,
   endsSession,
@@ -113,6 +118,39 @@ export function findQueueEntry(meeting: MeetingState, entryId: string): QueueEnt
 export function findCalledEntry(meeting: MeetingState, entryId: string): CurrentSpeaker | undefined {
   const { speaker } = meeting.current;
   return speaker?.source === 'queue' && speaker.id === entryId ? speaker : undefined;
+}
+
+/**
+ * What a queue entry holds wherever it is kept, from the topic as typed. An EOM
+ * marker in it is stripped and recorded as the `eom` flag instead, which is only
+ * stamped when true, so that most entries serialise without it.
+ */
+function entryFrom(type: QueueEntryType, typed: string, userId: UserKey): SavedQueueEntry {
+  const { topic, eom } = splitEomMarker(typed);
+  return { type, topic, userId, ...(eom ? { eom: true } : {}) };
+}
+
+/** The entries of `queue` in order, to save with an agenda item. One still being written is saved as it stands. */
+function savedEntries({ orderedIds, entries }: MeetingQueueState): SavedQueueEntry[] {
+  return orderedIds.map((id) => {
+    const { type, topic, userId, eom, supporters } = entries[id];
+    return { type, topic, userId, ...(eom ? { eom } : {}), ...(supporters ? { supporters } : {}) };
+  });
+}
+
+/** Whether 2 entries say the same thing from the same person. */
+function isSameStatement(a: SavedQueueEntry, b: SavedQueueEntry): boolean {
+  return a.userId === b.userId && a.type === b.type && a.topic === b.topic && !a.eom === !b.eom;
+}
+
+/** An open queue of the `saved` entries, in order, each with an ID of its own. */
+function queueOf(saved: readonly SavedQueueEntry[]): MeetingQueueState {
+  const queued = saved.map((entry): QueueEntry => ({ id: randomUUID(), ...entry }));
+  return {
+    entries: Object.fromEntries(queued.map((entry) => [entry.id, entry])),
+    orderedIds: queued.map(({ id }) => id),
+    closed: false,
+  };
 }
 
 /**
@@ -376,11 +414,26 @@ export type NextAgendaItemResult =
       item: AgendaItem;
       /** The item this ended, with its duration and conclusion, or undefined if none was current. */
       finished: AgendaItem | undefined;
+      /** The item added to come back to `finished` later, if that was asked for. */
+      continuation?: AgendaItem;
       /** What was added to the log, for the caller to announce. */
       logged: LogEntry[];
     }
-  | { kind: 'paused' | 'concluded'; finished: AgendaItem | undefined; logged: LogEntry[] }
-  | { kind: 'none' };
+  | {
+      kind: 'paused' | 'concluded';
+      finished: AgendaItem | undefined;
+      continuation?: AgendaItem;
+      logged: LogEntry[];
+    }
+  | { kind: 'none' }
+  | {
+      kind: 'refused';
+      /** Why the continuation can't be added, for the chair who asked for it. */
+      error: string;
+    };
+
+/** Where the continuation of an agenda item goes, and its estimate in minutes, if any (see `NextAgendaItemPayload`). */
+type ContinuationRequest = NonNullable<NextAgendaItemPayload['continuation']>;
 
 /** Outcome of `MeetingManager.editConclusion`. */
 export type EditConclusionResult =
@@ -1121,6 +1174,41 @@ export class MeetingManager {
   }
 
   /**
+   * Replace the queue saved with an agenda item (see `AgendaItem.savedQueue`),
+   * each entry's topic as typed. They are kept in the order that the queue
+   * would put them in, which is by type, and otherwise as given. An entry that
+   * was saved before, with the same author, type, and topic, keeps its +1s,
+   * which agreed with those words.
+   *
+   * Returns the item, or null, changing nothing, if there is no such item, or it
+   * is the current one, whose queue is the meeting's.
+   */
+  setSavedQueue(
+    meetingId: string,
+    itemId: string,
+    entries: readonly { type: QueueEntryType; topic: string; user: User }[],
+  ): AgendaItem | null {
+    const meeting = this.meetings.get(meetingId);
+    const item = meeting?.agenda.filter(isAgendaItem).find(({ id }) => id === itemId);
+    if (!meeting || !item || item.id === meeting.current.agendaItemId) return null;
+
+    // Each passes on its +1s once, so that repeating an entry can't multiply them.
+    const before = [...(item.savedQueue ?? [])];
+    const saved = entries
+      .map(({ type, topic, user }) => {
+        const entry = entryFrom(type, topic, ensureUser(meeting, user));
+        const index = before.findIndex((old) => isSameStatement(old, entry));
+        return index === -1 ? entry : before.splice(index, 1)[0];
+      })
+      .sort((a, b) => QUEUE_ENTRY_PRIORITY[a.type] - QUEUE_ENTRY_PRIORITY[b.type]);
+    if (saved.length > 0) item.savedQueue = saved;
+    else delete item.savedQueue;
+
+    this.markDirty(meetingId);
+    return item;
+  }
+
+  /**
    * Delete an agenda item by ID from a meeting. One that the meeting is paused
    * after can go, and the meeting stays at the same place (see `placeWithout`).
    * Returns true if the item was found and removed. Returns false if the
@@ -1357,12 +1445,12 @@ export class MeetingManager {
       topicSpeakers,
     };
 
-    // Queue is wiped (new agenda item) and re-opened.
-    meeting.queue = {
-      entries: {},
-      orderedIds: [],
-      closed: false,
-    };
+    // The queue is re-opened, with what was saved for the item in place of what
+    // was about the one before. The saved copy goes, so that it can't come back
+    // again if the item does. Mirrored by the client reducer's
+    // `agenda:advanced` case.
+    meeting.queue = queueOf(item.savedQueue ?? []);
+    delete item.savedQueue;
   }
 
   /**
@@ -1389,11 +1477,31 @@ export class MeetingManager {
    * - `none`: nothing to advance to (empty agenda, or agenda is all
    *   session headers, or meeting already past-final).
    *
+   * `continuation` asks for an item to come back to the current one later, with
+   * its presenters and what is left of its queue. If that can't be added, there
+   * is a fifth outcome, `refused`, and nothing changes, as ending the item
+   * would lose the queue that the chair asked to keep.
+   *
    * The log must be loaded (see `loadLog`).
    */
-  nextAgendaItem(meetingId: string, chairId: UserKey, conclusion?: string): NextAgendaItemResult {
+  nextAgendaItem(
+    meetingId: string,
+    chairId: UserKey,
+    conclusion?: string,
+    continuation?: ContinuationRequest,
+  ): NextAgendaItemResult {
     const meeting = this.meetings.get(meetingId);
     if (!meeting) return { kind: 'none' };
+
+    const finished = currentAgendaItem(meeting);
+    let added: AgendaItem | undefined;
+    if (finished && continuation) {
+      const error = this.continuationError(meeting, finished, continuation);
+      if (error !== null) return { kind: 'refused', error };
+      // Before working out what comes next, as it may be what comes next: it
+      // is then the last item of the meeting that isn't the last any more.
+      added = this.addContinuation(meeting, finished, continuation);
+    }
 
     const nextItem = nextAgendaItem(meeting);
     if (!nextItem && meeting.current.agendaItemId === undefined && !meeting.current.paused) return { kind: 'none' };
@@ -1404,7 +1512,6 @@ export class MeetingManager {
     // Before the item's end is logged, as whatever comes after that isn't the
     // item's. Mirrored by the client reducer's `agenda:advanced` case.
     logged.push(...this.endPoll(meeting, chairId, now));
-    const finished = currentAgendaItem(meeting);
     if (finished) logged.push(...this.finishAgendaItem(meeting, finished, chairId, now, conclusion));
 
     if (!nextItem || pauses) {
@@ -1416,15 +1523,11 @@ export class MeetingManager {
         startedAt: meeting.current.startedAt,
         ...(pauses && finished ? { paused: { afterId: finished.id, since: now } } : {}),
       };
-      meeting.queue = {
-        entries: {},
-        orderedIds: [],
-        closed: false,
-      };
+      meeting.queue = queueOf([]);
       // Pending poll requests were about the item just concluded.
       delete meeting.pollRequests;
       this.markDirty(meetingId);
-      return { kind: pauses ? 'paused' : 'concluded', finished, logged };
+      return { kind: pauses ? 'paused' : 'concluded', finished, continuation: added, logged };
     }
 
     if (meeting.current.startedAt === undefined) {
@@ -1440,7 +1543,36 @@ export class MeetingManager {
     delete meeting.pollRequests;
 
     this.markDirty(meetingId);
-    return { kind: 'advanced', item: nextItem, finished, logged };
+    return { kind: 'advanced', item: nextItem, finished, continuation: added, logged };
+  }
+
+  /** Why a continuation of `item` can't be added where `afterId` says, as a user-facing message, or null if it can. */
+  private continuationError(meeting: MeetingState, item: AgendaItem, { afterId }: ContinuationRequest): string | null {
+    const full = this.capacityError(meeting.id, { agendaEntries: 1 }) ?? continuationNameError(item.name);
+    if (full) return full;
+    // Another chair has moved or deleted what it was to follow.
+    return canInsertAfter(meeting, afterId)
+      ? null
+      : 'The agenda has just changed. Check where the continuation will go, and try again.';
+  }
+
+  /** Add an item to the agenda for coming back to `item`, the current one, and save what is left of the queue with it. */
+  private addContinuation(
+    meeting: MeetingState,
+    item: AgendaItem,
+    { afterId, duration }: ContinuationRequest,
+  ): AgendaItem {
+    const savedQueue = savedEntries(meeting.queue);
+    const continuation: AgendaItem = {
+      kind: 'item',
+      id: randomUUID(),
+      name: continuationName(item.name),
+      presenterIds: [...item.presenterIds],
+      ...(duration !== undefined ? { durationMs: duration * MS_PER_MINUTE } : {}),
+      ...(savedQueue.length > 0 ? { savedQueue } : {}),
+    };
+    insertAgendaEntry(meeting, continuation, afterId);
+    return continuation;
   }
 
   /**
@@ -1544,9 +1676,9 @@ export class MeetingManager {
    * correct position based on type priority (question > reply > topic).
    * Within the same type, entries are ordered FIFO.
    *
-   * An EOM marker in `topic` is stripped and recorded as the entry's `eom`
-   * flag instead. Every way of adding an entry (a typed topic, a saved
-   * topic, Restore Queue) comes through here, so they all agree on it.
+   * An EOM marker in `topic` becomes the entry's `eom` flag (see `entryFrom`),
+   * whichever way the entry is added: as a typed topic, a saved topic, or a
+   * line of Restore Queue.
    *
    * Returns the created entry, or null if the meeting doesn't exist.
    */
@@ -1560,17 +1692,11 @@ export class MeetingManager {
     const meeting = this.meetings.get(meetingId);
     if (!meeting) return null;
 
-    // `pending` and `eom` are only stamped when true so most entries
-    // serialise without them, and entries persisted before either field
-    // existed round-trip unchanged.
-    const { topic: strippedTopic, eom } = splitEomMarker(topic);
+    // `pending` is only stamped when true, like `eom`.
     const entry: QueueEntry = {
       id: randomUUID(),
-      type,
-      topic: strippedTopic,
-      userId: ensureUser(meeting, user),
+      ...entryFrom(type, topic, ensureUser(meeting, user)),
       ...(pending ? { pending: true } : {}),
-      ...(eom ? { eom: true } : {}),
     };
 
     meeting.queue.entries[entry.id] = entry;
