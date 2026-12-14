@@ -21,8 +21,11 @@ import {
   goToQueueTab,
   openManageChairs,
   openSecondContext,
+  pointsOfOrder,
   queueSection,
+  raisePointOfOrder,
   startDefaultPoll,
+  switchUser,
 } from './helpers.js';
 
 const entryButtons = (page: Page) => page.getByRole('group', { name: 'Queue entry types' });
@@ -100,6 +103,29 @@ test.describe('When somebody else takes away the control that has the focus', ()
     await expect(entryButtons(participant)).toBeFocused();
   });
 
+  for (const [place, goToTab] of [
+    ['card', goToQueueTab],
+    ['line above another tab', goToAgendaTab],
+  ] as const) {
+    test(`a point of order dealt with passes it on to the next, in the ${place}`, async ({ page }) => {
+      await goToTab(participant);
+      await raisePointOfOrder(page, 'No sound');
+      await switchUser(page, 'carol');
+      await goToTab(page);
+      await raisePointOfOrder(page, 'No video');
+      await switchUser(page, 'admin');
+      await goToTab(page);
+      await takeAway(participant.getByRole('button', { name: '+1 point of order: No sound' }), () =>
+        page.getByRole('button', { name: 'Done with your point of order' }).click(),
+      );
+      await expect(pointsOfOrder(participant)).toHaveText(/No video/);
+      await expect(pointsOfOrder(participant)).toBeFocused();
+      // Tabbing carries on from there.
+      await participant.keyboard.press('Tab');
+      await expect(participant.getByRole('button', { name: '+1 point of order: No video' })).toBeFocused();
+    });
+  }
+
   test('becoming a chair passes it on from Request Poll', async ({ page }) => {
     await goToAgendaTab(page);
     await takeAway(participant.getByRole('button', { name: 'Request Poll' }), () => addChair(page, 'bob'));
@@ -122,6 +148,28 @@ test.describe('When somebody else takes away the control that has the focus', ()
 });
 
 test.describe('Closing an editor', () => {
+  for (const [place, goToTab] of [
+    ['card', goToQueueTab],
+    ['line above another tab', goToAgendaTab],
+  ] as const) {
+    test(`leaves the focus on the point of order written in it, in the ${place}`, async ({ page }) => {
+      await createStartedMeeting(page);
+      await goToTab(page);
+      await raisePointOfOrder(page);
+      await page.keyboard.type('No sound');
+      await page.keyboard.press('Enter');
+      await expect(pointsOfOrder(page)).toHaveText(/No sound/);
+      await expect(pointsOfOrder(page)).toBeFocused();
+      await page.keyboard.press('Tab');
+      const edit = page.getByRole('button', { name: 'Edit your point of order' });
+      await expect(edit).toBeFocused();
+
+      await edit.press('Enter');
+      await page.keyboard.press('Escape');
+      await expect(pointsOfOrder(page)).toBeFocused();
+    });
+  }
+
   test('gives the focus back to the menu that opened it', async ({ page }) => {
     await createStartedMeeting(page);
     await addQueueEntry(page, 'New Topic', 'A topic');

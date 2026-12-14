@@ -189,7 +189,11 @@ function CardRow({ point, presentedAmong }: CardRowProps) {
   const writing = !presenting && point.id === writingId && !writesInSheet;
   return (
     // The buttons go below the reason where they would leave it too narrow.
-    <li ref={rowRef} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 first:pt-1 last:pb-0">
+    <li
+      ref={rowRef}
+      data-focus-home=""
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 first:pt-1 last:pb-0"
+    >
       <div className="min-w-0 flex-1 basis-56">
         {writing ? (
           <ReasonEditor point={point} place="card" />
@@ -307,6 +311,7 @@ function Line({
 
   return (
     <li
+      data-focus-home=""
       onClick={writing ? undefined : onPress}
       className={`${LINE_CLASSES} ${
         // The padding keeps the raiser's name where it was as the field opens.
