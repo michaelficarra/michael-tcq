@@ -44,6 +44,15 @@ interface ScrollerState {
  */
 const SCROLLING_INPUTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
 
+/**
+ * How far up a tab must scroll, in pixels, for the reader to have scrolled it,
+ * in as many events as it takes. The heights that tell the layout's scrolls
+ * from the reader's are rounded to whole pixels, but the scroll position isn't.
+ * A scroller can therefore grow by almost a pixel with no sign of it but the
+ * position being pulled up, which Firefox can do by twice as much as it grew.
+ */
+const MIN_SCROLL_UP = 2;
+
 /** A scroller's state now. */
 function stateOf(scroller: HTMLElement): ScrollerState {
   const { scrollHeight, clientHeight } = scroller;
@@ -99,9 +108,12 @@ export function useStowOnScroll(view: string, barRef: RefObject<HTMLElement | nu
       if (!(scroller instanceof HTMLElement) || !scroller.hasAttribute('data-tab-scroller')) return;
       const now = stateOf(scroller);
       const last = scrollers.get(scroller);
-      scrollers.set(scroller, now);
       if (now.y === 0) setStowed(false);
-      if (!last || heightsDiffer(last, now)) return;
+      const comparable = last && !heightsDiffer(last, now);
+      // Too little to count yet. `last` stays as it was, so that a slow scroll adds up.
+      if (comparable && now.y < last.y && now.y > last.y - MIN_SCROLL_UP) return;
+      scrollers.set(scroller, now);
+      if (!comparable) return;
       if (now.y < last.y) setStowed(false);
       else if (now.y > last.y && now.y > (barRef.current?.offsetHeight ?? 0)) setStowed(true);
     }
