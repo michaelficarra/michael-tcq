@@ -1327,6 +1327,28 @@ describe('Meeting REST routes', () => {
 
         expect((await imported).status).toBe(404);
       });
+
+      it('adds nothing once the importer has cancelled', async () => {
+        const meetingId = createMeetingWith();
+        const cancelling = new AbortController();
+        const cancelled = fetch(`${baseUrl}/api/meetings/${meetingId}/import-agenda`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ entries: [{ type: 'topic', name: 'Cancelled' }] }),
+          signal: cancelling.signal,
+        });
+        await waiting(1);
+        cancelling.abort();
+        await expect(cancelled).rejects.toThrow();
+
+        // The server hears of it a moment after the client gives up. A second
+        // import, which is answered, shows that the first had its chance.
+        const kept = importAgendaFile(meetingId, JSON.stringify([{ type: 'topic', name: 'Kept' }]));
+        await waiting(2);
+        finishLoading();
+        expect((await kept).status).toBe(200);
+        expect(manager.get(meetingId)!.agenda.map((entry) => entry.name)).toEqual(['Kept']);
+      });
     });
 
     it('imports sessions and topics in document order', async () => {
