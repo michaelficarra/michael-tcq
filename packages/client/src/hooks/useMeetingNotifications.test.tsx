@@ -187,9 +187,10 @@ describe('useMeetingNotifications', () => {
     const prev = makeMeeting({ agenda });
     const { rerender } = render(<Scene meeting={prev} />);
 
+    const now = '2026-01-01T01:00:00.000Z';
     const next = makeMeeting({
       agenda,
-      current: { topicSpeakers: [], agendaItemId: 'a', agendaItemStartTime: '2026-01-01T01:00:00.000Z' },
+      current: { topicSpeakers: [], startedAt: now, agendaItemId: 'a', agendaItemStartTime: now },
     });
     rerender(<Scene meeting={next} />);
 
@@ -200,6 +201,29 @@ describe('useMeetingNotifications', () => {
     });
     const advancedCalls = notificationCtor.mock.calls.filter(([title]) => title === 'Agenda advanced');
     expect(advancedCalls).toHaveLength(0);
+  });
+
+  it('says what is being discussed, not what came first, when the page slept through the start', () => {
+    seedPreferences({ enabled: true });
+    const agenda: AgendaItem[] = ['Opening', 'Discussion'].map((name) => ({
+      kind: 'item',
+      id: name,
+      name,
+      presenterIds: ['github:bob'],
+    }));
+    const { rerender } = render(<Scene meeting={makeMeeting({ agenda })} />);
+    const current = {
+      topicSpeakers: [],
+      startedAt: '2026-01-01T01:00:00.000Z',
+      agendaItemId: 'Discussion',
+      agendaItemStartTime: '2026-01-01T01:20:00.000Z',
+    };
+    rerender(<Scene meeting={makeMeeting({ agenda, current })} />);
+
+    expect(notificationCtor).toHaveBeenCalledExactlyOnceWith(
+      'Meeting started',
+      expect.objectContaining({ body: 'Now discussing: Discussion' }),
+    );
   });
 
   it('fires "Poll started" when a poll becomes active', () => {
