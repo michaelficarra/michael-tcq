@@ -25,6 +25,16 @@ describe('alreadyOnAgenda', () => {
     ['a link added since', '[Iterator join](https://example.com/slides) for Stage 3', 'Iterator join for Stage 3'],
     ['links in parentheses', 'Upsert ([slides](https://example.com/), [#14](https://example.com/14))', 'Upsert'],
     ['a promise of them', 'Decimal update (slides TBA)', 'Decimal update ([slides](https://example.com/))'],
+    [
+      'links in parentheses that hold others',
+      'Phase imports ([slides](https://example.com/), PR [#58](https://example.com/58) (normative))',
+      'Phase imports (slides to follow)',
+    ],
+    [
+      'a promise in parentheses that hold others',
+      'Phase imports (PRs #58 (normative) and #61 (normative), slides to follow)',
+      'Phase imports',
+    ],
     ['formatting', '`Math.sumPrecise` for **Stage 4**', 'Math.sumPrecise for Stage 4'],
     ['letter case', 'Secretary’s Report', 'Secretary’s report'],
     ['spacing', ' Secretary’s   report', 'Secretary’s report'],

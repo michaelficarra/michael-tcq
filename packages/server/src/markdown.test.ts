@@ -13,7 +13,7 @@ import {
   stripUnsupportedMarkdown,
   stripUnsupportedBlockMarkdown,
   extractPlainText,
-  extractTextWithoutLinkAsides,
+  extractTextWithoutAsides,
   parseInlineMarkdown,
   parseInlineToHast,
   parseBlockToHast,
@@ -940,7 +940,7 @@ describe('bare URLs and email addresses around brackets', () => {
   });
 });
 
-describe('extractTextWithoutLinkAsides', () => {
+describe('extractTextWithoutAsides', () => {
   it.each([
     ['1 link', 'Upsert for Stage 4 ([slides](https://example.com/))'],
     ['several links', 'Upsert for Stage 4 ([#14](https://example.com/14), [tests](https://example.com/tests))'],
@@ -949,8 +949,11 @@ describe('extractTextWithoutLinkAsides', () => {
     ['links that aren’t at the end', 'Upsert ([slides](https://example.com/)) for Stage 4'],
     ['a link among other words', 'Upsert for Stage 4 (normative PRs: [#14](https://example.com/14), more to follow)'],
     ['a link whose text has some too', 'Upsert for Stage 4 ([slides (draft)](https://example.com/))'],
+    ['a link whose text has only 1 of a pair', 'Upsert for Stage 4 ([a) slides](https://example.com/), draft)'],
+    ['a link and others after it', 'Upsert for Stage 4 ([#14](https://example.com/14) (normative), tests (new))'],
+    ['others, with a link in those', 'Upsert for Stage 4 (2 PRs (one is [#14](https://example.com/14)))'],
   ])('leaves out parentheses that have %s', (_, source) => {
-    expect(extractTextWithoutLinkAsides(source)).toBe('Upsert for Stage 4');
+    expect(extractTextWithoutAsides(source)).toBe('Upsert for Stage 4');
   });
 
   it.each([
@@ -958,8 +961,15 @@ describe('extractTextWithoutLinkAsides', () => {
     ['Upsert (for Stage 4)', 'Upsert (for Stage 4)'],
     ['[Upsert (slides)](https://example.com/)', 'Upsert (slides)'],
     ['Upsert (`Map`)', 'Upsert (Map)'],
+    ['Upsert (for `Map` (only)) ([slides](https://example.com/))', 'Upsert (for Map (only))'],
+    ['Upsert (for `Map` ([slides](https://example.com/))', 'Upsert (for Map'],
+    ['Upsert) for `Map` ([slides](https://example.com/))', 'Upsert) for Map'],
   ])('keeps what else %s says', (source, text) => {
-    expect(extractTextWithoutLinkAsides(source)).toBe(text);
+    expect(extractTextWithoutAsides(source)).toBe(text);
+  });
+
+  it('leaves out parentheses that have whatever else it is told of in them', () => {
+    expect(extractTextWithoutAsides('Upsert TBD (for Map) (PR (normative) TBD)', /TBD/)).toBe('Upsert TBD (for Map)');
   });
 });
 

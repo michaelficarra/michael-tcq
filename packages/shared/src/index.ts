@@ -291,7 +291,7 @@ export {
   stripUnsupportedMarkdown,
   stripUnsupportedBlockMarkdown,
   extractPlainText,
-  extractTextWithoutLinkAsides,
+  extractTextWithoutAsides,
   parseInlineMarkdown,
   parseInlineToHast,
   parseBlockToHast,
