@@ -1843,6 +1843,10 @@ export function registerSocketHandlers(
 
       const meeting = meetingManager.get(meetingId);
       if (!meeting) return;
+      if (meeting.current.paused) {
+        refuse(meetingNotRunningReason(meeting.current)!);
+        return;
+      }
       if (meeting.poll) {
         refuse('A poll is already running — stop it before starting another');
         return;

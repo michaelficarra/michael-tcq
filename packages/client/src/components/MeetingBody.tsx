@@ -53,7 +53,7 @@ import {
   type RefObject,
 } from 'react';
 import { flushSync } from 'react-dom';
-import { queueBlockReason, type QueueEntryType } from '@tcq/shared';
+import { meetingNotRunningReason, queueBlockReason, type QueueEntryType } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { PointsOfOrderProvider, usePointsOfOrder } from '../contexts/PointsOfOrderContext.js';
 import { TopicDraftsContext, type TopicDraft, type TopicDrafts } from '../contexts/TopicDraftsContext.js';
@@ -180,10 +180,12 @@ function MeetingBodyContents({
   const [showPollSetup, setShowPollSetup] = useState(false);
   const openPollSetup = useCallback(() => setShowPollSetup(true), []);
   const pollSetupMode: 'start' | 'request' = isChair ? 'start' : 'request';
-  // Either can happen while the form is open: another chair starts a poll, or
-  // the queue closes. The server would then refuse it, so its submit button
-  // says why instead.
-  const startBlockReason = meeting?.poll && STOP_RUNNING_POLL_REASON;
+  // Any of these can happen while the form is open: another chair starts a poll,
+  // or pauses the meeting, or the queue closes. The server would then refuse it,
+  // so its submit button says why instead.
+  const startBlockReason = meeting?.poll
+    ? STOP_RUNNING_POLL_REASON
+    : meeting?.current.paused && meetingNotRunningReason(meeting.current);
   const requestBlockReason = meeting ? queueBlockReason(meeting, isChair) : undefined;
 
   // The start time of the latest poll if this viewer has put it away: hidden

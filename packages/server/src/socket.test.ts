@@ -4116,6 +4116,22 @@ describe('Socket.IO integration', () => {
       expect(error).toMatch(/only chairs/i);
     });
 
+    it('refuses while the meeting is paused', async () => {
+      const { meetingManager } = ctx;
+      const meeting = meetingManager.create([TEST_USER]);
+      for (const session of ['Morning', 'Afternoon']) {
+        meetingManager.addSession(meeting.id, session, 60);
+        meetingManager.addAgendaItem(meeting.id, `${session}’s item`, [TEST_USER]);
+      }
+      for (let i = 0; i < 2; i++) meetingManager.nextAgendaItem(meeting.id, CHAIR);
+      expect(meeting.current.paused).toBeDefined();
+      const client = await joinMeeting(meeting.id);
+
+      const answer = await client.emitWithAck('poll:start', { options: samplePollOptions });
+      expect(answer).toEqual({ ok: false, error: 'The meeting is paused' });
+      expect(meeting.poll).toBeUndefined();
+    });
+
     it('refuses while a poll is running, which keeps its votes', async () => {
       const meeting = ctx.meetingManager.create([TEST_USER]);
       ctx.meetingManager.startPoll(meeting.id, samplePollOptions, userKey(TEST_USER), 'Running', true);

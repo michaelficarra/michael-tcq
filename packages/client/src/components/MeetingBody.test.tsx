@@ -19,7 +19,7 @@ import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 import { TABS, TAB_LABELS, type Tab } from '../lib/meetingTabs.js';
 import { AGENDA_FULL } from '../lib/unavailable.js';
-import { makeMeeting as buildMeeting, makePoll, RUNNING_CURRENT } from '../test/makeMeeting.js';
+import { makeMeeting as buildMeeting, makePoll, pausedAfter, RUNNING_CURRENT } from '../test/makeMeeting.js';
 import { matchPhone } from '../test/matchPhone.js';
 import { answeringSocket, createMockSocket } from '../test/mockSocket.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
@@ -1217,6 +1217,22 @@ describe('MeetingBody poll setup', () => {
     rerender(scene(makeMeeting(), body));
     expectAvailable(setup.getByRole('button', { name: 'Start Poll' }));
     expect(topic).toHaveValue('Ship it?');
+  });
+
+  it('keeps a chair’s filled-in form, but not its Start Poll, while the meeting is paused', async () => {
+    const body = { tab: 'queue' as const, socket: createMockSocket().socket };
+    const { rerender } = render(scene(makeMeeting(), body));
+    fireEvent.click(within(chairDock()).getByRole('button', { name: 'Create Poll' }));
+    const setup = within(await screen.findByRole('dialog', { name: 'Create poll' }));
+    fireEvent.change(await setup.findByRole('textbox', { name: /topic/i }), { target: { value: 'Ship it?' } });
+
+    rerender(scene(makeMeeting({ current: pausedAfter(null) }), body));
+    expectUnavailable(setup.getByRole('button', { name: 'Start Poll' }));
+    expect(setup.getByText('The meeting is paused')).toBeVisible();
+
+    rerender(scene(makeMeeting(), body));
+    expectAvailable(setup.getByRole('button', { name: 'Start Poll' }));
+    expect(setup.getByRole('textbox', { name: /topic/i })).toHaveValue('Ship it?');
   });
 
   it('can still start a poll from a form that was open as the meeting concluded', async () => {

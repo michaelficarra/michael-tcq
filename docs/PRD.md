@@ -841,7 +841,7 @@ Chairs can add, remove, and edit options before starting the poll. Each option's
 
 A meeting runs 1 poll at a time. If another chair starts a poll while the form is open, the form stays in front, with everything filled in as the chair left it, but **Start Poll** is disabled, with the reason beside it, until the running poll stops. To vote in that poll, or to stop it, the chair first closes the form. On phones, the poll opens over the form instead, and hiding it returns the chair to the form. The server refuses to start a second poll, so if 2 chairs start one at the same moment, the first to reach it runs and the other chair is told why theirs didn't.
 
-The form also stays open, with everything filled in, if the meeting moves on without the chair. Once another chair has concluded the meeting, it can still start the poll. If the chair filling it in is removed as a chair, it becomes the form for requesting a poll (see **Poll Requests**).
+The form also stays open, with everything filled in, if the meeting moves on without the chair. While the meeting is paused (see **Meetings → Pausing Between Sessions**), **Start Poll** is disabled, with the reason beside it. Once another chair has concluded the meeting, the form can still start the poll. If the chair filling it in is removed as a chair, it becomes the form for requesting a poll (see **Poll Requests**).
 
 ### Reactions
 
