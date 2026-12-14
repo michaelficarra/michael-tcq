@@ -181,11 +181,13 @@ function MeetingBodyContents({
   const openPollSetup = useCallback(() => setShowPollSetup(true), []);
   const pollSetupMode: 'start' | 'request' = isChair ? 'start' : 'request';
   // Any of these can happen while the form is open: another chair starts a poll,
-  // or pauses the meeting, or the queue closes. The server would then refuse it,
-  // so its submit button says why instead.
+  // or pauses or concludes the meeting, or the queue closes. The server would
+  // then refuse it, so its submit button says why instead.
   const startBlockReason = meeting?.poll
     ? STOP_RUNNING_POLL_REASON
-    : meeting?.current.paused && meetingNotRunningReason(meeting.current);
+    : meeting
+      ? meetingNotRunningReason(meeting.current)
+      : undefined;
   const requestBlockReason = meeting ? queueBlockReason(meeting, isChair) : undefined;
 
   // The start time of the latest poll if this viewer has put it away: hidden

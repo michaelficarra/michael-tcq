@@ -4074,7 +4074,7 @@ describe('Socket.IO integration', () => {
   describe('poll:start', () => {
     it('starts a poll with custom options and broadcasts', async () => {
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = createRunningMeeting([owner]);
 
       const client = await joinMeeting(meeting.id);
 
@@ -4116,24 +4116,26 @@ describe('Socket.IO integration', () => {
       expect(error).toMatch(/only chairs/i);
     });
 
-    it('refuses while the meeting is paused', async () => {
+    it('refuses while no agenda item is current', async () => {
       const { meetingManager } = ctx;
       const meeting = meetingManager.create([TEST_USER]);
       for (const session of ['Morning', 'Afternoon']) {
         meetingManager.addSession(meeting.id, session, 60);
         meetingManager.addAgendaItem(meeting.id, `${session}’s item`, [TEST_USER]);
       }
-      for (let i = 0; i < 2; i++) meetingManager.nextAgendaItem(meeting.id, CHAIR);
-      expect(meeting.current.paused).toBeDefined();
       const client = await joinMeeting(meeting.id);
-
-      const answer = await client.emitWithAck('poll:start', { options: samplePollOptions });
-      expect(answer).toEqual({ ok: false, error: 'The meeting is paused' });
+      const answers: (string | undefined)[] = [];
+      // Each step, after the first try, starts an item and then ends it.
+      for (const steps of [0, 2, 2]) {
+        for (let i = 0; i < steps; i++) meetingManager.nextAgendaItem(meeting.id, CHAIR);
+        answers.push((await client.emitWithAck('poll:start', { options: samplePollOptions })).error);
+      }
+      expect(answers).toEqual(['The meeting has not started', 'The meeting is paused', 'The meeting has concluded']);
       expect(meeting.poll).toBeUndefined();
     });
 
     it('refuses while a poll is running, which keeps its votes', async () => {
-      const meeting = ctx.meetingManager.create([TEST_USER]);
+      const meeting = createRunningMeeting([TEST_USER]);
       ctx.meetingManager.startPoll(meeting.id, samplePollOptions, userKey(TEST_USER), 'Running', true);
       meeting.poll!.reactions = [{ optionId: meeting.poll!.options[0].id, userId: userKey(TEST_USER) }];
       const running = structuredClone(meeting.poll);
@@ -5474,7 +5476,7 @@ describe('Socket.IO integration', () => {
     });
 
     it('logs poll-ran entry when a poll is stopped', async () => {
-      const meeting = ctx.meetingManager.create([owner]);
+      const meeting = createRunningMeeting([owner]);
 
       const client = await joinMeeting(meeting.id);
 

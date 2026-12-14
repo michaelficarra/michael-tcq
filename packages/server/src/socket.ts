@@ -1843,8 +1843,9 @@ export function registerSocketHandlers(
 
       const meeting = meetingManager.get(meetingId);
       if (!meeting) return;
-      if (meeting.current.paused) {
-        refuse(meetingNotRunningReason(meeting.current)!);
+      const notRunning = meetingNotRunningReason(meeting.current);
+      if (notRunning) {
+        refuse(notRunning);
         return;
       }
       if (meeting.poll) {

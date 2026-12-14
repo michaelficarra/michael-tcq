@@ -1255,33 +1255,23 @@ describe('MeetingBody poll setup', () => {
     expect(topic).toHaveValue('Ship it?');
   });
 
-  it('keeps a chair’s filled-in form, but not its Start Poll, while the meeting is paused', async () => {
+  it.each([
+    ['is paused', pausedAfter(null)],
+    ['has concluded', { topicSpeakers: [], startedAt: RUNNING_CURRENT.startedAt }],
+  ])('keeps a chair’s filled-in form, but not its Start Poll, while the meeting %s', async (how, current) => {
     const body = { tab: 'queue' as const, socket: createMockSocket().socket };
     const { rerender } = render(scene(makeMeeting(), body));
     fireEvent.click(within(chairDock()).getByRole('button', { name: 'Create Poll' }));
     const setup = within(await screen.findByRole('dialog', { name: 'Create poll' }));
     fireEvent.change(await setup.findByRole('textbox', { name: /topic/i }), { target: { value: 'Ship it?' } });
 
-    rerender(scene(makeMeeting({ current: pausedAfter(null) }), body));
+    rerender(scene(makeMeeting({ current }), body));
     expectUnavailable(setup.getByRole('button', { name: 'Start Poll' }));
-    expect(setup.getByText('The meeting is paused')).toBeVisible();
+    expect(setup.getByText(`The meeting ${how}`)).toBeVisible();
 
     rerender(scene(makeMeeting(), body));
     expectAvailable(setup.getByRole('button', { name: 'Start Poll' }));
     expect(setup.getByRole('textbox', { name: /topic/i })).toHaveValue('Ship it?');
-  });
-
-  it('can still start a poll from a form that was open as the meeting concluded', async () => {
-    const emit = vi.fn();
-    const body = { tab: 'queue' as const, socket: answeringSocket(emit) };
-    const { rerender } = render(scene(makeMeeting(), body));
-    fireEvent.click(within(chairDock()).getByRole('button', { name: 'Create Poll' }));
-    const setup = within(await screen.findByRole('dialog', { name: 'Create poll' }));
-    fireEvent.change(await setup.findByRole('textbox', { name: /topic/i }), { target: { value: 'Ship it?' } });
-
-    rerender(scene(makeMeeting({ current: { topicSpeakers: [], startedAt: new Date().toISOString() } }), body));
-    fireEvent.click(setup.getByRole('button', { name: 'Start Poll' }));
-    expect(emit).toHaveBeenCalledWith('poll:start', expect.objectContaining({ topic: 'Ship it?' }));
   });
 
   it('turns a filled-in form into a request once its chair is no longer one', async () => {
