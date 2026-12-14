@@ -16,6 +16,7 @@ import {
   type RefCallback,
   type TextareaHTMLAttributes,
 } from 'react';
+import { isComposing } from '../lib/typing.js';
 
 interface AutoGrowTextareaProps extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'> {
   value: string;
@@ -27,14 +28,6 @@ interface AutoGrowTextareaProps extends Omit<TextareaHTMLAttributes<HTMLTextArea
   /** Called with the field as it mounts. What it returns is called before the field goes. */
   ref?: RefCallback<HTMLTextAreaElement>;
 }
-
-/**
- * The legacy `keyCode` of any key press that an input method is using. Safari
- * reports the Enter that confirms composed text, such as Japanese, only after
- * the composition has ended, with `isComposing` false, so this alone tells it
- * from an Enter that should submit.
- */
-const KEY_IN_COMPOSITION = 229;
 
 /** Make the field as tall as its text. */
 function fitHeight(field: HTMLTextAreaElement): void {
@@ -87,7 +80,7 @@ export function AutoGrowTextarea({
   }, []);
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === KEY_IN_COMPOSITION) return;
+    if (e.key !== 'Enter' || isComposing(e.nativeEvent)) return;
     e.preventDefault();
     // Through its button, as in a single-line field, so that the button says
     // why if it can't be.

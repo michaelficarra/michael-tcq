@@ -2,13 +2,16 @@
  * Hook that registers global keyboard shortcuts for the meeting page.
  *
  * Shortcuts are ignored when the user is typing in an input, textarea,
- * or contenteditable element, or when shortcuts are disabled.
+ * or contenteditable element, or has yet to stop typing since one was taken
+ * from them (see useInterruptedTyping), or when shortcuts are disabled.
  *
  * While the button that does the same as a shortcut can't be used, the
  * shortcut presses it instead, so that it says why (see ActionButton).
  */
 
 import { useLayoutEffect } from 'react';
+import { isFormField } from '../lib/typing.js';
+import { useInterruptedTyping } from './useInterruptedTyping.js';
 
 export interface Shortcut {
   /** The key to listen for (e.g. 'n', '?', 'a'). */
@@ -34,8 +37,9 @@ function unavailableButtonFor(key: string): HTMLElement | null {
 
 /**
  * Register global keyboard shortcuts. Shortcuts are suppressed when
- * focus is inside a text input, textarea, or contenteditable element. Each
- * press acts once, however long the key is held.
+ * focus is inside a text input, textarea, or contenteditable element, and for
+ * the rest of what the user was typing if it is taken from them. Each press
+ * acts once, however long the key is held.
  *
  * The listener is swapped in a layout effect so that it changes in the same
  * commit as the DOM. A passive effect runs in a later task, and a key pressed
@@ -46,6 +50,8 @@ function unavailableButtonFor(key: string): HTMLElement | null {
  * @param enabled - When false, no shortcut fires.
  */
 export function useKeyboardShortcuts(shortcuts: Shortcut[], enabled: boolean) {
+  const continuesTyping = useInterruptedTyping();
+
   useLayoutEffect(() => {
     if (!enabled) return;
 
@@ -58,18 +64,14 @@ export function useKeyboardShortcuts(shortcuts: Shortcut[], enabled: boolean) {
       if (document.querySelector('dialog[open]')) return;
 
       // Don't trigger shortcuts when typing in form fields
-      const target = e.target as HTMLElement;
-      if (
-        target.tagName === 'INPUT' ||
-        target.tagName === 'TEXTAREA' ||
-        target.tagName === 'SELECT' ||
-        target.isContentEditable
-      ) {
-        return;
-      }
+      if (isFormField(e.target)) return;
 
       // Don't trigger on modifier keys (Ctrl, Alt, Meta)
       if (e.ctrlKey || e.altKey || e.metaKey) return;
+
+      // Asked of every key, not only those with a shortcut, as each one shows
+      // that the user is still typing.
+      if (continuesTyping()) return;
 
       const shortcut = shortcuts.find((s) => s.key === e.key);
       if (!shortcut) return;
@@ -84,7 +86,7 @@ export function useKeyboardShortcuts(shortcuts: Shortcut[], enabled: boolean) {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [shortcuts, enabled]);
+  }, [shortcuts, enabled, continuesTyping]);
 }
 
 /** localStorage key for the shortcuts enabled preference. */

@@ -1,6 +1,6 @@
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { useLayoutEffect } from 'react';
-import { renderHook } from '@testing-library/react';
+import { fireEvent, renderHook } from '@testing-library/react';
 import {
   useKeyboardShortcuts,
   getShortcutsEnabled,
@@ -145,6 +145,158 @@ describe('useKeyboardShortcuts', () => {
 
     pressKey('n');
     expect(action).not.toHaveBeenCalled();
+  });
+
+  describe('after typing in a text field', () => {
+    const action = vi.fn();
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      action.mockClear();
+      renderHook(() => useKeyboardShortcuts([{ key: 'p', description: 'Point of Order', action }], true));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      document.body.replaceChildren();
+    });
+
+    /** Adds a field to the page, and gives it the focus. */
+    function addField(tag: 'input' | 'textarea' = 'textarea') {
+      const field = document.createElement(tag);
+      document.body.append(field);
+      field.focus();
+      return field;
+    }
+
+    /** Presses `key` in `field`, which gets what it types, if anything. */
+    function typeIn(
+      field: HTMLElement,
+      key: string,
+      { types = true, ...init }: KeyboardEventInit & { types?: boolean } = {},
+    ) {
+      fireEvent.keyDown(field, { key, ...init });
+      if (types) fireEvent.input(field);
+    }
+
+    /** Presses `key` with nothing in particular having the focus. */
+    const pressOnPage = (key: string) => fireEvent.keyDown(document.body, { key });
+
+    it('ignores the rest of a sentence whose field is taken away, however long it is', () => {
+      const field = addField();
+      typeIn(field, 'u');
+      field.remove();
+      for (const key of 'p, then plenty of other letters, p') {
+        vi.advanceTimersByTime(300);
+        pressOnPage(key);
+      }
+      expect(action).not.toHaveBeenCalled();
+    });
+
+    it('acts again once nothing has been pressed for 2 seconds', () => {
+      const field = addField();
+      typeIn(field, 'u');
+      field.remove();
+      vi.advanceTimersByTime(1900);
+      pressOnPage('p');
+      vi.advanceTimersByTime(1900);
+      pressOnPage('p');
+      expect(action).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(2000);
+      pressOnPage('p');
+      expect(action).toHaveBeenCalledOnce();
+    });
+
+    // A closing dialog gives the focus back, but stays on the page while it fades.
+    it('ignores the rest of a sentence when the focus is moved from a field that stays', () => {
+      const field = addField();
+      typeIn(field, 'u');
+      field.blur();
+      pressOnPage('p');
+      expect(action).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['Enter', { key: 'Enter' }],
+      ['Ctrl+Enter', { key: 'Enter', ctrlKey: true }],
+      ['Escape', { key: 'Escape' }],
+      ['Tab', { key: 'Tab' }],
+    ])('acts at once after the user leaves the field with %s', (_, { key, ...init }) => {
+      const field = addField();
+      typeIn(field, 'u');
+      typeIn(field, key, { ...init, types: false });
+      field.remove();
+      pressOnPage('p');
+      expect(action).toHaveBeenCalledOnce();
+    });
+
+    it('acts at once after the user presses something outside the field', () => {
+      const field = addField();
+      const save = document.createElement('button');
+      document.body.append(save);
+      typeIn(field, 'u');
+      fireEvent.pointerDown(save);
+      field.remove();
+      pressOnPage('p');
+      expect(action).toHaveBeenCalledOnce();
+    });
+
+    it('takes a press inside the field as part of writing in it', () => {
+      const field = addField();
+      typeIn(field, 'u');
+      fireEvent.pointerDown(field);
+      field.remove();
+      pressOnPage('p');
+      expect(action).not.toHaveBeenCalled();
+    });
+
+    it('takes an Enter that starts a new line as typing', () => {
+      const field = addField();
+      typeIn(field, 'Enter');
+      field.remove();
+      pressOnPage('p');
+      expect(action).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['while composing', { isComposing: true }],
+      ['just after composing, as Safari reports it', { keyCode: 229 }],
+    ])('takes an Enter %s as typing', (_, init) => {
+      const field = addField();
+      typeIn(field, 'か');
+      typeIn(field, 'Enter', { ...init, types: false });
+      field.remove();
+      pressOnPage('p');
+      expect(action).not.toHaveBeenCalled();
+    });
+
+    it.each(['Escape', 'Tab'])('acts again as soon as %s is pressed on the page', (key) => {
+      const field = addField();
+      typeIn(field, 'u');
+      field.remove();
+      pressOnPage('p');
+      pressOnPage(key);
+      pressOnPage('p');
+      expect(action).toHaveBeenCalledOnce();
+    });
+
+    it('goes on ignoring the sentence after an Enter on the page, which may be meant as a new line', () => {
+      const field = addField();
+      typeIn(field, 'u');
+      field.remove();
+      pressOnPage('Enter');
+      pressOnPage('p');
+      expect(action).not.toHaveBeenCalled();
+    });
+
+    it('doesn’t take ticking a checkbox as typing', () => {
+      const checkbox = addField('input') as HTMLInputElement;
+      checkbox.type = 'checkbox';
+      checkbox.click();
+      checkbox.remove();
+      pressOnPage('p');
+      expect(action).toHaveBeenCalledOnce();
+    });
   });
 
   // A key can arrive after React has committed new shortcuts to the screen but
