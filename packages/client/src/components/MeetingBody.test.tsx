@@ -757,6 +757,18 @@ describe('MeetingBody poll once it has closed', () => {
     });
   });
 
+  it('goes by itself even if the focus was on the link of the one before as it was replaced', () => {
+    const { rerender } = closeOpenPoll();
+    act(() => within(result()!).getByRole('link', { name: 'Log' }).focus());
+    expect(result()!.querySelector('.tcq-countdown')).toHaveAttribute('data-paused');
+    const next = { ...poll, startTime: '2026-01-01T00:05:00.000Z' };
+    rerender(scene(makeMeeting({ poll: next }), body));
+    rerender(scene(makeMeeting(), { ...body, closedPoll: next }));
+    expect(result()).toBeVisible();
+    wait(UNDO_TOAST_MS);
+    expect(result()).not.toBeInTheDocument();
+  });
+
   it('counts down undisturbed as the agenda moves on', () => {
     const { rerender } = closeOpenPoll();
     wait(5000);

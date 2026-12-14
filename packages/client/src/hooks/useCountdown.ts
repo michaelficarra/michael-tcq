@@ -8,7 +8,7 @@
  * time, and `CountdownBar` pictures what is left.
  */
 
-import { useEffect, useRef, useState, type FocusEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent } from 'react';
 
 /**
  * Call `onEnd` once the component has been mounted for `durationMs`, leaving
@@ -63,10 +63,18 @@ export function useCountdownHold(counting = true): { held: boolean; holdProps: C
     setPointerOver(false);
   }
 
+  // The browser doesn't always say that the focus has left the element if what
+  // had it is removed, as the link to the Log is when another poll opens.
+  const focusedRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!focusedRef.current?.contains(document.activeElement)) setFocusInside(false);
+  }, [counting]);
+
   const holdProps = {
     onPointerMove: () => setPointerOver(counting),
     onPointerLeave: () => setPointerOver(false),
-    onFocus: ({ target }: FocusEvent<HTMLElement>) => {
+    onFocus: ({ target, currentTarget }: FocusEvent<HTMLElement>) => {
+      focusedRef.current = currentTarget;
       // Only keyboard focus counts: a click also leaves focus on the button it
       // pressed, which would hold the countdown after the pointer has gone.
       // Nor does focus that only script can have put there, such as on the
