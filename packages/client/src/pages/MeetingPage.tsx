@@ -199,50 +199,37 @@ function MeetingPageInner() {
   // The queue shortcuts take their labels, like their keys, from the buttons
   // they mirror, so the `?` dialogue names each action as the Queue tab does.
   const shortcuts = useMemo<Shortcut[]>(() => {
-    /**
-     * For a shortcut whose button presentation mode hides: does nothing while
-     * presenting, so that a stray key can't change the meeting.
-     */
-    const unlessPresenting = (action: () => void) => () => {
-      if (!presenting) action();
-    };
-    return [
+    // Presentation mode hides the buttons that these mirror, so it does without
+    // them too: a stray key could otherwise change the meeting.
+    const ofHiddenButtons: Shortcut[] = [
       {
         key: QUEUE_ENTRY_SHORTCUT_KEYS.topic,
         description: QUEUE_ENTRY_LABELS.topic,
-        action: unlessPresenting(() => addQueueEntry('topic')),
+        action: () => addQueueEntry('topic'),
         category: 'Queue',
       },
       {
         key: QUEUE_ENTRY_SHORTCUT_KEYS.reply,
         description: QUEUE_ENTRY_LABELS.reply,
-        action: unlessPresenting(() => addQueueEntry('reply')),
+        action: () => addQueueEntry('reply'),
         category: 'Queue',
       },
       {
         key: QUEUE_ENTRY_SHORTCUT_KEYS.question,
         description: QUEUE_ENTRY_LABELS.question,
-        action: unlessPresenting(() => addQueueEntry('question')),
+        action: () => addQueueEntry('question'),
         category: 'Queue',
       },
       {
         key: POINT_OF_ORDER_SHORTCUT_KEY,
         description: POINT_OF_ORDER_LABEL,
-        action: unlessPresenting(raisePointOfOrder),
+        action: raisePointOfOrder,
         category: 'Queue',
       },
       {
         key: NEXT_SPEAKER_SHORTCUT_KEY,
         description: 'Next Speaker',
-        action: unlessPresenting(advanceNextSpeaker),
-        category: 'Queue',
-        chairOnly: true,
-      },
-      {
-        key: UNDO_NEXT_SPEAKER_SHORTCUT_KEY,
-        description: 'Undo Next Speaker',
-        // Its button is in a toast, which stays up for a while as presenting starts.
-        action: offersUndo ? undoNextSpeaker : unlessPresenting(undoNextSpeaker),
+        action: advanceNextSpeaker,
         category: 'Queue',
         chairOnly: true,
       },
@@ -255,6 +242,18 @@ function MeetingPageInner() {
         },
         category: 'Display',
       },
+    ];
+    const undo: Shortcut = {
+      key: UNDO_NEXT_SPEAKER_SHORTCUT_KEY,
+      description: 'Undo Next Speaker',
+      action: undoNextSpeaker,
+      category: 'Queue',
+      chairOnly: true,
+    };
+    return [
+      ...(presenting ? [] : ofHiddenButtons),
+      // Its button is in a toast, which stays up for a while as presenting starts.
+      ...(presenting && !offersUndo ? [] : [undo]),
       {
         key: PRESENT_SHORTCUT_KEY,
         description: 'Presentation mode',

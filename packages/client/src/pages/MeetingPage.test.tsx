@@ -580,6 +580,23 @@ describe('MeetingPage shortcuts that talk to the server', () => {
     expect(harness.emitted).toHaveLength(1);
   });
 
+  it('"?" lists only the shortcuts that work while presenting', () => {
+    renderMeetingPage();
+    const press = (key: string) => act(() => void fireEvent.keyDown(document, { key }));
+    const listed = () => {
+      press('?');
+      const dialog = screen.getByRole<HTMLDialogElement>('dialog', { name: 'Keyboard shortcuts' });
+      const keys = within(dialog)
+        .getAllByRole('term')
+        .map((term) => term.textContent);
+      act(() => dialog.close());
+      return keys;
+    };
+    expect(listed()).toEqual(['n', 'r', 'c', 'p', 's', 'u', 'a', 'f', '1', '2', '3', '4', '?', ',']);
+    press(PRESENT_SHORTCUT_KEY);
+    expect(listed()).toEqual(['f', '1', '2', '3', '4', '?', ',']);
+  });
+
   it('pressing "u" undoes an advance while presenting only for as long as a toast offers to', () => {
     vi.useFakeTimers();
     onTestFinished(() => void vi.useRealTimers());
