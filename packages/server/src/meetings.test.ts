@@ -2120,8 +2120,11 @@ describe('MeetingManager', () => {
     const OTHER = userKey(other);
     const calledAt = new Date(Date.now() - 60_000).toISOString();
 
-    /** A meeting under way, as it would have been saved with `entries` queued and `speaker` on the floor. */
-    async function restoreWith(entries: object[], speaker?: object) {
+    /**
+     * A meeting under way, as it would have been saved with `entries` queued,
+     * `speaker` on the floor, and `pointsOfOrder` already up.
+     */
+    async function restoreWith(entries: object[], speaker?: object, pointsOfOrder?: object[]) {
       const store = new InMemoryStore();
       const before = manager.create([testUser, raiser, other]);
       manager.addAgendaItem(before.id, 'Item', []);
@@ -2135,6 +2138,7 @@ describe('MeetingManager', () => {
           closed: false,
         },
         current: { ...before.current, ...(speaker && { speaker }) },
+        ...(pointsOfOrder && { pointsOfOrder }),
       } as unknown as MeetingState);
       const mgr = new MeetingManager(store);
       await mgr.restore();
@@ -2189,6 +2193,25 @@ describe('MeetingManager', () => {
         { type: 'point-of-order', topic: 'Still no sound', userId: RAISER },
       ]);
       expect(meeting.pointsOfOrder?.map((p) => p.reason)).toEqual(['No sound']);
+      expect(meeting.queue.orderedIds).toEqual([]);
+    });
+
+    // As once the server has been rolled back to a version that queued them, which
+    // saves what it doesn't know of as it was, and then brought forward again.
+    it('adds them to those already up, whose raisers may have no more', async () => {
+      const up = { id: 'up', userId: RAISER, reason: 'No sound', raisedAt: calledAt, supporters: [OTHER] };
+      const { meeting } = await restoreWith(
+        [
+          { type: 'point-of-order', topic: 'Still no sound', userId: RAISER },
+          { type: 'point-of-order', topic: 'No video', userId: OTHER },
+        ],
+        undefined,
+        [up],
+      );
+      expect(meeting.pointsOfOrder).toEqual([
+        up,
+        { id: 'e1', userId: OTHER, reason: 'No video', raisedAt: expect.any(String) },
+      ]);
       expect(meeting.queue.orderedIds).toEqual([]);
     });
 

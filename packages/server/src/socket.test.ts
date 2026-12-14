@@ -6278,6 +6278,31 @@ describe('Socket.IO integration', () => {
       expect(state.queue.entries[full.id].supporters).toHaveLength(MAX_SUPPORTERS - 1);
     });
 
+    it('holds +1s on points of order to the same limit, and still lets one be withdrawn', async () => {
+      const meeting = createRunningMeeting([OTHER_CHAIR]);
+      const full = ctx.meetingManager.raisePointOfOrder(meeting.id, OTHER_CHAIR, 'No sound')!;
+      const another = ctx.meetingManager.raisePointOfOrder(
+        meeting.id,
+        githubUser({ id: 6999, login: 'raiser' }),
+        'No video',
+      )!;
+      ctx.meetingManager.setPointOfOrderSupport(meeting.id, full.id, TEST_USER, true);
+      for (let i = 1; i < MAX_SUPPORTERS; i++) {
+        const supporter = githubUser({ id: 7000 + i, login: `s${i}` });
+        ctx.meetingManager.setPointOfOrderSupport(meeting.id, full.id, supporter, true);
+      }
+      const client = await joinMeeting(meeting.id);
+
+      const refused = waitForEvent<string>(client, 'error');
+      client.emit('pointOfOrder:support', { id: another.id, supported: true });
+      expect(await refused).toMatch(/can hold at most/);
+      expect(another).not.toHaveProperty('supporters');
+
+      const changed = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('pointOfOrder:support', { id: full.id, supported: false });
+      expect((await changed).pointsOfOrder![0].supporters).toHaveLength(MAX_SUPPORTERS - 1);
+    });
+
     it('refuses a conclusion once over budget, but lets the chair advance without one', async () => {
       const meeting = createRunningMeeting([TEST_USER]);
       ctx.meetingManager.addAgendaItem(meeting.id, 'Next', []);
