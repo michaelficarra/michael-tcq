@@ -37,6 +37,14 @@ describe('the text of a saved queue', () => {
     });
   });
 
+  it.each(['Not sure about this :(', 'a ( b ( c', '((', 'f(x', ')(', 'f(g(x))', 'half-open [0, 1)'])(
+    'reads %j back with its author, whatever its brackets',
+    (topic) => {
+      const text = savedQueueAsText([{ type: 'topic', topic, userId: 'github:1' }], users);
+      expect(parseSavedQueue(text)).toEqual({ entries: [{ type: 'topic', topic, asUsername: 'alice' }] });
+    },
+  );
+
   it.each(['', '\n', '  \n\t\n '])('is an empty queue when it is %j', (text) => {
     expect(parseSavedQueue(text)).toEqual({ entries: [] });
   });

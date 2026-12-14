@@ -55,7 +55,8 @@ function parseLine(line: string): TextEntry | null {
   const type = parseEntryType(line.slice(0, colonIndex).trim());
   let topic = line.slice(colonIndex + 1).trim();
   let asUsername: string | undefined;
-  const parenMatch = topic.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+  // The author is in the last brackets, whichever others the topic leaves open.
+  const parenMatch = topic.match(/^(.*?)\s*\(([^()]+)\)\s*$/);
   if (parenMatch && !isEomMarker(`(${parenMatch[2]})`)) {
     topic = parenMatch[1].trim();
     const ref = parenMatch[2].trim();
