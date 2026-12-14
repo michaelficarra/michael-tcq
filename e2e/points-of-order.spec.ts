@@ -375,6 +375,43 @@ test.describe('Points of order', () => {
     await expect(lines).toHaveCount(0);
   });
 
+  for (const [count, screen, width, height] of [
+    [1, 'a computer', 1280, 720],
+    [4, 'a computer', 1280, 720],
+    [1, 'a phone', 390, 844],
+    [4, 'a phone', 390, 844],
+  ] as const) {
+    test(`with ${count} up, the lines over the queue come as the last of the card goes on ${screen}`, async ({
+      page,
+    }) => {
+      await createStartedMeeting(page);
+      for (const raiser of ['alice', 'bob', 'carol', 'dave'].slice(0, count)) {
+        await switchUser(page, raiser);
+        await raisePointOfOrder(page, `No sound for ${raiser}`);
+      }
+      await switchUser(page, 'admin');
+      await goToQueueTab(page);
+      await fillQueue(page, 25);
+      await page.setViewportSize({ width, height });
+
+      /** Scroll to where the card ends `below` the top of the queue. */
+      const endCardAt = (below: number) =>
+        page.locator('[data-points-of-order]').evaluate((card, below) => {
+          const scroller = card.closest('[data-tab-scroller]')!;
+          scroller.scrollBy(0, card.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top - below);
+        }, below);
+      const lines = linesOverQueue(page);
+      await endCardAt(0);
+      await expect(lines.getByRole('listitem', { includeHidden: true })).toHaveCount(count);
+
+      const { height: covered } = (await lines.boundingBox())!;
+      await endCardAt(covered + 2);
+      await expect(lines).toHaveCount(0);
+      await endCardAt(covered - 2);
+      await expect(lines).toBeVisible();
+    });
+  }
+
   test('it stays up while its raiser’s connection is down, saying so, for them to finish', async ({
     page,
     browser,
