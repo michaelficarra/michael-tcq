@@ -461,6 +461,30 @@ describe('the sheet, on phones, for editors other than a topic’s', () => {
     expect(fieldOf(shortEditors[0])).toBeInTheDocument();
   });
 
+  it('isn’t covered by the dialog of an agenda that was read meanwhile, which opens once it closes', async () => {
+    let answer!: (res: Response) => void;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((endpoint: string) =>
+        endpoint.endsWith('/read-agenda-file')
+          ? new Promise<Response>((resolve) => (answer = resolve))
+          : Promise.resolve(Response.json(LOG)),
+      ),
+    );
+    renderTabs('agenda');
+    const file = new File(['[]'], 'agenda.json', { type: 'application/json' });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Agenda file'), { target: { files: [file] } });
+    });
+    const [newItem] = shortEditors;
+    await press(newItem);
+    await act(async () => answer(Response.json({ entries: [{ type: 'topic', name: 'Late addition' }] })));
+
+    expect(sheet()).toHaveAccessibleName(newItem.title);
+    fireEvent.click(inSheet('Cancel'));
+    expect(sheet()).toHaveAccessibleName('Import agenda');
+  });
+
   it('closes if the item being edited is deleted by another chair', async () => {
     const { show } = await openEditor(shortEditors[2]);
     show({ ...MEETING, agenda: MEETING.agenda.filter(({ id }) => id !== 'item-3') });

@@ -3,6 +3,9 @@
  * been read, before any of it is. An agenda is often imported again as late
  * items come in, so whatever is on the meeting's agenda already starts unticked,
  * below what is new. It also shows what TCQ made of the document.
+ *
+ * Reading takes a while, so the chair may have opened another dialog by then.
+ * This one waits for that to close.
  */
 
 import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -17,7 +20,7 @@ import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useTabHidden } from '../contexts/TabDraftsContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useLastShown } from '../hooks/useLastShown.js';
-import { dialogTitleFocus } from '../hooks/useNativeDialog.js';
+import { dialogTitleFocus, useOpenInTurn } from '../hooks/useNativeDialog.js';
 import {
   alreadyOnAgenda,
   countEntries,
@@ -57,6 +60,7 @@ export function ImportAgendaDialog({ reading, onCancel, onAdded }: ImportAgendaD
   // The dialog closes while its tab is hidden, as a modal that nobody could see
   // would still hold the rest of the page, but what has been ticked is kept.
   const hidden = useTabHidden();
+  const onShow = useOpenInTurn(open && !hidden);
   const summaryId = useId();
 
   // The entries that the chair has ticked or unticked. The rest are ticked if
@@ -103,10 +107,10 @@ export function ImportAgendaDialog({ reading, onCancel, onAdded }: ImportAgendaD
 
   return (
     <Dialog
-      open={open && !hidden}
+      open={onShow}
       // It also reports closing when it is the tab that closed it.
       onClose={() => {
-        if (!hidden) handleCancel();
+        if (onShow) handleCancel();
       }}
       label={TITLE}
       describedBy={summaryId}
