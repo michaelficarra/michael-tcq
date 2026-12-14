@@ -231,10 +231,6 @@ describe('text length limits', () => {
       [AgendaEditPayloadSchema, (name) => ({ id: 'a', name })],
       [SessionAddPayloadSchema, (name) => ({ name, capacity: 60 })],
       [SessionEditPayloadSchema, (name) => ({ id: 's', name })],
-      [QueueAddPayloadSchema, (topic) => ({ type: 'topic', topic })],
-      [QueueEditPayloadSchema, (topic) => ({ id: 'q', topic })],
-      [QueueRestorePayloadSchema, (topic) => ({ entries: [{ type: 'topic', topic }] })],
-      [AgendaSetSavedQueuePayloadSchema, (topic) => ({ id: 'a', entries: [{ type: 'topic', topic }] })],
       [PointOfOrderRaisePayloadSchema, (reason) => ({ reason })],
       [PointOfOrderEditPayloadSchema, (reason) => ({ id: 'p', reason })],
       [PollStartPayloadSchema, (topic) => ({ ...poll, topic })],
@@ -242,6 +238,13 @@ describe('text length limits', () => {
       [PollApproveRequestPayloadSchema, (topic) => ({ id: 'p', topic })],
       [NextAgendaItemPayloadSchema, (conclusion) => ({ currentAgendaItemId: 'a', conclusion })],
       [ConclusionEditPayloadSchema, editedConclusion],
+    ];
+    // Always 1 line, on which a blockquote is kept as text.
+    const queueTopics: Array<[ZodType, Build]> = [
+      [QueueAddPayloadSchema, (topic) => ({ type: 'topic', topic })],
+      [QueueEditPayloadSchema, (topic) => ({ id: 'q', topic })],
+      [QueueRestorePayloadSchema, (topic) => ({ entries: [{ type: 'topic', topic }] })],
+      [AgendaSetSavedQueuePayloadSchema, (topic) => ({ id: 'a', entries: [{ type: 'topic', topic }] })],
     ];
     const blockFields: Array<[ZodType, Build]> = [
       [AgendaSetProloguePayloadSchema, (prologue) => ({ prologue })],
@@ -257,7 +260,7 @@ describe('text length limits', () => {
       expect(refusal(schema, build(`${quoted(MAX_MARKDOWN_DEPTH)}\na`))).toContain('Blockquotes');
       expect(refusal(schema, build(quoted(MAX_MARKDOWN_DEPTH + 1)))).toContain(`${MAX_MARKDOWN_DEPTH} levels`);
     }
-    for (const [schema, build] of blockFields) {
+    for (const [schema, build] of [...queueTopics, ...blockFields]) {
       expect(refusal(schema, build(quoted(MAX_MARKDOWN_DEPTH)))).toBeUndefined();
       expect(refusal(schema, build(quoted(MAX_MARKDOWN_DEPTH + 1)))).toContain(`${MAX_MARKDOWN_DEPTH} levels`);
     }

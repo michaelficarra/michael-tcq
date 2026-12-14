@@ -214,6 +214,7 @@ export {
   placeholderUser,
   PLACEHOLDER_PROVIDER,
   queueEntryAsText,
+  joinLines,
   canonicalUserRef,
   userOfRef,
   buildUserRefIndex,

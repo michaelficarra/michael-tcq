@@ -241,8 +241,8 @@ describe('the topic sheet, on phones', () => {
 
     it('turns pasted line breaks into spaces, as a topic is 1 line of text', () => {
       open(meetingWith([NEW_ENTRY]));
-      type('Could we\r\nsettle\n\nthat');
-      expect(field()).toHaveValue('Could we settle that');
+      type('Could we\r\nsettle\n\nthat\u2028first');
+      expect(field()).toHaveValue('Could we settle that first');
     });
   });
 

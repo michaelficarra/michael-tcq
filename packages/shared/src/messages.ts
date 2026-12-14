@@ -11,7 +11,7 @@
  */
 
 import { z } from 'zod';
-import { normaliseGithubUsername, canonicalUserRef } from './helpers.js';
+import { normaliseGithubUsername, canonicalUserRef, joinLines } from './helpers.js';
 import { cleanBlockMarkdown, cleanInlineMarkdown, type CleanedMarkdown } from './markdown.js';
 import type {
   ActivePoll,
@@ -348,6 +348,13 @@ const optionalMarkdownString = (field: string, max: number) =>
     .optional();
 
 /**
+ * The topic of a queue entry: markdown on 1 line. The app's field for it has no
+ * line breaks either. `queueEntryAsText` gives each entry a line, so one in a
+ * topic would pass for the start of another entry once the text is read back.
+ */
+const queueTopic = z.string().overwrite(joinLines).pipe(markdownString('Topic', MAX_QUEUE_TOPIC_LENGTH));
+
+/**
  * Optional markdown string that also accepts the empty string as a way
  * to clear the value (used for `conclusion` and the poll `topic`).
  * Sanitisation + validation are skipped when empty. `.optional()` wraps
@@ -525,7 +532,7 @@ export type SessionDeletePayload = z.infer<typeof SessionDeletePayloadSchema>;
 export const QueueEditPayloadSchema = z
   .object({
     id: EntityIdSchema,
-    topic: optionalMarkdownString('Topic', MAX_QUEUE_TOPIC_LENGTH),
+    topic: queueTopic.optional(),
     type: QueueEntryTypeSchema.optional(),
   })
   .refine(({ topic, type }) => topic !== undefined || type !== undefined, {
@@ -544,7 +551,7 @@ export const QueueAddPayloadSchema = z.object({
    * topic for the type (see `QUEUE_ENTRY_DEFAULT_TOPICS`). The interactive
    * add path leaves this off because the author hasn't typed anything yet.
    */
-  topic: optionalMarkdownString('Topic', MAX_QUEUE_TOPIC_LENGTH),
+  topic: queueTopic.optional(),
   /**
    * When true, the entry is added in the "pending initial edit" state — its
    * topic is shown to all participants as a typing-indicator (bouncing dots)
@@ -566,7 +573,7 @@ export type QueueAddPayload = z.infer<typeof QueueAddPayloadSchema>;
 /** One line of a Restore Queue paste, or of a queue saved with an agenda item. */
 const QueueRestoreEntrySchema = z.object({
   type: QueueEntryTypeSchema,
-  topic: markdownString('Topic', MAX_QUEUE_TOPIC_LENGTH),
+  topic: queueTopic,
   /**
    * Who the entry is for. Either a bare GitHub handle / free-text name, or
    * a provider-qualified `provider:accountId` key (what Copy Queue writes

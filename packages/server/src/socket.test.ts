@@ -3689,17 +3689,17 @@ describe('Socket.IO integration', () => {
         () => ({ id: session.id, name: 'Renamed' }),
         () => ({ id: session.id, name: 'A heading\n=========' }),
       ],
-      ['queue:edit', () => ({ id: entryId, topic: 'Reworded' }), () => ({ id: entryId, topic: '- a\n- list' })],
-      ['queue:add', () => ({ type: 'topic', topic: 'Added' }), () => ({ type: 'topic', topic: '- a\n- list' })],
+      ['queue:edit', () => ({ id: entryId, topic: 'Reworded' }), () => ({ id: entryId, topic: '>'.repeat(200) + 'a' })],
+      ['queue:add', () => ({ type: 'topic', topic: 'Added' }), () => ({ type: 'topic', topic: '>'.repeat(200) + 'a' })],
       [
         'queue:restore',
         () => ({ entries: [{ type: 'topic', topic: 'Restored' }] }),
-        () => ({ entries: [{ type: 'topic', topic: '- a\n- list' }] }),
+        () => ({ entries: [{ type: 'topic', topic: '>'.repeat(200) + 'a' }] }),
       ],
       [
         'agenda:setSavedQueue',
         () => ({ id: item.id, entries: [{ type: 'topic', topic: 'Saved' }] }),
-        () => ({ id: item.id, entries: [{ type: 'topic', topic: '- a\n- list' }] }),
+        () => ({ id: item.id, entries: [{ type: 'topic', topic: '>'.repeat(200) + 'a' }] }),
       ],
       [
         'pointOfOrder:raise',

@@ -230,6 +230,11 @@ function textUserRef(user: User): string {
   return (byName && user.handle) || userKey(user);
 }
 
+/** `text` with its line breaks, of any kind, turned into spaces. */
+export function joinLines(text: string): string {
+  return text.replace(/[\r\n\u2028\u2029]+/g, ' ');
+}
+
 /**
  * A queue entry as one line of text, "Type: topic (author)", as written by
  * Copy Queue, the log's snapshot of the queue an agenda item left behind, and

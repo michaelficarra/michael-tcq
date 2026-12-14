@@ -16,6 +16,7 @@ import {
   type RefCallback,
   type TextareaHTMLAttributes,
 } from 'react';
+import { joinLines } from '@tcq/shared';
 import { isComposing } from '../lib/typing.js';
 
 interface AutoGrowTextareaProps extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'> {
@@ -43,12 +44,11 @@ function fitHeight(field: HTMLTextAreaElement): void {
  * kept where it was in the text: if React were left to put the new text there,
  * the caret would go to the end.
  */
-function joinLines(field: HTMLTextAreaElement): void {
+function joinLinesIn(field: HTMLTextAreaElement): void {
   const { value, selectionStart, selectionEnd } = field;
-  const join = (text: string) => text.replace(/[\r\n]+/g, ' ');
-  if (join(value) === value) return;
-  field.value = join(value);
-  const [start, end] = [selectionStart, selectionEnd].map((at) => join(value.slice(0, at)).length);
+  if (joinLines(value) === value) return;
+  field.value = joinLines(value);
+  const [start, end] = [selectionStart, selectionEnd].map((at) => joinLines(value.slice(0, at)).length);
   field.setSelectionRange(start, end);
 }
 
@@ -107,7 +107,7 @@ export function AutoGrowTextarea({
       rows={rows}
       value={value}
       onChange={(e) => {
-        joinLines(e.target);
+        joinLinesIn(e.target);
         onChange(e.target.value);
       }}
       onKeyDown={handleKeyDown}

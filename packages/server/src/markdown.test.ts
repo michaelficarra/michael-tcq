@@ -23,7 +23,10 @@ import {
   AgendaEditPayloadSchema,
   AgendaSetProloguePayloadSchema,
   AgendaSetEpiloguePayloadSchema,
+  AgendaSetSavedQueuePayloadSchema,
   QueueAddPayloadSchema,
+  QueueEditPayloadSchema,
+  QueueRestorePayloadSchema,
   SessionAddPayloadSchema,
   ConclusionEditPayloadSchema,
   NextAgendaItemPayloadSchema,
@@ -414,10 +417,32 @@ describe('Zod schema integration', () => {
     expect(r.success).toBe(true);
   });
 
-  it('QueueAddPayloadSchema rejects a list in `topic`', () => {
-    const r = QueueAddPayloadSchema.safeParse({ type: 'topic', topic: '- one\n- two' });
+  it('AgendaEditPayloadSchema rejects a list in `name`', () => {
+    const r = AgendaEditPayloadSchema.safeParse({ id: 'x', name: '- one\n- two' });
     expect(r.success).toBe(false);
     if (!r.success) expect(r.error.issues[0].message).toMatch(/Lists/);
+  });
+
+  // The text of a queue has an entry on each line, so a topic of 2 lines would
+  // be read back as 2 entries.
+  describe('a queue entry’s topic is 1 line of text', () => {
+    const LINE_BREAKS = ['\n', '\r\n', '\r', '\n\n', '\u2028', '\u2029'];
+    it.each<[name: string, send: (topic: string) => string | undefined]>([
+      ['added', (topic) => QueueAddPayloadSchema.parse({ type: 'topic', topic }).topic],
+      ['edited', (topic) => QueueEditPayloadSchema.parse({ id: 'x', topic }).topic],
+      [
+        'restored',
+        (topic) => QueueRestorePayloadSchema.parse({ entries: [{ type: 'topic', topic }] }).entries[0].topic,
+      ],
+      [
+        'saved with an agenda item',
+        (topic) =>
+          AgendaSetSavedQueuePayloadSchema.parse({ id: 'x', entries: [{ type: 'topic', topic }] }).entries[0].topic,
+      ],
+    ])('when it is %s', (_name, send) => {
+      for (const lineBreak of LINE_BREAKS) expect(send(`One${lineBreak}two${lineBreak}`)).toBe('One two');
+      expect(extractPlainText(send('- one\n- two')!)).toBe('- one - two');
+    });
   });
 
   it('NextAgendaItemPayloadSchema accepts an empty conclusion (used to clear)', () => {
