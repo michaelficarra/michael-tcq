@@ -609,14 +609,14 @@ const PARTS: GuidePart[] = [
                 one starting, and asks for the ending item's conclusion, which the log and the agenda record. On a
                 phone, tap <strong>Add a conclusion</strong> to write one. It needn't be perfect: you or the item's
                 presenters can add or change it later with <strong>Edit conclusion</strong> in the Log. To take a later
-                item first, for a presenter who has to leave early, say, choose it from the list beside{' '}
-                <strong>Starting</strong>. You can close the dialog to check the queue: what you've written and chosen
-                is there when you open it again. Like Next Speaker, the button waits a moment whenever someone different
-                comes to the front of the queue. Click <strong>Advance</strong>, or press <Kbd>Ctrl</Kbd>+
-                <Kbd>Enter</Kbd> (<Kbd>Cmd</Kbd>+<Kbd>Enter</Kbd> on a Mac) to move on without leaving the keyboard.
-                Anyone left in the queue is cleared, as the dialog says, unless you come back to the item later, as
-                described next. A poll that's still running closes too: the dialog shows how it stands, and the log
-                keeps its results with the item ending.
+                item first, for a presenter who has to leave early, say, click <strong>Change…</strong> and choose it
+                from the list. You can close the dialog to check the queue: what you've written and chosen is there when
+                you open it again. Like Next Speaker, the button waits a moment whenever someone different comes to the
+                front of the queue. Click <strong>Advance</strong>, or press <Kbd>Ctrl</Kbd>+<Kbd>Enter</Kbd> (
+                <Kbd>Cmd</Kbd>+<Kbd>Enter</Kbd> on a Mac) to move on without leaving the keyboard. Anyone left in the
+                queue is cleared, as the dialog says, unless you come back to the item later, as described next. A poll
+                that's still running closes too: the dialog shows how it stands, and the log keeps its results with the
+                item ending.
               </li>
               <li>
                 When an item is out of time, or people are still in its queue, you can come back to it later: click{' '}
@@ -627,10 +627,9 @@ const PARTS: GuidePart[] = [
               <li>
                 On the last item of a session, the button reads <strong>Conclude session</strong>. It ends the item the
                 same way, but the next one doesn't start: the meeting pauses, so that lunch, or the night, doesn't count
-                towards anyone's time. If there's time for 1 more, choose an item in place of{' '}
-                <strong>End of session</strong>, and the session goes on with that instead. You can still change the
-                agenda while the meeting is paused. When everyone's back, <strong>Resume Meeting</strong> starts the
-                next item.
+                towards anyone's time. If there's time for 1 more, click <strong>Change…</strong> and choose an item,
+                and the session goes on with that instead. You can still change the agenda while the meeting is paused.
+                When everyone's back, <strong>Resume Meeting</strong> starts the next item.
               </li>
               <li>
                 On the last item of all, the button reads <strong>Conclude meeting</strong> and ends the meeting the

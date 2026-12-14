@@ -1325,8 +1325,10 @@ emoji-picker.light {
  * The list of what can come next as a chair ends an agenda item (see
  * NextItemSelect), drawn like the app's menus where the browser can style a
  * `<select>`: a row for each item, with its number, name, and estimate in
- * columns, under its session's name. Devices with only touch keep their own
- * picker, which suits a finger better than a list in the page. The query is
+ * columns, under its session's name. Closed, the `<select>` is never seen. Its
+ * list still is, as it opens in the top layer, out of reach of the opacity
+ * that hides the rest. Devices with only touch keep their own picker, which
+ * suits a finger better than a list in the page. The query is
  * `TOUCH_ONLY_MEDIA_QUERY`'s opposite.
  */
 @supports (appearance: base-select) {
@@ -1355,30 +1357,12 @@ emoji-picker.light {
         --list-chosen: var(--color-teal-900);
       }
 
-      /* The closed list, whose name wraps rather than being cut short. */
-      display: flex;
-      align-items: center;
-      gap: calc(var(--spacing) * 2);
+      /* No bigger than the button that it lies over, so that it takes no press
+         meant for anything else. */
       min-height: 0;
-
-      > button {
-        flex: 1;
-        min-width: 0;
-        text-align: left;
-        white-space: normal;
-        overflow-wrap: anywhere;
-      }
-
-      &::picker-icon {
-        align-self: center;
-        /* Safari doesn't stretch the button beside it. */
-        margin-inline-start: auto;
-        color: var(--list-quiet-text);
-        font-size: 0.625rem;
-      }
+      overflow: clip;
 
       &::picker(select) {
-        /* Wider than the closed list, to show more of each name. */
         width: min(26rem, 100vw - 2rem);
         max-height: min(26rem, 60dvh);
         margin-block: calc(var(--spacing) * 1);
@@ -1387,7 +1371,6 @@ emoji-picker.light {
         border-radius: var(--radius-sm);
         background-color: var(--list-fill);
         box-shadow: var(--shadow-lg);
-        font-weight: normal;
       }
 
       optgroup {

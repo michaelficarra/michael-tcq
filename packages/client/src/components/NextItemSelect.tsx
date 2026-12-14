@@ -1,14 +1,20 @@
 /**
- * What comes next, in the dialog that ends an agenda item (see
- * `AdvanceAgendaConfirm`), as a list for the chair to choose something else
- * from: every item still to come, under its session, with its number and
- * estimate. Where the current item ends its session, the list starts with
- * that, "End of session", since nothing then starts until the meeting resumes.
+ * **Change…**, below the name of what comes next in the dialog that ends an
+ * agenda item (see `AdvanceAgendaConfirm`). It opens a list for the chair to
+ * choose something else from: every item still to come, under its session, with
+ * its number and estimate. Where the current item ends its session, the list
+ * starts with that, "End of session", since nothing then starts until the
+ * meeting resumes.
  *
- * It is a `<select>`, for the platform to supply the keyboard, the typeahead,
- * and the semantics. Where browsers can style one, index.css draws it and its
- * list to match the app's menus. Elsewhere, and on devices with only touch, it
- * is the browser's own, which shows the same text.
+ * The list is a `<select>`, for the platform to supply the keyboard, the
+ * typeahead, and the semantics. Where browsers can style one, index.css draws
+ * its list to match the app's menus. Elsewhere, and on devices with only touch,
+ * the list is the browser's own, which shows the same text.
+ *
+ * A closed `<select>` shows its choice, cut short in most browsers, and can't
+ * be made to show "Change…" in all of them. So it lies unseen over a button
+ * that is only drawn, and takes the presses meant for that. A real button
+ * couldn't open it, as Safari has no `showPicker()` for a `<select>`.
  */
 
 import { useMemo } from 'react';
@@ -23,6 +29,7 @@ import {
   type Session,
 } from '@tcq/shared';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
+import { neutralButton } from '../lib/buttonStyles.js';
 import { placeName } from '../lib/moves.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 
@@ -35,11 +42,9 @@ interface NextItemSelectProps {
   /** The item chosen to come next, or undefined to leave that to the agenda. */
   chosen: AgendaItem | undefined;
   onChoose: (itemId: string | undefined) => void;
-  /** The ID of the element that names it. */
-  labelledBy: string;
 }
 
-export function NextItemSelect({ meeting, chosen, onChoose, labelledBy }: NextItemSelectProps) {
+export function NextItemSelect({ meeting, chosen, onChoose }: NextItemSelectProps) {
   // Not drawn again for each letter of the conclusion, as an agenda can be long.
   const { next, options } = useMemo(
     () => ({
@@ -48,25 +53,27 @@ export function NextItemSelect({ meeting, chosen, onChoose, labelledBy }: NextIt
     }),
     [meeting],
   );
-  const shown = chosen ?? next;
   const byAgenda = next?.id ?? END_OF_SESSION;
 
   return (
-    <select
-      value={shown?.id ?? END_OF_SESSION}
-      onChange={({ target: { value } }) => onChoose(value === byAgenda ? undefined : value)}
-      aria-labelledby={labelledBy}
-      className="tcq-next-item-select w-full rounded border border-field bg-white px-2 py-1 text-sm font-semibold
-                 text-stone-800 cursor-pointer max-sm:py-2 dark:bg-stone-800 dark:text-stone-100"
+    <div
+      className={`${neutralButton} relative mt-2 w-fit bg-white px-3 py-1 has-[>select:focus-visible]:focus-ring
+                  max-sm:py-2 dark:bg-transparent`}
     >
-      {/* What the closed list shows, where that can be styled: the whole of a
-          name that its option cuts short. Other browsers leave it out. */}
-      <button type="button">
-        <span>{shown ? plainDisplayText(shown.name) : 'End of session'}</span>
-      </button>
-      {!next && <option value={END_OF_SESSION}>End of session</option>}
-      {options}
-    </select>
+      <span aria-hidden="true">Change…</span>
+      {/* Firefox gives its list the colours of the `<select>`, so it has some
+          though it can't be seen. */}
+      <select
+        value={chosen?.id ?? byAgenda}
+        onChange={({ target: { value } }) => onChoose(value === byAgenda ? undefined : value)}
+        aria-label="Change what comes next"
+        className="tcq-next-item-select absolute inset-0 h-full w-full cursor-pointer appearance-none bg-white
+                   text-sm text-stone-800 opacity-0 dark:bg-stone-800 dark:text-stone-100"
+      >
+        {!next && <option value={END_OF_SESSION}>End of session</option>}
+        {options}
+      </select>
+    </div>
   );
 }
 

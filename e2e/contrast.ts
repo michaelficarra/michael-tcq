@@ -23,7 +23,9 @@ type Part = 'text' | 'placeholder' | 'background' | 'border' | 'left border' | '
  * row or a translucent tint counts for what it does to the result. Text and
  * placeholders are measured against the element's own background, and every
  * other part against whatever surrounds the element. Only ancestors are
- * considered: anything else drawn behind the element is missed.
+ * considered: anything else drawn behind the element is missed. The open list
+ * of a styled `<select>` is in the top layer, so its options are measured
+ * against the list alone, and not against the `<select>` or what that is on.
  *
  * Measures the colours that a change of state, such as a hover, leads to,
  * once the transitions it starts have finished. Throws if the part isn't
@@ -132,10 +134,12 @@ async function measure(
       ancestor = el.parentElement;
     }
     for (; ancestor; ancestor = ancestor.parentElement) {
-      const { backgroundColor, opacity } = getComputedStyle(ancestor);
+      const inList = ancestor !== el && ancestor instanceof HTMLSelectElement;
+      const { backgroundColor, opacity } = getComputedStyle(ancestor, inList ? '::picker(select)' : null);
       const background = parse(backgroundColor);
       front = fade(over(front, background), opacity);
       behind = fade(over(behind, background), opacity);
+      if (inList) break;
     }
 
     const [darker, lighter] = [luminance(over(front, page)), luminance(over(behind, page))].sort((a, b) => a - b);

@@ -1146,6 +1146,39 @@ test.describe('Phone layout', () => {
     });
   });
 
+  test('the dialog that advances the agenda has room for a long name, and for what else it offers', async ({
+    page,
+  }) => {
+    const name =
+      'Error.captureStackTrace for Stage 3, with a discussion of whether the own-property or the accessor form ' +
+      'should be standardised';
+    await createMeeting(page);
+    for (const item of ['Iterator join', name, 'Amount']) await addAgendaItem(page, item);
+    await startMeeting(page);
+    await fillQueue(page, 2);
+    await chooseChairAction(page, 'Next Agenda Item');
+
+    const dialog = page.getByRole('dialog', { name: /confirm agenda advancement/i });
+    const starting = dialog.getByRole('definition').last().locator('> *').first();
+    await expect(starting).toHaveText(name);
+    const list = dialog.getByRole('combobox', { name: 'Change what comes next' });
+    for (const part of [starting, list, dialog.getByRole('button', { name: 'Advance' })]) {
+      await expect(part).toBeInViewport({ ratio: 1 });
+    }
+
+    // The list lies over all of the button drawn for it, within its border, so a tap anywhere there opens it.
+    await expect(dialog).toContainText('Change…');
+    const [taps, button] = [await box(list), await box(list.locator('..'))];
+    expect(taps.width).toBeCloseTo(button.width - 2, 0);
+    expect(taps.height).toBeCloseTo(button.height - 2, 0);
+    await list.click({ trial: true });
+
+    await list.selectOption({ label: '3. Amount' });
+    await expect(starting).toHaveText('Amount');
+    await dialog.getByRole('button', { name: 'Advance' }).click();
+    await expect(queueSection(page, 'Agenda Item')).toContainText('Amount');
+  });
+
   test.describe('7C: agenda rows that fit', () => {
     test.beforeEach(async ({ page }) => {
       await createMeeting(page);

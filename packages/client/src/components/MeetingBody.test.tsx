@@ -1507,11 +1507,11 @@ describe('MeetingBody choosing what comes next', () => {
     makeMeeting({ agenda, current: { ...RUNNING_CURRENT, agendaItemId: current.id } });
   const AGENDA = [morning, first, second, afternoon, third, fourth];
 
-  const list = (name = 'Starting') => dialog().getByRole<HTMLSelectElement>('combobox', { name });
-  const pick = (value: string, name?: string) => fireEvent.change(list(name), { target: { value } });
+  const list = () => dialog().getByRole<HTMLSelectElement>('combobox', { name: 'Change what comes next' });
+  const pick = (value: string) => fireEvent.change(list(), { target: { value } });
   /** The headings of the list, each with the items under it, and any item above them. */
-  const listed = (name?: string) =>
-    Array.from(list(name).children, (child) => {
+  const listed = () =>
+    Array.from(list().children, (child) => {
       if (child instanceof HTMLOptGroupElement)
         return [child.label, ...Array.from(child.children, (o) => o.textContent)];
       return child instanceof HTMLOptionElement ? child.textContent : [];
@@ -1521,6 +1521,8 @@ describe('MeetingBody choosing what comes next', () => {
     dialog()
       .getAllByRole('term')
       .map((term) => term.textContent);
+  /** The name that the dialog gives to what comes next, above all else that it says of it. */
+  const named = () => dialog().getAllByRole('definition')[1].firstElementChild;
 
   it('lists every item to come under its session, starting on the one that is next', () => {
     const { emit } = openDialog(meetingOn(first));
@@ -1529,6 +1531,7 @@ describe('MeetingBody choosing what comes next', () => {
       ['Afternoon', '3. Third · 1h 30m', '4. Fourth'],
     ]);
     expect(list()).toHaveValue(second.id);
+    expect(named()).toHaveTextContent(/^Second$/);
 
     // Leaving it, or going back to it, asks for nothing.
     pick(third.id);
@@ -1540,11 +1543,12 @@ describe('MeetingBody choosing what comes next', () => {
     });
   });
 
-  it('starts the item chosen instead, naming its presenters', () => {
+  it('starts the item chosen instead, naming it and its presenters', () => {
     const { emit } = openDialog(meetingOn(first));
     expect(dialog().queryByText('Bob')).not.toBeInTheDocument();
     pick(fourth.id);
     expect(list()).toHaveValue(fourth.id);
+    expect(named()).toHaveTextContent(/^Fourth$/);
     expect(dialog().getByText('Bob')).toBeVisible();
     press('Advance');
     expect(emit).toHaveBeenCalledExactlyOnceWith('meeting:nextAgendaItem', {
@@ -1554,27 +1558,37 @@ describe('MeetingBody choosing what comes next', () => {
     });
   });
 
+  it('names what comes next in full, as the agenda does, however long its name is', () => {
+    const name = `${'A name that the list cuts short, '.repeat(5)}with \`code\``;
+    openDialog(meetingOn(first, [first, { ...second, name }, third]));
+    expect(named()).toHaveTextContent(name.replaceAll('`', ''), { normalizeWhitespace: false });
+    expect(within(named() as HTMLElement).getByText('code').tagName).toBe('CODE');
+  });
+
   it('says that the session will end, and prolongs it with an item chosen instead', () => {
     const { emit } = openDialog(meetingOn(second), 'Conclude session');
     const pauseNote = 'The meeting will pause until you resume it.';
     expect(terms()).toEqual(['Ending', 'Next']);
-    expect(list('Next')).toHaveDisplayValue('End of session');
-    expect(listed('Next')).toEqual(['End of session', ['Afternoon', '3. Third · 1h 30m', '4. Fourth']]);
+    expect(named()).toHaveTextContent(/^End of session$/);
+    expect(list()).toHaveDisplayValue('End of session');
+    expect(listed()).toEqual(['End of session', ['Afternoon', '3. Third · 1h 30m', '4. Fourth']]);
     expect(dialog().getByText(pauseNote)).toBeVisible();
     expect(dialog().getByRole('button', { name: 'Conclude session' })).toHaveAccessibleDescription(
       `${pauseNote} 1 entry will be cleared from the queue`,
     );
 
     // The next session's first item is as much of a choice as the rest.
-    pick(third.id, 'Next');
+    pick(third.id);
     expect(heading()).toBe('Next Agenda Item');
     expect(terms()).toEqual(['Ending', 'Starting']);
+    expect(named()).toHaveTextContent(/^Third$/);
     expect(dialog().queryByText(pauseNote)).not.toBeInTheDocument();
     expect(dialog().getByRole('button', { name: 'Advance' })).toBeInTheDocument();
 
     pick('');
     expect(heading()).toBe('Conclude session');
-    pick(third.id, 'Next');
+    expect(named()).toHaveTextContent(/^End of session$/);
+    pick(third.id);
     press('Advance');
     expect(emit).toHaveBeenCalledExactlyOnceWith('meeting:nextAgendaItem', {
       currentAgendaItemId: second.id,
@@ -1634,7 +1648,7 @@ describe('MeetingBody choosing what comes next', () => {
 
   it('counts with the item chosen where a continuation can go, and sends both', () => {
     const { emit } = openDialog(meetingOn(second), 'Conclude session');
-    pick(fourth.id, 'Next');
+    pick(fourth.id);
     press('Add continuation…');
     // It could not go on in its own session as that session's last item.
     const radios = dialog().getAllByRole('radio');

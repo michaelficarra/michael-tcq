@@ -505,9 +505,14 @@ for (const theme of ['light', 'dark', 'high-contrast-light', 'high-contrast-dark
     test('the list of what can come next', async ({ page }) => {
       await runPastCapacity(page);
       await page.getByRole('button', { name: 'Next Agenda Item' }).click();
-      const list = page.getByRole('dialog').getByRole('combobox', { name: 'Starting' });
-      await expectReadable(list);
-      await expectVisible(list, 'border');
+      // The list lies unseen over the button drawn for it.
+      const list = page.getByRole('dialog').getByRole('combobox', { name: 'Change what comes next' });
+      const button = list.locator('..');
+      await expectReadable(button);
+      await list.hover();
+      await expectReadable(button);
+      await focusFromKeyboard(list);
+      await expectVisible(button, 'focus ring');
 
       // Other browsers draw the open list themselves.
       if (!(await page.evaluate(() => CSS.supports('appearance', 'base-select')))) return;

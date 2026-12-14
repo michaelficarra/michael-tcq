@@ -7,10 +7,10 @@
  *
  * - **Ending / Starting**: the item that confirming finishes, and the one it
  *   makes current, each with its presenters. While there are others to come,
- *   the second is a list, to start one of those instead (see
- *   `NextItemSelect`), which moves it to just after the ending item. On the
- *   last item nothing starts, so only the ending item is named, and the dialog
- *   and its button read "Conclude meeting" instead.
+ *   **Change…** below the second opens a list of them, to start one of those
+ *   instead (see `NextItemSelect`), which moves it to just after the ending
+ *   item. On the last item nothing starts, so only the ending item is named,
+ *   and the dialog and its button read "Conclude meeting" instead.
  * - **The pause**: at the end of a session, nothing starts until a chair
  *   resumes the meeting. So what comes next, labelled "Next", is the end of the
  *   session, a line below it says that the meeting will pause, and the dialog
@@ -130,7 +130,6 @@ export function AdvanceAgendaConfirm({
   error,
   onCancel,
 }: AdvanceAgendaConfirmProps) {
-  const nextTermId = useId();
   const draftNoteId = useId();
   const laterNoteId = useId();
   const pauseNoteId = useId();
@@ -225,25 +224,22 @@ export function AdvanceAgendaConfirm({
           </dd>
           {starting && (
             <>
-              <SummaryTerm id={nextTermId}>{pauses ? 'Next' : 'Starting'}</SummaryTerm>
+              <SummaryTerm>{pauses ? 'Next' : 'Starting'}</SummaryTerm>
               <dd className="min-w-0">
-                {choosable ? (
-                  <NextItemSelect
-                    meeting={meeting}
-                    chosen={chosen}
-                    onChoose={onNextItemChange}
-                    labelledBy={nextTermId}
-                  />
-                ) : (
-                  <ItemName item={starting} />
-                )}
                 {pauses ? (
-                  <p id={pauseNoteId} className="mt-1 text-stone-700 dark:text-stone-200">
-                    The meeting will pause until you resume it.
-                  </p>
+                  <>
+                    <span className={summaryName}>End of session</span>
+                    <p id={pauseNoteId} className="text-stone-700 dark:text-stone-200">
+                      The meeting will pause until you resume it.
+                    </p>
+                  </>
                 ) : (
-                  <Presenters item={starting} users={users} className={choosable ? 'mt-1' : ''} />
+                  <>
+                    <ItemName item={starting} />
+                    <Presenters item={starting} users={users} />
+                  </>
                 )}
+                {choosable && <NextItemSelect meeting={meeting} chosen={chosen} onChoose={onNextItemChange} />}
               </dd>
             </>
           )}
@@ -502,30 +498,30 @@ function PollToClose({ poll, ending }: { poll: ActivePoll; ending: AgendaItem })
 }
 
 /** The label of a row of the dialog's summary, in the enclosing `<dl>`'s grid. */
-function SummaryTerm({ id, children }: { id?: string; children: ReactNode }) {
+function SummaryTerm({ children }: { children: ReactNode }) {
   return (
-    <dt id={id} className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 select-none">
+    <dt className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 select-none">
       {children}
     </dt>
   );
 }
 
+/** The look of what a row of the summary names, above the details of it. */
+const summaryName = 'font-semibold text-stone-800 dark:text-stone-100';
+
 function ItemName({ item }: { item: AgendaItem }) {
-  return <InlineMarkdown className="font-semibold text-stone-800 dark:text-stone-100">{item.name}</InlineMarkdown>;
+  return <InlineMarkdown className={summaryName}>{item.name}</InlineMarkdown>;
 }
 
 interface PresentersProps {
   item: AgendaItem;
   users: Record<UserKey, User>;
-  className?: string;
 }
 
 /** Who presents `item`, below its name, if anybody does. */
-function Presenters({ item, users, className = '' }: PresentersProps) {
+function Presenters({ item, users }: PresentersProps) {
   if (item.presenterIds.length === 0) return null;
   return (
-    <p className={`text-stone-600 dark:text-stone-300 ${className}`}>
-      {item.presenterIds.map((id) => nameIn(users, id)).join(', ')}
-    </p>
+    <p className="text-stone-600 dark:text-stone-300">{item.presenterIds.map((id) => nameIn(users, id)).join(', ')}</p>
   );
 }

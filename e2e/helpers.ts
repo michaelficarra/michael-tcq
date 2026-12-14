@@ -392,13 +392,7 @@ export async function advanceAgenda(page: Page, conclusion?: string): Promise<bo
   }
   // The item being left, then the one to come, if any, each over its presenters.
   const items = dialog.getByRole('definition');
-  let next: string | null = null;
-  if ((await items.count()) > 1) {
-    // The one to come is in a list, whose button has its whole name, while there are others to choose from.
-    const name = items.nth(1).locator('> *').first();
-    const listed = name.locator('button');
-    next = (await listed.count()) > 0 ? await listed.textContent() : await name.innerText();
-  }
+  const next = (await items.count()) > 1 ? await items.nth(1).locator('> *').first().innerText() : null;
   await dialog.getByRole('button', { name: /^(Advance|Conclude session|Conclude meeting)$/ }).click();
   await expect(dialog).not.toBeVisible();
 
