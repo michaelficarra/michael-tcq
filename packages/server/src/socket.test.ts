@@ -6409,6 +6409,16 @@ describe('Socket.IO integration', () => {
       client.emit('agenda:add', { name: 'Known presenter', presenters: [{ handle: 'known5' }] });
       const after = await statePromise;
       expect(after.agenda.map((e) => e.name)).toEqual(['Known presenter']);
+
+      // The authors of a saved queue count too.
+      const { id } = ctx.meetingManager.addAgendaItem(meeting.id, 'Later', [])!;
+      const saveQueueOf = (asUsername: string) =>
+        client.emitWithAck('agenda:setSavedQueue', { id, entries: [{ type: 'topic', topic: 'A point', asUsername }] });
+      expect(await saveQueueOf('stranger')).toEqual({
+        ok: false,
+        error: expect.stringMatching(/^A meeting can involve/),
+      });
+      expect(await saveQueueOf('known5')).toEqual({ ok: true });
     });
 
     it('caps the remaining-queue snapshot in the log at 100 entries', async () => {
@@ -6724,12 +6734,14 @@ describe('Socket.IO integration', () => {
       const meeting = openedBefore(createRunningMeeting([owner]));
       const first = meeting.current.agendaItemId!;
       const second = ctx.meetingManager.addAgendaItem(meeting.id, 'Second', [])!.id;
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Third', []);
       const agreed = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Agreed (EOM)', author)!;
       ctx.meetingManager.setQueueEntrySupport(meeting.id, agreed.id, owner, true);
       const { socket: driver, surrogate } = await joinWithSurrogate(meeting.id);
       await surrogate.waitForVersion(ctx.meetingManager.get(meeting.id)!.operational.version);
       const step = (label: string, emit: () => void) => runStep(label, driver, surrogate, meeting.id, emit);
-      const savedQueue = () => asItem(surrogate.state!.agenda.at(-1)).savedQueue;
+      // Between the second and the third.
+      const savedQueue = () => asItem(surrogate.state!.agenda[2]).savedQueue;
 
       await step('agenda:advanced (adds a continuation)', () => {
         const continuation = { afterId: second, duration: 10 };
@@ -6740,7 +6752,7 @@ describe('Socket.IO integration', () => {
       ];
       expect(savedQueue()).toEqual(saved);
 
-      const { id } = surrogate.state!.agenda.at(-1)!;
+      const { id } = surrogate.state!.agenda[2];
       const line = { type: 'topic', topic: 'Agreed (EOM)', asUsername: 'author' } as const;
       const entries = [line, { type: 'question', topic: 'By someone new', asUsername: 'newcomer' } as const];
       await step('agenda:edited (saved queue changed)', () => driver.emit('agenda:setSavedQueue', { id, entries }));

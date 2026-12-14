@@ -117,11 +117,12 @@ function scene(
     user = chairUser,
     socket = null,
     closedPoll,
+    connected,
     ...body
-  }: BodyProps & { user?: User; socket?: TypedSocket | null; closedPoll?: ActivePoll },
+  }: BodyProps & { user?: User; socket?: TypedSocket | null; closedPoll?: ActivePoll; connected?: boolean },
 ) {
   return (
-    <TestMeetingProvider meeting={meeting} user={user} closedPoll={closedPoll}>
+    <TestMeetingProvider meeting={meeting} user={user} closedPoll={closedPoll} connected={connected}>
       <PreferencesProvider>
         <SocketContext value={socket}>
           <Body {...body} />
@@ -981,7 +982,10 @@ describe('MeetingBody coming back to an item later', () => {
     const body = { tab: 'queue' as const, socket: answeringSocket(emit) };
     const { rerender } = render(scene(meeting, body));
     open(step);
-    return { emit, update: (next: MeetingState) => rerender(scene(next, body)) };
+    return {
+      emit,
+      update: (next: MeetingState, connected = true) => rerender(scene(next, { ...body, connected })),
+    };
   }
 
   it('is offered while something is queued, below the warning that the queue will go', () => {
@@ -1198,6 +1202,24 @@ describe('MeetingBody coming back to an item later', () => {
     press('Add continuation…');
     press('Advance');
     expect(emit.mock.calls[0][1]).not.toHaveProperty('continuation');
+  });
+
+  it('can’t be confirmed once the agenda is full, or without a connection, and says why', () => {
+    const { emit, update } = openDialog(meetingOn());
+    press('Add continuation…');
+    const { agenda } = meetingOn();
+    const more = Array.from({ length: MAX_AGENDA_ENTRIES - agenda.length }, (_, i) => item(`more-${i}`, 'More'));
+    const advance = () => dialog().getByRole('button', { name: 'Advance' });
+
+    update(meetingOn({ agenda: [...agenda, ...more] }));
+    expectUnavailable(advance(), AGENDA_FULL);
+    update(meetingOn(), false);
+    expectUnavailable(advance(), 'You’re disconnected. You can do this once the connection is back.');
+    press('Advance');
+    expect(emit).not.toHaveBeenCalled();
+
+    update(meetingOn());
+    expectAvailable(advance());
   });
 
   it('leaves the dialog as it was while it closes, though the next item has started', () => {

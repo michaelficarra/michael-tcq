@@ -2612,6 +2612,14 @@ describe('MeetingManager', () => {
       expect(meeting.current).toEqual({ topicSpeakers: [], startedAt: START.toISOString() });
     });
 
+    it('drops the requests for a poll about the item that ended', () => {
+      const { meeting } = beforeLunch();
+      manager.requestPoll(meeting.id, samplePollOptions, otherUser, undefined, true);
+      manager.nextAgendaItem(meeting.id, CHAIR);
+      expect(meeting.current.paused).toBeDefined();
+      expect(meeting).not.toHaveProperty('pollRequests');
+    });
+
     it('survives a restart', async () => {
       const store = new InMemoryStore();
       const before = new MeetingManager(store);
@@ -2876,6 +2884,17 @@ describe('MeetingManager', () => {
 
         manager.setSavedQueue(meeting.id, continuation.id, [{ ...agreed, topic: 'Strongly agreed (EOM)' }]);
         expect(continuation.savedQueue![0]).not.toHaveProperty('supporters');
+      });
+
+      it.each([
+        ['type', { type: 'reply', topic: 'Agreed (EOM)' }, { type: 'reply', topic: 'Agreed', eom: true }],
+        ['EOM marker', { type: 'topic', topic: 'Agreed' }, { type: 'topic', topic: 'Agreed' }],
+      ] as const)('changes an entry of which only the %s was changed', (_, edited, saved) => {
+        const { meeting, b } = withQueue();
+        manager.nextAgendaItem(meeting.id, CHAIR, undefined, { afterId: b.id });
+        const continuation = asItem(meeting.agenda[3]);
+        manager.setSavedQueue(meeting.id, continuation.id, [{ ...edited, user: otherUser }]);
+        expect(continuation.savedQueue).toEqual([{ ...saved, userId: userKey(otherUser) }]);
       });
 
       it('leaves nothing on the item when the queue is emptied', () => {

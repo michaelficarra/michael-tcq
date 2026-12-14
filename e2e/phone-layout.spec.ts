@@ -816,6 +816,28 @@ test.describe('Phone layout', () => {
       await expectNoSidewaysOverflow(page);
     });
 
+    test('an item with many presenters scrolls, leaving the buttons above the keyboard', async ({ page }) => {
+      await chooseMenuAction(page, 'Actions for Iterator helpers', 'Edit');
+      const sheet = sheetFor(page, 'Edit Agenda Item');
+      await expectRisen(sheet);
+      const presenters = sheet.getByLabel('Presenters');
+      for (let i = 1; i <= 12; i++) {
+        await presenters.fill(`A presenter with a name that fills a line ${i}`);
+        await presenters.press('Enter');
+      }
+      await raiseKeyboard(page);
+      await expectRisen(sheet, KEYBOARD_TOP);
+      for (const part of [
+        sheet.getByRole('heading', { name: 'Edit Agenda Item' }),
+        sheet.getByRole('button', { name: 'Save' }),
+      ]) {
+        await expectAboveKeyboard(part);
+      }
+      const estimate = sheet.getByLabel('Estimate in minutes');
+      await estimate.scrollIntoViewIfNeeded();
+      await expectAboveKeyboard(estimate);
+    });
+
     test('a new item or session says which row it goes below', async ({ page }) => {
       await addAgendaItem(page, 'Decimal');
       await chooseMenuAction(page, 'Actions for Iterator helpers', 'Add session below');
@@ -966,6 +988,36 @@ test.describe('Phone layout', () => {
       await sheet.getByRole('button', { name: 'Save' }).click();
       await expect(sheet).toBeHidden();
       await expect(conclusion(page)).toContainText('The last line.');
+    });
+
+    test('a long one that another chair saves meanwhile scrolls too, below the field', async ({ page, browser }) => {
+      const sheet = await openSheet(page);
+      await page.keyboard.type(', with reviewers');
+      const { context, page: other } = await openSecondContext(browser, meetingIdOf(page));
+      try {
+        await goToLogTab(other);
+        await editButton(other).click();
+        await field(other).fill(`${'One sentence of it. '.repeat(120)}The last of it.`);
+        await other.getByRole('button', { name: 'Save', exact: true }).click();
+        await expect(field(other)).toHaveCount(0);
+      } finally {
+        await context.close();
+      }
+      await raiseKeyboard(page);
+      await expectRisen(sheet, KEYBOARD_TOP);
+      const theirs = sheet.getByRole('alert');
+      await expect(theirs).toContainText('Saving will replace their version');
+      for (const part of [field(page), theirs, sheet.getByRole('button', { name: 'Save' })]) {
+        await expectAboveKeyboard(part);
+      }
+      await expect
+        .poll(() =>
+          theirs.evaluate((text) => {
+            text.scrollTop = text.scrollHeight;
+            return text.scrollTop;
+          }),
+        )
+        .toBeGreaterThan(0);
     });
   });
 

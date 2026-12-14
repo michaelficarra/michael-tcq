@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 
 import type {
+  AgendaItem,
   CurrentContext,
   CurrentSpeaker,
   CurrentTopic,
@@ -348,7 +349,9 @@ describe('QueuePanel', () => {
         .getAllByRole('term', { hidden: true })
         .map((t) => t.textContent);
     expect(terms()).toEqual(['Ending', 'Next']);
-    expect(dialog).toHaveTextContent('The meeting will pause until you resume it.');
+    expect(within(dialog).getByRole('button', { name: 'Conclude session' })).toHaveAccessibleDescription(
+      'The meeting will pause until you resume it.',
+    );
 
     fireEvent.change(within(dialog).getByLabelText(/conclusion/i), { target: { value: 'agreed' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Conclude session' }));
@@ -358,6 +361,22 @@ describe('QueuePanel', () => {
     rerender(queueTree(twoSessions(pausedAfter('1')), chairUser, answeringSocket(emit)));
     expect(dialog).not.toHaveAttribute('open');
     expect(terms()).toEqual(['Ending', 'Next']);
+    expect(dialog).toHaveTextContent('The meeting will pause until you resume it.');
+  });
+
+  it('says so as soon as another chair’s change to the agenda makes it the last item, and no longer', () => {
+    const last = twoSessions(currentOf({ agendaItemId: '1' }));
+    const [morning, first, ...rest] = last.agenda;
+    const another: AgendaItem = { kind: 'item', id: 'another', name: 'Another', presenterIds: [] };
+    const { rerender } = renderQueue(last, chairUser);
+    const dialog = openAdvanceDialog('Conclude session');
+
+    rerender(queueTree({ ...last, agenda: [morning, first, another, ...rest] }, chairUser));
+    expect(within(dialog).getByRole('button', { name: 'Advance' })).toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent('The meeting will pause');
+
+    rerender(queueTree(last, chairUser));
+    expect(within(dialog).getByRole('button', { name: 'Conclude session' })).toBeInTheDocument();
     expect(dialog).toHaveTextContent('The meeting will pause until you resume it.');
   });
 

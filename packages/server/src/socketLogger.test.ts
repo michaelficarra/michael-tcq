@@ -164,6 +164,11 @@ describe('denormalisePayload', () => {
     expect(out.currentAgendaItemId).toMatchObject({ name: 'Item one' });
   });
 
+  it('replaces the id in agenda:setSavedQueue with the agenda item', () => {
+    const out = denormalisePayload('agenda:setSavedQueue', { id: 'item-1', entries: [] }, makeMeeting());
+    expect(out).toMatchObject({ id: { name: 'Item one' }, entries: [] });
+  });
+
   it('replaces the entry that a continuation goes after', () => {
     const meeting = makeMeeting();
     const payload = { currentAgendaItemId: 'item-1', continuation: { afterId: 'item-1', duration: 15 } };

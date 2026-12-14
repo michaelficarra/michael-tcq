@@ -367,6 +367,14 @@ describe('AgendaPanel', () => {
       expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:setSavedQueue', expect.anything());
     });
 
+    it('closes for good once its user is no longer a chair', () => {
+      const { update } = openSavedQueue();
+      update(savedMeeting({ chairIds: [] }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      update(savedMeeting());
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
     it('can be dismissed until it is changed, and then only with its own buttons', () => {
       openSavedQueue();
       const dialog = screen.getByRole('dialog');
