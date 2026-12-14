@@ -277,11 +277,11 @@ test.describe('Keyboard Shortcuts', () => {
 // The typist's clock is stopped in each of these, so that the pause that ends
 // their typing comes only when the test says so, however slow the computer is.
 test.describe('Keyboard Shortcuts after typing in a text field', () => {
-  // With no spaces, as a space would press the button that a closing dialog
-  // gives the focus back to. Most of its letters are shortcuts: P raises a
-  // point of order, R, N, and C add entries, F starts presentation mode, and a
-  // comma opens Preferences.
-  const REST_OF_SENTENCE = 'profiling,then,caching';
+  // Its spaces, and its Enter, would press the button that a closing dialog
+  // gives the focus back to. Most of its letters are shortcuts: P raises a point
+  // of order, R, N, and C add entries, F starts presentation mode, and a comma
+  // opens Preferences.
+  const REST_OF_SENTENCE = ' profiling, then\n caching ';
 
   /** Check that nothing on the page came of typing on, then that shortcuts work again after a pause. */
   async function expectNothingThenShortcuts(page: Page) {
@@ -342,6 +342,36 @@ test.describe('Keyboard Shortcuts after typing in a text field', () => {
       await expect(dialogIn(page)).toHaveCount(0);
       await page.keyboard.type(REST_OF_SENTENCE);
       await expectNothingThenShortcuts(page);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('the rest of a topic presses nothing when its sheet closes on a phone', async ({ page, browser }) => {
+    const meetingId = await createStartedMeeting(page);
+    const { context, page: author } = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await goToQueueTab(author);
+      await author.setViewportSize({ width: 390, height: 844 });
+      // The sheet gives the focus back to the button that opened it.
+      const opener = author.getByRole('button', { name: 'New Topic', exact: true });
+      await opener.press('Enter');
+      const field = author.getByLabel('Topic description');
+      await expect(field).toBeFocused();
+      await entryAction(page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem').first(), 'Delete…');
+
+      await stopClock(author);
+      await author.keyboard.type('Could we do some ');
+      await page.getByRole('dialog', { name: 'Delete Queue Entry' }).getByRole('button', { name: 'Delete' }).click();
+      await expect(opener).toBeFocused();
+      await author.keyboard.type(REST_OF_SENTENCE);
+
+      // The button works again after a pause, and adds the only entry.
+      await author.clock.runFor(2000);
+      await opener.press('Space');
+      await expect(field).toBeFocused();
+      await expect(author.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem')).toHaveCount(1);
+      await expect(pointsOfOrder(author)).toHaveCount(0);
     } finally {
       await context.close();
     }

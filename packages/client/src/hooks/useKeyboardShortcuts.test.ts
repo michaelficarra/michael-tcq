@@ -289,6 +289,39 @@ describe('useKeyboardShortcuts', () => {
       expect(action).not.toHaveBeenCalled();
     });
 
+    /** Presses `key` on a button, and says whether that was left to press it. */
+    function pressOnButton(key: string) {
+      const button = document.createElement('button');
+      document.body.append(button);
+      button.focus();
+      return fireEvent.keyDown(button, { key });
+    }
+
+    it.each([' ', 'Enter'])('keeps the rest of a sentence from pressing a button with %j', (key) => {
+      const field = addField();
+      typeIn(field, 'u');
+      field.remove();
+      vi.advanceTimersByTime(1900);
+      expect(pressOnButton(key)).toBe(false);
+      vi.advanceTimersByTime(1900);
+      expect(pressOnButton(key)).toBe(false);
+      vi.advanceTimersByTime(2000);
+      expect(pressOnButton(key)).toBe(true);
+    });
+
+    it.each([' ', 'Enter'])('lets %j press a button that the user has tabbed to', (key) => {
+      const field = addField();
+      typeIn(field, 'u');
+      typeIn(field, 'Tab', { types: false });
+      expect(pressOnButton(key)).toBe(true);
+    });
+
+    it('leaves what is typed into a field alone', () => {
+      const field = addField();
+      typeIn(field, 'u');
+      expect(fireEvent.keyDown(field, { key: ' ' })).toBe(true);
+    });
+
     it('doesn’t take ticking a checkbox as typing', () => {
       const checkbox = addField('input') as HTMLInputElement;
       checkbox.type = 'checkbox';
