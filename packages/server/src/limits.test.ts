@@ -156,6 +156,7 @@ describe('text length limits', () => {
       [AgendaDeletePayloadSchema, (id) => ({ id })],
       [AgendaReorderPayloadSchema, (id) => ({ id, afterId: null })],
       [AgendaReorderPayloadSchema, (afterId) => ({ id: 'a', afterId })],
+      [AgendaReorderPayloadSchema, (currentAgendaItemId) => ({ id: 'a', afterId: null, currentAgendaItemId })],
       [SessionAddPayloadSchema, (afterId) => ({ ...session, afterId })],
       [SessionEditPayloadSchema, (id) => ({ id })],
       [SessionDeletePayloadSchema, (id) => ({ id })],

@@ -465,6 +465,13 @@ export type AgendaDeletePayload = z.infer<typeof AgendaDeletePayloadSchema>;
 export const AgendaReorderPayloadSchema = z.object({
   id: EntityIdSchema,
   afterId: EntityIdSchema.nullable(),
+  /**
+   * The current item as the chair saw it, null if none, when the place was
+   * chosen for being the next to come. The server refuses the move if another
+   * chair has advanced the agenda since, as the meeting would already be past
+   * that place. Omitted when the place was chosen for itself.
+   */
+  currentAgendaItemId: EntityIdSchema.nullable().optional(),
 });
 export type AgendaReorderPayload = z.infer<typeof AgendaReorderPayloadSchema>;
 

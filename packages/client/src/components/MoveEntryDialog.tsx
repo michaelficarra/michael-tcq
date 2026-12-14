@@ -27,8 +27,8 @@ interface MoveEntryDialogProps {
   movesOf: (id: string) => EntryMoves | null;
   /** Why Move can't be pressed for the moment, if it can't. */
   holdReason?: string;
-  /** Called with the id of the place chosen. */
-  onMove: (placeId: string) => void;
+  /** Called with the id of the place chosen, and whether it was chosen as "Next". */
+  onMove: (placeId: string, asNext: boolean) => void;
   onClose: () => void;
 }
 
@@ -69,7 +69,8 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    onMove(asNext && next ? next.placeId : placeId);
+    if (asNext && next) onMove(next.placeId, true);
+    else onMove(placeId, false);
     onClose();
   }
 

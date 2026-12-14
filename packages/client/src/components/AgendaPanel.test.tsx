@@ -993,7 +993,11 @@ describe('AgendaPanel', () => {
         expect(elsewhere()).not.toBeChecked();
         expect(position()).toHaveDisplayValue('After 3. Third');
         move();
-        expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:reorder', { id: 'fourth', afterId: 'first' });
+        expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:reorder', {
+          id: 'fourth',
+          afterId: 'first',
+          currentAgendaItemId: 'first',
+        });
       });
 
       it('moves it somewhere else once a position is chosen', () => {
@@ -1012,7 +1016,11 @@ describe('AgendaPanel', () => {
         expect(elsewhere()).not.toBeChecked();
         expect(position()).toHaveDisplayValue('After 2. Second');
         move();
-        expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:reorder', { id: 'fourth', afterId: 'first' });
+        expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:reorder', {
+          id: 'fourth',
+          afterId: 'first',
+          currentAgendaItemId: 'first',
+        });
       });
 
       it('stays next as another chair advances the agenda', () => {
@@ -1021,7 +1029,32 @@ describe('AgendaPanel', () => {
         expect(next()).toBeChecked();
         expect(next()).toHaveAccessibleName('Next After 2. Second, which is current');
         move();
-        expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:reorder', { id: 'fourth', afterId: 'second' });
+        expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:reorder', {
+          id: 'fourth',
+          afterId: 'second',
+          currentAgendaItemId: 'second',
+        });
+      });
+
+      it('says that nothing was current while the meeting is paused', () => {
+        const emit = vi.fn();
+        renderAgenda(
+          makeMeeting({
+            users: { 'github:alice': chairUser },
+            chairIds: ['github:alice'],
+            agenda: AGENDA,
+            current: pausedAfter('first'),
+          }),
+          chairUser,
+          answeringSocket(emit),
+        );
+        chooseRowAction('Fourth', 'Move to…');
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Move' }));
+        expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:reorder', {
+          id: 'fourth',
+          afterId: 'first',
+          currentAgendaItemId: null,
+        });
       });
 
       it('leaves only the list once the item is no longer to come', () => {

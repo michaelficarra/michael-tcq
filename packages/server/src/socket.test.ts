@@ -1045,6 +1045,26 @@ describe('Socket.IO integration', () => {
       expect(await refused).toMatch(error);
       expect((await sentBack).agenda.map((e) => e.id)).toEqual([itemA.id, itemB.id]);
     });
+
+    it('makes an item the next only while the meeting is where the mover thought it was', async () => {
+      const meeting = ctx.meetingManager.create([githubUser({ id: 1, login: 'testuser' })]);
+      const [chairId] = meeting.chairIds;
+      const [a, b, c, d] = ['A', 'B', 'C', 'D'].map((name) => ctx.meetingManager.addAgendaItem(meeting.id, name, [])!);
+      ctx.meetingManager.nextAgendaItem(meeting.id, chairId);
+      const client = await joinMeeting(meeting.id);
+
+      const moved = waitForChange(client, ctx.meetingManager, meeting.id);
+      client.emit('agenda:reorder', { id: d.id, afterId: a.id, currentAgendaItemId: a.id });
+      expect((await moved).agenda.map((e) => e.name)).toEqual(['A', 'D', 'B', 'C']);
+
+      // Another chair has advanced since, so that C would be passed over there.
+      ctx.meetingManager.nextAgendaItem(meeting.id, chairId);
+      const refused = waitForEvent<string>(client, 'error');
+      const sentBack = waitForEvent<MeetingState>(client, 'state');
+      client.emit('agenda:reorder', { id: c.id, afterId: a.id, currentAgendaItemId: a.id });
+      expect(await refused).toBe('The meeting has moved on — the entry was not moved');
+      expect((await sentBack).agenda.map((e) => e.id)).toEqual([a.id, d.id, b.id, c.id]);
+    });
   });
 
   describe('agenda:edit', () => {

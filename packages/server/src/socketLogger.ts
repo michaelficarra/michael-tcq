@@ -104,14 +104,17 @@ export function denormalisePayload(event: string, payload: unknown, meeting: Mee
     }
   }
 
-  // meeting:nextAgendaItem — currentAgendaItemId is the precondition
-  // agenda item id (may be null on meeting start), nextItemId is the item to
-  // come next, if one was chosen, and the continuation's afterId, if one is
-  // asked for, is the entry it goes after.
+  // meeting:nextAgendaItem, and agenda:reorder to come next —
+  // currentAgendaItemId is the precondition agenda item id (null while there is
+  // no current item, as on meeting start).
+  if ((event === 'meeting:nextAgendaItem' || event === 'agenda:reorder') && p.currentAgendaItemId) {
+    p.currentAgendaItemId = lookupAgendaEntry(meeting, p.currentAgendaItemId) ?? p.currentAgendaItemId;
+  }
+
+  // meeting:nextAgendaItem — nextItemId is the item to come next, if one was
+  // chosen, and the continuation's afterId, if one is asked for, is the entry it
+  // goes after.
   if (event === 'meeting:nextAgendaItem') {
-    if (p.currentAgendaItemId) {
-      p.currentAgendaItemId = lookupAgendaEntry(meeting, p.currentAgendaItemId) ?? p.currentAgendaItemId;
-    }
     if (p.nextItemId) p.nextItemId = lookupAgendaEntry(meeting, p.nextItemId) ?? p.nextItemId;
     if (p.continuation && typeof p.continuation === 'object' && 'afterId' in p.continuation) {
       const { afterId } = p.continuation;
