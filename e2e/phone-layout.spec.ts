@@ -530,8 +530,11 @@ test.describe('Phone layout', () => {
 
   /** Expect the sheet's buttons, the first of which is `submit`, to fit a finger. */
   async function expectFingerSized(sheet: Locator, submit: string) {
-    for (const name of [submit, 'Cancel'])
-      expect((await box(sheet.getByRole('button', { name, exact: true }))).height).toBeGreaterThanOrEqual(44);
+    for (const name of [submit, 'Cancel']) {
+      const { height } = await box(sheet.getByRole('button', { name, exact: true }));
+      // Part way down a page, a height can come out a tiny fraction of a pixel short.
+      expect(Math.round(height)).toBeGreaterThanOrEqual(44);
+    }
   }
 
   test.describe('writing a queue entry’s topic', () => {
@@ -1018,6 +1021,126 @@ test.describe('Phone layout', () => {
           }),
         )
         .toBeGreaterThan(0);
+    });
+  });
+
+  test.describe('ending an agenda item', () => {
+    const dialogFor = (page: Page) => page.getByRole('dialog', { name: /confirm agenda advancement/i });
+    const conclusionButton = (page: Page, name: 'Add a conclusion' | 'Edit conclusion') =>
+      dialogFor(page).getByRole('button', { name });
+    const field = (page: Page) => page.getByRole('textbox', { name: 'Conclusion' });
+
+    test.beforeEach(async ({ page }) => {
+      await createStartedMeeting(page);
+      await goToQueueTab(page);
+      await fillQueue(page, 2);
+      await chooseChairAction(page, 'Conclude meeting');
+      await expect(dialogFor(page)).toBeVisible();
+    });
+
+    /** Open the sheet from the dialog, whose button is called `name`. */
+    async function openSheet(page: Page, name: 'Add a conclusion' | 'Edit conclusion') {
+      // With a key, as not every browser gives a button that is clicked the focus.
+      await conclusionButton(page, name).press('Enter');
+      const sheet = sheetFor(page, 'Conclusion');
+      await expect(field(page)).toBeFocused();
+      await expectRisen(sheet);
+      return sheet;
+    }
+
+    test('everything that the step does is in view, with no keyboard, and a conclusion is written above one', async ({
+      page,
+    }) => {
+      const dialog = dialogFor(page);
+      const confirm = dialog.getByRole('button', { name: 'Conclude meeting' });
+      // A focused field would bring up the keyboard.
+      await expect(dialog.getByRole('heading', { name: 'Conclude meeting' })).toBeFocused();
+      await expect(dialog.getByRole('textbox')).toHaveCount(0);
+      for (const part of [dialog.getByText('2 entries will be cleared from the queue'), confirm]) {
+        await expect(part).toBeInViewport({ ratio: 1 });
+      }
+      const add = conclusionButton(page, 'Add a conclusion');
+      // Once the dialog has finished growing into place.
+      await expect.poll(async () => Math.round((await box(add)).height)).toBeGreaterThanOrEqual(44);
+
+      const sheet = await openSheet(page, 'Add a conclusion');
+      await raiseKeyboard(page);
+      await expectRisen(sheet, KEYBOARD_TOP);
+      await expectNoZoom(field(page));
+      await expectFingerSized(sheet, 'Save');
+      await field(page).fill(`${'A line of it.\n'.repeat(40)}The last line.`);
+      for (const part of [
+        sheet.getByRole('heading', { name: 'Conclusion' }),
+        field(page),
+        sheet.getByRole('button', { name: 'Save' }),
+      ]) {
+        await expectAboveKeyboard(part);
+      }
+      await sheet.getByRole('button', { name: 'Save' }).click();
+      await expect(sheet).toBeHidden();
+
+      // Back in the dialog, which a long conclusion doesn't fill.
+      await expect(conclusionButton(page, 'Edit conclusion')).toBeFocused();
+      await expect(dialog).toContainText('A line of it.');
+      await expect(confirm).toBeInViewport({ ratio: 1 });
+      // It takes a tap only a moment after the sheet has closed.
+      await expect(dialog).toHaveAttribute('closedby', 'any');
+      await confirm.click();
+      await expect(dialog).toBeHidden();
+      await goToLogTab(page);
+      await expect(page.getByRole('tabpanel', { name: 'Log' })).toContainText('The last line.');
+    });
+
+    for (const [how, dismiss] of [
+      ['Esc', (page: Page) => page.keyboard.press('Escape')],
+      ['a tap outside', (page: Page) => page.mouse.click(195, 80)],
+    ] as const) {
+      test(`${how} closes the sheet, and not the dialog under it`, async ({ page }) => {
+        const sheet = await openSheet(page, 'Add a conclusion');
+        // The sheet holds back a tap that follows its opening too closely.
+        await expect(async () => {
+          if (await sheet.isVisible()) await dismiss(page);
+          await expect(sheet).toBeHidden({ timeout: 500 });
+        }).toPass();
+        await expect(conclusionButton(page, 'Add a conclusion')).toBeFocused();
+        await expect(dialogFor(page)).toBeVisible();
+      });
+    }
+
+    test('a double tap on Save neither closes the dialog under it nor presses its button', async ({ page }) => {
+      await stopClock(page);
+      const sheet = await openSheet(page, 'Add a conclusion');
+      await page.keyboard.type('Stage 3');
+      const centre = async (button: Locator) => {
+        const { x, y, width, height } = await box(button);
+        return [x + width / 2, y + height / 2] as const;
+      };
+      const save = await centre(sheet.getByRole('button', { name: 'Save' }));
+      // Save is below the dialog here, but how tall the keyboard is decides what it is over.
+      await page.mouse.dblclick(...save);
+      await expect(sheet).toBeHidden();
+      const confirm = dialogFor(page).getByRole('button', { name: 'Conclude meeting' });
+      await page.mouse.click(...(await centre(confirm)));
+      await expect(dialogFor(page)).toContainText('Stage 3');
+
+      await page.clock.runFor(1000);
+      await page.mouse.click(...(await centre(confirm)));
+      await expect(page.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
+    });
+
+    test('the sheet goes with the dialog when another chair ends the item first', async ({ page, browser }) => {
+      const { context, page: other } = await openSecondContext(browser, meetingIdOf(page), { asUser: 'admin' });
+      try {
+        await openSheet(page, 'Add a conclusion');
+        await page.keyboard.type('Stage 3');
+        await chooseChairAction(other, 'Conclude meeting');
+        await dialogFor(other).getByRole('button', { name: 'Conclude meeting' }).click();
+        await expect(page.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
+        await expect(page.locator('dialog[open]')).toHaveCount(0);
+        await expect(page.getByRole('tabpanel', { name: 'Queue' })).toBeFocused();
+      } finally {
+        await context.close();
+      }
     });
   });
 

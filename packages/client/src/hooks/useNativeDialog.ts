@@ -119,7 +119,7 @@ export type ClosedBy = 'any' | 'closerequest' | 'none';
 export interface NativeDialogOptions {
   /** Defaults to `any`. */
   closedBy?: ClosedBy;
-  /** Whether its caller keeps it from opening over another dialog, so that `useDialogOpen` isn't to count it. */
+  /** Whether its caller decides when it may open over another dialog, so that `useDialogOpen` isn't to count it. */
   givesWay?: boolean;
 }
 

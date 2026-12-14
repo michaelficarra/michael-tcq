@@ -27,6 +27,8 @@ interface EditorFrameProps {
    * in place.
    */
   multiline?: boolean;
+  /** Whether submitting it sends nothing, and so needs no connection. */
+  sendsNothing?: boolean;
   /** Why the server refused what was sent, if the form is to say so (see `useSubmission`). */
   error: string | null;
   /** Classes for the form in place. */
@@ -42,6 +44,7 @@ export function EditorFrame({
   label,
   submitLabel,
   multiline = false,
+  sendsNothing,
   error,
   className = '',
   onSubmit,
@@ -68,7 +71,12 @@ export function EditorFrame({
     >
       {children}
       <DialogError error={error} />
-      <InlineFormActions submitLabel={submitLabel} multiline={multiline} onCancel={onCancel} />
+      <InlineFormActions
+        submitLabel={submitLabel}
+        multiline={multiline}
+        sendsNothing={sendsNothing}
+        onCancel={onCancel}
+      />
     </form>
   );
 }

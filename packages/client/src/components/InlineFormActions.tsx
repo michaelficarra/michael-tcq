@@ -8,26 +8,34 @@ interface InlineFormActionsProps {
   submitLabel: 'Create' | 'Save';
   /** Whether Enter starts a new line in the form's field, so that saving takes another key with it. */
   multiline?: boolean;
+  /** Whether submitting sends nothing, and so needs no connection. */
+  sendsNothing?: boolean;
   onCancel: () => void;
 }
 
 /**
  * The submit and Cancel buttons below the fields of every form for something on
  * the meeting's tabs: a queue entry's topic, the reason for a point of order, an
- * agenda item or session, the prologue or epilogue, and an item's conclusion.
+ * agenda item or session, the prologue or epilogue, and an item's conclusion,
+ * which phones also have as the item ends.
  *
  * In place, a reminder of the keys that do the same is beside them. On phones,
  * where they are in a sheet (see `FormSheet`), they are as tall as a fingertip
  * needs, and unequal, as they are side by side.
  */
-export function InlineFormActions({ submitLabel, multiline = false, onCancel }: InlineFormActionsProps) {
+export function InlineFormActions({
+  submitLabel,
+  multiline = false,
+  sendsNothing = false,
+  onCancel,
+}: InlineFormActionsProps) {
   const inSheet = useFormsInSheet();
   const disconnected = useDisconnectedReason('save this');
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-3 max-sm:gap-2">
       <ActionButton
         type="submit"
-        unavailable={disconnected}
+        unavailable={sendsNothing ? undefined : disconnected}
         className={`${primaryButton} px-4 py-1.5 max-sm:h-11 max-sm:flex-1`}
       >
         {submitLabel}

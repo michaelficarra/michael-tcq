@@ -38,7 +38,7 @@
  * Restore Queue open what MeetingBody and the Queue tab own.
  */
 
-import { useRef, useState, type RefObject } from 'react';
+import { useRef, useState, type MouseEvent, type RefObject } from 'react';
 import type { MeetingState, NextAgendaItemPayload, QueueEntryType } from '@tcq/shared';
 import { currentAgendaItem, endsSession, nextAgendaItem } from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
@@ -46,6 +46,7 @@ import type { NextSpeaker } from '../hooks/useNextSpeaker.js';
 import { useAgendaStepHold } from '../hooks/useAdvanceAction.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useInteractionLock } from '../hooks/useInteractionLock.js';
+import { useLingering } from '../hooks/useLingering.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { usePublishedHeight } from '../hooks/usePublishedHeight.js';
 import { useSubmission } from '../hooks/useSubmission.js';
@@ -149,6 +150,21 @@ export function MeetingFooter({
   // the item ends (see `chairAdvance`). It isn't cleared then, as the dialog
   // still shows it while it animates closed.
   const [draft, setDraft] = useState<AdvanceDraft | null>(null);
+
+  // Whether the chair has the sheet over the dialog, to write the conclusion in.
+  // It goes as the dialog closes, rather than with the dialog's contents, which
+  // take a moment longer.
+  const [writingConclusion, setWritingConclusion] = useState(false);
+  if (writingConclusion && !showAdvanceConfirm) setWritingConclusion(false);
+  // As the sheet closes, the second tap of a double tap on its Save lands on the
+  // dialog, which could end the item, or outside it, which would close it.
+  const underSheet = useLingering(writingConclusion);
+  const swallowStrayTaps = (e: MouseEvent) => {
+    // A click made with the keyboard, which has a `detail` of 0, is meant.
+    if (!underSheet || e.detail === 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
 
   if (!meeting) return null;
 
@@ -274,22 +290,29 @@ export function MeetingFooter({
         onClose={() => setShowAdvanceConfirm(false)}
         label="Confirm agenda advancement"
         size="md"
+        closedBy={underSheet ? 'closerequest' : 'any'}
       >
         {shownMeeting && draft && (
-          <AdvanceAgendaConfirm
-            key={advanceOpenings}
-            meeting={shownMeeting}
-            conclusion={draft.conclusion}
-            onConclusionChange={(conclusion) => setDraft({ ...draft, conclusion, editedAt: new Date().toISOString() })}
-            draftKeptFrom={draft.keptFrom}
-            continuation={draft.continuation}
-            onContinuationChange={(continuation) => setDraft({ ...draft, continuation })}
-            onConfirm={(continuation) =>
-              advanceAgenda({ conclusion: draft.conclusion, ...(continuation ? { continuation } : {}) })
-            }
-            error={advanceError}
-            onCancel={() => setShowAdvanceConfirm(false)}
-          />
+          <div onClickCapture={swallowStrayTaps}>
+            <AdvanceAgendaConfirm
+              key={advanceOpenings}
+              meeting={shownMeeting}
+              conclusion={draft.conclusion}
+              onConclusionChange={(conclusion) =>
+                setDraft({ ...draft, conclusion, editedAt: new Date().toISOString() })
+              }
+              draftKeptFrom={draft.keptFrom}
+              writing={writingConclusion}
+              onWritingChange={setWritingConclusion}
+              continuation={draft.continuation}
+              onContinuationChange={(continuation) => setDraft({ ...draft, continuation })}
+              onConfirm={(continuation) =>
+                advanceAgenda({ conclusion: draft.conclusion, ...(continuation ? { continuation } : {}) })
+              }
+              error={advanceError}
+              onCancel={() => setShowAdvanceConfirm(false)}
+            />
+          </div>
         )}
       </Dialog>
     </>

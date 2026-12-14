@@ -1,6 +1,7 @@
 /**
  * The form that the editors of the Agenda and Log tabs share, around their
- * fields (see `EditorFrame`).
+ * fields (see `EditorFrame`). On phones, the conclusion of an item that a chair
+ * is ending uses it too (see `ConclusionSheet`).
  *
  * On wider screens it is drawn in place, and scrolls so that all of it is in
  * view. On phones it is in the sheet that queue topics are written in too (see
@@ -40,6 +41,12 @@ interface EditorFormProps {
   grownBy?: unknown;
   /** Whether it is out of sight for now, though its tab is showing. */
   hidden?: boolean;
+  /**
+   * Whether it was opened from a dialog, which submitting it hands the text back
+   * to. The sheet then opens over that dialog, and submitting needs no
+   * connection, as it sends nothing.
+   */
+  forDialog?: boolean;
   /** Classes for the form in place. */
   className?: string;
   onSubmit: () => void;
@@ -58,6 +65,7 @@ export function EditorForm({
   error,
   grownBy,
   hidden = false,
+  forDialog = false,
   className,
   onSubmit,
   onCancel,
@@ -82,7 +90,7 @@ export function EditorForm({
     [inPlaceRef],
   );
 
-  const frame = { submitLabel, multiline, error, onSubmit, onCancel };
+  const frame = { submitLabel, multiline, sendsNothing: forDialog, error, onSubmit, onCancel };
 
   // After every render, as what is typed is in `children`. In a layout effect,
   // the sheet is drawn in the same task as the change, before React puts back
@@ -92,6 +100,7 @@ export function EditorForm({
       id,
       hidden: hidden || tabHidden,
       hadFocus: hadFocusRef.current,
+      overDialog: forDialog,
       title,
       note: note !== undefined && (
         <SheetNote id={noteId} below>

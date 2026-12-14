@@ -18,7 +18,10 @@
  *   dialog closes, the text is kept until the item ends, and opening the
  *   dialog again says when it was last changed. A note beside its label says
  *   that it can be changed later, in the Log (see `LogConclusion`), so that
- *   nobody has to wait for the wording to be right.
+ *   nobody has to wait for the wording to be right. On phones, whose keyboard
+ *   would cover most of this as the dialog opens, a button stands in for the
+ *   field, below whatever has been written. It opens the sheet that everything
+ *   else is written in there (see `ConclusionSheet`).
  * - **Its continuation**: while the item looks unfinished, **Add
  *   continuation…** turns the dialog to a second screen, which puts the rest of
  *   the item, and of its queue, off until later (see `ContinuationStep`). Once
@@ -50,8 +53,10 @@ import {
   MAX_CONCLUSION_LENGTH,
   pollResults,
 } from '@tcq/shared';
+import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
-import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
+import { dialogAutoFocusAtEnd, dialogTitleFocus } from '../hooks/useNativeDialog.js';
+import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { agendaStepConfirmLabel, agendaStepLabel } from '../lib/agendaStepLabel.js';
 import { useCoarseNow } from '../lib/clock.js';
 import {
@@ -68,9 +73,10 @@ import { pollResultsAsText } from '../lib/poll.js';
 import { queueAsText } from '../lib/queueText.js';
 import { AGENDA_FULL } from '../lib/unavailable.js';
 import { nameIn } from '../lib/userNames.js';
-import { localiseDateTimes } from '../lib/zonedDateTime.js';
+import { localiseDateTimes, plainDisplayText } from '../lib/zonedDateTime.js';
 import { ActionButton } from './ActionButton.js';
 import { ClockTime } from './ClockTime.js';
+import { ConclusionSheet } from './ConclusionSheet.js';
 import { ContinuationStep } from './ContinuationStep.js';
 import { CopyButton } from './CopyButton.js';
 import { DialogError } from './DialogError.js';
@@ -86,6 +92,9 @@ interface AdvanceAgendaConfirmProps {
   onConclusionChange: (conclusion: string) => void;
   /** When the conclusion was last changed, if the dialog opened on one kept from earlier; otherwise null. */
   draftKeptFrom: string | null;
+  /** Whether the chair is writing the conclusion in the phone's sheet, over the dialog. */
+  writing: boolean;
+  onWritingChange: (writing: boolean) => void;
   /** What the chair has chosen about a continuation of the item. */
   continuation: ContinuationDraft;
   onContinuationChange: (continuation: ContinuationDraft) => void;
@@ -101,6 +110,8 @@ export function AdvanceAgendaConfirm({
   conclusion,
   onConclusionChange,
   draftKeptFrom,
+  writing,
+  onWritingChange,
   continuation,
   onContinuationChange,
   onConfirm,
@@ -114,6 +125,7 @@ export function AdvanceAgendaConfirm({
   const queueNoteId = useId();
   const disconnected = useDisconnectedReason();
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const inSheet = useFormsInSheet();
   const { users, poll, queue } = meeting;
   const queueCount = queue.orderedIds.length;
 
@@ -166,7 +178,10 @@ export function AdvanceAgendaConfirm({
 
   return (
     <>
-      <h3 className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-3">
+      <h3
+        {...(inSheet ? dialogTitleFocus : undefined)}
+        className="text-lg font-semibold text-stone-800 outline-none dark:text-stone-200 mb-3"
+      >
         {agendaStepLabel(starting, pauses)}
       </h3>
 
@@ -187,43 +202,57 @@ export function AdvanceAgendaConfirm({
         )}
       </div>
 
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 mb-1 text-xs font-medium">
-        <label htmlFor="agenda-conclusion" className="text-stone-600 dark:text-stone-400">
-          Conclusion (optional)
-        </label>
-        <span id={laterNoteId} className="font-normal text-stone-600 dark:text-stone-400">
-          You can add or change this later, in the Log.
-        </span>
-        {draftKeptFrom !== null && (
-          <span id={draftNoteId} className="text-teal-700 dark:text-teal-400">
-            Draft kept from <ClockTime iso={draftKeptFrom} />
-          </span>
-        )}
-      </div>
-      <textarea
-        id="agenda-conclusion"
-        // Focus on open so the chair can start typing immediately, or carry
-        // on from a draft, without having to click into the field.
-        ref={dialogAutoFocusAtEnd}
-        // A screen reader hears the notes above with the field.
-        aria-describedby={draftKeptFrom === null ? laterNoteId : `${draftNoteId} ${laterNoteId}`}
-        value={conclusion}
-        onChange={(e) => onConclusionChange(e.target.value)}
-        maxLength={MAX_CONCLUSION_LENGTH}
-        onKeyDown={(e) => {
-          // Ctrl/Cmd+Enter submits the dialog — the chair can advance
-          // without leaving the keyboard. A bare Enter keeps inserting
-          // newlines so multi-line conclusions still work. It presses the
-          // button, which says why if it can't be used.
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-            e.preventDefault();
-            confirmRef.current?.click();
-          }
-        }}
-        placeholder="What was decided or concluded for this item?"
-        rows={4}
-        className={`${textField} w-full px-3 py-2 mb-4`}
-      />
+      {inSheet ? (
+        <WrittenConclusion
+          conclusion={conclusion}
+          draftKeptFrom={draftKeptFrom}
+          onWrite={() => onWritingChange(true)}
+        />
+      ) : (
+        <>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 mb-1 text-xs font-medium">
+            <label htmlFor="agenda-conclusion" className="text-stone-600 dark:text-stone-400">
+              Conclusion (optional)
+            </label>
+            <span id={laterNoteId} className="font-normal text-stone-600 dark:text-stone-400">
+              You can add or change this later, in the Log.
+            </span>
+            <DraftNote id={draftNoteId} keptFrom={draftKeptFrom} />
+          </div>
+          <textarea
+            id="agenda-conclusion"
+            // Focus on open so the chair can start typing immediately, or carry
+            // on from a draft, without having to click into the field.
+            ref={dialogAutoFocusAtEnd}
+            // A screen reader hears the notes above with the field.
+            aria-describedby={draftKeptFrom === null ? laterNoteId : `${draftNoteId} ${laterNoteId}`}
+            value={conclusion}
+            onChange={(e) => onConclusionChange(e.target.value)}
+            maxLength={MAX_CONCLUSION_LENGTH}
+            onKeyDown={(e) => {
+              // Ctrl/Cmd+Enter submits the dialog — the chair can advance
+              // without leaving the keyboard. A bare Enter keeps inserting
+              // newlines so multi-line conclusions still work. It presses the
+              // button, which says why if it can't be used.
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                confirmRef.current?.click();
+              }
+            }}
+            placeholder="What was decided or concluded for this item?"
+            rows={4}
+            className={`${textField} w-full px-3 py-2 mb-4`}
+          />
+        </>
+      )}
+      {writing && (
+        <ConclusionSheet
+          conclusion={conclusion}
+          item={`${agendaItemNumbers(meeting.agenda).get(ending.id)} · ${plainDisplayText(ending.name)}`}
+          onSave={onConclusionChange}
+          onClose={() => onWritingChange(false)}
+        />
+      )}
 
       {(poll || queueCount > 0) && (
         <div className="mb-4 flex flex-col gap-2">
@@ -272,6 +301,78 @@ export function AdvanceAgendaConfirm({
         </ActionButton>
       </div>
     </>
+  );
+}
+
+interface DraftNoteProps {
+  id: string;
+  /** When the conclusion was last changed, if the dialog opened on one kept from earlier; otherwise null. */
+  keptFrom: string | null;
+}
+
+/** Says that the conclusion is one that the chair wrote before they last closed the dialog, if it is. */
+function DraftNote({ id, keptFrom }: DraftNoteProps) {
+  if (keptFrom === null) return null;
+  return (
+    <span id={id} className="text-teal-700 dark:text-teal-400">
+      Draft kept from <ClockTime iso={keptFrom} />
+    </span>
+  );
+}
+
+interface WrittenConclusionProps {
+  conclusion: string;
+  draftKeptFrom: string | null;
+  /** Open the sheet to write the conclusion in. */
+  onWrite: () => void;
+}
+
+/**
+ * The conclusion on phones: as much of it as 3 lines hold, if there is one, and
+ * a button that opens the sheet to write it in. The button is the same element
+ * either way, so that the focus is back on it as the sheet closes, whatever was
+ * saved there.
+ */
+function WrittenConclusion({ conclusion, draftKeptFrom, onWrite }: WrittenConclusionProps) {
+  const actionId = useId();
+  const draftNoteId = useId();
+  const laterNoteId = useId();
+  const written = conclusion.trim() !== '';
+  return (
+    <div className="mb-4 rounded border border-stone-300 text-sm dark:border-stone-600">
+      {written && (
+        <div className="px-4 pt-3">
+          <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 text-xs font-medium">
+            <span className="text-stone-600 dark:text-stone-400">Conclusion</span>
+            <DraftNote id={draftNoteId} keptFrom={draftKeptFrom} />
+          </div>
+          <p className="line-clamp-3 wrap-anywhere text-stone-800 dark:text-stone-100">
+            <InlineMarkdown>{conclusion}</InlineMarkdown>
+          </p>
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={onWrite}
+        aria-labelledby={actionId}
+        aria-describedby={written && draftKeptFrom !== null ? `${draftNoteId} ${laterNoteId}` : laterNoteId}
+        className="flex min-h-11 w-full cursor-pointer flex-wrap items-center justify-between gap-x-3 rounded px-4 py-2
+                   text-left transition-colors hover:bg-stone-50 dark:hover:bg-stone-800"
+      >
+        <span id={actionId} className="font-medium text-teal-700 dark:text-teal-300">
+          {written ? (
+            'Edit conclusion'
+          ) : (
+            <>
+              <span aria-hidden="true">+ </span>Add a conclusion
+            </>
+          )}
+        </span>
+        <span id={laterNoteId} className="text-stone-600 dark:text-stone-400">
+          or later, in the Log
+        </span>
+      </button>
+    </div>
   );
 }
 
