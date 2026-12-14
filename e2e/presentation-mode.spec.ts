@@ -16,6 +16,7 @@ import {
   chairDock,
   createStartedMeeting,
   openMeeting,
+  pointsOfOrder,
   startDefaultPoll,
 } from './helpers.js';
 import { installFullscreenMock, triggerFullscreenExit } from './mocks.js';
@@ -392,6 +393,29 @@ test.describe('Presentation Mode', () => {
     await advanceAgenda(page);
     await expect(room.getByText('This meeting has concluded')).toBeVisible();
     await expect.poll(onScreen).toEqual(expect.arrayContaining([6, 7]));
+  });
+
+  test('the shortcuts of the hidden controls change nothing', async ({ page }) => {
+    await createStartedMeeting(page);
+    await addQueueEntry(page, 'New Topic', 'Queued before');
+    // `s` would be ignored while its button is held.
+    await expect(chairDock(page).getByRole('button', { name: 'Next Speaker' })).toBeEnabled({ timeout: 5_000 });
+
+    await page.locator('body').press('f');
+    await expect(page.getByLabel('Open menu')).not.toBeVisible();
+    for (const key of ['n', 'c', 'p', 's']) await page.locator('body').press(key);
+    await page.locator('body').press('Escape');
+    await expect(page.getByLabel('Open menu')).toBeVisible();
+
+    // The server handles what it is sent in order, so it has dealt with
+    // anything the keys sent by the time it has added the next entry.
+    await addQueueEntry(page, 'New Topic', 'Queued after');
+    const queued = page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
+    await expect(queued).toHaveCount(2);
+    await expect(queued.first()).toContainText('Queued before');
+    await expect(queued.last()).toContainText('Queued after');
+    await expect(page.getByRole('region', { name: 'Speaking' })).toContainText('Introducing');
+    await expect(pointsOfOrder(page)).toHaveCount(0);
   });
 
   test('pressing "f" again exits presentation mode', async ({ page }) => {

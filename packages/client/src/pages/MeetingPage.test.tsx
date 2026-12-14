@@ -13,7 +13,12 @@ import {
   type User,
 } from '@tcq/shared';
 import { MeetingPage } from './MeetingPage.js';
-import { QUEUE_ENTRY_SHORTCUT_KEYS } from '../lib/shortcutKeys.js';
+import {
+  NEXT_SPEAKER_SHORTCUT_KEY,
+  POINT_OF_ORDER_SHORTCUT_KEY,
+  PRESENT_SHORTCUT_KEY,
+  QUEUE_ENTRY_SHORTCUT_KEYS,
+} from '../lib/shortcutKeys.js';
 import type { MeetingAction } from '../contexts/MeetingContext.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import type { TypedSocket } from '../contexts/SocketContext.js';
@@ -532,17 +537,37 @@ describe('MeetingPage shortcuts that talk to the server', () => {
         expect(screen.getByRole('tab', { name: 'Log' })).toHaveAttribute('aria-selected', 'true');
       },
     );
+  });
 
-    it('sends nothing from a shortcut whose button isn’t on the page, as while presenting', () => {
+  it.each([...Object.values(QUEUE_ENTRY_SHORTCUT_KEYS), POINT_OF_ORDER_SHORTCUT_KEY, NEXT_SPEAKER_SHORTCUT_KEY])(
+    'pressing %j does nothing while presenting, and works again afterwards',
+    (key) => {
       const harness = createMockSocket();
       mockSocket = harness.socket;
-      renderMeetingPage('#queue');
-      act(() => void fireEvent.keyDown(document, { key: 'f' }));
-      expect(screen.queryByRole('button', { name: 'New Topic' })).not.toBeInTheDocument();
-      for (const key of ['n', 'p', 's']) act(() => void fireEvent.keyDown(document, { key }));
+      // Every one of the shortcuts can be used: there is an item to queue for,
+      // a topic to reply to, and someone to call.
+      mockMeetingState.meeting = makeMeeting({
+        agenda: [{ kind: 'item', id: 'item-1', name: 'First', presenterIds: [] }],
+        current: {
+          ...RUNNING_CURRENT,
+          topic: { speakerId: 'turn-1', userId: 'github:bob', topic: 'Their topic', startTime: '2026-01-01T10:00:00Z' },
+        },
+        queue: ONE_QUEUED,
+      });
+      renderMeetingPage('#agenda');
+      const press = (pressed: string) => act(() => void fireEvent.keyDown(document, { key: pressed }));
+
+      press(PRESENT_SHORTCUT_KEY);
+      press(key);
       expect(harness.emitted).toEqual([]);
-    });
-  });
+      expect(screen.getByRole('tabpanel', { name: 'Agenda' })).toBeVisible();
+
+      press(PRESENT_SHORTCUT_KEY);
+      expect(harness.emitted).toEqual([]);
+      press(key);
+      expect(harness.emitted).toHaveLength(1);
+    },
+  );
 
   it('pressing "u" asks the server to undo the last advance, on any tab', () => {
     const harness = createMockSocket();
