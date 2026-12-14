@@ -406,6 +406,42 @@ describe('the sheet, on phones, for editors other than a topic’s', () => {
     );
   });
 
+  it('has the form being typed in, of those open in place, once the window narrows', async () => {
+    restorePhone();
+    restorePhone = matchPhone(false);
+    const [prologue] = longEditors;
+    const { show } = await openEditor(prologue);
+    const item = shortEditors[2];
+    await press(item);
+    expect(screen.getByRole('textbox', { name: item.field })).toHaveFocus();
+
+    restorePhone();
+    restorePhone = matchPhone(true);
+    show({ ...MEETING });
+    expect(fieldOf(item)).toHaveFocus();
+    fireEvent.click(inSheet('Cancel'));
+    expect(fieldOf(prologue)).toHaveFocus();
+  });
+
+  it('slides away once its form is finished, though another waits on a hidden tab', async () => {
+    const { show } = await openEditor(shortEditors[0]);
+    show(MEETING, 'log');
+    const conclusion = longEditors[2];
+    await press(conclusion);
+    const closing = sheet();
+    expect(closing).toHaveAccessibleName(conclusion.title);
+
+    fireEvent.click(inSheet('Cancel'));
+    expectClosed();
+    // Still on the page, for the browser to slide it away, and to put the focus back where it was.
+    expect(closing).toBeInTheDocument();
+    expect(closing).toHaveAttribute('aria-label', conclusion.title);
+    expect(within(closing).getByLabelText(conclusion.field)).toBeInTheDocument();
+
+    show(MEETING, 'agenda');
+    expect(fieldOf(shortEditors[0])).toBeInTheDocument();
+  });
+
   it('closes if the item being edited is deleted by another chair', async () => {
     const { show } = await openEditor(shortEditors[2]);
     show({ ...MEETING, agenda: MEETING.agenda.filter(({ id }) => id !== 'item-3') });

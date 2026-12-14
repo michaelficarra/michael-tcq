@@ -11,7 +11,7 @@
  * has been turned on its side, which takes the form from one to the other.
  */
 
-import { useContext, useId, useLayoutEffect, type ReactNode } from 'react';
+import { useCallback, useContext, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { FormSheetContext } from '../contexts/FormSheetContext.js';
 import { useTabHidden } from '../contexts/TabDraftsContext.js';
 import { useKeepInView } from '../hooks/useKeepInView.js';
@@ -72,6 +72,18 @@ export function EditorForm({
   const noteId = useId();
   const tabHidden = useTabHidden();
   const inPlaceRef = useKeepInView(grownBy);
+  const hadFocusRef = useRef(false);
+  const placeRef = useCallback(
+    (form: HTMLFormElement | null) => {
+      inPlaceRef.current = form;
+      // React runs this while the form is still on the page.
+      return () => {
+        hadFocusRef.current = form?.contains(document.activeElement) === true;
+        inPlaceRef.current = null;
+      };
+    },
+    [inPlaceRef],
+  );
 
   const submit = (e: { preventDefault: () => void }) => {
     e.preventDefault();
@@ -91,6 +103,7 @@ export function EditorForm({
     handToSheet?.({
       id,
       hidden: hidden || tabHidden,
+      hadFocus: hadFocusRef.current,
       title,
       note: note !== undefined && (
         <SheetNote id={noteId} below>
@@ -123,7 +136,7 @@ export function EditorForm({
   if (handToSheet) return null;
   return (
     <form
-      ref={inPlaceRef}
+      ref={placeRef}
       onSubmit={submit}
       onKeyDown={multiline ? submitOnModifiedEnter : cancelOnEscape(onCancel)}
       aria-label={label}

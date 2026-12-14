@@ -17,6 +17,11 @@ export interface SheetedForm {
   id: string;
   /** Whether it is in a place that isn't showing. The sheet waits for that to come back (see `useTabHidden`). */
   hidden: boolean;
+  /**
+   * Whether the focus was in it when the window narrowed and took it from its
+   * place on the page. The sheet then shows it before any other form.
+   */
+  hadFocus?: boolean;
   /** What the sheet is headed, and named to assistive technology. */
   title: string;
   /** Whether it is for a point of order, whose heading is in red, with a flag. */

@@ -507,4 +507,18 @@ describe('the topic sheet, on phones', () => {
     expect(field()).toHaveValue('Could we settle');
     expect(selection()).toEqual([3, 3]);
   });
+
+  it('has the entry being typed in, of those open in their rows, once the window narrows', () => {
+    restorePhone();
+    restorePhone = matchPhone(false);
+    const { show } = open(meetingWith([NEW_ENTRY, SAVED_ENTRY]));
+    edit('As saved');
+    expect(document.activeElement).toHaveValue('As saved');
+
+    restorePhone();
+    restorePhone = matchPhone(true);
+    show(meetingWith([{ ...NEW_ENTRY }, SAVED_ENTRY]));
+    expect(field()).toHaveValue('As saved');
+    expect(field()).toHaveFocus();
+  });
 });

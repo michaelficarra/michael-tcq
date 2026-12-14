@@ -13,6 +13,7 @@ import { userKey, type UserKey } from '@tcq/shared';
 import { FormSheetContext } from '../contexts/FormSheetContext.js';
 import { useMeetingState } from '../contexts/MeetingContext.js';
 import { useTabDraft, useTabHidden } from '../contexts/TabDraftsContext.js';
+import { useTopicDrafts } from '../contexts/TopicDraftsContext.js';
 import { ADDABLE_LABELS } from '../lib/addable.js';
 import { calledHint } from '../lib/calledHint.js';
 import { nameIn } from '../lib/userNames.js';
@@ -40,6 +41,7 @@ export function SheetedTopicEditor({ placeRef, entry, called, onSaved, onCancel 
   const { meeting, user } = useMeetingState();
   const noteId = useId();
   const hidden = useTabHidden();
+  const drafts = useTopicDrafts();
   // The sheet closes while the tab is hidden, and its editor with it, but what
   // was typed is kept.
   useTabDraft(true);
@@ -66,6 +68,8 @@ export function SheetedTopicEditor({ placeRef, entry, called, onSaved, onCancel 
       handToSheet?.({
         id: entry.id,
         hidden,
+        // The draft has a selection if the field in the row or card had the focus.
+        hadFocus: (drafts.get(entry.id)?.selection ?? null) !== null,
         title: ADDABLE_LABELS[type],
         isPointOfOrder,
         note: hint === null && <SheetNote id={noteId}>{note}</SheetNote>,
@@ -87,7 +91,7 @@ export function SheetedTopicEditor({ placeRef, entry, called, onSaved, onCancel 
         ),
         onCancel,
       }),
-    [handToSheet, noteId, entry, type, isPointOfOrder, hint, note, hidden, onSaved, onCancel],
+    [handToSheet, noteId, entry, type, isPointOfOrder, hint, note, hidden, drafts, onSaved, onCancel],
   );
 
   // To be in sight once the sheet closes. An editor drawn in place is brought

@@ -274,7 +274,7 @@ If another dialog is open when there is something to write, this one waits for i
 
 The dialog can be dismissed as any other can, and by swiping down on the top of it, all of which do what **Cancel** does. The prologue, the epilogue, and conclusions are the exception, as they can be long: once the text has been changed, only **Cancel** discards it, and clicking outside, swiping, and Esc do nothing. The back gesture then goes back as it does when no dialog is open, which keeps the text if that leads to another of the meeting's tabs.
 
-What was typed is also kept when the user looks at another tab, which closes the dialog until they come back (see **Navigation**), and when the window is resized so that the layout changes, as when a phone is turned on its side: the form moves between the dialog and its place on the page.
+What was typed is also kept when the user looks at another tab, which closes the dialog until they come back (see **Navigation**), and when the window is resized so that the layout changes, as when a phone is turned on its side: the form moves between the dialog and its place on the page. If several forms are open on the page as it changes to the phone layout, the dialog starts with the one being typed in, and turns to the others as each is finished.
 
 ## Menus
 

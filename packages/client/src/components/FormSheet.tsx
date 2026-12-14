@@ -77,8 +77,9 @@ function FormSheet({ forms }: { forms: readonly SheetedForm[] }) {
   // on a hidden tab gives way to one on show, and otherwise stays, so that a
   // save it is waiting on can finish. Adjusted while rendering.
   const [shown, setShown] = useState<SheetedForm | null>(null);
-  const choose = (from: readonly SheetedForm[]) => from.find(({ id }) => id === shown?.id) ?? from[0];
-  const current = choose(forms.filter(({ hidden }) => !hidden)) ?? choose(forms);
+  const isShown = ({ id }: SheetedForm) => id === shown?.id;
+  const onShow = forms.filter(({ hidden }) => !hidden);
+  const current = onShow.find(isShown) ?? onShow.find(({ hadFocus }) => hadFocus) ?? onShow[0] ?? forms.find(isShown);
   if (current && current !== shown) setShown(current);
   // The form that the sheet was open on when last rendered.
   const [wasOpenOn, setWasOpenOn] = useState<string | null>(null);

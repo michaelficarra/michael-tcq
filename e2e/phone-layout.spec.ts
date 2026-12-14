@@ -850,6 +850,24 @@ test.describe('Phone layout', () => {
       await expect(sheet).toBeHidden();
       await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toContainText('Welcome, all, to the plenary');
     });
+
+    test('of 2 drafts in place, the one being typed in is in the sheet once the window narrows', async ({ page }) => {
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.getByRole('button', { name: 'Add an agenda prologue' }).click();
+      await page.keyboard.type('Welcome');
+      await page.getByRole('button', { name: 'Add an agenda epilogue' }).click();
+      await page.keyboard.type('Thank you');
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      const epilogue = sheetFor(page, 'Epilogue');
+      await expectRisen(epilogue);
+      await page.keyboard.type(' all');
+      await epilogue.getByRole('button', { name: 'Save' }).click();
+      await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toContainText('Thank you all');
+      // The other follows it.
+      await expectRisen(sheetFor(page, 'Prologue'));
+      await expect(sheetFor(page, 'Prologue').getByRole('textbox')).toHaveValue('Welcome');
+    });
   });
 
   test.describe('correcting a conclusion', () => {
