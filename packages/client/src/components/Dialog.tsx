@@ -9,7 +9,7 @@
  */
 
 import type { ReactNode } from 'react';
-import { useNativeDialog, type ClosedBy } from '../hooks/useNativeDialog.js';
+import { useNativeDialog, type NativeDialogOptions } from '../hooks/useNativeDialog.js';
 
 /**
  * How wide each size of dialog is, where the window allows: 24rem, 28rem,
@@ -24,7 +24,7 @@ const WIDTHS = {
   '2xl': 'w-[min(40rem,calc(100vw-2rem))]',
 };
 
-interface DialogProps {
+interface DialogProps extends NativeDialogOptions {
   open: boolean;
   /** Called however the user dismisses the dialog: Esc, the back gesture, or a click outside it. */
   onClose: () => void;
@@ -35,8 +35,6 @@ interface DialogProps {
   size: keyof typeof WIDTHS;
   /** Padding around the contents; pass an empty string for contents that pad themselves. */
   padding?: string;
-  /** Which of the ways above to dismiss it work. All of them do unless this says otherwise. */
-  closedBy?: ClosedBy;
   className?: string;
   children: ReactNode;
 }
@@ -49,10 +47,11 @@ export function Dialog({
   size,
   padding = 'p-6',
   closedBy,
+  givesWay,
   className = '',
   children,
 }: DialogProps) {
-  const { dialogRef, renderContents } = useNativeDialog(open, onClose, { closedBy });
+  const { dialogRef, renderContents } = useNativeDialog(open, onClose, { closedBy, givesWay });
   return (
     <dialog
       ref={dialogRef}

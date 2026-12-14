@@ -711,6 +711,40 @@ test.describe('Phone layout', () => {
       }
     });
 
+    test('it waits for a poll request to be written when undoing Next Speaker brings it back', async ({
+      page,
+      browser,
+    }) => {
+      const { context, page: author } = await openSecondContext(browser, meetingIdOf(page), { asUser: 'alice' });
+      try {
+        await author.setViewportSize({ width: 390, height: 844 });
+        await goToQueueTab(author);
+        await startEntry(author, 'New Topic');
+        await author.keyboard.type('Half a topic');
+        const nextSpeaker = chairDock(page).getByRole('button', { name: /^Next Speaker/ });
+        await nextSpeaker.click();
+        await expect(queueSection(page, 'Speaking')).toContainText('alice');
+        await nextSpeaker.click();
+        await expect(author.getByRole('dialog')).toHaveCount(0);
+
+        await entryButtons(author).getByRole('button', { name: 'Request Poll' }).click();
+        const request = author.getByRole('dialog', { name: 'Request poll' });
+        const question = request.getByRole('textbox', { name: /topic/i });
+        await question.pressSequentially('Shall');
+        await page.getByRole('button', { name: 'Undo' }).click();
+        await expect(queueSection(page, 'Speaking')).toContainText('alice');
+        await expect(author.getByRole('tabpanel', { name: 'Queue', includeHidden: true })).toContainText('alice');
+        await author.keyboard.type(' we?');
+        await expect(question).toHaveValue('Shall we?');
+
+        await request.getByRole('button', { name: 'Close' }).click();
+        await expect(field(author)).toHaveValue('Half a topic');
+        await expect(field(author)).toBeFocused();
+      } finally {
+        await context.close();
+      }
+    });
+
     test('going back to another tab puts it away, and it is there again on the Queue tab', async ({ page }) => {
       await goToAgendaTab(page);
       const sheet = await startEntry(page, 'New Topic');

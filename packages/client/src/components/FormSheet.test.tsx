@@ -452,6 +452,26 @@ describe('the sheet, on phones, for editors other than a topic’s', () => {
       expectClosed();
     });
 
+    it('waits behind that question if the window narrows with it open', async () => {
+      restorePhone();
+      restorePhone = matchPhone(false);
+      const { emit, show } = await openEditor(prologue);
+      fireEvent.change(screen.getByRole('textbox', { name: prologue.field }), { target: { value: TYPED } });
+      show(theirs);
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      restorePhone();
+      restorePhone = matchPhone(true);
+      show({ ...theirs });
+      expect(sheet()).toHaveAccessibleName('Overwrite Prologue');
+
+      fireEvent.click(inSheet('Cancel'));
+      expect(sheet()).toHaveAccessibleName('Prologue');
+      expect(fieldOf(prologue)).toHaveValue(TYPED);
+      fireEvent.click(inSheet('Save'));
+      fireEvent.click(screen.getByRole('button', { name: 'Save anyway' }));
+      expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:setPrologue', { prologue: TYPED });
+    });
+
     it('warns in a toast instead, once the window is too wide for the sheet, and back', async () => {
       const { show } = await openEditor(prologue);
       typeIn(prologue);

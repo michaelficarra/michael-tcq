@@ -23,7 +23,35 @@
  * entry/exit animation (`@starting-style` + `allow-discrete`).
  */
 
-import { useCallback, useEffect, useRef, useState, type RefCallback } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type RefCallback } from 'react';
+
+/**
+ * The dialogs that are open, except any that gives way to the rest, and what to
+ * call as that changes. The browser has no event for a dialog opening, or for
+ * an open one being taken off the page.
+ */
+const openDialogs = new Set<HTMLDialogElement>();
+const watchers = new Set<() => void>();
+
+/** Count `dialog` as open, and return a function that stops that. */
+function countAsOpen(dialog: HTMLDialogElement): () => void {
+  openDialogs.add(dialog);
+  watchers.forEach((changed) => changed());
+  return () => {
+    openDialogs.delete(dialog);
+    watchers.forEach((changed) => changed());
+  };
+}
+
+function watchDialogs(changed: () => void): () => void {
+  watchers.add(changed);
+  return () => watchers.delete(changed);
+}
+
+/** Whether any dialog is open, for one that gives way to others (see `NativeDialogOptions.givesWay`) to wait for. */
+export function useDialogOpen(): boolean {
+  return useSyncExternalStore(watchDialogs, () => openDialogs.size > 0);
+}
 
 /**
  * Ref callback that marks an element as a modal dialog's initial focus target.
@@ -91,12 +119,14 @@ export type ClosedBy = 'any' | 'closerequest' | 'none';
 export interface NativeDialogOptions {
   /** Defaults to `any`. */
   closedBy?: ClosedBy;
+  /** Whether its caller keeps it from opening over another dialog, so that `useDialogOpen` isn't to count it. */
+  givesWay?: boolean;
 }
 
 export function useNativeDialog(
   open: boolean,
   onClose: () => void,
-  { closedBy = 'any' }: NativeDialogOptions = {},
+  { closedBy = 'any', givesWay = false }: NativeDialogOptions = {},
 ): UseNativeDialog {
   // Track the <dialog> node as state (set by a callback ref) rather than a
   // plain ref, so the effects below re-run when the element actually mounts.
@@ -145,6 +175,10 @@ export function useNativeDialog(
       dialog.close();
     }
   }, [open, dialog]);
+
+  useEffect(() => {
+    if (dialog && open && !givesWay) return countAsOpen(dialog);
+  }, [open, dialog, givesWay]);
 
   // Once the exit transition finishes, drop the contents from the DOM. The
   // timeout is a safety net for environments where no `transitionend` fires

@@ -270,6 +270,8 @@ On phones, whatever is written on a tab is written in a dialog along the bottom 
 
 The dialog says what is being written and, where the page behind it would otherwise have to, what it belongs to: the agenda item whose conclusion it is, or the entry that a new agenda item or session will go below. The page goes on showing everything as it was before the edit. However much is written, **Save** (or **Create**) and **Cancel** stay in view. A second tap on **Create** while the dialog closes doesn't add a second entry.
 
+If another dialog is open when there is something to write, this one waits for it to close. That can happen when a chair undoes **Next Speaker**, giving a new entry back to an author who has gone on to request a poll (see **Queue → Undoing Next Speaker**).
+
 The dialog can be dismissed as any other can, and by swiping down on the top of it, all of which do what **Cancel** does. The prologue, the epilogue, and conclusions are the exception, as they can be long: once the text has been changed, only **Cancel** discards it, and clicking outside, swiping, and Esc do nothing. The back gesture then goes back as it does when no dialog is open, which keeps the text if that leads to another of the meeting's tabs.
 
 What was typed is also kept when the user looks at another tab, which closes the dialog until they come back (see **Navigation**), and when the window is resized so that the layout changes, as when a phone is turned on its side: the form moves between the dialog and its place on the page.

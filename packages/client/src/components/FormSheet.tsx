@@ -11,7 +11,9 @@
  * the queue entry being written is called: in a sheet of its own, the now
  * card's editor would slide up in place of the row's, and over anything that
  * had opened on top of it, such as a poll. It shows 1 form at a time, and keeps
- * to that until it is finished, or its tab is hidden.
+ * to that until it is finished, or its tab is hidden. It doesn't open over a
+ * dialog that was there first, which its user may be typing in, but once that
+ * has closed.
  *
  * It is a modal dialog, so it can be dismissed as any other can, and by a swipe
  * down. All of those do what Cancel does, except while the form holds a text
@@ -22,6 +24,7 @@ import { Fragment, useCallback, useEffect, useState, type MouseEvent, type React
 import { FormSheetContext, type HandToSheet, type SheetedForm } from '../contexts/FormSheetContext.js';
 import { DEBOUNCE_MS } from '../hooks/useActionPause.js';
 import { useKeyboardInset } from '../hooks/useKeyboardInset.js';
+import { useDialogOpen } from '../hooks/useNativeDialog.js';
 import { useSheetSwipe } from '../hooks/useSheetSwipe.js';
 import { Dialog } from './Dialog.js';
 import { FlagIcon } from './icons.js';
@@ -77,7 +80,10 @@ function FormSheet({ forms }: { forms: readonly SheetedForm[] }) {
   const choose = (from: readonly SheetedForm[]) => from.find(({ id }) => id === shown?.id) ?? from[0];
   const current = choose(forms.filter(({ hidden }) => !hidden)) ?? choose(forms);
   if (current && current !== shown) setShown(current);
-  const open = current !== undefined && !current.hidden;
+  // The form that the sheet was open on when last rendered.
+  const [wasOpenOn, setWasOpenOn] = useState<string | null>(null);
+  const dialogOpen = useDialogOpen();
+  const open = current !== undefined && !current.hidden && (current.id === wasOpenOn || !dialogOpen);
   const keepsText = open && current.keepsText === true;
 
   // Tells each opening of a form from the one before. It stays the same as one
@@ -100,7 +106,6 @@ function FormSheet({ forms }: { forms: readonly SheetedForm[] }) {
   const [settled, setSettled] = useState(false);
   const settle = () => setSettled(true);
   const openOn = open ? current.id : null;
-  const [wasOpenOn, setWasOpenOn] = useState(openOn);
   if (wasOpenOn !== openOn) {
     setWasOpenOn(openOn);
     setSettled(false);
@@ -128,6 +133,7 @@ function FormSheet({ forms }: { forms: readonly SheetedForm[] }) {
       describedBy={shown?.describedBy}
       size="sm"
       padding=""
+      givesWay
       closedBy={keepsText ? 'none' : settled ? 'any' : 'closerequest'}
       className="tcq-sheet flex-col open:flex"
     >
