@@ -80,6 +80,12 @@ describe('useKeepFocus', () => {
     expect(screen.getByRole('list')).toHaveFocus();
   });
 
+  it('passes over a dialog that is closed, though it stays on the page', async () => {
+    const closed = <dialog key="dialog" data-focus-home />;
+    await change([<section key="queue" data-focus-home children={focused} />, closed], [closed]);
+    expect(screen.getByRole('tabpanel', { name: 'Queue' })).toHaveFocus();
+  });
+
   it('moves it to the open tab’s panel when nothing nearer is left', async () => {
     await change(<div data-focus-home>{focused}</div>, null);
     expect(screen.getByRole('tabpanel')).toHaveFocus();

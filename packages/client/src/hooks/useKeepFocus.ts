@@ -31,10 +31,15 @@ function topOf(node: Node): Node {
   return top;
 }
 
+/** Whether nothing that `home` is in hides it, as a closed dialog, which stays on the page, hides what it holds. */
+function isShown(home: HTMLElement): boolean {
+  return !home.closest('dialog:not([open]), [hidden]');
+}
+
 /** The first home among `node`, if it is still on the page, and the siblings after it, or before it. */
 function homeAmong(node: Node | null, sibling: 'nextSibling' | 'previousSibling'): HTMLElement | null {
   for (let candidate = node?.isConnected ? node : null; candidate; candidate = candidate[sibling]) {
-    if (candidate instanceof HTMLElement && candidate.matches(HOME)) return candidate;
+    if (candidate instanceof HTMLElement && candidate.matches(HOME) && isShown(candidate)) return candidate;
   }
   return null;
 }
@@ -58,7 +63,9 @@ function homeFor(lost: Element, records: readonly MutationRecord[]): HTMLElement
           homeAmong(nextSibling, 'nextSibling') ??
           homeAmong(previousSibling, 'previousSibling'))
         : null;
-    return replacement ?? (target instanceof Element ? target.closest<HTMLElement>(HOME) : null);
+    if (replacement) return replacement;
+    const around = target instanceof Element ? target.closest<HTMLElement>(HOME) : null;
+    return around && isShown(around) ? around : null;
   }
 }
 

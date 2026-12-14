@@ -10,6 +10,7 @@ import {
   addAgendaItem,
   addChair,
   addQueueEntry,
+  addSession,
   advanceAgenda,
   chairDock,
   chooseFromQueueMenu,
@@ -102,6 +103,22 @@ test.describe('When somebody else takes away the control that has the focus', ()
     await takeAway(chairDock(participant).getByRole('button', { name: 'Conclude meeting' }), () => advanceAgenda(page));
     await expect(entryButtons(participant)).toBeFocused();
   });
+
+  for (const step of ['Conclude meeting', 'Conclude session']) {
+    test(`${step} passes it on from the queue`, async ({ page }) => {
+      await goToAgendaTab(page);
+      if (step === 'Conclude session') {
+        await addSession(page, 'Morning', 60);
+        await addAgendaItem(page, 'Item 2');
+        await addSession(page, 'Afternoon', 60);
+        await addAgendaItem(page, 'Item 3');
+        await advanceAgenda(page);
+      }
+      await addQueueEntry(participant, 'New Topic', 'A topic');
+      await takeAway(queued(participant).getByRole('button', { name: /^Actions for: / }), () => advanceAgenda(page));
+      await expect(participant.getByRole('tabpanel', { name: 'Queue' })).toBeFocused();
+    });
+  }
 
   for (const [place, goToTab] of [
     ['card', goToQueueTab],
