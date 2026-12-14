@@ -15,6 +15,7 @@ import {
   chairDock,
   chooseMenuAction,
   createMeeting,
+  expectDismissed,
   goToAgendaTab,
   goToLogTab,
   goToQueueTab,
@@ -81,7 +82,7 @@ test('an item carried over a pause comes back with its queue', async ({ browser,
 
     // A stray click outside loses none of it.
     await page.mouse.click(5, 300);
-    await expect(dialog).not.toBeVisible();
+    await expectDismissed(page, 'Confirm agenda advancement');
     await chairDock(page).getByRole('button', { name: 'Conclude session' }).click();
     await addContinuation(dialog);
     await expect(estimate).toHaveValue('20');

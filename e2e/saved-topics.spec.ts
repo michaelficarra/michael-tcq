@@ -15,7 +15,7 @@
  */
 
 import { test, expect } from './fixtures.js';
-import { goToQueueTab, switchUser, queueSection, createStartedMeeting } from './helpers.js';
+import { goToQueueTab, switchUser, queueSection, createStartedMeeting, expectDismissed } from './helpers.js';
 
 test.describe('Saved topics', () => {
   test('clicking a saved topic adds a finished topic to the queue (no edit step)', async ({ page }) => {
@@ -76,7 +76,7 @@ test.describe('Saved topics', () => {
 
     // Close the modal (Escape) and verify the dropdown picks up both changes.
     await page.keyboard.press('Escape');
-    await expect(dialog).not.toBeVisible();
+    await expectDismissed(page, 'Preferences');
 
     await page.getByRole('button', { name: 'Saved topics' }).click();
     const menu = page.getByRole('menu', { name: 'Saved topics' });

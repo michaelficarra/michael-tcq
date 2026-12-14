@@ -616,7 +616,7 @@ test.describe('Agenda tab', () => {
 
       // A stray click on the page behind the dialog closes it.
       await page.mouse.click(5, 5);
-      await expect(dialog).not.toBeVisible();
+      await expectDismissed(page, 'Confirm agenda advancement');
 
       // It comes back as it was left, ready to carry on from its end.
       await open();
@@ -624,7 +624,7 @@ test.describe('Agenda tab', () => {
       await expect(conclusion).toHaveAccessibleDescription(/^Draft kept from \d/);
       await page.keyboard.type(', with 2 reviewers');
       await page.keyboard.press('Escape');
-      await expect(dialog).not.toBeVisible();
+      await expectDismissed(page, 'Confirm agenda advancement');
 
       await open();
       await expect(conclusion).toHaveValue('Stage 3, with 2 reviewers');
