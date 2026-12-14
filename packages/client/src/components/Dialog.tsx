@@ -9,7 +9,7 @@
  */
 
 import type { ReactNode } from 'react';
-import { useNativeDialog } from '../hooks/useNativeDialog.js';
+import { useNativeDialog, type ClosedBy } from '../hooks/useNativeDialog.js';
 
 /**
  * How wide each size of dialog is, where the window allows: 24rem, 28rem,
@@ -30,11 +30,13 @@ interface DialogProps {
   onClose: () => void;
   /** The dialog's accessible name. */
   label: string;
+  /** The ID of an element in it that says more about it. */
+  describedBy?: string;
   size: keyof typeof WIDTHS;
   /** Padding around the contents; pass an empty string for contents that pad themselves. */
   padding?: string;
-  /** Whether a click outside dismisses it, as it does unless this is false. */
-  lightDismiss?: boolean;
+  /** Which of the ways above to dismiss it work. All of them do unless this says otherwise. */
+  closedBy?: ClosedBy;
   className?: string;
   children: ReactNode;
 }
@@ -43,17 +45,19 @@ export function Dialog({
   open,
   onClose,
   label,
+  describedBy,
   size,
   padding = 'p-6',
-  lightDismiss,
+  closedBy,
   className = '',
   children,
 }: DialogProps) {
-  const { dialogRef, renderContents } = useNativeDialog(open, onClose, { lightDismiss });
+  const { dialogRef, renderContents } = useNativeDialog(open, onClose, { closedBy });
   return (
     <dialog
       ref={dialogRef}
       aria-label={label}
+      aria-describedby={describedBy}
       className={`tcq-dialog ${WIDTHS[size]} max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg border
                   contrast-more:border-2 border-stone-200 bg-white text-left shadow-lg dark:border-stone-700 dark:bg-stone-900
                   dark:shadow-stone-950/50 ${padding} ${className}`}

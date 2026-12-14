@@ -26,3 +26,13 @@ export const inputValidation = [
  */
 export const textField =
   'border border-field rounded text-sm dark:bg-stone-700 dark:text-stone-100 contrast-more:dark:bg-stone-900';
+
+/**
+ * What a field in the phone's sheet (see `FormSheet`) has besides: room for a
+ * fingertip, and 16px text. iOS zooms the page into a field with smaller text
+ * as it takes the focus, and while the page is zoomed, the sheet can't tell
+ * where the keyboard is (see `useKeyboardInset`). The variant matters:
+ * `text-base` alone loses to `textField`'s `text-sm`, which comes later in the
+ * built stylesheet.
+ */
+export const phoneField = 'max-sm:px-3 max-sm:py-2 max-sm:text-base';

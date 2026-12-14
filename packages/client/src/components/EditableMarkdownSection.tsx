@@ -2,15 +2,17 @@
  * The agenda's prologue or epilogue, which chairs can edit and delete.
  */
 
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { MAX_PROLOGUE_EPILOGUE_LENGTH } from '@tcq/shared';
+import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
+import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
 import { useSubmission, type Submission } from '../hooks/useSubmission.js';
 import { useToast } from '../contexts/ToastContext.js';
-import { textField } from '../lib/inputStyles.js';
+import { phoneField, textField } from '../lib/inputStyles.js';
 import { ActionButton } from './ActionButton.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
-import { EditActions } from './EditActions.js';
+import { EditorForm } from './EditorForm.js';
 import { BlockMarkdown } from './BlockMarkdown.js';
 import { DropdownMenu } from './DropdownMenu.js';
 import { EllipsisHorizontalIcon } from './icons.js';
@@ -49,8 +51,9 @@ function saveSection(
  *   - **populated**: rendered `<BlockMarkdown>` with a chair-only ⋯ menu
  *     (Edit, Delete…) in the top-right.
  *
- * The third state, **editing**, is chairs-only and replaces the section
- * with its editor (`MarkdownSectionEditor`).
+ * The third state, **editing**, is chairs-only, and replaces the section with
+ * its editor (`MarkdownSectionEditor`), except on phones, where that is in a
+ * sheet over the section as it was.
  *
  * Choosing Delete… opens a "Delete Prologue" confirmation dialog
  * (`ConfirmDialog`); the delete only fires after confirmation.
@@ -59,6 +62,7 @@ export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: Edi
   // Deleting sends no text, so holds no form open.
   const { submit } = useSubmission({ open: false });
   const disconnected = useDisconnectedReason();
+  const inSheet = useFormsInSheet();
   const [editing, setEditing] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   // Someone who stops being a chair loses the editor; without this it would
@@ -75,14 +79,10 @@ export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: Edi
 
   const kindTitle = SECTION_TITLES[kind];
 
-  if (editing) {
-    return <MarkdownSectionEditor kind={kind} value={value} ariaLabel={ariaLabel} onClose={() => setEditing(false)} />;
-  }
-
-  // --- Empty ---
+  let resting: ReactNode;
   if (value === undefined || value.length === 0) {
-    if (!isChair) return null;
-    return (
+    // --- Empty ---
+    resting = isChair && (
       <ActionButton
         onClick={() => setEditing(true)}
         unavailable={disconnected}
@@ -94,50 +94,62 @@ export function EditableMarkdownSection({ kind, value, isChair, ariaLabel }: Edi
         Add an agenda {kind}
       </ActionButton>
     );
+  } else {
+    // --- Populated display ---
+    resting = (
+      <section aria-label={ariaLabel} className="tcq-row mb-4 relative">
+        <BlockMarkdown className={`text-sm text-stone-700 dark:text-stone-300 ${isChair ? 'pr-9' : ''}`}>
+          {value}
+        </BlockMarkdown>
+        {isChair && (
+          <span className="absolute top-0 right-0">
+            <DropdownMenu
+              label={`${kindTitle} actions`}
+              items={[
+                { label: 'Edit', onSelect: () => setEditing(true) },
+                'separator',
+                { label: 'Delete…', variant: 'danger', onSelect: () => setDeleteConfirm(true) },
+              ]}
+              unavailable={disconnected}
+              triggerClassName={ROW_ACTIONS_TRIGGER_CLASSES}
+            >
+              <EllipsisHorizontalIcon />
+            </DropdownMenu>
+          </span>
+        )}
+
+        <ConfirmDialog
+          open={deleteConfirm}
+          title={`Delete ${kindTitle}`}
+          body={
+            <>
+              Delete the {kind}? This clears it for everyone. You can re-add it later, but the current content will be
+              lost.
+            </>
+          }
+          confirmLabel="Delete"
+          confirmVariant="red"
+          unavailable={disconnected}
+          onCancel={() => setDeleteConfirm(false)}
+          onConfirm={() => {
+            setDeleteConfirm(false);
+            saveSection(submit, kind, '', () => {});
+          }}
+        />
+      </section>
+    );
   }
 
-  // --- Populated display ---
+  // The editor is always the second of these, so that React keeps it, and what
+  // is typed in it, as the first comes and goes. Turning a phone on its side
+  // does that, as it takes the editor out of the sheet, or puts it back.
   return (
-    <section aria-label={ariaLabel} className="tcq-row mb-4 relative">
-      <BlockMarkdown className={`text-sm text-stone-700 dark:text-stone-300 ${isChair ? 'pr-9' : ''}`}>
-        {value}
-      </BlockMarkdown>
-      {isChair && (
-        <span className="absolute top-0 right-0">
-          <DropdownMenu
-            label={`${kindTitle} actions`}
-            items={[
-              { label: 'Edit', onSelect: () => setEditing(true) },
-              'separator',
-              { label: 'Delete…', variant: 'danger', onSelect: () => setDeleteConfirm(true) },
-            ]}
-            unavailable={disconnected}
-            triggerClassName={ROW_ACTIONS_TRIGGER_CLASSES}
-          >
-            <EllipsisHorizontalIcon />
-          </DropdownMenu>
-        </span>
+    <>
+      {(!editing || inSheet) && resting}
+      {editing && (
+        <MarkdownSectionEditor kind={kind} value={value} ariaLabel={ariaLabel} onClose={() => setEditing(false)} />
       )}
-
-      <ConfirmDialog
-        open={deleteConfirm}
-        title={`Delete ${kindTitle}`}
-        body={
-          <>
-            Delete the {kind}? This clears it for everyone. You can re-add it later, but the current content will be
-            lost.
-          </>
-        }
-        confirmLabel="Delete"
-        confirmVariant="red"
-        unavailable={disconnected}
-        onCancel={() => setDeleteConfirm(false)}
-        onConfirm={() => {
-          setDeleteConfirm(false);
-          saveSection(submit, kind, '', () => {});
-        }}
-      />
-    </section>
+    </>
   );
 }
 
@@ -155,25 +167,24 @@ interface MarkdownSectionEditorProps {
  * the section's value. Ctrl/Cmd+Enter saves. Saving with an empty textarea
  * is equivalent to deleting.
  *
- * Concurrent edits surface a persistent warning toast: if the value
- * arriving via socket changes while the editor is open, we raise a
- * non-auto-dismissing toast — chairs can finish their thought, read the
- * warning, and then decide to Save/Cancel/dismiss. The local `conflict`
- * flag is what actually gates Save: an active conflict turns Save into an
- * "Overwrite Prologue" confirmation dialog (`ConfirmDialog`), while without
- * one, Save submits directly. The toast is just its presentation, kept in
- * sync below.
+ * Concurrent edits surface a persistent warning: if the value arriving via
+ * socket changes while the editor is open, a toast says so until it is
+ * dismissed — chairs can finish their thought, read the warning, and then
+ * decide to Save/Cancel/dismiss. In the phone's sheet, it is above the buttons
+ * instead, as nothing outside an open modal can be read or dismissed. The local
+ * `conflict` flag is what actually gates Save: an active conflict turns Save
+ * into an "Overwrite Prologue" confirmation dialog (`ConfirmDialog`), while
+ * without one, Save submits directly. The warning is just its presentation.
  */
 function MarkdownSectionEditor({ kind, value, ariaLabel, onClose }: MarkdownSectionEditorProps) {
   const { showToast, dismissToast } = useToast();
-  const { submit } = useSubmission();
+  const inSheet = useFormsInSheet();
+  const { submit, error } = useSubmission({ inDialog: inSheet });
   const disconnected = useDisconnectedReason('save this');
-  const [draft, setDraft] = useState(value ?? '');
+  const [initial] = useState(value ?? '');
+  const [draft, setDraft] = useState(initial);
   const [conflict, setConflict] = useState(false);
   const [overwriteConfirm, setOverwriteConfirm] = useState(false);
-  // Id of the live conflict toast, so we can dismiss it when the conflict
-  // resolves (save / cancel / unmount).
-  const conflictToastRef = useRef<string | null>(null);
   // The value the editor last knew of: the value it opened on, then each
   // later value it has flagged as another chair's change.
   const [baseline, setBaseline] = useState(value);
@@ -190,37 +201,27 @@ function MarkdownSectionEditor({ kind, value, ariaLabel, onClose }: MarkdownSect
     setBaseline(value);
   }
 
-  // Mirror the `conflict` flag onto a persistent warning toast. Raised when the
-  // conflict appears, dismissed when it clears. A manual close of the toast
-  // clears `conflict` too (via onDismiss) — same as dismissing the old inline
-  // banner, so a subsequent Save no longer warns.
+  // Mirror the `conflict` flag onto a persistent warning toast, for as long as
+  // the editor is open in place. A manual close of the toast clears `conflict`
+  // too (via onDismiss), so a subsequent Save no longer warns.
+  const warning = `Another chair has updated the ${kind} while you were editing. Saving will overwrite their changes.`;
+  const warnsInToast = conflict && !inSheet;
   useEffect(() => {
-    if (conflict && conflictToastRef.current === null) {
-      conflictToastRef.current = showToast({
-        message: `Another chair has updated the ${kind} while you were editing. Saving will overwrite their changes.`,
-        variant: 'warning',
-        durationMs: null,
-        onDismiss: () => {
-          conflictToastRef.current = null;
-          setConflict(false);
-        },
-      });
-    } else if (!conflict && conflictToastRef.current !== null) {
-      const id = conflictToastRef.current;
-      conflictToastRef.current = null;
-      dismissToast(id);
-    }
-  }, [conflict, kind, showToast, dismissToast]);
-
-  // Tidy up if the editor closes while the conflict toast is still up.
-  useEffect(() => {
+    if (!warnsInToast) return;
+    let takenDown = false;
+    const id = showToast({
+      message: warning,
+      variant: 'warning',
+      durationMs: null,
+      onDismiss: () => {
+        if (!takenDown) setConflict(false);
+      },
+    });
     return () => {
-      if (conflictToastRef.current !== null) {
-        dismissToast(conflictToastRef.current);
-        conflictToastRef.current = null;
-      }
+      takenDown = true;
+      dismissToast(id);
     };
-  }, [dismissToast]);
+  }, [warnsInToast, warning, showToast, dismissToast]);
 
   /** Actually commit the current draft, closing the editor once the server accepts it. */
   function commitDraft() {
@@ -228,8 +229,7 @@ function MarkdownSectionEditor({ kind, value, ariaLabel, onClose }: MarkdownSect
     saveSection(submit, kind, draft.trim(), onClose);
   }
 
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  function handleSubmit() {
     // If a conflict is active, the chair is about to knowingly overwrite
     // another chair's changes — confirm first. Without a conflict signal,
     // Save commits directly.
@@ -240,34 +240,34 @@ function MarkdownSectionEditor({ kind, value, ariaLabel, onClose }: MarkdownSect
     commitDraft();
   }
 
-  function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-      e.preventDefault();
-      // Presses Save, which says why if it can't be used.
-      e.currentTarget.form?.querySelector<HTMLButtonElement>('[type="submit"]')?.click();
-    }
-  }
-
   return (
-    <section aria-label={ariaLabel} className="mb-4">
-      <form onSubmit={handleSubmit} className="flex flex-col gap-2">
+    <section aria-label={inSheet ? undefined : ariaLabel} className={inSheet ? '' : 'mb-4'}>
+      <EditorForm
+        title={SECTION_TITLES[kind]}
+        submitLabel="Save"
+        multiline
+        changed={draft !== initial}
+        error={error}
+        onSubmit={handleSubmit}
+        onCancel={onClose}
+      >
         <textarea
+          ref={dialogAutoFocusAtEnd}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={handleKeyDown}
           maxLength={MAX_PROLOGUE_EPILOGUE_LENGTH}
-          autoFocus
           aria-label={ariaLabel}
-          className={`${textField} px-2 py-1 w-full min-h-[6rem] font-mono`}
+          // In the sheet, it grows with its text, where the browser can do that
+          // by itself, and gives up height to keep the buttons in view.
+          className={`${textField} ${phoneField} px-2 py-1 w-full min-h-[6rem] font-mono max-sm:field-sizing-content
+                      max-sm:resize-none`}
         />
-        <div className="flex items-center gap-3">
-          <EditActions onCancel={onClose} />
-          <span className="text-xs text-stone-600 dark:text-stone-300">
-            {/* Hint mirrors the queue-edit shortcut for muscle-memory consistency. */}
-            Ctrl/Cmd+Enter to save
-          </span>
-        </div>
-      </form>
+        {conflict && inSheet && (
+          <p role="alert" className="shrink-0 text-sm text-amber-900 dark:text-amber-200">
+            {warning}
+          </p>
+        )}
+      </EditorForm>
 
       <ConfirmDialog
         open={overwriteConfirm}

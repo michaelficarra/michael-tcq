@@ -3,7 +3,7 @@
  * finish a new entry, which is pending until they do, or for them or a chair
  * to edit one that has been saved. It is in the entry's row while the entry is
  * queued, and in the now card once it has been called, except on phones, where
- * it is in a sheet (see `TopicSheet`). It carries on in one from where it was
+ * it is in a sheet (see `FormSheet`). It carries on in one from where it was
  * in another (see `TopicDraftsContext`).
  *
  * The reason for a point of order is written with it too, in the card or the
@@ -13,25 +13,14 @@
  * connection. Without one, whoever is typing can carry on, and save it later.
  */
 
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useEffectEvent, useState, type FormEvent, type ReactNode } from 'react';
 import { MAX_QUEUE_TOPIC_LENGTH, withEomMarker, type QueueEntry } from '@tcq/shared';
 import { useTopicDrafts, type TopicDraft, type TopicSelection } from '../contexts/TopicDraftsContext.js';
-import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
+import { useKeepInView } from '../hooks/useKeepInView.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import type { AddableType } from '../lib/addable.js';
-import { primaryButton } from '../lib/buttonStyles.js';
 import { cancelOnEscape } from '../lib/inlineForm.js';
-import { inputValidation, textField } from '../lib/inputStyles.js';
-import { ActionButton } from './ActionButton.js';
+import { inputValidation, phoneField, textField } from '../lib/inputStyles.js';
 import { AutoGrowTextarea } from './AutoGrowTextarea.js';
 import { DialogError } from './DialogError.js';
 import { InlineFormActions } from './InlineFormActions.js';
@@ -69,9 +58,6 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
   const { id } = entry;
   const isPending = entry.pending === true;
   const isPointOfOrder = entry.type === 'point-of-order';
-
-  // For the sheet's Save, as `InlineFormActions` has its own. Enter clicks either.
-  const disconnected = useDisconnectedReason('save this');
 
   // What this editor starts with: the draft of the entry's last editor, if it
   // takes over from one. Otherwise, both pending entries (server stamps the
@@ -134,17 +120,8 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
     [drafts, id, start, updateDraft],
   );
 
-  // Keep all of the editor in view while the user writes in it. The browser
-  // brings only the field and its caret into view, and not the buttons below
-  // it, which the end of a long queue would otherwise hide as the editor opens
-  // or its field grows. By now the field has the focus, if it is to have it,
-  // and is as tall as its text. The sheet has no need of this, as it always
-  // has room for its buttons.
-  const inlineFormRef = useRef<HTMLFormElement>(null);
-  useLayoutEffect(() => {
-    const form = inlineFormRef.current;
-    if (form?.contains(document.activeElement)) form.scrollIntoView({ block: 'nearest' });
-  }, [topic]);
+  // The sheet has no need of this, as it always has room for its buttons.
+  const inPlaceRef = useKeepInView(topic);
 
   // If the entry moved before the server had answered a save, the answer finds
   // the old editor gone, and this one would stay open. So send it again: the
@@ -211,27 +188,11 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
           // the buttons in view.
           scrolls
           enterKeyHint="done"
-          // 16px text: iOS zooms the page into a field with smaller, once it
-          // has the focus.
-          className={`${textField} min-h-12 w-full px-3 py-2 text-base ${inputValidation}`}
+          className={`${textField} ${phoneField} min-h-12 w-full ${inputValidation}`}
         />
         {children}
         <DialogError error={error} />
-        {/* As tall as a fingertip needs, and unequal, as they are side by side. */}
-        <div className="flex shrink-0 gap-2">
-          <ActionButton type="submit" unavailable={disconnected} className={`${primaryButton} h-11 flex-1`}>
-            Save
-          </ActionButton>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="h-11 cursor-pointer rounded border border-stone-300 px-6 text-sm font-medium text-stone-700
-                       transition-colors hover:bg-stone-50 dark:border-stone-600 dark:text-stone-200
-                       dark:hover:bg-stone-800"
-          >
-            Cancel
-          </button>
-        </div>
+        <InlineFormActions submitLabel="Save" onCancel={onCancel} />
       </form>
     );
   }
@@ -239,7 +200,7 @@ export function TopicEditor({ entry, place, open = true, describedBy, onSaved, o
   return (
     <form
       {...form}
-      ref={inlineFormRef}
+      ref={inPlaceRef}
       onKeyDown={cancelOnEscape(onCancel)}
       // Scrolled into view with the space that its row leaves around it.
       className="flex min-w-0 flex-1 scroll-my-2 flex-col gap-2"

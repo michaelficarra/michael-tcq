@@ -37,6 +37,7 @@ import {
 } from 'react';
 import { normaliseGithubUsername, userDisplayName, userKey, MAX_USER_HANDLE_LENGTH } from '@tcq/shared';
 import type { DirectorySuggestion, User, UserSelection } from '@tcq/shared';
+import { phoneField } from '../lib/inputStyles.js';
 import { UserAvatar } from './UserBadge.js';
 import { CircleXIcon } from './icons.js';
 
@@ -167,6 +168,8 @@ interface MultiProps extends CommonProps {
    * include it, as the user has no reason to think it was left out.
    */
   onTypedChange: (typed: SelectedUser | null) => void;
+  /** Text to start with in the input, for one that takes over from another. */
+  initialText?: string;
   /**
    * The most selections allowed. Once reached, the input stops accepting
    * text (selections can still be removed) and says why.
@@ -390,7 +393,16 @@ function SingleCombobox({
 
 // -- Multi-select (chip) variant ----------------------------------------
 
-function MultiCombobox({ meetingId, placeholder, ariaLabel, values, onChange, onTypedChange, maxValues }: MultiProps) {
+function MultiCombobox({
+  meetingId,
+  placeholder,
+  ariaLabel,
+  values,
+  onChange,
+  onTypedChange,
+  initialText,
+  maxValues,
+}: MultiProps) {
   const full = maxValues !== undefined && values.length >= maxValues;
   const taken = new Set(values.map(selectionKey));
 
@@ -399,6 +411,7 @@ function MultiCombobox({ meetingId, placeholder, ariaLabel, values, onChange, on
   const anchorRef = useRef<HTMLDivElement>(null);
   const { text, inputProps, list } = useSuggestionInput({
     meetingId,
+    initialText,
     commitKeys: ['Enter', ','],
     isTaken: (user) => taken.has(selectionKey({ user })),
     // A duplicate clears the text too, but adds nothing.
@@ -424,7 +437,8 @@ function MultiCombobox({ meetingId, placeholder, ariaLabel, values, onChange, on
       <div
         ref={anchorRef}
         className={`flex flex-wrap items-center gap-1 border border-field rounded
-                    px-2 py-1 dark:bg-stone-700 contrast-more:dark:bg-stone-900 has-[input:focus-visible]:focus-ring`}
+                    px-2 py-1 dark:bg-stone-700 contrast-more:dark:bg-stone-900 has-[input:focus-visible]:focus-ring
+                    ${phoneField}`}
       >
         {values.map((v, i) => {
           // A picked `{user}` prefers the handle for display. A free-text
@@ -470,7 +484,7 @@ function MultiCombobox({ meetingId, placeholder, ariaLabel, values, onChange, on
           title={full ? `At most ${maxValues} can be added` : undefined}
           readOnly={full}
           aria-label={ariaLabel}
-          className="flex-1 min-w-[6rem] bg-transparent outline-none text-sm dark:text-stone-100"
+          className="flex-1 min-w-[6rem] bg-transparent outline-none text-sm max-sm:text-base dark:text-stone-100"
         />
       </div>
       {list}
@@ -513,7 +527,8 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
   // height — this is critical for the "flip above" placement, where using
   // the estimate would otherwise leave a gap equal to the difference
   // between the estimate and the real height. Position is clamped to the
-  // viewport so the dropdown never extends past the right/bottom edges;
+  // part of the page in view, which a phone's keyboard covers the rest of,
+  // so the dropdown never extends past the right/bottom edges;
   // when neither side has room for full height, max-height is capped and
   // the ul scrolls internally. Same shape as the emoji picker in
   // PollSetup.tsx.
@@ -533,7 +548,8 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
       const anchorRect = anchorRef.current?.getBoundingClientRect();
       if (!anchorRect) return;
       const vw = window.innerWidth;
-      const vh = window.innerHeight;
+      const viewTop = window.visualViewport?.offsetTop ?? 0;
+      const viewBottom = viewTop + (window.visualViewport?.height ?? window.innerHeight);
 
       // The ul uses `width: max-content` so it sizes to its widest row
       // automatically (display name + company + badge can run long when
@@ -567,8 +583,8 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
       const measuredHeight = listElementRef.current?.getBoundingClientRect().height ?? MAX_HEIGHT;
       const desiredHeight = Math.min(measuredHeight, MAX_HEIGHT);
 
-      const spaceBelow = vh - anchorRect.bottom - ANCHOR_GAP - VIEWPORT_MARGIN;
-      const spaceAbove = anchorRect.top - ANCHOR_GAP - VIEWPORT_MARGIN;
+      const spaceBelow = viewBottom - anchorRect.bottom - ANCHOR_GAP - VIEWPORT_MARGIN;
+      const spaceAbove = anchorRect.top - viewTop - ANCHOR_GAP - VIEWPORT_MARGIN;
 
       let top: number;
       let maxHeight: number;
@@ -618,9 +634,14 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
     // which has its own scroll context on small viewports.
     window.addEventListener('scroll', measure, true);
     window.addEventListener('resize', measure);
+    const viewport = window.visualViewport;
+    viewport?.addEventListener('resize', measure);
+    viewport?.addEventListener('scroll', measure);
     return () => {
       window.removeEventListener('scroll', measure, true);
       window.removeEventListener('resize', measure);
+      viewport?.removeEventListener('resize', measure);
+      viewport?.removeEventListener('scroll', measure);
     };
     // `results.length` participates so a change in row count re-runs the
     // measurement directly (in addition to the ResizeObserver below).

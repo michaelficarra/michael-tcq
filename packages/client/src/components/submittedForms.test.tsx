@@ -193,7 +193,8 @@ const topicForms: Form[] = [
   },
 ];
 
-const forms: Form[] = [
+/** The forms for the agenda, and for a conclusion in the log, which are in the same sheet. */
+const editorForms: Form[] = [
   {
     name: 'a new agenda item',
     tab: 'agenda',
@@ -245,8 +246,21 @@ const forms: Form[] = [
     submit: 'Save',
     sends: ['agenda:setEpilogue', { epilogue: TYPED }],
   },
-  ...topicForms,
-  ...topicForms.map((form) => ({ ...form, name: `${form.name}, on a phone`, phone: true })),
+  {
+    name: 'a conclusion being corrected',
+    tab: 'log',
+    open: async () => fireEvent.click(await screen.findByRole('button', { name: 'Edit conclusion' })),
+    field: 'Conclusion',
+    submit: 'Save',
+    sends: ['conclusion:edit', { finishedId: 'finished', latestId: 'finished', conclusion: TYPED }],
+  },
+];
+
+const sheetedForms = [...editorForms, ...topicForms];
+
+const forms: Form[] = [
+  ...sheetedForms,
+  ...sheetedForms.map((form) => ({ ...form, name: `${form.name}, on a phone`, phone: true })),
   {
     name: 'a conclusion',
     tab: 'queue',
@@ -255,14 +269,6 @@ const forms: Form[] = [
     submit: 'Advance',
     sends: ['meeting:nextAgendaItem', { currentAgendaItemId: 'item-1', conclusion: TYPED }],
     disconnected: DO_LATER,
-  },
-  {
-    name: 'a conclusion being corrected',
-    tab: 'log',
-    open: async () => fireEvent.click(await screen.findByRole('button', { name: 'Edit conclusion' })),
-    field: 'Conclusion',
-    submit: 'Save',
-    sends: ['conclusion:edit', { finishedId: 'finished', latestId: 'finished', conclusion: TYPED }],
   },
   {
     name: 'a new poll',

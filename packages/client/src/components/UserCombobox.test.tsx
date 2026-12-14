@@ -358,6 +358,16 @@ describe('UserCombobox (multi)', () => {
     );
   });
 
+  // As when its form is drawn again elsewhere on the page.
+  it('starts with the text given, without suggestions for it until it is edited', async () => {
+    const fetchMock = stubSuggestions([ghUser('alice')]);
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    render(<UserCombobox mode="multi" values={[]} initialText="ali" onChange={vi.fn()} onTypedChange={() => {}} />);
+    expect(screen.getByRole('combobox')).toHaveValue('ali');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('renders a picked user chip with that user’s avatar', () => {
     globalThis.fetch = stubSuggestions([]) as unknown as typeof fetch;
 
@@ -458,6 +468,49 @@ describe('UserCombobox — its suggestion list', () => {
       expect(onFormKeyDown).toHaveLastReturnedWith(false);
     },
   );
+});
+
+describe('UserCombobox — where its suggestions go', () => {
+  const originalFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /** The part of an 800px tall page that is in view, which a phone's keyboard covers the rest of. */
+  class FakeViewport extends EventTarget {
+    height = 800;
+    offsetTop = 0;
+  }
+
+  it('stays clear of a phone’s keyboard, above the field if there is no room below, as it comes and goes', async () => {
+    const viewport = new FakeViewport();
+    vi.stubGlobal('visualViewport', viewport);
+    vi.stubGlobal('innerHeight', 800);
+    // jsdom lays nothing out, so every element has the field's place, and its height.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(16, 400, 300, 40));
+    globalThis.fetch = stubSuggestions([ghUser('alice')]) as unknown as typeof fetch;
+    render(<UserCombobox mode="multi" values={[]} onChange={vi.fn()} onTypedChange={() => {}} ariaLabel="People" />);
+    const input = screen.getByRole('combobox');
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: 'al' } });
+    const list = await screen.findByRole('listbox');
+    expect(parseFloat(list.style.top)).toBeGreaterThan(440);
+
+    act(() => {
+      viewport.height = 460;
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    expect(parseFloat(list.style.top) + 40).toBeLessThan(400);
+
+    // Safari moves the view down the page as well, over what was above the field.
+    act(() => {
+      Object.assign(viewport, { height: 420, offsetTop: 380 });
+      viewport.dispatchEvent(new Event('scroll'));
+    });
+    expect(parseFloat(list.style.top)).toBeGreaterThan(440);
+  });
 });
 
 describe('UserCombobox limits', () => {

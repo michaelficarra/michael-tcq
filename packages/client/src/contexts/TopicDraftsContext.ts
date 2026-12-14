@@ -10,7 +10,7 @@
  * the reverse. Both editors change places in one React commit, so every key
  * that is pressed lands in one or the other, and none reaches the page, where
  * it would run as a shortcut. On phones, both are drawn in the same sheet (see
- * `TopicSheet`), and the draft passes between them in the same way. So it does
+ * `FormSheet`), and the draft passes between them in the same way. So it does
  * between the card and the line that a point of order is written in, as one
  * tab gives way to another (see `PointsOfOrderContext`).
  *

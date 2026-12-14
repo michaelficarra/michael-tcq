@@ -4,9 +4,10 @@
  * buttons docked in one row above a one-row chair dock, and the strips that
  * stand in for the now card once it scrolls away, and on the other tabs (7B);
  * and agenda rows that fit the width (7C); a tab bar that slides away while a
- * tab scrolls down (8B); and a sheet to write queue topics in. See the PRD's
- * Navigation, Entering the Queue, Chair Dock, and Agenda sections. Also what a tablet, whose layout is the
- * wide one, has in common with a phone: no drag handles.
+ * tab scrolls down (8B); and a sheet to write in, whether a queue topic, part of
+ * the agenda, or a conclusion. See the PRD's Navigation, Entering the Queue,
+ * Chair Dock, Agenda, and Dialogs sections. Also what a tablet, whose layout is
+ * the wide one, has in common with a phone: no drag handles.
  */
 
 import { test, expect, type Locator, type Page } from './fixtures.js';
@@ -15,6 +16,7 @@ import {
   addAgendaItem,
   addQueueEntry,
   addSession,
+  advanceAgenda,
   agendaRows,
   chairDock,
   chooseMenuAction,
@@ -481,20 +483,53 @@ test.describe('Phone layout', () => {
     });
   });
 
+  // --- The sheet ---
+
+  const sheetFor = (page: Page, title: string) => page.getByRole('dialog', { name: title, exact: true });
+
+  /** Wait for the sheet to have slid into place, along the bottom edge of what is in view, `bottom`. */
+  const expectRisen = (sheet: Locator, bottom = 844) =>
+    expect
+      .poll(async () => {
+        const { x, y, width, height } = await box(sheet);
+        return [x, width, Math.round(y + height)];
+      })
+      .toEqual([0, 390, bottom]);
+
+  /** Where the top of a phone's keyboard is, once `raiseKeyboard` has. */
+  const KEYBOARD_TOP = 844 - 336;
+
+  /**
+   * Cover the foot of the page as a phone's keyboard does. Headless browsers
+   * have none, so the visual viewport is made to shrink as it does above one.
+   */
+  const raiseKeyboard = (page: Page) =>
+    page.evaluate((top) => {
+      const viewport = window.visualViewport!;
+      Object.defineProperty(viewport, 'height', { configurable: true, value: top });
+      viewport.dispatchEvent(new Event('resize'));
+    }, KEYBOARD_TOP);
+
+  /** Expect all of `part` to be in view above the keyboard. */
+  async function expectAboveKeyboard(part: Locator) {
+    const { y, height } = await box(part);
+    expect(y).toBeGreaterThan(0);
+    expect(y + height).toBeLessThanOrEqual(KEYBOARD_TOP);
+  }
+
+  /** Expect `field` to have text large enough that iOS doesn't zoom the page into it. */
+  const expectNoZoom = (field: Locator) => expect(field).toHaveCSS('font-size', '16px');
+
+  /** Expect the sheet's buttons, the first of which is `submit`, to fit a finger. */
+  async function expectFingerSized(sheet: Locator, submit: string) {
+    for (const name of [submit, 'Cancel'])
+      expect((await box(sheet.getByRole('button', { name, exact: true }))).height).toBeGreaterThanOrEqual(44);
+  }
+
   test.describe('writing a queue entry’s topic', () => {
     const LONG_TOPIC = 'Could we agree on how null is handled, and settle that before anything else?';
     const queued = (page: Page) => page.getByRole('list', { name: 'Queued speakers' }).getByRole('listitem');
     const field = (page: Page) => page.getByLabel('Topic description');
-    const sheetFor = (page: Page, type: string) => page.getByRole('dialog', { name: type, exact: true });
-
-    /** Wait for the sheet to have slid into place, along the bottom edge of what is in view, `bottom`. */
-    const expectRisen = (sheet: Locator, bottom = 844) =>
-      expect
-        .poll(async () => {
-          const { x, y, width, height } = await box(sheet);
-          return [x, width, Math.round(y + height)];
-        })
-        .toEqual([0, 390, bottom]);
 
     /** Start an entry of the given type, and wait for its sheet. */
     async function startEntry(page: Page, type: 'New Topic' | 'Clarifying Question'): Promise<Locator> {
@@ -521,8 +556,8 @@ test.describe('Phone layout', () => {
       await page.keyboard.type(LONG_TOPIC);
       await expect(field(page)).toHaveValue(LONG_TOPIC);
       expect(await field(page).evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
-      for (const name of ['Save', 'Cancel'])
-        expect((await box(sheet.getByRole('button', { name }))).height).toBeGreaterThanOrEqual(44);
+      await expectNoZoom(field(page));
+      await expectFingerSized(sheet, 'Save');
 
       // Far more than fits scrolls within the field, and leaves the buttons in view.
       await field(page).fill('All of this is 1 topic. '.repeat(60));
@@ -653,17 +688,10 @@ test.describe('Phone layout', () => {
       await expect(field(page)).toHaveValue('Could we');
     });
 
-    // Headless browsers have no on-screen keyboard, so the visual viewport is
-    // made to shrink as a phone's does above one.
     test('it sits on top of the keyboard, with the field and the buttons in view', async ({ page }) => {
-      const KEYBOARD_PX = 336;
       const sheet = await startEntry(page, 'New Topic');
-      await page.evaluate((keyboard) => {
-        const viewport = window.visualViewport!;
-        Object.defineProperty(viewport, 'height', { configurable: true, value: window.innerHeight - keyboard });
-        viewport.dispatchEvent(new Event('resize'));
-      }, KEYBOARD_PX);
-      await expectRisen(sheet, 844 - KEYBOARD_PX);
+      await raiseKeyboard(page);
+      await expectRisen(sheet, KEYBOARD_TOP);
 
       // However long the topic.
       await field(page).fill('All of this is 1 topic. '.repeat(60));
@@ -672,10 +700,184 @@ test.describe('Phone layout', () => {
         field(page),
         sheet.getByRole('button', { name: 'Save' }),
       ]) {
-        const { y, height } = await box(part);
-        expect(y).toBeGreaterThan(0);
-        expect(y + height).toBeLessThanOrEqual(844 - KEYBOARD_PX);
+        await expectAboveKeyboard(part);
       }
+    });
+  });
+
+  test.describe('editing the agenda', () => {
+    test.beforeEach(async ({ page }) => {
+      await createMeeting(page);
+      await addAgendaItem(page, 'Iterator helpers', 'admin', 30);
+    });
+
+    test('an item is edited in the sheet, above the keyboard, over its row as it was', async ({ page }) => {
+      await chooseMenuAction(page, 'Actions for Iterator helpers', 'Edit');
+      const sheet = sheetFor(page, 'Edit Agenda Item');
+      await expectRisen(sheet);
+      const name = sheet.getByLabel('Agenda item name');
+      const presenters = sheet.getByLabel('Presenters');
+      await expect(name).toBeFocused();
+      await expect(agendaRows(page).first()).toContainText('Iterator helpers');
+      for (const field of [name, presenters, sheet.getByLabel('Estimate in minutes')]) await expectNoZoom(field);
+      await expectFingerSized(sheet, 'Save');
+
+      await raiseKeyboard(page);
+      await expectRisen(sheet, KEYBOARD_TOP);
+      for (const part of [name, presenters, sheet.getByRole('button', { name: 'Save' })])
+        await expectAboveKeyboard(part);
+
+      // The suggestions too, though there is no room for them below the field.
+      await presenters.pressSequentially('adm');
+      const suggestions = page.getByRole('listbox');
+      await expect(suggestions).toBeVisible();
+      await expectAboveKeyboard(suggestions);
+      // Esc puts them away before it cancels the form.
+      await presenters.press('Escape');
+      await expect(suggestions).toBeHidden();
+      await expect(sheet).toBeVisible();
+      await presenters.fill('');
+
+      await name.fill('Iterator helpers for Stage 4');
+      await sheet.getByRole('button', { name: 'Save' }).click();
+      await expect(sheet).toBeHidden();
+      await expect(agendaRows(page).first()).toContainText('Iterator helpers for Stage 4');
+      await expect(page.getByRole('button', { name: 'Actions for Iterator helpers for Stage 4' })).toBeFocused();
+      await expectNoSidewaysOverflow(page);
+    });
+
+    test('a new item or session says which row it goes below', async ({ page }) => {
+      await addAgendaItem(page, 'Decimal');
+      await chooseMenuAction(page, 'Actions for Iterator helpers', 'Add session below');
+      const session = sheetFor(page, 'New Session');
+      await expect(session).toContainText('Below “Iterator helpers”');
+      await expectFingerSized(session, 'Create');
+      await page.keyboard.type('Afternoon');
+      await session.getByLabel('Capacity').fill('90');
+      await page.keyboard.press('Enter');
+      await expect(session).toBeHidden();
+      await expect(agendaRows(page)).toContainText(['Iterator helpers', 'Afternoon', 'Decimal']);
+    });
+
+    test('a phone turned on its side keeps what was typed, in place, and back', async ({ page }) => {
+      await page.getByRole('button', { name: 'Add an agenda prologue' }).click();
+      const sheet = sheetFor(page, 'Prologue');
+      const field = page.getByLabel('Agenda prologue', { exact: true }).and(page.getByRole('textbox'));
+      await expectRisen(sheet);
+      await expectNoZoom(field);
+      await page.keyboard.type('Welcome, ');
+
+      await page.setViewportSize({ width: 844, height: 390 });
+      await expect(sheet).toBeHidden();
+      await expect(field).toBeFocused();
+      await page.keyboard.type('all');
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expectRisen(sheet);
+      await expect(field).toBeFocused();
+      await page.keyboard.type(', to the plenary');
+      await sheet.getByRole('button', { name: 'Save' }).click();
+      await expect(sheet).toBeHidden();
+      await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toContainText('Welcome, all, to the plenary');
+    });
+  });
+
+  test.describe('correcting a conclusion', () => {
+    const conclusion = (page: Page) => page.getByRole('region', { name: /Iterator helpers/ });
+    const field = (page: Page) => page.getByRole('textbox', { name: 'Conclusion' });
+    const editButton = (page: Page) => conclusion(page).getByRole('button', { name: 'Edit conclusion' });
+
+    test.beforeEach(async ({ page }) => {
+      // The dock has a button for each step only in a wider window.
+      await page.setViewportSize({ width: 1280, height: 844 });
+      await createMeeting(page);
+      await addAgendaItem(page, 'Iterator helpers');
+      await addAgendaItem(page, 'Decimal');
+      await startMeeting(page);
+      await advanceAgenda(page, 'Stage 3');
+      await goToLogTab(page);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(tabBar(page)).toBeVisible();
+    });
+
+    async function openSheet(page: Page) {
+      // With a key, as not every browser gives a button that is clicked the focus.
+      await editButton(page).press('Enter');
+      const sheet = sheetFor(page, 'Conclusion');
+      await expect(field(page)).toBeFocused();
+      await expectRisen(sheet);
+      return sheet;
+    }
+
+    for (const [how, dismiss] of [
+      ['Esc', (page: Page) => page.keyboard.press('Escape')],
+      ['a tap outside', (page: Page) => page.mouse.click(195, 80)],
+      [
+        'a swipe down',
+        (page: Page) => swipe(page, page.getByRole('heading', { name: 'Conclusion', exact: true }), 100),
+      ],
+    ] as const) {
+      test(`${how} closes the sheet unless the text has changed, which only Cancel discards`, async ({ page }) => {
+        const sheet = await openSheet(page);
+        await expect(sheet).toContainText('1 · Iterator helpers');
+        await expect(field(page)).toHaveValue('Stage 3');
+        // The sheet holds back a tap that follows its opening too closely.
+        await expect(async () => {
+          await dismiss(page);
+          await expect(sheet).toBeHidden({ timeout: 500 });
+        }).toPass();
+        await expect(editButton(page)).toBeFocused();
+
+        await openSheet(page);
+        await page.keyboard.type(', with reviewers');
+        // Twice, as a browser may let a page refuse only the first.
+        for (let i = 0; i < 2; i++) {
+          await dismiss(page);
+          await expectRisen(sheet);
+          await expect(field(page)).toHaveValue('Stage 3, with reviewers');
+        }
+
+        await sheet.getByRole('button', { name: 'Cancel' }).click();
+        await expect(sheet).toBeHidden();
+        await expect(conclusion(page)).toContainText('Conclusion: Stage 3');
+        await expect(conclusion(page)).not.toContainText('reviewers');
+      });
+    }
+
+    test('an editor that opened in place moves to the sheet as the window narrows, and then closes to its button', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1280, height: 844 });
+      await expect(tabBar(page)).toHaveCount(0);
+      await editButton(page).press('Enter');
+      await expect(field(page)).toBeFocused();
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      const sheet = sheetFor(page, 'Conclusion');
+      await expectRisen(sheet);
+      await expect(field(page)).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(sheet).toBeHidden();
+      await expect(editButton(page)).toBeFocused();
+    });
+
+    test('a long one scrolls in its field, above the keyboard, and is saved', async ({ page }) => {
+      const sheet = await openSheet(page);
+      await raiseKeyboard(page);
+      await expectRisen(sheet, KEYBOARD_TOP);
+      await expectNoZoom(field(page));
+      await expectFingerSized(sheet, 'Save');
+      await field(page).fill(`${'A line of it.\n'.repeat(40)}The last line.`);
+      for (const part of [
+        sheet.getByRole('heading', { name: 'Conclusion' }),
+        field(page),
+        sheet.getByRole('button', { name: 'Save' }),
+      ]) {
+        await expectAboveKeyboard(part);
+      }
+      await sheet.getByRole('button', { name: 'Save' }).click();
+      await expect(sheet).toBeHidden();
+      await expect(conclusion(page)).toContainText('The last line.');
     });
   });
 

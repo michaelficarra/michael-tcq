@@ -1,20 +1,22 @@
 /**
- * The inline forms for a session header: one for adding a session, shown in
- * the agenda list where the session will go, and one for editing a session,
- * shown in its row. They hold the same fields (`useSessionFields`).
+ * The forms for a session header: one for adding a session, shown in the agenda
+ * list where the session will go, and one for editing a session, shown in its
+ * row. On phones, both are in a sheet instead (see `EditorForm`). They hold the
+ * same fields (`useSessionFields`).
  *
  * Fields: name (required) and capacity in minutes (required, positive
  * integer). Laid out like `AgendaForm`; Enter saves and Escape cancels.
  */
 
-import { useState, useRef, useEffect, type FormEvent } from 'react';
+import { useState } from 'react';
 import type { Session, SessionEditPayload } from '@tcq/shared';
+import { useFormsInSheet } from '../contexts/FormSheetContext.js';
+import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
 import { useSubmission } from '../hooks/useSubmission.js';
-import { inputValidation, textField } from '../lib/inputStyles.js';
-import { cancelOnEscape } from '../lib/inlineForm.js';
-import { MAX_AGENDA_MINUTES, MAX_SESSION_NAME_LENGTH } from '@tcq/shared';
-import { EditActions } from './EditActions.js';
-import { InlineFormActions } from './InlineFormActions.js';
+import { inputValidation, phoneField, textField } from '../lib/inputStyles.js';
+import { MAX_SESSION_NAME_LENGTH } from '@tcq/shared';
+import { EditorForm } from './EditorForm.js';
+import { MinutesField } from './MinutesField.js';
 
 /**
  * The fields of a form for a session, starting with `name` and `capacity`
@@ -41,22 +43,18 @@ interface SessionFormProps {
    * null, or appended when undefined.
    */
   afterId?: string | null;
+  /** The name of that entry, for the sheet to say, as it covers where the session goes. */
+  below?: string;
   onCancel: () => void;
   /** Called once the server has accepted the session. */
   onSubmit: () => void;
 }
 
-export function SessionForm({ afterId, onCancel, onSubmit }: SessionFormProps) {
-  const { submit } = useSubmission();
+export function SessionForm({ afterId, below, onCancel, onSubmit }: SessionFormProps) {
+  const { submit, error } = useSubmission({ inDialog: useFormsInSheet() });
   const fields = useSessionFields({ name: '', capacity: '' });
 
-  const nameRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    nameRef.current?.focus();
-  }, []);
-
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  function handleSubmit() {
     if (!fields.trimmedName || fields.minutes === undefined) return;
     submit(
       'session:add',
@@ -70,18 +68,21 @@ export function SessionForm({ afterId, onCancel, onSubmit }: SessionFormProps) {
   }
 
   return (
-    <form
+    <EditorForm
+      title="New Session"
+      note={below !== undefined ? `Below “${below}”` : undefined}
+      label="New session"
+      submitLabel="Create"
+      error={error}
       onSubmit={handleSubmit}
-      onKeyDown={cancelOnEscape(onCancel)}
-      aria-label="New session"
-      className="flex flex-col gap-2"
+      onCancel={onCancel}
     >
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-3">
         <label htmlFor="session-name" className="sr-only">
           Session Name
         </label>
         <input
-          ref={nameRef}
+          ref={dialogAutoFocusAtEnd}
           id="session-name"
           type="text"
           value={fields.name}
@@ -89,26 +90,18 @@ export function SessionForm({ afterId, onCancel, onSubmit }: SessionFormProps) {
           required
           maxLength={MAX_SESSION_NAME_LENGTH}
           placeholder="Session name"
-          className={`${textField} px-2 py-1 flex-1 min-w-[14rem] text-base ${inputValidation}`}
+          className={`${textField} ${phoneField} px-2 py-1 sm:min-w-[14rem] sm:flex-1 ${inputValidation}`}
         />
-        <span className="flex items-center gap-1.5 text-sm text-stone-600 dark:text-stone-300">
-          <input
-            type="number"
-            min="1"
-            max={MAX_AGENDA_MINUTES}
-            value={fields.capacity}
-            onChange={(e) => fields.setCapacity(e.target.value)}
-            required
-            aria-label="Capacity"
-            placeholder="Capacity"
-            className={`${textField} px-2 py-1 w-24 ${inputValidation}`}
-          />
-          min
-        </span>
+        <MinutesField
+          value={fields.capacity}
+          onChange={fields.setCapacity}
+          label="Capacity"
+          placeholder="Capacity"
+          min={1}
+          required
+        />
       </div>
-
-      <InlineFormActions submitLabel="Create" onCancel={onCancel} />
-    </form>
+    </EditorForm>
   );
 }
 
@@ -118,16 +111,15 @@ interface SessionEditorProps {
   onClose: () => void;
 }
 
-/** The form for editing `session`, in its row, opened on the session as it is. */
+/** The form for editing `session`, opened on the session as it is. */
 export function SessionEditor({ session, onClose }: SessionEditorProps) {
-  const { submit } = useSubmission();
+  const { submit, error } = useSubmission({ inDialog: useFormsInSheet() });
   // The session as it was when the form opened, for the same reason as an
   // agenda item's editor keeps the item's (see `AgendaItemEditor`).
   const [initial] = useState(session);
   const fields = useSessionFields({ name: session.name, capacity: String(session.capacity) });
 
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  function handleSubmit() {
     if (!fields.trimmedName || fields.minutes === undefined) return;
     const changes: Omit<SessionEditPayload, 'id'> = {};
     if (fields.trimmedName !== initial.name) changes.name = fields.trimmedName;
@@ -140,32 +132,34 @@ export function SessionEditor({ session, onClose }: SessionEditorProps) {
   }
 
   return (
-    <form
+    <EditorForm
+      title="Edit Session"
+      submitLabel="Save"
+      error={error}
+      className="flex-1"
       onSubmit={handleSubmit}
-      onKeyDown={cancelOnEscape(onClose)}
-      className="flex-1 flex flex-wrap items-center gap-2"
+      onCancel={onClose}
     >
-      <input
-        type="text"
-        value={fields.name}
-        onChange={(e) => fields.setName(e.target.value)}
-        required
-        maxLength={MAX_SESSION_NAME_LENGTH}
-        autoFocus
-        aria-label="Session name"
-        className={`${textField} px-2 py-0.5 flex-1 min-w-[120px] ${inputValidation}`}
-      />
-      <input
-        type="number"
-        value={fields.capacity}
-        onChange={(e) => fields.setCapacity(e.target.value)}
-        min="1"
-        max={MAX_AGENDA_MINUTES}
-        required
-        aria-label="Session capacity in minutes"
-        className={`${textField} px-2 py-0.5 w-20 ${inputValidation}`}
-      />
-      <EditActions onCancel={onClose} />
-    </form>
+      <div className="flex flex-wrap items-center gap-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-3">
+        <input
+          ref={dialogAutoFocusAtEnd}
+          type="text"
+          value={fields.name}
+          onChange={(e) => fields.setName(e.target.value)}
+          required
+          maxLength={MAX_SESSION_NAME_LENGTH}
+          aria-label="Session name"
+          className={`${textField} ${phoneField} px-2 py-1 sm:min-w-[120px] sm:flex-1 ${inputValidation}`}
+        />
+        <MinutesField
+          value={fields.capacity}
+          onChange={fields.setCapacity}
+          label="Session capacity in minutes"
+          placeholder="Capacity"
+          min={1}
+          required
+        />
+      </div>
+    </EditorForm>
   );
 }

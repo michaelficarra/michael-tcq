@@ -1,14 +1,20 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, act } from '@testing-library/react';
-import { dialogAutoFocus, dialogAutoFocusAtEnd, dialogTitleFocus, useNativeDialog } from './useNativeDialog.js';
+import {
+  dialogAutoFocus,
+  dialogAutoFocusAtEnd,
+  dialogTitleFocus,
+  useNativeDialog,
+  type ClosedBy,
+} from './useNativeDialog.js';
 
 /**
  * Renders an always-mounted <dialog> driven by the hook, mirroring how real
  * modals use it. Relies on the jsdom showModal/close stub in src/test/setup.ts
  * (jsdom implements neither natively).
  */
-function Harness({ open, onClose, lightDismiss }: { open: boolean; onClose: () => void; lightDismiss?: boolean }) {
-  const { dialogRef, renderContents } = useNativeDialog(open, onClose, { lightDismiss });
+function Harness({ open, onClose, closedBy }: { open: boolean; onClose: () => void; closedBy?: ClosedBy }) {
+  const { dialogRef, renderContents } = useNativeDialog(open, onClose, { closedBy });
   return (
     <dialog ref={dialogRef} aria-label="Test">
       {renderContents && <p>contents</p>}
@@ -69,19 +75,43 @@ describe('useNativeDialog', () => {
     expect(screen.getByRole('dialog', { name: 'Test' })).toHaveAttribute('closedby', 'any');
   });
 
-  it('leaves presses outside alone while `lightDismiss` is off', () => {
-    const onClose = vi.fn();
-    const { rerender } = render(<Harness open onClose={onClose} lightDismiss={false} />);
-    const dialog = screen.getByRole('dialog', { name: 'Test' });
-    expect(dialog).toHaveAttribute('closedby', 'closerequest');
-    // jsdom's dialog has no size, so every click is outside it.
-    fireEvent.click(dialog, { clientX: 10, clientY: 10 });
-    expect(onClose).not.toHaveBeenCalled();
+  describe('what dismisses it', () => {
+    const dialog = () => screen.getByRole<HTMLDialogElement>('dialog', { name: 'Test' });
+    // jsdom's dialog has no size, so every click on it is outside it.
+    const clickOutside = () => fireEvent.click(dialog(), { clientX: 10, clientY: 10 });
+    /** Ask for it to be closed, as Esc does: the browser closes it unless it is stopped. */
+    const requestClose = () =>
+      act(() => {
+        const asked = dialog();
+        if (asked.dispatchEvent(new Event('cancel', { cancelable: true }))) asked.close();
+      });
 
-    rerender(<Harness open onClose={onClose} />);
-    expect(dialog).toHaveAttribute('closedby', 'any');
-    fireEvent.click(dialog, { clientX: 10, clientY: 10 });
-    expect(onClose).toHaveBeenCalledOnce();
+    it.each<[closedBy: ClosedBy, clickCloses: boolean, requestCloses: boolean]>([
+      ['any', true, true],
+      ['closerequest', false, true],
+      ['none', false, false],
+    ])('with closedBy="%s": a click outside, %s; Esc, %s', (closedBy, clickCloses, requestCloses) => {
+      for (const [dismiss, closes] of [
+        [clickOutside, clickCloses],
+        [requestClose, requestCloses],
+      ] as const) {
+        const onClose = vi.fn();
+        const { unmount } = render(<Harness open onClose={onClose} closedBy={closedBy} />);
+        expect(dialog()).toHaveAttribute('closedby', closedBy);
+        dismiss();
+        expect(onClose).toHaveBeenCalledTimes(closes ? 1 : 0);
+        unmount();
+      }
+    });
+
+    it('can change while it is open', () => {
+      const onClose = vi.fn();
+      const { rerender } = render(<Harness open onClose={onClose} closedBy="none" />);
+      rerender(<Harness open onClose={onClose} />);
+      expect(dialog()).toHaveAttribute('closedby', 'any');
+      requestClose();
+      expect(onClose).toHaveBeenCalledOnce();
+    });
   });
 });
 
@@ -162,5 +192,16 @@ describe('a dialog that opens in a field', () => {
     act(() => rerender(<Draft open fieldRef={dialogAutoFocusAtEnd} />));
     expect(screen.getByRole('textbox')).toBe(field);
     expect([field.selectionStart, field.selectionEnd]).toEqual([TEXT.length, TEXT.length]);
+  });
+});
+
+describe('dialogAutoFocusAtEnd outside a dialog', () => {
+  it('focuses the field as it appears, with the caret after its text', () => {
+    render(<input ref={dialogAutoFocusAtEnd} defaultValue="Half a tho" />);
+    const field = screen.getByRole<HTMLInputElement>('textbox');
+    expect(field).toHaveFocus();
+    expect([field.selectionStart, field.selectionEnd]).toEqual([10, 10]);
+    // Browsers act on the attribute themselves as a page loads.
+    expect(field).not.toHaveAttribute('autofocus');
   });
 });

@@ -1,23 +1,25 @@
 /**
- * The inline forms for an agenda item: one for adding an item, shown in the
- * agenda list where the item will go, and one for editing an item, shown in
- * its row. They hold the same fields (`useAgendaItemFields`).
+ * The forms for an agenda item: one for adding an item, shown in the agenda list
+ * where the item will go, and one for editing an item, shown in its row. On
+ * phones, both are in a sheet instead (see `EditorForm`). They hold the same
+ * fields (`useAgendaItemFields`).
  *
  * Fields: name (required), presenter(s) — chip input backed by the
  * user-selector autocomplete, zero or more (optional), estimated duration
  * in minutes (optional). Enter saves and Escape cancels.
  */
 
-import { useState, useRef, useEffect, type FormEvent } from 'react';
+import { useState } from 'react';
 import type { AgendaEditPayload, AgendaItem, User, UserKey } from '@tcq/shared';
+import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { useMeetingState } from '../contexts/MeetingContext.js';
+import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { UserCombobox, toUserSelection, type SelectedUser } from './UserCombobox.js';
-import { inputValidation, textField } from '../lib/inputStyles.js';
-import { cancelOnEscape } from '../lib/inlineForm.js';
-import { MAX_AGENDA_ITEM_NAME_LENGTH, MAX_AGENDA_MINUTES, MAX_PRESENTERS_PER_ITEM, roundToMinutes } from '@tcq/shared';
-import { EditActions } from './EditActions.js';
-import { InlineFormActions } from './InlineFormActions.js';
+import { inputValidation, phoneField, textField } from '../lib/inputStyles.js';
+import { MAX_AGENDA_ITEM_NAME_LENGTH, MAX_PRESENTERS_PER_ITEM, roundToMinutes } from '@tcq/shared';
+import { EditorForm } from './EditorForm.js';
+import { MinutesField } from './MinutesField.js';
 
 /** What an agenda item's form holds, as typed. */
 interface AgendaItemDraft {
@@ -44,6 +46,9 @@ function useAgendaItemFields(initial: AgendaItemDraft) {
     setName,
     presenters,
     setPresenters,
+    // What the presenters' input starts with if the form is drawn again
+    // elsewhere, as when a phone is turned on its side.
+    typedPresenter: typedPresenter && 'handle' in typedPresenter ? typedPresenter.handle : undefined,
     setTypedPresenter,
     duration,
     setDuration,
@@ -59,24 +64,19 @@ interface AgendaFormProps {
    * null, or appended when undefined.
    */
   afterId?: string | null;
+  /** The name of that entry, for the sheet to say, as it covers where the item goes. */
+  below?: string;
   onCancel: () => void;
   /** Called once the server has accepted the item. */
   onSubmit: () => void;
 }
 
-export function AgendaForm({ afterId, onCancel, onSubmit }: AgendaFormProps) {
-  const { submit } = useSubmission();
+export function AgendaForm({ afterId, below, onCancel, onSubmit }: AgendaFormProps) {
+  const { submit, error } = useSubmission({ inDialog: useFormsInSheet() });
   const { meeting } = useMeetingState();
   const fields = useAgendaItemFields({ name: '', presenters: [], duration: '' });
 
-  // Focus the name input when the form opens
-  const nameRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    nameRef.current?.focus();
-  }, []);
-
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  function handleSubmit() {
     if (!fields.trimmedName) return;
     submit(
       'agenda:add',
@@ -91,59 +91,58 @@ export function AgendaForm({ afterId, onCancel, onSubmit }: AgendaFormProps) {
   }
 
   return (
-    <form
+    <EditorForm
+      title="New Agenda Item"
+      note={below !== undefined ? `Below “${below}”` : undefined}
+      label="New agenda item"
+      submitLabel="Create"
+      error={error}
+      grownBy={fields.presenters}
       onSubmit={handleSubmit}
-      onKeyDown={cancelOnEscape(onCancel)}
-      aria-label="New agenda item"
-      className="flex flex-col gap-2"
+      onCancel={onCancel}
     >
-      <label htmlFor="agenda-name" className="sr-only">
-        Agenda Item Name
-      </label>
-      <input
-        ref={nameRef}
-        id="agenda-name"
-        type="text"
-        value={fields.name}
-        onChange={(e) => fields.setName(e.target.value)}
-        required
-        maxLength={MAX_AGENDA_ITEM_NAME_LENGTH}
-        placeholder="Agenda item name"
-        className={`${textField} px-2 py-1 w-full text-base ${inputValidation}`}
-      />
+      <div className="flex flex-col gap-2 max-sm:gap-3">
+        <label htmlFor="agenda-name" className="sr-only">
+          Agenda Item Name
+        </label>
+        <input
+          ref={dialogAutoFocusAtEnd}
+          id="agenda-name"
+          type="text"
+          value={fields.name}
+          onChange={(e) => fields.setName(e.target.value)}
+          required
+          maxLength={MAX_AGENDA_ITEM_NAME_LENGTH}
+          placeholder="Agenda item name"
+          className={`${textField} ${phoneField} px-2 py-1 w-full ${inputValidation}`}
+        />
 
-      <div className="flex flex-wrap items-start gap-2">
-        {/* Presenters — chip input with autocomplete */}
-        <div className="flex-1 min-w-[14rem]">
-          <UserCombobox
-            mode="multi"
-            values={fields.presenters}
-            onChange={fields.setPresenters}
-            onTypedChange={fields.setTypedPresenter}
-            maxValues={MAX_PRESENTERS_PER_ITEM}
-            meetingId={meeting?.id}
-            ariaLabel="Presenters"
-            placeholder="Add presenters…"
+        <div className="flex flex-wrap items-start gap-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-3">
+          {/* Presenters — chip input with autocomplete */}
+          <div className="sm:min-w-[14rem] sm:flex-1">
+            <UserCombobox
+              mode="multi"
+              values={fields.presenters}
+              initialText={fields.typedPresenter}
+              onChange={fields.setPresenters}
+              onTypedChange={fields.setTypedPresenter}
+              maxValues={MAX_PRESENTERS_PER_ITEM}
+              meetingId={meeting?.id}
+              ariaLabel="Presenters"
+              placeholder="Add presenters…"
+            />
+          </div>
+
+          <MinutesField
+            value={fields.duration}
+            onChange={fields.setDuration}
+            label="Estimate"
+            placeholder="Estimate"
+            min={0}
           />
         </div>
-
-        <span className="flex items-center gap-1.5 text-sm text-stone-600 dark:text-stone-300">
-          <input
-            type="number"
-            min="0"
-            max={MAX_AGENDA_MINUTES}
-            value={fields.duration}
-            onChange={(e) => fields.setDuration(e.target.value)}
-            aria-label="Estimate"
-            placeholder="Estimate"
-            className={`${textField} px-2 py-1 w-24 ${inputValidation}`}
-          />
-          min
-        </span>
       </div>
-
-      <InlineFormActions submitLabel="Create" onCancel={onCancel} />
-    </form>
+    </EditorForm>
   );
 }
 
@@ -158,9 +157,9 @@ interface AgendaItemEditorProps {
   onClose: () => void;
 }
 
-/** The form for editing `item`, in its row, opened on the item as it is. */
+/** The form for editing `item`, opened on the item as it is. */
 export function AgendaItemEditor({ item, users, meetingId, isPast, onClose }: AgendaItemEditorProps) {
-  const { submit } = useSubmission();
+  const { submit, error } = useSubmission({ inDialog: useFormsInSheet() });
   // The fields as they were when the form opened. Saving leaves out whichever
   // are still the same, so it neither undoes what another chair has changed
   // meanwhile, nor replaces a completed item's exact realised duration by its
@@ -180,8 +179,7 @@ export function AgendaItemEditor({ item, users, meetingId, isPast, onClose }: Ag
   const fields = useAgendaItemFields(initial);
 
   /** Submit the edit, closing the form once the server accepts it. */
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  function handleSubmit() {
     if (!fields.trimmedName) return;
     const changes: Omit<AgendaEditPayload, 'id'> = {};
     if (fields.trimmedName !== initial.name) changes.name = fields.trimmedName;
@@ -195,44 +193,47 @@ export function AgendaItemEditor({ item, users, meetingId, isPast, onClose }: Ag
   }
 
   return (
-    <form
+    <EditorForm
+      title="Edit Agenda Item"
+      submitLabel="Save"
+      error={error}
+      grownBy={fields.presenters}
+      className="flex-1"
       onSubmit={handleSubmit}
-      onKeyDown={cancelOnEscape(onClose)}
-      className="flex-1 flex flex-wrap items-center gap-2"
+      onCancel={onClose}
     >
-      <input
-        type="text"
-        value={fields.name}
-        onChange={(e) => fields.setName(e.target.value)}
-        required
-        maxLength={MAX_AGENDA_ITEM_NAME_LENGTH}
-        autoFocus
-        aria-label="Agenda item name"
-        className={`${textField} px-2 py-0.5 flex-1 min-w-[120px] ${inputValidation}`}
-      />
-      <div className="min-w-[10rem] max-w-[24rem]">
-        <UserCombobox
-          mode="multi"
-          values={fields.presenters}
-          onChange={fields.setPresenters}
-          onTypedChange={fields.setTypedPresenter}
-          maxValues={MAX_PRESENTERS_PER_ITEM}
-          meetingId={meetingId}
-          ariaLabel="Presenters"
-          placeholder="presenters"
+      <div className="flex flex-wrap items-start gap-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-3">
+        <input
+          ref={dialogAutoFocusAtEnd}
+          type="text"
+          value={fields.name}
+          onChange={(e) => fields.setName(e.target.value)}
+          required
+          maxLength={MAX_AGENDA_ITEM_NAME_LENGTH}
+          aria-label="Agenda item name"
+          className={`${textField} ${phoneField} px-2 py-1 sm:min-w-[120px] sm:flex-1 ${inputValidation}`}
+        />
+        <div className="sm:max-w-[24rem] sm:min-w-[10rem]">
+          <UserCombobox
+            mode="multi"
+            values={fields.presenters}
+            initialText={fields.typedPresenter}
+            onChange={fields.setPresenters}
+            onTypedChange={fields.setTypedPresenter}
+            maxValues={MAX_PRESENTERS_PER_ITEM}
+            meetingId={meetingId}
+            ariaLabel="Presenters"
+            placeholder="Add presenters…"
+          />
+        </div>
+        <MinutesField
+          value={fields.duration}
+          onChange={fields.setDuration}
+          label={isPast ? 'Duration in minutes' : 'Estimate in minutes'}
+          placeholder={isPast ? 'Duration' : 'Estimate'}
+          min={0}
         />
       </div>
-      <input
-        type="number"
-        value={fields.duration}
-        onChange={(e) => fields.setDuration(e.target.value)}
-        min="0"
-        max={MAX_AGENDA_MINUTES}
-        placeholder="min"
-        aria-label={isPast ? 'Duration in minutes' : 'Estimate in minutes'}
-        className={`${textField} px-2 py-0.5 w-16 ${inputValidation}`}
-      />
-      <EditActions onCancel={onClose} />
-    </form>
+    </EditorForm>
   );
 }

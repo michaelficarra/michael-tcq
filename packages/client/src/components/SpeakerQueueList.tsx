@@ -48,7 +48,7 @@ import { useMeetingState, useMeetingDispatch, useIsChair } from '../contexts/Mee
 import { useSocket } from '../contexts/SocketContext.js';
 import { useTopicEditing } from '../contexts/TopicDraftsContext.js';
 import { useToast } from '../contexts/ToastContext.js';
-import { useTopicSheet } from '../contexts/TopicSheetContext.js';
+import { useFormsInSheet } from '../contexts/FormSheetContext.js';
 import { useAbandonEntry } from '../hooks/useAbandonEntry.js';
 import { useQueueMoveHold } from '../hooks/useAdvanceAction.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
@@ -61,7 +61,7 @@ import { moveMenuEntries } from './moveMenuEntries.js';
 import { QueueEntryMenu } from './QueueEntryMenu.js';
 import { QueueEntryRow } from './QueueEntryRow.js';
 import { TopicEditor } from './TopicEditor.js';
-import { SheetedTopicEditor } from './TopicSheet.js';
+import { SheetedTopicEditor } from './SheetedTopicEditor.js';
 import type { GroupEnd, GroupEnds } from '../lib/moves.js';
 import { queueAnnouncements } from '../lib/queueAnnouncements.js';
 import {
@@ -565,7 +565,7 @@ const SortableQueueEntry = memo(function SortableQueueEntry({
   // Once closed (Save/Cancel), the editor doesn't open by itself again, as
   // the pending flag also clears via the server delta.
   const [editing, setEditing] = useTopicEditing(entry.id, isPending && isOwnEntry && addedHere);
-  const editsInSheet = useTopicSheet() !== null;
+  const editsInSheet = useFormsInSheet();
 
   // `canMoveUp`, `canMoveDown`, and `canMove` are computed once for the list
   // (see `derivationsByEntryId` in SpeakerQueueList) and arrive here as
