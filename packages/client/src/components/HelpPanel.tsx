@@ -533,8 +533,9 @@ const PARTS: GuidePart[] = [
               presenters, and, if you like, an estimate in minutes; its name can use the same markdown as a topic (see{' '}
               <SectionRef to="your-entries" />
               ). Each row's <strong>⋯</strong> menu edits the row, adds an item or session just below it, moves it with{' '}
-              <strong>Move to…</strong>, or deletes it. An item's menu can also move it straight to the top or bottom of
-              its session. With a mouse or trackpad, you can drag rows instead, items by their handles.
+              <strong>Move to…</strong>, or deletes it. Once the meeting has started, <strong>Move to…</strong> also
+              offers to make an item the next one. An item's menu can move it straight to the top or bottom of its
+              session too. With a mouse or trackpad, you can drag rows instead, items by their handles.
             </p>
             <p className={PARAGRAPH}>
               The <strong>▾</strong> beside <strong>Add item</strong> offers the same imports, either from the address

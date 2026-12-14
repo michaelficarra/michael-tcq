@@ -26,6 +26,20 @@ export interface EntryMoves {
   places: readonly MovePlace[];
   /** The id of the place where it is now. */
   current: string;
+  /**
+   * Where it would come next in the meeting, for an agenda item that can be
+   * brought forward to there. The Move dialog offers that first, above the list
+   * of places.
+   */
+  next?: NextPlace;
+}
+
+/** The place that makes an agenda item the next to be discussed. */
+export interface NextPlace {
+  /** Which of the entry's places it is. */
+  placeId: string;
+  /** Where that is, and what makes it next. */
+  label: string;
 }
 
 /** An end of the group that an entry belongs to. */

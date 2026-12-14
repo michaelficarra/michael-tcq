@@ -895,6 +895,103 @@ describe('AgendaPanel', () => {
       expect(emit).toHaveBeenCalledWith('agenda:reorder', { id: 's1', afterId: null });
     });
 
+    describe('to come next', () => {
+      const AGENDA: MeetingState['agenda'] = ['First', 'Second', 'Third', 'Fourth'].map((name) => ({
+        kind: 'item',
+        id: name.toLowerCase(),
+        name,
+        presenterIds: [],
+      }));
+      const meetingAt = (agendaItemId: string, agenda = AGENDA) =>
+        makeMeeting({
+          users: { 'github:alice': chairUser },
+          chairIds: ['github:alice'],
+          agenda,
+          current: { ...RUNNING_CURRENT, agendaItemId },
+        });
+
+      /** Open the Move dialog for `row` while the first item is current. */
+      function openMove(row: string) {
+        const emit = vi.fn();
+        const socket = answeringSocket(emit);
+        const { rerender } = renderAgenda(meetingAt('first'), chairUser, socket);
+        chooseRowAction(row, 'Move to…');
+        const dialog = screen.getByRole('dialog', { name: `Move ${row}` });
+        return {
+          emit,
+          dialog,
+          next: () => within(dialog).queryByRole('radio', { name: /^Next/ }),
+          elsewhere: () => within(dialog).queryByRole('radio', { name: 'Somewhere else' }),
+          position: () => within(dialog).getByRole('combobox', { name: 'Position' }),
+          move: () => fireEvent.click(within(dialog).getByRole('button', { name: 'Move' })),
+          /** Have another chair change the meeting. */
+          update: (meeting: MeetingState) =>
+            rerender(
+              <TestMeetingProvider meeting={meeting} user={chairUser}>
+                <SocketContext value={socket}>
+                  <AgendaPanel />
+                </SocketContext>
+              </TestMeetingProvider>,
+            ),
+        };
+      }
+
+      it('offers Next, chosen to begin with, above the list of positions', () => {
+        const { emit, dialog, next, elsewhere, position, move } = openMove('Fourth');
+        expect(within(dialog).getByRole('heading', { name: 'Move Fourth' })).toHaveFocus();
+        expect(next()).toBeChecked();
+        expect(next()).toHaveAccessibleName('Next After 1. First, which is current');
+        expect(elsewhere()).not.toBeChecked();
+        expect(position()).toHaveDisplayValue('After 3. Third');
+        move();
+        expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:reorder', { id: 'fourth', afterId: 'first' });
+      });
+
+      it('moves it somewhere else once a position is chosen', () => {
+        const { emit, next, elsewhere, position, move } = openMove('Fourth');
+        fireEvent.change(position(), { target: { value: 'second' } });
+        expect(elsewhere()).toBeChecked();
+        expect(next()).not.toBeChecked();
+        move();
+        expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:reorder', { id: 'fourth', afterId: 'second' });
+      });
+
+      it('goes back to Next, keeping the position chosen', () => {
+        const { emit, next, elsewhere, position, move } = openMove('Fourth');
+        fireEvent.change(position(), { target: { value: 'second' } });
+        fireEvent.click(next()!);
+        expect(elsewhere()).not.toBeChecked();
+        expect(position()).toHaveDisplayValue('After 2. Second');
+        move();
+        expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:reorder', { id: 'fourth', afterId: 'first' });
+      });
+
+      it('stays next as another chair advances the agenda', () => {
+        const { emit, next, move, update } = openMove('Fourth');
+        update(meetingAt('second'));
+        expect(next()).toBeChecked();
+        expect(next()).toHaveAccessibleName('Next After 2. Second, which is current');
+        move();
+        expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:reorder', { id: 'fourth', afterId: 'second' });
+      });
+
+      it('leaves only the list once the item is no longer to come', () => {
+        const { emit, next, position, move, update } = openMove('Fourth');
+        update(meetingAt('fourth'));
+        expect(next()).not.toBeInTheDocument();
+        expect(position()).toHaveDisplayValue('After 3. Third');
+        expect(position()).toHaveFocus();
+        move();
+        expect(emit).not.toHaveBeenCalled();
+      });
+
+      it('has only the list for an item that is next already', () => {
+        const { next, position } = openMove('Second');
+        expect(next()).not.toBeInTheDocument();
+        expect(position()).toHaveFocus();
+      });
+    });
+
     describe('to an end of the group', () => {
       const item = (id: string): MeetingState['agenda'][number] => ({ kind: 'item', id, name: id, presenterIds: [] });
       const session = (id: string): MeetingState['agenda'][number] => ({ kind: 'session', id, name: id, capacity: 60 });

@@ -169,6 +169,7 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   // state changes (e.g. a poll reaction or speaker advance) don't trigger the
   // linear walk.
   const agenda = meeting?.agenda;
+  const current = meeting?.current;
   const { containment, sessionItems } = useContainment(agenda ?? NO_ENTRIES);
 
   // Each item's display number. Memoised for the same reason as `containment`.
@@ -184,7 +185,10 @@ export function AgendaPanel({ loggedItemIds = NO_ITEMS }: AgendaPanelProps) {
   const groups = useMemo(() => agendaGroups(agenda ?? [], sessionItems), [agenda, sessionItems]);
 
   /** How the entry with `id` can be moved, for the Move dialog, or null once it has gone. */
-  const movesOf = useCallback((id: string) => agendaMoves(agenda ?? [], itemNumbers, id), [agenda, itemNumbers]);
+  const movesOf = useCallback(
+    (id: string) => (agenda && current ? agendaMoves({ agenda, current }, itemNumbers, id) : null),
+    [agenda, current, itemNumbers],
+  );
 
   /** Move the entry with `id` to just after the entry with `afterId`, or first when it is null. */
   const moveEntry = useCallback(
