@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import express from 'express';
 import session from 'express-session';
 import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { Server as SocketIOServer } from 'socket.io';
 import msgpackParser from 'socket.io-msgpack-parser';
 import type { ClientToServerEvents, ServerToClientEvents } from '@tcq/shared';
@@ -285,7 +286,8 @@ async function start() {
   });
 
   httpServer.listen({ port: PORT, host: HOST }, () => {
-    info('server_listening', { port: PORT });
+    // Asked of the server itself, as the system picks one when PORT is 0.
+    info('server_listening', { port: (httpServer.address() as AddressInfo).port });
   });
 }
 
