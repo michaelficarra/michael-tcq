@@ -1110,6 +1110,20 @@ describe('MeetingBody coming back to an item later', () => {
     expect(estimate()).toHaveValue(15);
   });
 
+  it('stays on the first step once nowhere was left to add it, even when there is somewhere again', () => {
+    const { update } = openDialog(meetingOn());
+    press('Add continuation…');
+    const lastItem = [morning, item('item-1', 'First', 30)];
+    update(meetingOn({ agenda: lastItem }));
+    const conclusion = dialog().getByRole('textbox', { name: /conclusion/i });
+
+    update(meetingOn());
+    expect(conclusion).toBeVisible();
+    expect(dialog().queryByRole('heading', { name: 'Add continuation' })).not.toBeInTheDocument();
+    press('Add continuation…');
+    expect(dialog().getByRole('heading', { name: 'Add continuation' })).toBeVisible();
+  });
+
   it('follows the agenda, going back to the default if the session chosen is deleted', () => {
     const { emit, update } = openDialog(meetingOn());
     press('Add continuation…');

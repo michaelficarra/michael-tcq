@@ -130,6 +130,9 @@ export function AdvanceAgendaConfirm({
   const place =
     places.find(({ session }) => session !== undefined && session.id === continuation.sessionId) ??
     defaultContinuationPlace(meeting, places);
+  // With nowhere left to add one, the chair is back on the first screen, and
+  // stays there: they may be writing the conclusion when there is somewhere again.
+  if (adding && !place) setAdding(false);
 
   const ending = currentAgendaItem(meeting);
   if (!ending) return null;
