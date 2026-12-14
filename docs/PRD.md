@@ -452,7 +452,7 @@ Either opens a dialog, with the same name, that has the saved queue as text, in 
 
 However the entries are written, they are saved in the order that the queue would put them in: clarifying questions first, then replies, then new topics. Entries that stay the same keep their +1s, and any whose type, topic, or author changes loses them.
 
-**Save**, or Ctrl/Cmd+Enter, saves it, and the dialog closes once the server has done so. As a queue can be long, only the dialog's own buttons discard one that has been changed: clicking outside and Esc do nothing. It also closes if, in the meantime, another chair deletes the item or advances to it, or if the user stops being a chair. Going to another tab and back, as with the browser's Back button, keeps what was typed.
+**Save**, or Ctrl/Cmd+Enter, saves it, and the dialog closes once the server has done so. As a queue can be long, only the dialog's own buttons discard one that has been changed: clicking outside and Esc do nothing. If another chair saves a different queue for the item in the meantime, the dialog says that it has changed, and that saving will replace the new one. It closes if another chair deletes the item or advances to it, or if the user stops being a chair. Going to another tab and back, as with the browser's Back button, keeps what was typed.
 
 ### Sessions
 

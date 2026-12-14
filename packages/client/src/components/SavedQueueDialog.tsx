@@ -74,6 +74,12 @@ export function SavedQueueDialog({ item, onClose }: SavedQueueDialogProps) {
     }
   }
 
+  // Another chair can save one while this one is open. One the same as the draft
+  // leaves nothing to replace: it may be this dialog's own, saved as the
+  // connection dropped.
+  const saved = item ? savedQueueAsText(item.savedQueue ?? [], meeting?.users ?? {}) : initial;
+  const overtaken = saved !== initial && saved !== draft.trim();
+
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!item) return;
@@ -142,6 +148,11 @@ export function SavedQueueDialog({ item, onClose }: SavedQueueDialogProps) {
         <p id={noteId} className="mt-1 mb-4 text-xs text-stone-600 dark:text-stone-400">
           Write each as “Type: topic (author)”. An entry without an author is yours.
         </p>
+        {overtaken && (
+          <p role="alert" className="mb-4 text-sm text-amber-900 dark:text-amber-200">
+            This queue has changed since you opened it. Saving will replace the new one.
+          </p>
+        )}
         <DialogError error={problem ?? error} />
         <div className="flex justify-end gap-3">
           <button type="button" onClick={onClose} className={textButton}>

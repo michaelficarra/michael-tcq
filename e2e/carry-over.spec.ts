@@ -7,6 +7,7 @@
 import { test, expect, type Locator, type Page } from './fixtures.js';
 import {
   addAgendaItem,
+  addChair,
   addQueueEntry,
   addSession,
   advanceAgenda,
@@ -30,13 +31,14 @@ const advanceDialog = (page: Page) => page.getByRole('dialog', { name: 'Confirm 
 const addContinuation = (dialog: Locator) => dialog.getByRole('button', { name: 'Add continuation…' }).click();
 const savedQueueDialog = (page: Page) => page.getByRole('dialog', { name: /^(Add|Edit) saved queue$/ });
 
-/** A started meeting on the first of 2 items, with no sessions and nothing queued. */
-async function createMeetingOf2(page: Page) {
-  await createMeeting(page);
+/** A started meeting on the first of 2 items, with no sessions and nothing queued. Returns its ID. */
+async function createMeetingOf2(page: Page): Promise<string> {
+  const meetingId = await createMeeting(page);
   await goToAgendaTab(page);
   await addAgendaItem(page, 'Alpha');
   await addAgendaItem(page, 'Bravo');
   await startMeeting(page);
+  return meetingId;
 }
 
 test('an item carried over a pause comes back with its queue', async ({ browser, page }) => {
@@ -161,6 +163,32 @@ test('a chair edits the queue that an item will start with', async ({ page }) =>
   await goToQueueTab(page);
   await expect(queued(page)).toHaveCount(3);
   for (const [i, topic] of ['Why?', 'Yes', 'A topic'].entries()) await expect(queued(page).nth(i)).toContainText(topic);
+});
+
+test('a chair is told that another has changed the queue that they are editing', async ({ browser, page }) => {
+  const meetingId = await createMeetingOf2(page);
+  await goToAgendaTab(page);
+  await addChair(page, 'bob');
+  const { context, page: other } = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+  try {
+    await goToAgendaTab(other);
+    for (const [chair, topic] of [
+      [page, 'From the first chair'],
+      [other, 'From the second'],
+    ] as const) {
+      await chooseMenuAction(chair, 'Actions for Bravo', 'Add saved queue…');
+      await savedQueueDialog(chair).getByRole('textbox').fill(`New Topic: ${topic}`);
+    }
+    await savedQueueDialog(other).getByRole('button', { name: 'Save' }).click();
+    await expect(savedQueueDialog(page).getByRole('alert')).toContainText('This queue has changed');
+
+    await savedQueueDialog(page).getByRole('button', { name: 'Save' }).click();
+    await expect(savedQueueDialog(page)).not.toBeVisible();
+    await chooseMenuAction(other, 'Actions for Bravo', 'Edit saved queue…');
+    await expect(savedQueueDialog(other).getByRole('textbox')).toHaveValue('New Topic: From the first chair (admin)');
+  } finally {
+    await context.close();
+  }
 });
 
 test('a queue that was left behind is restored from the Log', async ({ page }) => {

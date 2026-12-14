@@ -439,6 +439,33 @@ describe('AgendaPanel', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
+    it('warns of a change to what is saved while it is open, unless it is the same as what was typed', () => {
+      const { emit, update } = openSavedQueue();
+      const savedAs = (...savedQueue: SavedQueueEntry[]) =>
+        savedMeeting({ agenda: [item('item-1', 'Under way'), item('item-2', 'Renamed', savedQueue)] });
+      fireEvent.change(field(), { target: { value: 'Reply: Mine (alice)' } });
+      update(savedAs(...SAVED));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+      update(savedAs({ type: 'reply', topic: 'Theirs', userId: 'github:alice' }));
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'This queue has changed since you opened it. Saving will replace the new one.',
+      );
+      expect(field()).toHaveValue('Reply: Mine (alice)');
+
+      update(savedAs({ type: 'reply', topic: 'Mine', userId: 'github:alice' }));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+      // Even if it has been cleared. Saving goes ahead all the same.
+      update(savedAs());
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      save();
+      expect(emit).toHaveBeenCalledExactlyOnceWith('agenda:setSavedQueue', {
+        id: 'item-2',
+        entries: [{ type: 'reply', topic: 'Mine', asUsername: 'alice' }],
+      });
+    });
+
     it('starts each time from what is saved by then', () => {
       const { update } = openSavedQueue();
       fireEvent.change(field(), { target: { value: 'Reply: Not saved' } });
