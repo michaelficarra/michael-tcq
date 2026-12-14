@@ -65,15 +65,15 @@ export type SectionEvent =
 
 /**
  * One version of a finished item's conclusion, as the log has it: the one
- * recorded as the item finished, or a chair's later change to it.
+ * recorded as the item finished, or a later change to it.
  */
 export interface ConclusionVersion {
   /** The `id` of the log entry that it comes from. */
   id: string;
-  /** What it says, or undefined if there was no conclusion: the chair left it blank, or removed it. */
+  /** What it says, or undefined if there was no conclusion: it was left blank, or removed. */
   text: string | undefined;
-  /** The chair who wrote or removed it. */
-  chairId: UserKey;
+  /** The chair or presenter who wrote or removed it. */
+  authorId: UserKey;
   /** ISO timestamp when they did. */
   timestamp: string;
 }
@@ -147,7 +147,7 @@ export function conclusionVersions(log: readonly LogEntry[]): Map<string, Conclu
   for (const entry of log) {
     if (entry.type !== 'agenda-item-finished' && entry.type !== 'conclusion-edited') continue;
     const { id, conclusion, chairId, timestamp } = entry;
-    const version = { id, text: conclusion || undefined, chairId, timestamp };
+    const version = { id, text: conclusion || undefined, authorId: chairId, timestamp };
     if (entry.type === 'agenda-item-finished') versions.set(id, [version]);
     else versions.get(entry.finishedId)?.push(version);
   }
@@ -157,7 +157,7 @@ export function conclusionVersions(log: readonly LogEntry[]): Map<string, Conclu
 /** What has become of a conclusion since its item finished (see `conclusionHistory`). */
 export type ConclusionChange = 'added' | 'corrected' | 'removed';
 
-/** What to say of each change to a conclusion, ahead of the name of the chair who made it. */
+/** What to say of each change to a conclusion, ahead of the name of whoever made it. */
 export const CONCLUSION_CHANGE_LABELS: Record<ConclusionChange, string> = {
   added: 'Added by',
   corrected: 'Corrected by',

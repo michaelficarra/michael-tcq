@@ -443,10 +443,12 @@ const PARTS: GuidePart[] = [
           <p className={PARAGRAPH}>
             The <strong>Log</strong> tab holds the meeting's minutes, with the latest agenda item first, under the same
             sessions as the agenda. Each item gives the times it ran between, its conclusion, who spoke on each topic,
-            with replies and questions nested under the topic they responded to, and the results of any polls. If a
-            chair has corrected a conclusion, you can see who did, and what it said before. In a wide window, a list
-            beside the minutes takes you straight to any item. <strong>Export</strong> downloads the whole log as a
-            Markdown file, ending with how long each person spoke.
+            with replies and questions nested under the topic they responded to, and the results of any polls. If you
+            presented an item, you can put its conclusion right with <strong>Edit conclusion</strong>, or write one with{' '}
+            <strong>Add conclusion</strong>, once the item is over. When a conclusion has been corrected, you can see
+            who did it, and what it said before. In a wide window, a list beside the minutes takes you straight to any
+            item. <strong>Export</strong> downloads the whole log as a Markdown file, ending with how long each person
+            spoke.
           </p>
         ),
       },
@@ -601,13 +603,14 @@ const PARTS: GuidePart[] = [
               <li>
                 When the discussion of an item is over, <strong>Next Agenda Item</strong> names the item ending and the
                 one starting, and asks for the ending item's conclusion, which the log and the agenda record. It needn't
-                be perfect: you can add or change it later with <strong>Edit conclusion</strong> in the Log. You can
-                close the dialog to check the queue: what you've written is there when you open it again. Like Next
-                Speaker, the button waits a moment whenever someone different comes to the front of the queue. Click{' '}
-                <strong>Advance</strong>, or press <Kbd>Ctrl</Kbd>+<Kbd>Enter</Kbd> (<Kbd>Cmd</Kbd>+<Kbd>Enter</Kbd> on
-                a Mac) to move on without leaving the keyboard. Anyone left in the queue is cleared, as the dialog says,
-                unless you come back to the item later, as described next. A poll that's still running closes too: the
-                dialog shows how it stands, and the log keeps its results with the item ending.
+                be perfect: you or the item's presenters can add or change it later with{' '}
+                <strong>Edit conclusion</strong> in the Log. You can close the dialog to check the queue: what you've
+                written is there when you open it again. Like Next Speaker, the button waits a moment whenever someone
+                different comes to the front of the queue. Click <strong>Advance</strong>, or press <Kbd>Ctrl</Kbd>+
+                <Kbd>Enter</Kbd> (<Kbd>Cmd</Kbd>+<Kbd>Enter</Kbd> on a Mac) to move on without leaving the keyboard.
+                Anyone left in the queue is cleared, as the dialog says, unless you come back to the item later, as
+                described next. A poll that's still running closes too: the dialog shows how it stands, and the log
+                keeps its results with the item ending.
               </li>
               <li>
                 When an item is out of time, or people are still in its queue, you can come back to it later: click{' '}

@@ -355,7 +355,7 @@ test.describe('Editing conclusions in the Log', () => {
 
     const bob = await openSecondContext(browser, meetingId, { asUser: 'bob' });
     try {
-      // Bob sees the conclusion, but isn't a chair, so can't change it.
+      // Bob sees the conclusion, but neither chairs the meeting nor presented the item, so can't change it.
       await goToLogTab(bob.page);
       const watched = section(bob.page, 'Editors report');
       await expect(watched).toContainText(JUNE);
@@ -397,6 +397,43 @@ test.describe('Editing conclusions in the Log', () => {
       await expect(watched).toContainText(JULY);
       await watched.getByRole('button', { name: 'Show original' }).click();
       await expect(watched).toContainText(JUNE);
+    } finally {
+      await bob.context.close();
+    }
+  });
+
+  test('a presenter corrects the conclusion of their own item, and a chair sees who did', async ({ browser, page }) => {
+    const meetingId = await createMeeting(page);
+    await addAgendaItem(page, 'Editors report', ['admin', 'bob']);
+    await addAgendaItem(page, 'Next topic', 'admin');
+    await addAgendaItem(page, 'Last topic', 'admin');
+    await startMeeting(page);
+    await advanceAgenda(page, JUNE);
+    await advanceAgenda(page, 'Stage 3');
+
+    const bob = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await goToLogTab(bob.page);
+      const own = section(bob.page, 'Editors report');
+      // Somebody else presented this one, so its conclusion isn't Bob's to change.
+      const other = section(bob.page, 'Next topic');
+      await expect(other).toContainText('Stage 3');
+      await expect(other.getByRole('button', { name: 'Edit conclusion' })).toHaveCount(0);
+
+      await own.getByRole('button', { name: 'Edit conclusion' }).click();
+      const field = own.getByRole('textbox', { name: 'Conclusion' });
+      await expect(field).toHaveValue(JUNE);
+      await field.fill(JULY);
+      await own.getByRole('button', { name: 'Save' }).click();
+      await expect(field).toHaveCount(0);
+      await expect(own).toContainText(JULY);
+
+      await goToLogTab(page);
+      const seen = section(page, 'Editors report');
+      await expect(seen).toContainText(JULY);
+      await expect(seen).toContainText('Corrected by bob');
+      await goToAgendaTab(page);
+      await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toContainText(JULY);
     } finally {
       await bob.context.close();
     }

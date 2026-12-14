@@ -1,7 +1,7 @@
 /**
  * The conclusion of a finished agenda item, below its heading in the Log tab.
- * Chairs can correct it, remove it, or add one that is missing, in place, or on
- * phones, in a sheet over it (see `EditorForm`).
+ * Chairs and the item's presenters can correct it, remove it, or add one that
+ * is missing, in place, or on phones, in a sheet over it (see `EditorForm`).
  *
  * The log keeps every version, so beneath one that has been changed is who
  * changed it last, and, for anybody who asks, what it said before.
@@ -39,8 +39,8 @@ interface LogConclusionProps {
   /** Every version of the conclusion, oldest first (see `ConclusionVersion`). */
   versions: readonly ConclusionVersion[];
   users: Record<UserKey, User>;
-  /** Whether the viewer chairs the meeting, and so can change it. */
-  isChair: boolean;
+  /** Whether the viewer may change it (see `mayEditConclusion`). */
+  canEdit: boolean;
   /** Whether the meeting is being presented, which puts an open editor out of sight. */
   presenting: boolean;
   /** The ID of the item's heading, which tells its controls from those of every other item. */
@@ -49,15 +49,16 @@ interface LogConclusionProps {
   item: string;
 }
 
-export function LogConclusion({ versions, users, isChair, presenting, headingId, item }: LogConclusionProps) {
+export function LogConclusion({ versions, users, canEdit, presenting, headingId, item }: LogConclusionProps) {
   const inSheet = useFormsInSheet();
   const [editing, setEditing] = useState(false);
   // Whether the button that opens the editor should have the focus as it
   // comes back, because the editor had it.
   const [returnFocus, setReturnFocus] = useState(false);
-  // Someone who stops being a chair loses the editor; without this it would
-  // reappear, or its button take the focus, were they made a chair again.
-  if (!isChair && (editing || returnFocus)) {
+  // Someone who stops being a chair, or a presenter of the item, loses the
+  // editor; without this it would reappear, or its button take the focus, were
+  // they made one again.
+  if (!canEdit && (editing || returnFocus)) {
     setEditing(false);
     setReturnFocus(false);
   }
@@ -70,7 +71,7 @@ export function LogConclusion({ versions, users, isChair, presenting, headingId,
     setEditing(false);
   };
 
-  const editButton = isChair && (!editing || inSheet) && (
+  const editButton = canEdit && (!editing || inSheet) && (
     <EditButton
       label={latest.text ? 'Edit conclusion' : 'Add conclusion'}
       headingId={headingId}
@@ -101,7 +102,7 @@ export function LogConclusion({ versions, users, isChair, presenting, headingId,
           )}
           {change && (
             <span className={MUTED}>
-              {CONCLUSION_CHANGE_LABELS[change]} {nameIn(users, latest.chairId)}
+              {CONCLUSION_CHANGE_LABELS[change]} {nameIn(users, latest.authorId)}
             </span>
           )}
           <EarlierVersions versions={earlier} users={users} headingId={headingId}>
@@ -187,7 +188,7 @@ function EarlierVersions({ versions, users, headingId, children }: EarlierVersio
                 <InlineMarkdown>{version.text ?? ''}</InlineMarkdown>
               </p>
               <p className={MUTED}>
-                {nameIn(users, version.chairId)}, <ClockTime iso={version.timestamp} />
+                {nameIn(users, version.authorId)}, <ClockTime iso={version.timestamp} />
               </p>
             </li>
           ))}
@@ -200,7 +201,7 @@ function EarlierVersions({ versions, users, headingId, children }: EarlierVersio
 interface ConclusionEditorProps {
   /** The ID of the log entry that ended the item. */
   finishedId: string;
-  /** The conclusion as it stands, which the editor opens on, and which another chair may change meanwhile. */
+  /** The conclusion as it stands, which the editor opens on, and which somebody else may change meanwhile. */
   latest: ConclusionVersion;
   users: Record<UserKey, User>;
   headingId: string;
@@ -218,7 +219,7 @@ interface ConclusionEditorProps {
  * The field for a conclusion, with Save and Cancel. Ctrl/Cmd+Enter saves, and
  * Enter starts a new line, as in the dialog that first asks for it.
  *
- * If another chair changes the conclusion meanwhile, the editor keeps what was
+ * If somebody else changes the conclusion meanwhile, the editor keeps what was
  * typed, and says so, with what theirs says. Saving then replaces it without
  * asking again, as the log keeps theirs too.
  */
@@ -271,7 +272,7 @@ function ConclusionEditor({ finishedId, latest, users, headingId, item, presenti
         // It has all of their version, so in the sheet, which is only so tall,
         // it scrolls.
         <p role="alert" className="text-sm text-amber-900 max-sm:min-h-10 max-sm:overflow-y-auto dark:text-amber-200">
-          {nameIn(users, latest.chairId)} has {latest.text ? 'changed' : 'removed'} this conclusion since you started.{' '}
+          {nameIn(users, latest.authorId)} has {latest.text ? 'changed' : 'removed'} this conclusion since you started.{' '}
           {latest.text ? (
             <>
               Saving will replace their version: <InlineMarkdown>{latest.text}</InlineMarkdown>

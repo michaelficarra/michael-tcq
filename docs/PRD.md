@@ -16,6 +16,7 @@ All authenticated users are participants. They can:
 - Remove their own entries from the queue
 - Raise a point of order, and +1 other people's
 - React during a poll
+- Correct, add, or remove the conclusion of a finished agenda item that they presented (see **Log → Editing Conclusions**)
 
 ### Chairs
 
@@ -26,7 +27,7 @@ The meeting creator is the initial chair. In addition to all participant capabil
 - Add, edit, delete, and reorder agenda items
 - Start the meeting / advance to the next agenda item
 - Put an unfinished agenda item off until later, along with its queue (see **Meetings → Coming Back to an Item Later**)
-- Correct, add, or remove the conclusion of a finished agenda item (see **Log → Editing Conclusions**)
+- Correct, add, or remove the conclusion of any finished agenda item (see **Log → Editing Conclusions**)
 - Advance to the next speaker
 - Edit, reorder, and remove any entry in the speaker queue
 - Close and reopen the queue to prevent or allow new entries from participants
@@ -908,7 +909,7 @@ The following events are logged:
 | **Meeting started**      | Chair advances to the first agenda item                                                                                | "Meeting started at _time_"                                                                                 | —                                                                                                                                                                                                                                                                                    |
 | **Agenda item started**  | Chair advances to an agenda item, resumes a paused meeting, or resumes a concluded one by adding or importing an item  | Opens the item's section, headed by its number and name                                                     | The item's identity, so the section shows the item's current number on the agenda; item presenters (the first presenter is the initial speaker; may be empty for items with no presenters, in which case no initial speaker is set)                                                  |
 | **Agenda item finished** | Chair advances past an agenda item (i.e. the next item starts, completing the previous one)                            | Closes the item's section, giving its end time and duration                                                 | Duration, conclusion, participant summary (all distinct users who spoke during the item), remaining queue (text serialisation of any entries left in the queue when the item was advanced, shown in a collapsible disclosure)                                                        |
-| **Conclusion edited**    | Chair corrects, adds, or removes the conclusion of a finished agenda item (see **Editing Conclusions**)                | Changes the conclusion in the section of the item it is for, and the line below it that says who changed it | Chair who edited it, the new conclusion                                                                                                                                                                                                                                              |
+| **Conclusion edited**    | A chair or presenter corrects, adds, or removes the conclusion of a finished agenda item (see **Editing Conclusions**) | Changes the conclusion in the section of the item it is for, and the line below it that says who changed it | Who edited it, the new conclusion                                                                                                                                                                                                                                                    |
 | **Topic discussed**      | Chair advances the speaker, and the new speaker's entry type is "New Topic" or the first presenter's introductory turn | The topic's turn, with any responses nested below it                                                        | Total topic duration, list of reply/clarification speakers with their durations (see Speaker Grouping below)                                                                                                                                                                         |
 | **Poll ran**             | Chair stops a poll                                                                                                     | A card headed "Poll" (or "Poll: _topic_" if a topic was provided)                                           | Chair who ran it (or both chairs if different people started and stopped), the requester ("requested by _name_") if the poll came from an approved poll request, poll topic (if provided), duration, total number of voters, results summary (each option's emoji, label, and count) |
 | **Next Speaker undone**  | Chair undoes **Next Speaker** (see **Queue → Undoing Next Speaker**)                                                   | A line saying "Next Speaker undone by _name_", between the turn it cut short and the one that carries on    | Chair who undid it                                                                                                                                                                                                                                                                   |
@@ -949,7 +950,9 @@ The log ends with a line saying when the meeting started, with the date, and the
 
 #### Editing Conclusions
 
-A conclusion is written while everyone waits for the next item, so chairs can put it right afterwards. Each finished item's section offers chairs **Edit conclusion**, or **Add conclusion** if the item has none. Either opens an editor in place of the conclusion, or on phones in a dialog (see **Dialogs → Writing on Phones**), with the same limits and markdown as the dialog that first asks for it. Ctrl/Cmd+Enter saves, as **Save** does, and Enter starts a new line. Saving an empty conclusion removes it, and saving it unchanged does nothing. After saving or cancelling, keyboard focus returns to the button.
+A conclusion is written while everyone waits for the next item, so it can be put right afterwards, by any chair or by the item's presenters. Each finished item's section offers them **Edit conclusion**, or **Add conclusion** if the item has none. Either opens an editor in place of the conclusion, or on phones in a dialog (see **Dialogs → Writing on Phones**), with the same limits and markdown as the dialog that first asks for it. Ctrl/Cmd+Enter saves, as **Save** does, and Enter starts a new line. Saving an empty conclusion removes it, and saving it unchanged does nothing. After saving or cancelling, keyboard focus returns to the button.
+
+An item's presenters are all those the agenda lists for it now, whoever they were when it was discussed, so a chair can let somebody who was left off the item edit its conclusion, or stop somebody listed by mistake, by editing the item's presenters. If the item has since been deleted from the agenda, they are those it had when it started.
 
 The log is a record of what happened, so it keeps every version. Below a conclusion that has been changed, everyone sees:
 
@@ -958,7 +961,7 @@ The log is a record of what happened, so it keeps every version. Below a conclus
 
 The item on the Agenda tab shows the conclusion as it now stands. An item that was discussed more than once has a section, and a conclusion, for each time, and the agenda shows the latest, so editing an earlier one changes only the log. So does editing the conclusion of an item that has since been deleted from the agenda, or one that started before the log recorded which item was started.
 
-If another chair changes the conclusion while the editor is open, the editor keeps what was typed, and says who changed it and what their version says. Saving then replaces it, with no further confirmation, as the log keeps their version too. The editor closes if its user stops being a chair.
+If somebody else changes the conclusion while the editor is open, the editor keeps what was typed, and says who changed it and what their version says. Saving then replaces it, with no further confirmation, as the log keeps their version too. The editor closes if its user may no longer edit the conclusion, having stopped being a chair or a presenter of the item.
 
 #### Contents List
 

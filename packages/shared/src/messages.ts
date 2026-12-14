@@ -835,10 +835,10 @@ export const ConclusionEditPayloadSchema = z.object({
   /** The ID of the `agenda-item-finished` log entry whose conclusion it is. */
   finishedId: EntityIdSchema,
   /**
-   * The ID of the log entry with the version of the conclusion that the chair
+   * The ID of the log entry with the version of the conclusion that the sender
    * last saw: `finishedId`, or the last `conclusion-edited` entry for it. The
-   * server refuses the edit if there has been another since, so that one
-   * chair can't replace what another wrote without knowing.
+   * server refuses the edit if there has been another since, so that nobody
+   * can replace what somebody else wrote without knowing.
    */
   latestId: EntityIdSchema,
   /** The whole of the new conclusion. An empty string removes it. */
@@ -1223,7 +1223,8 @@ export interface ClientToServerEvents {
 
   /**
    * Correct, add, or remove the conclusion of an agenda item that has
-   * finished. Chair only. What it replaces stays in the log, which gains a
+   * finished. Only for chairs and the item's presenters (see
+   * `mayEditConclusion`). What it replaces stays in the log, which gains a
    * `conclusion-edited` entry, and the item on the agenda changes to match,
    * if this is the last time it finished. Sending the conclusion as it
    * already is changes nothing, and is accepted.

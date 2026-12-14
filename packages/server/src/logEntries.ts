@@ -4,7 +4,15 @@
  * and adds these to the log.
  */
 
-import type { ActivePoll, AgendaItem, LogEntry, MeetingState, TopicSpeaker, UserKey } from '@tcq/shared';
+import type {
+  ActivePoll,
+  AgendaItem,
+  AgendaItemStartedLog,
+  LogEntry,
+  MeetingState,
+  TopicSpeaker,
+  UserKey,
+} from '@tcq/shared';
 import { queueEntryAsText } from '@tcq/shared';
 
 /**
@@ -92,6 +100,8 @@ export interface LoggedConclusion {
   text: string | undefined;
   /** The `id` of the entry that has that version of it. */
   latestId: string;
+  /** The entry that began the item, or undefined if the log doesn't have it. */
+  started: AgendaItemStartedLog | undefined;
   /**
    * The item's `AgendaItem.id`, if this is the last time that it finished, so
    * that this is the conclusion the agenda shows for it. Undefined if it has
@@ -108,17 +118,17 @@ export interface LoggedConclusion {
  */
 export function findConclusion(log: readonly LogEntry[], finishedId: string): LoggedConclusion | undefined {
   let found: LoggedConclusion | undefined;
-  let openItemId: string | undefined;
+  let started: AgendaItemStartedLog | undefined;
   for (const entry of log) {
     if (entry.type === 'agenda-item-started') {
-      openItemId = entry.itemId;
+      started = entry;
     } else if (entry.type === 'agenda-item-finished') {
       if (entry.id === finishedId) {
-        found = { text: entry.conclusion, latestId: entry.id, itemId: openItemId };
-      } else if (found && found.itemId === openItemId) {
+        found = { text: entry.conclusion, latestId: entry.id, started, itemId: started?.itemId };
+      } else if (found && found.itemId === started?.itemId) {
         found.itemId = undefined;
       }
-      openItemId = undefined;
+      started = undefined;
     } else if (entry.type === 'conclusion-edited' && found && entry.finishedId === finishedId) {
       found.text = entry.conclusion;
       found.latestId = entry.id;

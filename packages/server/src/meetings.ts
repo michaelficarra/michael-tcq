@@ -36,6 +36,7 @@ import {
   currentAgendaItem,
   nextAgendaItem,
   endsSession,
+  mayEditConclusion,
   meetingConcluded,
   placeWithout,
   userKey,
@@ -1603,7 +1604,18 @@ export class MeetingManager {
   }
 
   /**
-   * Change the conclusion of an agenda item that has finished, as `chairId`,
+   * Whether `user` may change the conclusion of the agenda item that the log
+   * entry `finishedId` ended (see `mayEditConclusion`). Only chairs may if the
+   * log has no such entry. The log must be loaded (see `loadLog`).
+   */
+  mayEditConclusion(meetingId: string, finishedId: string, user: User): boolean {
+    const meeting = this.meetings.get(meetingId);
+    if (!meeting) return false;
+    return mayEditConclusion(meeting, findConclusion(this.getLog(meetingId), finishedId)?.started, userKey(user));
+  }
+
+  /**
+   * Change the conclusion of an agenda item that has finished, as `editorId`,
    * by adding the new one to the log (see `ConclusionEditedLog`). The log must
    * be loaded (see `loadLog`).
    *
@@ -1612,7 +1624,7 @@ export class MeetingManager {
    * agenda.
    *
    * An edit to the text that is already there changes nothing, whichever
-   * version it follows, so a chair who didn't hear that an edit was saved can
+   * version it follows, so somebody who didn't hear that an edit was saved can
    * save it again. Otherwise, it is refused if the conclusion has changed
    * since the version in `latestId`, and once the log is full, as the log is
    * the only record of what a conclusion used to be.
@@ -1620,7 +1632,7 @@ export class MeetingManager {
   editConclusion(
     meetingId: string,
     { finishedId, latestId, conclusion }: ConclusionEditPayload,
-    chairId: UserKey,
+    editorId: UserKey,
   ): EditConclusionResult {
     const meeting = this.meetings.get(meetingId);
     const current = meeting && findConclusion(this.getLog(meetingId), finishedId);
@@ -1635,7 +1647,7 @@ export class MeetingManager {
     const logged = this.log(meetingId, {
       type: 'conclusion-edited',
       timestamp: new Date().toISOString(),
-      chairId,
+      chairId: editorId,
       finishedId,
       ...(text !== undefined ? { conclusion: text } : {}),
     });

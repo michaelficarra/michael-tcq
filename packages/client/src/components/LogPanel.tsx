@@ -3,14 +3,14 @@
  *
  * Each agenda item is a section, newest first, headed by the item's number
  * (as the agenda numbers it now), its name, and the clock times it ran
- * between. Its conclusion follows as a callout, which chairs can correct (see
- * `LogConclusion`), then what happened during the item, oldest first, as
- * minutes read: each topic discussed, with the replies and clarifying
- * questions it drew nested under it, each poll run, with its results, and
- * each Next Speaker that a chair undid. Last is the queue that the item left
- * behind, if any, which chairs can add to the current one. Sections are grouped
- * under the agenda's sessions, rather than by day, as a session can span
- * midnight for some participants and not for others.
+ * between. Its conclusion follows as a callout, which chairs and the item's
+ * presenters can correct (see `LogConclusion`), then what happened during the
+ * item, oldest first, as minutes read: each topic discussed, with the replies
+ * and clarifying questions it drew nested under it, each poll run, with its
+ * results, and each Next Speaker that a chair undid. Last is the queue that the
+ * item left behind, if any, which chairs can add to the current one. Sections
+ * are grouped under the agenda's sessions, rather than by day, as a session can
+ * span midnight for some participants and not for others.
  *
  * In a wide window, except in presentation mode, a contents list beside the
  * minutes links to every section and marks the one being read. A section's element ID is its URL
@@ -31,7 +31,13 @@ import type {
   TopicSpeaker,
   User,
 } from '@tcq/shared';
-import { QUEUE_ENTRY_LABELS, introductionTopic, meetingNotRunningReason } from '@tcq/shared';
+import {
+  QUEUE_ENTRY_LABELS,
+  introductionTopic,
+  mayEditConclusion,
+  meetingNotRunningReason,
+  userKey,
+} from '@tcq/shared';
 import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import { useToast } from '../contexts/ToastContext.js';
 import type { LogStatus } from '../hooks/useMeetingLog.js';
@@ -363,8 +369,10 @@ interface LogSectionViewProps {
   /** See `sectionItemNumber`. */
   itemNumber: number | undefined;
   users: Record<string, User>;
-  /** Whether the viewer chairs the meeting, and so can change the item's conclusion. */
+  /** Whether the viewer chairs the meeting, and so has controls for the queue that the item left. */
   isChair: boolean;
+  /** Whether the viewer may change the item's conclusion (see `mayEditConclusion`). */
+  canEditConclusion: boolean;
   presenting: boolean;
 }
 
@@ -381,6 +389,7 @@ const LogSectionView = memo(function LogSectionView({
   itemNumber,
   users,
   isChair,
+  canEditConclusion,
   presenting,
 }: LogSectionViewProps) {
   const headingId = useId();
@@ -432,7 +441,7 @@ const LogSectionView = memo(function LogSectionView({
         <LogConclusion
           versions={section.conclusions}
           users={users}
-          isChair={isChair}
+          canEdit={canEditConclusion}
           presenting={presenting}
           headingId={headingId}
           item={`${itemNumber !== undefined ? `${itemNumber} · ` : ''}${plainDisplayText(itemName ?? '')}`}
@@ -633,6 +642,8 @@ function Minutes({
 }) {
   const { agenda, current, users } = meeting;
   const isChair = useIsChair();
+  const { user } = useMeetingState();
+  const viewer = user ? userKey(user) : undefined;
   const { agendaItemId, topicSpeakers, speaker } = current;
   const { sections: loggedSections, meetingStarted } = useMemo(() => buildLogSections(log), [log]);
   const sections = useMemo(
@@ -694,6 +705,7 @@ function Minutes({
                   itemNumber={sectionItemNumber(section, itemNumbers)}
                   users={users}
                   isChair={isChair}
+                  canEditConclusion={viewer !== undefined && mayEditConclusion(meeting, section.started, viewer)}
                   presenting={presenting}
                 />
               ))}

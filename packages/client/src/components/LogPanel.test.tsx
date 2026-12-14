@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import type { AgendaEntry, MeetingState, User, LogEntry, TopicSpeaker } from '@tcq/shared';
+import type { AgendaEntry, AgendaItem, MeetingState, User, LogEntry, TopicSpeaker } from '@tcq/shared';
 import { CONTENTS_MEDIA_QUERY } from './ContentsList.js';
 import { LogPanel } from './LogPanel.js';
 import { SocketContext } from '../contexts/SocketContext.js';
@@ -905,7 +905,7 @@ describe('LogPanel undone advancements', () => {
 describe('LogPanel conclusions', () => {
   const JUNE = 'The draft freezes in June';
   const JULY = 'The draft freezes in July';
-  /** A chair's change to the conclusion of the item in `logged`, which the entry `e1` ended. */
+  /** A change to the conclusion of the item in `logged`, which the entry `e1` ended. */
   const edited = (minutes: number, conclusion?: string, chairId: 'github:alice' | 'github:bob' = 'github:bob') => ({
     type: 'conclusion-edited' as const,
     timestamp: at(minutes),
@@ -924,6 +924,7 @@ describe('LogPanel conclusions', () => {
     user?: User;
     presenting?: boolean;
     chairIds?: MeetingState['chairIds'];
+    agenda?: AgendaEntry[];
   }
 
   /** Render `log` to `viewer`, by default its chair, Alice. `answers` holds the server's answer to each edit. */
@@ -931,8 +932,11 @@ describe('LogPanel conclusions', () => {
     const emit = vi.fn();
     const answers: Answer[] = [];
     const socket = answeringSocket(emit, (answer) => answers.push(answer));
-    const tree = (log: LogFixture[], { user = alice, presenting = false, chairIds = ['github:alice'] }: Viewer) => (
-      <TestMeetingProvider meeting={makeMeeting({ chairIds })} user={user}>
+    const tree = (
+      log: LogFixture[],
+      { user = alice, presenting = false, chairIds = ['github:alice'], agenda = [] }: Viewer,
+    ) => (
+      <TestMeetingProvider meeting={makeMeeting({ chairIds, agenda })} user={user}>
         <SocketContext value={socket}>
           <LogPanel
             log={log.map((entry, i) => ({ ...entry, id: `e${i}` }) as LogEntry)}
@@ -1142,6 +1146,57 @@ describe('LogPanel conclusions', () => {
     type(`${JULY} `);
     update(logged(JUNE, edited(12, JULY, 'github:alice')));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  describe('for its presenters', () => {
+    type Presenters = AgendaItem['presenterIds'];
+    /** The agenda, with the item in `logged` presented by `presenterIds`, and another that Carol presents. */
+    const presentedBy = (...presenterIds: Presenters): AgendaEntry[] => [
+      { ...agendaItem('item-1', 'Report'), presenterIds } as AgendaItem,
+      { ...agendaItem('item-2', 'Other'), presenterIds: ['github:carol'] } as AgendaItem,
+    ];
+    /** A log in which the item started with `presenterIds`. */
+    const startedWith = (...itemPresenterIds: Presenters): LogFixture[] => {
+      const [start, ...rest] = logged(JUNE);
+      return [{ ...start, itemPresenterIds } as LogFixture, ...rest];
+    };
+
+    it.each<[name: string, log: LogFixture[], agenda: AgendaEntry[], canEdit: boolean]>([
+      ['the only presenter', startedWith('github:bob'), presentedBy('github:bob'), true],
+      ['one of several', startedWith('github:bob'), presentedBy('github:carol', 'github:bob'), true],
+      ['one added since it started', startedWith(), presentedBy('github:bob'), true],
+      ['one removed since it started', startedWith('github:bob'), presentedBy('github:carol'), false],
+      ['a presenter of an item that has left the agenda', startedWith('github:bob'), [], true],
+      ['somebody else', startedWith('github:carol'), presentedBy('github:carol'), false],
+    ])('%s: is theirs to change only if they present it', (_name, log, agenda, canEdit) => {
+      renderConclusion(log, { user: bob, agenda });
+      expect(buttons()).toEqual(canEdit ? ['Edit conclusion'] : []);
+    });
+
+    it('is edited as by a chair, until they stop presenting it', () => {
+      const log = startedWith('github:bob');
+      const viewer = { user: bob, agenda: presentedBy('github:bob') };
+      const { emit, update } = renderConclusion(log, viewer);
+      openEditor();
+      type(JULY);
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(emit).toHaveBeenCalledExactlyOnceWith('conclusion:edit', {
+        finishedId: 'e1',
+        latestId: 'e1',
+        conclusion: JULY,
+      });
+
+      update(log, { ...viewer, agenda: presentedBy('github:carol') });
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      expect(buttons()).toEqual([]);
+    });
+
+    it('doesn’t come with the chairs’ controls for the queue it left', () => {
+      const log = startedWith('github:bob');
+      log[1] = finished(at(10), 'Report', 600_000, { conclusion: JUNE, remainingQueue: 'Reply: Left over (carol)' });
+      renderConclusion(log, { user: bob, agenda: presentedBy('github:bob') });
+      expect(buttons()).toEqual(['Edit conclusion']);
+    });
   });
 
   it('closes the editor of somebody who stops being a chair, for good', () => {
