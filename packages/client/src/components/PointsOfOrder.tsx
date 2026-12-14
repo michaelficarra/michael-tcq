@@ -153,8 +153,22 @@ function WritingDots({ point }: { point: PointOfOrder }) {
   return <TypingDots label="Writing the reason" disconnected={point.disconnected} />;
 }
 
-/** A point of order in the card, with its reason in full. */
-function CardRow({ point, presenting }: { point: PointOfOrder; presenting: boolean }) {
+/**
+ * Cuts each reason short while the meeting is presented, by how many points of
+ * order are listed, as the room has to see who is speaking, and who is next,
+ * below them all.
+ */
+const PRESENTED_REASON_LINES = ['line-clamp-3', 'line-clamp-2', 'line-clamp-1'];
+
+interface CardRowProps {
+  point: PointOfOrder;
+  /** How many points of order are listed, if the meeting is being presented. */
+  presentedAmong?: number;
+}
+
+/** A point of order in the card, with its reason in full unless the meeting is being presented. */
+function CardRow({ point, presentedAmong }: CardRowProps) {
+  const presenting = presentedAmong !== undefined;
   const { meeting, user } = useMeetingState();
   const { writingId, writesInSheet, write, holdWhatMoved } = usePointsOfOrder();
   const rowRef = useRef<HTMLLIElement>(null);
@@ -180,7 +194,11 @@ function CardRow({ point, presenting }: { point: PointOfOrder; presenting: boole
         {writing ? (
           <ReasonEditor point={point} place="card" />
         ) : (
-          <p className="text-base font-medium wrap-anywhere text-red-950 sm:text-lg/6 dark:text-red-50">
+          <p
+            className={`text-base font-medium wrap-anywhere text-red-950 sm:text-lg/6 dark:text-red-50 ${
+              presentedAmong !== undefined ? PRESENTED_REASON_LINES[presentedAmong - 1] : ''
+            }`}
+          >
             {point.pending ? <WritingDots point={point} /> : <InlineMarkdown>{point.reason}</InlineMarkdown>}
           </p>
         )}
@@ -239,7 +257,7 @@ export function PointsOfOrderCard({ presenting = false }: { presenting?: boolean
       </h2>
       <ul className="divide-y divide-red-200 dark:divide-red-900">
         {listed.map((point) => (
-          <CardRow key={point.id} point={point} presenting={presenting} />
+          <CardRow key={point.id} point={point} presentedAmong={presenting ? listed.length : undefined} />
         ))}
         {listed.length < points.length && (
           <li className="pt-2 text-sm text-red-900 dark:text-red-200">{moreLabel(points.length - listed.length)}</li>

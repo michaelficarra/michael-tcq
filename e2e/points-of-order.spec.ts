@@ -26,6 +26,7 @@ import {
   switchUser,
 } from './helpers.js';
 import { installFullscreenMock } from './mocks.js';
+import { MAX_QUEUE_TOPIC_LENGTH } from '@tcq/shared';
 
 /** The button that raises one, along the bottom of every tab. */
 function raiseButton(page: Page): Locator {
@@ -382,6 +383,39 @@ test.describe('Points of order', () => {
       await bob.context.close();
     }
   });
+
+  for (const [count, screen, width, height] of [
+    [1, 'a projector', 1920, 1080],
+    [2, 'a projector', 1920, 1080],
+    [4, 'a projector', 1920, 1080],
+    [4, 'an old projector', 1024, 768],
+    [4, 'a phone', 390, 844],
+  ] as const) {
+    test(`with ${count} up, the longest reasons leave room for who is speaking and next on ${screen}`, async ({
+      page,
+    }) => {
+      await createStartedMeeting(page);
+      for (const raiser of ['alice', 'bob', 'carol', 'dave'].slice(0, count)) {
+        await switchUser(page, raiser);
+        const reason = `The reason that ${raiser} has goes on and on `.repeat(99);
+        await raisePointOfOrder(page, reason.slice(0, MAX_QUEUE_TOPIC_LENGTH).trim());
+      }
+      await switchUser(page, 'admin');
+      await goToQueueTab(page);
+      await addQueueEntry(page, 'New Topic', 'Who is speaking');
+      await addQueueEntry(page, 'New Topic', 'Who is next');
+      await page.locator('body').press('s');
+      await expect(queueSection(page, 'Speaking')).toContainText('Who is speaking');
+      await page.setViewportSize({ width, height });
+      await page.locator('body').press('f');
+      await expect(pointsOfOrder(page)).toHaveCount(count);
+      if (count > 3) await expect(pointsOfOrder(page).last()).toHaveText('1 more point of order');
+      for (const topic of ['Who is speaking', 'Who is next']) {
+        // All of it, but for what WebKit loses by rounding.
+        await expect(page.getByText(topic)).toBeInViewport({ ratio: 0.99 });
+      }
+    });
+  }
 
   test('a room can read it while the meeting is presented, with nothing to press', async ({ page }) => {
     await installFullscreenMock(page);
