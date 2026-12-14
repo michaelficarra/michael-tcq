@@ -5,11 +5,11 @@
  */
 
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
-import { AGENDA_FULL_MESSAGE } from './AgendaAddBar.js';
 import { DropdownMenu, type DropdownMenuEntry } from './DropdownMenu.js';
 import { EllipsisHorizontalIcon } from './icons.js';
 import { moveMenuEntries } from './moveMenuEntries.js';
 import type { GroupEnd, GroupEnds } from '../lib/moves.js';
+import { AGENDA_FULL } from '../lib/unavailable.js';
 
 /** What a form for a new entry adds. */
 export type NewEntryKind = 'item' | 'session';
@@ -28,6 +28,12 @@ interface RowMenuProps {
   entryId: string;
   agendaFull: boolean;
   onEdit: () => void;
+  /**
+   * Whether an item has a queue saved with it, what opens the editor to add or
+   * change one, and why that can't be done, if it can't. Omitted for a session,
+   * which never has one.
+   */
+  savedQueue?: { exists: boolean; onEdit: (id: string) => void; unavailable: string | undefined };
   onInsert: InsertHandler;
   onMove: (id: string) => void;
   /** The ends of an item's group, and what moves it to one. Omitted for a session (see `agendaGroups`). */
@@ -44,6 +50,7 @@ export function RowMenu({
   entryId,
   agendaFull,
   onEdit,
+  savedQueue,
   onInsert,
   onMove,
   toEnd,
@@ -52,9 +59,18 @@ export function RowMenu({
 }: RowMenuProps) {
   // Everything here changes the agenda, so without a connection, none of it can be used.
   const disconnected = useDisconnectedReason();
-  const unavailable = agendaFull ? AGENDA_FULL_MESSAGE : undefined;
+  const unavailable = agendaFull ? AGENDA_FULL : undefined;
   const items: DropdownMenuEntry[] = [
     { label: 'Edit', onSelect: onEdit },
+    ...(savedQueue
+      ? [
+          {
+            label: savedQueue.exists ? 'Edit saved queue…' : 'Add saved queue…',
+            onSelect: () => savedQueue.onEdit(entryId),
+            unavailable: savedQueue.unavailable,
+          },
+        ]
+      : []),
     { label: 'Add item below', onSelect: () => onInsert('item', entryId), unavailable },
     { label: 'Add session below', onSelect: () => onInsert('session', entryId), unavailable },
     ...moveMenuEntries({ onMoveTo: () => onMove(entryId), toEnd }),

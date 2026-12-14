@@ -114,8 +114,8 @@ interface Form {
 const SAVE_LATER = 'You’re disconnected. You can save this once the connection is back.';
 const DO_LATER = 'You’re disconnected. You can do this once the connection is back.';
 
-/** What is typed in each form. */
-const TYPED = 'What I typed';
+/** What is typed in each form. It reads as a queue entry, for the form that takes nothing else. */
+const TYPED = 'Reply: What I typed';
 
 /** The chair's point of order. */
 const pointOfOrder: PointOfOrder = {
@@ -221,6 +221,14 @@ const editorForms: Form[] = [
     field: 'Agenda item name',
     submit: 'Save',
     sends: ['agenda:edit', { id: 'item-2', name: TYPED }],
+  },
+  {
+    name: 'a saved queue',
+    tab: 'agenda',
+    open: () => chooseAction('Actions for Second', 'Add saved queue…'),
+    field: 'Queue entries, one per line',
+    submit: 'Save',
+    sends: ['agenda:setSavedQueue', { id: 'item-2', entries: [{ type: 'reply', topic: 'What I typed' }] }],
   },
   {
     name: 'a session being edited',

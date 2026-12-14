@@ -12,6 +12,7 @@ import {
   AgendaReorderPayloadSchema,
   AgendaSetEpiloguePayloadSchema,
   AgendaSetProloguePayloadSchema,
+  AgendaSetSavedQueuePayloadSchema,
   ChairRemovePayloadSchema,
   ConclusionEditPayloadSchema,
   CreateMeetingBodySchema,
@@ -115,7 +116,7 @@ describe('text length limits', () => {
     expectStringLimit(SessionEditPayloadSchema, (name) => ({ id: 's', name }), MAX_SESSION_NAME_LENGTH);
   });
 
-  it('caps queue topics on add, edit, and restore', () => {
+  it('caps queue topics on add, edit, restore, and in a saved queue', () => {
     expectStringLimit(QueueAddPayloadSchema, (topic) => ({ type: 'topic', topic }), MAX_QUEUE_TOPIC_LENGTH);
     expectStringLimit(QueueEditPayloadSchema, (topic) => ({ id: 'q', topic }), MAX_QUEUE_TOPIC_LENGTH);
     expectStringLimit(
@@ -123,6 +124,19 @@ describe('text length limits', () => {
       (topic) => ({ entries: [{ type: 'topic', topic }] }),
       MAX_QUEUE_TOPIC_LENGTH,
     );
+    expectStringLimit(
+      AgendaSetSavedQueuePayloadSchema,
+      (topic) => ({ id: 'a', entries: [{ type: 'topic', topic }] }),
+      MAX_QUEUE_TOPIC_LENGTH,
+    );
+  });
+
+  it('caps the estimate of an item’s continuation', () => {
+    const parse = (duration: number) =>
+      NextAgendaItemPayloadSchema.safeParse({ currentAgendaItemId: 'a', continuation: { afterId: 'b', duration } });
+    expect(parse(MAX_AGENDA_MINUTES).success).toBe(true);
+    expect(parse(MAX_AGENDA_MINUTES + 1).error?.issues[0]?.message).toContain('99,999');
+    expect(parse(0).success).toBe(false);
   });
 
   it('caps the reason for a point of order at a queue topic’s length, so that any saved topic fits', () => {
@@ -142,7 +156,9 @@ describe('text length limits', () => {
       [SessionAddPayloadSchema, (afterId) => ({ ...session, afterId })],
       [SessionEditPayloadSchema, (id) => ({ id })],
       [SessionDeletePayloadSchema, (id) => ({ id })],
+      [AgendaSetSavedQueuePayloadSchema, (id) => ({ id, entries: [] })],
       [NextAgendaItemPayloadSchema, (currentAgendaItemId) => ({ currentAgendaItemId })],
+      [NextAgendaItemPayloadSchema, (afterId) => ({ currentAgendaItemId: 'a', continuation: { afterId } })],
       [ConclusionEditPayloadSchema, (finishedId) => ({ finishedId, latestId: 'e', conclusion: '' })],
       [ConclusionEditPayloadSchema, (latestId) => ({ finishedId: 'e', latestId, conclusion: '' })],
       [QueueAddPayloadSchema, (currentTopicSpeakerId) => ({ type: 'reply', topic: 'a', currentTopicSpeakerId })],
@@ -217,6 +233,7 @@ describe('text length limits', () => {
       [QueueAddPayloadSchema, (topic) => ({ type: 'topic', topic })],
       [QueueEditPayloadSchema, (topic) => ({ id: 'q', topic })],
       [QueueRestorePayloadSchema, (topic) => ({ entries: [{ type: 'topic', topic }] })],
+      [AgendaSetSavedQueuePayloadSchema, (topic) => ({ id: 'a', entries: [{ type: 'topic', topic }] })],
       [PointOfOrderRaisePayloadSchema, (reason) => ({ reason })],
       [PointOfOrderEditPayloadSchema, (reason) => ({ id: 'p', reason })],
       [PollStartPayloadSchema, (topic) => ({ ...poll, topic })],
@@ -277,6 +294,11 @@ describe('text length limits', () => {
     expectStringLimit(
       QueueRestorePayloadSchema,
       (asUsername) => ({ entries: [{ type: 'topic', topic: 'Topic', asUsername }] }),
+      MAX_USER_HANDLE_LENGTH,
+    );
+    expectStringLimit(
+      AgendaSetSavedQueuePayloadSchema,
+      (asUsername) => ({ id: 'a', entries: [{ type: 'topic', topic: 'Topic', asUsername }] }),
       MAX_USER_HANDLE_LENGTH,
     );
   });
@@ -343,6 +365,16 @@ describe('array count limits', () => {
     );
     expect(QueueRestorePayloadSchema.safeParse({ entries: [] }).success).toBe(false);
   });
+
+  it('caps a saved queue at the queue limit, and lets it be emptied', () => {
+    expectArrayLimit(
+      AgendaSetSavedQueuePayloadSchema,
+      (entries) => ({ id: 'a', entries }),
+      (i: number) => ({ type: 'topic', topic: `Topic ${i}` }),
+      MAX_QUEUE_ENTRIES,
+    );
+    expect(AgendaSetSavedQueuePayloadSchema.safeParse({ id: 'a', entries: [] }).success).toBe(true);
+  });
 });
 
 describe('utf8ByteLength', () => {
@@ -378,8 +410,8 @@ describe('message sizes', () => {
 
   /**
    * The largest payload that each message with text in it accepts. A
-   * `queue:restore` can be far larger: the client refuses to send one that
-   * doesn't fit, asking for the queue in smaller parts.
+   * `queue:restore` or an `agenda:setSavedQueue` can be far larger: the client
+   * refuses to send one that doesn't fit, asking for a smaller queue.
    */
   const largest: [event: keyof ClientToServerEvents, schema: ZodType, payload: object][] = [
     [
@@ -408,7 +440,11 @@ describe('message sizes', () => {
     [
       'meeting:nextAgendaItem',
       NextAgendaItemPayloadSchema,
-      { currentAgendaItemId: id, conclusion: widest(MAX_CONCLUSION_LENGTH) },
+      {
+        currentAgendaItemId: id,
+        conclusion: widest(MAX_CONCLUSION_LENGTH),
+        continuation: { afterId: id, duration: MAX_AGENDA_MINUTES },
+      },
     ],
     [
       'conclusion:edit',

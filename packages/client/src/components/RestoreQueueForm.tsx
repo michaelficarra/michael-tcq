@@ -5,14 +5,10 @@
  */
 
 import type { Ref } from 'react';
-import { utf8ByteLength, MAX_QUEUE_ENTRIES, MAX_SENT_MESSAGE_BYTES, type QueueRestorePayload } from '@tcq/shared';
-import { useMeetingState } from '../contexts/MeetingContext.js';
-import { useSocket } from '../contexts/SocketContext.js';
-import { useToast } from '../contexts/ToastContext.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
-import { useSubmission } from '../hooks/useSubmission.js';
+import { QUEUE_BEING_RESTORED, useRestoreQueue } from '../hooks/useRestoreQueue.js';
 import { textField } from '../lib/inputStyles.js';
-import { parseRestoreText } from '../lib/queueText.js';
+import { parseRestoreText, QUEUE_TEXT_EXAMPLE } from '../lib/queueText.js';
 import { primaryButton, textButton } from '../lib/buttonStyles.js';
 import { ActionButton } from './ActionButton.js';
 
@@ -30,54 +26,19 @@ interface RestoreQueueFormProps {
 
 /** The restore form, mounted while it is open and can be shown. */
 export function RestoreQueueForm({ text: restoreText, onTextChange, textareaRef, onClose }: RestoreQueueFormProps) {
-  const { meeting } = useMeetingState();
-  const socket = useSocket();
   const disconnected = useDisconnectedReason();
-  // Set while a restore awaits the server's answer.
-  const { submit: submitRestore, sending: restoring } = useSubmission();
-  const { showToast } = useToast();
+  const { restore, restoring } = useRestoreQueue();
 
-  /**
-   * Restore the pasted queue in one `queue:restore`, which the server
-   * accepts or refuses as a whole. Only as many entries as the queue has
-   * room for are sent, and the paste stays open until the server accepts
-   * it, so a refused restore can be corrected and retried.
-   */
+  /** Restore the pasted queue. The paste stays until the server accepts it, so a refused one can be corrected and retried. */
   function handleRestoreQueue() {
-    if (!socket || !meeting || !restoreText.trim() || restoring) return;
-
-    const parsed = parseRestoreText(restoreText);
-    if (parsed.length === 0) {
+    if (!restoreText.trim()) return;
+    const close = () => {
       onTextChange('');
       onClose();
-      return;
-    }
-    const room = Math.max(0, MAX_QUEUE_ENTRIES - meeting.queue.orderedIds.length);
-    if (room === 0) {
-      showToast({ message: `The queue is full (at most ${MAX_QUEUE_ENTRIES} entries).` });
-      return;
-    }
-    const payload: QueueRestorePayload = { entries: parsed.slice(0, room) };
-    // JSON overstates the size of the MessagePack the socket sends, so
-    // anything that passes this fits in one message.
-    if (utf8ByteLength(JSON.stringify(payload)) > MAX_SENT_MESSAGE_BYTES) {
-      showToast({ message: 'There is too much to restore at once. Restore the queue in smaller parts.' });
-      return;
-    }
-    const dropped = parsed.length - payload.entries.length;
-    if (dropped > 0) {
-      showToast({
-        variant: 'warning',
-        message:
-          `The queue only has room for ${room} more ${room === 1 ? 'entry' : 'entries'}, ` +
-          `so the last ${dropped === 1 ? 'one was' : `${dropped} were`} not restored.`,
-      });
-    }
-
-    submitRestore('queue:restore', payload, () => {
-      onTextChange('');
-      onClose();
-    });
+    };
+    const entries = parseRestoreText(restoreText);
+    if (entries.length === 0) close();
+    else restore(entries, close);
   }
 
   return (
@@ -90,9 +51,7 @@ export function RestoreQueueForm({ text: restoreText, onTextChange, textareaRef,
         ref={textareaRef}
         value={restoreText}
         onChange={(e) => onTextChange(e.target.value)}
-        placeholder={
-          'New Topic: My discussion point\nClarifying Question: How does this work?\nReply: I agree with the previous speaker'
-        }
+        placeholder={QUEUE_TEXT_EXAMPLE}
         rows={5}
         // 16px on phones: iOS zooms the page into a smaller field it focuses.
         className={`${textField} w-full px-3 py-2 max-sm:text-base mb-2 font-mono`}
@@ -102,11 +61,7 @@ export function RestoreQueueForm({ text: restoreText, onTextChange, textareaRef,
           onClick={handleRestoreQueue}
           unavailable={
             disconnected ??
-            (restoring
-              ? 'The queue is being restored'
-              : restoreText.trim()
-                ? undefined
-                : 'Paste at least 1 entry to add')
+            (restoring ? QUEUE_BEING_RESTORED : restoreText.trim() ? undefined : 'Paste at least 1 entry to add')
           }
           className={`${primaryButton} px-4 py-1.5`}
         >

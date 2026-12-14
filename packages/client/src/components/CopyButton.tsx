@@ -15,17 +15,31 @@ interface CopyButtonProps {
   confirmationPlacement?: CopyConfirmationPlacement;
   /** Tailwind chrome for the button; varies per call site. */
   className?: string;
+  /** The ID of what tells the button from others with the same label, where there are several. */
+  'aria-describedby'?: string;
   /** The button label. */
   children: ReactNode;
 }
 
-export function CopyButton({ getText, confirmationPlacement, className, children }: CopyButtonProps) {
+export function CopyButton({
+  getText,
+  confirmationPlacement,
+  className,
+  'aria-describedby': describedBy,
+  children,
+}: CopyButtonProps) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const { copy, confirmation } = useCopyConfirmation(confirmationPlacement);
 
   return (
     <>
-      <button ref={buttonRef} type="button" onClick={() => copy(getText(), buttonRef.current)} className={className}>
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={() => copy(getText(), buttonRef.current)}
+        aria-describedby={describedBy}
+        className={className}
+      >
         {children}
       </button>
       {confirmation}

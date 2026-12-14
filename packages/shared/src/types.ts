@@ -109,6 +109,14 @@ export interface AgendaItem {
    * mean "no conclusion".
    */
   conclusion?: string;
+  /**
+   * The queue this item starts with, in order: what was left of it when a chair
+   * carried the item over from an earlier one (see `NextAgendaItemPayload`), or
+   * whatever a chair has saved here since. It becomes the meeting's queue, and
+   * leaves the item, as the item becomes current, so the current item never has
+   * one. Absent, never empty, when there is nothing to restore.
+   */
+  savedQueue?: SavedQueueEntry[];
 }
 
 /**
@@ -187,6 +195,14 @@ export interface QueueEntry {
    */
   supporters?: UserKey[];
 }
+
+/**
+ * A queue entry put by with an agenda item, until that item is reached (see
+ * `AgendaItem.savedQueue`). It is given an ID as it joins the queue, and nobody
+ * is still writing it. It names its author by key, like any entry, so that the
+ * queue can be restored without looking anybody up.
+ */
+export type SavedQueueEntry = Omit<QueueEntry, 'id' | 'pending' | 'disconnected'>;
 
 /**
  * A problem with the meeting itself, such as that nobody can hear the

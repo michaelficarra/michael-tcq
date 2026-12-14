@@ -11,3 +11,8 @@ export function agendaStepLabel(next: AgendaItem | undefined, pauses: boolean): 
   if (!next) return 'Conclude meeting';
   return pauses ? 'Conclude session' : 'Next Agenda Item';
 }
+
+/** What the button that confirms the step is called, in the dialog that it opens, which is titled as above. */
+export function agendaStepConfirmLabel(next: AgendaItem | undefined, pauses: boolean): string {
+  return next && !pauses ? 'Advance' : agendaStepLabel(next, pauses);
+}

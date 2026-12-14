@@ -17,6 +17,7 @@ import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
 import { useSubmission } from '../hooks/useSubmission.js';
 import { UserCombobox, toUserSelection, type SelectedUser } from './UserCombobox.js';
 import { inputValidation, phoneField, textField } from '../lib/inputStyles.js';
+import { parseMinutes } from '../lib/minutes.js';
 import { MAX_AGENDA_ITEM_NAME_LENGTH, MAX_PRESENTERS_PER_ITEM, roundToMinutes } from '@tcq/shared';
 import { EditorForm } from './EditorForm.js';
 import { MinutesField } from './MinutesField.js';
@@ -40,7 +41,6 @@ function useAgendaItemFields(initial: AgendaItemDraft) {
   const [presenters, setPresenters] = useState(initial.presenters);
   const [typedPresenter, setTypedPresenter] = useState<SelectedUser | null>(null);
   const [duration, setDuration] = useState(initial.duration);
-  const minutes = parseInt(duration, 10);
   return {
     name,
     setName,
@@ -54,7 +54,7 @@ function useAgendaItemFields(initial: AgendaItemDraft) {
     setDuration,
     trimmedName: name.trim(),
     namedPresenters: typedPresenter ? [...presenters, typedPresenter] : presenters,
-    minutes: minutes > 0 ? minutes : undefined,
+    minutes: parseMinutes(duration),
   };
 }
 

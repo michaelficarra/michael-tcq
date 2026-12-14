@@ -8,15 +8,17 @@ import type {
   MeetingState,
   PollRequest,
   QueueEntryType,
+  Session,
   User,
 } from '@tcq/shared';
-import { asUserKey } from '@tcq/shared';
+import { asUserKey, continuationNameError, MAX_AGENDA_ENTRIES, MAX_AGENDA_ITEM_NAME_LENGTH } from '@tcq/shared';
 import { MeetingBody } from './MeetingBody.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { UNDO_TOAST_MS, useNextSpeaker } from '../hooks/useNextSpeaker.js';
 import { PreferencesProvider } from '../contexts/PreferencesContext.js';
 import { SocketContext, type TypedSocket } from '../contexts/SocketContext.js';
 import { TABS, TAB_LABELS, type Tab } from '../lib/meetingTabs.js';
+import { AGENDA_FULL } from '../lib/unavailable.js';
 import { makeMeeting as buildMeeting, makePoll, RUNNING_CURRENT } from '../test/makeMeeting.js';
 import { matchPhone } from '../test/matchPhone.js';
 import { answeringSocket, createMockSocket } from '../test/mockSocket.js';
@@ -489,6 +491,23 @@ describe('MeetingBody leaving a tab with something typed in it', () => {
     expect(screen.getByLabelText('Topic description')).toHaveValue('Half a tho');
   });
 
+  // A modal that nobody could see would still hold the rest of the page.
+  it('keeps a saved queue as it was edited, with its dialog closed until the tab is back', async () => {
+    renderTabs(makeMeeting());
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Second' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Add saved queue…' }));
+    const field = () => screen.getByRole('textbox', { name: 'Queue entries, one per line' });
+    fireEvent.change(field(), { target: { value: 'Reply: Half a tho' } });
+
+    // As by going back, since the tabs themselves are out of reach.
+    switchTo('log');
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    // The browser reports having closed it a moment later.
+    await act(async () => {});
+    switchTo('agenda');
+    expect(field()).toHaveValue('Reply: Half a tho');
+  });
+
   it('renders nothing for a tab left with no form open', () => {
     renderTabs(makeMeeting());
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
@@ -862,6 +881,266 @@ describe('MeetingBody next agenda item during a poll', () => {
     expect(dialog.getByRole('button', { name: 'Advance' })).toHaveAccessibleDescription(
       'The running poll will close, and be kept with First. Nobody has voted.',
     );
+  });
+});
+
+describe('MeetingBody coming back to an item later', () => {
+  const START = Date.parse('2026-01-01T10:00:00.000Z');
+  const noQueue = { entries: {}, orderedIds: [], closed: false };
+  const morning: Session = { kind: 'session', id: 's1', name: '**Day** 1', capacity: 60 };
+  const afternoon: Session = { kind: 'session', id: 's2', name: 'Day 2', capacity: 60 };
+  const item = (id: string, name: string, estimate?: number): AgendaItem => ({
+    kind: 'item',
+    id,
+    name,
+    presenterIds: [],
+    ...(estimate ? { durationMs: estimate * 60_000 } : {}),
+  });
+
+  /** A meeting 5 minutes into a 30-minute item, the first of 2 in its session, with a day to follow. */
+  const meetingOn = (overrides?: Partial<MeetingState>) =>
+    makeMeeting({
+      agenda: [morning, item('item-1', 'First', 30), item('item-2', 'Second'), afternoon, item('item-3', 'Third')],
+      current: { ...RUNNING_CURRENT, agendaItemStartTime: new Date(START).toISOString() },
+      ...overrides,
+    });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(START + 5 * 60_000);
+  });
+
+  const dialog = () => within(screen.getByRole('dialog', { name: 'Confirm agenda advancement' }));
+  const add = () => dialog().queryByRole('button', { name: 'Add continuation…' });
+  /** The sessions to choose from, each as everything its label says. */
+  const sessions = () => dialog().getAllByRole<HTMLInputElement>('radio');
+  const session = (name: RegExp) => dialog().getByRole('radio', { name });
+  const estimate = () => dialog().getByRole('spinbutton', { name: 'Estimate in minutes' });
+  const open = (name = 'Next Agenda Item') =>
+    fireEvent.click(within(chairDock()).getByRole('button', { name, hidden: true }));
+  const press = (name: string) => fireEvent.click(dialog().getByRole('button', { name }));
+
+  /** Render `meeting` and open the dialog, taking note of what is sent, with a way to change the meeting. */
+  function openDialog(meeting: MeetingState, step?: string) {
+    const emit = vi.fn();
+    const body = { tab: 'queue' as const, socket: answeringSocket(emit) };
+    const { rerender } = render(scene(meeting, body));
+    open(step);
+    return { emit, update: (next: MeetingState) => rerender(scene(next, body)) };
+  }
+
+  it('is offered while something is queued, below the warning that the queue will go', () => {
+    const { emit } = openDialog(meetingOn());
+    expect(dialog().getByText('1 entry will be cleared from the queue')).toBeVisible();
+    press('Add continuation…');
+
+    expect(dialog().getByRole('heading', { name: 'Add continuation' })).toHaveFocus();
+    expect(dialog().queryByText(/will be cleared/)).not.toBeInTheDocument();
+    expect(dialog().getByRole('button', { name: 'Advance' })).toHaveAccessibleDescription(
+      'First will end now, and continue in the session you choose. Its 1 queue entry will be saved and restored later.',
+    );
+    press('Advance');
+    expect(emit).toHaveBeenCalledExactlyOnceWith('meeting:nextAgendaItem', {
+      currentAgendaItemId: 'item-1',
+      conclusion: '',
+      continuation: { afterId: 'item-3', duration: 25 },
+    });
+  });
+
+  it('lists each session with what it goes after there, and the time the session has left once the item ends', () => {
+    openDialog(
+      meetingOn({
+        agenda: [
+          morning,
+          item('item-1', 'First', 30),
+          item('item-2', '`Second`', 20),
+          afternoon,
+          item('item-3', 'Third', 75),
+          { kind: 'session', id: 's3', name: 'Day 3', capacity: 90 },
+        ],
+      }),
+    );
+    press('Add continuation…');
+    expect(sessions().map((radio) => radio.labels![0].textContent)).toEqual([
+      'Day 135m remaining of 1hAfter Second',
+      'Day 215m over 1hAfter Third',
+      'Day 31h 30m remaining of 1h 30mNo items yet',
+    ]);
+    expect(session(/^Day 2/)).toBeChecked();
+  });
+
+  it('goes where, and for as long as, the chair says', () => {
+    const { emit } = openDialog(meetingOn());
+    press('Add continuation…');
+    fireEvent.click(session(/^Day 1/));
+    fireEvent.change(estimate(), { target: { value: '' } });
+    press('Advance');
+    expect(emit.mock.calls[0][1].continuation).toEqual({ afterId: 'item-2' });
+  });
+
+  it('is sent nothing about when it isn’t asked for, or the chair goes back, with the conclusion as it was', () => {
+    const { emit } = openDialog(meetingOn());
+    const conclusion = () => dialog().getByRole('textbox', { name: /^Conclusion/ });
+    fireEvent.change(conclusion(), { target: { value: 'Agreed' } });
+    press('Add continuation…');
+    press('Back');
+    expect(conclusion()).toHaveFocus();
+    press('Advance');
+    expect(emit).toHaveBeenCalledExactlyOnceWith('meeting:nextAgendaItem', {
+      currentAgendaItemId: 'item-1',
+      conclusion: 'Agreed',
+    });
+  });
+
+  it('is offered with nothing queued once 1 minute of the estimate is left, while the dialog is open too', () => {
+    openDialog(meetingOn({ queue: noQueue }));
+    expect(add()).not.toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(24 * 60_000 + 15_000));
+    press('Add continuation…');
+    expect(dialog().queryByText(/saved and restored/)).not.toBeInTheDocument();
+    expect(estimate()).toHaveValue(15);
+  });
+
+  it('stays while the dialog is open, though the queue empties, but not for the next time it opens', () => {
+    const { update } = openDialog(meetingOn());
+    update(meetingOn({ queue: noQueue }));
+    expect(add()).toBeInTheDocument();
+
+    press('Cancel');
+    act(() => vi.advanceTimersByTime(1000));
+    open();
+    expect(add()).not.toBeInTheDocument();
+  });
+
+  // Its contents stay mounted while it closes, for its exit animation.
+  it('opens afresh even when the dialog was closed only a moment before', () => {
+    const { update } = openDialog(meetingOn());
+    update(meetingOn({ queue: noQueue }));
+    press('Cancel');
+    open();
+    expect(add()).not.toBeInTheDocument();
+
+    update(meetingOn());
+    press('Add continuation…');
+    // As a click outside it does.
+    act(() => screen.getByRole<HTMLDialogElement>('dialog', { name: 'Confirm agenda advancement' }).close());
+    open();
+    expect(dialog().getByRole('heading')).toHaveTextContent('Next Agenda Item');
+    expect(dialog().getByRole('textbox', { name: /^Conclusion/ })).toHaveFocus();
+  });
+
+  it('keeps what the chair chose when the dialog is closed and opened again, for the same item', () => {
+    const { update } = openDialog(meetingOn());
+    press('Add continuation…');
+    fireEvent.click(session(/^Day 1/));
+    fireEvent.change(estimate(), { target: { value: '40' } });
+    press('Back');
+    press('Cancel');
+    act(() => vi.advanceTimersByTime(1000));
+
+    // Though nothing would have it offered now.
+    update(meetingOn({ queue: noQueue }));
+    open();
+    press('Add continuation…');
+    expect(session(/^Day 1/)).toBeChecked();
+    expect(estimate()).toHaveValue(40);
+    press('Back');
+    press('Cancel');
+    act(() => vi.advanceTimersByTime(1000));
+
+    const { current } = meetingOn();
+    update(meetingOn({ current: { ...current, agendaItemId: 'item-2' } }));
+    open('Conclude session');
+    press('Add continuation…');
+    expect(estimate()).toHaveValue(15);
+  });
+
+  it('follows the agenda, going back to the default if the session chosen is deleted', () => {
+    const { emit, update } = openDialog(meetingOn());
+    press('Add continuation…');
+    fireEvent.click(session(/^Day 1/));
+    const { agenda } = meetingOn();
+    const last = item('item-4', 'Fourth');
+    update(meetingOn({ agenda: [...agenda.slice(0, 3), last, ...agenda.slice(3)] }));
+    expect(session(/^Day 1.*After Fourth/)).toBeChecked();
+    update(meetingOn({ agenda: [...agenda.slice(1), last] }));
+    expect(session(/^Day 2/)).toBeChecked();
+    press('Advance');
+    expect(emit.mock.calls[0][1].continuation.afterId).toBe('item-4');
+  });
+
+  it('is at the end of the agenda when it has no sessions', () => {
+    const { emit } = openDialog(makeMeeting());
+    press('Add continuation…');
+    expect(dialog().queryByRole('radio')).not.toBeInTheDocument();
+    expect(dialog().getByText(/continue at the end of the agenda/)).toBeVisible();
+    press('Advance');
+    expect(emit.mock.calls[0][1].continuation).toEqual({ afterId: 'item-2', duration: 15 });
+  });
+
+  it('is offered at the end of a session, but not on the last item, with nowhere to come back to it', () => {
+    const { current } = meetingOn();
+    const { update } = openDialog(meetingOn({ current: { ...current, agendaItemId: 'item-2' } }), 'Conclude session');
+    press('Add continuation…');
+    expect(sessions()).toHaveLength(1);
+    expect(dialog().getByRole('button', { name: 'Conclude session' })).toHaveAccessibleDescription(
+      /The meeting will pause until you resume it\.$/,
+    );
+    press('Back');
+    press('Cancel');
+    act(() => vi.advanceTimersByTime(1000));
+    update(meetingOn({ current: { ...current, agendaItemId: 'item-3' } }));
+    open('Conclude meeting');
+    expect(add()).not.toBeInTheDocument();
+    expect(dialog().getByText('1 entry will be cleared from the queue')).toBeVisible();
+  });
+
+  it('concludes the session rather than the meeting, when there is an empty one to come back in', () => {
+    const { emit } = openDialog(
+      meetingOn({ agenda: [morning, item('item-1', 'First'), afternoon] }),
+      'Conclude meeting',
+    );
+    expect(dialog().getByRole('heading')).toHaveTextContent('Conclude meeting');
+    press('Add continuation…');
+    expect(dialog().getByText(/The meeting will pause/)).toBeVisible();
+    press('Conclude session');
+    expect(emit.mock.calls[0][1].continuation).toEqual({ afterId: 's2', duration: 15 });
+  });
+
+  it.each([
+    [
+      'the agenda is full',
+      meetingOn({
+        agenda: [
+          ...meetingOn().agenda,
+          ...Array.from({ length: MAX_AGENDA_ENTRIES - 5 }, (_, i) => item(`more-${i}`, 'More')),
+        ],
+      }),
+      AGENDA_FULL,
+    ],
+    [
+      'the item’s name leaves no room for the prefix',
+      meetingOn({ agenda: [item('item-1', 'a'.repeat(MAX_AGENDA_ITEM_NAME_LENGTH)), item('item-2', 'Second')] }),
+      continuationNameError('a'.repeat(MAX_AGENDA_ITEM_NAME_LENGTH))!,
+    ],
+  ])('can’t be added when %s, and says why', (_, meeting, reason) => {
+    const { emit } = openDialog(meeting);
+    expectUnavailable(add()!, reason);
+    press('Add continuation…');
+    press('Advance');
+    expect(emit.mock.calls[0][1]).not.toHaveProperty('continuation');
+  });
+
+  it('leaves the dialog as it was while it closes, though the next item has started', () => {
+    const { update } = openDialog(meetingOn());
+    press('Add continuation…');
+    press('Advance');
+    const { current } = meetingOn();
+    update(meetingOn({ current: { ...current, agendaItemId: 'item-2' }, queue: noQueue }));
+    const closing = document.querySelector<HTMLElement>('dialog[aria-label="Confirm agenda advancement"]')!;
+    expect(closing).not.toHaveAttribute('open');
+    expect(closing).toHaveTextContent('First will end now');
+    expect(closing).toHaveTextContent('Its 1 queue entry will be saved and restored later.');
   });
 });
 

@@ -20,7 +20,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Live timers** — the current agenda item, topic, speaker, and poll count up, and the item's timer shows how it is doing against its estimate.
 - **Chair dock** — every chair action sits in one bar along the bottom of every tab, led by a **Next Speaker** that names who it will call.
 - **Undo Next Speaker** — a toast after each advance, or `u` at any time before the next one, gives the floor back to a speaker cut short by mistake.
-- **Queue copy and restore** — chairs can copy the queue as text and paste it back later, keeping each entry's author.
+- **Queue copy and restore** — chairs can copy the queue as text and paste it back later, keeping each entry's author, or bring back what an earlier item left behind from the log.
 - **Queue close/open** — chairs can close the queue to new entries.
 - **Points of order** — anyone can say, at any time, that something is wrong with the meeting itself. It goes up at once at the top of everyone's screen, on every tab, and stays until a chair has dealt with it, without touching the queue or the speaker's time. Others with the same problem can +1 it.
 
@@ -30,6 +30,7 @@ This project is a clean-room reimplementation inspired by [the original TCQ](htt
 - **Sessions** — session headers group agenda items into time blocks, showing how much time each has left or how far over it runs. In a wide window, a list of the sessions beside the agenda links to each. The meeting pauses at the end of each session until a chair resumes it, so that breaks don't count towards anyone's time.
 - **Adding in place** — each row's ⋯ menu adds, edits, moves, and deletes agenda entries right where they belong.
 - **Editable chair list** — chairs can add and remove other chairs during the meeting.
+- **Carrying items over** — when an item runs out of time, or people are still waiting to speak, the dialog that ends it can add a continuation of it to a later session, showing how much time each has left. Its queue is saved with it, and returns when the meeting gets there. Chairs can also write the queue that any item will start with.
 - **Agenda item conclusions** — advancing past an agenda item asks the chair to record what was concluded, and warns before clearing a non-empty queue. Chairs can correct a conclusion later, in the log, which keeps the earlier versions.
 - **Agenda prologue and epilogue** — free-form markdown sections above and below the agenda, for welcome notes, links, or reminders.
 

@@ -1,3 +1,5 @@
+import { MAX_AGENDA_ENTRIES } from '@tcq/shared';
+
 /**
  * Why a control can't be used at the moment, for `ActionButton` and
  * `useReasonHint` to tell whoever presses it:
@@ -12,6 +14,9 @@
  * - `undefined` means that it can be used.
  */
 export type Unavailable = string | true | undefined;
+
+/** Why nothing more can be added to the agenda. */
+export const AGENDA_FULL = `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries`;
 
 /**
  * Why a control that changes the meeting can't be used while the connection is

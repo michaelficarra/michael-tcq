@@ -30,9 +30,7 @@ import { ActionButton } from './ActionButton.js';
 import { DropdownMenu } from './DropdownMenu.js';
 import { ChevronDownIcon, DocumentTextIcon, LinkIcon, PlusIcon } from './icons.js';
 import { primaryButton, textButton } from '../lib/buttonStyles.js';
-
-/** Why nothing more can be added to the agenda. */
-export const AGENDA_FULL_MESSAGE = `The agenda can have at most ${MAX_AGENDA_ENTRIES} entries`;
+import { AGENDA_FULL } from '../lib/unavailable.js';
 
 interface AgendaAddBarProps {
   /** Opens the form for a new item or session at the end of the agenda. */
@@ -149,7 +147,7 @@ export function AgendaAddBar({ onAdd, appendFormOpen }: AgendaAddBarProps) {
     }
   }
 
-  const fullReason = disconnected ?? (agendaFull ? AGENDA_FULL_MESSAGE : undefined);
+  const fullReason = disconnected ?? (agendaFull ? AGENDA_FULL : undefined);
   const importingReason = disconnected ?? (importing ? 'An import is under way' : undefined);
 
   const controls = (

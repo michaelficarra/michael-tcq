@@ -605,18 +605,21 @@ const PARTS: GuidePart[] = [
                 close the dialog to check the queue: what you've written is there when you open it again. Like Next
                 Speaker, the button waits a moment whenever someone different comes to the front of the queue. Click{' '}
                 <strong>Advance</strong>, or press <Kbd>Ctrl</Kbd>+<Kbd>Enter</Kbd> (<Kbd>Cmd</Kbd>+<Kbd>Enter</Kbd> on
-                a Mac) to move on without leaving the keyboard. Anyone left in the queue is cleared: the dialog says how
-                many, with a <strong>Copy Queue</strong> button, and the log keeps a copy, which{' '}
-                <strong>Restore Queue</strong> can bring back if the item is revisited (see{' '}
-                <SectionRef to="managing-queue" />
-                ). A poll that's still running closes too: the dialog shows how it stands, and the log keeps its results
-                with the item ending.
+                a Mac) to move on without leaving the keyboard. Anyone left in the queue is cleared, as the dialog says,
+                unless you come back to the item later, as described next. A poll that's still running closes too: the
+                dialog shows how it stands, and the log keeps its results with the item ending.
+              </li>
+              <li>
+                When an item is out of time, or people are still in its queue, you can come back to it later: click{' '}
+                <strong>Add continuation…</strong> in the same dialog, then choose a session that has the time, and say
+                how long to allow. Advancing from there ends the item, and adds its continuation to the end of that
+                session. Its queue is saved with it, and comes back when the meeting gets there.
               </li>
               <li>
                 On the last item of a session, the button reads <strong>Conclude session</strong>. It ends the item the
                 same way, but the next one doesn't start: the meeting pauses, so that lunch, or the night, doesn't count
-                towards anyone's time. You can still change the agenda, for example to put off an unfinished item until
-                a later session. When everyone's back, <strong>Resume Meeting</strong> starts the next item.
+                towards anyone's time. You can still change the agenda. When everyone's back,{' '}
+                <strong>Resume Meeting</strong> starts the next item.
               </li>
               <li>
                 On the last item of all, the button reads <strong>Conclude meeting</strong> and ends the meeting the
@@ -663,6 +666,12 @@ const PARTS: GuidePart[] = [
                 each on behalf of its author.
               </li>
             </ul>
+            <p className={PARAGRAPH}>
+              The log keeps whatever was left in an item's queue, under <strong>Remaining queue</strong>, with buttons
+              to copy it or add it to the current queue. To choose who an item will start with, or to change a queue
+              that was saved with one, use <strong>Add saved queue…</strong> or <strong>Edit saved queue…</strong> in
+              the item's <strong>⋯</strong> menu on the Agenda tab, which takes entries in the same form.
+            </p>
           </>
         ),
       },

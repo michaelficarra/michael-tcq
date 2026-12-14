@@ -16,99 +16,150 @@
  * - **Conclusion**: a field, focused on open, for what the ending item
  *   decided. Ctrl/Cmd+Enter in it confirms, as the button does. However the
  *   dialog closes, the text is kept until the item ends, and opening the
- *   dialog again says when it was last changed. A line beneath says that it
- *   can be changed later, in the Log (see `LogConclusion`), so that nobody
- *   has to wait for the wording to be right.
+ *   dialog again says when it was last changed. A note beside its label says
+ *   that it can be changed later, in the Log (see `LogConclusion`), so that
+ *   nobody has to wait for the wording to be right.
+ * - **Its continuation**: while the item looks unfinished, **Add
+ *   continuation…** turns the dialog to a second screen, which puts the rest of
+ *   the item, and of its queue, off until later (see `ContinuationStep`). Once
+ *   offered, the button stays until the dialog closes, so that it doesn't go
+ *   from under the chair because somebody leaves the queue.
  * - **The poll it closes**: while a poll is running, an amber notice says
  *   that it will close, and that the log will keep it with the ending item.
  *   It gives the votes so far, as they come in, for the chair to go by as
  *   they write the conclusion, and has Copy Results beside it.
- * - **The queue it clears**: while entries are queued, an amber warning
- *   says how many will go, with a Copy Queue button beside it, so that a
- *   chair who wants to keep them can copy them in the dock's Copy Queue
- *   format, without first cancelling and finding that action in the
- *   dock's menu.
+ * - **The queue it clears**: while entries are queued, an amber warning says
+ *   how many will go, with a Copy Queue button beside it, so that a chair who
+ *   wants to keep them can copy them in the dock's Copy Queue format, without
+ *   first cancelling and finding that action in the dock's menu.
  *
  * Confirming is a routine step rather than a destructive one, so the
  * button takes the teal primary style; red stays reserved for Point of
  * Order.
  *
  * MeetingFooter owns the dialog, below every tab with the chair dock that
- * opens it, and chooses the items this names (its `advanceItems`).
+ * opens it, and keeps what the chair has put in it.
  */
 
-import { useId, useRef, type ReactNode } from 'react';
-import type { ActivePoll, AgendaItem, User, UserKey } from '@tcq/shared';
-import { MAX_CONCLUSION_LENGTH } from '@tcq/shared';
-import { useMeetingState } from '../contexts/MeetingContext.js';
+import { useId, useRef, useState, type ReactNode } from 'react';
+import type { ActivePoll, AgendaItem, MeetingState, NextAgendaItemPayload, User, UserKey } from '@tcq/shared';
+import { continuationNameError, currentAgendaItem, MAX_AGENDA_ENTRIES, MAX_CONCLUSION_LENGTH } from '@tcq/shared';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { dialogAutoFocusAtEnd } from '../hooks/useNativeDialog.js';
-import { agendaStepLabel } from '../lib/agendaStepLabel.js';
+import { agendaStepConfirmLabel, agendaStepLabel } from '../lib/agendaStepLabel.js';
+import { useCoarseNow } from '../lib/clock.js';
+import {
+  continuationDue,
+  continuationPlaces,
+  defaultContinuationPlace,
+  nextStep,
+  suggestedEstimate,
+  type ContinuationDraft,
+} from '../lib/continuation.js';
 import { textField } from '../lib/inputStyles.js';
+import { parseMinutes } from '../lib/minutes.js';
 import { pollResults, pollResultsAsText } from '../lib/poll.js';
+import { queueAsText } from '../lib/queueText.js';
+import { AGENDA_FULL } from '../lib/unavailable.js';
 import { nameIn } from '../lib/userNames.js';
 import { localiseDateTimes } from '../lib/zonedDateTime.js';
 import { ActionButton } from './ActionButton.js';
 import { ClockTime } from './ClockTime.js';
+import { ContinuationStep } from './ContinuationStep.js';
 import { CopyButton } from './CopyButton.js';
 import { DialogError } from './DialogError.js';
 import { ChartBarIcon } from './icons.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
-import { primaryButton, textButton } from '../lib/buttonStyles.js';
+import { outlineButton, primaryButton, textButton } from '../lib/buttonStyles.js';
 
 interface AdvanceAgendaConfirmProps {
-  /** The current item, which confirming finishes. */
-  ending: AgendaItem;
-  /** The item confirming makes current, or undefined on the last item, where confirming concludes the meeting. */
-  starting: AgendaItem | undefined;
-  /** Whether confirming pauses the meeting instead, for `starting` to become current once a chair resumes it. */
-  pauses: boolean;
+  /** The meeting, on the item that confirming finishes. */
+  meeting: MeetingState;
   /** The conclusion being written for the ending item. */
   conclusion: string;
   onConclusionChange: (conclusion: string) => void;
   /** When the conclusion was last changed, if the dialog opened on one kept from earlier; otherwise null. */
   draftKeptFrom: string | null;
-  /** Record the conclusion and take the step. */
-  onConfirm: () => void;
+  /** What the chair has chosen about a continuation of the item. */
+  continuation: ContinuationDraft;
+  onContinuationChange: (continuation: ContinuationDraft) => void;
+  /** Record the conclusion and take the step, adding a continuation of the item if one is asked for. */
+  onConfirm: (continuation: NextAgendaItemPayload['continuation']) => void;
   /** Why the server refused the step, if it did. */
   error: string | null;
   onCancel: () => void;
-  /** How many entries are queued, all of which confirming clears. */
-  queueCount: number;
-  /** The queue as Copy Queue's clipboard text, read at copy time. */
-  getQueueText: () => string;
 }
 
 export function AdvanceAgendaConfirm({
-  ending,
-  starting,
-  pauses,
+  meeting,
   conclusion,
   onConclusionChange,
   draftKeptFrom,
+  continuation,
+  onContinuationChange,
   onConfirm,
   error,
   onCancel,
-  queueCount,
-  getQueueText,
 }: AdvanceAgendaConfirmProps) {
-  const { meeting } = useMeetingState();
   const draftNoteId = useId();
   const laterNoteId = useId();
   const pauseNoteId = useId();
   const pollNoticeId = useId();
-  const warningId = useId();
+  const queueNoteId = useId();
   const disconnected = useDisconnectedReason();
   const confirmRef = useRef<HTMLButtonElement>(null);
-  const users = meeting?.users ?? {};
-  const poll = meeting?.poll;
-  const action = agendaStepLabel(starting, pauses);
+  const { users, poll, queue } = meeting;
+  const queueCount = queue.orderedIds.length;
+
+  // Offered once it is due, or straight away if the chair has looked at adding
+  // one before, and so has choices to go back to.
+  const now = useCoarseNow();
+  const due = continuation.minutes !== undefined || continuationDue(meeting, now);
+  const [offered, setOffered] = useState(due);
+  if (due && !offered) setOffered(true);
+  // Whether the chair is adding one, on the dialog's second screen.
+  const [adding, setAdding] = useState(false);
+
+  const places = offered ? continuationPlaces(meeting) : [];
+  const place =
+    places.find(({ session }) => session !== undefined && session.id === continuation.sessionId) ??
+    defaultContinuationPlace(meeting, places);
+
+  const ending = currentAgendaItem(meeting);
+  if (!ending) return null;
+
+  const cannotContinue = meeting.agenda.length >= MAX_AGENDA_ENTRIES ? AGENDA_FULL : continuationNameError(ending.name);
+  if (adding && place) {
+    return (
+      <ContinuationStep
+        meeting={meeting}
+        draft={continuation}
+        onChange={onContinuationChange}
+        places={places}
+        place={place}
+        unavailable={cannotContinue}
+        onConfirm={() => onConfirm({ afterId: place.afterId, duration: parseMinutes(continuation.minutes ?? '') })}
+        error={error}
+        onBack={() => setAdding(false)}
+      />
+    );
+  }
+
+  const { starting, pauses } = nextStep(meeting);
   // A screen reader hears what confirming does besides with the button.
-  const consequenceIds = [pauses && pauseNoteId, poll && pollNoticeId, queueCount > 0 && warningId].filter(Boolean);
+  const consequenceIds = [pauses && pauseNoteId, poll && pollNoticeId, queueCount > 0 && queueNoteId].filter(Boolean);
+
+  function addContinuation() {
+    // Suggested once, so that it doesn't change under the chair as time passes.
+    onContinuationChange({ ...continuation, minutes: continuation.minutes ?? String(suggestedEstimate(meeting, now)) });
+    setAdding(true);
+  }
 
   return (
     <>
-      <h3 className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-3">{action}</h3>
+      <h3 className="text-lg font-semibold text-stone-800 dark:text-stone-200 mb-3">
+        {agendaStepLabel(starting, pauses)}
+      </h3>
 
       {/* The tinted band and small uppercase labels are the now card's, which
           names the current item the same way. */}
@@ -131,6 +182,9 @@ export function AdvanceAgendaConfirm({
         <label htmlFor="agenda-conclusion" className="text-stone-600 dark:text-stone-400">
           Conclusion (optional)
         </label>
+        <span id={laterNoteId} className="font-normal text-stone-600 dark:text-stone-400">
+          You can add or change this later, in the Log.
+        </span>
         {draftKeptFrom !== null && (
           <span id={draftNoteId} className="text-teal-700 dark:text-teal-400">
             Draft kept from <ClockTime iso={draftKeptFrom} />
@@ -142,7 +196,7 @@ export function AdvanceAgendaConfirm({
         // Focus on open so the chair can start typing immediately, or carry
         // on from a draft, without having to click into the field.
         ref={dialogAutoFocusAtEnd}
-        // A screen reader hears the notes above and below with the field.
+        // A screen reader hears the notes above with the field.
         aria-describedby={draftKeptFrom === null ? laterNoteId : `${draftNoteId} ${laterNoteId}`}
         value={conclusion}
         onChange={(e) => onConclusionChange(e.target.value)}
@@ -159,11 +213,8 @@ export function AdvanceAgendaConfirm({
         }}
         placeholder="What was decided or concluded for this item?"
         rows={4}
-        className={`${textField} w-full px-3 py-2 mb-1`}
+        className={`${textField} w-full px-3 py-2 mb-4`}
       />
-      <p id={laterNoteId} className="mb-4 text-xs text-stone-600 dark:text-stone-400">
-        You can add or change this later, in the Log.
-      </p>
 
       {(poll || queueCount > 0) && (
         <div className="mb-4 flex flex-col gap-2">
@@ -178,7 +229,7 @@ export function AdvanceAgendaConfirm({
             </Consequence>
           )}
           {queueCount > 0 && (
-            <Consequence id={warningId} icon="⚠" getCopyText={getQueueText} copyLabel="Copy Queue">
+            <Consequence id={queueNoteId} icon="⚠" getCopyText={() => queueAsText(meeting)} copyLabel="Copy Queue">
               {queueCount} {queueCount === 1 ? 'entry' : 'entries'} will be cleared from the queue
             </Consequence>
           )}
@@ -187,18 +238,28 @@ export function AdvanceAgendaConfirm({
 
       <DialogError error={error} />
 
-      <div className="flex gap-3 justify-end">
+      <div className="flex flex-wrap gap-3 justify-end">
         <button type="button" onClick={onCancel} className={textButton}>
           Cancel
         </button>
+        {/* A phone has no room for it beside the others. */}
+        {place && (
+          <ActionButton
+            onClick={addContinuation}
+            unavailable={cannotContinue}
+            className={`${outlineButton} px-3.5 py-1.25 max-sm:order-first max-sm:basis-full`}
+          >
+            Add continuation…
+          </ActionButton>
+        )}
         <ActionButton
           ref={confirmRef}
-          onClick={onConfirm}
+          onClick={() => onConfirm(undefined)}
           unavailable={disconnected}
           aria-describedby={consequenceIds.join(' ') || undefined}
           className={`${primaryButton} px-4 py-1.5`}
         >
-          {starting && !pauses ? 'Advance' : action}
+          {agendaStepConfirmLabel(starting, pauses)}
         </ActionButton>
       </div>
     </>

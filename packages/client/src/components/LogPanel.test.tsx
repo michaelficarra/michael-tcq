@@ -9,6 +9,7 @@ import { formatClockTime, formatFullTimestamp, formatLocalDateTime, formatLongDa
 import { TabScroller, fakeReading } from '../test/fakeReading.js';
 import { matchMediaQuery } from '../test/matchMediaQuery.js';
 import { answeringSocket, type Answer } from '../test/mockSocket.js';
+import { expectAvailable, expectUnavailable } from '../test/availability.js';
 import { TestMeetingProvider } from '../test/TestMeetingProvider.js';
 import { makeMeeting as buildMeeting, pausedAfter } from '../test/makeMeeting.js';
 
@@ -266,6 +267,90 @@ describe('LogPanel', () => {
   it('does not show remaining queue when absent', () => {
     renderLog(makeMeeting(), [started(at(0), 'Proposal A'), finished(at(5), 'Proposal A', 5 * 60_000)]);
     expect(screen.queryByText('Remaining queue')).toBeNull();
+  });
+
+  describe('the remaining queue’s buttons', () => {
+    const REMAINING = 'New Topic: Leftover (bob)\nReply: Agreed (EOM) (carol)';
+    const ENTRIES = [
+      { type: 'topic', topic: 'Leftover', asUsername: 'bob' },
+      { type: 'reply', topic: 'Agreed (EOM)', asUsername: 'carol' },
+    ];
+    const running = { agendaItemId: 'item-b', startedAt: at(0), topicSpeakers: [] };
+
+    /** Render the Log with an item that left a queue, as a chair unless `user` says otherwise. */
+    function renderRemaining({
+      meeting = makeMeeting({ current: running }),
+      user = alice,
+      presenting = false,
+      remainingQueue = REMAINING,
+    } = {}) {
+      const emit = vi.fn();
+      const answers: Answer[] = [];
+      const entry = { ...finished(at(5), 'Proposal A', 5 * 60_000, { remainingQueue }), id: 'e1' } as LogEntry;
+      render(
+        <TestMeetingProvider meeting={meeting} user={user}>
+          <SocketContext value={answeringSocket(emit, (answer) => answers.push(answer))}>
+            <LogPanel log={[entry]} status="loaded" presenting={presenting} />
+          </SocketContext>
+        </TestMeetingProvider>,
+        { wrapper: TabScroller },
+      );
+      return { emit, answers };
+    }
+    const restore = () => screen.getByRole('button', { name: 'Restore Queue', hidden: true });
+
+    it('copies it as it was logged', async () => {
+      const writeText = vi.fn(async () => {});
+      vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+      try {
+        renderRemaining();
+        fireEvent.click(screen.getByRole('button', { name: 'Copy Queue', hidden: true }));
+        await vi.waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith(REMAINING));
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('adds it to the queue once, and says so', () => {
+      const { emit, answers } = renderRemaining();
+      fireEvent.click(restore());
+      expect(emit).toHaveBeenCalledExactlyOnceWith('queue:restore', { entries: ENTRIES });
+      expectUnavailable(restore(), 'The queue is being restored');
+      fireEvent.click(restore());
+      expect(emit).toHaveBeenCalledTimes(1);
+
+      act(() => answers[0](null, { ok: true }));
+      expect(screen.getByText('2 entries were added to the queue')).toBeInTheDocument();
+      expectAvailable(restore());
+    });
+
+    it.each([
+      ['has not started', { topicSpeakers: [] }],
+      ['is paused', pausedAfter(null)],
+      ['has concluded', { topicSpeakers: [], startedAt: at(0) }],
+    ])('says why it can’t be restored while the meeting %s', (state, current) => {
+      const { emit } = renderRemaining({ meeting: makeMeeting({ current }) });
+      expectUnavailable(restore(), `The meeting ${state}`);
+      fireEvent.click(restore());
+      expect(emit).not.toHaveBeenCalled();
+    });
+
+    // Points of order were once queued, and are in the logs of that time.
+    it('says so when it holds nothing that can be restored', () => {
+      const { emit } = renderRemaining({ remainingQueue: 'Point of Order: No sound (bob)' });
+      fireEvent.click(restore());
+      expect(screen.getByRole('alert')).toHaveTextContent('None of these entries can be restored');
+      expect(emit).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['participants', { user: bob }],
+      ['anyone in presentation mode', { presenting: true }],
+    ])('are not shown to %s', (_, options) => {
+      renderRemaining(options);
+      expect(screen.getByText('Remaining queue')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Queue/, hidden: true })).not.toBeInTheDocument();
+    });
   });
 
   it('gives each turn its type, topic, speaker, and own duration, nesting responses under their topic', () => {

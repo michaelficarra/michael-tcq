@@ -164,6 +164,14 @@ describe('denormalisePayload', () => {
     expect(out.currentAgendaItemId).toMatchObject({ name: 'Item one' });
   });
 
+  it('replaces the entry that a continuation goes after', () => {
+    const meeting = makeMeeting();
+    const payload = { currentAgendaItemId: 'item-1', continuation: { afterId: 'item-1', duration: 15 } };
+    expect(denormalisePayload('meeting:nextAgendaItem', payload, meeting)).toMatchObject({
+      continuation: { afterId: { name: 'Item one' }, duration: 15 },
+    });
+  });
+
   it('leaves unknown ids untouched so the log still shows something useful', () => {
     const meeting = makeMeeting();
     const out = denormalisePayload('agenda:delete', { id: 'does-not-exist' }, meeting);

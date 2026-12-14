@@ -1607,6 +1607,62 @@ describe('Socket.IO integration', () => {
     });
   });
 
+  describe('agenda:setSavedQueue', () => {
+    const CHAIR = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
+
+    /** Send a saved queue for the item with `id`, and resolve with the answer. */
+    const saveQueue = (
+      client: TypedClientSocket,
+      id: string,
+      entries: { type: QueueEntryType; topic: string; asUsername?: string }[],
+    ) => new Promise<AdvanceResponse>((resolve) => client.emit('agenda:setSavedQueue', { id, entries }, resolve));
+
+    it('saves each entry for its author, as Restore Queue would add it', async () => {
+      const meeting = createRunningMeeting([CHAIR]);
+      const item = ctx.meetingManager.addAgendaItem(meeting.id, 'Next', [])!;
+      const googleAuthor = googleUser({ sub: '110169484476', name: 'Ada Lovelace', email: 'ada@example.com' });
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Another', [googleAuthor]);
+      const client = await joinMeeting(meeting.id);
+
+      const ack = await saveQueue(client, item.id, [
+        { type: 'topic', topic: 'Support (EOM)', asUsername: 'alice' },
+        { type: 'topic', topic: 'Mine' },
+        { type: 'reply', topic: 'By key', asUsername: 'google:110169484476' },
+      ]);
+
+      expect(ack).toEqual({ ok: true });
+      const { users } = ctx.meetingManager.get(meeting.id)!;
+      expect(item.savedQueue!.map(({ topic, userId }) => [topic, users[userId].name])).toEqual([
+        ['By key', 'Ada Lovelace'],
+        ['Support', 'alice'],
+        ['Mine', 'Test User'],
+      ]);
+      expect(item.savedQueue![1].eom).toBe(true);
+    });
+
+    it('refuses the current item, and one that has been deleted', async () => {
+      const meeting = createRunningMeeting([CHAIR]);
+      const client = await joinMeeting(meeting.id);
+      const entries = [{ type: 'topic', topic: 'Too late' }] as const;
+
+      const current = await saveQueue(client, meeting.current.agendaItemId!, [...entries]);
+      expect(current).toEqual({ ok: false, error: expect.stringContaining('current item') });
+      const gone = await saveQueue(client, 'gone', [...entries]);
+      expect(gone).toEqual({ ok: false, error: expect.stringContaining('no longer') });
+    });
+
+    it('can be emptied even when the meeting is full, to make room', async () => {
+      const meeting = createRunningMeeting([CHAIR]);
+      const item = ctx.meetingManager.addAgendaItem(meeting.id, 'Next', [])!;
+      ctx.meetingManager.setSavedQueue(meeting.id, item.id, [{ type: 'topic', topic: 'Later', user: CHAIR }]);
+      ctx.meetingManager.setEpilogue(meeting.id, 'x'.repeat(MEETING_SIZE_BUDGET_BYTES));
+      const client = await joinMeeting(meeting.id);
+
+      expect(await saveQueue(client, item.id, [])).toEqual({ ok: true });
+      expect(item).not.toHaveProperty('savedQueue');
+    });
+  });
+
   describe('queue:add pending', () => {
     it('stamps pending=true and the default-for-type topic when topic is omitted', async () => {
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
@@ -3334,6 +3390,15 @@ describe('Socket.IO integration', () => {
           client.emit('queue:restore', { entries: [{ type: 'topic', topic: 'Restored', asUsername: 'someone-new' }] }),
         () => expect(own.queue.orderedIds).toHaveLength(1),
       ],
+      [
+        'agenda:setSavedQueue',
+        (client) =>
+          client.emit('agenda:setSavedQueue', {
+            id: own.agenda[1].id,
+            entries: [{ type: 'topic', topic: 'Saved', asUsername: 'someone-new' }],
+          }),
+        () => expect(asItem(own.agenda[1]).savedQueue).toHaveLength(1),
+      ],
     ];
 
     it.each(changes)('%s is refused if its sender stops being a chair while names are looked up', async (_, emit) => {
@@ -3407,6 +3472,11 @@ describe('Socket.IO integration', () => {
         chairsOnly: 'edit agenda items',
         adds: true,
         payload: () => ({ id: meeting.agenda[0].id, name: 'Renamed' }),
+      },
+      'agenda:setSavedQueue': {
+        chairsOnly: 'edit saved queues',
+        adds: true,
+        payload: () => ({ id: meeting.agenda[1].id, entries: [{ type: 'topic', topic: 'Saved' }] }),
       },
       'agenda:delete': { chairsOnly: 'delete agenda items', payload: () => ({ id: meeting.agenda[1].id }) },
       'agenda:reorder': {
@@ -3612,6 +3682,11 @@ describe('Socket.IO integration', () => {
         'queue:restore',
         () => ({ entries: [{ type: 'topic', topic: 'Restored' }] }),
         () => ({ entries: [{ type: 'topic', topic: '- a\n- list' }] }),
+      ],
+      [
+        'agenda:setSavedQueue',
+        () => ({ id: item.id, entries: [{ type: 'topic', topic: 'Saved' }] }),
+        () => ({ id: item.id, entries: [{ type: 'topic', topic: '- a\n- list' }] }),
       ],
       [
         'pointOfOrder:raise',
@@ -5050,6 +5125,38 @@ describe('Socket.IO integration', () => {
       expect(startedIds).toEqual([first.id, second.id]);
     });
 
+    it('refuses the whole step when the continuation has nowhere to go', async () => {
+      const meeting = createRunningMeeting([TEST_USER]);
+      ctx.meetingManager.addAgendaItem(meeting.id, 'Second', []);
+      const client = await joinMeeting(meeting.id);
+      const currentAgendaItemId = meeting.current.agendaItemId!;
+
+      const ack = await new Promise<AdvanceResponse>((resolve) =>
+        client.emit('meeting:nextAgendaItem', { currentAgendaItemId, continuation: { afterId: 'gone' } }, resolve),
+      );
+      expect(ack).toEqual({ ok: false, error: expect.stringContaining('agenda has just changed') });
+      expect(meeting.current.agendaItemId).toBe(currentAgendaItemId);
+    });
+
+    it('refuses to add a continuation once the meeting is full, but still advances without one', async () => {
+      const meeting = createRunningMeeting([TEST_USER]);
+      const second = ctx.meetingManager.addAgendaItem(meeting.id, 'Second', [])!;
+      ctx.meetingManager.setEpilogue(meeting.id, 'x'.repeat(MEETING_SIZE_BUDGET_BYTES));
+      const client = await joinMeeting(meeting.id);
+      const step = { currentAgendaItemId: meeting.current.agendaItemId! };
+      const advance = (payload: object) =>
+        new Promise<AdvanceResponse>((resolve) =>
+          client.emit('meeting:nextAgendaItem', { ...step, ...payload }, resolve),
+        );
+
+      expect(await advance({ continuation: { afterId: second.id } })).toEqual({
+        ok: false,
+        error: expect.stringMatching(/reached its size limit/),
+      });
+      expect(await advance({})).toEqual({ ok: true });
+      expect(meeting.current.agendaItemId).toBe(second.id);
+    });
+
     it("replaces the completed item's duration with the exact elapsed time", async () => {
       const owner = githubUser({ id: 1, login: 'testuser', name: 'Test User', organisation: 'Test Org' });
       const meeting = ctx.meetingManager.create([owner]);
@@ -6433,6 +6540,40 @@ describe('Socket.IO integration', () => {
         await joinWithSurrogate(meeting.id, late);
         expect(ctx.meetingManager.get(meeting.id)!.operational.version).toBe(version);
       });
+    });
+
+    it('surrogate state matches server state as an item is carried over with its queue', async () => {
+      const author = githubUser({ id: 2, login: 'author', name: 'Author', organisation: '' });
+      const meeting = openedBefore(createRunningMeeting([owner]));
+      const first = meeting.current.agendaItemId!;
+      const second = ctx.meetingManager.addAgendaItem(meeting.id, 'Second', [])!.id;
+      const agreed = ctx.meetingManager.addQueueEntry(meeting.id, 'topic', 'Agreed (EOM)', author)!;
+      ctx.meetingManager.setQueueEntrySupport(meeting.id, agreed.id, owner, true);
+      const { socket: driver, surrogate } = await joinWithSurrogate(meeting.id);
+      await surrogate.waitForVersion(ctx.meetingManager.get(meeting.id)!.operational.version);
+      const step = (label: string, emit: () => void) => runStep(label, driver, surrogate, meeting.id, emit);
+      const savedQueue = () => asItem(surrogate.state!.agenda.at(-1)).savedQueue;
+
+      await step('agenda:advanced (adds a continuation)', () => {
+        const continuation = { afterId: second, duration: 10 };
+        driver.emit('meeting:nextAgendaItem', { currentAgendaItemId: first, continuation }, () => {});
+      });
+      const saved = [
+        { type: 'topic', topic: 'Agreed', userId: userKey(author), eom: true, supporters: [userKey(owner)] },
+      ];
+      expect(savedQueue()).toEqual(saved);
+
+      const { id } = surrogate.state!.agenda.at(-1)!;
+      const line = { type: 'topic', topic: 'Agreed (EOM)', asUsername: 'author' } as const;
+      const entries = [line, { type: 'question', topic: 'By someone new', asUsername: 'newcomer' } as const];
+      await step('agenda:edited (saved queue changed)', () => driver.emit('agenda:setSavedQueue', { id, entries }));
+      expect(savedQueue()).toEqual([expect.objectContaining({ topic: 'By someone new' }), ...saved]);
+
+      await step('agenda:advanced (restores the queue)', () => {
+        driver.emit('meeting:nextAgendaItem', { currentAgendaItemId: second }, () => {});
+      });
+      expect(savedQueue()).toBeUndefined();
+      expect(surrogate.state!.queue.orderedIds).toHaveLength(2);
     });
 
     it('surrogate state matches server state through a pause between sessions', async () => {
