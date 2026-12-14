@@ -697,4 +697,35 @@ test.describe('The Log once the meeting has concluded', () => {
       for (const { context } of [bob, carol, dave]) await context.close();
     }
   });
+
+  test('the conclusion being written in the sheet on a phone keeps its place as it turns round', async ({
+    browser,
+    page,
+  }) => {
+    const items = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'];
+    const meetingId = await createMeeting(page);
+    for (const item of items) await addAgendaItem(page, item, ['admin', 'bob']);
+    await startMeeting(page);
+    for (const item of items.slice(0, -1)) await advanceAgenda(page, `${item} is agreed`);
+
+    const { page: phone, context } = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    try {
+      await phone.setViewportSize({ width: 390, height: 480 });
+      await goToLogTab(phone);
+      await expect(itemHeadings(phone)).toHaveText(items.toReversed().map((item) => new RegExp(item)));
+
+      // What he writes about isn't the section at the top of the screen.
+      await section(phone, 'Delta').evaluate((el) => el.scrollIntoView());
+      await section(phone, 'Charlie').getByRole('button', { name: 'Edit conclusion' }).click();
+      await expect(phone.getByRole('dialog', { name: 'Conclusion' })).toBeVisible();
+      const charlie = () => section(phone, 'Charlie').evaluate((el) => el.getBoundingClientRect().top);
+      const before = await charlie();
+
+      await advanceAgenda(page);
+      await expect(itemHeadings(phone)).toHaveText(items.map((item) => new RegExp(item)));
+      await expect.poll(async () => Math.abs((await charlie()) - before)).toBeLessThanOrEqual(1);
+    } finally {
+      await context.close();
+    }
+  });
 });

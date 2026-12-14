@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { useState } from 'react';
 import { render, screen } from '@testing-library/react';
 import { TabScroller } from '../test/fakeReading.js';
@@ -23,6 +23,7 @@ function Minutes({ order }: { order: LogOrder }) {
       <KeepSectionInPlace minutes={minutes} order={order}>
         {names.map((name) => (
           <section key={name} id={name} data-contents-section={name}>
+            <h3 id={`${name}-heading`}>{name}</h3>
             <textarea aria-label={name} />
           </section>
         ))}
@@ -80,6 +81,19 @@ describe('KeepSectionInPlace', () => {
   it('keeps the section being written in instead, if there is one', () => {
     const turnRound = readNewestFirst(ABOVE + 150 + 800);
     screen.getByRole('textbox', { name: 'one' }).focus();
+    expect(offsetOf('one')).toBe(200);
+    turnRound();
+    expect(offsetOf('one')).toBe(200);
+  });
+
+  it('keeps the section that is being written in from a dialog, whatever has the focus there', () => {
+    const turnRound = readNewestFirst(ABOVE + 150 + 800);
+    const dialog = document.createElement('dialog');
+    dialog.innerHTML = '<textarea data-section-heading="one-heading"></textarea><button>Save</button>';
+    document.body.append(dialog);
+    onTestFinished(() => dialog.remove());
+    dialog.showModal();
+    dialog.querySelector('button')!.focus();
     expect(offsetOf('one')).toBe(200);
     turnRound();
     expect(offsetOf('one')).toBe(200);
