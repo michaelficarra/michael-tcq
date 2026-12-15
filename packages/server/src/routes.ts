@@ -2,7 +2,6 @@ import { Router, type Response } from 'express';
 import type { Server } from 'socket.io';
 import type {
   AgendaDocumentEntry,
-  LogEntry,
   MeetingState,
   MyMeetingSummary,
   PremiumUsersResponse,
@@ -27,21 +26,14 @@ import {
   MAX_USER_HANDLE_LENGTH,
 } from '@tcq/shared';
 import { canonicaliseMeetingId } from './meetingId.js';
-import { ensureUser, TOO_MANY_PEOPLE_MESSAGE, type MeetingManager } from './meetings.js';
-import { error as logError, serialiseError } from './logger.js';
+import { TOO_MANY_PEOPLE_MESSAGE, type MeetingManager } from './meetings.js';
 import { isMockAuthEnabled } from './mockAuth.js';
 import { providerById } from './auth/registry.js';
 import { resolveSelections } from './resolveUser.js';
 import { DEFAULT_AUTOCOMPLETE_LIMIT } from './githubDirectory.js';
 import { resolvePremiumUsers } from './premiumDirectory.js';
 import { mockUserFromLogin } from './mockUser.js';
-import {
-  getActiveConnectionCount,
-  decorateMeetingForClient,
-  emitFullState,
-  emitLogAppended,
-  broadcastPremiumChange,
-} from './socket.js';
+import { getActiveConnectionCount, decorateMeetingForClient, emitFullState, broadcastPremiumChange } from './socket.js';
 import { AgendaParseError, parseAgendaInWorker } from './agendaParser.js';
 import { loadAgendaJson } from './parseAgendaImport.js';
 import {
@@ -214,37 +206,6 @@ export function createMeetingRoutes(
       return false;
     }
     return true;
-  };
-
-  /**
-   * Add an import's entries to a meeting with `add`, and tell everybody. If
-   * they resume a concluded meeting, that is logged and saved at once, as it is
-   * when a single added item does so. The meeting's log must be loaded.
-   */
-  const addImport = <T>(user: SessionUser, meetingId: string, add: () => T): T => {
-    const meeting = meetingManager.get(meetingId)!;
-    const hadCurrentItem = currentAgendaItem(meeting) !== undefined;
-    const added = add();
-    const resumedWith = hadCurrentItem ? undefined : currentAgendaItem(meeting);
-    let logged: LogEntry[] = [];
-    if (resumedWith) {
-      const chairId = ensureUser(meeting, user);
-      meeting.operational.lastAdvancementBy = chairId;
-      logged = meetingManager.logResumption(meeting, resumedWith, chairId);
-    }
-    // `emitFullState` also serves broadcasts that aren't interactions, so it
-    // doesn't record activity itself the way `emitDelta` does.
-    meetingManager.recordActivity(meetingId);
-    emitLogAppended(io, meetingManager, meetingId, logged);
-    // A single full-state emit is cheaper than an `agenda:added` delta for
-    // each entry.
-    emitFullState(io, meetingManager, meetingId, appSettings);
-    if (resumedWith) {
-      meetingManager.syncOne(meetingId).catch((err) => {
-        logError('meeting_sync_failed', { meetingId, trigger: 'import_resumed_meeting', error: serialiseError(err) });
-      });
-    }
-    return added;
   };
 
   // Every `:id` is a meeting's.
@@ -604,9 +565,13 @@ export function createMeetingRoutes(
     if (res.closed) return;
     if (!importStillFits(res, user, meetingId, entries, resolved)) return;
 
-    const added = addImport(user, meetingId, () =>
-      applyImport(meetingManager, meetingId, entries, resolved, slotIntoSessions),
-    );
+    const added = applyImport(meetingManager, meetingId, entries, resolved, slotIntoSessions);
+    // `emitFullState` also serves broadcasts that aren't interactions, so it
+    // doesn't record activity itself the way `emitDelta` does.
+    meetingManager.recordActivity(meetingId);
+    // A single full-state emit is cheaper than an `agenda:added` delta for
+    // each entry.
+    emitFullState(io, meetingManager, meetingId, appSettings);
 
     res.json({ imported: added.items, sessions: added.sessions });
   });

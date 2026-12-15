@@ -355,8 +355,9 @@ test.describe('Points of order', () => {
         .click();
       await expect(pointsOfOrder(raiser.page)).toHaveCount(0);
 
-      // Another, which everyone sees once the meeting has resumed. Each page's
-      // tabs are held for a moment by what the other has just done.
+      // Another, which everyone sees once the meeting has an item to resume
+      // with. Each page's tabs are held for a moment by what the other has just
+      // done.
       const released = (at: Page) => expect(at.locator('main[data-interaction-locked]')).toHaveCount(0);
       await released(raiser.page);
       await raisePointOfOrder(raiser.page, 'One more item');

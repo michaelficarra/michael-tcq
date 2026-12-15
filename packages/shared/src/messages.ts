@@ -89,28 +89,15 @@ export type MeetingTitleSetDelta = DeltaEnvelope & { value: string };
 /**
  * Payload for `agenda:added` — new agenda item or session header.
  *
- * When the meeting is in the past-final state (the chair has advanced
- * past the last item, so `current.agendaItemId` is undefined while
- * `current.startedAt` is set), adding an agenda item auto-activates
- * it. In that case the server bundles the fresh `current` and reset
- * `queue` into this same delta — clients apply them atomically so they
- * never observe a torn state where the new item exists but isn't yet
- * current. `lastAdvancementBy` mirrors the same field on
- * `agenda:advanced` so the cooldown heuristic kicks in identically.
- * All three fields are absent for the normal "added but not activated"
- * case (which includes session headers, which never auto-activate).
+ * An item added after all the others pauses a meeting that had concluded, for
+ * a chair to resume with it. `current` then says so, so that no page has the
+ * item in a meeting that is still over. A session changes nothing but the agenda.
  *
  * `afterId` says where the entry went, mirroring the request that added
  * it: absent means it was appended, null means it went first, and an id
  * means it went just after that entry.
  */
-export type AgendaAddedDelta = DeltaEnvelope & {
-  entry: AgendaEntry;
-  afterId?: string | null;
-  current?: CurrentContext;
-  queue?: MeetingQueueState;
-  lastAdvancementBy?: UserKey;
-};
+export type AgendaAddedDelta = DeltaEnvelope & PausedPlace & { entry: AgendaEntry; afterId?: string | null };
 
 /**
  * Payload for `agenda:edited` — replacement entry for an existing
@@ -124,9 +111,10 @@ export type AgendaEditedDelta = DeltaEnvelope & {
 };
 
 /**
- * What goes with a change that takes an entry from its place on the agenda:
- * `current`, but only while the meeting is paused, as the place it is paused at
- * can be given by that entry (see `placeWithout`).
+ * What goes with a change to which entries the agenda has, or their order:
+ * `current`, but only while the meeting is paused, as the change can be what
+ * paused it (see `AgendaAddedDelta`), or can take away the entry that gives the
+ * place it is paused at (see `placeWithout`).
  */
 type PausedPlace = { current?: CurrentContext };
 

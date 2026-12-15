@@ -14,6 +14,8 @@ import {
   importAgenda,
   startMeeting,
   advanceAgenda,
+  resumeMeeting,
+  openSecondContext,
   openNewMeeting,
   openStartDialog,
   switchUser,
@@ -255,28 +257,34 @@ test.describe('Meeting Flow', () => {
     await expect(queuePanel.getByRole('region', { name: 'Agenda Item' })).toContainText('Item Two');
   });
 
-  test('chair can advance past the final item to record a conclusion; adding a new item auto-activates it', async ({
-    page,
-  }) => {
-    await createStartedMeeting(page);
+  test('items added to a concluded meeting wait for a chair to resume it', async ({ browser, page }) => {
+    const meetingId = await createStartedMeeting(page);
+    const second = await openSecondContext(browser, meetingId, { asUser: 'bob' });
+    const bob = second.page;
+    try {
+      await advanceAgenda(page, 'agreed to revisit next quarter');
+      await expect(bob.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
 
-    // Conclude the final item with a conclusion via the same dialog.
-    await advanceAgenda(page, 'agreed to revisit next quarter');
+      // Nothing starts for anyone, however many items the chair adds.
+      await goToAgendaTab(page);
+      await addAgendaItem(page, 'Follow-up', 'bob');
+      await addAgendaItem(page, 'Next steps');
+      const agenda = page.getByRole('tabpanel', { name: 'Agenda' });
+      await expect(agenda.getByText(/^Paused since /)).toBeVisible();
+      await expect(agenda.getByText('Now', { exact: true })).toHaveCount(0);
+      await expect(chairDock(page).getByRole('button')).toHaveText(['Resume Meeting']);
+      await expect(chairDock(page)).toContainText('Follow-up');
+      const paused = bob.getByRole('region', { name: 'This meeting is paused' });
+      await expect(paused).toContainText('A chair will resume the meeting.');
+      await expect(paused).toContainText('Follow-up');
 
-    // Past-final UI on the queue tab.
-    await goToQueueTab(page);
-    await expect(page.getByRole('heading', { name: 'This meeting has concluded' })).toBeVisible();
-
-    // Add a new agenda item — server auto-activates it as the current
-    // item, so the past-final hint goes away and the new item is shown.
-    await goToAgendaTab(page);
-    await addAgendaItem(page, 'Follow-up', 'admin');
-    await goToQueueTab(page);
-    await expect(page.getByRole('heading', { name: 'This meeting has concluded' })).not.toBeVisible();
-    // `exact: true` so this matches the agenda item name and not the
-    // "Introducing: Follow-up" topic introduction the speaker section
-    // renders for the auto-activated item's first presenter.
-    await expect(page.getByText('Follow-up', { exact: true })).toBeVisible();
+      await resumeMeeting(page);
+      const current = bob.getByRole('tabpanel', { name: 'Queue' }).getByRole('region', { name: 'Agenda Item' });
+      await expect(current).toContainText('Follow-up');
+      await expect(chairDock(page).getByRole('button', { name: 'Next Agenda Item' })).toBeVisible();
+    } finally {
+      await second.context.close();
+    }
   });
 
   test('once the meeting has concluded, the queue view offers its log, and only chairs read how to continue', async ({

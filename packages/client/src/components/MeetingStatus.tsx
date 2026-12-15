@@ -98,7 +98,7 @@ function StatusDetail({ status, meeting, isChair }: { status: IdleStatus; meetin
         </p>
       );
     case 'concluded':
-      // An item added at the end of the agenda becomes current at once.
+      // An item added at the end of the agenda pauses the meeting, for a chair to resume.
       return (
         isChair && (
           <p className={className}>

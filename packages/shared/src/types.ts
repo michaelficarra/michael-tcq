@@ -534,9 +534,10 @@ export interface MeetingQueueState {
 }
 
 /**
- * Where a meeting paused between sessions, and when. While an item is current,
- * its id also says how far through the agenda the meeting is; this says so
- * while none is.
+ * Where a meeting paused, and when. It pauses between sessions, and when a chair
+ * adds an item to it after it has concluded. While an item is current, its id
+ * also says how far through the agenda the meeting is; this says so while none
+ * is.
  */
 export interface MeetingPause {
   /**
@@ -546,7 +547,10 @@ export interface MeetingPause {
    * entry there is moved or deleted (see `placeOnceMoved`).
    */
   afterId: string | null;
-  /** ISO timestamp of when the meeting paused. */
+  /**
+   * ISO timestamp of when the meeting paused, which is when its last item ended,
+   * even if it had concluded until an item was added.
+   */
   since: string;
 }
 
@@ -584,8 +588,7 @@ export interface CurrentContext {
 }
 
 /**
- * How far along a meeting is. One that is paused between sessions is still in
- * progress.
+ * How far along a meeting is. One that is paused is still in progress.
  */
 export type MeetingStatus = 'not-started' | 'in-progress' | 'concluded';
 

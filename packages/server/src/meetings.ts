@@ -239,9 +239,9 @@ function canInsertAfter(meeting: MeetingState, afterId: string | null | undefine
 /**
  * Put a new agenda entry in place: appended when `afterId` is absent,
  * first when it is null, and just after the entry it names otherwise.
- * The caller checks `canInsertAfter` first. Returns the entry's index.
+ * The caller checks `canInsertAfter` first.
  */
-function insertAgendaEntry(meeting: MeetingState, entry: AgendaEntry, afterId: string | null | undefined): number {
+function insertAgendaEntry(meeting: MeetingState, entry: AgendaEntry, afterId: string | null | undefined): void {
   const index =
     afterId === undefined
       ? meeting.agenda.length
@@ -249,7 +249,6 @@ function insertAgendaEntry(meeting: MeetingState, entry: AgendaEntry, afterId: s
         ? 0
         : meeting.agenda.findIndex((e) => e.id === afterId) + 1;
   meeting.agenda.splice(index, 0, entry);
-  return index;
 }
 
 /**
@@ -1163,16 +1162,12 @@ export class MeetingManager {
    * null if the meeting doesn't exist or `afterId` names no entry, in
    * which case nothing changes.
    *
-   * Auto-activates the item (sets it as the current agenda item,
-   * mirroring `nextAgendaItem`'s `advanced` branch) when the meeting is in
-   * the past-final state — i.e. the chair has advanced past the last item
-   * (`current.startedAt` is set, `current.agendaItemId` is undefined) —
-   * and no agenda item follows it. An item inserted before others stays
-   * inactive, since activating it would turn every item after it, all
-   * already discussed, into upcoming ones. Nor does one added while the
-   * meeting is paused start, as a chair has yet to resume it. Callers can
-   * detect auto-activation by comparing `meeting.current.agendaItemId`
-   * against the returned item id.
+   * This never starts the item. If the meeting has concluded and no agenda
+   * item follows the new one, the meeting is no longer over, but paused until a
+   * chair resumes it with that item (see `pauseAfterConclusion`). An item
+   * inserted before others leaves the meeting concluded, since those after it,
+   * all already discussed, would otherwise be to come again. The log must be
+   * loaded (see `loadLog`).
    *
    * `durationMinutes` is the item's estimate in minutes, stored as
    * `durationMs`. It is a whole number for anything a chair enters; only a
@@ -1203,18 +1198,29 @@ export class MeetingManager {
       durationMs: durationMinutes === undefined ? undefined : Math.round(durationMinutes * MS_PER_MINUTE),
     };
 
-    const index = insertAgendaEntry(meeting, item, afterId);
-
-    // Past-final auto-activation: if the meeting has concluded, adding an
-    // agenda item after every other one immediately makes it the current item
-    // so the chair doesn't have to click an advance button afterwards.
-    if (meetingConcluded(meeting.current) && !meeting.agenda.slice(index + 1).some(isAgendaItem)) {
-      const now = new Date().toISOString();
-      this.activateAgendaItem(meeting, item, now);
+    insertAgendaEntry(meeting, item, afterId);
+    if (meetingConcluded(meeting.current) && meeting.agenda.filter(isAgendaItem).at(-1) === item) {
+      this.pauseAfterConclusion(meeting);
     }
 
     this.markDirty(meetingId);
     return item;
+  }
+
+  /**
+   * Pause a concluded meeting before the last item on its agenda, which has
+   * just been added. The meeting is then as if it had paused, rather than
+   * concluded, when its last discussion ended. The log has the time of that.
+   */
+  private pauseAfterConclusion(meeting: MeetingState): void {
+    const before = meeting.agenda.filter(isAgendaItem).at(-2);
+    const ended = this.getLog(meeting.id)
+      .filter((entry) => entry.type === 'agenda-item-finished')
+      .at(-1);
+    meeting.current = {
+      ...meeting.current,
+      paused: { afterId: before?.id ?? null, since: ended?.timestamp ?? new Date().toISOString() },
+    };
   }
 
   /**
@@ -1454,9 +1460,8 @@ export class MeetingManager {
 
   /**
    * Mutate `meeting.current` and `meeting.queue` to make `item` the new
-   * current agenda item. Shared between manual advancement
-   * (`nextAgendaItem`) and the past-final auto-activation path in
-   * `addAgendaItem` so both produce identical state transitions.
+   * current agenda item, as `nextAgendaItem` does to start or resume the
+   * meeting, or to advance it.
    *
    * Preserves `meeting.current.startedAt` if already set; stamps it
    * with `now` otherwise (i.e. the very first advance starts the
@@ -1535,8 +1540,8 @@ export class MeetingManager {
    * - `concluded`: was on the last item and there is no further item;
    *   transitions the meeting into the past-final state by clearing
    *   `current.agendaItemId`/`agendaItemStartTime`/`speaker`/`topic`
-   *   while preserving `startedAt`. Queue is reset. The chair can now
-   *   add a new agenda item (which auto-activates via `addAgendaItem`).
+   *   while preserving `startedAt`. Queue is reset. A chair who then adds an
+   *   item after all the others pauses the meeting (see `addAgendaItem`).
    *   A paused meeting concludes too, if nothing is left to resume with.
    * - `none`: nothing to advance to (empty agenda, or agenda is all
    *   session headers, or meeting already past-final).
@@ -1615,9 +1620,7 @@ export class MeetingManager {
     logged.push(...this.log(meetingId, agendaItemStarted(nextItem, chairId, now)));
     // Pending poll requests are temperature checks on the outgoing item;
     // they don't carry over. Mirrored by the client reducer's
-    // `agenda:advanced` case (see `applyDelta`). Deliberately *not* done
-    // in `activateAgendaItem` — the past-final auto-activation path
-    // (`agenda:added`) leaves requests alone, and the reducer matches.
+    // `agenda:advanced` case (see `applyDelta`).
     delete meeting.pollRequests;
 
     this.markDirty(meetingId);
@@ -1748,15 +1751,6 @@ export class MeetingManager {
     const entry = topicDiscussed(meeting.current.topicSpeakers, chairId, now);
     meeting.current.topicSpeakers = [];
     return entry ? this.log(meeting.id, entry) : [];
-  }
-
-  /**
-   * Log that `chairId` resumed a concluded meeting by adding `item`, which
-   * is now its current item (see `addAgendaItem`). The log must be loaded.
-   */
-  logResumption(meeting: MeetingState, item: AgendaItem, chairId: UserKey): LogEntry[] {
-    const startTime = meeting.current.agendaItemStartTime ?? new Date().toISOString();
-    return this.log(meeting.id, agendaItemStarted(item, chairId, startTime));
   }
 
   // -- Queue mutations --
