@@ -684,15 +684,9 @@ function PrintedTitle({ title, start, end }: PrintedTitleProps) {
   );
 }
 
-/**
- * When the server will delete the meeting, unless somebody changes it first.
- *
- * Correcting the conclusion of an item that has left the agenda is a change that
- * only the log gets, so the time of its last entry counts too.
- */
-function deletionTime({ operational }: MeetingState, log: readonly LogEntry[]): string {
-  const lastChanges = [operational.lastActivityTime, ...log.slice(-1).map((entry) => entry.timestamp)];
-  return new Date(Math.max(...lastChanges.map(Date.parse)) + MEETING_EXPIRY_MS).toISOString();
+/** When the server will delete the meeting, unless somebody changes it first. */
+function deletionTime({ operational }: MeetingState): string {
+  return new Date(Date.parse(operational.lastActivityTime) + MEETING_EXPIRY_MS).toISOString();
 }
 
 interface ConcludedNoticeProps {
@@ -814,7 +808,7 @@ function Minutes({
           />
 
           {concluded && (
-            <ConcludedNotice start={meetingStarted?.timestamp} end={lastFinish} deletion={deletionTime(meeting, log)} />
+            <ConcludedNotice start={meetingStarted?.timestamp} end={lastFinish} deletion={deletionTime(meeting)} />
           )}
 
           {/* The first group's heading shares a row with the Export button; each

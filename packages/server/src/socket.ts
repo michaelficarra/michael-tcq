@@ -2123,9 +2123,8 @@ export function registerSocketHandlers(
       accept();
       if (logged.length === 0) return;
       emitLogAppended(io, meetingManager, meeting.id, logged);
-      // Without an item to send, only the log has changed.
-      if (item) emitDelta(io, meetingManager, appSettings, meeting.id, 'agenda:edited', { id: item.id, entry: item });
-      else meetingManager.recordActivity(meeting.id);
+      // Sent even where only the log has changed, for the time of the change.
+      emitDelta(io, meetingManager, appSettings, meeting.id, 'conclusion:edited', { entry: item });
 
       // Persist immediately, as the log entry is, so that a restart can't
       // leave the agenda with the old conclusion.

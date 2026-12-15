@@ -77,7 +77,12 @@ export function followMeeting(socket: MeetingSocket, onUpdate: (update: MeetingU
     ['state', receiveState],
     // Reconnecting brings the state by itself.
     ['disconnect', stopAwaitingState],
-    ...DELTA_EVENTS.map((type): [FollowedEvent, Listener] => [type, (delta) => receiveDelta({ type, delta })]),
+    // Each listener has its own event's payload, which TypeScript can't pair
+    // with `type`, as it does that for a union of at most 25 events.
+    ...DELTA_EVENTS.map((type): [FollowedEvent, Listener] => [
+      type,
+      (delta) => receiveDelta({ type, delta } as MeetingDeltaAction),
+    ]),
   ];
   for (const [event, listener] of listeners) socket.on(event, listener);
 

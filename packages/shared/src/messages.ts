@@ -237,6 +237,16 @@ export type AgendaAdvancedDelta = DeltaEnvelope & {
   lastAdvancementBy: UserKey;
 };
 
+/**
+ * Payload for `conclusion:edited`: the conclusion of an item that has finished
+ * was corrected, added, or removed. `log:appended` brings the new version. The
+ * item on the agenda, with that conclusion, is `entry`, unless only the log
+ * keeps the conclusion, as the item has left the agenda or finished again
+ * since. Without it, the delta still brings the time of the change, and any
+ * user records that the log entry needs.
+ */
+export type ConclusionEditedDelta = DeltaEnvelope & { entry?: AgendaItem };
+
 /** Payload for `pointOfOrder:raised`, which puts it after any others. */
 export type PointOfOrderRaisedDelta = DeltaEnvelope & { pointOfOrder: PointOfOrder };
 
@@ -1145,6 +1155,7 @@ export interface MeetingDeltas {
   'speaker:advanced': SpeakerAdvancedDelta;
   'speaker:edited': SpeakerEditedDelta;
   'agenda:advanced': AgendaAdvancedDelta;
+  'conclusion:edited': ConclusionEditedDelta;
   'pointOfOrder:raised': PointOfOrderRaisedDelta;
   'pointOfOrder:edited': PointOfOrderEditedDelta;
   'pointOfOrder:supported': PointOfOrderSupportedDelta;

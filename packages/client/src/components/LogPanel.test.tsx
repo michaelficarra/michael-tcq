@@ -773,18 +773,6 @@ describe('LogPanel once the meeting has concluded', () => {
     rerender(logPanel(concludedAndChanged(week), logUntil(15)));
     expect(notice()).toHaveTextContent(deletionAfter(week));
     expect(notice()).not.toHaveTextContent(deletionAfter(15));
-
-    // Only the log says so when the conclusion of an item that has left the
-    // agenda is corrected.
-    const corrected: LogFixture = {
-      type: 'conclusion-edited',
-      timestamp: at(2 * week),
-      chairId: 'github:alice',
-      finishedId: 'e2',
-      conclusion: 'Agreed',
-    };
-    rerender(logPanel(concludedAndChanged(week), [...logUntil(15), corrected]));
-    expect(notice()).toHaveTextContent(deletionAfter(2 * week));
   });
 
   it('counts the end of the last item as the end of the meeting, whatever was logged after it', () => {
