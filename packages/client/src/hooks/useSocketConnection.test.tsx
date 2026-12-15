@@ -387,6 +387,7 @@ describe('useSocketConnection — connection lifecycle', () => {
     'agenda:prologueSet': true,
     'agenda:epilogueSet': true,
     'agenda:advanced': true,
+    'conclusion:edited': true,
     'queue:added': true,
     'queue:edited': true,
     'queue:removed': true,

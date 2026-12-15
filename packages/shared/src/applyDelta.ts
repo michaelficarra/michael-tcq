@@ -311,6 +311,12 @@ const REDUCERS: { [E in DeltaEventName]: (meeting: MeetingState, delta: MeetingD
     );
   },
 
+  'conclusion:edited'(meeting, { entry }) {
+    // Without an item, only the log has changed, and it has its own event.
+    if (!entry) return meeting;
+    return { ...meeting, agenda: meeting.agenda.map((e) => (e.id === entry.id ? entry : e)) };
+  },
+
   'pointOfOrder:raised'(meeting, delta) {
     return withPointsOfOrder(meeting, [...(meeting.pointsOfOrder ?? []), delta.pointOfOrder]);
   },

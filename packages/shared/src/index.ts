@@ -103,6 +103,7 @@ export type {
   SpeakerAdvancedDelta,
   SpeakerEditedDelta,
   AgendaAdvancedDelta,
+  ConclusionEditedDelta,
   PointOfOrderRaisedDelta,
   PointOfOrderEditedDelta,
   PointOfOrderSupportedDelta,

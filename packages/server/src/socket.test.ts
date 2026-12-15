@@ -10,6 +10,7 @@ import type {
   AgendaEntry,
   AgendaItem,
   ClientToServerEvents,
+  ConclusionEditedDelta,
   LogEntry,
   MeetingState,
   NextAgendaItemPayload,
@@ -5754,7 +5755,7 @@ describe('Socket.IO integration', () => {
       const received: [string, unknown][] = [];
       watching.socket.onAny((event: string, payload: unknown) => received.push([event, payload]));
 
-      const edited = waitForEvent(watching.socket, 'agenda:edited');
+      const edited = waitForEvent(watching.socket, 'conclusion:edited');
       const answer = await client.emitWithAck('conclusion:edit', {
         finishedId,
         latestId: finishedId,
@@ -5772,7 +5773,7 @@ describe('Socket.IO integration', () => {
       });
       expect(received).toEqual([
         ['log:appended', { afterId: expect.any(String), entries: [entry] }],
-        ['agenda:edited', expect.objectContaining({ id: meeting.agenda[0].id, entry: meeting.agenda[0] })],
+        ['conclusion:edited', expect.objectContaining({ entry: meeting.agenda[0] })],
       ]);
       expect(asItem(meeting.agenda[0]).conclusion).toBe('Freeze in July');
       expect(normalise(watching.surrogate.state)).toEqual(normalise(meeting));
@@ -5852,20 +5853,27 @@ describe('Socket.IO integration', () => {
       expect(save).toHaveBeenCalledExactlyOnceWith(meeting.id);
     });
 
-    it('counts as activity even if the item has left the agenda, when only the log changes', async () => {
+    it('tells everyone when it happened, though only the log changes once the item has left the agenda', async () => {
       const meeting = createRunningMeeting([TEST_USER]);
       ctx.meetingManager.addAgendaItem(meeting.id, 'Second', []);
       const finishedId = finishCurrentItem(ctx.meetingManager, meeting.id, 'Freeze in June');
       ctx.meetingManager.deleteAgendaItem(meeting.id, meeting.agenda[0].id);
       const client = await joinMeeting(meeting.id);
-      meeting.operational.lastActivityTime = new Date(0).toISOString();
-      const { version } = meeting.operational;
+      const watching = await joinWithSurrogate(meeting.id, observer);
+      const before = new Date(0).toISOString();
+      meeting.operational.lastActivityTime = before;
+      const agenda = structuredClone(meeting.agenda);
 
-      const appended = waitForEvent<{ entries: LogEntry[] }>(client, 'log:appended');
+      const appended = waitForEvent<{ entries: LogEntry[] }>(watching.socket, 'log:appended');
+      const edited = waitForEvent<ConclusionEditedDelta>(watching.socket, 'conclusion:edited');
       await client.emitWithAck('conclusion:edit', { finishedId, latestId: finishedId, conclusion: 'Freeze in July' });
       expect((await appended).entries).toMatchObject([{ type: 'conclusion-edited', conclusion: 'Freeze in July' }]);
-      expect(meeting.operational.version).toBe(version);
-      expect(meeting.operational.lastActivityTime).not.toBe(new Date(0).toISOString());
+      const delta = await edited;
+      expect(delta.entry).toBeUndefined();
+      expect(meeting.agenda).toEqual(agenda);
+      expect(meeting.operational.lastActivityTime).not.toBe(before);
+      expect(delta.lastActivityTime).toBe(meeting.operational.lastActivityTime);
+      expect(normalise(watching.surrogate.state)).toEqual(normalise(meeting));
     });
 
     it('is refused if another chair’s change hasn’t been seen', async () => {
