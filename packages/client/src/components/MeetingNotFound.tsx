@@ -30,7 +30,7 @@ export function MeetingNotFound({ meetingId }: { meetingId: string }) {
       <TopBar rowRef={rowRef} className="justify-between gap-3">
         {/* The link's padding makes the bar as tall as the other pages', and the logo draws its focus ring. */}
         <Link to="/" className="group flex shrink-0 items-center py-3 focus-visible:outline-none">
-          <Logo className="rounded text-xl group-focus-visible:focus-ring sm:text-2xl" />
+          <Logo className="rounded-control text-xl group-focus-visible:focus-ring sm:text-2xl" />
         </Link>
         <div className="flex shrink-0 items-stretch">
           <UserMenu avatarOnly={steps > 0} />

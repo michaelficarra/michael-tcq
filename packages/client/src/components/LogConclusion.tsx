@@ -24,7 +24,7 @@ import { InlineMarkdown } from './InlineMarkdown.js';
 
 /** The callout that a conclusion is in, and its editor. */
 const CALLOUT =
-  'mt-2 rounded-r-md border-l-4 border-teal-600 bg-teal-50 px-3 py-2 dark:border-teal-400 dark:bg-teal-950/50';
+  'mt-2 rounded-r-control border-l-4 border-teal-600 bg-teal-50 px-3 py-2 dark:border-teal-400 dark:bg-teal-950/50';
 
 /** Muted text on the callout's tint, for who wrote what. */
 const MUTED = 'text-xs text-stone-600 dark:text-stone-300';

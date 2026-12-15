@@ -139,7 +139,7 @@ export function NavBar({ activeTab, onTabChange, onShare, onPresent, compact = f
         {/* As with the tabs, the logo draws the link's focus ring, which the
               bar would otherwise clip. */}
         <Link to="/" className="group flex items-center py-3 focus-visible:outline-none">
-          <Logo hideText className="text-xl sm:text-2xl rounded group-focus-visible:focus-ring" />
+          <Logo hideText className="text-xl sm:text-2xl rounded-control group-focus-visible:focus-ring" />
         </Link>
         <MeetingTitle />
       </div>

@@ -266,7 +266,7 @@ export function PollSetup({
       {notice && (
         <div
           role="status"
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-3 rounded border border-amber-300 dark:border-amber-700
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-3 rounded-control border border-amber-300 dark:border-amber-700
                      bg-amber-50 dark:bg-amber-900/30 px-3 py-2 text-sm text-amber-900 dark:text-amber-200"
         >
           <span className="flex-1">{notice.text}</span>
@@ -314,7 +314,7 @@ export function PollSetup({
               onClick={(e) => openPicker(opt.key, e.currentTarget)}
               {...pickerTriggerProps}
               aria-label="Choose emoji"
-              className={`${OPTION_ROW_BOX} border-field rounded px-2 text-center text-lg w-12
+              className={`${OPTION_ROW_BOX} border-field rounded-control px-2 text-center text-lg w-12
                          dark:bg-stone-700 dark:text-stone-100 cursor-pointer
                          hover:bg-stone-50 dark:hover:bg-stone-600 transition-colors
                          contrast-more:hover:bg-stone-100 contrast-more:dark:not-hover:bg-stone-900`}
@@ -329,7 +329,7 @@ export function PollSetup({
               placeholder="Label"
               aria-label="Option label"
               maxLength={MAX_POLL_OPTION_LABEL_LENGTH}
-              className={`${OPTION_ROW_BOX} border-field rounded px-2 text-sm flex-1 min-w-0
+              className={`${OPTION_ROW_BOX} border-field rounded-control px-2 text-sm flex-1 min-w-0
                          dark:bg-stone-700 dark:text-stone-100 contrast-more:dark:bg-stone-900`}
             />
 
@@ -355,7 +355,7 @@ export function PollSetup({
         <div
           ref={pickerPopoverRef}
           popover="auto"
-          className="tcq-popover fixed"
+          className="tcq-popover fixed rounded-panel"
           style={{ top: pickerPos.top, left: pickerPos.left }}
           onKeyDown={(e) => {
             if (e.key !== 'Escape') return;

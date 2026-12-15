@@ -29,7 +29,7 @@ export function DialogHeader({ title, onClose, focusTitle = true, className = 'm
         type="button"
         onClick={onClose}
         aria-label="Close"
-        className="-mr-1.5 flex size-8 shrink-0 items-center justify-center rounded-md text-lg leading-none cursor-pointer
+        className="-mr-1.5 flex size-8 shrink-0 items-center justify-center rounded-control text-lg leading-none cursor-pointer
                    text-stone-500 dark:text-stone-400 hover:bg-stone-100 hover:text-stone-800
                    dark:hover:bg-stone-800 dark:hover:text-stone-100 transition-colors"
       >

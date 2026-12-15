@@ -105,7 +105,7 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
       // Only without radio buttons is there room for a label above it.
       aria-label={next && 'Position'}
       aria-describedby={note && noteId}
-      className="w-full border border-field rounded px-2 py-1.5 text-sm
+      className="w-full border border-field rounded-control px-2 py-1.5 text-sm
                  bg-white dark:bg-stone-800 dark:text-stone-100"
     >
       <PlaceOptions places={places} />
@@ -123,7 +123,7 @@ export function MoveEntryDialog({ entryId, movesOf, holdReason, onMove, onClose 
         </h2>
         {next ? (
           <fieldset
-            className="min-w-0 divide-y divide-stone-200 rounded-lg border border-stone-200 text-sm
+            className="min-w-0 divide-y divide-stone-200 rounded-control border border-stone-200 text-sm
                        dark:divide-stone-700 dark:border-stone-700"
           >
             <legend className="sr-only">Where to</legend>

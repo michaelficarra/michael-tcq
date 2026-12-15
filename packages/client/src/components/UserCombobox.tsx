@@ -455,7 +455,7 @@ function MultiCombobox({
           rings only itself. */}
       <div
         ref={anchorRef}
-        className={`flex flex-wrap items-center gap-1 border border-field rounded
+        className={`flex flex-wrap items-center gap-1 border border-field rounded-control
                     px-2 py-1 dark:bg-stone-700 contrast-more:dark:bg-stone-900 has-[input:focus-visible]:focus-ring
                     ${phoneField}`}
       >
@@ -762,7 +762,7 @@ function SuggestionList({ id, results, highlighted, onPick, onHover, anchorRef }
         maxHeight: pos.maxHeight,
       }}
       className="tcq-popover overflow-auto
-                 bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl shadow-lg py-1"
+                 bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-panel shadow-lg py-1"
     >
       {results.map((suggestion, i) => {
         const user = suggestion.user;

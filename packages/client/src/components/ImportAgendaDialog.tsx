@@ -189,7 +189,7 @@ function Choices({ entries, agenda, choices, onChoose, sentWith, error, summaryI
           them, rather than making the dialog taller. */}
       <fieldset
         className="relative mb-4 max-h-[calc(100dvh-20rem)] min-h-24 min-w-0 divide-y divide-stone-200 overflow-y-auto
-                   rounded-lg border border-stone-200 dark:divide-stone-700 dark:border-stone-700"
+                   rounded-control border border-stone-200 dark:divide-stone-700 dark:border-stone-700"
       >
         <legend className="sr-only">What to add</legend>
         {rows.map((i) => (

@@ -85,7 +85,7 @@ export function useCopyConfirmation(placement: MenuSide = 'above'): {
       // Polite (status) on success, assertive (alert) on failure — the same
       // live-region split ToastRegion uses.
       role={copied ? 'status' : 'alert'}
-      className={`tcq-popover pointer-events-none fixed rounded border px-2 py-1 text-xs font-medium whitespace-nowrap shadow-lg ${
+      className={`tcq-popover pointer-events-none fixed rounded-panel border px-2 py-1 text-xs font-medium whitespace-nowrap shadow-lg ${
         copied
           ? 'border-green-300 bg-green-50 text-green-800 dark:border-green-600/60 dark:bg-green-950 dark:text-green-200'
           : 'border-red-300 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300'

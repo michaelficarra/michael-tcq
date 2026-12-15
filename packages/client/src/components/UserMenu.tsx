@@ -158,7 +158,7 @@ function HamburgerMenu({ onShare, onPresent }: Pick<UserMenuProps, 'onShare' | '
           <span
             ref={iconRef}
             aria-hidden="true"
-            className={`inline-block rounded transition duration-300 ease-out group-focus-visible:focus-ring ${
+            className={`inline-block rounded-control transition duration-300 ease-out group-focus-visible:focus-ring ${
               open ? 'saturate-100' : 'saturate-[.5] group-hover:saturate-100'
             }`}
           >
@@ -168,7 +168,7 @@ function HamburgerMenu({ onShare, onPresent }: Pick<UserMenuProps, 'onShare' | '
           <span
             ref={iconRef}
             aria-hidden="true"
-            className={`inline-flex items-center rounded transition-colors duration-200 ease-out group-focus-visible:focus-ring ${
+            className={`inline-flex items-center rounded-control transition-colors duration-200 ease-out group-focus-visible:focus-ring ${
               open
                 ? 'text-teal-500 dark:text-teal-400'
                 : 'text-stone-500 dark:text-stone-400 group-hover:text-stone-900 dark:group-hover:text-stone-100'

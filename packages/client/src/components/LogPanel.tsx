@@ -332,7 +332,7 @@ function TopicGroup({
 function PollResults({ entry, users }: { entry: PollRanLog; users: Record<string, User> }) {
   const mostVotes = Math.max(0, ...entry.results.map((result) => result.count));
   return (
-    <li className="break-inside-avoid rounded-lg border border-stone-200 bg-white p-3 dark:border-stone-700 dark:bg-stone-900">
+    <li className="break-inside-avoid rounded-card border border-stone-200 bg-white p-3 dark:border-stone-700 dark:bg-stone-900">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <p className="min-w-0 text-sm font-semibold text-stone-800 dark:text-stone-100">
           {entry.topic ? (
@@ -507,7 +507,7 @@ const LogSectionView = memo(function LogSectionView({
         <details className="tcq-print-open mt-3">
           <summary className={`cursor-pointer text-xs print:list-none ${MUTED}`}>Remaining queue</summary>
           {isChair && !presenting && <RemainingQueueActions text={remainingQueue} headingId={headingId} />}
-          <pre className="mt-1 whitespace-pre-wrap wrap-break-word rounded bg-stone-100 p-2 font-mono text-xs text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+          <pre className="mt-1 whitespace-pre-wrap wrap-break-word rounded-control bg-stone-100 p-2 font-mono text-xs text-stone-600 dark:bg-stone-800 dark:text-stone-300">
             {remainingQueue}
           </pre>
         </details>
@@ -715,7 +715,7 @@ function ConcludedNotice({ start, end, deletion }: ConcludedNoticeProps) {
   const now = useCoarseNow();
   return (
     <p
-      className="mb-4 rounded-lg border border-stone-200 bg-stone-100 px-4 py-2.5 text-sm text-stone-700 print:hidden
+      className="mb-4 rounded-card border border-stone-200 bg-stone-100 px-4 py-2.5 text-sm text-stone-700 print:hidden
                  dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200"
     >
       <strong className="font-semibold text-stone-900 dark:text-stone-50">{IDLE_STATUS_HEADINGS.concluded}.</strong>

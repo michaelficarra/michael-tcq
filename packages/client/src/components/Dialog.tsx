@@ -58,7 +58,7 @@ export function Dialog({
       aria-label={label}
       aria-describedby={describedBy}
       data-focus-home=""
-      className={`tcq-dialog ${WIDTHS[size]} max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg border
+      className={`tcq-dialog ${WIDTHS[size]} max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-panel border
                   contrast-more:border-2 border-stone-200 bg-white text-left shadow-lg dark:border-stone-700 dark:bg-stone-900
                   dark:shadow-stone-950/50 ${padding} ${className}`}
     >

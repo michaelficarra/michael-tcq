@@ -88,7 +88,7 @@ function MeetingList({ heading, meetings }: { heading: string; meetings: MyMeeti
       </h2>
       {/* One bordered box, with a rule between its rows. */}
       <ul
-        className="divide-y divide-stone-200 overflow-hidden rounded-lg border border-stone-200 bg-white shadow-sm
+        className="divide-y divide-stone-200 overflow-hidden rounded-card border border-stone-200 bg-white shadow-sm
                    dark:divide-stone-700 dark:border-stone-700 dark:bg-stone-800"
       >
         {ordered.map((m) =>
@@ -103,14 +103,16 @@ function MeetingList({ heading, meetings }: { heading: string; meetings: MyMeeti
  * The meeting's title, linking to the meeting. Its `::after` stretches over
  * the nearest positioned ancestor, the row, so all of it is clickable while
  * screen readers meet a single link, named by the title. The focus ring is
- * drawn inside that overlay, where the list's clipping corners can't cut it
- * off.
+ * drawn inside that overlay, whose corners match the list's, 1px inside its
+ * border, in the first and last rows, so that the list doesn't cut it off.
  */
 function MeetingLink({ meeting, className }: { meeting: MyMeetingSummary; className: string }) {
   return (
     <Link
       to={`/meeting/${encodeURIComponent(meeting.id)}`}
       className={`min-w-0 [overflow-wrap:anywhere] after:absolute after:inset-0 focus-visible:outline-none
+                  in-[li:first-child]:after:rounded-t-[calc(var(--radius-card)-1px)]
+                  in-[li:last-child]:after:rounded-b-[calc(var(--radius-card)-1px)]
                   focus-visible:after:focus-ring focus-visible:after:-outline-offset-2 ${className}`}
     >
       {meeting.title}

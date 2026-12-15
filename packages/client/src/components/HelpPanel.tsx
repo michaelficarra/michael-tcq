@@ -156,7 +156,7 @@ function QueuePicture() {
           height={height}
           loading="lazy"
           decoding="async"
-          className={`h-auto w-full rounded-lg border border-stone-200 dark:border-stone-700 ${shownIn}`}
+          className={`h-auto w-full rounded-card border border-stone-200 dark:border-stone-700 ${shownIn}`}
         />
       ))}
       <figcaption className="mt-1 text-sm text-stone-500 dark:text-stone-400">

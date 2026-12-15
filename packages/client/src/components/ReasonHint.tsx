@@ -81,7 +81,7 @@ export function ReasonHint({ anchor, reason, onClose }: ReasonHintProps) {
         e.stopPropagation();
         onClose();
       }}
-      className="tcq-popover tcq-reason-hint w-max max-w-[min(23rem,calc(100vw-1rem))] cursor-default rounded-md border
+      className="tcq-popover tcq-reason-hint w-max max-w-[min(23rem,calc(100vw-1rem))] cursor-default rounded-panel border
                  border-stone-800 bg-stone-800 px-3 py-2 text-left text-sm font-normal tracking-normal text-pretty
                  whitespace-normal text-stone-50 normal-case shadow-lg select-none dark:border-stone-600
                  dark:bg-stone-700 dark:text-stone-100"

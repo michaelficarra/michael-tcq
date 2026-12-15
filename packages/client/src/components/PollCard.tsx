@@ -83,7 +83,7 @@ function OpenPollCard({ cameFromRef, ...contents }: OpenPollCardProps) {
         }}
         className="pointer-events-auto flex
                    max-h-[calc(100dvh-6rem-var(--tcq-top-strips-height,0px)-var(--tcq-dock-height,0px))] flex-col
-                   overflow-y-auto rounded-lg border border-stone-200 bg-white shadow-xl transition-[opacity,translate]
+                   overflow-y-auto rounded-panel border border-stone-200 bg-white shadow-xl transition-[opacity,translate]
                    duration-200 ease-out motion-reduce:transition-none dark:border-stone-700 dark:bg-stone-900
                    dark:shadow-stone-950/50 starting:translate-y-2 starting:opacity-0"
       >

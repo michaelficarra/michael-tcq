@@ -81,7 +81,7 @@ export function AdminPanel() {
           {status === 'loaded' ? 'No active meetings.' : 'Couldn’t load the meetings. Trying again every few seconds…'}
         </p>
       ) : (
-        <div className="bg-white dark:bg-stone-900 rounded-lg shadow-sm dark:shadow-stone-950/50 border border-stone-200 dark:border-stone-700 overflow-hidden">
+        <div className="bg-white dark:bg-stone-900 rounded-card shadow-sm dark:shadow-stone-950/50 border border-stone-200 dark:border-stone-700 overflow-hidden">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-left">

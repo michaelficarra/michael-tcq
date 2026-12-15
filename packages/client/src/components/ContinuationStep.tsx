@@ -90,7 +90,7 @@ export function ContinuationStep({
       {place.session && (
         // With more than a few sessions it scrolls, to keep the buttons in view.
         <fieldset
-          className="mb-4 max-h-72 min-w-0 divide-y divide-stone-200 overflow-y-auto rounded-lg border border-stone-200
+          className="mb-4 max-h-72 min-w-0 divide-y divide-stone-200 overflow-y-auto rounded-control border border-stone-200
                      dark:divide-stone-700 dark:border-stone-700"
         >
           <legend className="sr-only">Session</legend>
