@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures.js';
+import { test, expect, type Locator, type Page } from './fixtures.js';
 import {
   createMeeting,
   goToAgendaTab,
@@ -10,6 +10,7 @@ import {
   chooseAgendaFile,
   chooseMenuAction,
   importAgenda,
+  importedItems,
   importSessions,
   openManageChairs,
   startMeeting,
@@ -1019,6 +1020,18 @@ test.describe('Agenda tab', () => {
       await dialog.getByRole('button', { name: 'Add 1 item' }).click();
       await expect(agendaRows(page)).toHaveCount(4);
       await expect(agendaRows(page)).toContainText(['Morning', 'Opening', 'Status update', 'Late addition']);
+    });
+
+    test('only the list scrolls when an imported agenda is too long for the dialog', async ({ page }) => {
+      await createMeeting(page);
+      await goToAgendaTab(page);
+      await importAgenda(page, importedItems(30));
+
+      const dialog = await chooseAgendaFile(page, importedItems(31));
+      await expect(dialog.getByRole('checkbox')).toHaveCount(31);
+      const scrollsBy = (locator: Locator) => locator.evaluate((el) => el.scrollHeight - el.clientHeight);
+      expect(await scrollsBy(dialog.getByRole('group', { name: 'What to add' }))).toBeGreaterThan(0);
+      expect(await scrollsBy(dialog)).toBe(0);
     });
 
     test('chair exports the agenda to a flat JSON file that round-trips', async ({ page }) => {
