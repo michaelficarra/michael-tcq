@@ -2193,7 +2193,7 @@ export function registerSocketHandlers(
         return;
       }
 
-      const chairId = ensureUser(meeting, user);
+      const chairId = userKey(user);
       const { conclusion, continuation: asked, nextItemId } = parsed;
       const result = meetingManager.nextAgendaItem(meetingId, chairId, conclusion, asked, nextItemId);
       if (result.kind === 'none' || result.kind === 'refused') {
@@ -2201,6 +2201,8 @@ export function registerSocketHandlers(
         return;
       }
       const { finished, continuation, logged } = result;
+      // Only now, as a refusal sends no delta to tell everyone.
+      ensureUser(meeting, user);
 
       accept();
       emitLogAppended(io, meetingManager, meetingId, logged);
@@ -2244,7 +2246,7 @@ export function registerSocketHandlers(
         return;
       }
 
-      const result = meetingManager.editConclusion(meeting.id, parsed, ensureUser(meeting, user));
+      const result = meetingManager.editConclusion(meeting.id, parsed, userKey(user));
       if (!result.ok) {
         refuse(result.error);
         return;
@@ -2253,6 +2255,8 @@ export function registerSocketHandlers(
 
       accept();
       if (logged.length === 0) return;
+      // Only now, as otherwise no delta would follow to tell everyone.
+      ensureUser(meeting, user);
       emitLogAppended(io, meetingManager, meeting.id, logged);
       // Sent even where only the log has changed, for the time of the change.
       emitDelta(io, meetingManager, appSettings, meeting.id, 'conclusion:edited', { entry: item });
