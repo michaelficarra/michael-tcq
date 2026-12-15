@@ -133,7 +133,7 @@ export function NowCard({ agendaBeside = null, log, presenting = false }: NowCar
   return (
     <div
       data-now-card
-      className="overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm
+      className="overflow-hidden rounded-card border border-stone-200 bg-white shadow-sm
                  dark:border-stone-700 dark:bg-stone-900"
     >
       {/* --- Agenda strip, or where the meeting stands without a current item --- */}

@@ -23,7 +23,7 @@ export function MenuPanel({ menuProps, label, className = '', children }: MenuPa
     <div
       {...menuProps}
       aria-label={label}
-      className={`tcq-popover fixed rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800
+      className={`tcq-popover fixed rounded-panel border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800
                   shadow-lg py-1 text-left font-normal normal-case tracking-normal ${className}`}
     >
       {children}

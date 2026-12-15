@@ -398,7 +398,7 @@ function StartOption({ icon, title, description, action, onClick, unavailable, e
   const descriptionId = useId();
   return (
     <li
-      className="relative flex flex-col rounded-lg border border-stone-200 bg-white p-4 shadow-sm transition-colors
+      className="relative flex flex-col rounded-card border border-stone-200 bg-white p-4 shadow-sm transition-colors
                  not-has-aria-disabled:hover:border-teal-600 has-focus-visible:focus-ring has-aria-disabled:opacity-50
                  contrast-more:has-aria-disabled:border-dashed contrast-more:has-aria-disabled:opacity-100
                  dark:border-stone-700 dark:bg-stone-900 dark:not-has-aria-disabled:hover:border-teal-500"
@@ -422,7 +422,7 @@ function StartOption({ icon, title, description, action, onClick, unavailable, e
         className="mt-auto self-start text-sm font-medium text-teal-700 not-aria-disabled:hover:text-teal-800
                    dark:text-teal-400 dark:not-aria-disabled:hover:text-teal-300 cursor-pointer
                    contrast-underline aria-disabled:cursor-not-allowed focus-visible:outline-none
-                   after:absolute after:inset-0 after:rounded-lg"
+                   after:absolute after:inset-0 after:rounded-card"
       >
         {action} <span aria-hidden="true">→</span>
       </ActionButton>

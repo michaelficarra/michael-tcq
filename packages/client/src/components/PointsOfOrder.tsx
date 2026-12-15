@@ -271,7 +271,7 @@ export function PointsOfOrderCard({ presenting = false }: { presenting?: boolean
     <section
       aria-labelledby={headingId}
       data-points-of-order
-      className="shrink-0 rounded-xl border border-red-300 bg-red-50 px-4 pt-2.5 pb-3 shadow-sm dark:border-red-800
+      className="shrink-0 rounded-card border border-red-300 bg-red-50 px-4 pt-2.5 pb-3 shadow-sm dark:border-red-800
                  dark:bg-red-950/50"
     >
       <h2

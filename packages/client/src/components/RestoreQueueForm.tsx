@@ -42,7 +42,7 @@ export function RestoreQueueForm({ text: restoreText, onTextChange, textareaRef,
   }
 
   return (
-    <div className="mb-3 border border-stone-200 dark:border-stone-700 rounded-lg p-3 bg-white dark:bg-stone-900">
+    <div className="mb-3 border border-stone-200 dark:border-stone-700 rounded-card p-3 bg-white dark:bg-stone-900">
       <label htmlFor="restore-queue" className="block text-xs font-medium text-stone-600 dark:text-stone-400 mb-1">
         Paste queue items (one per line: "Type: topic")
       </label>

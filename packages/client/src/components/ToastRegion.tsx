@@ -213,7 +213,7 @@ function ToastItem({ toast, offset, onDismiss, onMeasure }: ToastItemProps) {
       style={{ '--toast-offset': `${offset}px` } as React.CSSProperties}
       // Wider with an action, whose button would otherwise leave too little
       // room for a message naming someone to stay on one line.
-      className={`tcq-toast flex justify-between gap-3 overflow-hidden rounded border px-4 py-2 text-sm shadow-lg ${
+      className={`tcq-toast flex justify-between gap-3 overflow-hidden rounded-panel border px-4 py-2 text-sm shadow-lg ${
         toast.action ? 'w-[min(26rem,calc(100vw-2rem))] items-center' : 'w-[min(22rem,calc(100vw-2rem))] items-start'
       } ${styles.card}`}
     >

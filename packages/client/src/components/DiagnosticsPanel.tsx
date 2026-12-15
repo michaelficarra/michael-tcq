@@ -57,7 +57,7 @@ export function DiagnosticsPanel() {
     <div className="mt-8">
       <h2 className={`mb-3 ${sectionHeading}`}>Diagnostics</h2>
 
-      <div className="bg-white dark:bg-stone-900 rounded-lg shadow-sm dark:shadow-stone-950/50 border border-stone-200 dark:border-stone-700 overflow-hidden">
+      <div className="bg-white dark:bg-stone-900 rounded-card shadow-sm dark:shadow-stone-950/50 border border-stone-200 dark:border-stone-700 overflow-hidden">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-4">
           <ProcessSection info={data.process} />
           <MeetingsSection
@@ -231,7 +231,7 @@ function ErrorsSection({ totalSinceStart, recent }: { totalSinceStart: number; r
       {recent.length === 0 ? (
         <p className="text-sm text-stone-600 dark:text-stone-300 italic">No errors recorded.</p>
       ) : (
-        <div className="max-h-48 overflow-y-auto border border-stone-200 dark:border-stone-700 rounded text-xs">
+        <div className="max-h-48 overflow-y-auto border border-stone-200 dark:border-stone-700 rounded-control text-xs">
           <ul className="divide-y divide-stone-100 dark:divide-stone-700">
             {recent.map((e, i) => (
               <li key={i} className="px-2 py-1.5 flex gap-2 even:bg-stone-100 dark:even:bg-stone-800/50">

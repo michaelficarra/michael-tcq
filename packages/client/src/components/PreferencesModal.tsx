@@ -116,7 +116,7 @@ export function PreferencesModal() {
             <select
               value={theme}
               onChange={(e) => setTheme(e.target.value as Theme)}
-              className="border border-field rounded px-2 py-1 text-sm
+              className="border border-field rounded-control px-2 py-1 text-sm
                            bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 cursor-pointer"
             >
               {THEMES.map((value) => (
@@ -328,7 +328,7 @@ function SortableSavedTopicRow({
       ref={setNodeRef}
       style={style}
       onBlur={handleRowBlur}
-      className={`flex items-center gap-1 bg-white dark:bg-stone-900 rounded px-1 py-0.5 ${slidesAside}`}
+      className={`flex items-center gap-1 bg-white dark:bg-stone-900 rounded-control px-1 py-0.5 ${slidesAside}`}
     >
       <DragHandle
         label={`Drag to reorder: ${plainDisplayText(topic.text)}`}
@@ -346,7 +346,7 @@ function SortableSavedTopicRow({
         aria-label="Saved topic text"
         placeholder="Saved topic text"
         maxLength={MAX_QUEUE_TOPIC_LENGTH}
-        className="flex-1 min-w-0 border border-field rounded px-2 py-0.5 text-sm
+        className="flex-1 min-w-0 border border-field rounded-control px-2 py-0.5 text-sm
                    bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200"
       />
       {/* Priority selector. Shows the entry-type emoji only to stay compact;
@@ -356,7 +356,7 @@ function SortableSavedTopicRow({
         onChange={(e) => onTypeChange(e.target.value as AddableType)}
         aria-label="Saved topic priority"
         title={ADDABLE_LABELS[topic.type]}
-        className="shrink-0 border border-field rounded px-1 py-0.5 text-sm
+        className="shrink-0 border border-field rounded-control px-1 py-0.5 text-sm
                    bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200
                    cursor-pointer"
       >

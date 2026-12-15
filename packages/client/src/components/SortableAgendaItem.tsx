@@ -225,7 +225,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
         data-contents-section={sectionId}
         data-focus-home=""
         style={style}
-        className={`flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded contrast-more:rounded-none ${slidesAside} ${rowBackground} ${containedClasses} ${currentMarker} ${ownBorder}`}
+        className={`flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded-control contrast-more:rounded-none ${slidesAside} ${rowBackground} ${containedClasses} ${currentMarker} ${ownBorder}`}
       >
         {dragHandle}
         <span className="text-lg font-semibold text-stone-600 dark:text-stone-300 tabular-nums min-w-[1.5rem] text-right select-none">
@@ -246,7 +246,7 @@ export const SortableAgendaItem = memo(function SortableAgendaItem({
       data-contents-section={sectionId}
       data-focus-home=""
       style={style}
-      className={`tcq-row flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded contrast-more:rounded-none ${slidesAside} ${
+      className={`tcq-row flex items-center gap-3 border-b border-stone-100 dark:border-stone-700 pb-2 pt-1 px-2 rounded-control contrast-more:rounded-none ${slidesAside} ${
         isDragging ? `relative z-10 bg-white dark:bg-stone-800 ${liftedRow}` : rowBackground
       } ${containedClasses} ${currentMarker} ${ownBorder}`}
     >

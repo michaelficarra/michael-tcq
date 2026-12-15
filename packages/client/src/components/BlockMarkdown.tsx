@@ -53,7 +53,7 @@ const PLAIN_BLOCK_CLASSES = {
   li: undefined,
   blockquote:
     'border-l-4 border-stone-300 dark:border-stone-600 pl-3 italic text-stone-700 dark:text-stone-300 mb-2 last:mb-0',
-  pre: 'bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 rounded p-2 overflow-x-auto text-sm font-mono mb-2 last:mb-0',
+  pre: 'bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 rounded-control p-2 overflow-x-auto text-sm font-mono mb-2 last:mb-0',
   table: 'table-auto border-collapse my-2 text-sm',
   thead: undefined,
   tbody: undefined,

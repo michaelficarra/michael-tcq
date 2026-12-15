@@ -333,7 +333,7 @@ function NewMeetingButton() {
           role="dialog"
           aria-labelledby={headingId}
           onKeyDown={handleKeyDown}
-          className="tcq-popover fixed w-80 max-w-[calc(100vw_-_16px)] rounded-lg border border-stone-200 dark:border-stone-700
+          className="tcq-popover fixed w-80 max-w-[calc(100vw_-_16px)] rounded-panel border border-stone-200 dark:border-stone-700
                      bg-white dark:bg-stone-800 p-4 shadow-lg text-stone-900 dark:text-stone-100"
         >
           <form onSubmit={handleCreate}>

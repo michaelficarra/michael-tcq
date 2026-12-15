@@ -69,7 +69,7 @@ import { localiseDateTimes } from '../lib/zonedDateTime.js';
 import { nameIn } from '../lib/userNames.js';
 
 /** A row of the options' grid, whether or not it can be pressed. Its border takes up room either way. */
-const ROW = 'col-span-full grid grid-cols-subgrid items-center rounded-lg border px-3 text-left text-sm';
+const ROW = 'col-span-full grid grid-cols-subgrid items-center rounded-control border px-3 text-left text-sm';
 /**
  * Marks an option that the viewer has voted for, before and after the poll
  * closes. In the high contrast themes a tint alone is too faint for that, so an
@@ -91,7 +91,7 @@ const HIDE_BUTTON =
   'hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700';
 /** As in `DialogHeader`. */
 const CLOSE_BUTTON =
-  '-mr-1.5 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-lg leading-none ' +
+  '-mr-1.5 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-lg leading-none ' +
   'text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-800 dark:text-stone-400 ' +
   'dark:hover:bg-stone-800 dark:hover:text-stone-100';
 

@@ -25,7 +25,7 @@ export const inputValidation = [
  * which depend on where it is.
  */
 export const textField =
-  'border border-field rounded text-sm dark:bg-stone-700 dark:text-stone-100 contrast-more:dark:bg-stone-900';
+  'border border-field rounded-control text-sm dark:bg-stone-700 dark:text-stone-100 contrast-more:dark:bg-stone-900';
 
 /**
  * What a field in the phone's sheet (see `FormSheet`) has besides: room for a

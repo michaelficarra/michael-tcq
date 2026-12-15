@@ -368,7 +368,7 @@ function WrittenConclusion({ conclusion, draftKeptFrom, onWrite }: WrittenConclu
   const laterNoteId = useId();
   const written = conclusion.trim() !== '';
   return (
-    <div className="mb-4 rounded border border-stone-300 text-sm dark:border-stone-600">
+    <div className="mb-4 rounded-control border border-stone-300 text-sm dark:border-stone-600">
       {written && (
         <div className="px-4 pt-3">
           <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 text-xs font-medium">
@@ -385,8 +385,9 @@ function WrittenConclusion({ conclusion, draftKeptFrom, onWrite }: WrittenConclu
         onClick={onWrite}
         aria-labelledby={actionId}
         aria-describedby={written && draftKeptFrom !== null ? `${draftNoteId} ${laterNoteId}` : laterNoteId}
-        className="flex min-h-11 w-full cursor-pointer flex-wrap items-center justify-between gap-x-3 rounded px-4 py-2
-                   text-left transition-colors hover:bg-stone-50 dark:hover:bg-stone-800"
+        className="flex min-h-11 w-full cursor-pointer flex-wrap items-center justify-between gap-x-3
+                   rounded-[calc(var(--radius-control)-1px)] px-4 py-2 text-left transition-colors hover:bg-stone-50
+                   dark:hover:bg-stone-800"
       >
         <span id={actionId} className="font-medium text-teal-700 dark:text-teal-300">
           {written ? (
@@ -424,7 +425,7 @@ interface ConsequenceProps {
 function Consequence({ id, icon, children, getCopyText, copyLabel }: ConsequenceProps) {
   return (
     <div
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded border border-amber-300 dark:border-amber-700
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-control border border-amber-300 dark:border-amber-700
                  bg-amber-50 dark:bg-amber-900/30 px-3 py-2 text-sm text-amber-900 dark:text-amber-200"
     >
       <span aria-hidden="true">{icon}</span>

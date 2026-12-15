@@ -50,9 +50,9 @@ export function AgendaSwitch({ open, onToggle }: AgendaSwitchProps) {
       {...useKeyShortcutProps(AGENDA_SHORTCUT_KEY)}
       className={`flex shrink-0 cursor-pointer items-center justify-center border ${
         open
-          ? `size-8.5 rounded-md border-teal-600 bg-teal-50 text-teal-800 dark:border-teal-500 dark:bg-teal-950/60
+          ? `size-8.5 rounded-control border-teal-600 bg-teal-50 text-teal-800 dark:border-teal-500 dark:bg-teal-950/60
              dark:text-teal-200`
-          : `size-12 rounded-lg border-stone-300 bg-white text-stone-700 dark:border-stone-600 dark:bg-stone-900
+          : `size-12 rounded-control border-stone-300 bg-white text-stone-700 dark:border-stone-600 dark:bg-stone-900
              dark:text-stone-200`
       }`}
     >

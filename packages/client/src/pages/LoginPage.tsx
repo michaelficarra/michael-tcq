@@ -235,7 +235,7 @@ export function LoginPage() {
               <div key={provider.id} className="flex flex-col items-stretch gap-1.5">
                 <a
                   href={`/auth/${provider.id}${returnToQuery}`}
-                  className={`inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-lg font-medium
+                  className={`inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-control font-medium
                                  transition-colors ${brand.className}`}
                 >
                   {brand.logo}

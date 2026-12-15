@@ -19,7 +19,7 @@ export type InsertHandler = (kind: NewEntryKind, afterId: string | null) => void
 
 /** Classes for the ⋯ button of a row's menu, which shows while the row is hovered or focused. */
 export const ROW_ACTIONS_TRIGGER_CLASSES =
-  'tcq-row-actions shrink-0 inline-flex items-center justify-center w-7 h-7 rounded ' +
+  'tcq-row-actions shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-control ' +
   'text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700 cursor-pointer transition-opacity';
 
 interface RowMenuProps {
