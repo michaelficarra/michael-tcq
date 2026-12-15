@@ -672,14 +672,16 @@ test.describe('Navigation', () => {
     // Only the picture for the current theme is shown; the others are hidden.
     const picture = page.getByRole('img', { name: /^The Queue tab during a meeting/ });
     // The colour scheme changes each time, as Playwright's Firefox doesn't tell
-    // the page of a change to the contrast alone.
+    // the page of a change to the contrast alone. It changes after the contrast
+    // has, as the page reads both when it hears of either.
     for (const { colorScheme, contrast, theme } of [
       { colorScheme: 'light', contrast: 'no-preference', theme: 'light' },
       { colorScheme: 'dark', contrast: 'no-preference', theme: 'dark' },
       { colorScheme: 'light', contrast: 'more', theme: 'high-contrast-light' },
       { colorScheme: 'dark', contrast: 'more', theme: 'high-contrast-dark' },
     ] as const) {
-      await page.emulateMedia({ colorScheme, contrast });
+      await page.emulateMedia({ contrast });
+      await page.emulateMedia({ colorScheme });
       await expect(picture).toHaveAttribute('src', new RegExp(`/queue-${theme}-[^/]*$`));
       await picture.scrollIntoViewIfNeeded();
       await expect
