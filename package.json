@@ -16,6 +16,8 @@
     "test:e2e": "npx playwright test",
     "screenshots": "node scripts/regenerate-screenshots.mjs",
     "lighthouse": "node scripts/lighthouse/run.mjs",
+    "presimulate": "npm run build -w packages/shared && npm run build -w packages/client",
+    "simulate": "node --import tsx scripts/simulate/run.mjs",
     "ci": "concurrently -g -n format,typecheck,lint,build -c cyan,blue,magenta,yellow \"npm run format:check\" \"npm run typecheck\" \"npm run lint\" \"npm run build\" && concurrently -g -n test,test:e2e -c green,red \"npm test\" \"npm run test:e2e\"",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

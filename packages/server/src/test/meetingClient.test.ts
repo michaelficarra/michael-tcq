@@ -23,7 +23,7 @@ import { InMemoryStore } from './inMemoryStore.js';
 
 // By URL, as the scripts are plain JavaScript outside this package.
 const scripts = new URL('../../../../scripts/', import.meta.url);
-const { actAs, createMeeting, joinMeeting } = await import(new URL('lib/meetingClient.mjs', scripts).href);
+const { actAs, createMeeting, joinMeeting, signIn } = await import(new URL('lib/meetingClient.mjs', scripts).href);
 
 let httpServer: HttpServer;
 let io: SocketIOServer<ClientToServerEvents, ServerToClientEvents>;
@@ -75,6 +75,23 @@ describe('joinMeeting', () => {
     const { userId } = await seen;
     expect(alice.getState().participantIds).toContain(userId);
     expect(alice.getState().users[userId].handle).toBe('bob');
+  });
+
+  it('joins with the session of somebody who has signed in already', async () => {
+    const { meetingId } = await aliceInMeeting();
+    const cookie = await signIn(serverUrl, 'bob');
+    // The name is only what the client calls them: who they are comes from the cookie.
+    const client = await joinMeeting(serverUrl, meetingId, 'whoever signed in', { cookie });
+    clients.push(client);
+    const handles = client.getState().participantIds.map((id: string) => client.getState().users[id].handle);
+    expect(handles).toContain('bob');
+  });
+
+  it('connects in the way it’s told to', async () => {
+    const { meetingId } = await aliceInMeeting();
+    const bob = await joinMeeting(serverUrl, meetingId, 'bob', { transports: ['polling'] });
+    clients.push(bob);
+    expect(bob.socket.io.engine.transport.name).toBe('polling');
   });
 
   it('rejects for a meeting that there isn’t', async () => {

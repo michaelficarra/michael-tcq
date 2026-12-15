@@ -104,6 +104,7 @@ tcq/
 ├── e2e/                         # Playwright end-to-end tests
 ├── scripts/
 │   ├── seed-meeting.mjs         # Populate a meeting with sample data
+│   ├── simulate/                # Simulation of whole meetings, to find what is wrong in them
 │   ├── regenerate-screenshots.mjs # Regenerate the README screenshots and Help pictures
 │   ├── screenshots/             # One Playwright script per README screenshot or set of Help pictures
 │   ├── lighthouse/              # User flows that measure how fast the app is, and their limits
@@ -112,6 +113,7 @@ tcq/
 │   ├── deploy.sh                # Deploy a commit on main to the Compute Engine VM
 │   └── lib/
 │       ├── meetingClient.mjs    # Client with which the scripts take part in meetings
+│       ├── sampleContent.mjs    # People, topics, and sessions for the seed script and the simulation
 │       └── common.sh            # Helpers shared by setup.sh and deploy.sh
 └── docs/                        # PRD, Architecture, Design, Contributing, Testing, Deployment
 ```

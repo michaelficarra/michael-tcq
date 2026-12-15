@@ -98,8 +98,13 @@ async function paceEvent(username, payload) {
 
 /**
  * Sign `username` in and join them to a meeting. Resolves once they have it,
- * and rejects if they can't. `onSocket` is given the Socket.IO socket before
- * anything has arrived on it, to listen for whatever else the caller needs.
+ * and rejects if they can't. The options are:
+ *  - `cookie`: the `cookie` request header of somebody who has signed in
+ *    already, instead of signing in here.
+ *  - `transports`: how to connect, as Socket.IO names the ways: by WebSocket,
+ *    unless told otherwise.
+ *  - `onSocket`: given the Socket.IO socket before anything has arrived on it,
+ *    to listen for whatever else the caller needs.
  *
  * The client returned has:
  *  - `getState()`: the meeting as it is now.
@@ -110,10 +115,10 @@ async function paceEvent(username, payload) {
  *  - `close()`: leave.
  *  - `username`, `serverUrl`, `meetingId`, and the `socket` itself.
  */
-export async function joinMeeting(serverUrl, meetingId, username, { onSocket } = {}) {
-  const cookie = await signIn(serverUrl, username);
+export async function joinMeeting(serverUrl, meetingId, username, options = {}) {
+  const { cookie = await signIn(serverUrl, username), transports = ['websocket'], onSocket } = options;
   const socket = io(serverUrl, {
-    transports: ['websocket'],
+    transports,
     extraHeaders: { cookie },
     // This and `auth` must match the app's (see `useSocketConnection`).
     parser: msgpackParser,

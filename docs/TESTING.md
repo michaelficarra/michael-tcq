@@ -62,6 +62,14 @@ When something looks like a distributed concern — ordering, drops, delays, con
 | The production hook's React behaviour — cursor sync, listener cleanup, socket rebuild | Client unit | jsdom + `mockSocket` lets you drive the hook directly; the surrogate doesn't simulate React.                                                   |
 | Real cross-context propagation through the full stack                                 | E2E         | Only the full stack can prove that what one browser does is observable in another.                                                             |
 
+## Meeting simulation
+
+Out of the default `npm test` path: `npm run simulate` simulates a whole meeting, from a seed, and reports anything that somebody in it notices is wrong. The suites above check the behaviours that somebody thought of, 1 at a time. The simulation is for what nobody thought of: features that meet, people who act at the same moment, and above all side effects, where an action does its job and changes something else as well. It runs the real server, with people who use the API and others who use the real app in Chromium, and expects that everything that changed is explained by something that happened.
+
+Run it after a change to how a meeting's state changes, to how pages keep up with it, or to what they show. Many short runs find more than 1 long one. A problem that it finds is best turned into a test at the layer above that suits it, once its action log has been cut down to the few actions that matter. See [`scripts/simulate/README.md`](../scripts/simulate/README.md) for how to run it, read a report, and add to it.
+
+Its own tests are in `packages/server/src/test/simulation.test.ts`, within `npm test`. Most of them plant a fault, in the server or in the pages, and check that somebody notices. Those for the pages need Playwright's Chromium, and a build of the client that is newer than its source (`npm run build`). Without both, as in CI's unit test job, they are skipped.
+
 ## Load testing
 
 Out of the default `npm test` path: a Node-based load harness lives under `scripts/load-test/`. It spawns N virtual Socket.IO participants against a locally running dev server, ramps up in stages, and reports the per-stage breaking point (latency, RSS, persistence dirty backlog, client error rate). Realistic-plenary and adversarial-stress scenarios are both included. Run it before each plenary or after any change to the broadcast/persistence path. See `scripts/load-test/README.md` for the prerequisites (the server must be started with `ADMIN_USERNAMES=load-admin` so the harness can poll diagnostics) and the CLI flags.

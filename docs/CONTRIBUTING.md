@@ -88,7 +88,7 @@ packages/
   server/   — Express + Socket.IO backend
   client/   — React + Vite frontend
 e2e/        — Playwright end-to-end tests
-scripts/    — seed, screenshot, Lighthouse, load-test, setup, and deploy scripts
+scripts/    — seed, screenshot, simulation, Lighthouse, load-test, setup, and deploy scripts
 docs/       — PRD, architecture, design, contributing, testing, and deployment docs
 ```
 
@@ -109,6 +109,7 @@ docs/       — PRD, architecture, design, contributing, testing, and deployment
 | `npm test`             | Run all unit and integration tests                            |
 | `npm run test:e2e`     | Run Playwright end-to-end tests                               |
 | `npm run screenshots`  | Regenerate the README screenshots and the Help tab's pictures |
+| `npm run simulate`     | Simulate a meeting, and report anything found wrong           |
 | `npm run lighthouse`   | Check how fast the app is, with Lighthouse                    |
 | `npm run ci`           | Run all CI checks locally                                     |
 
