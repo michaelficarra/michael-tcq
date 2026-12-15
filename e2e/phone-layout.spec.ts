@@ -1373,6 +1373,45 @@ test.describe('Phone layout', () => {
       await page.waitForTimeout(400);
       await expect(page.getByRole('menu')).toBeVisible();
     });
+
+    for (const [when, isFocusedFirst] of [
+      ['before the tab was scrolled down', true],
+      ['once the bar had slid away', false],
+    ] as const) {
+      test(`a menu stays open as the keyboard focus leaves the tab bar, which it reached ${when}`, async ({ page }) => {
+        await createStartedMeeting(page);
+        await importAgenda(page, importedItems(30));
+        const tab = tabBar(page).getByRole('tab', { name: 'Agenda' });
+        await tab.click();
+        // Only after a key press does focusing it count as the keyboard's doing.
+        const focusByKeyboard = async () => {
+          await page.keyboard.press('Tab');
+          await tab.focus();
+        };
+        if (isFocusedFirst) await focusByKeyboard();
+        await scrollQueue(page, 400);
+        await scrollQueue(page, 10_000);
+        const addMenu = page.getByRole('button', { name: 'More ways to add' });
+        await expect(addMenu).toBeInViewport();
+        if (!isFocusedFirst) {
+          await expect(tabBar(page)).not.toBeInViewport();
+          await focusByKeyboard();
+        }
+        await expect(tabBar(page)).toBeInViewport({ ratio: 1 });
+
+        await addMenu.click();
+        await expect(page.getByRole('menu')).toBeVisible();
+        // For longer than the bar takes to slide away.
+        await page.waitForTimeout(400);
+        await expect(page.getByRole('menu')).toBeVisible();
+
+        // The bar still goes once the tab is next scrolled down.
+        await page.keyboard.press('Escape');
+        await scrollQueue(page, -400);
+        await scrollQueue(page, 400);
+        await expect(tabBar(page)).not.toBeInViewport();
+      });
+    }
   });
 });
 

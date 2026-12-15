@@ -12,8 +12,8 @@
  * While the reader scrolls a tab down, the bar stows away to give the
  * content its room, and it comes back as they scroll up (see
  * `useStowOnScroll`). Its row collapses, and the bar goes with the row's top
- * edge, off the bottom of the screen. It stays in the tab order, and shows
- * while it holds keyboard focus, so that a keyboard can always reach it.
+ * edge, off the bottom of the screen. It stays in the tab order, and comes back
+ * as the keyboard focus reaches it, so that a keyboard can always reach it.
  *
  * The bar publishes the height it takes up as `--tcq-tab-bar-height` (see
  * `usePublishedHeight`), which the toasts read to sit above it.
@@ -71,14 +71,12 @@ export function BottomTabBar({ activeTab, onTabChange, onShare, onPresent }: Bot
 
   return (
     // The row the bar takes, which collapses (grid-template-rows: 0fr) while
-    // the bar is stowed and doesn't hold keyboard focus. A tab that was tapped
-    // holds focus too, but shouldn't keep the bar in sight: it would then slide
-    // away at the next tap elsewhere, moving what had just been tapped. The
-    // element inside it clips the bar, and is the part of it in view.
+    // the bar is stowed. The element inside it clips the bar, and is the part of
+    // it in view.
     <div
       data-stowed={stowed || undefined}
       className="shrink-0 grid grid-rows-[1fr] transition-[grid-template-rows] duration-200 ease-out
-                 motion-reduce:transition-none data-stowed:not-has-focus-visible:grid-rows-[0fr]"
+                 motion-reduce:transition-none data-stowed:grid-rows-[0fr]"
     >
       <div ref={shownRef} className="min-h-0 overflow-hidden">
         <nav
