@@ -7,6 +7,7 @@
 
 import { formatDuration } from '@tcq/shared';
 import { usePolled } from '../hooks/usePolled.js';
+import { sectionHeading, subheading } from '../lib/headingStyles.js';
 import { RelativeTime } from '../lib/RelativeTime.js';
 
 interface ProcessInfo {
@@ -54,9 +55,7 @@ export function DiagnosticsPanel() {
 
   return (
     <div className="mt-8">
-      <h2 className="text-sm font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 mb-3">
-        Diagnostics
-      </h2>
+      <h2 className={`mb-3 ${sectionHeading}`}>Diagnostics</h2>
 
       <div className="bg-white dark:bg-stone-900 rounded-lg shadow-sm dark:shadow-stone-950/50 border border-stone-200 dark:border-stone-700 overflow-hidden">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-4">
@@ -223,7 +222,7 @@ function PersistenceSection({ health }: { health: PersistenceHealth }) {
 function ErrorsSection({ totalSinceStart, recent }: { totalSinceStart: number; recent: ErrorEntry[] }) {
   return (
     <div className="md:col-span-2">
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 mb-2">
+      <h3 className={`mb-2 ${subheading}`}>
         Recent errors{' '}
         <span className="font-normal normal-case tracking-normal text-stone-600 dark:text-stone-300">
           ({totalSinceStart} since start)
@@ -268,9 +267,7 @@ function ErrorsSection({ totalSinceStart, recent }: { totalSinceStart: number; r
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 mb-2">
-        {title}
-      </h3>
+      <h3 className={`mb-2 ${subheading}`}>{title}</h3>
       <dl className="text-sm">{children}</dl>
     </div>
   );

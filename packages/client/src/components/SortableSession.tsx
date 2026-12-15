@@ -13,6 +13,7 @@ import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useReasonOnPress } from '../hooks/useReasonHint.js';
 import { menuButtonIn, useReturnFocus } from '../hooks/useReturnFocus.js';
 import { sessionSectionId } from '../lib/agendaSections.js';
+import { sectionHeading } from '../lib/headingStyles.js';
 import { liftedRow, slidesAside } from '../lib/rowStyles.js';
 import { plainDisplayText } from '../lib/zonedDateTime.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
@@ -158,11 +159,7 @@ export const SortableSession = memo(function SortableSession({
       {/* On a phone, the name wraps beside the ⋯ menu rather than truncating,
           and the session's time takes a line of its own beneath them. */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-        <span
-          {...handleProps}
-          className="text-base font-bold uppercase tracking-wide text-stone-700 dark:text-stone-200 flex-1 min-w-0 truncate
-                     max-sm:whitespace-normal"
-        >
+        <span {...handleProps} className={`${sectionHeading} min-w-0 flex-1 truncate max-sm:whitespace-normal`}>
           <InlineMarkdown>{session.name}</InlineMarkdown>
         </span>
         {hasHandle && hint}

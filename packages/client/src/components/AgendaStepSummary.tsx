@@ -8,6 +8,7 @@
 
 import { useId, type ReactNode } from 'react';
 import type { AgendaItem, User, UserKey } from '@tcq/shared';
+import { subheading } from '../lib/headingStyles.js';
 import { nameIn } from '../lib/userNames.js';
 import { InlineMarkdown } from './InlineMarkdown.js';
 
@@ -37,10 +38,7 @@ export function SummaryRow({ term, children }: { term: string; children: ReactNo
   const termId = useId();
   return (
     <>
-      <dt
-        id={termId}
-        className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 select-none"
-      >
+      <dt id={termId} className={`select-none ${subheading}`}>
         {term}
       </dt>
       <dd className="min-w-0">

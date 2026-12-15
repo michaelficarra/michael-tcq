@@ -53,6 +53,7 @@ import { serializeAgenda } from '../lib/agendaExport.js';
 import { AT_START, agendaGroups, agendaMoves } from '../lib/agendaMoves.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { AGENDA_SECTION_ID_PREFIX, sessionSectionId } from '../lib/agendaSections.js';
+import { subheadingType } from '../lib/headingStyles.js';
 import { listAnnouncements } from '../lib/listAnnouncements.js';
 import { downloadFile } from '../lib/download.js';
 import type { GroupEnd } from '../lib/moves.js';
@@ -605,8 +606,7 @@ function OverflowHeader() {
       <span
         // Down-arrows flank the label so the divider also reads as a
         // directional signal: the items below are the overflow.
-        className="text-[0.7rem] font-bold uppercase tracking-wide text-red-700 dark:text-red-400 leading-tight
-                   flex items-center gap-1"
+        className={`flex items-center gap-1 text-red-700 dark:text-red-400 ${subheadingType}`}
       >
         <span aria-hidden="true">↓</span>
         overflow

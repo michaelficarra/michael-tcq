@@ -17,6 +17,7 @@
  */
 
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { subheading } from '../lib/headingStyles.js';
 
 /**
  * Matches windows with room for a contents list beside the minutes or the
@@ -82,8 +83,8 @@ export function ContentsGroup({ heading, children }: { heading?: ReactNode; chil
       {heading !== undefined && (
         <p
           id={headingId}
-          className="mb-1 text-xs font-bold uppercase tracking-wider wrap-break-word text-stone-500 in-data-sheet:mb-0
-                     in-data-sheet:px-4 in-data-sheet:pt-3 in-data-sheet:pb-2 dark:text-stone-400"
+          className={`mb-1 wrap-break-word in-data-sheet:mb-0 in-data-sheet:px-4 in-data-sheet:pt-3 in-data-sheet:pb-2
+                      ${subheading}`}
         >
           {heading}
         </p>

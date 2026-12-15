@@ -10,6 +10,7 @@ import type { Shortcut } from '../hooks/useKeyboardShortcuts.js';
 import { Dialog } from './Dialog.js';
 import { DialogHeader } from './DialogHeader.js';
 import { SettingSwitch } from './SettingSwitch.js';
+import { subheading } from '../lib/headingStyles.js';
 
 interface KeyboardShortcutsDialogProps {
   open: boolean;
@@ -94,10 +95,7 @@ function ShortcutGroup({ category, shortcuts }: { category: string; shortcuts: S
   if (!category) return list;
   return (
     <section aria-labelledby={headingId}>
-      <h3
-        id={headingId}
-        className="mb-2 text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400"
-      >
+      <h3 id={headingId} className={`mb-2 ${subheading}`}>
         {category}
       </h3>
       {list}

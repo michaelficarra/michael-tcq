@@ -27,6 +27,7 @@ import { useIsChair, useMeetingState } from '../contexts/MeetingContext.js';
 import type { AgendaBesideState } from '../hooks/useAgendaBeside.js';
 import { agendaItemNumbers } from '../lib/agendaNumbers.js';
 import { neutralButton } from '../lib/buttonStyles.js';
+import { subheading } from '../lib/headingStyles.js';
 import { IDLE_STATUS_HEADINGS, type IdleStatus } from '../lib/idleStatus.js';
 import { exportLog } from '../lib/logMarkdown.js';
 import { pressAnywhere } from '../lib/pressAnywhere.js';
@@ -156,7 +157,7 @@ function ItemToCome({ meeting }: { meeting: MeetingState }) {
   const session = current.paused && sessionOf(agenda, item.id);
   return (
     <div className="px-4 pb-4">
-      <h3 className="text-xs font-bold tracking-wider text-stone-500 uppercase select-none dark:text-stone-400">
+      <h3 className={`select-none ${subheading}`}>
         {current.paused ? 'Next up' : 'First up'}
         {session && (
           <>

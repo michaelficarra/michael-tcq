@@ -35,6 +35,7 @@ import { useDragHandles } from '../hooks/useDragHandles.js';
 import { useOutOfView } from '../hooks/useOutOfView.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import type { PollRequestGuard } from '../hooks/usePollRequestGuard.js';
+import { sectionHeading } from '../lib/headingStyles.js';
 import { queuedEntries } from '../lib/queueLayout.js';
 import { AgendaBeside } from './AgendaBeside.js';
 import { NowCard } from './NowCard.js';
@@ -179,10 +180,7 @@ export function QueuePanel({ pollRequestGuard, agendaBeside = null, log, ref }: 
             <section aria-labelledby="queue-heading" data-focus-home="">
               {/* Wraps on narrow screens rather than squeezing the buttons. */}
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
-                <h2
-                  id="queue-heading"
-                  className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 select-none whitespace-nowrap"
-                >
+                <h2 id="queue-heading" className={`whitespace-nowrap select-none ${sectionHeading}`}>
                   Speaker Queue
                 </h2>
                 {queuedSpeakers.length > 0 && (

@@ -16,6 +16,7 @@ import { EllipsisHorizontalIcon } from './icons.js';
 import { MenuItem, MenuPanel, MenuSeparator } from './Menu.js';
 import { useDisconnectedReason } from '../hooks/useDisconnectedReason.js';
 import { useMenuButton } from '../hooks/useMenuButton.js';
+import { subheading } from '../lib/headingStyles.js';
 
 interface QueueEntryMenuProps {
   /** The entry's topic as plain text, for the button's and menu's labels. */
@@ -89,10 +90,7 @@ export function QueueEntryMenu({
           {canChangeType && (
             <div role="group" aria-label="Change type">
               {(canEdit || moveEntries) && <MenuSeparator />}
-              <p
-                aria-hidden="true"
-                className="px-3 pt-1 pb-0.5 text-xs font-medium uppercase tracking-wide text-stone-500 dark:text-stone-400"
-              >
+              <p aria-hidden="true" className={`px-3 pt-1 pb-0.5 ${subheading}`}>
                 Change type
               </p>
               {types.map((option) => {
